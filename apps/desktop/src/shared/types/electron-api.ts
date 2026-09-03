@@ -17,4 +17,16 @@ export interface DesktopApi {
     /** Subscribe to changes made outside the renderer. Returns an unsubscribe. */
     onChanged(listener: (settings: AppSettings) => void): () => void;
   };
+  overlay: {
+    /**
+     * The debug/demo content-protection override
+     * (`docs/adr/0008-debug-capture-visibility-toggle.md`). Never persisted —
+     * always `false` right after launch, regardless of what a previous
+     * session left it as.
+     */
+    getCaptureVisible(): Promise<boolean>;
+    /** Returns the protection state actually applied (see `setCaptureVisible` on `OverlayWindow`). */
+    setCaptureVisible(visible: boolean): Promise<boolean>;
+    onCaptureVisibleChanged(listener: (visible: boolean) => void): () => void;
+  };
 }

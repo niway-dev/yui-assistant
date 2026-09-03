@@ -26,6 +26,16 @@ const api: DesktopApi = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.settingsChanged, handler);
     },
   },
+  overlay: {
+    getCaptureVisible: () => ipcRenderer.invoke(IPC_CHANNELS.overlayGetCaptureVisible),
+    setCaptureVisible: (visible: boolean) =>
+      ipcRenderer.invoke(IPC_CHANNELS.overlaySetCaptureVisible, visible),
+    onCaptureVisibleChanged: (listener: (visible: boolean) => void) => {
+      const handler = (_event: unknown, visible: boolean): void => listener(visible);
+      ipcRenderer.on(IPC_CHANNELS.overlayCaptureVisibleChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.overlayCaptureVisibleChanged, handler);
+    },
+  },
 };
 
 if (process.contextIsolated) {

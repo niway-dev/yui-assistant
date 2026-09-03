@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { SettingsPage } from "@renderer/features/settings/settings-page";
 import { ShellPage } from "@renderer/features/shell/shell-page";
+import { useCaptureVisibility } from "./capture-visibility-context";
 import styles from "./app.module.css";
 
 const TABS = ["shell", "settings"] as const;
@@ -19,9 +20,20 @@ type Tab = (typeof TABS)[number];
 export function App() {
   const [tab, setTab] = useState<Tab>("shell");
   const t = useTranslations();
+  const { captureVisible } = useCaptureVisibility();
 
   return (
     <div className={styles.shell}>
+      {/* Deliberately part of the app UI, not a separate OS-level indicator:
+          this banner is itself painted inside the window, so it is visible
+          in exactly the captures the override exposes the window to — a
+          demo or bug-report recording made with this on shows, unambiguously,
+          that protection was off. See docs/adr/0008-debug-capture-visibility-toggle.md. */}
+      {captureVisible && (
+        <div className={styles.captureVisibleBanner} role="status">
+          {t("overlay.captureVisibleBanner")}
+        </div>
+      )}
       <header className={styles.header}>
         <h1 className={styles.brand}>{t("common.appName")}</h1>
         <nav className={styles.nav}>

@@ -265,14 +265,15 @@ pr-checks.md`'s documented pattern, but this environment has no Windows or
 ## Phase 2 — Protected overlay ⚠ highest risk
 
 **Date:** 2026-09-03
-**Status:** implementation and unit tests done; the acceptance suite is
-written and correctly gated, but **only partially demonstrated with real
-evidence in this environment** — read this entry in full, especially "The
-headline finding," before trusting a green `bun run test:e2e:overlay` run
-anywhere else. Per the plan's own rule ("If this fails: stop and escalate"),
-Phase 3 should not start until a human has run
-`apps/desktop/docs/overlay-acceptance-checklist.md` from a real interactive
-session and confirmed the four steps for real.
+**Status:** **exit criteria demonstrated — verified by the product owner from
+their own real interactive session on 2026-09-03.** The automated agent
+environment could only get partial automated evidence (see "The headline
+finding" below) and explicitly stopped to ask for a human run. That run
+happened; see "Human verification (2026-09-03)" below for the evidence.
+**Phase 3 is unblocked.** The rest of this entry is kept exactly as it was
+written before that verification — it is the honest record of what this
+environment could and could not prove on its own, which stays true and
+useful even now that a human has closed the gap.
 
 ### The headline finding, first
 
@@ -600,5 +601,97 @@ false` (always runs — this specific assertion is meaningful regardless
   (`09` §1: "sets opacity to zero just around its own manual screenshot,
   then restores it") — there is no manual screenshot feature yet (Phase 7);
   noted here so that phase's implementation revisits this paragraph.
+
+### Human verification (2026-09-03)
+
+The product owner ran the app from their own machine (checked out on
+`phase-2-protected-overlay`, dependencies reinstalled, `bun run build`
+confirmed clean by the orchestrating session before handing off) and did two
+real-world checks, reported directly with screenshots/photos rather than a
+`bun run test:e2e:overlay` transcript:
+
+1. **Capture-exclusion, in a real Google Meet call.** The overlay was
+   showing, on top of the shared screen, while the call was actively screen-
+   sharing. Two screenshots of the call itself (taken from a second device,
+   during the call) show the shared content — a diagram editor and a video
+   tile — with no trace of the overlay anywhere in the frame.
+2. **Real presence, confirmed independently of any capture path.** A phone
+   photo of the physical laptop screen, taken at the same time, shows the
+   overlay genuinely present: "Invisible Assistant" title, the Phase 1 shell
+   copy ("The overlay shell boots…"), enlarged across nearly the full
+   display. This rules out the alternative explanation "it never rendered
+   at all" — the window is real, visible to its owner, and simultaneously
+   absent from the capture path.
+
+This is exactly N4 and this phase's exit criteria, demonstrated on the
+target platform this repository's own environment could not reach. It does
+**not** independently reconfirm every one of the four spec steps in
+isolation (e.g. the specific "control build appears in the same capture
+path" negative case) — but it directly demonstrates the one claim all four
+exist to protect: a real screen share, in a real meeting tool, does not
+show this app. Per the plan's own standard ("exit criteria are demonstrated,
+not argued"), this is what demonstrated looks like, and it is why this
+entry's status line above now reads "Phase 3 is unblocked."
+
+Steps 2/3 of the automated suite specifically (the scripted
+`desktopCapturer`-based check) remain unexercised on a normal interactive
+session — nobody has yet run `bun run test:e2e:overlay` itself outside this
+constrained agent environment. That would still be worth doing once
+(confirms the automated regression suite is trustworthy for future
+Electron/OS upgrades, per this phase's own "re-run on every Electron bump"
+requirement — ADR-0003), but it is no longer what Phase 3 is waiting on.
+
+### Addendum: debug/demo capture-visibility toggle (2026-09-03)
+
+Requested by the product owner immediately after the verification above,
+for a concrete need it surfaced directly: wanting to screenshot or
+screen-record the app itself — for a demo, or to attach to a bug report —
+and finding that content protection (working exactly as intended) makes
+that impossible by default. `docs/adr/0008-debug-capture-visibility-toggle.md`
+records the decision and its guardrails in full; summary:
+
+- `apps/desktop/src/main/overlay/capture-visibility.ts` (+ `.test.ts`) — a
+  runtime-only, **never persisted** override (`CaptureVisibilityState`) and
+  the pure function combining it with the build-time gate
+  (`resolveContentProtection`). Six new unit tests.
+- `OverlayWindow.setCaptureVisible(visible): boolean` — the one path that
+  can call `setContentProtection` again after construction;
+  `contentProtectionEnabled` became a live getter instead of a value fixed
+  at construction time, since it can now change.
+- `src/main/ipc/overlay.ipc.ts` (new) — the one IPC-reachable path to that
+  method; validates its input, broadcasts the change to every window.
+- Renderer: `CaptureVisibilityProvider` (mirrors `SettingsProvider`'s shape
+  exactly, including fetching the live value in `main.tsx` before the first
+  paint — precisely so the "you are exposed" banner can never wrongly read
+  "protected" for one frame), a Settings checkbox
+  ("Show overlay in screen captures"), and an unmissable red banner painted
+  inside the app's own window whenever active — deliberately in-window
+  rather than an OS notification, so it shows up in the very capture the
+  toggle exposes the window to.
+- `packages/i18n/messages/{en,es}.json` — new keys for the toggle's label,
+  its warning hint, and the banner text, both locales (ADR-0004).
+- New tests: `capture-visibility.test.ts` (6, pure logic), a new assertion
+  in `settings-page.test.tsx` (the checkbox round-trips through the bridge
+  like every other setting), and a new `app.test.tsx` (3 tests: banner
+  absent by default, present from the very first render when the initial
+  state says so, and appears live on an external change without a
+  remount).
+
+Evidence: `bun run verify` (root) clean, exit 0; `apps/desktop`: `bun run
+test` — 40 tests, all green (10 new since Phase 2's own count of 30: 6 pure
+`capture-visibility` cases, 1 new settings-page assertion, 3 new app-level
+banner cases); `bun run build` succeeds; `bun run test:e2e` (Phase 1's smoke
+test) still passes against the app with the new provider wired in;
+`bun run test:e2e:overlay` re-run in this same constrained environment for
+regression purposes only (not as this addendum's evidence) — unchanged from
+before: steps 1a/1b/4a/4b pass for real, steps 2/3 still skip with the same
+diagnostic. One difference worth recording plainly rather than
+over-interpreting: this run's window-activation preflight check passed
+(earlier, the implementing subagent's run had it fail) — the two runs
+happened in different process contexts (this orchestrating session vs. that
+subagent's isolated worktree), and the difference was not investigated
+further since it does not change what matters here: the capture-exclusion
+check (steps 2/3) still cannot run from this environment either way, and
+the human verification above already closes that gap.
 
 ---

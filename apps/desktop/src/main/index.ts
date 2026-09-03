@@ -5,6 +5,7 @@ import type { Locale } from "@invisible-assistant/i18n";
 import icon from "../../resources/icon.png?asset";
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
+import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
@@ -79,6 +80,7 @@ function bootstrap(): void {
     loadRenderer: loadOverlayRenderer,
     isQuitting: () => quitting,
   });
+  registerOverlayIpc(overlay);
 
   tray = createTray({
     window: overlay.window,

@@ -1,15 +1,31 @@
 import { app, BrowserWindow } from "electron";
+import { resolveContentProtection } from "./capture-visibility";
 import { shouldEnableContentProtection } from "./content-protection-gate";
 import { MIN_WINDOW_SIZE, type OverlayWindowStateStore } from "./overlay-window-state";
 import { platformOverlayActions, type PlatformOverlayAction } from "./platform-overlay-actions";
 
 export interface OverlayWindow {
   readonly window: BrowserWindow;
-  /** Whether `setContentProtection(true)` actually ran — false only in a dev-only control build (see `content-protection-gate.ts`). */
+  /**
+   * Whether `setContentProtection` is in effect *right now* — false in a
+   * dev-only control build (see `content-protection-gate.ts`), or whenever
+   * the debug/demo override (`capture-visibility.ts`) has suspended it. Reads
+   * live state, not a value captured once at construction — see
+   * `setCaptureVisible`.
+   */
   readonly contentProtectionEnabled: boolean;
   hide(): void;
   /** Restores visibility without stealing OS focus. Always `showInactive()` — never `show()`/`focus()`. */
   restore(): void;
+  /**
+   * The debug/demo override (`docs/adr/0008-debug-capture-visibility-toggle.md`):
+   * suspends (or restores) content protection on the live window, so its
+   * owner can record a demo or a bug report. A no-op, by construction, on a
+   * build that could not protect in the first place (`baseProtectionEnabled`
+   * is `false`) — there is nothing to suspend. Returns the protection state
+   * actually applied afterwards, so callers never have to re-derive it.
+   */
+  setCaptureVisible(visible: boolean): boolean;
 }
 
 export interface RegisterOverlayWindowOptions {
@@ -70,7 +86,19 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
 
   // The load-bearing call. Immediately after construction; nothing above
   // this line does anything but construct the BrowserWindow object.
-  const contentProtectionEnabled = shouldEnableContentProtection({ isPackaged: app.isPackaged });
+  //
+  // `baseProtectionEnabled` is fixed for the process's lifetime — it answers
+  // "can this build protect at all?" (false only in the dev-only control
+  // build). `debugCaptureVisible` is the one piece of state `setCaptureVisible`
+  // below is allowed to change; `resolveContentProtection` combines the two
+  // on every change so the two concerns never have to be re-reasoned about
+  // together anywhere else.
+  const baseProtectionEnabled = shouldEnableContentProtection({ isPackaged: app.isPackaged });
+  let debugCaptureVisible = false;
+  let contentProtectionEnabled = resolveContentProtection({
+    baseProtectionEnabled,
+    debugCaptureVisible,
+  });
   window.setContentProtection(contentProtectionEnabled);
 
   applyPlatformActions(window, platformOverlayActions(process.platform));
@@ -93,9 +121,20 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
 
   return {
     window,
-    contentProtectionEnabled,
+    get contentProtectionEnabled() {
+      return contentProtectionEnabled;
+    },
     hide: () => window.hide(),
     restore: () => window.showInactive(),
+    setCaptureVisible: (visible: boolean): boolean => {
+      debugCaptureVisible = visible;
+      contentProtectionEnabled = resolveContentProtection({
+        baseProtectionEnabled,
+        debugCaptureVisible,
+      });
+      window.setContentProtection(contentProtectionEnabled);
+      return contentProtectionEnabled;
+    },
   };
 }
 

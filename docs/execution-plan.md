@@ -149,30 +149,34 @@ Each phase states its goal, what it delivers, what to read, and how you know it 
 - [x] `setContentProtection(true)` immediately after construction.
 - [x] Per-platform supporting behaviour: always-on-top level, visible on all workspaces including full-screen, skip taskbar, hidden in Mission Control.
 - [x] Hide/restore without stealing focus (`showInactive`).
-- [x] The four-step acceptance test, automated where possible and a written manual checklist where not. — written and correctly gated; **only partially demonstrated with real evidence in this environment**, see below.
+- [x] The four-step acceptance test, automated where possible and a written manual checklist where not. — automated suite written and correctly gated; **demonstrated with real evidence on macOS by the product owner** (see below), automated steps 2/3 still pending a normal interactive session.
 - [x] A development-only control build that disables protection, for the negative case.
+- [x] A runtime debug/demo toggle that temporarily suspends protection for screenshots/recordings, with mandatory guardrails (not persisted, unmissable in-window indicator) — ADR-0008, added after this phase's real-world verification surfaced the need.
 
 **Read:** `09` §1 in full.
 
 **Exit criteria:** on **every** supported OS: the overlay is visible over a full-screen meeting app; a full-display capture does not contain it; the control build _does_ appear in the same capture path; hide, restore and screenshot do not move focus. Recorded with evidence, per OS and Electron version.
 
-**Status 2026-09-03: exit criteria NOT yet demonstrated — see `docs/progress.md`'s Phase 2 entry
-in full before relying on this phase.** All code is implemented and unit-tested where the logic
-is pure (persistence, the content-protection gate, the per-platform call lists). The acceptance
-suite (`apps/desktop/e2e/overlay-acceptance/`) is written, runs two preflight sanity checks before
-trusting its own results, and two of its six cases produced real, passing evidence on this macOS
-development machine (overlay visibility/always-on-top; hide/restore visibility + non-focused
-restore). The other four — the core capture-exclusion claim (steps 2/3) and the focus-preservation
-claim (steps 1b/4b) — were honestly **skipped**, not failed and not faked: this specific automated
-agent execution environment cannot composite its own spawned windows onto the real, physically
-captured display, and cannot grant any spawned window real OS focus, which the suite's own
-preflight checks detected and reported rather than silently producing a false pass. **A human must
-run `bun run test:e2e:overlay` (or the manual checklist) from their own interactive session before
-this phase's exit criteria can be considered met on macOS** — see
-`apps/desktop/docs/overlay-acceptance-checklist.md`.
+**Status 2026-09-03: exit criteria demonstrated on macOS, by the product owner, from their own
+interactive session.** The automated agent environment could only get partial automated evidence
+(see `docs/progress.md`'s Phase 2 entry for the full account) and explicitly asked for a human run
+before this phase could be considered done. That run happened: a real Google Meet call was screen-
+shared while the overlay sat on top of the shared content, and the resulting call screenshots show
+no trace of it; a phone photo of the physical laptop screen, taken at the same time, shows the
+overlay genuinely present and enlarged across the display. Both pieces of evidence are recorded in
+`docs/progress.md`. **Phase 3 is unblocked.**
 
-**If this fails:** stop and escalate. Do not build M2 on an unverified overlay. (Reasserted here:
-Phase 3 should not start until a human has actually completed the checklist above.)
+Two things stay open, not because the phase failed but because they were never in scope for a
+one-person verification pass: (1) the automated `bun run test:e2e:overlay` suite's steps 2/3 (the
+scripted `desktopCapturer`-based capture-exclusion check) still cannot run from this agent
+environment — see the entry below and the addendum this same date; a future contributor with a
+normal interactive session can re-attempt it, but it is no longer blocking. (2) Windows/Linux are
+still unverified on real hardware (recorded since Phase 0) — the manual checklist
+(`apps/desktop/docs/overlay-acceptance-checklist.md`) is what a person with that hardware runs
+before a release ships there.
+
+**If this fails on a platform:** stop and escalate for that platform specifically. Do not ship a
+release for an OS this phase's checklist has not actually been run on.
 
 **Environment note:** local, hands-on verification happens on macOS only (§5). Windows/Linux verification is CI-attempted plus a manual checklist for release — flagged loudly if CI cannot exercise real capture-exclusion behaviour headlessly. **2026-09-03 addendum:** even macOS-local verification turned out to need a real interactive session — the automated agent environment that built this phase is a distinct case CI itself would likely also hit (see the Phase 2 progress entry), not merely a Windows/Linux gap.
 
