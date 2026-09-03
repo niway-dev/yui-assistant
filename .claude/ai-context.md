@@ -1,29 +1,24 @@
-# AI Assistant Context — Monorepo Template
+# AI Assistant Context — invisible-assistant
 
-Working notes for the template. The reusable patterns (auth, data loading, caching) differ per
-chosen pattern and live in the [general-knowledge hub](https://github.com/csdev19/general-knowledge) —
-link out, don't re-document.
+Working notes for this project. The reusable patterns (auth, data loading, caching) live in the
+[general-knowledge hub](https://github.com/csdev19/general-knowledge) — link out, don't re-document.
 
-## Auth differs by pattern
+## Auth
 
-- **Client-Server (Elysia / Hono):** the web app proxies `/api/auth/*` to the API Worker
-  (same-origin cookies on Cloudflare Workers via Service Bindings). Better Auth runs in the API app;
-  the web app has no local auth instance. See
-  [api/](https://github.com/csdev19/general-knowledge/blob/main/api/README.md).
-- **Fullstack serverFn:** TanStack Start runs auth inside its own server functions.
-- **Convex:** Better Auth runs **inside** the Convex deployment (`@convex-dev/better-auth`), serving
-  `/api/auth/*` from Convex's HTTP router — no separate API worker, no proxy. SDK versions are pinned
-  (critical on Expo SDK 57). See
-  [convex/better-auth](https://github.com/csdev19/general-knowledge/blob/main/convex/better-auth.md).
+The web app (`apps/web-hono`) proxies `/api/auth/*` to the API Worker (`apps/server-hono`) —
+same-origin cookies on Cloudflare Workers via Service Bindings. Better Auth runs in the API app;
+the web app has no local auth instance. See
+[api/](https://github.com/csdev19/general-knowledge/blob/main/api/README.md) and the
+[hono recipe](https://github.com/csdev19/general-knowledge/blob/main/stacks/fullstack-hono-orpc.md).
+The desktop app (`apps/desktop`) is local-first and does not go through this proxy — see
+`.claude/architecture.md`.
 
 ## Data loading
 
 The TanStack Query server pre-loading pattern (route `loader` + `queryClient.ensureQueryData` sharing
 a `queryOptions` factory with the component hook, `keepPreviousData`, `invalidateQueries` on
-mutations) is used by the non-Convex web patterns. Full write-up:
-[web/data-loading](https://github.com/csdev19/general-knowledge/blob/main/web/data-loading.md). The
-Convex pattern uses reactive `useQuery` subscriptions instead —
-[convex/client-connection](https://github.com/csdev19/general-knowledge/blob/main/convex/client-connection.md).
+mutations) is used by `apps/web-hono`. Full write-up:
+[web/data-loading](https://github.com/csdev19/general-knowledge/blob/main/web/data-loading.md).
 
 ## Conventions
 

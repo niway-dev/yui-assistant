@@ -27,7 +27,7 @@ the **same port** in `src/main/infrastructure/sqlite-todo.repository.ts`, agains
 on-device SQLite.
 
 Because both are adapters of one port, the use cases in
-`@monorepo-template/application` run unchanged on either side — `src/main/ipc/todos.ipc.ts`
+`@invisible-assistant/application` run unchanged on either side — `src/main/ipc/todos.ipc.ts`
 calls the very same `createTodo` / `listTodos` / `updateTodo` / `deleteTodo` the
 API Worker calls. `sqlite-todo.repository.test.ts` asserts exactly that.
 
@@ -57,7 +57,7 @@ src/
 | `domain`      | main            | the `ITodoRepository` port, Zod schemas for IPC validation        |
 | `application` | main            | the use cases, given the local adapter                            |
 | `i18n`        | main + renderer | `core` for the tray; `I18nProvider` / `useTranslations` in the UI |
-| `tokens`      | renderer        | `@import "@monorepo-template/tokens/css/desktop"` in `base.css`   |
+| `tokens`      | renderer        | `@import "@invisible-assistant/tokens/css/desktop"` in `base.css` |
 
 Those four sit in **`devDependencies`, deliberately**. `externalizeDepsPlugin`
 externalizes exactly what `dependencies` lists, and electron-builder packages

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 /**
- * Toggles the `.dark` class that `@monorepo-template/tokens` keys its dark
+ * Toggles the `.dark` class that `@invisible-assistant/tokens` keys its dark
  * palette on.
  *
  * There is deliberately no branch on the stored preference here: the main

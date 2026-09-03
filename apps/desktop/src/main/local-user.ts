@@ -4,7 +4,7 @@
  * every row belongs to one synthetic owner.
  *
  * Keeping the port's shape rather than forking it is deliberate: the use cases in
- * `@monorepo-template/application` stay usable verbatim, and if the app later
+ * `@invisible-assistant/application` stay usable verbatim, and if the app later
  * gains sign-in (see the Better Auth `bearer` approach in the README), this
  * constant becomes the real user id with no change to the adapter.
  */

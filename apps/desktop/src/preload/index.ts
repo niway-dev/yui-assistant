@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
-import type { CreateTodo, UpdateTodo } from "@monorepo-template/domain/schemas";
-import type { Locale } from "@monorepo-template/i18n";
+import type { CreateTodo, UpdateTodo } from "@invisible-assistant/domain/schemas";
+import type { Locale } from "@invisible-assistant/i18n";
 import { IPC, type AppSettings, type DesktopApi, type ThemePreference } from "@shared/types";
 
 /**

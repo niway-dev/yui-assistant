@@ -1,6 +1,6 @@
-import type { CreateTodo, TodoBase, UpdateTodo } from "@monorepo-template/domain/schemas";
+import type { CreateTodo, TodoBase, UpdateTodo } from "@invisible-assistant/domain/schemas";
 import type { AppSettings, DesktopApi, ThemePreference } from "@shared/types";
-import type { Locale } from "@monorepo-template/i18n";
+import type { Locale } from "@invisible-assistant/i18n";
 
 /**
  * An in-memory stand-in for the preload bridge.

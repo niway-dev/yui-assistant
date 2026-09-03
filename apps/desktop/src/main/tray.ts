@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { Menu, Tray, nativeImage, type BrowserWindow } from "electron";
-import { createAppTranslator } from "@monorepo-template/i18n/core";
-import { SUPPORTED_LOCALES, type Locale } from "@monorepo-template/i18n";
+import { createAppTranslator } from "@invisible-assistant/i18n/core";
+import { SUPPORTED_LOCALES, type Locale } from "@invisible-assistant/i18n";
 import type { AppSettings } from "@shared/types";
 
 /** Explicit map, so a new locale fails to compile until its label is added. */

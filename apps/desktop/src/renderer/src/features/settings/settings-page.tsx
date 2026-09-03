@@ -1,4 +1,4 @@
-import { SUPPORTED_LOCALES, isLocale, useTranslations } from "@monorepo-template/i18n";
+import { SUPPORTED_LOCALES, isLocale, useTranslations } from "@invisible-assistant/i18n";
 import { THEME_PREFERENCES, isThemePreference } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
 import { Card } from "@renderer/ui/card";

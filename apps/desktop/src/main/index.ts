@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { app, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
-import type { Locale } from "@monorepo-template/i18n";
+import type { Locale } from "@invisible-assistant/i18n";
 import icon from "../../resources/icon.png?asset";
 import { openDatabase } from "./infrastructure/database";
 import { SettingsStore } from "./infrastructure/settings-store";
@@ -61,7 +61,7 @@ function createWindow(): BrowserWindow {
 
 /**
  * Composition root. Everything the app depends on is constructed here and passed
- * down explicitly — the use cases in `@monorepo-template/application` receive the
+ * down explicitly — the use cases in `@invisible-assistant/application` receive the
  * SQLite adapter, and nothing below this function knows where the data lives.
  */
 function bootstrap(): void {

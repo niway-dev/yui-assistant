@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createTodo, listTodos, updateTodo } from "@monorepo-template/application";
+import { createTodo, listTodos, updateTodo } from "@invisible-assistant/application";
 import { openDatabase } from "./database";
 import { SqliteTodoRepository } from "./sqlite-todo.repository";
 
@@ -89,7 +89,7 @@ describe("SqliteTodoRepository", () => {
 
   /**
    * The reason this app exists inside the template: the use cases in
-   * `@monorepo-template/application` are written against the port, so they run
+   * `@invisible-assistant/application` are written against the port, so they run
    * unchanged on this local adapter and on the server's Drizzle one.
    */
   it("runs the shared use cases against the local adapter", async () => {

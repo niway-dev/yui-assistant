@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import type { ITodoRepository } from "@monorepo-template/domain/repositories";
-import type { CreateTodo, TodoBase, UpdateTodo } from "@monorepo-template/domain/schemas";
+import type { ITodoRepository } from "@invisible-assistant/domain/repositories";
+import type { CreateTodo, TodoBase, UpdateTodo } from "@invisible-assistant/domain/schemas";
 
 /** A row exactly as SQLite returns it — snake_case, numbers for bools and dates. */
 interface TodoRow {
@@ -41,7 +41,7 @@ function toDomain(row: TodoRow): TodoBase {
  * This is the point of the desktop app inside this template: the same port that
  * `packages/infra-db` implements against Drizzle/Postgres for the server is
  * implemented here against on-device SQLite. The use cases in
- * `@monorepo-template/application` are shared verbatim between the two — swapping
+ * `@invisible-assistant/application` are shared verbatim between the two — swapping
  * the adapter is the only difference.
  */
 export class SqliteTodoRepository implements ITodoRepository {

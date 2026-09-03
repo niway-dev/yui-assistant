@@ -1,5 +1,5 @@
-import type { CreateTodo, TodoBase, UpdateTodo } from "@monorepo-template/domain/schemas";
-import type { Locale } from "@monorepo-template/i18n";
+import type { CreateTodo, TodoBase, UpdateTodo } from "@invisible-assistant/domain/schemas";
+import type { Locale } from "@invisible-assistant/i18n";
 import type { AppSettings, ThemePreference } from "./settings";
 
 /**
