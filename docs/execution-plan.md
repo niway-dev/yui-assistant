@@ -145,20 +145,36 @@ Each phase states its goal, what it delivers, what to read, and how you know it 
 
 **Deliverables**
 
-- [ ] Frameless, transparent, shadowless window with persisted size/position and minimum-size floors.
-- [ ] `setContentProtection(true)` immediately after construction.
-- [ ] Per-platform supporting behaviour: always-on-top level, visible on all workspaces including full-screen, skip taskbar, hidden in Mission Control.
-- [ ] Hide/restore without stealing focus (`showInactive`).
-- [ ] The four-step acceptance test, automated where possible and a written manual checklist where not.
-- [ ] A development-only control build that disables protection, for the negative case.
+- [x] Frameless, transparent, shadowless window with persisted size/position and minimum-size floors.
+- [x] `setContentProtection(true)` immediately after construction.
+- [x] Per-platform supporting behaviour: always-on-top level, visible on all workspaces including full-screen, skip taskbar, hidden in Mission Control.
+- [x] Hide/restore without stealing focus (`showInactive`).
+- [x] The four-step acceptance test, automated where possible and a written manual checklist where not. — written and correctly gated; **only partially demonstrated with real evidence in this environment**, see below.
+- [x] A development-only control build that disables protection, for the negative case.
 
 **Read:** `09` §1 in full.
 
 **Exit criteria:** on **every** supported OS: the overlay is visible over a full-screen meeting app; a full-display capture does not contain it; the control build _does_ appear in the same capture path; hide, restore and screenshot do not move focus. Recorded with evidence, per OS and Electron version.
 
-**If this fails:** stop and escalate. Do not build M2 on an unverified overlay.
+**Status 2026-09-03: exit criteria NOT yet demonstrated — see `docs/progress.md`'s Phase 2 entry
+in full before relying on this phase.** All code is implemented and unit-tested where the logic
+is pure (persistence, the content-protection gate, the per-platform call lists). The acceptance
+suite (`apps/desktop/e2e/overlay-acceptance/`) is written, runs two preflight sanity checks before
+trusting its own results, and two of its six cases produced real, passing evidence on this macOS
+development machine (overlay visibility/always-on-top; hide/restore visibility + non-focused
+restore). The other four — the core capture-exclusion claim (steps 2/3) and the focus-preservation
+claim (steps 1b/4b) — were honestly **skipped**, not failed and not faked: this specific automated
+agent execution environment cannot composite its own spawned windows onto the real, physically
+captured display, and cannot grant any spawned window real OS focus, which the suite's own
+preflight checks detected and reported rather than silently producing a false pass. **A human must
+run `bun run test:e2e:overlay` (or the manual checklist) from their own interactive session before
+this phase's exit criteria can be considered met on macOS** — see
+`apps/desktop/docs/overlay-acceptance-checklist.md`.
 
-**Environment note:** local, hands-on verification happens on macOS only (§5). Windows/Linux verification is CI-attempted plus a manual checklist for release — flagged loudly if CI cannot exercise real capture-exclusion behaviour headlessly.
+**If this fails:** stop and escalate. Do not build M2 on an unverified overlay. (Reasserted here:
+Phase 3 should not start until a human has actually completed the checklist above.)
+
+**Environment note:** local, hands-on verification happens on macOS only (§5). Windows/Linux verification is CI-attempted plus a manual checklist for release — flagged loudly if CI cannot exercise real capture-exclusion behaviour headlessly. **2026-09-03 addendum:** even macOS-local verification turned out to need a real interactive session — the automated agent environment that built this phase is a distinct case CI itself would likely also hit (see the Phase 2 progress entry), not merely a Windows/Linux gap.
 
 ---
 
