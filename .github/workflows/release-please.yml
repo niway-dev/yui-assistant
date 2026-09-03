@@ -1,0 +1,29 @@
+name: release-please
+
+# Watches conventional-commit history on main and opens/maintains a release PR
+# for apps/desktop, bumping its package.json version and CHANGELOG.md.
+# Scoped to apps/desktop only for now (docs/execution-plan.md Phase 0) — that
+# is the desktop overlay product this plan builds; apps/web-hono/server-hono
+# are inert per docs/adr/0003-overlay-stack-and-electron-pin.md and are not
+# versioned here yet.
+#
+# On merge of the release PR, release-please tags `desktop-v<version>`, which
+# triggers the existing release-desktop.yml (signing/notarising/publishing).
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
