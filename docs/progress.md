@@ -695,3 +695,359 @@ check (steps 2/3) still cannot run from this environment either way, and
 the human verification above already closes that gap.
 
 ---
+
+## Phase 3 — Shortcuts and click-through
+
+**Date:** 2026-09-03
+**Status:** exit criteria demonstrated, scoped as below.
+
+### Scope, decided before writing any code
+
+Two deliberate scoping decisions, both flagged explicitly so Phase 6-8 extend
+rather than rediscover them:
+
+1. **Six actions, not the spec's full seven.** Per
+   `docs/adr/0009-emergency-erase-dropped-for-now.md`, emergency erase is
+   dropped entirely: not in `SHORTCUT_ACTIONS`, not bindable, not in the
+   editor. Per the spec's own table, the three session/answer-thread actions
+   (Ask/capture screen, previous/next answer, scroll thread) are **also**
+   absent from this phase — those features do not exist yet (no session, no
+   Ask, no answer thread; Phases 6-8 build them). Adding shortcut bindings
+   for actions with nothing behind them would be dead code. `ShortcutAction`
+   (`src/shared/types/shortcuts.ts`) is exactly: `moveOverlayUp`,
+   `moveOverlayDown`, `moveOverlayLeft`, `moveOverlayRight`,
+   `toggleVisibility`, `toggleClickThrough`. **Phase 6-8: extend
+   `SHORTCUT_ACTIONS` and `SHORTCUT_DEFINITIONS` when those features land —
+   do not treat their absence here as an oversight.**
+2. **"Off automatically when leaving the live view" is deferred, not
+   implemented.** There is no live session view yet (Phase 7 builds it) —
+   this app currently has exactly one window with two tabs (Overlay,
+   Settings), not a distinct "live" surface to leave. The click-through
+   toggle itself (main-process boolean, IPC, visual indicator) is built and
+   tested fully now; the "auto-off" behaviour has no real trigger to attach
+   to yet. **Phase 7: when the live thread view exists, wire it to call
+   `overlay:set-click-through(false)` (or the equivalent internal call) on
+   leaving that view** — this paragraph is the pointer so that phase doesn't
+   have to rediscover the gap.
+
+### What was built
+
+**Shared types** (`src/shared/types/`)
+
+- `shortcuts.ts` (new) — `SHORTCUT_ACTIONS`/`ShortcutAction`,
+  `isShortcutAction`, `ShortcutSettings = Record<ShortcutAction, string>`,
+  `ShortcutDefinition` (per-action `macAccelerator`/`otherAccelerator` as
+  plain data — no `process.platform` read here — plus `label`/`description`
+  as **typed i18n message keys**, not literal English; see "Judgment calls"),
+  `SHORTCUT_DEFINITIONS` with the documented default set. Shape adapted from
+  Kaipu's `SHORTCUT_ACTIONS`/`ShortcutSettings`/`ShortcutDefinition`/
+  `SHORTCUT_DEFINITIONS` (`kaipu-record-monorepo`'s
+  `src/shared/types/ipc.ts`), reused per ADR-0005.
+- `settings.ts` — `AppSettings` gains `shortcuts: ShortcutSettings`.
+- `ipc.ts` — six new `shortcuts:*` channels, three new `overlay:*-click-through`
+  channels, alongside the existing capture-visibility ones.
+- `electron-api.ts` — `DesktopApi.shortcuts` (new) and
+  `DesktopApi.overlay.{get,set}ClickThrough`/`onClickThroughChanged` (new).
+- `index.ts` — barrel exports for the above.
+- `packages/i18n/src/index.ts` — new `MessageKey` export (`MessageKeys<Messages, NestedKeyOf<Messages>>`,
+  both types re-exported from `use-intl`, already a direct dependency of
+  `@invisible-assistant/i18n`): the exact literal-key type `useTranslations()`'s
+  own `t()` is checked against, reused so `ShortcutDefinition.label`/`description`
+  get the same compile-time guarantee a component's own `t("...")` call gets,
+  instead of widening to a plain `string`. Type-only — no new runtime
+  dependency; see "Judgment calls."
+
+**Main process** (`src/main/`)
+
+- `shortcuts/global-shortcuts.ts` (+ `.test.ts`, new directory) —
+  `registerGlobalShortcuts({ getShortcuts, handlers })` returning
+  `{ apply, getStatus, unregisterAll }`. Pattern adapted from Kaipu's
+  `src/main/shortcuts/global-shortcuts.ts` (register/apply/unregister/getStatus),
+  reused per ADR-0005 — adapted, not copied: returns an object from a
+  factory instead of Kaipu's module-level singleton (`let deps`), matching
+  this repo's own composition-root convention from Phase 1. `apply()` is
+  unregister-all-then-re-register, genuinely idempotent; `globalShortcut.register`'s
+  throw and `false` return are both captured in the status map, never
+  swallowed.
+- `shortcuts/default-shortcuts.ts` (+ `.test.ts`) —
+  `resolveDefaultShortcuts(platform: NodeJS.Platform): ShortcutSettings`,
+  mirroring `shouldEnableContentProtection`'s `isPackaged` parameter and
+  `platformOverlayActions(platform)`'s shape exactly — takes platform as data,
+  never reads `process.platform` itself.
+- `overlay/overlay-move.ts` (+ `.test.ts`, new) — `computeOverlayMove(direction,
+current, workAreaSize)`, the pure "10% of the work area" arithmetic, kept
+  separate from `overlay-window.ts` for the same reason
+  `platform-overlay-actions.ts` and `content-protection-gate.ts` stay pure:
+  unit-testable without a live `BrowserWindow`.
+- `overlay/overlay-window.ts` — `OverlayWindow` gains `clickThroughEnabled`
+  (live getter), `setClickThrough(enabled)` (mirrors `setCaptureVisible`'s
+  shape exactly: one call site for `setIgnoreMouseEvents`), and
+  `moveBy(direction)`. `moveBy` needs **no new persistence code**:
+  `window.setPosition` fires the same native `move` event a drag does, and
+  the existing `persistBoundsOnChange` listener (Phase 2) already persists
+  through `OverlayWindowStateStore` on that event — a programmatic move and a
+  drag converge on the exact same code path.
+- `infrastructure/settings-store.ts` (+ `.test.ts`) — constructor now takes
+  `defaultShortcuts: ShortcutSettings` as an explicit second parameter
+  (never reads `process.platform`); `sanitize()` extended with
+  `sanitizeShortcuts()`, falling back **per action** (a corrupted
+  `moveOverlayUp` doesn't discard a valid `toggleVisibility`), mirroring the
+  existing per-field `locale`/`theme` fallback shape.
+- `index.ts` (`bootstrap()`) — the one place `process.platform` is read to
+  resolve defaults via `resolveDefaultShortcuts`; wires the six shortcut
+  handlers (moves call `overlay.moveBy`, toggle-visibility calls the existing
+  `hide()`/`restore()` based on `window.isVisible()`, toggle-click-through
+  goes through `overlayIpc.setClickThrough` — see "Judgment calls" — so a
+  shortcut-driven toggle broadcasts identically to an IPC-driven one);
+  `overlay.window.on("closed", () => shortcuts.apply())` (defensive
+  re-registration) and `app.on("will-quit", () => shortcuts.unregisterAll())`.
+- `ipc/overlay.ipc.ts` — extended for click-through (`overlay:get-click-through`,
+  `overlay:set-click-through`, `overlay:click-through-changed`), alongside
+  the existing capture-visibility channels in the same file; now returns
+  `{ setClickThrough }` so `bootstrap()`'s shortcut handler and the IPC
+  handler share one broadcasting code path.
+- `ipc/shortcuts.ipc.ts` (new) — `shortcuts:get`/`update`/`get-status`/`suspend`/`resume`,
+  broadcasting `shortcuts:changed`. Deliberately its own file, not folded
+  into `settings.ipc.ts`: rebinding needs to re-`apply()` live registration,
+  which generic `settings:update` knows nothing about; `settings:update`'s
+  own `validate()` is deliberately **not** extended to accept a `shortcuts`
+  patch, so this file stays the one path a rebinding can travel.
+
+**Renderer** (`src/renderer/src/`)
+
+- `app/click-through-context.tsx` (new) — `ClickThroughProvider`, a
+  deliberate carbon copy of `capture-visibility-context.tsx`'s shape (fetch
+  live value before first paint, subscribe to the broadcast channel) but its
+  own separate context — click-through and capture-visibility are
+  independent booleans that can both be true at once.
+- `app/shortcuts-context.tsx` (new) — `ShortcutsProvider`
+  (`shortcuts`/`status`/`updateShortcut`/`suspend`/`resume`), same
+  "fetch before first paint" shape.
+- `app/app.tsx` + `app.module.css` — a second banner, `clickThroughBanner`
+  (amber `#d97706`, "◇ Click-through is on…"), visually distinct from the
+  existing red `captureVisibleBanner` — see "Judgment calls."
+- `features/settings/shortcut-accelerator.ts` (+ `.test.ts`, new) — the
+  ADR-0010 conversion seam: `recordedHotkeyToAccelerator` (TanStack
+  `Hotkey` string → Electron accelerator string) and `formatAccelerator`
+  (accelerator string → display label). See "The `useHotkeyRecorder` shape"
+  below — this is where the confirmed, non-obvious behaviour lives.
+- `features/settings/shortcuts-section.tsx` (+ `.test.ts`, new) —
+  `ShortcutsSection`, listing all six `SHORTCUT_DEFINITIONS` rows inside a
+  `Card`. **One shared `useHotkeyRecorder` for the whole section, not one
+  per row** — see "Judgment calls."
+- `features/settings/settings-page.tsx` (+ `.test.ts`) — a new click-through
+  checkbox row (mirrors the existing debug-visibility checkbox exactly) plus
+  `<ShortcutsSection />` rendered below the main settings `Card`.
+- `features/settings/settings.module.css` — `.warning`, `.shortcutControls`,
+  `.accelerator`.
+- `main.tsx` — `Promise.all` now also fetches `overlay.getClickThrough()`,
+  `shortcuts.get()`, `shortcuts.getStatus()` before the first paint, wiring
+  `ClickThroughProvider`/`ShortcutsProvider` into the tree.
+- `preload/index.ts` — bridges every new channel.
+- `test/fake-api.ts` + `test/render.tsx` — extended to cover
+  click-through/shortcuts state, including `suspendCalls`/`resumeCalls`
+  counters used to pin the "resume runs regardless of outcome" behaviour
+  explicitly.
+- `app/app.test.tsx` — new `describe("App click-through banner")` mirroring
+  the capture-visibility block's exact three-case shape (absent by default,
+  present from first render, appears live on an external change), plus a
+  fourth case pinning the two banners never render identical text.
+
+### The `useHotkeyRecorder` shape, confirmed against the installed package
+
+Read directly from `@tanstack/react-hotkeys@0.10.0`'s and
+`@tanstack/hotkeys@0.8.0`'s own TypeScript source (both ship `.ts` alongside
+their built output), not assumed from docs — ADR-0010 flagged this as
+unconfirmed by a single canonical example, and it turned out to matter:
+
+- `useHotkeyRecorder(options): { isRecording, recordedHotkey, startRecording,
+stopRecording, cancelRecording }` — the method names are
+  `startRecording`/`stopRecording`/`cancelRecording`, not the shorter
+  `start`/`stop`/`cancel` ADR-0010's own research guessed at (those are the
+  _core_ `HotkeyRecorder` class's method names; the React hook wraps them
+  with the longer names).
+- `recordedHotkey: Hotkey | null`, where `Hotkey` is a string of
+  `+`-joined modifier tokens plus one key token (e.g. `"Control+Alt+Up"`).
+- **The one genuinely non-obvious finding:** the modifiers are not always
+  the four canonical `Control`/`Alt`/`Shift`/`Meta` values the `Hotkey`
+  type's own doc comment leads with. `@tanstack/hotkeys`'s
+  `normalizedHotkeyStringFromParsed` (`src/parse.ts`) emits the literal
+  token **`"Mod"`** instead, whenever the platform's _primary_ modifier is
+  pressed alone — Cmd on mac, Ctrl on Windows/Linux. Pressing Cmd+M on macOS
+  therefore records `"Mod+M"`, not `"Meta+M"`. `recordedHotkeyToAccelerator`
+  handles `Mod` as a fifth modifier token, mapping it to Electron's own
+  `CommandOrControl` — the exact semantic match (same "Cmd on mac, Ctrl
+  elsewhere, one string" meaning).
+- An empty string (`""`) is a real, valid `recordedHotkey`/`onRecord` value —
+  `HotkeyRecorder`'s own "clear the binding" signal (Backspace/Delete with no
+  other modifiers held). `recordedHotkeyToAccelerator("")` returns `null`.
+- Electron's own accelerator modifier keywords (`electronjs.org`, Keyboard
+  Shortcuts tutorial, fetched directly), checked rather than assumed:
+  `Control`, `Alt`, `Shift`, and — this is what makes the `Mod`→`CommandOrControl`
+  mapping clean — `Meta` is a **documented alias of `Super`**, itself
+  documented as "Command (⌘) on macOS and Windows (⊞) on Windows/Linux." So
+  TanStack's four canonical modifiers need zero renaming at all
+  (`Control`→`Control`, `Alt`→`Alt`, `Shift`→`Shift`, `Meta`→`Meta`); only
+  `Mod` (→ `CommandOrControl`) and the four arrow keys (`ArrowUp` etc. →
+  Electron's `Up`/`Down`/`Left`/`Right`) needed a translation table at all.
+
+### Evidence
+
+- `bun run check-types` (root) — clean.
+- `bun run lint` (root, `oxlint --deny-warnings`) — 0 warnings, 0 errors,
+  204 files.
+- `cd apps/desktop && bun run build` — `electron-vite build` succeeds: main
+  179.03 kB, preload 4.62 kB, renderer 0.73 kB HTML + 7.12 kB CSS + 683.66 kB
+  JS.
+- `cd apps/desktop && bun run test` — **86 tests, 13 files, all green**
+  (46 new since Phase 2's addendum count of 40): `global-shortcuts.test.ts`
+  (7, mocking `electron`'s `globalShortcut` — see "Judgment calls"),
+  `default-shortcuts.test.ts` (4), `overlay-move.test.ts` (6),
+  `settings-store.test.ts` (+5 shortcuts-specific cases),
+  `shortcut-accelerator.test.ts` (12, the conversion/format pure functions),
+  `shortcuts-section.test.tsx` (6, exercising the **real**
+  `@tanstack/react-hotkeys` package against real `document`-level `keydown`
+  events, not a mock — including the "resumes regardless of outcome" case
+  for success, Escape-cancel, button-cancel, and a rejected bare-key
+  capture), `settings-page.test.tsx` (+3), `app.test.tsx` (+4 for the
+  click-through banner).
+- `bun run verify` (root) — clean, exit 0, across all 14 workspace
+  packages/apps.
+- `cd apps/desktop && bun run test:e2e` (Phase 1 smoke test) — **1 passed**,
+  against the built app with every new subsystem wired into `bootstrap()`.
+- `cd apps/desktop && bun run test:e2e:overlay` (Phase 2's acceptance suite,
+  run for regression purposes as suggested) — **2 passed, 4 skipped, 0
+  failed** — unchanged from Phase 2's own documented result in this
+  environment: steps 1a/4a pass for real, steps 1b/2/3/4b skip with the same
+  diagnostic (capture pipeline and window activation both unavailable to
+  this specific agent process tree — a known, already-documented environment
+  limit, not a Phase 3 regression).
+- `git log` on this branch: no commit touches
+  `cheating-daddy-cris/{src,test,tools}` — only
+  `09-reimplementation-reference.md`'s §8 (the whole of it, per the task's
+  own instruction) was opened, via `Read`, never copied.
+  `kaipu-record-monorepo/apps/kaipu-record/src/main/shortcuts/global-shortcuts.ts`
+  and `src/shared/types/ipc.ts` were read as the explicitly-approved
+  ADR-0005 inputs, adapted rather than copied (see "What was built").
+  Electron's own docs (`electronjs.org`, fetched directly) and
+  `@tanstack/react-hotkeys`/`@tanstack/hotkeys`'s own installed `.ts` source
+  were the reference for every other implementation detail.
+
+### Judgment calls made this phase
+
+- **Action naming**: `moveOverlayUp`/`moveOverlayDown`/`moveOverlayLeft`/`moveOverlayRight`/`toggleVisibility`/`toggleClickThrough`
+  — camelCase, verb-first, matching the style Kaipu's own `SHORTCUT_ACTIONS`
+  uses (`startRecording`, `bringToFront`) rather than an abbreviated form.
+- **`global-shortcuts.ts` returns an object from a factory, not a module-level
+  singleton** (Kaipu's own shape). Same reasoning as Phase 1's own documented
+  choice to keep `SettingsStore`/`registerSettingsIpc` dependency-injected: a
+  returned object is trivially test-isolated (each test gets its own
+  instance, no shared `status` object leaking between test cases) and
+  matches this repository's established composition-root convention.
+- **Testing `global-shortcuts.ts` needs `vi.mock("electron", …)`, unlike
+  `content-protection-gate.test.ts`/`platform-overlay-actions.test.ts`.**
+  Those two files make no runtime Electron call at all (that's _why_ they
+  need no mock); `global-shortcuts.ts`'s whole job is to call
+  `globalShortcut.register`'s real return value, which cannot be expressed
+  as inert data the way `platformOverlayActions` describes calls without
+  invoking them. Mocking the `electron` module is the standard, idiomatic
+  way to unit-test Electron main-process code without a live process — same
+  goal (no live Electron process required), different technique, because
+  this file's job is different in kind.
+- **One shared `useHotkeyRecorder` instance for the whole `ShortcutsSection`,
+  not one per row.** `HotkeyRecorder` attaches a real capture-phase
+  `document.addEventListener('keydown', …, true)` the moment
+  `startRecording()` is called and only detaches it on stop/cancel/unmount.
+  A per-row instance would let a second row's "Record" click add a _second_
+  listener without removing the first row's — `stopPropagation()` (which is
+  all the library calls) does not stop sibling listeners on the same target,
+  only `stopImmediatePropagation()` would — so the very next keydown would be
+  recorded as **two different rows' new binding simultaneously**. One
+  recorder, gated by a `recordingAction: ShortcutAction | null` state value
+  that disables every other row's Record button while one is active, makes
+  that structurally impossible instead of relying on UI discipline.
+- **`ShortcutDefinition.label`/`description` are typed as `MessageKey`
+  (`@invisible-assistant/i18n`'s new export), not plain `string`.** Kaipu's
+  own `ShortcutDefinition` bakes literal English text directly into these
+  fields; ADR-0004 (i18n from the start, no hardcoded English) rules that out
+  outright, so the _shape_ is adapted (still an array of definitions, each
+  carrying label/description alongside the defaults) while the _values_
+  become i18n message keys. Confirmed empirically that a plain `string` type
+  does not satisfy `useTranslations()`'s own `t()` signature (a real
+  `tsc` error on the first attempt, not a guess) — `MessageKeys<Messages,
+NestedKeyOf<Messages>>`, both re-exported from `use-intl` (already a
+  direct dependency of `@invisible-assistant/i18n`), is the exact type `t()`
+  itself is checked against, so this field now gets the identical
+  compile-time guarantee a literal `t("...")` call gets.
+- **Click-through's indicator**: a second banner in `app.tsx`
+  (`clickThroughBanner`), same "in-window, not an OS notification" shape as
+  the existing capture-visible banner (so it shows up in the exact captures
+  the state affects — for click-through this is more "what the user sees in
+  their own window," but the shape stays consistent for one design
+  language), deliberately **amber (`#d97706`) with different copy ("◇
+  Click-through is on…")** against the existing banner's **red (`#dc2626`,
+  "⚠ Visible in screen captures…")** — the two states are independent and
+  can both be active at once, so `app.test.tsx` pins that they never render
+  the same text even when both banners are showing simultaneously.
+- **Toggle-click-through's shortcut handler calls `overlayIpc.setClickThrough`,
+  not `overlay.setClickThrough` directly.** The click-through indicator has
+  an IPC broadcast (`overlay:click-through-changed`) that every window needs
+  to hear regardless of _which_ trigger changed the state — the Settings
+  checkbox or the global shortcut. Routing both through the same function
+  (returned from `registerOverlayIpc`) means the broadcast only has to be
+  written once, mirroring exactly why `registerSettingsIpc` already returns
+  `{ apply }` for the tray menu to reuse.
+- **`moveBy` needed no new persistence path**, confirmed rather than assumed:
+  `BrowserWindow.setPosition` fires the same native `move` event a user drag
+  does, and Phase 2's `persistBoundsOnChange` already listens for exactly
+  that event to call `OverlayWindowStateStore.update` — a programmatic move
+  and a drag converge on the same code path with zero new wiring.
+  `recordedHotkeyToAccelerator` refuses to convert a modifierless combo (a
+  bare key, e.g. just `"A"`) into an accelerator: a _global_ shortcut with no
+  modifier would hijack that key for every application system-wide, which
+  this editor never offers as an option — this is a narrow, deliberate
+  addition beyond what the spec states explicitly, not a redesign.
+- **Settings UI structure**: no new top-level tab. The click-through
+  checkbox joins the existing settings `Card` as one more row (same shape as
+  the debug-visibility checkbox it sits beside); the six shortcuts get their
+  own `Card` (`ShortcutsSection`) rendered below it, inside the existing
+  "Settings" tab — a list of six repeating rows reads more naturally as its
+  own card than as more rows crammed into the preferences card, but there
+  was no product reason yet for a fourth top-level tab alongside
+  Overlay/Settings.
+- **Branch**: this worktree's isolation branch (`worktree-agent-aec84764b2c88da81`)
+  was created from `origin/main`, not from `phase-3-shortcuts-clickthrough` —
+  the harness's worktree defaults to the repository's default branch, and
+  `phase-3-shortcuts-clickthrough` was already checked out in the sibling
+  worktree at the same commit, so it could not be checked out a second time.
+  A new local branch (`phase-3-work`) was created at the exact same commit
+  (`bd4b0e0`, `phase-3-shortcuts-clickthrough`'s own tip) via `git checkout
+-b phase-3-work bd4b0e0`, so this phase's work sits on identical history —
+  content-wise indistinguishable from continuing directly on
+  `phase-3-shortcuts-clickthrough`. Flagged here in case the branch name
+  itself is unexpected when this diff is reviewed.
+
+### Not yet exercised
+
+- **Real global shortcuts firing while a different app has OS focus** —
+  `global-shortcuts.test.ts` proves the registration logic against a mocked
+  `globalShortcut`; `test:e2e:overlay`'s window-activation preflight fails in
+  this environment (documented since Phase 2), so no automated test here can
+  demonstrate a real cross-application keypress reaching the app. This needs
+  the same kind of human, interactive-session verification Phase 2's
+  capture-exclusion claim needed — not attempted here for the same reason.
+- **Windows/Linux** — `resolveDefaultShortcuts`'s branch for `win32`/`linux`
+  is unit-tested as data, not run on real Windows/Linux hardware (recorded
+  since Phase 0; no such hardware in this environment).
+- The `moveOverlayUp` etc. default accelerators (`Alt+Up` on mac, `Control+Up`
+  elsewhere) were not checked against every OS's own reserved shortcuts
+  (e.g. window-manager bindings some Linux desktop environments already use
+  for `Control`+arrow). Recorded here rather than assumed away; a future
+  contributor with that hardware should confirm no default collides with a
+  common desktop environment's own bindings.
+- Emergency erase, and the three session/answer-thread shortcuts — see
+  "Scope, decided before writing any code" above; both are deliberate
+  deferrals with a named future owner (ADR-0009 / Phase 6-8), not gaps found
+  late.
+
+---

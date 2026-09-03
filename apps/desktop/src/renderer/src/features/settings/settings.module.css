@@ -20,3 +20,25 @@
   color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
+
+.warning {
+  margin: 0.25rem 0 0;
+  color: #b45309;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.shortcutControls {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-shrink: 0;
+}
+
+.accelerator {
+  min-width: 8rem;
+  text-align: right;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}

@@ -1,6 +1,12 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
-import { IPC_CHANNELS, type AppSettings, type DesktopApi } from "@shared/types";
+import {
+  IPC_CHANNELS,
+  type AppSettings,
+  type DesktopApi,
+  type ShortcutAction,
+  type ShortcutSettings,
+} from "@shared/types";
 
 /**
  * The whole surface the renderer gets. Each method is a thin `invoke` — no
@@ -34,6 +40,27 @@ const api: DesktopApi = {
       const handler = (_event: unknown, visible: boolean): void => listener(visible);
       ipcRenderer.on(IPC_CHANNELS.overlayCaptureVisibleChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.overlayCaptureVisibleChanged, handler);
+    },
+    getClickThrough: () => ipcRenderer.invoke(IPC_CHANNELS.overlayGetClickThrough),
+    setClickThrough: (enabled: boolean) =>
+      ipcRenderer.invoke(IPC_CHANNELS.overlaySetClickThrough, enabled),
+    onClickThroughChanged: (listener: (enabled: boolean) => void) => {
+      const handler = (_event: unknown, enabled: boolean): void => listener(enabled);
+      ipcRenderer.on(IPC_CHANNELS.overlayClickThroughChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.overlayClickThroughChanged, handler);
+    },
+  },
+  shortcuts: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.shortcutsGet),
+    update: (action: ShortcutAction, accelerator: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.shortcutsUpdate, { action, accelerator }),
+    getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.shortcutsGetStatus),
+    suspend: () => ipcRenderer.invoke(IPC_CHANNELS.shortcutsSuspend),
+    resume: () => ipcRenderer.invoke(IPC_CHANNELS.shortcutsResume),
+    onChanged: (listener: (shortcuts: ShortcutSettings) => void) => {
+      const handler = (_event: unknown, shortcuts: ShortcutSettings): void => listener(shortcuts);
+      ipcRenderer.on(IPC_CHANNELS.shortcutsChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.shortcutsChanged, handler);
     },
   },
 };

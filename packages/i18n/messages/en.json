@@ -44,10 +44,44 @@
     "themeDark": "Dark",
     "storageHint": "Saved locally — nothing leaves this device.",
     "debugVisibilityTitle": "Show overlay in screen captures",
-    "debugVisibilityHint": "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app."
+    "debugVisibilityHint": "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app.",
+    "clickThroughTitle": "Click-through",
+    "clickThroughHint": "Mouse clicks pass through the window to whatever is behind it. If you turn this on from here, use the Toggle click-through shortcut below to turn it back off — the checkbox itself becomes unclickable while it's on."
   },
   "overlay": {
-    "captureVisibleBanner": "⚠ Visible in screen captures — not protected right now"
+    "captureVisibleBanner": "⚠ Visible in screen captures — not protected right now",
+    "clickThroughBanner": "◇ Click-through is on — clicks pass through to the app behind it"
+  },
+  "shortcuts": {
+    "title": "Shortcuts",
+    "description": "Global keyboard shortcuts — they work even while another app has focus.",
+    "record": "Record",
+    "recording": "Press a key combination…",
+    "notRegistered": "Not active — this combination may already be used by another app.",
+    "moveOverlayUp": {
+      "label": "Move overlay up",
+      "description": "Moves the overlay window up by 10% of the screen's work area."
+    },
+    "moveOverlayDown": {
+      "label": "Move overlay down",
+      "description": "Moves the overlay window down by 10% of the screen's work area."
+    },
+    "moveOverlayLeft": {
+      "label": "Move overlay left",
+      "description": "Moves the overlay window left by 10% of the screen's work area."
+    },
+    "moveOverlayRight": {
+      "label": "Move overlay right",
+      "description": "Moves the overlay window right by 10% of the screen's work area."
+    },
+    "toggleVisibility": {
+      "label": "Toggle visibility",
+      "description": "Hides or shows the overlay window without stealing focus."
+    },
+    "toggleClickThrough": {
+      "label": "Toggle click-through",
+      "description": "Lets mouse clicks pass through the overlay to the app behind it."
+    }
   },
   "tray": {
     "show": "Show window",

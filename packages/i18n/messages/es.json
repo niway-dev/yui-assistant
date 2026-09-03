@@ -44,10 +44,44 @@
     "themeDark": "Oscuro",
     "storageHint": "Se guarda localmente: nada sale de este dispositivo.",
     "debugVisibilityTitle": "Mostrar overlay en capturas de pantalla",
-    "debugVisibilityHint": "Solo para demos y reportes de errores. Mientras esto está activo, el overlay NO está protegido: cualquiera que grabe o comparta tu pantalla lo verá. Se apaga solo la próxima vez que abras la app."
+    "debugVisibilityHint": "Solo para demos y reportes de errores. Mientras esto está activo, el overlay NO está protegido: cualquiera que grabe o comparta tu pantalla lo verá. Se apaga solo la próxima vez que abras la app.",
+    "clickThroughTitle": "Clic a través",
+    "clickThroughHint": "Los clics del mouse pasan a través de la ventana hacia lo que está detrás. Si lo activas desde aquí, usa el atajo «Alternar clic a través» de abajo para desactivarlo de nuevo: la casilla misma deja de responder a los clics mientras está activo."
   },
   "overlay": {
-    "captureVisibleBanner": "⚠ Visible en capturas de pantalla — no protegido en este momento"
+    "captureVisibleBanner": "⚠ Visible en capturas de pantalla — no protegido en este momento",
+    "clickThroughBanner": "◇ Clic a través activo — los clics pasan a la app de detrás"
+  },
+  "shortcuts": {
+    "title": "Atajos",
+    "description": "Atajos de teclado globales: funcionan incluso cuando otra app tiene el foco.",
+    "record": "Grabar",
+    "recording": "Presiona una combinación de teclas…",
+    "notRegistered": "No activo: es posible que otra app ya use esta combinación.",
+    "moveOverlayUp": {
+      "label": "Mover overlay hacia arriba",
+      "description": "Mueve la ventana del overlay hacia arriba un 10% del área de trabajo de la pantalla."
+    },
+    "moveOverlayDown": {
+      "label": "Mover overlay hacia abajo",
+      "description": "Mueve la ventana del overlay hacia abajo un 10% del área de trabajo de la pantalla."
+    },
+    "moveOverlayLeft": {
+      "label": "Mover overlay a la izquierda",
+      "description": "Mueve la ventana del overlay a la izquierda un 10% del área de trabajo de la pantalla."
+    },
+    "moveOverlayRight": {
+      "label": "Mover overlay a la derecha",
+      "description": "Mueve la ventana del overlay a la derecha un 10% del área de trabajo de la pantalla."
+    },
+    "toggleVisibility": {
+      "label": "Alternar visibilidad",
+      "description": "Oculta o muestra la ventana del overlay sin quitarle el foco a nada."
+    },
+    "toggleClickThrough": {
+      "label": "Alternar clic a través",
+      "description": "Deja que los clics del mouse pasen a través del overlay hacia la app de detrás."
+    }
   },
   "tray": {
     "show": "Mostrar ventana",

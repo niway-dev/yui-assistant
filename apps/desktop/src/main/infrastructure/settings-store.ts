@@ -1,41 +1,58 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
-import { isThemePreference, type AppSettings } from "@shared/types";
-
-const DEFAULTS: AppSettings = { locale: DEFAULT_LOCALE, theme: "system" };
+import {
+  isThemePreference,
+  SHORTCUT_ACTIONS,
+  type AppSettings,
+  type ShortcutSettings,
+} from "@shared/types";
 
 /**
  * The app's persisted preferences, as a small JSON file.
  *
- * Takes the file path instead of calling `app.getPath("userData")` itself, so the
- * store stays free of Electron and can be unit-tested against a temp directory.
+ * Takes the file path instead of calling `app.getPath("userData")` itself, so
+ * the store stays free of Electron and can be unit-tested against a temp
+ * directory. Also takes the platform-resolved default shortcuts as an
+ * explicit dependency, for the same reason: this file must not read
+ * `process.platform` itself (`resolveDefaultShortcuts`,
+ * `src/main/shortcuts/default-shortcuts.ts`, is the one place that does,
+ * and `bootstrap()` is the one place that calls it with a real platform) —
+ * and a test exercising "a corrupted accelerator falls back to its default"
+ * should control exactly what that default is, not depend on the platform
+ * the test happens to run on.
  */
 export class SettingsStore {
   private cache: AppSettings;
+  private readonly defaults: AppSettings;
 
-  constructor(private readonly filePath: string) {
+  constructor(
+    private readonly filePath: string,
+    defaultShortcuts: ShortcutSettings,
+  ) {
+    this.defaults = { locale: DEFAULT_LOCALE, theme: "system", shortcuts: defaultShortcuts };
     this.cache = this.read();
   }
 
   get(): AppSettings {
-    return { ...this.cache };
+    return { ...this.cache, shortcuts: { ...this.cache.shortcuts } };
   }
 
   update(patch: Partial<AppSettings>): AppSettings {
-    this.cache = sanitize({ ...this.cache, ...patch });
+    this.cache = sanitize({ ...this.cache, ...patch }, this.defaults);
     this.write(this.cache);
     return this.get();
   }
 
   private read(): AppSettings {
-    if (!existsSync(this.filePath)) return { ...DEFAULTS };
+    if (!existsSync(this.filePath))
+      return { ...this.defaults, shortcuts: { ...this.defaults.shortcuts } };
     try {
-      return sanitize(JSON.parse(readFileSync(this.filePath, "utf8")));
+      return sanitize(JSON.parse(readFileSync(this.filePath, "utf8")), this.defaults);
     } catch {
       // A corrupt or hand-edited file must not stop the app from launching;
       // fall back to defaults and let the next write heal it.
-      return { ...DEFAULTS };
+      return { ...this.defaults, shortcuts: { ...this.defaults.shortcuts } };
     }
   }
 
@@ -50,10 +67,32 @@ export class SettingsStore {
 }
 
 /** Coerce unknown persisted data into valid settings, falling back per field. */
-function sanitize(raw: unknown): AppSettings {
+function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
   const value = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
     locale: normalizeLocale(typeof value.locale === "string" ? value.locale : null),
-    theme: isThemePreference(value.theme) ? value.theme : DEFAULTS.theme,
+    theme: isThemePreference(value.theme) ? value.theme : defaults.theme,
+    shortcuts: sanitizeShortcuts(value.shortcuts, defaults.shortcuts),
   };
+}
+
+/**
+ * Falls back per action, not as a whole object: a single hand-edited or
+ * corrupted accelerator must not discard every other, still-valid binding.
+ * This intentionally does not validate that a string is a *registrable*
+ * Electron accelerator (there is no small closed set to check against, the
+ * way `isThemePreference`/`isLocale` can) — `global-shortcuts.ts`'s own
+ * `tryRegister` already captures that failure per action in its status map.
+ * This layer's job is narrower: a corrupted value must not crash the app or
+ * silently become `undefined`/a non-string in `Record<ShortcutAction, string>`.
+ */
+function sanitizeShortcuts(raw: unknown, defaults: ShortcutSettings): ShortcutSettings {
+  const value = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const result = {} as Record<string, string>;
+  for (const action of SHORTCUT_ACTIONS) {
+    const candidate = value[action];
+    result[action] =
+      typeof candidate === "string" && candidate.trim().length > 0 ? candidate : defaults[action];
+  }
+  return result as ShortcutSettings;
 }

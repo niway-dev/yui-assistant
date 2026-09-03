@@ -1,6 +1,7 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, screen } from "electron";
 import { resolveContentProtection } from "./capture-visibility";
 import { shouldEnableContentProtection } from "./content-protection-gate";
+import { computeOverlayMove, type MoveDirection } from "./overlay-move";
 import { MIN_WINDOW_SIZE, type OverlayWindowStateStore } from "./overlay-window-state";
 import { platformOverlayActions, type PlatformOverlayAction } from "./platform-overlay-actions";
 
@@ -26,6 +27,32 @@ export interface OverlayWindow {
    * actually applied afterwards, so callers never have to re-derive it.
    */
   setCaptureVisible(visible: boolean): boolean;
+  /**
+   * Whether mouse clicks currently pass through this window to whatever sits
+   * behind it (`docs/execution-plan.md` Phase 3; `09-reimplementation-reference.md`
+   * §8's "Click-through mode"). A live getter, mirroring
+   * `contentProtectionEnabled` above — the same shape for the same reason:
+   * this can change after construction (`setClickThrough`, below), so a
+   * value captured once would go stale.
+   */
+  readonly clickThroughEnabled: boolean;
+  /**
+   * The one call site for `setIgnoreMouseEvents` — mirrors `setCaptureVisible`'s
+   * shape exactly: single authoritative main-process boolean, one place that
+   * ever calls the underlying Electron method. `{ forward: true }` is passed
+   * unconditionally (Electron ignores the option when `enabled` is `false`),
+   * so there is exactly one call site rather than a branch for on vs. off.
+   */
+  setClickThrough(enabled: boolean): boolean;
+  /**
+   * Moves the window by 10% of the primary display's work area in the given
+   * direction (`09-reimplementation-reference.md` §8). Persistence is not a
+   * separate path: `window.setPosition` fires the same native `move` event a
+   * drag does, and `persistBoundsOnChange` (below) already listens for it —
+   * a programmatic move and a drag end up going through the exact same
+   * `OverlayWindowStateStore.update` call.
+   */
+  moveBy(direction: MoveDirection): void;
 }
 
 export interface RegisterOverlayWindowOptions {
@@ -101,6 +128,13 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
   });
   window.setContentProtection(contentProtectionEnabled);
 
+  // Click-through: same single-authoritative-boolean shape as content
+  // protection above, but its own independent state — the two toggle
+  // different Electron behaviours for different reasons and must never be
+  // conflated. Starts off; nothing in this phase persists it, matching
+  // `CaptureVisibilityState`'s own "always false on launch" reasoning.
+  let clickThroughEnabled = false;
+
   applyPlatformActions(window, platformOverlayActions(process.platform));
 
   persistBoundsOnChange(window, options.store);
@@ -134,6 +168,20 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
       });
       window.setContentProtection(contentProtectionEnabled);
       return contentProtectionEnabled;
+    },
+    get clickThroughEnabled() {
+      return clickThroughEnabled;
+    },
+    setClickThrough: (enabled: boolean): boolean => {
+      clickThroughEnabled = enabled;
+      window.setIgnoreMouseEvents(enabled, { forward: true });
+      return clickThroughEnabled;
+    },
+    moveBy: (direction: MoveDirection): void => {
+      const [x, y] = window.getPosition();
+      const { workAreaSize } = screen.getPrimaryDisplay();
+      const next = computeOverlayMove(direction, { x, y }, workAreaSize);
+      window.setPosition(next.x, next.y);
     },
   };
 }

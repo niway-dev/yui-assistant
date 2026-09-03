@@ -1,4 +1,19 @@
-import type { AppSettings, DesktopApi } from "@shared/types";
+import {
+  SHORTCUT_DEFINITIONS,
+  type AppSettings,
+  type DesktopApi,
+  type ShortcutAction,
+  type ShortcutSettings,
+} from "@shared/types";
+
+/** A plausible default binding set for tests — any fixed accelerator per action works; nothing here reads a real platform. */
+const DEFAULT_SHORTCUTS: ShortcutSettings = Object.fromEntries(
+  SHORTCUT_DEFINITIONS.map((definition) => [definition.action, definition.macAccelerator]),
+) as ShortcutSettings;
+
+const DEFAULT_STATUS: Record<ShortcutAction, boolean> = Object.fromEntries(
+  SHORTCUT_DEFINITIONS.map((definition) => [definition.action, true]),
+) as Record<ShortcutAction, boolean>;
 
 /**
  * An in-memory stand-in for the preload bridge.
@@ -11,14 +26,38 @@ export function installFakeApi(
     settings?: Partial<AppSettings>;
     version?: string;
     captureVisible?: boolean;
+    clickThrough?: boolean;
+    shortcuts?: Partial<ShortcutSettings>;
+    shortcutStatus?: Partial<Record<ShortcutAction, boolean>>;
   } = {},
-): { settings: AppSettings; captureVisible: boolean } {
+): {
+  settings: AppSettings;
+  captureVisible: boolean;
+  clickThrough: boolean;
+  shortcuts: ShortcutSettings;
+  shortcutStatus: Record<ShortcutAction, boolean>;
+  /** Call counts for the suspend/resume round trip — the recorder must call resume() exactly once per attempt, success or not. */
+  suspendCalls: number;
+  resumeCalls: number;
+} {
   const state = {
-    settings: { locale: "en", theme: "system", ...initial.settings } as AppSettings,
+    settings: {
+      locale: "en",
+      theme: "system",
+      shortcuts: DEFAULT_SHORTCUTS,
+      ...initial.settings,
+    } as AppSettings,
     captureVisible: initial.captureVisible ?? false,
+    clickThrough: initial.clickThrough ?? false,
+    shortcuts: { ...DEFAULT_SHORTCUTS, ...initial.shortcuts },
+    shortcutStatus: { ...DEFAULT_STATUS, ...initial.shortcutStatus },
+    suspendCalls: 0,
+    resumeCalls: 0,
   };
   const listeners = new Set<(settings: AppSettings) => void>();
   const captureVisibleListeners = new Set<(visible: boolean) => void>();
+  const clickThroughListeners = new Set<(enabled: boolean) => void>();
+  const shortcutsListeners = new Set<(shortcuts: ShortcutSettings) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -46,6 +85,36 @@ export function installFakeApi(
       onCaptureVisibleChanged: (listener) => {
         captureVisibleListeners.add(listener);
         return () => captureVisibleListeners.delete(listener);
+      },
+      getClickThrough: async () => state.clickThrough,
+      setClickThrough: async (enabled: boolean) => {
+        state.clickThrough = enabled;
+        for (const listener of clickThroughListeners) listener(state.clickThrough);
+        return state.clickThrough;
+      },
+      onClickThroughChanged: (listener) => {
+        clickThroughListeners.add(listener);
+        return () => clickThroughListeners.delete(listener);
+      },
+    },
+    shortcuts: {
+      get: async () => state.shortcuts,
+      update: async (action: ShortcutAction, accelerator: string) => {
+        state.shortcuts = { ...state.shortcuts, [action]: accelerator };
+        state.shortcutStatus = { ...state.shortcutStatus, [action]: true };
+        for (const listener of shortcutsListeners) listener(state.shortcuts);
+        return state.shortcuts;
+      },
+      getStatus: async () => state.shortcutStatus,
+      suspend: async () => {
+        state.suspendCalls += 1;
+      },
+      resume: async () => {
+        state.resumeCalls += 1;
+      },
+      onChanged: (listener) => {
+        shortcutsListeners.add(listener);
+        return () => shortcutsListeners.delete(listener);
       },
     },
   };
