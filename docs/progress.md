@@ -331,6 +331,24 @@ running the same suite from their own interactive session is expected to see
 both preflight checks pass and all six test cases run for real — that run
 has not yet happened and is required before this phase is actually done.
 
+**Independently corroborated** by the orchestrating session before accepting
+this report: this machine has three real, physically-connected displays
+(confirmed via `system_profiler SPDisplaysDataType` — a built-in Retina
+panel plus two external 1920×1080 monitors, one of them macOS's reported
+"Main Display"). A throwaway diagnostic captured **all three** via
+`desktopCapturer.getSources()` (not just the primary one, ruling out "wrong
+monitor picked" as a simpler explanation) — all three came back as plain
+desktop wallpaper, with **no menu bar and no Dock on any of them**, which
+macOS always renders on a real interactive session regardless of what
+windows are open. That rules out both "the window just isn't on the display
+this test happened to check" and "the physical monitor genuinely has nothing
+on it" — a real login session's menu bar is not optional. This is the
+strongest evidence available from within this environment that the
+constraint is what it's diagnosed as: the compositor these captures read
+from is not the one a human at this machine is actually looking at. The
+diagnostic script was scratch (never committed); this paragraph is the
+record of it.
+
 ### What was built
 
 - `apps/desktop/src/main/overlay/overlay-window-state.ts` +
