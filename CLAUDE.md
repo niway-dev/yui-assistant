@@ -1,9 +1,19 @@
 # Development Rules
 
-`invisible-assistant` is a **Client-Server Hono + oRPC** monorepo (DDD + Hexagonal Architecture,
-TypeScript, Bun, Turborepo), scaffolded from monorepo-template: `apps/web-hono` (TanStack Start)
-talks to `apps/server-hono` (Hono + oRPC API) through the same-origin proxy, plus a local-first
-Electron desktop app (`apps/desktop`) and a documentation site (`apps/documentation`).
+`invisible-assistant` is a bun/Turborepo monorepo, scaffolded from monorepo-template, now home to
+two unrelated products:
+
+- **`apps/desktop`** — the active build: a clean-room desktop overlay (a memory assistant for live
+  conversations), specified in `docs/execution-plan.md` and its ADRs. Electron, pinned exactly to
+  `44.1.1`, Kaipu Record shape (`src/main` / `src/preload` / `src/renderer` / `src/shared`).
+  **Read `docs/progress.md` before touching this app** — it is the single source of truth for what
+  phase the build is in and what already exists.
+- **`apps/web-hono`** (TanStack Start) + **`apps/server-hono`** (Hono + oRPC API) — the template's
+  DDD + Hexagonal Client-Server Hono pattern, kept inert alongside the overlay build by explicit
+  decision (`docs/adr/0003-overlay-stack-and-electron-pin.md`). Not wired into the overlay's
+  `verify`/CI gate; touch only if a real product need for a server component appears.
+
+Plus `apps/documentation` (Astro Starlight, describes the Hono pattern, not the overlay product).
 
 ## Knowledge lives in the hub, not here
 
@@ -24,12 +34,29 @@ here):
 
 ## Package Import Rules
 
+These apply to `apps/web-hono` / `apps/server-hono` and `packages/domain` / `packages/application`
+(the Hono pattern's Todo example) — `apps/desktop` does not use either package as of Phase 1 (see
+below) and has no domain layer of its own yet (that is Phase 5, a new, separate workspace package).
+
 - `domain` never imports from `application` or `infra-*`
 - `application` never imports from `infra-*` (uses domain interfaces)
 - `infra-*` never imports from `application`
-- The desktop app (`apps/desktop/`) is the second adapter of `ITodoRepository`: its main process
-  implements the port over on-device SQLite and runs the same `application` use cases the server
-  does. Its renderer never touches Node — everything crosses the preload bridge.
+
+### `apps/desktop` (the overlay product)
+
+- **The renderer never touches Node** — `contextIsolation: true`, `nodeIntegration: false`, and
+  every main-renderer call crosses a single typed `contextBridge` API built from `IPC_CHANNELS` and
+  `DesktopApi` in `src/shared/types` (the source of truth on both sides of the boundary — see
+  `general-knowledge/desktop/ipc-contract.md`).
+- `src/main/index.ts` composes one `register*(…)` subsystem function per concern, all called inside
+  `app.whenReady()` (`general-knowledge/desktop/main-process-architecture.md`).
+- No `packages/domain` / `packages/application` import (the Todo example these packages backed was
+  removed in Phase 1). This product's own pure domain package does not exist yet — do not add one
+  ad hoc; it is Phase 5, specified in `docs/execution-plan.md`.
+- Reusing code from `kaipu-record-monorepo` requires an explicit per-package ADR
+  (`docs/adr/0005-kaipu-reuse-approval.md` is the only one that exists so far, scoped to exactly two
+  subsystems) — do not copy from it, or from `cheating-daddy-cris`, without checking
+  `docs/adr/0002-clean-room-policy.md` first.
 
 ## Project-specific rules
 
