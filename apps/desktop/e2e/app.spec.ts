@@ -1,0 +1,71 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { _electron as electron, expect, test } from "@playwright/test";
+import type { DesktopApi } from "../src/shared/types";
+
+/**
+ * The packaged app's real entry point — the same file `electron-builder`
+ * ships, not the dev server. `bun run build` (the package.json `test:e2e`
+ * script runs it first) must have produced `out/` before this test runs.
+ *
+ * `__dirname`, not `import.meta.url`: this app has no root `"type": "module"`
+ * (nested packages don't inherit it, and giving `apps/desktop` its own would
+ * flip electron-vite's preload output to `.mjs`, which `src/main/index.ts`'s
+ * hardcoded `../preload/index.js` would then fail to find). Playwright's own
+ * TS loader runs test files as CommonJS by default, where `__dirname` is
+ * simply the ambient, correct tool for this.
+ */
+const APP_ENTRY = join(__dirname, "../out/main/index.js");
+
+test("the built app opens a window whose renderer cannot reach Node", async () => {
+  // A throwaway profile per run: never the developer's real settings.json,
+  // and never state left over from a previous run.
+  const userDataDir = mkdtempSync(join(tmpdir(), "invisible-assistant-e2e-"));
+  const args = [APP_ENTRY, `--user-data-dir=${userDataDir}`];
+  // The Chromium sandbox has no SUID helper on headless CI runners — add this
+  // only there (general-knowledge/monorepos/pr-checks.md), never for a
+  // developer running the suite locally.
+  if (process.env.CI) args.push("--no-sandbox");
+
+  const app = await electron.launch({ args });
+
+  // Named `page`, deliberately not `window`: the callbacks below run
+  // `page.evaluate(() => window...)`, and a local named `window` would shadow
+  // the real DOM global they need to reach.
+  try {
+    const page = await app.firstWindow();
+    await page.waitForLoadState("domcontentloaded");
+
+    // The window exists and is really this app's shell, not a blank page.
+    await expect(page.locator("h1")).toHaveText("Invisible Assistant");
+
+    // Exit criterion (docs/execution-plan.md Phase 1): the renderer cannot
+    // reach Node. `contextIsolation: true` + `nodeIntegration: false`
+    // (src/main/index.ts) means neither global is reachable from page
+    // scripts — this is the thing being proven, not merely the config that
+    // is supposed to cause it.
+    const requireType = await page.evaluate(
+      () => typeof (globalThis as Record<string, unknown>)["require"],
+    );
+    const processType = await page.evaluate(
+      () => typeof (globalThis as Record<string, unknown>)["process"],
+    );
+    expect(requireType).toBe("undefined");
+    expect(processType).toBe("undefined");
+
+    // Every IPC call is typed end to end: a real `invoke` crosses the preload
+    // bridge (window.api, built from IPC_CHANNELS + DesktopApi) and returns
+    // the packaged app's real version. `evaluate` runs in the app's own
+    // renderer, a separate TS program from this test file's — the cast below
+    // is what points at the real `window.api` there, it does not weaken the
+    // preload's own DesktopApi-typed contextBridge exposure.
+    const version: string = await page.evaluate(() =>
+      (window as unknown as { api: DesktopApi }).api.app.getVersion(),
+    );
+    expect(version).toMatch(/^\d+\.\d+\.\d+/);
+  } finally {
+    await app.close();
+    rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

@@ -1,70 +1,33 @@
-import type { CreateTodo, TodoBase, UpdateTodo } from "@invisible-assistant/domain/schemas";
-import type { AppSettings, DesktopApi, ThemePreference } from "@shared/types";
-import type { Locale } from "@invisible-assistant/i18n";
+import type { AppSettings, DesktopApi } from "@shared/types";
 
 /**
  * An in-memory stand-in for the preload bridge.
  *
  * The renderer's only dependency is `window.api`, so faking that one object is
- * enough to test every screen without Electron, IPC or SQLite.
+ * enough to test every screen without Electron or IPC.
  */
 export function installFakeApi(
-  initial: { settings?: Partial<AppSettings>; todos?: TodoBase[] } = {},
-): { settings: AppSettings; todos: TodoBase[] } {
+  initial: { settings?: Partial<AppSettings>; version?: string } = {},
+): { settings: AppSettings } {
   const state = {
     settings: { locale: "en", theme: "system", ...initial.settings } as AppSettings,
-    todos: [...(initial.todos ?? [])],
   };
   const listeners = new Set<(settings: AppSettings) => void>();
 
-  const notify = (): AppSettings => {
-    for (const listener of listeners) listener(state.settings);
-    return state.settings;
-  };
-
   const api: DesktopApi = {
+    app: {
+      getVersion: async () => initial.version ?? "0.1.0",
+    },
     settings: {
       get: async () => state.settings,
-      setLocale: async (locale: Locale) => {
-        state.settings = { ...state.settings, locale };
-        return notify();
-      },
-      setTheme: async (theme: ThemePreference) => {
-        state.settings = { ...state.settings, theme };
-        return notify();
+      update: async (patch: Partial<AppSettings>) => {
+        state.settings = { ...state.settings, ...patch };
+        for (const listener of listeners) listener(state.settings);
+        return state.settings;
       },
       onChanged: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
-      },
-    },
-    todos: {
-      list: async () => [...state.todos],
-      create: async (input: CreateTodo) => {
-        const now = new Date();
-        const todo: TodoBase = {
-          id: crypto.randomUUID(),
-          title: input.title,
-          completed: false,
-          categoryId: input.categoryId ?? null,
-          userId: "local-user",
-          createdAt: now,
-          updatedAt: now,
-        };
-        state.todos = [todo, ...state.todos];
-        return todo;
-      },
-      update: async (id: string, input: UpdateTodo) => {
-        const found = state.todos.find((todo) => todo.id === id);
-        if (!found) return null;
-        const next: TodoBase = { ...found, ...input, updatedAt: new Date() };
-        state.todos = state.todos.map((todo) => (todo.id === id ? next : todo));
-        return next;
-      },
-      remove: async (id: string) => {
-        const before = state.todos.length;
-        state.todos = state.todos.filter((todo) => todo.id !== id);
-        return state.todos.length < before;
       },
     },
   };

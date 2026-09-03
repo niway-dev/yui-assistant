@@ -1,6 +1,6 @@
 {
   "common": {
-    "appName": "Monorepo Template",
+    "appName": "Invisible Assistant",
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -11,7 +11,7 @@
   },
   "nav": {
     "home": "Home",
-    "todos": "Todos",
+    "shell": "Overlay",
     "signIn": "Sign in",
     "signOut": "Sign out"
   },
@@ -23,12 +23,10 @@
     "signInTitle": "Welcome back",
     "signUpTitle": "Create your account"
   },
-  "todos": {
-    "title": "Todos",
-    "add": "Add todo",
-    "placeholder": "What needs to be done?",
-    "empty": "No todos yet",
-    "remaining": "{count, plural, =0 {No items} one {# item} other {# items}} left"
+  "shell": {
+    "title": "Invisible Assistant",
+    "description": "The overlay shell boots. The live overlay, capture and reasoning surfaces arrive in later phases.",
+    "version": "App version: {version}"
   },
   "language": {
     "label": "Language",

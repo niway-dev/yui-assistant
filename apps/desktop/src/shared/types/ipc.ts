@@ -1,20 +1,16 @@
 /**
- * Every IPC channel the app uses, in one place. The main process registers these
- * names and the preload bridge consumes them, so a typo shows up as a type error
- * rather than a silently dead handler.
+ * Every IPC channel the app uses, in one place. The main process registers
+ * these names (`src/main/ipc/*`) and the preload bridge (`src/preload`)
+ * consumes the very same object, so a typo shows up as a type error rather
+ * than a silently dead handler — see `general-knowledge/desktop/ipc-contract.md`,
+ * the pattern this file follows.
  */
-export const IPC = {
-  settings: {
-    get: "settings:get",
-    setLocale: "settings:set-locale",
-    setTheme: "settings:set-theme",
-    /** main -> renderer, broadcast whenever settings change (e.g. from the tray). */
-    changed: "settings:changed",
-  },
-  todos: {
-    list: "todos:list",
-    create: "todos:create",
-    update: "todos:update",
-    remove: "todos:remove",
-  },
+export const IPC_CHANNELS = {
+  appGetVersion: "app:get-version",
+  settingsGet: "settings:get",
+  settingsUpdate: "settings:update",
+  /** main -> renderer, broadcast whenever settings change (e.g. from the tray). */
+  settingsChanged: "settings:changed",
 } as const;
+
+export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

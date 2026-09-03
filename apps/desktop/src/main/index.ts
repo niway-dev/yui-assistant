@@ -3,11 +3,9 @@ import { app, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import icon from "../../resources/icon.png?asset";
-import { openDatabase } from "./infrastructure/database";
 import { SettingsStore } from "./infrastructure/settings-store";
-import { SqliteTodoRepository } from "./infrastructure/sqlite-todo.repository";
+import { registerAppIpc } from "./ipc/app.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
-import { registerTodosIpc } from "./ipc/todos.ipc";
 import { createTray, type AppTray } from "./tray";
 
 // Change this before shipping: it namespaces the app's data directory, the
@@ -28,16 +26,24 @@ function createWindow(): BrowserWindow {
     ...(process.platform === "linux" ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
-      // Context isolation stays on (Electron's default) — the renderer reaches
-      // the main process only through the bridge in src/preload.
+      // The process boundary this whole app is built on (docs/execution-plan.md
+      // Phase 1): the renderer reaches the main process only through the typed
+      // bridge in src/preload, never through Node directly. `contextIsolation`
+      // and `nodeIntegration` are Electron's own secure defaults — stated
+      // explicitly rather than relied on implicitly, because this app's
+      // renderer runs untrusted-by-default (it will load meeting content in
+      // later phases).
+      contextIsolation: true,
+      nodeIntegration: false,
       sandbox: false,
     },
   });
 
   window.on("ready-to-show", () => window.show());
 
-  // Closing the window hides it instead of quitting: the tray stays alive, which
-  // is what makes this a background-capable desktop app rather than a web page.
+  // Closing the window hides it instead of quitting: the tray stays alive,
+  // which is what makes this a background-capable overlay app rather than an
+  // app that disappears the moment its window closes.
   window.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();
@@ -60,21 +66,22 @@ function createWindow(): BrowserWindow {
 }
 
 /**
- * Composition root. Everything the app depends on is constructed here and passed
- * down explicitly — the use cases in `@invisible-assistant/application` receive the
- * SQLite adapter, and nothing below this function knows where the data lives.
+ * Composition root. Everything the app depends on is constructed here and
+ * passed down explicitly. Each subsystem is exactly one `register*(…)` call —
+ * see `general-knowledge/desktop/main-process-architecture.md`, the pattern
+ * this file follows — so a new subsystem (permissions, shortcuts, capture…in
+ * later phases) is a new module and one more line here, not a change to this
+ * function's shape.
  */
 function bootstrap(): void {
   const userData = app.getPath("userData");
 
   const settings = new SettingsStore(join(userData, "settings.json"));
-  const database = openDatabase(join(userData, "app.db"));
-  const repository = new SqliteTodoRepository(database);
 
+  registerAppIpc();
   // Any settings change — from the renderer or from the tray itself — redraws
   // the native menu, so the two can never show different languages.
   const { apply } = registerSettingsIpc(settings, { onChanged: () => tray?.refresh() });
-  registerTodosIpc(repository);
 
   const window = createWindow();
 
@@ -92,7 +99,6 @@ function bootstrap(): void {
 
   app.on("before-quit", () => {
     quitting = true;
-    database.close();
   });
 }
 
