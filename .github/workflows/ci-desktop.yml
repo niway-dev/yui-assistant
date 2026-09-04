@@ -12,6 +12,17 @@ name: Desktop CI
 # (Phase 2) is not reliably exercisable in a headless CI runner and stays a
 # per-OS manual checklist regardless of this matrix — see docs/adr/ once Phase 2
 # lands.
+#
+# NARROWED TO macOS FOR NOW (2026-09-04, product-owner decision): macOS is the
+# only platform being tested by hand at this stage, and the repo is private, so
+# every PR push was paying ~29 billed minutes (Linux 1x + Windows 2x + macOS
+# 10x) for two legs nobody could act on yet. The other two legs are commented
+# out in the matrix below, not deleted — restore them by uncommenting when
+# Windows/Linux work starts (or before an Electron bump, per ADR-0003). The
+# Linux-only steps further down are `if`-gated on the matrix value and simply
+# do not run meanwhile; they are kept so restoring is a one-line change. Note
+# the Windows leg's last full run caught a real Windows-only test bug
+# (docs/progress.md, Phase 4 addendum) — re-enable it before shipping there.
 
 on:
   pull_request:
@@ -34,7 +45,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        # See the header comment: narrowed to macOS for now, restore by
+        # uncommenting.
+        os:
+          - macos-latest
+          # - windows-latest
+          # - ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

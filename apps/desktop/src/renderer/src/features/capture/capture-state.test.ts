@@ -1,6 +1,43 @@
 import type { PermissionState } from "@shared/types";
 import { describe, expect, it } from "vitest";
-import { computeCaptureChannelState } from "./capture-state";
+import {
+  computeCaptureChannelState,
+  describeAcquisitionError,
+  isPermissionRefusal,
+} from "./capture-state";
+
+describe("isPermissionRefusal", () => {
+  it("is true for the spec'd NotAllowedError, whatever realm constructed it", () => {
+    expect(
+      isPermissionRefusal(new DOMException("Permission denied by system", "NotAllowedError")),
+    ).toBe(true);
+    expect(isPermissionRefusal({ name: "NotAllowedError", message: "x" })).toBe(true);
+  });
+
+  it("is false for every other failure — no device, busy hardware, a plain Error, a string", () => {
+    expect(
+      isPermissionRefusal(new DOMException("Requested device not found", "NotFoundError")),
+    ).toBe(false);
+    expect(isPermissionRefusal(new Error("Permission denied by the OS"))).toBe(false);
+    expect(isPermissionRefusal("NotAllowedError")).toBe(false);
+    expect(isPermissionRefusal(null)).toBe(false);
+  });
+});
+
+describe("describeAcquisitionError", () => {
+  it("uses the message of an Error or a DOMException, never a 'Name: message' prefix", () => {
+    expect(describeAcquisitionError(new Error("boom"))).toBe("boom");
+    expect(
+      describeAcquisitionError(new DOMException("Permission denied by system", "NotAllowedError")),
+    ).toBe("Permission denied by system");
+  });
+
+  it("falls back to String() for anything without a message", () => {
+    expect(describeAcquisitionError("plain")).toBe("plain");
+    expect(describeAcquisitionError(42)).toBe("42");
+    expect(describeAcquisitionError({ name: "Weird" })).toBe("[object Object]");
+  });
+});
 
 const BASE = {
   supported: true,

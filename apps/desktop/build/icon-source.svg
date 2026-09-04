@@ -1,0 +1,17 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1024" height="1024" rx="224" fill="#1B1E2C"/>
+  <path
+    d="M 272 740
+       L 272 500
+       A 240 240 0 0 1 752 500
+       L 752 740
+       A 60 60 0 0 1 632 740
+       A 60 60 0 0 1 512 740
+       A 60 60 0 0 1 392 740
+       A 60 60 0 0 1 272 740
+       Z"
+    fill="#C9C6FF"
+  />
+  <circle cx="424" cy="540" r="28" fill="#1B1E2C"/>
+  <circle cx="600" cy="540" r="28" fill="#1B1E2C"/>
+</svg>
