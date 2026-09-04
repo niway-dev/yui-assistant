@@ -5,21 +5,17 @@ import type { SystemAudioStrategy } from "@shared/types";
  * has for system/call audio — verified directly against Electron's own docs
  * (`electronjs.org`, pinned to the `v44.1.1` tag), never assumed and never
  * modelled on `cheating-daddy-cris`'s bundled `SystemAudioDump` binary (out
- * of bounds per ADR-0002 rule 5). See `docs/progress.md`'s Phase 4 entry for
- * the full evidence; the short version:
+ * of bounds per ADR-0002 rule 5). See `docs/progress.md`'s Phase 4 entry and
+ * its 2026-09-04 addendum for the full evidence; the short version:
  *
  * - **macOS (`desktop-capturer-legacy`)**: `desktopCapturer.getSources()` +
  *   the legacy `navigator.mediaDevices.getUserMedia({ audio: { mandatory: {
  *   chromeMediaSource: 'desktop' } }, video: { mandatory: { chromeMediaSource:
  *   'desktop', chromeMediaSourceId } } })` constraint form genuinely captures
- *   system audio on macOS 13+, via Apple's CoreAudio Tap API — Chromium made
- *   that the *default* desktop-audio path as of Electron `v39.0.0-beta.4`
- *   (`docs/api/desktop-capturer.md`, "macOS versions 14.2 or higher" /
- *   "macOS versions 12.7.6 or lower" sections). This is materially different
- *   from the old app's era: no bundled native binary is needed any more.
- *   Requires the `NSAudioCaptureUsageDescription` Info.plist key on macOS
- *   14.2+ (silently produces a dead/silent audio track without it — no error
- *   is thrown), and the OS's own Screen Recording permission.
+ *   system audio on macOS 13+. No bundled native binary is needed any more.
+ *   Which *backend* answers that form is a process-wide Chromium feature fixed
+ *   at startup — see `resolveDisabledChromiumFeatures` below for why this app
+ *   picks ScreenCaptureKit over Electron's CoreAudio Tap default.
  * - **Windows (`display-media-loopback`)**: `session.setDisplayMediaRequestHandler`'s
  *   callback accepts `audio: 'loopback'` — per the *exact same pinned docs*
  *   (`docs/api/session.md`), this string is "currently only supported on
@@ -42,4 +38,49 @@ export function resolveSystemAudioStrategy(platform: NodeJS.Platform): SystemAud
   if (platform === "darwin") return "desktop-capturer-legacy";
   if (platform === "win32") return "display-media-loopback";
   return "unavailable";
+}
+
+/**
+ * Chromium features this app turns off, per platform — decided as data (like
+ * `platformOverlayActions`) so the decision is unit-tested on its own and
+ * `src/main/index.ts` only has to apply it.
+ *
+ * macOS: `MacCatapLoopbackAudioForScreenShare` is disabled (ADR-0011). Since
+ * Electron `v39.0.0-beta.4` the loopback behind the legacy constraint form
+ * defaults to Apple's CoreAudio Tap API, which is gated by a **third** macOS
+ * permission (System Audio Recording) that Electron 44.1.1 can neither check
+ * (`systemPreferences.getMediaAccessStatus` accepts only `microphone`/`camera`/
+ * `screen`) nor request — and which, when Electron runs from a terminal or
+ * IDE, macOS attributes to that parent program (Electron's own docs: "that
+ * parent program must contain the Info.plist key"). The result on this very
+ * machine: both checkable permissions read `granted` while the real capture
+ * failed with `NotAllowedError: Permission denied by system`, with no prompt
+ * anyone could accept. Disabling the feature keeps Electron's documented
+ * older path — ScreenCaptureKit's "Screen & System Audio Recording" — which
+ * is gated by the Screen Recording permission this app already checks,
+ * requests and shows. Verified by a separate-process probe on macOS 26.5.1 /
+ * Electron 44.1.1: same identity, same grants — CoreAudio Tap → refused;
+ * feature disabled → live `System Audio` loopback track, RMS 0.20 with speech
+ * playing (`docs/progress.md`, Phase 4 addendum 2026-09-04).
+ */
+export function resolveDisabledChromiumFeatures(platform: NodeJS.Platform): readonly string[] {
+  if (platform === "darwin") return ["MacCatapLoopbackAudioForScreenShare"];
+  return [];
+}
+
+/**
+ * The value to hand `app.commandLine.appendSwitch("disable-features", …)` —
+ * `appendSwitch` *replaces* an existing value for the same switch, so an
+ * already-present list (from Electron itself or a developer's own flags) is
+ * merged into, never clobbered. `null` means "append nothing at all", so a
+ * platform with nothing to disable leaves the command line untouched.
+ */
+export function mergeDisableFeaturesSwitch(
+  existing: string | undefined,
+  features: readonly string[],
+): string | null {
+  if (features.length === 0) return null;
+  const present = (existing ?? "").split(",").filter((feature) => feature.length > 0);
+  const merged = [...present, ...features.filter((feature) => !present.includes(feature))];
+  return merged.join(",");
 }

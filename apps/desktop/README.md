@@ -41,8 +41,24 @@ shell with an overlay bolted on beside it — see `docs/progress.md`'s Phase 2 e
 (always-on-top, all-workspaces, skip-taskbar/hidden-in-Mission-Control) are applied from
 `platform-overlay-actions.ts`. Hide/restore always uses `showInactive()`, never `show()`/`focus()`.
 A dev-only env var (`OVERLAY_DISABLE_CONTENT_PROTECTION=1`) disables protection for the acceptance
-test's negative case; it is structurally inert in a packaged build — see
-`src/main/overlay/content-protection-gate.ts`.
+test's negative case; it is structurally inert in a packaged build (gated on `!app.isPackaged`,
+which nothing in a real build can fake) — see `src/main/overlay/content-protection-gate.ts`.
+`bun run dev:capture-visible` runs the same dev server with that flag set, for the everyday case of
+just wanting to screenshot or screen-record the overlay itself (a demo, a bug report) without going
+through Settings' "Show overlay in screen captures" checkbox first — see
+`docs/adr/0008-debug-capture-visibility-toggle.md` for the runtime toggle this flag is a dev-only
+shortcut for.
+
+**Permissions in dev are your terminal's, not Electron's.** When `bun run dev` launches Electron
+from a terminal or IDE, macOS attributes every TCC request (Microphone, Screen Recording) to that
+parent app — so "Electron" never appears in System Settings, and what the app's permission checks
+report is whatever cmux/Cursor/Terminal has been granted. Grant those two to your terminal to test
+capture in dev; the packaged app (`bun run package:dev` → `dist/mac-arm64/Invisible Assistant.app`)
+has its own identity and icon in those lists. System audio deliberately stays under the Screen
+Recording permission (`docs/adr/0011-macos-system-audio-under-screen-recording.md`), so those two
+grants are all capture needs. `bun run test:e2e:capture` proves it end to end on a machine where
+they are granted, and self-skips elsewhere. The reusable version of all this (TCC model, backend
+decision, probe method) is `general-knowledge/desktop/permissions-and-onboarding.md`.
 
 Audio capture, the live session thread and reasoning are still Phases 4 onward — see
 `docs/execution-plan.md`. The renderer's "Overlay" tab is still Phase 1's placeholder UI.

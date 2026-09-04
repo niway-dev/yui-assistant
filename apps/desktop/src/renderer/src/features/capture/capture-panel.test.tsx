@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -82,6 +82,22 @@ describe("CapturePanel", () => {
     expect(screen.getByText("Off")).toBeInTheDocument();
   });
 
+  it("re-checks permission status when the window regains focus, without requiring Start", async () => {
+    const state = installFakeApi({ permissionStatus: { microphone: "granted", screen: "denied" } });
+    renderWithProviders(<CapturePanel />);
+
+    await waitFor(() => expect(screen.getByText("Denied")).toBeInTheDocument());
+
+    // The user left the app (e.g. to grant Screen Recording in System
+    // Settings) and came back — nothing inside this window triggered that
+    // change, so only a fresh check on refocus can pick it up.
+    state.permissionStatus = { ...state.permissionStatus, screen: "granted" };
+    fireEvent(window, new Event("focus"));
+
+    await waitFor(() => expect(screen.queryByText("Denied")).not.toBeInTheDocument());
+    expect(screen.getAllByText("Off")).toHaveLength(2);
+  });
+
   it("shows Unavailable for system audio when this platform has no implementation", async () => {
     installFakeApi({ systemAudioStrategy: "unavailable" });
     renderWithProviders(<CapturePanel />);
@@ -158,6 +174,84 @@ describe("CapturePanel", () => {
     // System was never requested by the "microphone" mode — it must still
     // read Off, distinctly different from the mic channel which is active.
     await waitFor(() => expect(screen.getByText("Off")).toBeInTheDocument());
+  });
+
+  it("a NotAllowedError from the real attempt marks that channel Denied — the attempt is the truth, not the pre-check", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    // The OS pre-check says granted for both — exactly the case where the
+    // status card and the capture panel used to disagree.
+    installFakeApi({ permissionStatus: { microphone: "granted", screen: "granted" } });
+    const mic = fakeStream();
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: {
+        getUserMedia: vi
+          .fn()
+          .mockImplementation((constraints: MediaStreamConstraints) =>
+            constraints.video
+              ? Promise.reject(new DOMException("Permission denied by system", "NotAllowedError"))
+              : Promise.resolve(mic),
+          ),
+      },
+    });
+    renderWithProviders(<CapturePanel />);
+
+    await user.click(screen.getByText("Start capture"));
+
+    await waitFor(() =>
+      expect(screen.getByText(/System audio: Permission denied by system/)).toBeInTheDocument(),
+    );
+    // System reads Denied (from the real refusal), mic is genuinely active.
+    expect(screen.getByText("Denied")).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-state="active"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-state="denied"]')).toHaveLength(1);
+  });
+
+  it("when every wanted channel fails, the panel goes back to Start (a retry) instead of claiming to run", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    installFakeApi();
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: {
+        getUserMedia: vi
+          .fn()
+          .mockRejectedValue(new DOMException("Permission denied by system", "NotAllowedError")),
+      },
+    });
+    renderWithProviders(<CapturePanel />);
+
+    await user.click(screen.getByText("Start capture"));
+
+    await waitFor(() =>
+      expect(screen.getByText(/System audio: Permission denied by system/)).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/Microphone: Permission denied by system/)).toBeInTheDocument();
+    // Nothing is being captured, so "Stop capture" would be a lie; Start is
+    // the retry.
+    expect(screen.getByText("Start capture")).toBeInTheDocument();
+    expect(screen.queryByText("Stop capture")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Denied")).toHaveLength(2);
+  });
+
+  it("a denial learned from one attempt is re-tested, not remembered, on the next Start", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    installFakeApi();
+    const getUserMedia = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("Permission denied by system", "NotAllowedError"))
+      .mockRejectedValueOnce(new DOMException("Permission denied by system", "NotAllowedError"))
+      .mockResolvedValue(fakeStream());
+    vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia } });
+    renderWithProviders(<CapturePanel />);
+
+    await user.click(screen.getByText("Start capture"));
+    await waitFor(() => expect(screen.getAllByText("Denied")).toHaveLength(2));
+
+    // The user fixed it in System Settings; Start again must re-try for real.
+    await user.click(screen.getByText("Start capture"));
+    await waitFor(() => expect(screen.getByText("Stop capture")).toBeInTheDocument());
+    expect(screen.queryByText("Denied")).not.toBeInTheDocument();
+    expect(document.querySelectorAll('[data-state="active"]')).toHaveLength(2);
   });
 
   it("surfaces a real acquisition error per channel without crashing or falsely showing either channel as active", async () => {

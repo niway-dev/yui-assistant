@@ -24,6 +24,20 @@ describe("OnboardingFlow", () => {
     await waitFor(() => expect(screen.getByText("Granted")).toBeInTheDocument());
   });
 
+  it("offers Grant only while there is something to grant — gone once the OS says granted", async () => {
+    renderWithProviders(<OnboardingFlow onFinish={vi.fn()} />);
+
+    fireEvent.click(screen.getByText("Next")); // -> microphone (granted)
+    await waitFor(() => expect(screen.getByText("Granted")).toBeInTheDocument());
+    expect(screen.queryByText("Grant")).not.toBeInTheDocument();
+    // Open System Settings stays: revoking is done there too.
+    expect(screen.getByText("Open System Settings")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Next")); // -> screen (not-determined)
+    await waitFor(() => expect(screen.getByText("Not requested yet")).toBeInTheDocument());
+    expect(screen.getByText("Grant")).toBeInTheDocument();
+  });
+
   it("clicking Grant calls permissions.request and shows exactly what it returns, not an assumption", async () => {
     const state = installFakeApi({
       permissionStatus: { microphone: "granted", screen: "denied" },
@@ -50,6 +64,26 @@ describe("OnboardingFlow", () => {
     fireEvent.click(screen.getByText("Open System Settings"));
 
     await waitFor(() => expect(state.openSettingsCalls.microphone).toBe(1));
+  });
+
+  it("re-checks the current step's status when the window regains focus, e.g. after Open System Settings", async () => {
+    const state = installFakeApi({
+      permissionStatus: { microphone: "granted", screen: "denied" },
+    });
+    renderWithProviders(<OnboardingFlow onFinish={vi.fn()} />);
+
+    fireEvent.click(screen.getByText("Next")); // -> microphone
+    fireEvent.click(screen.getByText("Next")); // -> screen
+    await waitFor(() => expect(screen.getByText("Denied")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText("Open System Settings"));
+    // The grant happens outside this window entirely (System Settings), so
+    // only a fresh check on refocus can pick it up — no click inside the app
+    // triggers it.
+    state.permissionStatus = { ...state.permissionStatus, screen: "granted" };
+    fireEvent(window, new Event("focus"));
+
+    await waitFor(() => expect(screen.getByText("Granted")).toBeInTheDocument());
   });
 
   it("calls onFinish after stepping past the last step", () => {
