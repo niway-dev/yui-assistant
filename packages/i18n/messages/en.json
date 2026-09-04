@@ -94,6 +94,26 @@
     "toggleClickThrough": {
       "label": "Toggle click-through",
       "description": "Lets mouse clicks pass through the overlay to the app behind it."
+    },
+    "captureScreenshot": {
+      "label": "Capture screenshot",
+      "description": "Captures a screenshot of the selected display and adds it to the thread."
+    },
+    "previousAnswer": {
+      "label": "Previous answer",
+      "description": "Jumps to the previous completed answer in the thread."
+    },
+    "nextAnswer": {
+      "label": "Next answer",
+      "description": "Jumps to the next completed answer in the thread."
+    },
+    "scrollThreadUp": {
+      "label": "Scroll thread up",
+      "description": "Scrolls the meeting thread up."
+    },
+    "scrollThreadDown": {
+      "label": "Scroll thread down",
+      "description": "Scrolls the meeting thread down."
     }
   },
   "tray": {
@@ -175,5 +195,20 @@
     "conflictDocument": "This profile changed outside the app. Your unsaved changes are safe — reload to see the current version, or copy your draft first.",
     "conflictChecklist": "The checklist changed outside the app. Your unsaved changes are safe — reload to see the current version, or copy your draft first.",
     "conflictNote": "This note changed outside the app. Your unsaved changes are safe — reload to see the current version, or copy your draft first."
+  },
+  "thread": {
+    "title": "Thread",
+    "empty": "Nothing yet — the thread fills in as the conversation happens.",
+    "speakerMe": "Me",
+    "speakerThem": "Them",
+    "echoNotice": "Possible echo — excluded from what the assistant reads.",
+    "screenshotAlt": "Screenshot",
+    "screenshotLoading": "Loading screenshot…",
+    "screenshotUnavailable": "Screenshot unavailable",
+    "answerPending": "Waiting for an answer…",
+    "checklistItem": "Checklist item {itemId}",
+    "captureButton": "Capture screenshot",
+    "capturing": "Capturing…",
+    "captureUnavailable": "No screen source is available to capture."
   }
 }

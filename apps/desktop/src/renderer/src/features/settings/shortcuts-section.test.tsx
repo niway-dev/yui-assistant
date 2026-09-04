@@ -90,6 +90,11 @@ describe("ShortcutsSection recording flow", () => {
       moveOverlayRight: true,
       toggleVisibility: false,
       toggleClickThrough: true,
+      captureScreenshot: true,
+      previousAnswer: true,
+      nextAnswer: true,
+      scrollThreadUp: true,
+      scrollThreadDown: true,
     });
 
     expect(screen.getByRole("alert")).toBeInTheDocument();

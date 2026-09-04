@@ -1,0 +1,141 @@
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useTranslations } from "@invisible-assistant/i18n";
+import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
+import {
+  projectThread,
+  type ThreadProjectionOptions,
+  type ThreadRow,
+} from "@invisible-assistant/overlay-core/thread-view";
+import { AskBubble } from "./ask-bubble";
+import { ChecklistNotice } from "./checklist-notice";
+import { rowKey } from "./row-key";
+import { ScreenshotThumbnail } from "./screenshot-thumbnail";
+import { SpeechBubble } from "./speech-bubble";
+import styles from "./thread-view.module.css";
+
+/** A fixed step, not "one full page" — a shortcut press is a nudge, not a jump. */
+const SCROLL_STEP_PX = 240;
+
+export interface ThreadViewHandle {
+  scrollBy(direction: "up" | "down"): void;
+  focusPreviousAnswer(): void;
+  focusNextAnswer(): void;
+}
+
+export interface ThreadViewProps {
+  events: readonly SessionEvent[];
+  options?: ThreadProjectionOptions;
+}
+
+type AskRow = Extract<ThreadRow, { kind: "ask" }>;
+
+/**
+ * Renders the meeting thread from the raw, durable event array — one
+ * component per row kind the projection can produce (`ThreadRowView` below),
+ * matching `ThreadRow`'s own discriminated shape rather than one generic row
+ * component with internal branching.
+ *
+ * `projectThread` (`packages/overlay-core/src/thread-view.ts`) is recomputed
+ * fresh on every `events` change, and *only* on `events` change — there is
+ * no separate "incremental merge" code path here. This is deliberate: it is
+ * exactly what makes the live view (events grow one at a time) and a stored
+ * session (the whole array, read once) go through the identical code path,
+ * with nothing to drift out of sync — see `thread-view.equivalence.test.tsx`,
+ * the direct proof of this phase's exit criterion.
+ *
+ * A `ThreadViewHandle` (scroll, previous/next answer) is exposed
+ * imperatively rather than through props specifically so this component's
+ * *rendered output* stays a pure function of `events`/`options` alone —
+ * calling a handle method never changes what `events` would otherwise
+ * render, only transient local state (scroll position, which ask is
+ * focused) that starts at the same default in every fresh mount. That is
+ * what keeps the equivalence test meaningful: it mounts two instances that
+ * never call the handle at all.
+ */
+export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function ThreadView(
+  { events, options },
+  ref,
+) {
+  const t = useTranslations();
+  const rows = useMemo(() => projectThread(events, options), [events, options]);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [focusedAskKey, setFocusedAskKey] = useState<string | null>(null);
+
+  const completedAskKeys = useMemo(
+    () =>
+      rows
+        .filter((row): row is AskRow => row.kind === "ask" && row.answer.length > 0)
+        .map((row) => rowKey(row)),
+    [rows],
+  );
+
+  const focusAsk = (key: string): void => {
+    setFocusedAskKey(key);
+    const target = containerRef.current?.querySelector<HTMLElement>(`[data-row-key="${key}"]`);
+    // jsdom (this project's test environment) does not implement
+    // `scrollIntoView` — guarded rather than assumed present, so tests never
+    // need to polyfill a method whose *call* is what matters here, not its
+    // effect on a real layout engine.
+    target?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  };
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollBy: (direction) => {
+        const container = containerRef.current;
+        if (!container) return;
+        container.scrollTop += direction === "down" ? SCROLL_STEP_PX : -SCROLL_STEP_PX;
+      },
+      focusPreviousAnswer: () => {
+        if (completedAskKeys.length === 0) return;
+        const currentIndex = focusedAskKey ? completedAskKeys.indexOf(focusedAskKey) : -1;
+        const nextIndex = currentIndex <= 0 ? completedAskKeys.length - 1 : currentIndex - 1;
+        focusAsk(completedAskKeys[nextIndex]!);
+      },
+      focusNextAnswer: () => {
+        if (completedAskKeys.length === 0) return;
+        const currentIndex = focusedAskKey ? completedAskKeys.indexOf(focusedAskKey) : -1;
+        const nextIndex =
+          currentIndex === -1 || currentIndex === completedAskKeys.length - 1
+            ? 0
+            : currentIndex + 1;
+        focusAsk(completedAskKeys[nextIndex]!);
+      },
+    }),
+    [completedAskKeys, focusedAskKey],
+  );
+
+  return (
+    <div ref={containerRef} className={styles.thread} data-testid="thread-view">
+      {rows.length === 0 ? (
+        <p className={styles.empty}>{t("thread.empty")}</p>
+      ) : (
+        rows.map((row) => (
+          <ThreadRowView
+            key={rowKey(row)}
+            row={row}
+            focused={row.kind === "ask" && rowKey(row) === focusedAskKey}
+          />
+        ))
+      )}
+    </div>
+  );
+});
+
+function ThreadRowView({ row, focused }: { row: ThreadRow; focused: boolean }) {
+  switch (row.kind) {
+    case "speech":
+      return <SpeechBubble row={row} />;
+    case "screen":
+      return <ScreenshotThumbnail row={row} />;
+    case "ask":
+      return <AskBubble row={row} focused={focused} />;
+    case "checklist":
+      return <ChecklistNotice row={row} />;
+    default: {
+      const exhaustive: never = row;
+      throw new Error(`thread-view.tsx: unhandled row kind: ${JSON.stringify(exhaustive)}`);
+    }
+  }
+}

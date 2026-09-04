@@ -23,6 +23,11 @@ const SHORTCUTS: AppSettings["shortcuts"] = {
   moveOverlayRight: "Alt+Right",
   toggleVisibility: "CommandOrControl+\\",
   toggleClickThrough: "CommandOrControl+M",
+  captureScreenshot: "CommandOrControl+Return",
+  previousAnswer: "CommandOrControl+[",
+  nextAnswer: "CommandOrControl+]",
+  scrollThreadUp: "CommandOrControl+Shift+Up",
+  scrollThreadDown: "CommandOrControl+Shift+Down",
 };
 
 function settingsWith(patch: Partial<AppSettings>): AppSettings {

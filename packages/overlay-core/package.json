@@ -26,6 +26,7 @@
     "./profile": "./src/profile.ts",
     "./bootstrap": "./src/bootstrap.ts",
     "./payload": "./src/payload.ts",
+    "./screenshot-ref": "./src/screenshot-ref.ts",
     "./testing": "./src/testing/index.ts",
     "./package.json": "./package.json"
   },
@@ -46,6 +47,7 @@
       "./profile": "./dist/profile.mjs",
       "./bootstrap": "./dist/bootstrap.mjs",
       "./payload": "./dist/payload.mjs",
+      "./screenshot-ref": "./dist/screenshot-ref.mjs",
       "./testing": "./dist/testing.mjs",
       "./package.json": "./package.json"
     }

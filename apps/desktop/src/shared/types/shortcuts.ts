@@ -7,12 +7,25 @@ import type { MessageKey } from "@invisible-assistant/i18n";
  * `SHORTCUT_DEFINITIONS` (`kaipu-record-monorepo`'s
  * `src/shared/types/ipc.ts`), reused per `docs/adr/0005-kaipu-reuse-approval.md`.
  *
- * Six actions, not the spec's full seven: per
- * `docs/adr/0009-emergency-erase-dropped-for-now.md`, emergency erase is
- * dropped entirely (not bindable, not in `SHORTCUT_ACTIONS`, not in the
- * editor). The three session/answer-thread actions (Ask/capture screen,
- * previous/next answer, scroll thread) are absent too — those features don't
- * exist yet (Phases 6-8); see `docs/progress.md`'s Phase 3 entry.
+ * Phase 3 shipped six actions, not the spec's full seven — emergency erase
+ * stays dropped per `docs/adr/0009-emergency-erase-dropped-for-now.md`, not
+ * bindable, not in `SHORTCUT_ACTIONS`, not in the editor. Phase 7 (`docs/execution-plan.md`
+ * / `docs/progress.md`'s own Phase 7 entry) adds the three session/
+ * answer-thread actions Phase 3 explicitly deferred:
+ *
+ * - `captureScreenshot` — the spec's `Cmd+Enter`/`Ctrl+Enter` is documented
+ *   as dual-purpose ("starts a session from the home screen, or captures a
+ *   manual screenshot during a session"); session-start does not exist yet
+ *   (Phase 8/9), so this action is scoped to screenshot-capture only for
+ *   now. The exact seam where a future phase should branch on "is a session
+ *   active" lives in `apps/desktop/src/main/index.ts`'s `shortcutHandlers`
+ *   object, at this same key — see that file's own comment.
+ * - `previousAnswer` / `nextAnswer` — jump between completed `ask` bubbles
+ *   in the live thread (`src/renderer/src/features/thread/thread-view.tsx`).
+ * - `scrollThreadUp` / `scrollThreadDown` — scroll the thread by shortcut,
+ *   mirroring `moveOverlay*`'s "one action per direction" shape below (a
+ *   global shortcut binds one accelerator to one callback; there is no
+ *   single "scroll" primitive).
  */
 export const SHORTCUT_ACTIONS = [
   "moveOverlayUp",
@@ -21,6 +34,11 @@ export const SHORTCUT_ACTIONS = [
   "moveOverlayRight",
   "toggleVisibility",
   "toggleClickThrough",
+  "captureScreenshot",
+  "previousAnswer",
+  "nextAnswer",
+  "scrollThreadUp",
+  "scrollThreadDown",
 ] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
@@ -69,6 +87,15 @@ export interface ShortcutDefinition {
  * single string, so both platform columns are identical for those two
  * actions — unlike the move actions, which use a literally different
  * modifier per platform (`Alt` vs `Control`).
+ *
+ * Phase 7's five additions all use `CommandOrControl+…` too, for the same
+ * reason — `09` §8's own table gives one accelerator per action, not a
+ * per-platform pair, for all five. Electron's key-code names (confirmed
+ * directly against `v44.1.1`'s own `docs/tutorial/keyboard-shortcuts.md`,
+ * never assumed): `Return` is the canonical Enter key name (`Enter` is a
+ * documented alias); `[` and `]` are literal, valid key codes; `Up`/`Down`
+ * are the same arrow-key tokens `moveOverlayUp`/`moveOverlayDown` already
+ * use above.
  */
 export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
   {
@@ -112,5 +139,40 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     otherAccelerator: "CommandOrControl+M",
     label: "shortcuts.toggleClickThrough.label",
     description: "shortcuts.toggleClickThrough.description",
+  },
+  {
+    action: "captureScreenshot",
+    macAccelerator: "CommandOrControl+Return",
+    otherAccelerator: "CommandOrControl+Return",
+    label: "shortcuts.captureScreenshot.label",
+    description: "shortcuts.captureScreenshot.description",
+  },
+  {
+    action: "previousAnswer",
+    macAccelerator: "CommandOrControl+[",
+    otherAccelerator: "CommandOrControl+[",
+    label: "shortcuts.previousAnswer.label",
+    description: "shortcuts.previousAnswer.description",
+  },
+  {
+    action: "nextAnswer",
+    macAccelerator: "CommandOrControl+]",
+    otherAccelerator: "CommandOrControl+]",
+    label: "shortcuts.nextAnswer.label",
+    description: "shortcuts.nextAnswer.description",
+  },
+  {
+    action: "scrollThreadUp",
+    macAccelerator: "CommandOrControl+Shift+Up",
+    otherAccelerator: "CommandOrControl+Shift+Up",
+    label: "shortcuts.scrollThreadUp.label",
+    description: "shortcuts.scrollThreadUp.description",
+  },
+  {
+    action: "scrollThreadDown",
+    macAccelerator: "CommandOrControl+Shift+Down",
+    otherAccelerator: "CommandOrControl+Shift+Down",
+    label: "shortcuts.scrollThreadDown.label",
+    description: "shortcuts.scrollThreadDown.description",
   },
 ];

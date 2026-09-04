@@ -1,0 +1,61 @@
+import { memo } from "react";
+import { useTranslations } from "@invisible-assistant/i18n";
+import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
+import { rowKey } from "./row-key";
+import { ScreenshotImage } from "./screenshot-image";
+import styles from "./ask-bubble.module.css";
+import { useRenderCount } from "./use-render-count";
+
+interface AskBubbleProps {
+  row: AskThreadRow;
+  /** Whether this is the bubble `previousAnswer`/`nextAnswer` currently points at. */
+  focused: boolean;
+}
+
+/**
+ * The `ask` row kind — a question plus its answer. `AskEvent.answer` is a
+ * required `string` in the event union (`session-context.ts`); there is no
+ * separate "pending" variant yet, because there is no real Ask flow yet
+ * (Phase 8 builds it). This component treats an empty string as "pending"
+ * and anything else as "completed" — a renderer-side reading of the
+ * existing field, not a change to the projection or the event shape. Only
+ * *completed* asks are ever navigable (`thread-view.tsx`'s
+ * `focusPreviousAnswer`/`focusNextAnswer`), matching that same distinction.
+ */
+function AskBubbleImpl({ row, focused }: AskBubbleProps) {
+  const t = useTranslations();
+  const renderCount = useRenderCount();
+  const isCompleted = row.answer.length > 0;
+
+  const classes = [styles.card, focused && styles.focused].filter(Boolean).join(" ");
+
+  return (
+    <div
+      className={classes}
+      data-row-key={rowKey(row)}
+      data-completed={isCompleted}
+      data-focused={focused}
+      data-render-count={renderCount}
+    >
+      <p className={styles.question}>{row.question}</p>
+      {row.attachedScreenshot && (
+        <ScreenshotImage imageRef={row.attachedScreenshot.imageRef} compact />
+      )}
+      <p className={isCompleted ? styles.answer : styles.pending}>
+        {isCompleted ? row.answer : t("thread.answerPending")}
+      </p>
+    </div>
+  );
+}
+
+function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
+  return (
+    prev.row.question === next.row.question &&
+    prev.row.answer === next.row.answer &&
+    prev.row.t === next.row.t &&
+    prev.row.attachedScreenshot?.imageRef === next.row.attachedScreenshot?.imageRef &&
+    prev.focused === next.focused
+  );
+}
+
+export const AskBubble = memo(AskBubbleImpl, areEqual);

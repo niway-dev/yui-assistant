@@ -8,6 +8,7 @@ import {
   parseEventLog,
   readEventLog,
 } from "./event-log";
+import { buildScreenshotImageRef, isPlausibleRelativeImageRef } from "./screenshot-ref";
 import type { SessionEvent } from "./session-context";
 
 const speech: SessionEvent = { t: 1, kind: "speech", speaker: "them", text: "hello there" };
@@ -202,5 +203,55 @@ describe("createEventLogWriter / readEventLog", () => {
 
     await writer.append(screen);
     expect((await readEventLog(filePath)).events).toEqual([speech, screen]);
+  });
+
+  // Phase 7's own exit criterion, checked directly against the real,
+  // on-disk JSONL line — not just against the in-memory event object. A
+  // regression here (a future caller passing a data URI as `imageRef`
+  // instead of a relative path) would inflate the raw line to thousands of
+  // bytes; this test would catch that even if a naive `toEqual` on the
+  // parsed object happened to still "look right".
+  describe("screen events never carry base64 into the log (Phase 7 exit criterion)", () => {
+    it("a real manual-screenshot ScreenEvent's raw JSONL line is a short relative path, never a data URI", async () => {
+      const imageRef = buildScreenshotImageRef("screenshot-1700000000000-a1b2c3d4.png");
+      expect(isPlausibleRelativeImageRef(imageRef)).toBe(true);
+
+      const manualScreenshot: SessionEvent = { t: 1_700_000_000_000, kind: "screen", imageRef };
+      const writer = createEventLogWriter(filePath);
+      await writer.append(manualScreenshot);
+
+      const rawLine = (await readFile(filePath, "utf8")).trimEnd();
+      expect(rawLine).not.toContain("base64");
+      expect(rawLine).not.toContain("data:image");
+      expect(rawLine).not.toContain("data:");
+      // A real PNG, even a tiny one, base64-encoded, runs to thousands of
+      // characters — a relative path line stays well under 200.
+      expect(rawLine.length).toBeLessThan(200);
+
+      const parsed = JSON.parse(rawLine) as SessionEvent;
+      expect(parsed).toEqual(manualScreenshot);
+      if (parsed.kind === "screen") {
+        expect(isPlausibleRelativeImageRef(parsed.imageRef)).toBe(true);
+      }
+
+      const result = await readEventLog(filePath);
+      expect(result.events).toEqual([manualScreenshot]);
+    });
+
+    it("isValidSessionEvent does not itself reject a data-URI imageRef (the guard lives in the caller, per isPlausibleRelativeImageRef)", () => {
+      // Documents the boundary precisely: `isValidSessionEvent` only checks
+      // *shape* (imageRef is a string), not content — the "never base64"
+      // guarantee is a producer-side discipline (screenshot-store.ts always
+      // builds a relative ref) plus `isPlausibleRelativeImageRef`, not a
+      // structural type-level impossibility. This test pins that boundary
+      // so it is never silently assumed to be enforced one layer down.
+      const wouldBeRejectedByThePolicy: Extract<SessionEvent, { kind: "screen" }> = {
+        t: 1,
+        kind: "screen",
+        imageRef: "data:image/png;base64,iVBORw0KGgoAAAA=",
+      };
+      expect(isValidSessionEvent(wouldBeRejectedByThePolicy)).toBe(true);
+      expect(isPlausibleRelativeImageRef(wouldBeRejectedByThePolicy.imageRef)).toBe(false);
+    });
   });
 });

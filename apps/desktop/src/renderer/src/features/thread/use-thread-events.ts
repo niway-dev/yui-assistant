@@ -1,0 +1,43 @@
+import { useEffect, useState } from "react";
+import type { SessionEvent } from "@shared/types";
+
+/**
+ * The live event source `<ThreadView>` renders — seeds from whatever the
+ * placeholder event log currently holds (`window.api.thread.getEvents`),
+ * then appends exactly one event at a time as `thread:event-appended`
+ * broadcasts arrive. This *is* "live arrival" for the real running app: the
+ * same mechanism `thread-view.equivalence.test.tsx` exercises manually by
+ * re-rendering `<ThreadView>` with a growing `events` array.
+ *
+ * A known, accepted race, not overlooked: if a broadcast arrives in the
+ * narrow window between mount and the initial `getEvents()` resolving, the
+ * seed could in principle overwrite it. This build has exactly one window
+ * and one producer of events (the manual-screenshot shortcut/button), so the
+ * window is vanishingly small in practice; a future phase with a real,
+ * continuous live pipeline (Phase 8/9) should revisit this before that
+ * becomes a real gap — same "accepted, not overlooked" discipline
+ * `docs/progress.md`'s Phase 6 entry already used for the revision-fingerprint
+ * mechanism's own optimistic-concurrency race.
+ */
+export function useThreadEvents(): SessionEvent[] {
+  const [events, setEvents] = useState<SessionEvent[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void window.api.thread.getEvents().then((seeded) => {
+      if (!cancelled) setEvents(seeded);
+    });
+
+    const unsubscribe = window.api.thread.onEventAppended((event) => {
+      setEvents((previous) => [...previous, event]);
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, []);
+
+  return events;
+}

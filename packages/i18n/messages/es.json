@@ -94,6 +94,26 @@
     "toggleClickThrough": {
       "label": "Alternar clic a través",
       "description": "Deja que los clics del mouse pasen a través del overlay hacia la app de detrás."
+    },
+    "captureScreenshot": {
+      "label": "Capturar pantalla",
+      "description": "Captura una imagen de la pantalla seleccionada y la agrega al hilo."
+    },
+    "previousAnswer": {
+      "label": "Respuesta anterior",
+      "description": "Salta a la respuesta completada anterior en el hilo."
+    },
+    "nextAnswer": {
+      "label": "Siguiente respuesta",
+      "description": "Salta a la siguiente respuesta completada en el hilo."
+    },
+    "scrollThreadUp": {
+      "label": "Desplazar hilo hacia arriba",
+      "description": "Desplaza el hilo de la reunión hacia arriba."
+    },
+    "scrollThreadDown": {
+      "label": "Desplazar hilo hacia abajo",
+      "description": "Desplaza el hilo de la reunión hacia abajo."
     }
   },
   "tray": {
@@ -175,5 +195,20 @@
     "conflictDocument": "Este perfil cambió fuera de la app. Tus cambios sin guardar están a salvo — recarga para ver la versión actual, o copia tu borrador primero.",
     "conflictChecklist": "La lista de verificación cambió fuera de la app. Tus cambios sin guardar están a salvo — recarga para ver la versión actual, o copia tu borrador primero.",
     "conflictNote": "Esta nota cambió fuera de la app. Tus cambios sin guardar están a salvo — recarga para ver la versión actual, o copia tu borrador primero."
+  },
+  "thread": {
+    "title": "Hilo",
+    "empty": "Todavía nada — el hilo se llena a medida que ocurre la conversación.",
+    "speakerMe": "Yo",
+    "speakerThem": "Ellos",
+    "echoNotice": "Posible eco — excluido de lo que lee el asistente.",
+    "screenshotAlt": "Captura de pantalla",
+    "screenshotLoading": "Cargando captura…",
+    "screenshotUnavailable": "Captura no disponible",
+    "answerPending": "Esperando una respuesta…",
+    "checklistItem": "Elemento de la lista {itemId}",
+    "captureButton": "Capturar pantalla",
+    "capturing": "Capturando…",
+    "captureUnavailable": "No hay una fuente de pantalla disponible para capturar."
   }
 }

@@ -132,6 +132,11 @@ describe("SettingsPage", () => {
         moveOverlayRight: true,
         toggleVisibility: true,
         toggleClickThrough: true,
+        captureScreenshot: true,
+        previousAnswer: true,
+        nextAnswer: true,
+        scrollThreadUp: true,
+        scrollThreadDown: true,
       },
     );
 

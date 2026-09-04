@@ -11,6 +11,11 @@ describe("resolveDefaultShortcuts", () => {
       moveOverlayRight: "Alt+Right",
       toggleVisibility: "CommandOrControl+\\",
       toggleClickThrough: "CommandOrControl+M",
+      captureScreenshot: "CommandOrControl+Return",
+      previousAnswer: "CommandOrControl+[",
+      nextAnswer: "CommandOrControl+]",
+      scrollThreadUp: "CommandOrControl+Shift+Up",
+      scrollThreadDown: "CommandOrControl+Shift+Down",
     });
   });
 
@@ -22,6 +27,11 @@ describe("resolveDefaultShortcuts", () => {
       moveOverlayRight: "Control+Right",
       toggleVisibility: "CommandOrControl+\\",
       toggleClickThrough: "CommandOrControl+M",
+      captureScreenshot: "CommandOrControl+Return",
+      previousAnswer: "CommandOrControl+[",
+      nextAnswer: "CommandOrControl+]",
+      scrollThreadUp: "CommandOrControl+Shift+Up",
+      scrollThreadDown: "CommandOrControl+Shift+Down",
     });
   });
 
