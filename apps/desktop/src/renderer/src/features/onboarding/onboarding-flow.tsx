@@ -60,6 +60,23 @@ export function OnboardingFlow({ onFinish }: OnboardingFlowProps) {
     };
   }, [step, statuses]);
 
+  // "Open System Settings" sends the grant itself outside this window
+  // entirely — there is no click inside the app to hang a re-check off of.
+  // Re-checking the current step on refocus is the same "the user just came
+  // back" signal `use-capture.ts` relies on for the same reason
+  // (`docs/progress.md`'s Phase 4 entry: macOS/Electron expose no native
+  // "permission changed" event).
+  useEffect(() => {
+    const refreshCurrentStep = (): void => {
+      if (!isPermissionStep(step)) return;
+      void window.api.permissions.check().then((status) => {
+        setStatuses((prev) => ({ ...prev, [step]: status[step] }));
+      });
+    };
+    window.addEventListener("focus", refreshCurrentStep);
+    return () => window.removeEventListener("focus", refreshCurrentStep);
+  }, [step]);
+
   const goNext = (): void => {
     if (stepIndex >= STEP_ORDER.length - 1) {
       onFinish();
@@ -104,14 +121,19 @@ export function OnboardingFlow({ onFinish }: OnboardingFlowProps) {
                 : t("onboarding.checkingStatus")}
             </p>
             <div className={styles.actions}>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={isRequesting}
-                onClick={() => void requestPermission(step)}
-              >
-                {t("onboarding.grant")}
-              </Button>
+              {/* Nothing left to grant once the OS says granted — `request`
+                  would return immediately anyway; a button that does nothing
+                  reads as "something is still missing". */}
+              {currentStatus !== "granted" && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={isRequesting}
+                  onClick={() => void requestPermission(step)}
+                >
+                  {t("onboarding.grant")}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"

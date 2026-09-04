@@ -6,7 +6,11 @@ import {
   type SystemAudioStrategy,
 } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
-import { computeCaptureChannelState } from "./capture-state";
+import {
+  computeCaptureChannelState,
+  describeAcquisitionError,
+  isPermissionRefusal,
+} from "./capture-state";
 import { computeMeterLevel } from "./level-meter";
 import { acquireMicStream } from "./mic-capture";
 import { acquireSystemAudioStream } from "./system-audio-capture";
@@ -87,6 +91,13 @@ export function useCapture(): UseCaptureResult {
   const [isStarting, setIsStarting] = useState(false);
   const [micAcquired, setMicAcquired] = useState(false);
   const [systemAcquired, setSystemAcquired] = useState(false);
+  // "The attempt is the truth" (ADR-0011): a real `NotAllowedError` from the
+  // last acquisition marks that channel denied in the meter, whatever the OS
+  // pre-check said — the pre-check cannot see every gate (on macOS, the
+  // backend behind system audio is what decides which permission applies).
+  // Re-tested, never remembered: cleared by the next `start()`.
+  const [micRefused, setMicRefused] = useState(false);
+  const [systemRefused, setSystemRefused] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [systemLevel, setSystemLevel] = useState(0);
   const [errors, setErrors] = useState<CaptureErrors>({ mic: null, system: null });
@@ -97,8 +108,33 @@ export function useCapture(): UseCaptureResult {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    void window.api.permissions.check().then(setPermissionStatus);
     void window.api.capture.getSystemAudioStrategy().then(setSystemAudioStrategy);
+
+    // A grant/revoke made outside this window (System Settings) never
+    // notifies this app on its own — Electron/macOS expose no such event
+    // (`docs/progress.md`'s Phase 4 entry). Re-checking on refocus is the
+    // same signal real-world apps rely on: the user leaving to change a
+    // permission and coming back is exactly what "refocus" means here. This
+    // also covers `OnboardingFlow` granting a permission while this hook's
+    // own initial check already ran (both mount at the same time, see
+    // `app.tsx`) — without this, the meter could keep showing a stale
+    // "denied" until the user happened to press Start once. Confirmed
+    // against Kaipu's own shipped `use-permissions.ts`
+    // (`kaipu-record-monorepo`), which re-checks on the identical `focus`
+    // signal for the identical reason — independently arrived at here, not
+    // copied (ADR-0005 scopes actual reuse to the main-process subsystem
+    // only), but worth recording as cross-checked against a working
+    // reference. Note mic/camera tend to reflect a grant live; Screen
+    // Recording specifically can still need a full app relaunch on some
+    // macOS versions even after this re-check reads "granted" — a real OS
+    // limitation `permissions.ts`'s own doc comment already calls out, not
+    // something this refocus check can paper over.
+    const refreshPermissionStatus = (): void => {
+      void window.api.permissions.check().then(setPermissionStatus);
+    };
+    refreshPermissionStatus();
+    window.addEventListener("focus", refreshPermissionStatus);
+    return () => window.removeEventListener("focus", refreshPermissionStatus);
   }, []);
 
   const stop = useCallback((): void => {
@@ -136,6 +172,8 @@ export function useCapture(): UseCaptureResult {
 
     let nextMicAcquired = false;
     let nextSystemAcquired = false;
+    let nextMicRefused = false;
+    let nextSystemRefused = false;
     const nextErrors: CaptureErrors = { mic: null, system: null };
 
     if (wantsMic) {
@@ -143,7 +181,8 @@ export function useCapture(): UseCaptureResult {
         micRigRef.current = buildRig(context, await acquireMicStream());
         nextMicAcquired = true;
       } catch (error) {
-        nextErrors.mic = error instanceof Error ? error.message : String(error);
+        nextErrors.mic = describeAcquisitionError(error);
+        nextMicRefused = isPermissionRefusal(error);
       }
     }
 
@@ -158,18 +197,30 @@ export function useCapture(): UseCaptureResult {
         systemRigRef.current = buildRig(context, stream);
         nextSystemAcquired = true;
       } catch (error) {
-        nextErrors.system = error instanceof Error ? error.message : String(error);
+        nextErrors.system = describeAcquisitionError(error);
+        nextSystemRefused = isPermissionRefusal(error);
       }
     }
 
     setMicAcquired(nextMicAcquired);
     setSystemAcquired(nextSystemAcquired);
+    setMicRefused(nextMicRefused);
+    setSystemRefused(nextSystemRefused);
     setErrors(nextErrors);
 
     // Re-read permission status after the attempt: a request may have just
     // resolved a not-determined prompt, or a denial is only known for real
     // once acquisition was actually tried.
     void window.api.permissions.check().then(setPermissionStatus);
+
+    // Nothing was captured: "running" would be a lie and "Stop" a dead end.
+    // Stay stopped — the errors remain visible and Start is the retry.
+    if (!nextMicAcquired && !nextSystemAcquired) {
+      void context.close();
+      audioContextRef.current = null;
+      setIsStarting(false);
+      return;
+    }
 
     intervalRef.current = setInterval(() => {
       const micRig = micRigRef.current;
@@ -194,13 +245,13 @@ export function useCapture(): UseCaptureResult {
   const captureState: CaptureState = {
     mic: computeCaptureChannelState({
       supported: true,
-      permission: permissionStatus?.microphone ?? "not-determined",
+      permission: micRefused ? "denied" : (permissionStatus?.microphone ?? "not-determined"),
       requested: isRunning && wantsMic,
       acquired: micAcquired,
     }),
     system: computeCaptureChannelState({
       supported: systemAudioStrategy !== "unavailable",
-      permission: permissionStatus?.screen ?? "not-determined",
+      permission: systemRefused ? "denied" : (permissionStatus?.screen ?? "not-determined"),
       requested: isRunning && wantsSystem,
       acquired: systemAcquired,
     }),

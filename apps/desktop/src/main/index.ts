@@ -5,6 +5,10 @@ import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import icon from "../../resources/icon.png?asset";
 import { registerDisplayMediaHandler } from "./capture/display-media-handler";
+import {
+  mergeDisableFeaturesSwitch,
+  resolveDisabledChromiumFeatures,
+} from "./capture/system-audio-strategy";
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
@@ -22,12 +26,25 @@ import { resolveScreenshotsRoot } from "./thread/screenshot-store";
 import { createSessionEventLog, resolveSessionEventLogPath } from "./thread/session-event-log";
 import { createTray, type AppTray } from "./tray";
 
-// Change this before shipping: it namespaces the app's data directory, the
-// Windows taskbar grouping, and must match `appId` in electron-builder.yml.
-const APP_ID = "com.example.desktop";
+// Namespaces the app's data directory, the Windows taskbar grouping, and —
+// via the built app's Info.plist `CFBundleIdentifier` — what macOS keys TCC
+// (Screen Recording/Microphone) permission entries on. Must match `appId` in
+// electron-builder.yml.
+const APP_ID = "com.invisibleassistant.desktop";
 
 let tray: AppTray | null = null;
 let quitting = false;
+
+// ADR-0011: keep macOS system audio under the Screen Recording permission by
+// opting out of Chromium's CoreAudio Tap loopback. Chromium features are fixed
+// once the app is ready, so this has to run here at module load — before
+// `app.whenReady()` below — not inside `bootstrap()`. The decision itself is
+// data in `capture/system-audio-strategy.ts`, unit-tested there.
+const disableFeatures = mergeDisableFeaturesSwitch(
+  app.commandLine.getSwitchValue("disable-features"),
+  resolveDisabledChromiumFeatures(process.platform),
+);
+if (disableFeatures !== null) app.commandLine.appendSwitch("disable-features", disableFeatures);
 
 /**
  * How the overlay window gets its content. Normally the real renderer (dev

@@ -23,11 +23,12 @@ function discardVideoTracks(stream: MediaStream): MediaStream {
  * — this is Chromium's own long-standing desktop-capture extension to
  * `getUserMedia`, still the way to reach a specific `desktopCapturer` source
  * id. On macOS 13+, with the Screen Recording permission granted, this
- * captures *real* system audio via Apple's CoreAudio Tap API — the default
- * path since Electron `v39.0.0-beta.4` (Electron `v44.1.1`'s own pinned
- * `docs/api/desktop-capturer.md`, verified directly — see `docs/progress.md`'s
- * Phase 4 entry). No native binary, and nothing modelled on
- * `cheating-daddy-cris`'s `SystemAudioDump` (out of bounds per ADR-0002).
+ * captures *real* system audio through ScreenCaptureKit — the main process
+ * opts out of Electron 44's default CoreAudio Tap backend precisely so this
+ * stays gated by the one permission the app can check (ADR-0011; see
+ * `system-audio-strategy.ts` for the evidence). No native binary, and
+ * nothing modelled on `cheating-daddy-cris`'s `SystemAudioDump` (out of
+ * bounds per ADR-0002).
  */
 async function acquireViaDesktopCapturerLegacy(sourceId: string): Promise<MediaStream> {
   const constraints = {
