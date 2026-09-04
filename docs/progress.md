@@ -1214,6 +1214,112 @@ verify`'s exit code is 0 either way — this is noise in stderr, not a failing a
   suite polish, not correctness, could look at whether turbo's task runner sets an env var (e.g. a
   different `NODE_ENV`) that changes Vitest/React's own act-environment detection.
 
+### Addendum: permissions audit (2026-09-04) — the third macOS permission, dev-mode TCC attribution, and what changed
+
+**Trigger.** Product owner report, from `bun run dev:capture-visible` on macOS 26.5.1: Settings and
+the replayed onboarding read **Granted** for both kinds, the manual screenshot works, yet "Start
+capture" shows `System audio: Permission denied by system` — and asked whether there are really only
+two permissions. The answer is: under Electron 44's default macOS backend, no; under the backend this
+app now uses, yes. Decision recorded in `docs/adr/0011-macos-system-audio-under-screen-recording.md`.
+
+**Two corrections to this entry's own record, first.**
+
+- "The raw `node_modules/.bin/electron` binary carries no `Info.plist` at all" — wrong. The `.bin`
+  shim was inspected, not the bundle it launches: `node_modules/.bun/electron@44.1.1/…/Electron.app/
+Contents/Info.plist` **does** carry `NSAudioCaptureUsageDescription` (and `NSMicrophoneUsageDescription`).
+  The missing-key hypothesis for the dev failure was therefore false; the failure has a different cause
+  (below).
+- The failure mode is a thrown `NotAllowedError: Permission denied by system`, not the "dead/silent
+  stream, no error" Electron's docs describe — consistently, on this macOS/Chromium (152.0.7977.65).
+
+**Findings, with the evidence behind each.**
+
+1. **In `bun run dev`, the permissions are the terminal's.** Process ancestry of the running dev app:
+   `Electron ← node (electron-vite) ← bun ← zsh ← login ← /Applications/cmux.app`. macOS attributes TCC
+   to the responsible (parent) app, exactly as Electron's own `desktop-capturer.md` warns ("that parent
+   program must contain the Info.plist key"). That is why "Electron" never appears in System Settings,
+   why Microphone/Screen Recording read Granted (cmux has both), and why screenshots work. cmux's
+   `Info.plist` has no `NSAudioCaptureUsageDescription`.
+2. **There is a third permission behind the default backend, and Electron 44.1.1 cannot see it.**
+   Since `v39.0.0-beta.4` the loopback behind the legacy constraint form is CoreAudio Tap, gated by
+   macOS's _System Audio Recording_ TCC service — distinct from Screen Recording. `systemPreferences.getMediaAccessStatus`
+   accepts only `microphone`/`camera`/`screen` (pinned `system-preferences.md`, verified), and there is
+   no request API. Under cmux it cannot even prompt (no usage key on the responsible process), so it
+   is refused silently while both checkable kinds read Granted — the exact discrepancy reported.
+3. **The differential probe** (separate Electron process, this repo's pinned `44.1.1`, the app's exact
+   constraint forms, same responsible process, same grants — throwaway, never committed, per this
+   phase's own convention):
+
+   | Run                                                                    | `getMediaAccessStatus` mic / screen | Result                                                                                                                            |
+   | ---------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+   | system audio, Electron default (CoreAudio Tap)                         | granted / granted                   | `NotAllowedError: Permission denied by system`                                                                                    |
+   | microphone                                                             | granted / granted                   | live built-in mic track, real varying RMS                                                                                         |
+   | system audio, `--disable-features=MacCatapLoopbackAudioForScreenShare` | granted / granted                   | live `System Audio` loopback track (48 kHz, 2 ch); RMS `0` in silence, `0.0012` with a system chime, **`0.20` with `say` speech** |
+
+   Same identity, same grants, one flag: the Screen Recording grant covers ScreenCaptureKit audio and
+   does not cover CoreAudio Tap.
+
+4. **Renderer-side staleness** (fixed earlier the same day): `use-capture.ts` read permission status
+   once on mount while `OnboardingFlow` sits on top of the same window, so a grant made there — or
+   in System Settings — never reached the meter until Start was pressed. Cross-checked against
+   Kaipu's shipped `use-permissions.ts`, which re-checks on the identical `window` `focus` signal.
+5. **Two honesty gaps in the capture panel.** A refused acquisition left the meter reading "Off" plus
+   an error line (the pre-check's "granted" overrode the real refusal), and a start in which _nothing_
+   was acquired still flipped to "Stop capture" — no retry, and a claim to be running.
+
+**What changed.**
+
+- `src/main/capture/system-audio-strategy.ts` — `resolveDisabledChromiumFeatures(platform)` (macOS:
+  `MacCatapLoopbackAudioForScreenShare`) and `mergeDisableFeaturesSwitch(existing, features)` (never
+  clobbers an existing `--disable-features`), both pure and unit-tested; `src/main/index.ts` applies
+  them at module load, before `app.whenReady()`. "System/call audio piggybacks on Screen Recording" is
+  now true by construction, in dev and packaged alike — two permissions, one `permissions:check`.
+- `src/renderer/src/features/capture/capture-state.ts` — `isPermissionRefusal` (spec'd `NotAllowedError`,
+  matched by name across realms) and `describeAcquisitionError` (a `DOMException` is not `instanceof
+Error` in every realm; the message is what the platform said, never `Name: message`).
+- `use-capture.ts` — a refusal from the real attempt marks that channel `denied` (re-tested on the
+  next Start, never remembered); if no wanted channel was acquired, the panel stays stopped with the
+  errors visible — Start is the retry. Plus the refocus re-check from earlier in the day.
+- `onboarding-flow.tsx` — re-checks the current step on refocus (the "Open System Settings" path has
+  no in-app click to hang a re-check off); "Grant" is shown only while there is something to grant.
+- Identity: `electron-builder.yml` `appId: com.invisibleassistant.desktop` / `productName: Invisible
+Assistant` (+ `APP_ID`), replacing the template placeholders, and a real icon (`build/icon.{icns,ico,png}`,
+  `resources/icon.png`, source in `build/icon-source.svg`) — so the packaged app is recognisable in
+  System Settings' privacy lists. `bun run dev:capture-visible` wires the existing dev-only
+  `OVERLAY_DISABLE_CONTENT_PROTECTION=1` gate for screenshots of the overlay itself.
+- `e2e/capture.spec.ts` (`bun run test:e2e:capture`) — drives the **built** app: skips onboarding,
+  Start capture, asserts both meters `active`, no per-channel error, no `denied`, the feature really
+  off in `app.commandLine`, then Stop. Self-skips (honestly, with the reason) unless Microphone and
+  Screen Recording both read `granted` for the responsible process — CI runners skip; this machine
+  runs it.
+- `apps/desktop/README.md` — the dev-mode attribution rule and the packaged-app identity.
+- `src/main/thread/screenshot-store.test.ts` — a Phase 7 assertion was inverted on Windows
+  (`not.toContain(sep === "/" ? "\\" : "/")` against a scheme that is forward-slash on every
+  platform); caught by this PR's Windows CI leg, fixed to "never a backslash".
+- `.github/workflows/ci-desktop.yml` — **matrix narrowed to macOS for now** (product-owner
+  decision, same day): the repo is private, each PR push was paying ~29 billed minutes for
+  Windows/Linux legs nobody can act on yet, and macOS is the one platform tested by hand. The
+  other two legs are commented out, not deleted; the workflow header says when to restore them.
+  Phase 0's "OS matrix from day one" stands as the intent; this is a cost pause, not a reversal.
+
+**Evidence.**
+
+- `cd apps/desktop && bun run test` — **274 tests, 38 files, all green** (14 new this audit: 7 for the
+  Chromium-feature decision, 4 for the refusal/description helpers, 3 capture-panel cases — attempt
+  marks Denied, total failure returns to Start, denial re-tested — plus the refocus and Grant cases).
+- `cd apps/desktop && bun run test:e2e:capture` — **1 passed (1.9 s)**, in the real built app, from
+  this environment: both channels captured, no error. This is the end-to-end system-audio success this
+  entry's "Not yet exercised" asked a human for — obtained here because the responsible process (cmux)
+  holds both grants and the backend is now the one those grants cover.
+- `bun run check-types`, `oxlint --deny-warnings` (0/0), `oxfmt --check` — clean on every touched file.
+- `bun run package:dev` → `dist/mac-arm64/Invisible Assistant.app`: `CFBundleIdentifier`
+  `com.invisibleassistant.desktop`, `CFBundleDisplayName` `Invisible Assistant`, both usage keys present,
+  `icon.icns` embedded, signed with the local Developer ID — read back from the built bundle.
+
+**Still not exercised.** The packaged app's own first-run TCC prompts (Microphone, Screen Recording)
+on a human interactive session — same wall as before, now easier to close because the entry is
+labelled "Invisible Assistant" with its own icon. Windows/Linux, unchanged since Phase 0.
+
 ---
 
 ## Phase 5 — The core package

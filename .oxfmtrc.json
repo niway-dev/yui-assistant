@@ -8,6 +8,7 @@
     "**/.next/**",
     "**/.astro/**",
     "**/out/**",
+    "apps/desktop/e2e/overlay-acceptance/output/**",
     "**/.wrangler/**",
     "**/.source/**",
     "**/convex/_generated/**"

@@ -1,8 +1,14 @@
-# Packaging config. Replace appId / productName / publish.url before shipping —
-# `appId` must match APP_ID in src/main/index.ts, since it namespaces the app's
-# data directory and the Windows taskbar grouping.
-appId: com.example.desktop
-productName: Desktop
+# Packaging config. `publish.url` still needs a real update feed before
+# shipping. `appId` must match APP_ID in src/main/index.ts, since it
+# namespaces the app's data directory and the Windows taskbar grouping — also
+# what macOS keys TCC (Screen Recording/Microphone) permission entries on, per
+# the built app's Info.plist. Real values (not `com.example.desktop`/`Desktop`
+# placeholders), so `package:dev`/`package:mac` builds show up in System
+# Settings' privacy panels as "Invisible Assistant" with the real app icon
+# instead of an unlabelled, generically-iconed entry — see
+# docs/progress.md's permission-identity note.
+appId: com.invisibleassistant.desktop
+productName: Invisible Assistant
 directories:
   buildResources: build
 files:
@@ -53,12 +59,11 @@ mac:
   # docs/execution-plan.md Phase 4: real microphone + system-audio capture.
   # NSMicrophoneUsageDescription gates the mic prompt itself (no key -> the
   # OS refuses getUserMedia outright, not just "denied" but a hard failure).
-  # NSAudioCaptureUsageDescription is Electron 44's own documented
-  # requirement for `desktopCapturer` audio on macOS 14.2+ (Apple's CoreAudio
-  # Tap API) — without it, capture silently produces a dead/silent audio
-  # track rather than an error (`docs/progress.md`'s Phase 4 entry has the
-  # exact evidence). Neither key exists on this product's Info.plist until
-  # now because no capture feature needed them before this phase.
+  # NSAudioCaptureUsageDescription is what Electron 44's default CoreAudio
+  # Tap loopback would need for the *third* macOS permission (System Audio
+  # Recording). This app opts out of that path so system audio stays under
+  # the Screen Recording permission it already checks (ADR-0011) — the key is
+  # kept anyway: harmless, and required the day that path is re-enabled.
   extendInfo:
     NSMicrophoneUsageDescription: >-
       Invisible Assistant listens during a live conversation so it can build a

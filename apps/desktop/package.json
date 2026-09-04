@@ -6,6 +6,7 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:capture-visible": "OVERLAY_DISABLE_CONTENT_PROTECTION=1 electron-vite dev",
     "start": "electron-vite preview",
     "build": "bun run check-types && electron-vite build",
     "check-types": "tsc --noEmit -p tsconfig.node.json --composite false && tsc --noEmit -p tsconfig.web.json --composite false",
@@ -15,6 +16,7 @@
     "test:e2e": "bun run build && playwright test e2e/app.spec.ts",
     "test:e2e:overlay": "bun run build && playwright test e2e/overlay-acceptance",
     "test:e2e:credentials": "bun run build && playwright test e2e/credentials-safe-storage.spec.ts",
+    "test:e2e:capture": "bun run build && playwright test e2e/capture.spec.ts",
     "postinstall": "install-electron && electron-builder install-app-deps",
     "package:dev": "bun run build && electron-builder --dir",
     "package:mac": "bash scripts/build-mac-local.sh",

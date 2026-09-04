@@ -29,6 +29,38 @@ import type { CaptureChannelState, PermissionState } from "@shared/types";
  *     simply hasn't started yet). Renders distinctly from `active` in the
  *     meter (`meter.tsx`) — never identical to a captured-but-silent channel.
  */
+/**
+ * Whether a failed acquisition was the OS/browser *refusing* the channel, as
+ * opposed to any other failure (no device, hardware busy, a bug). The spec'd
+ * `DOMException` name for a refused `getUserMedia`/`getDisplayMedia` is
+ * `NotAllowedError` on every platform; matched by name rather than
+ * `instanceof DOMException` so it holds across realms (jsdom in tests, the
+ * real renderer in Electron) — see `use-capture.ts` for why this matters:
+ * the attempt, not the pre-check, is what marks a channel `denied`
+ * (ADR-0011).
+ */
+export function isPermissionRefusal(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { name?: unknown }).name === "NotAllowedError"
+  );
+}
+
+/**
+ * The human-readable message of an acquisition failure — `message` when the
+ * thrown value carries one (an `Error` *or* a `DOMException`, which is not
+ * `instanceof Error` in every realm), `String(error)` otherwise. Never
+ * fabricates: the text shown is exactly what the platform said.
+ */
+export function describeAcquisitionError(error: unknown): string {
+  if (typeof error === "object" && error !== null) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message.length > 0) return message;
+  }
+  return String(error);
+}
+
 export function computeCaptureChannelState(input: {
   supported: boolean;
   permission: PermissionState;
