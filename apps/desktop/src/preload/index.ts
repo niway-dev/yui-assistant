@@ -3,10 +3,16 @@ import { electronAPI } from "@electron-toolkit/preload";
 import {
   IPC_CHANNELS,
   type AppSettings,
+  type CreateProfileInput,
+  type DeleteProfileInput,
+  type DeleteProfileNoteInput,
   type DesktopApi,
   type PermissionKind,
   type ShortcutAction,
   type ShortcutSettings,
+  type UpdateProfileChecklistInput,
+  type UpdateProfileDocumentInput,
+  type UpdateProfileNoteInput,
 } from "@shared/types";
 
 /**
@@ -75,6 +81,21 @@ const api: DesktopApi = {
     getScreenSource: (displayId?: string | null) =>
       ipcRenderer.invoke(IPC_CHANNELS.captureGetScreenSource, displayId),
     getSystemAudioStrategy: () => ipcRenderer.invoke(IPC_CHANNELS.captureGetSystemAudioStrategy),
+  },
+  profiles: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.profilesList),
+    get: (slug: string) => ipcRenderer.invoke(IPC_CHANNELS.profilesGet, slug),
+    create: (input: CreateProfileInput) => ipcRenderer.invoke(IPC_CHANNELS.profilesCreate, input),
+    updateDocument: (input: UpdateProfileDocumentInput) =>
+      ipcRenderer.invoke(IPC_CHANNELS.profilesUpdateDocument, input),
+    updateChecklist: (input: UpdateProfileChecklistInput) =>
+      ipcRenderer.invoke(IPC_CHANNELS.profilesUpdateChecklist, input),
+    updateNote: (input: UpdateProfileNoteInput) =>
+      ipcRenderer.invoke(IPC_CHANNELS.profilesUpdateNote, input),
+    deleteNote: (input: DeleteProfileNoteInput) =>
+      ipcRenderer.invoke(IPC_CHANNELS.profilesDeleteNote, input),
+    delete: (input: DeleteProfileInput) => ipcRenderer.invoke(IPC_CHANNELS.profilesDelete, input),
+    isLocked: () => ipcRenderer.invoke(IPC_CHANNELS.profilesIsLocked),
   },
 };
 

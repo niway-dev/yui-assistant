@@ -10,6 +10,13 @@ export default defineConfig({
     "level-meter": "src/level-meter.ts",
     "echo-filter": "src/echo-filter.ts",
     "transcript-filter": "src/transcript-filter.ts",
+    frontmatter: "src/frontmatter.ts",
+    checklist: "src/checklist.ts",
+    "atomic-file": "src/atomic-file.ts",
+    "base-instructions": "src/base-instructions.ts",
+    profile: "src/profile.ts",
+    bootstrap: "src/bootstrap.ts",
+    payload: "src/payload.ts",
     testing: "src/testing/index.ts",
   },
 

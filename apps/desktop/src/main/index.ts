@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import { app, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
@@ -9,6 +10,7 @@ import { registerAppIpc } from "./ipc/app.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
+import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
@@ -65,7 +67,7 @@ function loadOverlayRenderer(window: BrowserWindow): void {
  * later phases) is a new module and one more line here, not a change to this
  * function's shape.
  */
-function bootstrap(): void {
+async function bootstrap(): Promise<void> {
   const userData = app.getPath("userData");
 
   // The one place `process.platform` is read to resolve a shortcut default —
@@ -88,6 +90,21 @@ function bootstrap(): void {
   // shortcuts which act on the one live `OverlayWindow`.
   registerPermissionsIpc();
   registerCaptureIpc();
+
+  // docs/execution-plan.md Phase 6: profiles and the payload contract. A new
+  // subfolder under userData, following the exact pattern SettingsStore/
+  // OverlayWindowStateStore already use for their own files. Bootstrap is
+  // idempotent (a profile already on disk is left untouched) and awaited
+  // here — both default profiles are tiny and only ever written once, so
+  // there is no reason for the window to appear before they exist.
+  //
+  // `isSessionActive` is the Phase 8/9 "lock the editor during a live
+  // session" seam (D30) — there is no session concept yet, so this always
+  // reports unlocked. Whichever phase starts a real session should replace
+  // this one line with a real check, not touch profiles.ipc.ts itself.
+  const profilesRoot = join(userData, "profiles");
+  await bootstrapDefaultProfiles(profilesRoot);
+  registerProfilesIpc({ profilesRoot, isSessionActive: () => false });
 
   // Windows-only real system-audio path (`capture/system-audio-strategy.ts`):
   // registers `setDisplayMediaRequestHandler` so the renderer's standard
@@ -154,7 +171,7 @@ function bootstrap(): void {
     // forward (same as the tray's own "Show" item) — unlike the overlay's own
     // hide()/restore() (used during a live session), stealing focus here is
     // exactly what the user asked for.
-    if (BrowserWindow.getAllWindows().length === 0) bootstrap();
+    if (BrowserWindow.getAllWindows().length === 0) void bootstrap();
     else overlay.window.show();
   });
 
@@ -169,7 +186,7 @@ void app.whenReady().then(() => {
   // F12 toggles DevTools in dev; Cmd/Ctrl+R is ignored in production.
   app.on("browser-window-created", (_event, window) => optimizer.watchWindowShortcuts(window));
 
-  bootstrap();
+  void bootstrap();
 });
 
 app.on("window-all-closed", () => {

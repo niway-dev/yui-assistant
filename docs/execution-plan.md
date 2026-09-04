@@ -273,18 +273,27 @@ captured audio exists. `apps/desktop` untouched. **Phase 6 is unblocked.**
 
 **Deliverables**
 
-- [ ] Profile = folder of markdown, folder is the source of truth.
-- [ ] Frontmatter with exactly three managed keys — `name`, `confidential`, `model` — preserving unknown hand-written keys.
-- [ ] Base instructions that make it a memory assistant, and say so when something is not in the notes rather than inventing it.
-- [ ] Context files, checklist with stable ids, `history.md`.
-- [ ] Atomic revisioned writes and a guarded delete.
-- [ ] Bootstrap of two default profiles on first run.
-- [ ] Payload assembly: stable prefix (instructions → notes → checklist), volatile suffix (transcript → image → question).
-- [ ] Profile editor UI over that contract, with validation in the main process.
+- [x] Profile = folder of markdown, folder is the source of truth. — `packages/overlay-core/src/profile.ts`.
+- [x] Frontmatter with exactly three managed keys — `name`, `confidential`, `model` — preserving unknown hand-written keys. — `frontmatter.ts`, a hand-written parser (no YAML dependency).
+- [x] Base instructions that make it a memory assistant, and say so when something is not in the notes rather than inventing it. — `base-instructions.ts`, authored fresh (no prior text existed to carry over — see `docs/progress.md`).
+- [x] Context files, checklist with stable ids, `history.md`. — `profile.ts` (notes/history primitives), `checklist.ts` (content-derived stable ids).
+- [x] Atomic revisioned writes and a guarded delete. — `atomic-file.ts` (SHA-256-content-hash revision fingerprint), `deleteProfile`/`deleteNote` both require `confirmed: true`.
+- [x] Bootstrap of two default profiles on first run. — `bootstrap.ts`, idempotent, `interview`/`meeting` per D7.
+- [x] Payload assembly: stable prefix (instructions → notes → checklist), volatile suffix (transcript → image → question). — `payload.ts`, the N8 pinning test in `payload.test.ts`.
+- [x] Profile editor UI over that contract, with validation in the main process. — `apps/desktop/src/renderer/src/features/profiles/*`, `src/main/ipc/profiles.ipc.ts`.
 
 **Read:** `09` §5; D7, D30, D31, D16.
 
 **Exit criteria:** a test pins the stable prefix and fails if anything time- or conversation-dependent enters it; editing a profile by hand on disk and in the editor converge; deleting is guarded; a crash during a write never leaves a truncated profile.
+
+**Status 2026-09-03: exit criteria demonstrated.** `payload.test.ts`'s "N8 pinning test" describe block
+pins the stable prefix byte-identical across two calls with different volatile input, and includes a
+negative control (a deliberately broken assembler) proving the pin can actually fail.
+`profile.test.ts`'s "hand-edit / app-edit convergence" block and `profiles.ipc.test.ts`'s full round
+trip demonstrate hand-disk-edit and app-edit converging through the same read path. `deleteProfile`/
+`deleteNote` both throw unless called with `confirmed: true`, and the desktop editor never calls
+either without a real confirm dialog first. `atomic-file.test.ts`'s crash-mid-write test proves a
+torn temp file never replaces a good target document. **Phase 7 is unblocked.**
 
 ---
 

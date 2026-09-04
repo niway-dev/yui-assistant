@@ -1,12 +1,24 @@
+import { deriveProfileSlug } from "@invisible-assistant/overlay-core/profile";
 import {
   SHORTCUT_DEFINITIONS,
   type AppSettings,
   type CaptureDisplayOption,
+  type CreateProfileInput,
+  type DeleteProfileInput,
+  type DeleteProfileNoteInput,
   type DesktopApi,
   type PermissionStatus,
+  type ProfileDocumentDto,
+  type ProfileEditorSnapshotDto,
+  type ProfileNoteDto,
+  type ProfileOperationResult,
+  type ProfileSummaryDto,
   type ShortcutAction,
   type ShortcutSettings,
   type SystemAudioStrategy,
+  type UpdateProfileChecklistInput,
+  type UpdateProfileDocumentInput,
+  type UpdateProfileNoteInput,
 } from "@shared/types";
 
 /** A plausible default binding set for tests — any fixed accelerator per action works; nothing here reads a real platform. */
@@ -30,6 +42,22 @@ const DEFAULT_DISPLAYS: CaptureDisplayOption[] = [
   { id: "1", label: "Display 1 (1920×1080)", isPrimary: true, width: 1920, height: 1080 },
 ];
 
+interface FakeProfileRecord {
+  document: ProfileDocumentDto;
+  notes: ProfileNoteDto[];
+  checklistText: string;
+  checklistRevision: string | null;
+}
+
+export interface FakeProfileSeed {
+  name: string;
+  confidential?: boolean;
+  model?: string;
+  instructions?: string;
+  notes?: { filename: string; content: string }[];
+  checklistText?: string;
+}
+
 export function installFakeApi(
   initial: {
     settings?: Partial<AppSettings>;
@@ -42,6 +70,9 @@ export function installFakeApi(
     systemAudioStrategy?: SystemAudioStrategy;
     displays?: CaptureDisplayOption[];
     screenSource?: { id: string; name: string; displayId: string } | null;
+    profiles?: FakeProfileSeed[];
+    /** Every mutating profiles.* call fails with this "locked" result when set — the Phase 8/9 seam's fake-side counterpart. */
+    profilesLocked?: boolean;
   } = {},
 ): {
   settings: AppSettings;
@@ -56,6 +87,10 @@ export function installFakeApi(
   /** Call counts per kind — tests pin that "Grant" always does something visible, exactly once per click. */
   requestCalls: Record<string, number>;
   openSettingsCalls: Record<string, number>;
+  /** Every profile, keyed by slug — mutate directly to simulate a concurrent external edit (revision-conflict tests). */
+  profiles: Record<string, FakeProfileRecord>;
+  /** How many times profiles.updateDocument actually landed a write — pins "one document write, not four independent ones" (D30). */
+  updateDocumentCalls: number;
 } {
   const state = {
     settings: {
@@ -76,7 +111,33 @@ export function installFakeApi(
     permissionStatus: { ...DEFAULT_PERMISSION_STATUS, ...initial.permissionStatus },
     requestCalls: { microphone: 0, screen: 0 } as Record<string, number>,
     openSettingsCalls: { microphone: 0, screen: 0 } as Record<string, number>,
+    profiles: {} as Record<string, FakeProfileRecord>,
+    updateDocumentCalls: 0,
   };
+
+  let revisionCounter = 0;
+  const nextRevision = (): string => {
+    revisionCounter += 1;
+    return `fake-rev-${revisionCounter}`;
+  };
+
+  for (const seed of initial.profiles ?? []) {
+    const slug = deriveProfileSlug(seed.name);
+    state.profiles[slug] = {
+      document: {
+        slug,
+        name: seed.name,
+        confidential: seed.confidential ?? false,
+        model: seed.model,
+        instructions: seed.instructions ?? "",
+        unknownFrontmatterLines: [],
+        revision: nextRevision(),
+      },
+      notes: (seed.notes ?? []).map((note) => ({ ...note, revision: nextRevision() })),
+      checklistText: seed.checklistText ?? "",
+      checklistRevision: seed.checklistText !== undefined ? nextRevision() : null,
+    };
+  }
   const listeners = new Set<(settings: AppSettings) => void>();
   const captureVisibleListeners = new Set<(visible: boolean) => void>();
   const clickThroughListeners = new Set<(enabled: boolean) => void>();
@@ -164,7 +225,157 @@ export function installFakeApi(
           : initial.screenSource,
       getSystemAudioStrategy: async () => initial.systemAudioStrategy ?? "desktop-capturer-legacy",
     },
+    profiles: {
+      list: async (): Promise<ProfileSummaryDto[]> =>
+        Object.values(state.profiles)
+          .map((record) => ({
+            slug: record.document.slug,
+            name: record.document.name,
+            confidential: record.document.confidential,
+            model: record.document.model,
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+
+      get: async (slug: string): Promise<ProfileEditorSnapshotDto | null> => {
+        const record = state.profiles[slug];
+        if (!record) return null;
+        return {
+          document: record.document,
+          notes: record.notes,
+          checklist: { text: record.checklistText, revision: record.checklistRevision },
+        };
+      },
+
+      create: async (
+        input: CreateProfileInput,
+      ): Promise<ProfileOperationResult<ProfileDocumentDto>> => {
+        if (initial.profilesLocked) return lockedResult();
+        const slug = deriveProfileSlug(input.name);
+        if (state.profiles[slug]) {
+          return { ok: false, error: { kind: "collision", message: `"${slug}" already exists` } };
+        }
+        const document: ProfileDocumentDto = {
+          slug,
+          name: input.name,
+          confidential: input.confidential ?? false,
+          model: input.model,
+          instructions: input.instructions ?? "",
+          unknownFrontmatterLines: [],
+          revision: nextRevision(),
+        };
+        state.profiles[slug] = {
+          document,
+          notes: [],
+          checklistText: "",
+          checklistRevision: nextRevision(),
+        };
+        return { ok: true, value: document };
+      },
+
+      updateDocument: async (
+        input: UpdateProfileDocumentInput,
+      ): Promise<ProfileOperationResult<ProfileDocumentDto>> => {
+        if (initial.profilesLocked) return lockedResult();
+        const record = state.profiles[input.slug];
+        if (!record) return { ok: false, error: { kind: "not-found", message: "no such profile" } };
+        if (record.document.revision !== input.expectedRevision) {
+          return {
+            ok: false,
+            error: { kind: "revision-conflict", message: "changed outside the app" },
+            current: record.document,
+          };
+        }
+        state.updateDocumentCalls += 1;
+        record.document = {
+          slug: input.slug,
+          name: input.name,
+          confidential: input.confidential,
+          model: input.model,
+          instructions: input.instructions,
+          unknownFrontmatterLines: input.unknownFrontmatterLines,
+          revision: nextRevision(),
+        };
+        return { ok: true, value: record.document };
+      },
+
+      updateChecklist: async (input: UpdateProfileChecklistInput) => {
+        if (initial.profilesLocked) return lockedResult();
+        const record = state.profiles[input.slug];
+        if (!record)
+          return { ok: false, error: { kind: "not-found" as const, message: "no such profile" } };
+        if (record.checklistRevision !== input.expectedRevision) {
+          return {
+            ok: false,
+            error: { kind: "revision-conflict" as const, message: "changed outside the app" },
+            current: { text: record.checklistText, revision: record.checklistRevision },
+          };
+        }
+        record.checklistText = input.text;
+        record.checklistRevision = nextRevision();
+        return {
+          ok: true,
+          value: { text: record.checklistText, revision: record.checklistRevision },
+        };
+      },
+
+      updateNote: async (
+        input: UpdateProfileNoteInput,
+      ): Promise<ProfileOperationResult<ProfileNoteDto>> => {
+        if (initial.profilesLocked) return lockedResult();
+        const record = state.profiles[input.slug];
+        if (!record) return { ok: false, error: { kind: "not-found", message: "no such profile" } };
+        const existing = record.notes.find((note) => note.filename === input.filename);
+        if ((existing?.revision ?? null) !== input.expectedRevision) {
+          return {
+            ok: false,
+            error: { kind: "revision-conflict", message: "changed outside the app" },
+            current: existing,
+          };
+        }
+        const updated: ProfileNoteDto = {
+          filename: input.filename,
+          content: input.content,
+          revision: nextRevision(),
+        };
+        record.notes = [
+          ...record.notes.filter((note) => note.filename !== input.filename),
+          updated,
+        ];
+        return { ok: true, value: updated };
+      },
+
+      deleteNote: async (
+        input: DeleteProfileNoteInput,
+      ): Promise<ProfileOperationResult<undefined>> => {
+        if (initial.profilesLocked) return lockedResult();
+        if (!input.confirmed) {
+          return { ok: false, error: { kind: "invalid", message: "confirmation required" } };
+        }
+        const record = state.profiles[input.slug];
+        if (!record) return { ok: false, error: { kind: "not-found", message: "no such profile" } };
+        record.notes = record.notes.filter((note) => note.filename !== input.filename);
+        return { ok: true, value: undefined };
+      },
+
+      delete: async (input: DeleteProfileInput): Promise<ProfileOperationResult<undefined>> => {
+        if (initial.profilesLocked) return lockedResult();
+        if (!input.confirmed) {
+          return { ok: false, error: { kind: "invalid", message: "confirmation required" } };
+        }
+        if (!state.profiles[input.slug]) {
+          return { ok: false, error: { kind: "not-found", message: "no such profile" } };
+        }
+        delete state.profiles[input.slug];
+        return { ok: true, value: undefined };
+      },
+
+      isLocked: async () => initial.profilesLocked ?? false,
+    },
   };
+
+  function lockedResult(): { ok: false; error: { kind: "locked"; message: string } } {
+    return { ok: false, error: { kind: "locked", message: "locked while a session is running" } };
+  }
 
   window.api = api;
   return state;

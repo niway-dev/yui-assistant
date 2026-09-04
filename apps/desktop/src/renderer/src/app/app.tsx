@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { OnboardingFlow } from "@renderer/features/onboarding/onboarding-flow";
+import { ProfilesPage } from "@renderer/features/profiles/profiles-page";
 import { SettingsPage } from "@renderer/features/settings/settings-page";
 import { ShellPage } from "@renderer/features/shell/shell-page";
 import { useCaptureVisibility } from "./capture-visibility-context";
@@ -8,7 +9,7 @@ import { useClickThrough } from "./click-through-context";
 import { useSettings } from "./settings-context";
 import styles from "./app.module.css";
 
-const TABS = ["shell", "settings"] as const;
+const TABS = ["shell", "profiles", "settings"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -72,7 +73,11 @@ export function App() {
               aria-current={candidate === tab ? "page" : undefined}
               onClick={() => setTab(candidate)}
             >
-              {candidate === "shell" ? t("nav.shell") : t("settings.title")}
+              {candidate === "shell"
+                ? t("nav.shell")
+                : candidate === "profiles"
+                  ? t("nav.profiles")
+                  : t("settings.title")}
             </button>
           ))}
         </nav>
@@ -82,6 +87,8 @@ export function App() {
         <div className={styles.content}>
           {tab === "shell" ? (
             <ShellPage />
+          ) : tab === "profiles" ? (
+            <ProfilesPage />
           ) : (
             <SettingsPage onReplayOnboarding={() => setReplayOnboarding(true)} />
           )}

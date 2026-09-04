@@ -2,7 +2,7 @@
   "name": "@invisible-assistant/overlay-core",
   "version": "1.0.0",
   "private": true,
-  "description": "Pure domain package for the desktop overlay: event log, session/event types, thread projection, VAD, level metering, echo detection and hallucination filtering. No Electron import; filesystem root is always caller-injected (docs/execution-plan.md Phase 5).",
+  "description": "Pure domain package for the desktop overlay: event log, session/event types, thread projection, VAD, level metering, echo detection, hallucination filtering, and (Phase 6) profiles + the payload contract. No Electron import; filesystem root is always caller-injected (docs/execution-plan.md Phase 5).",
   "license": "UNLICENSED",
   "author": "",
   "files": [
@@ -19,6 +19,13 @@
     "./level-meter": "./src/level-meter.ts",
     "./echo-filter": "./src/echo-filter.ts",
     "./transcript-filter": "./src/transcript-filter.ts",
+    "./frontmatter": "./src/frontmatter.ts",
+    "./checklist": "./src/checklist.ts",
+    "./atomic-file": "./src/atomic-file.ts",
+    "./base-instructions": "./src/base-instructions.ts",
+    "./profile": "./src/profile.ts",
+    "./bootstrap": "./src/bootstrap.ts",
+    "./payload": "./src/payload.ts",
     "./testing": "./src/testing/index.ts",
     "./package.json": "./package.json"
   },
@@ -32,6 +39,13 @@
       "./level-meter": "./dist/level-meter.mjs",
       "./echo-filter": "./dist/echo-filter.mjs",
       "./transcript-filter": "./dist/transcript-filter.mjs",
+      "./frontmatter": "./dist/frontmatter.mjs",
+      "./checklist": "./dist/checklist.mjs",
+      "./atomic-file": "./dist/atomic-file.mjs",
+      "./base-instructions": "./dist/base-instructions.mjs",
+      "./profile": "./dist/profile.mjs",
+      "./bootstrap": "./dist/bootstrap.mjs",
+      "./payload": "./dist/payload.mjs",
       "./testing": "./dist/testing.mjs",
       "./package.json": "./package.json"
     }
