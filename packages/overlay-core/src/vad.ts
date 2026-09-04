@@ -1,0 +1,380 @@
+/**
+ * Voice-activity segmentation, one independent state machine per channel.
+ *
+ * Per docs/adr/0002-clean-room-policy.md rule 4, every threshold below is a
+ * **freshly derived starting point**, chosen from first principles (typical
+ * RMS energy ranges, frame duration, standard pre-roll durations) and
+ * validated only against this phase's own synthetic fixtures/benchmark
+ * (`bench/vad-bench.ts`) — never the prior implementation's `VAD_MODES`
+ * values or their expression. See `docs/progress.md`'s Phase 5 entry for the
+ * full reasoning behind each number, and its explicit note that real-speech
+ * validation (an actual human voice with pauses/accented speech) is a gap
+ * this phase does not close — only later, once Phase 7+ produces real
+ * captured audio to re-benchmark against.
+ *
+ * Design: `vadStep` is a pure reducer (state in, frame in, state + at most
+ * one completed segment out) — the testable core. `createVadChannel` is the
+ * thin, stateful wrapper a caller actually uses, one instance per audio
+ * channel, exactly mirroring this codebase's established pure-function/thin-
+ * wrapper split (`content-protection-gate.ts` / `overlay-window.ts`,
+ * `computeOverlayMove` / `moveBy`).
+ */
+
+import { computeRms } from "./audio-math";
+
+export interface VadConfig {
+  /** Duration of one analysis frame, in milliseconds. */
+  frameDurationMs: number;
+  /**
+   * RMS (linear, `[0,1]`) a frame must reach to count as "voice" while idle.
+   * Deliberately higher than {@link VadConfig.offsetRmsThreshold} — the gap
+   * is a hysteresis band that stops threshold-boundary noise from chattering
+   * the state machine on and off.
+   */
+  onsetRmsThreshold: number;
+  /** RMS a frame must fall below, while in a speech segment, to count toward ending it. */
+  offsetRmsThreshold: number;
+  /** Consecutive voice frames required before onset is confirmed (rejects single-frame clicks/pops). */
+  onsetConfirmFrames: number;
+  /** Consecutive frames below {@link VadConfig.offsetRmsThreshold} that end a segment ("silence correctly ends a segment"). */
+  silenceFramesToEndSegment: number;
+  /** How much audio before a confirmed onset to keep, recovering the attack of the phrase. */
+  preRollMs: number;
+  /**
+   * D22: close a segment after this many seconds of continuous speech even
+   * with no pause, cutting at the quietest frame of the last second. Default
+   * and cut-point rule carried from D22's documented prose (a permitted
+   * input, not upstream source) — configurable per D22's own "it is meant to
+   * be tuned" reasoning.
+   */
+  maxSegmentSeconds: number;
+}
+
+/**
+ * Frame duration: 20 ms. A standard choice in speech VAD (10/20/30 ms are the
+ * conventional options): short enough that voice onset (attack transients on
+ * the order of 5-20 ms) isn't averaged away, long enough that a per-frame RMS
+ * estimate isn't dominated by a single pitch period's noise. 20 ms gives 50
+ * evaluations/second, well above what a state-machine transition needs to
+ * feel responsive.
+ *
+ * Onset/offset RMS thresholds: reasoned in dBFS, not picked as round decimal
+ * numbers. A quiet room recorded through a typical laptop/headset mic and
+ * preamp commonly sits with a noise floor around -50 to -45 dBFS RMS;
+ * conversational speech — including the quiet, hesitant, or poorly-mic'd
+ * speech D5's own reasoning is about — commonly runs -40 to -18 dBFS RMS.
+ * Onset is set at -35.9 dBFS (0.016 linear): comfortably above a -45 dBFS
+ * noise floor (>9 dB headroom) while still catching quiet speech, favouring
+ * sensitivity over rejection — a false accept costs a little wasted
+ * transcription compute; a false reject silently drops words, which is
+ * exactly the failure D5 documents. Offset sits ~5 dB lower, at -40.9 dBFS
+ * (0.009 linear): a deliberate hysteresis gap below onset so a signal
+ * hovering near the boundary doesn't flicker the state machine every frame.
+ * Neither value is the prior implementation's VERY_AGGRESSIVE (0.02) or
+ * NORMAL (0.01) threshold — both are named explicitly in
+ * docs/adr/0002-clean-room-policy.md as off-limits to copy, "before" or
+ * "after".
+ *
+ * Onset confirmation: 2 consecutive frames (40 ms) — a debounce against a
+ * single transient click/pop registering as speech, independent of anything
+ * in the prior VAD design (that design had no documented onset debounce at
+ * all; this is new).
+ *
+ * Silence-to-end: 560 ms (28 frames at 20 ms). Conversational "thinking
+ * pause" durations are commonly documented in the 200-750 ms range, with
+ * pauses signalling genuine turn completion running longer still; 560 ms
+ * sits above typical hesitation pauses (so D5's "pauses to think" case
+ * survives without being cut) while remaining well short of a full turn-
+ * taking pause. This is explicitly the number needing the most real-speech
+ * validation of anything in this file — see docs/progress.md. Not the prior
+ * implementation's 15 or 30 frame values.
+ *
+ * Pre-roll: 250 ms. Independently reasoned rather than reused from the
+ * prior design's own "~300 ms" figure (docs/adr/0002-clean-room-policy.md's
+ * "do not copy either the before or after numbers" instruction covers the
+ * RMS/frame-count pair specifically, but the same discipline was applied
+ * here too): common pre-roll/lookback buffers in push-to-talk and VAD UIs
+ * run roughly 200-500 ms, trading completeness of the captured attack
+ * against added latency on every segment. 250 ms sits at the responsive end
+ * of that range.
+ */
+export const DEFAULT_VAD_CONFIG: VadConfig = {
+  frameDurationMs: 20,
+  onsetRmsThreshold: 0.016,
+  offsetRmsThreshold: 0.009,
+  onsetConfirmFrames: 2,
+  silenceFramesToEndSegment: 28,
+  preRollMs: 250,
+  maxSegmentSeconds: 12,
+};
+
+export type VadSegmentEndReason = "silence" | "max-length";
+
+export interface VadSegment {
+  /** Index (0-based, in frame units) of the segment's first frame, including pre-roll. */
+  startFrameIndex: number;
+  /** Index of the segment's last frame (inclusive). */
+  endFrameIndex: number;
+  startTimeMs: number;
+  /** Exclusive end time — `(endFrameIndex + 1) * frameDurationMs`. */
+  endTimeMs: number;
+  endReason: VadSegmentEndReason;
+  /** The captured frames, in order, including pre-roll — ready to hand to a (future) transcription engine. */
+  frames: Float32Array[];
+}
+
+interface RingEntry {
+  index: number;
+  samples: Float32Array;
+  rms: number;
+}
+
+export interface VadState {
+  mode: "idle" | "speech";
+  /** Most recent frames, oldest first, capped at the pre-roll capacity — used for pre-roll capture and onset confirmation. */
+  ring: RingEntry[];
+  consecutiveSilenceFrames: number;
+  segment: { startIndex: number; frames: RingEntry[] } | null;
+}
+
+export function createInitialVadState(): VadState {
+  return { mode: "idle", ring: [], consecutiveSilenceFrames: 0, segment: null };
+}
+
+export interface VadFrame {
+  /** Monotonically increasing frame counter the caller maintains — frame 0, 1, 2, ... */
+  index: number;
+  samples: Float32Array;
+}
+
+export interface VadStepResult {
+  state: VadState;
+  completedSegment: VadSegment | null;
+}
+
+function preRollFrameCount(config: VadConfig): number {
+  return Math.max(1, Math.round(config.preRollMs / config.frameDurationMs));
+}
+
+function buildSegment(
+  entries: RingEntry[],
+  endReason: VadSegmentEndReason,
+  frameDurationMs: number,
+): VadSegment {
+  const first = entries[0];
+  const last = entries[entries.length - 1];
+  const startFrameIndex = first?.index ?? 0;
+  const endFrameIndex = last?.index ?? startFrameIndex;
+  return {
+    startFrameIndex,
+    endFrameIndex,
+    startTimeMs: startFrameIndex * frameDurationMs,
+    endTimeMs: (endFrameIndex + 1) * frameDurationMs,
+    endReason,
+    frames: entries.map((entry) => entry.samples),
+  };
+}
+
+/** Pure reducer: one frame in, next state and at most one completed segment out. */
+export function vadStep(
+  state: VadState,
+  frame: VadFrame,
+  config: VadConfig = DEFAULT_VAD_CONFIG,
+): VadStepResult {
+  const rms = computeRms(frame.samples);
+  const entry: RingEntry = { index: frame.index, samples: frame.samples, rms };
+  const capacity = preRollFrameCount(config);
+  const ring = [...state.ring, entry];
+  while (ring.length > capacity) ring.shift();
+
+  if (state.mode === "idle") {
+    return handleIdleFrame(state, entry, ring, config);
+  }
+  return handleSpeechFrame(state, entry, ring, config);
+}
+
+function handleIdleFrame(
+  _state: VadState,
+  entry: RingEntry,
+  ring: RingEntry[],
+  config: VadConfig,
+): VadStepResult {
+  const isVoice = entry.rms >= config.onsetRmsThreshold;
+  if (!isVoice) {
+    return {
+      state: { mode: "idle", ring, consecutiveSilenceFrames: 0, segment: null },
+      completedSegment: null,
+    };
+  }
+
+  const confirmWindow = ring.slice(-config.onsetConfirmFrames);
+  const confirmed =
+    confirmWindow.length === config.onsetConfirmFrames &&
+    confirmWindow.every((e) => e.rms >= config.onsetRmsThreshold);
+
+  if (!confirmed) {
+    // Not yet sustained long enough — stay idle, waiting for more consecutive voice frames.
+    return {
+      state: { mode: "idle", ring, consecutiveSilenceFrames: 0, segment: null },
+      completedSegment: null,
+    };
+  }
+
+  // Onset confirmed. Segment content = everything in the pre-roll ring
+  // (recovers the attack of the phrase) through this confirmed frame.
+  const segmentFrames = [...ring];
+  const startIndex = segmentFrames[0]!.index;
+  return {
+    state: {
+      mode: "speech",
+      ring,
+      consecutiveSilenceFrames: 0,
+      segment: { startIndex, frames: segmentFrames },
+    },
+    completedSegment: null,
+  };
+}
+
+function framesInOneSecond(config: VadConfig): number {
+  return Math.max(1, Math.round(1000 / config.frameDurationMs));
+}
+
+function handleSpeechFrame(
+  state: VadState,
+  entry: RingEntry,
+  ring: RingEntry[],
+  config: VadConfig,
+): VadStepResult {
+  const segment = state.segment!;
+  const allFrames = [...segment.frames, entry];
+  const isSilence = entry.rms < config.offsetRmsThreshold;
+  const consecutiveSilenceFrames = isSilence ? state.consecutiveSilenceFrames + 1 : 0;
+
+  if (consecutiveSilenceFrames >= config.silenceFramesToEndSegment) {
+    // Silence correctly ends the segment. Trim the trailing silence run that
+    // *detected* the end back out of the segment's content, so the emitted
+    // segment reflects where speech actually stopped, not the hangover used
+    // to confirm it.
+    const emitted = allFrames.slice(0, allFrames.length - consecutiveSilenceFrames);
+    const completedSegment = buildSegment(emitted, "silence", config.frameDurationMs);
+    return {
+      state: { mode: "idle", ring, consecutiveSilenceFrames: 0, segment: null },
+      completedSegment,
+    };
+  }
+
+  const durationMs = allFrames.length * config.frameDurationMs;
+  if (durationMs >= config.maxSegmentSeconds * 1000) {
+    // D22: force a cut at the quietest frame within the last second. Only a
+    // voice frame can trip this cap (we only reach here because the
+    // consecutive-silence check above did not already end the segment), so
+    // the cut never lands on pure silence.
+    const windowSize = framesInOneSecond(config);
+    const windowStart = Math.max(0, allFrames.length - windowSize);
+    let quietestIndex = windowStart;
+    for (let i = windowStart; i < allFrames.length; i += 1) {
+      if (allFrames[i]!.rms < allFrames[quietestIndex]!.rms) quietestIndex = i;
+    }
+
+    const emitted = allFrames.slice(0, quietestIndex + 1);
+    const remainder = allFrames.slice(quietestIndex + 1);
+    const completedSegment = buildSegment(emitted, "max-length", config.frameDurationMs);
+
+    // The remainder continues as the next segment with no re-confirmation —
+    // we are still confidently mid-speech, this is a length cut, not a real pause.
+    const remainderTrailingSilence = countTrailingSilence(remainder, config.offsetRmsThreshold);
+    const nextSegment =
+      remainder.length > 0
+        ? { startIndex: remainder[0]!.index, frames: remainder }
+        : { startIndex: entry.index + 1, frames: [] };
+
+    return {
+      state: {
+        mode: "speech",
+        ring,
+        consecutiveSilenceFrames: remainderTrailingSilence,
+        segment: nextSegment,
+      },
+      completedSegment,
+    };
+  }
+
+  return {
+    state: {
+      mode: "speech",
+      ring,
+      consecutiveSilenceFrames,
+      segment: { ...segment, frames: allFrames },
+    },
+    completedSegment: null,
+  };
+}
+
+function countTrailingSilence(entries: RingEntry[], offsetRmsThreshold: number): number {
+  let count = 0;
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    if (entries[i]!.rms < offsetRmsThreshold) count += 1;
+    else break;
+  }
+  return count;
+}
+
+export interface VadChannel {
+  readonly channel: string;
+  /** Feeds one frame of audio; returns a completed, channel-labelled segment when one just closed. */
+  pushFrame(samples: Float32Array): (VadSegment & { channel: string }) | null;
+  reset(): void;
+}
+
+/** Thin stateful wrapper: one call per audio channel gives that channel fully independent VAD state. */
+export function createVadChannel(
+  channel: string,
+  config: VadConfig = DEFAULT_VAD_CONFIG,
+): VadChannel {
+  let state = createInitialVadState();
+  let nextIndex = 0;
+
+  return {
+    channel,
+    pushFrame(samples: Float32Array) {
+      const { state: nextState, completedSegment } = vadStep(
+        state,
+        { index: nextIndex, samples },
+        config,
+      );
+      state = nextState;
+      nextIndex += 1;
+      return completedSegment ? { ...completedSegment, channel } : null;
+    },
+    reset() {
+      state = createInitialVadState();
+      nextIndex = 0;
+    },
+  };
+}
+
+/**
+ * Splits a continuous PCM waveform into fixed-duration frames for feeding
+ * into {@link vadStep} / {@link VadChannel.pushFrame}. The final partial
+ * frame (if the input length isn't an exact multiple of the frame size) is
+ * zero-padded rather than dropped, so no audio at the tail is silently lost.
+ */
+export function chunkIntoFrames(
+  samples: Float32Array,
+  sampleRate: number,
+  frameDurationMs: number,
+): Float32Array[] {
+  const frameSize = Math.max(1, Math.round((sampleRate * frameDurationMs) / 1000));
+  const frames: Float32Array[] = [];
+  for (let start = 0; start < samples.length; start += frameSize) {
+    const end = Math.min(start + frameSize, samples.length);
+    if (end - start === frameSize) {
+      frames.push(samples.subarray(start, end));
+    } else {
+      const padded = new Float32Array(frameSize);
+      padded.set(samples.subarray(start, end));
+      frames.push(padded);
+    }
+  }
+  return frames;
+}

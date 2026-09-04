@@ -242,19 +242,28 @@ on the pure core package it builds having no Electron dependency at all.
 
 **Deliverables**
 
-- [ ] A workspace package with **no** `electron` import, no `process.platform` read, and its filesystem root injected.
-- [ ] Event log: append-only, one JSON object per line, tolerant of a truncated final line.
-- [ ] Session context and the event union as a TypeScript discriminated type.
-- [ ] Thread projection: merge adjacent same-speaker fragments, attach a recent screenshot to the next question.
-- [ ] VAD per channel with pre-roll and a length-based cut, **thresholds chosen by new benchmarking** — not carried over.
-- [ ] Level metering with decay, so a stopped channel falls to zero instead of freezing.
-- [ ] Echo detection that flags and never deletes, and keeps the flagged turn out of what the model reads.
-- [ ] Hallucination filtering for silence-invented text and bracketed non-speech tags.
-- [ ] A fresh benchmark tool with its own fixtures.
+- [x] A workspace package with **no** `electron` import, no `process.platform` read, and its filesystem root injected. — `packages/overlay-core`, asserted by a real test scanning the source tree, not just claimed.
+- [x] Event log: append-only, one JSON object per line, tolerant of a truncated final line. — `event-log.ts`, crash-mid-write test truncates a real file mid-line.
+- [x] Session context and the event union as a TypeScript discriminated type. — `session-context.ts`.
+- [x] Thread projection: merge adjacent same-speaker fragments, attach a recent screenshot to the next question. — `thread-view.ts`, 8s/30s windows per `09` §4.
+- [x] VAD per channel with pre-roll and a length-based cut, **thresholds chosen by new benchmarking** — not carried over. — `vad.ts`; see `docs/progress.md`'s Phase 5 entry for the full first-principles derivation of every threshold.
+- [x] Level metering with decay, so a stopped channel falls to zero instead of freezing. — `level-meter.ts`.
+- [x] Echo detection that flags and never deletes, and keeps the flagged turn out of what the model reads. — `echo-filter.ts`, D23.
+- [x] Hallucination filtering for silence-invented text and bracketed non-speech tags. — `transcript-filter.ts`, D25.
+- [x] A fresh benchmark tool with its own fixtures. — `bench/`, scoped to VAD/echo/hallucination (no transcription model exists yet — see `docs/progress.md`'s Phase 5 "Scoping note").
 
 **Read:** `09` §3, §4, §12; D5, D22, D23, D25.
 
 **Exit criteria:** the package builds and tests standalone with no Electron present; a crash mid-write costs at most the last line; the benchmark produces the numbers the latency budget is set from.
+
+**Status 2026-09-03: exit criteria demonstrated.** `cd packages/overlay-core && bun run test` passes
+standalone (190 tests, 11 files) with nothing else running; `bun run verify` (root) clean, exit 0;
+`bun run bench` prints real measured numbers (pre-roll capture, D22 length-cut timing, silence-end
+detection latency, echo/hallucination-filter accuracy — 100% on this phase's own fixtures). The
+real headline finding is the VAD threshold derivation itself — see `docs/progress.md`'s Phase 5
+entry, especially its explicit statement that real-speech validation of those thresholds is **not
+yet done** (no speech corpus in this environment) and is Phase 7+'s natural follow-up once real
+captured audio exists. `apps/desktop` untouched. **Phase 6 is unblocked.**
 
 ---
 

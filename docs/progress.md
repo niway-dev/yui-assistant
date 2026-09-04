@@ -1215,3 +1215,374 @@ verify`'s exit code is 0 either way — this is noise in stderr, not a failing a
   different `NODE_ENV`) that changes Vitest/React's own act-environment detection.
 
 ---
+
+## Phase 5 — The core package
+
+**Date:** 2026-09-03
+**Status:** exit criteria demonstrated. **Phase 6 is unblocked.**
+
+### The headline finding, first: the freshly-derived VAD thresholds
+
+Per `docs/adr/0002-clean-room-policy.md` rule 4, this phase's one piece of genuinely new
+engineering judgment — more important than any test count — is choosing fresh VAD threshold
+numbers rather than carrying over the prior implementation's `VAD_MODES` values. The prior app's
+`NORMAL` mode (D5) used RMS thresholds 0.02 → 0.01 and a silence-frame count 15 → 30; both "before"
+and "after" numbers in that sentence are named explicitly in ADR-0002 as off-limits to copy. Every
+number below was derived independently, from first principles, then validated against this
+phase's own synthetic fixtures/benchmark — not from the old repository, which stayed unopened.
+
+`packages/overlay-core/src/vad.ts`'s `DEFAULT_VAD_CONFIG`:
+
+| Parameter                   | Value | Reasoning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frameDurationMs`           | 20    | A standard VAD analysis window (10/20/30ms are the conventional options): short enough to not average away voice-onset attack transients (~5-20ms), long enough to give a stable per-frame RMS estimate rather than one dominated by a single pitch period's noise. 50 evaluations/second is well above what a responsive state-machine transition needs.                                                                                                                                                                                                                                                                             |
+| `onsetRmsThreshold`         | 0.016 | Reasoned in dBFS (-35.9 dBFS), not picked as a round decimal. A quiet room through a typical laptop/headset mic+preamp commonly has a noise floor around -50 to -45 dBFS RMS; conversational speech — including the quiet, hesitant, poorly-mic'd speech D5's own reasoning is actually about — commonly runs -40 to -18 dBFS RMS. -35.9 dBFS sits with >9dB headroom above a -45dBFS floor while still catching quiet speech, deliberately favouring sensitivity over rejection: a false accept costs a little wasted (future) transcription compute; a false reject silently drops words, which is exactly D5's documented failure. |
+| `offsetRmsThreshold`        | 0.009 | -40.9 dBFS — a deliberate ~5dB hysteresis gap below onset, so a signal hovering near the boundary doesn't flicker the state machine on and off every frame. Not itself picked from a "correct" acoustic value; picked as a fixed offset below onset, a standard hysteresis-band technique.                                                                                                                                                                                                                                                                                                                                            |
+| `onsetConfirmFrames`        | 2     | 40ms of sustained signal required before declaring speech started — rejects a single-frame transient click/pop. This is genuinely new: the prior VAD_MODES design (as far as its own decision record documents) had no onset debounce at all.                                                                                                                                                                                                                                                                                                                                                                                         |
+| `silenceFramesToEndSegment` | 28    | 560ms. Conversational "thinking pause" duration is commonly documented in the 200-750ms range; a genuine turn-completion pause runs longer still. 560ms sits above typical hesitation pauses — so D5's actual complaint ("pauses to think... constant in interviews... gets cut off") survives — while staying well short of a full turn-taking pause. **This is explicitly the number needing the most real-speech validation of anything in this file** — see "Not yet exercised" below.                                                                                                                                            |
+| `preRollMs`                 | 250   | Independently reasoned, not reused from the prior design's own "~300ms" figure (ADR-0002's "do not copy either the before or after numbers" instruction names the RMS/frame-count pair specifically, but the same discipline was deliberately applied here too, since the point is fresh derivation, not finding the narrowest technically-permitted loophole). Common pre-roll/lookback buffers in push-to-talk and VAD UIs run roughly 200-500ms, trading attack-completeness against added per-segment latency; 250ms sits at the responsive end of that range.                                                                    |
+| `maxSegmentSeconds` (D22)   | 12    | **Carried, not derived** — D22's own documented default, a permitted input (see below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+None of the freshly-derived numbers equal the prior implementation's 0.02, 0.01, 15, or 30 — pinned
+by an explicit unit test (`vad.test.ts`'s "VAD threshold configuration" block) so a future edit
+can't silently drift back onto a forbidden value without a red test.
+
+**Validated so far:** the _mechanics_ of the state machine — does pre-roll capture the right amount
+of audio before onset, does the length-cut fire at the configured boundary, does silence correctly
+end a segment — against synthetic sine-tone-burst fixtures with known ground truth, both in
+`vad.test.ts` (exhaustive, exact-frame-offset assertions) and `bench/vad-bench.ts` (measured,
+printed numbers with generous tolerances). **Not yet validated:** whether these specific RMS
+cutoffs correctly segment a real human voice — pauses, accented speech, a quiet talker, a bad mic —
+which is the actual concern D5's reasoning was about. No real speech corpus exists in this
+environment to test against. This needs a real recording, which does not exist yet in this build
+(Phase 7+ captures real audio; the exit criterion for _that_ work is a natural point to re-run this
+phase's benchmark against something real and retune from there). This is the same "implement
+soundly, attempt what real verification is possible, flag the rest honestly" discipline Phase 2's
+capture-exclusion finding and Phase 4's system-audio finding already established, applied here to a
+different kind of gap (no real-speech corpus available, rather than no reachable hardware/OS state).
+
+### Scoping note: no transcription model exists yet
+
+Per the task's own framing: Phase 11 (local Whisper) is blocked on the unresolved O1 binary-hosting
+decision and Phase 8 (cloud reasoning) hasn't started. This package's VAD/echo/hallucination-filter
+logic operates on **audio segmentation and text strings as inputs** — none of it calls a
+transcription engine. `bench/run.ts` is therefore scoped to what this package actually contains:
+VAD segmentation timing against synthetic fixtures, echo-detection accuracy against synthetic
+transcript pairs, hallucination-filter accuracy against synthetic junk/real strings — not
+`09-reimplementation-reference.md` §12's Whisper-throughput table, which needs a real model to
+exist first. `bench/run.ts`'s own printed output says this explicitly ("NOT measured here...") so a
+future reader of the benchmark's own output, not just this document, sees the scoping. **Phase 11
+needs to build the actual transcription-latency benchmark once a real model exists** — this phase
+does not attempt to fake or approximate that number.
+
+### What was built
+
+New workspace package: `packages/overlay-core` (`@invisible-assistant/overlay-core`). No `electron`
+import anywhere, no `process.platform` read anywhere — both asserted by a real test
+(`no-electron-dependency.test.ts`) that scans the actual `src/` tree and the real `package.json`,
+not just claimed in a comment.
+
+- `src/session-context.ts` (+ `.test.ts`) — the event union (`SpeechEvent`/`ScreenEvent`/
+  `AskEvent`/`ChecklistEvent`) as a TypeScript discriminated union, matching `09` §4's shapes
+  exactly (`{ t, kind, ... }`, `speaker: 'them'|'me'`), plus type guards and a minimal immutable
+  `SessionContext` aggregate (`createSessionContext`/`appendSessionEvent`).
+- `src/event-log.ts` (+ `.test.ts`) — `createEventLogWriter(filePath)`/`readEventLog(filePath)`,
+  append-only JSONL, filesystem root always a caller-supplied `filePath` argument (never resolved
+  internally — no `app.getPath`, checked by test). `parseEventLog` is the pure recovery logic:
+  only the _final_ line, and only when the file doesn't end with a newline, is treated as possibly
+  torn (an append-only writer can only ever leave its last write incomplete); a malformed line
+  anywhere else throws, since that is deeper corruption, not an in-progress write. The required
+  crash-mid-write test (`"a crash mid-write costs at most the last line"`) writes four real events
+  to a real temp file, truncates it with `fs.promises.open(...).truncate()` at a byte offset that
+  deliberately falls **mid-line, not on a line boundary**, then asserts every earlier event survives
+  and the torn tail is reported via `discardedTrailingBytes`.
+- `src/thread-view.ts` (+ `.test.ts`) — `projectThread(events, options?)`: merges adjacent
+  same-speaker speech fragments (8s window, `09` §4's own documented default — used as-is),
+  attaches a recent screenshot to the next `ask` (30s window, same status), sorts input
+  defensively by `t` first. Merging tracks the last _speech_ row specifically (skips past
+  intervening `screen`/`checklist` rows without losing the merge boundary) and never merges across
+  an echo-status change, even for the same speaker within the window.
+- `src/audio-math.ts` (+ `.test.ts`) — `computeRms`, the one RMS implementation `vad.ts` and
+  `level-meter.ts` both import, derived from the textbook formula, never opened from any prior
+  implementation.
+- `src/vad.ts` (+ `.test.ts`, 17 tests) — see "The headline finding" above for the numbers.
+  `vadStep` is a pure reducer (`VadState` in, one `VadFrame` in, next `VadState` + at most one
+  completed `VadSegment` out) — the testable core, mirroring this codebase's established
+  pure-function-plus-thin-wrapper style (`content-protection-gate.ts`/`overlay-window.ts`,
+  `computeOverlayMove`/`moveBy`). `createVadChannel(channel, config)` is the thin stateful wrapper —
+  one call per audio channel gives that channel fully independent state (closure-scoped, no shared
+  module-level state — asserted directly by a dedicated "keeps two channels' state fully
+  independent" test and a "reset() clears both the state machine mode AND the pre-roll ring" test
+  that would catch a bug where `reset()` cleared only `mode`/`segment` but forgot the ring).
+  Implements D22's length-based cut (quietest frame within the last second, `maxSegmentSeconds`
+  configurable, default 12) with a dedicated test proving the cut correctly ignores a deliberately
+  quieter dip _outside_ the trailing-1-second search window and correctly picks one _inside_ it —
+  a test that would fail if the search window were implemented as "quietest frame in the whole
+  segment" instead of "quietest frame in the last second." Also includes `chunkIntoFrames`, real
+  production functionality (not just test scaffolding) any future real-audio caller needs to turn a
+  continuous PCM stream into fixed-duration frames.
+- `src/level-meter.ts` (+ `.test.ts`) — metering with decay, new to this phase (Phase 4's
+  renderer-side meter reads a live `AnalyserNode` continuously and has no "stopped" concept at all).
+  `pushLevelSample` records a real reading as ground truth; `readLevel(state, nowMs)` decays
+  linearly to exactly 0 over a configurable `decayToZeroMs` (default 400ms — long enough not to
+  flicker between Phase 4's own 100ms/10Hz polling interval, short enough to read as "stopped," not
+  "frozen") purely from elapsed wall-clock time, with no timer or polling loop owned by this
+  module. A dedicated test drives six successive `readLevel` queries with no new sample and asserts
+  the sequence is monotonically non-increasing and reaches exactly 0 — "a stopped channel genuinely
+  falls to zero, not just to some smaller frozen value."
+- `src/echo-filter.ts` (+ `.test.ts`, 27 tests) — D23: Dice coefficient over word multisets
+  (`2 * |intersection| / (|a| + |b|)`), similarity threshold 0.85, 15s trailing window (checked
+  strictly backward in time — a system-channel turn that happens _after_ the mic turn never
+  counts, however close), 5-word minimum floor on both sides of the comparison. `flagEcho` returns
+  a new `SpeechEvent` with `echo: true` set (or the exact same reference, unchanged, when not an
+  echo — never mutates); `excludeFlaggedEcho` is the small projection that keeps a flagged turn out
+  of "what the model reads" while leaving it in the raw array untouched (N7). The Dice-vs-subset
+  distinction D23 itself argues for is directly tested with real, hand-computed numbers, not just
+  trusted: a genuine "repeat the question back" case (`"and how was your day"` against `"so tell me
+about your day, how was your day at work today"`) scores 0.4444 (well below threshold, correctly
+  not flagged), while a near-identical one-word-differing echo scores 0.875 (correctly flagged).
+- `src/transcript-filter.ts` (+ `.test.ts`, 38 tests) — D25: drops on `no_speech_prob >= 0.6`
+  (checked first, before any text-based rule), a whole-segment bracketed/parenthesised/asterisked
+  tag (`[BLANK_AUDIO]`, `(music)`, `*sniff*` — the exact three documented examples from `09` §3's
+  own table, each with a dedicated test — anchored so a sentence that merely _contains_ a
+  parenthetical aside, e.g. `"He said (I think) that's fine"`, is never caught), and a short,
+  self-authored, extendable junk-phrase list in the documented category ("Thank you for watching"
+  — `09`'s own quoted example — plus a few self-authored siblings like "please subscribe," in the
+  same observed-Whisper-hallucination category), case-insensitive with trailing punctuation
+  stripped.
+- `src/testing/` (new, mirrors `packages/domain`'s own `./testing` subpath convention) —
+  `audio-fixtures.ts` (+ `.test.ts`): a real, from-scratch 16-bit-mono-PCM WAV encoder/decoder
+  (round-trip tested) and `generateBurstFixture(...)`, which produces sine-tone bursts at known
+  onset/offset millisecond offsets over an optional seeded-noise floor — the exact "synthetic WAV
+  files you generate programmatically... with known onset/offset timestamps" the task names as
+  sufficient for VAD mechanical correctness. `text-fixtures.ts` (+ `.test.ts`): six hand-authored
+  echo transcript-pairs and ten hand-authored hallucination junk/real strings, each with an
+  expected label — the one canonical source both the exhaustive unit tests
+  (`echo-filter.test.ts`/`transcript-filter.test.ts`, via a shared `it.each` cross-check block) and
+  `bench/echo-bench.ts`/`bench/hallucination-bench.ts` consume, so the unit-test suite and the
+  benchmark can never silently drift apart on what counts as a correct answer.
+- `bench/` — the benchmark tool (`bun run bench`, `bench/run.ts`'s entry point):
+  `vad-bench.ts` (pre-roll capture accuracy, D22 length-cut boundary accuracy, silence-end timing
+  and the segmentation-latency number that timing implies), `echo-bench.ts` (accuracy over
+  `ECHO_FIXTURES`), `hallucination-bench.ts` (accuracy over `HALLUCINATION_FIXTURES`), `run.ts`
+  (orchestrates all three, prints the configuration and every measured number, exits 1 if anything
+  regresses). See "Evidence" below for a full real run's output.
+- `package.json`/`tsconfig.json`/`vitest.config.ts`/`tsdown.config.ts`/`README.md` — modelled
+  directly on `packages/tokens`'s shape (the closest existing leaf package with no `zod`
+  dependency), adapted: `exports` map has one subpath per concern (`./event-log`, `./vad`, etc.,
+  matching `packages/domain`'s own subpath-per-concern convention) plus `./testing`, no top-level
+  `"."` export (nothing in this package needs one yet); `"license": "UNLICENSED"` set explicitly
+  rather than inherited, since ADR-0002 is deliberately stricter than the template's other
+  ISC/MIT-licensed packages and this package is unambiguously part of the overlay product.
+
+No dependency on `zod`, `electron`, or any other workspace package — genuinely a standalone leaf,
+confirmed by the standalone run below needing nothing else present.
+
+### Evidence
+
+All commands below were run for real, output pasted verbatim (trimmed only where noted).
+
+1. **`bun run check-types` (root)** — clean across all 11 type-checked workspace packages/apps,
+   including a real (non-cached) run of `@invisible-assistant/overlay-core:check-types`.
+2. **`bun run lint` (root, `--deny-warnings`)** — `Found 0 warnings and 0 errors. ... on 260 files`.
+3. **Standalone**: `cd packages/overlay-core && bun run test` run by itself —
+   `Test Files  11 passed (11)` / `Tests  190 passed (190)`. No other package, no Electron process,
+   nothing else running.
+4. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`, including
+   `@invisible-assistant/overlay-core:test` — `Test Files 11 passed (11)` / `Tests 190 passed
+(190)` — the exact same 190 as the standalone run, run as part of the monorepo this time.
+5. **`bun run verify` (root)** — real exit code `0` (checked via `$?` after a non-piped run, not
+   assumed from a piped `tail`): `Tasks: 11 successful, 11 total`, `Cached: 11 cached, 11 total`,
+   `>>> FULL TURBO`.
+6. **The benchmark tool, actually run** (`cd packages/overlay-core && bun run bench`), real output:
+
+   ```
+   Phase 5 benchmark — packages/overlay-core
+   No transcription model exists in this build yet (Phase 8/11 not started) — this benchmarks audio segmentation (VAD) and text filtering (echo/hallucination) only.
+
+   ======================================================================
+   1. VAD threshold configuration (freshly derived, see docs/progress.md)
+   ======================================================================
+     frameDurationMs:            20
+     onsetRmsThreshold:          0.016
+     offsetRmsThreshold:         0.009
+     onsetConfirmFrames:         2
+     silenceFramesToEndSegment:  28
+     preRollMs:                  250
+     maxSegmentSeconds (D22):    12
+
+   ======================================================================
+   2. VAD segmentation — synthetic fixtures
+   ======================================================================
+     [PASS] pre-roll capture (target ~250ms before onset)
+            burst starts at 2000ms; expected segment start ~1750ms; measured 1780ms (delta 30ms, tolerance ±60ms)
+     [PASS] length-based cut (D22, configured maxSegmentSeconds=3s)
+            emitted segment content duration 2460ms against a 3000ms target (must fall within the trailing 1000ms search window)
+     [PASS] silence correctly ends a segment
+            speech ends ~1500ms; measured segment content end 1500ms (delta 0ms, tolerance ±60ms). Segmentation (detection) latency = 560ms — the hangover window itself, i.e. the number "end of sentence -> segment closed" latency is made of, before any transcription model even sees the audio (09 §12: "the bottleneck is segmentation, not Whisper").
+
+   ======================================================================
+   3. Echo detection (D23) — synthetic transcript-pair fixtures
+   ======================================================================
+     [PASS] exact duplicate leaking through an open mic — expected=true actual=true similarity=1.000
+     [PASS] near duplicate — one word differs, realistic cross-channel transcription noise — expected=true actual=true similarity=0.875
+     [PASS] repeated question back — the case D23 exists to protect from a false positive — expected=false actual=false similarity=0.444
+     [PASS] moderately different sentence, same topic — expected=false actual=false similarity=0.750
+     [PASS] unrelated sentences — expected=false actual=false similarity=0.250
+     [PASS] identical but under the 5-word floor — never flagged regardless of similarity — expected=false actual=false similarity=0.000
+     accuracy: 100.0% (6 cases)
+
+   ======================================================================
+   4. Hallucination filtering (D25) — synthetic junk/real-string fixtures
+   ======================================================================
+     [PASS] documented bracketed tag — expectedKeep=false actualKeep=false reason=bracketed-tag
+     [PASS] documented parenthetical tag — expectedKeep=false actualKeep=false reason=bracketed-tag
+     [PASS] documented asterisk tag — expectedKeep=false actualKeep=false reason=bracketed-tag
+     [PASS] documented junk phrase — expectedKeep=false actualKeep=false reason=junk-phrase
+     [PASS] junk phrase, different case and punctuation — expectedKeep=false actualKeep=false reason=junk-phrase
+     [PASS] high no_speech_prob overrides otherwise real-looking text — expectedKeep=false actualKeep=false reason=no-speech-prob
+     [PASS] ordinary real sentence — expectedKeep=true actualKeep=true
+     [PASS] real sentence with a parenthetical aside, not a bracketed tag — expectedKeep=true actualKeep=true
+     [PASS] real sentence with low no_speech_prob — expectedKeep=true actualKeep=true
+     [PASS] genuine short reply, not junk — expectedKeep=true actualKeep=true
+     accuracy: 100.0% (10 cases)
+
+   ======================================================================
+   Summary
+   ======================================================================
+     VAD segmentation (silence-hangover) detection latency: 560ms
+     VAD pre-roll capture window: 250ms
+     Echo-detection accuracy on fixtures: 100.0%
+     Hallucination-filter accuracy on fixtures: 100.0%
+     NOT measured here (no transcription engine exists yet — Phase 11 blocked on O1, Phase 8 not started): Whisper throughput, end-of-sentence-to-answer latency, session digest latency (09 §12's own table). Re-run this scope's equivalent once a real model exists.
+
+     Overall: ALL CHECKS PASSED
+   ```
+
+7. **`cd apps/desktop && bun run test:e2e` (Phase 1's smoke test)** — `1 passed`, against the
+   built app, completely untouched by this phase: `git diff --stat HEAD -- apps/desktop` and
+   `git status --short -- apps/desktop` both report nothing changed. The only files this phase
+   touched outside the new package are `bun.lock` (12 insertions — the new workspace member being
+   registered) and this document/the execution plan.
+
+### Judgment calls made this phase
+
+- **Package name and location: `packages/overlay-core`.** Not `packages/domain` (that backs the
+  unrelated Hono/Todo pattern per ADR-0003, and its `zod`-based schema-validation shape doesn't fit
+  a package the design guidance explicitly calls "a standalone leaf"). Considered
+  `packages/overlay-domain` and `packages/session-core`; settled on `overlay-core` as the name that
+  reads as "the pure logic behind the overlay product" without implying a narrower scope (e.g.
+  `session-core` undersells that VAD/level-metering are audio-signal concerns, not session-state
+  concerns) or a wider one (`overlay-domain` reads as if it might one day include Electron-facing
+  code, which it structurally never will).
+- **`exports` map: one subpath per concern, no top-level `"."` export.** Matches `packages/domain`'s
+  own convention (`./constants`, `./schemas`, etc., no bare `.`) rather than `packages/tokens`'s
+  single `"."` export — this package has eight genuinely independent concerns a consumer will want
+  to import selectively (Phase 6+ will not want VAD's dependency surface just to use
+  `session-context`'s types), so the multi-subpath shape is the better fit of the two established
+  local precedents.
+- **No `zod` dependency.** `event-log.ts`'s `isValidSessionEvent` is a hand-rolled runtime type
+  guard instead. The design guidance explicitly named this ("no zod-from-domain relationship
+  needed, this is a standalone leaf") — kept the package's only runtime dependency surface to Node
+  built-ins (`node:fs/promises`, `node:path`), nothing else, which is also part of why "no Electron
+  present" is trivially true: there's nothing in the dependency graph that could pull it in.
+- **Thread-projection windows: 8s (speech merge) and 30s (screenshot attach) — both taken as `09`
+  §4 documents them, not re-derived.** The task's own framing is explicit these are "documented
+  product behaviour, not upstream-copied numbers" (unlike VAD's thresholds, which the same section
+  explicitly _does_ ask to be re-derived) — no reason found to differ from the documented defaults,
+  and both are exposed as `ThreadProjectionOptions` overrides so a future phase can tune them from
+  real usage without a code change.
+- **`vad.ts`'s `chunkIntoFrames` is exported as real production API, not kept as test-only
+  scaffolding.** Any real future caller (Phase 7's live capture) needs to turn a continuous
+  microphone/system-audio PCM stream into fixed-duration frames before it can call `pushFrame` at
+  all — this is a genuine missing piece of the segmentation pipeline, not incidental to testing.
+- **`echo-filter.ts`'s `flagEcho`/`excludeFlaggedEcho` operate on `SpeechEvent` directly, not a
+  generic `<T extends {echo?: true}>`.** The generic version was tried first (to avoid
+  `echo-filter.ts` depending on `session-context.ts`'s concrete type) and hit a real TypeScript
+  weak-type-detection error (TS2559: passing an object literal with no properties in common with an
+  all-optional-fields constraint) — a genuine language limitation, not a design mistake to route
+  around cleverly. Since `echo-filter.ts` already imports `Speaker` from `session-context.ts` for
+  `EchoCandidateTurn`, importing `SpeechEvent` too adds no new dependency direction, and the
+  concrete type is more honest about what this module is actually for.
+- **Audio fixtures are generated in-memory at test/bench run time, never committed as binary `.wav`
+  files.** The task's own wording ("synthetic WAV files you generate programmatically") reads
+  naturally either way; generating them fresh each run keeps the repository free of binary blobs,
+  keeps the fixtures fully reviewable as code, and is exactly as reproducible (a seeded PRNG makes
+  the noise-floor fixtures deterministic across runs, verified by a dedicated "is fully
+  deterministic for the same seed" test).
+- **Shared fixtures (`testing/text-fixtures.ts`) consumed by both the exhaustive unit tests and the
+  benchmark, via a cross-check `it.each` block appended to each of `echo-filter.test.ts`/
+  `transcript-filter.test.ts`**, rather than either duplicating the same examples by hand in two
+  places or making the bench itself the sole place they're asserted against. This means the unit
+  suite and the benchmark can never silently drift apart on what the "correct" answer for a given
+  fixture is — a change to `ECHO_FIXTURES` that breaks an assumption shows up as a failing unit
+  test, not just a bench number nobody is watching.
+- **`bench/`'s own tolerances are generous (multiple frames, not single-sample-exact) and its
+  numbers are printed, not just pass/failed silently.** A benchmark's job here is to produce real
+  measured numbers a human can read and judge, not to be a second, stricter copy of the exhaustive
+  unit tests (`vad.test.ts` already pins exact frame offsets) — `bench/run.ts` does still exit 1 on
+  a genuine regression (so it is not purely decorative), but its role is measurement and reporting
+  first.
+- **Branch**: this worktree's isolation branch (`worktree-agent-aaa5248028a0178f5`) was created from
+  `main`'s tip (`9fe62f0`), not from `phase-4-permissions-capture` — the same
+  worktree/branch-name conflict Phases 3 and 4 both hit, since `phase-4-permissions-capture` and
+  `phase-5-core-package` were already checked out (at the same commit, `a836c0a`) in the sibling
+  main checkout. A new local branch, `phase-5-work`, was created at that exact commit
+  (`git checkout -b phase-5-work a836c0a`) — content-wise indistinguishable from continuing
+  directly on `phase-5-core-package`, following the exact precedent Phase 3's own entry already
+  recorded for this same situation.
+
+### Not yet exercised
+
+- **Real-speech VAD validation — the single most important open item from this phase.** Every
+  number in `DEFAULT_VAD_CONFIG` is reasoned from first principles and validated mechanically
+  against synthetic sine-tone fixtures; none of it has been run against an actual human voice with
+  pauses, accent, or a quiet/bad microphone — the concern D5's own reasoning was actually about.
+  This environment has no real speech corpus to test against. **Phase 7+ will produce real captured
+  audio** (Phase 4 already demonstrated real microphone capture with genuine varying RMS levels);
+  the natural next step once that exists is to re-run `bench/vad-bench.ts`'s equivalent against a
+  real recording and retune `onsetRmsThreshold`/`offsetRmsThreshold`/`silenceFramesToEndSegment`
+  from what that shows, not to treat this phase's numbers as final.
+- **The Whisper-throughput / end-to-end latency benchmark `09` §12 actually specifies.** Explicitly
+  out of scope here (see "Scoping note" above) — Phase 11 needs to build it once a real
+  transcription engine exists to measure.
+- **Windows/Linux** — nothing in this package reads `process.platform` at all (asserted by test),
+  so there is no platform-specific code path to leave unverified here, unlike every prior phase.
+  This is the first phase where the "no hardware in this environment" constraint genuinely does not
+  apply.
+- **This package consumed by `apps/desktop`.** Not part of this phase's deliverables — Phase 6+
+  wires it in (the profile/payload work, and eventually the live session thread). `apps/desktop` was
+  deliberately not touched at all this phase (confirmed by `git status`/`git diff --stat`).
+
+### Clean-room confirmation
+
+`cheating-daddy-cris/{src,test,tools}` were never opened at any point in this phase — not read,
+listed, grepped, or searched, including git history. The only files opened from
+`cheating-daddy-cris` were `documentation/09-reimplementation-reference.md` (its "## 3. Transcription
+quality layer," "## 4. Conversation bubbles and event model," and "## 12. Performance budgets"
+sections specifically) and `documentation/03-decisions.md` (D5, D22, D23, D25 specifically), both
+via `Read`, never copied verbatim — every module above is freshly authored TypeScript, and every
+docstring paraphrases rather than quotes except where `09`'s own table is itself quoting a
+documented example (`[BLANK_AUDIO]`, `(music)`, `*sniff*`, "Thank you for watching" — text
+explicitly named in "## Decision inheritance" as permitted, not upstream expression).
+
+**What was carried from `03-decisions.md`'s prose, verbatim as documented parameters (permitted
+input, per ADR-0002 rule 2 and the task's own explicit scoping):**
+
+- D22 — `maxSegmentSeconds` default of 12, and the "cut at the quietest frame within the last
+  second" rule.
+- D23 — Dice-coefficient similarity measure, 0.85 threshold, 15s window, 5-word minimum floor.
+- D25 — `no_speech_prob >= 0.6` threshold, and the _category_ of junk patterns (bracketed
+  non-speech tags; common hallucinated phrases), with `09`'s own four quoted examples used
+  directly and a few additional self-authored phrases in the same documented category.
+
+**What was derived fresh, specifically because ADR-0002 rule 4 requires it (never taken from the
+old app, "before" or "after"):** `frameDurationMs` (20ms), `onsetRmsThreshold` (0.016),
+`offsetRmsThreshold` (0.009), `onsetConfirmFrames` (2), `silenceFramesToEndSegment` (28), and
+`preRollMs` (250) — see "The headline finding" above for the full first-principles reasoning behind
+each. This is exactly where the clean-room boundary was drawn for this phase: the _parameters of
+D22/D23/D25_ are this project's own decision record and a legitimate input; the _VAD_MODES
+numbers_ are the one piece of upstream expression named in ADR-0002, and nothing in this phase's
+`vad.ts` touches them.
+
+---

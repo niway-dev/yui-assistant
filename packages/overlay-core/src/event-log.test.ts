@@ -1,0 +1,206 @@
+import { mkdtemp, open, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  createEventLogWriter,
+  isValidSessionEvent,
+  parseEventLog,
+  readEventLog,
+} from "./event-log";
+import type { SessionEvent } from "./session-context";
+
+const speech: SessionEvent = { t: 1, kind: "speech", speaker: "them", text: "hello there" };
+const screen: SessionEvent = { t: 2, kind: "screen", imageRef: "shots/1.png", caption: "slide 3" };
+const ask: SessionEvent = { t: 3, kind: "ask", question: "what is D22?", answer: "the length cut" };
+const checklist: SessionEvent = { t: 4, kind: "checklist", itemId: "c1", status: "done" };
+const flaggedSpeech: SessionEvent = {
+  t: 5,
+  kind: "speech",
+  speaker: "me",
+  text: "echoed",
+  echo: true,
+};
+
+describe("isValidSessionEvent", () => {
+  it.each([
+    ["speech", speech],
+    ["screen", screen],
+    ["ask", ask],
+    ["checklist", checklist],
+    ["flagged speech", flaggedSpeech],
+  ])("accepts a well-formed %s event", (_label, event) => {
+    expect(isValidSessionEvent(event)).toBe(true);
+  });
+
+  it.each([
+    ["null", null],
+    ["a plain string", "not an object"],
+    ["a number", 42],
+    ["an array", [1, 2, 3]],
+    ["missing t", { kind: "speech", speaker: "them", text: "x" }],
+    ["non-numeric t", { t: "1", kind: "speech", speaker: "them", text: "x" }],
+    ["unknown kind", { t: 1, kind: "mystery" }],
+    ["speech with bad speaker", { t: 1, kind: "speech", speaker: "someone", text: "x" }],
+    ["speech missing text", { t: 1, kind: "speech", speaker: "them" }],
+    ["speech with echo: false", { t: 1, kind: "speech", speaker: "them", text: "x", echo: false }],
+    ["screen missing imageRef", { t: 1, kind: "screen" }],
+    ["ask missing answer", { t: 1, kind: "ask", question: "q" }],
+    ["checklist missing status", { t: 1, kind: "checklist", itemId: "c1" }],
+  ])("rejects %s", (_label, value) => {
+    expect(isValidSessionEvent(value)).toBe(false);
+  });
+});
+
+describe("parseEventLog", () => {
+  it("returns no events for an empty string", () => {
+    expect(parseEventLog("")).toEqual({ events: [], discardedTrailingBytes: 0 });
+  });
+
+  it("parses a single line with a trailing newline", () => {
+    const result = parseEventLog(`${JSON.stringify(speech)}\n`);
+    expect(result).toEqual({ events: [speech], discardedTrailingBytes: 0 });
+  });
+
+  it("parses a single line with no trailing newline as a complete event, not a torn one", () => {
+    const result = parseEventLog(JSON.stringify(speech));
+    expect(result).toEqual({ events: [speech], discardedTrailingBytes: 0 });
+  });
+
+  it("parses multiple lines in order", () => {
+    const raw =
+      [speech, screen, ask, checklist].map((event) => JSON.stringify(event)).join("\n") + "\n";
+    const result = parseEventLog(raw);
+    expect(result).toEqual({ events: [speech, screen, ask, checklist], discardedTrailingBytes: 0 });
+  });
+
+  it("tolerates stray blank lines", () => {
+    const raw = `${JSON.stringify(speech)}\n\n${JSON.stringify(screen)}\n`;
+    const result = parseEventLog(raw);
+    expect(result).toEqual({ events: [speech, screen], discardedTrailingBytes: 0 });
+  });
+
+  it("recovers from a torn final line (invalid JSON, no trailing newline)", () => {
+    const tornTail = `{"t":6,"kind":"spe`;
+    const raw = `${JSON.stringify(speech)}\n${JSON.stringify(screen)}\n${tornTail}`;
+    const result = parseEventLog(raw);
+    expect(result.events).toEqual([speech, screen]);
+    expect(result.discardedTrailingBytes).toBe(new TextEncoder().encode(tornTail).length);
+    expect(result.discardedTrailingBytes).toBeGreaterThan(0);
+  });
+
+  it("recovers from a torn final line that is valid JSON but the wrong shape", () => {
+    const tornTail = `{"t":6,"kind":"speech","speaker":"them"`; // missing "text", not closed
+    const raw = `${JSON.stringify(speech)}\n${tornTail}`;
+    const result = parseEventLog(raw);
+    expect(result.events).toEqual([speech]);
+    expect(result.discardedTrailingBytes).toBe(new TextEncoder().encode(tornTail).length);
+  });
+
+  it("throws on a corrupt line that is NOT the final line — that is deeper corruption, not a torn write", () => {
+    const raw = `${JSON.stringify(speech)}\n{not json\n${JSON.stringify(screen)}\n`;
+    expect(() => parseEventLog(raw)).toThrow(/corrupt JSON on line 2/);
+  });
+
+  it("throws on a mid-file line with an invalid event shape", () => {
+    const raw = `${JSON.stringify(speech)}\n${JSON.stringify({ t: 2, kind: "mystery" })}\n${JSON.stringify(screen)}\n`;
+    expect(() => parseEventLog(raw)).toThrow(/does not match a known SessionEvent shape/);
+  });
+});
+
+describe("createEventLogWriter / readEventLog", () => {
+  let dir: string;
+  let filePath: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "overlay-core-event-log-"));
+    filePath = join(dir, "nested", "events.jsonl");
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("reads an empty result for a file that does not exist yet, without throwing", async () => {
+    const result = await readEventLog(filePath);
+    expect(result).toEqual({ events: [], discardedTrailingBytes: 0 });
+  });
+
+  it("creates parent directories and appends one JSON object per line", async () => {
+    const writer = createEventLogWriter(filePath);
+    await writer.append(speech);
+    await writer.append(screen);
+    await writer.append(ask);
+
+    const raw = await readFile(filePath, "utf8");
+    expect(raw.split("\n").filter(Boolean)).toHaveLength(3);
+
+    const result = await readEventLog(filePath);
+    expect(result).toEqual({ events: [speech, screen, ask], discardedTrailingBytes: 0 });
+  });
+
+  it("round-trips a flagged echo event exactly (echo: true preserved, never dropped)", async () => {
+    const writer = createEventLogWriter(filePath);
+    await writer.append(flaggedSpeech);
+    const result = await readEventLog(filePath);
+    expect(result.events).toEqual([flaggedSpeech]);
+  });
+
+  it("a crash mid-write costs at most the last line — every earlier event survives a real truncation", async () => {
+    const writer = createEventLogWriter(filePath);
+    await writer.append(speech);
+    await writer.append(screen);
+    await writer.append(ask);
+    await writer.append(checklist);
+
+    const fullContent = await readFile(filePath, "utf8");
+    const lastLine = `${JSON.stringify(checklist)}\n`;
+    const offsetOfLastLine = fullContent.length - lastLine.length;
+    // Truncate partway through the last line — simulating a crash mid-write,
+    // never on a line boundary, so the recovery path is genuinely exercised.
+    const truncateAt = offsetOfLastLine + Math.floor(lastLine.length / 2);
+    expect(truncateAt).toBeGreaterThan(offsetOfLastLine);
+    expect(truncateAt).toBeLessThan(fullContent.length);
+
+    const handle = await open(filePath, "r+");
+    try {
+      await handle.truncate(truncateAt);
+    } finally {
+      await handle.close();
+    }
+
+    const truncatedRaw = await readFile(filePath, "utf8");
+    expect(truncatedRaw.length).toBe(truncateAt);
+    expect(truncatedRaw.endsWith("\n")).toBe(false);
+
+    const result = await readEventLog(filePath);
+    expect(result.events).toEqual([speech, screen, ask]);
+    expect(result.discardedTrailingBytes).toBeGreaterThan(0);
+  });
+
+  it("a crash truncating exactly at a line boundary loses nothing at all", async () => {
+    const writer = createEventLogWriter(filePath);
+    await writer.append(speech);
+    await writer.append(screen);
+
+    const fullContent = await readFile(filePath, "utf8");
+    const handle = await open(filePath, "r+");
+    try {
+      await handle.truncate(fullContent.length); // no-op truncate: exactly the current length
+    } finally {
+      await handle.close();
+    }
+
+    const result = await readEventLog(filePath);
+    expect(result).toEqual({ events: [speech, screen], discardedTrailingBytes: 0 });
+  });
+
+  it("appends made after a successful read are visible on the next read (append-only, never rewritten)", async () => {
+    const writer = createEventLogWriter(filePath);
+    await writer.append(speech);
+    expect((await readEventLog(filePath)).events).toEqual([speech]);
+
+    await writer.append(screen);
+    expect((await readEventLog(filePath)).events).toEqual([speech, screen]);
+  });
+});
