@@ -1293,6 +1293,14 @@ Assistant` (+ `APP_ID`), replacing the template placeholders, and a real icon (`
   Screen Recording both read `granted` for the responsible process — CI runners skip; this machine
   runs it.
 - `apps/desktop/README.md` — the dev-mode attribution rule and the packaged-app identity.
+- `src/main/thread/screenshot-store.test.ts` — a Phase 7 assertion was inverted on Windows
+  (`not.toContain(sep === "/" ? "\\" : "/")` against a scheme that is forward-slash on every
+  platform); caught by this PR's Windows CI leg, fixed to "never a backslash".
+- `.github/workflows/ci-desktop.yml` — **matrix narrowed to macOS for now** (product-owner
+  decision, same day): the repo is private, each PR push was paying ~29 billed minutes for
+  Windows/Linux legs nobody can act on yet, and macOS is the one platform tested by hand. The
+  other two legs are commented out, not deleted; the workflow header says when to restore them.
+  Phase 0's "OS matrix from day one" stands as the intent; this is a cost pause, not a reversal.
 
 **Evidence.**
 
