@@ -39,4 +39,24 @@ describe("SettingsPage", () => {
 
     expect(state.settings.theme).toBe("dark");
   });
+
+  /**
+   * docs/adr/0008-debug-capture-visibility-toggle.md: the checkbox is the
+   * one renderer-reachable path to `overlay:set-capture-visible` — this
+   * pins that it round-trips through the bridge like every other setting,
+   * not just that the checkbox visually toggles.
+   */
+  it("starts unchecked (protected) and toggling it calls the overlay bridge", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi();
+    renderWithProviders(<SettingsPage />);
+
+    const toggle = await screen.findByLabelText("Show overlay in screen captures");
+    expect(toggle).not.toBeChecked();
+
+    await user.click(toggle);
+
+    expect(toggle).toBeChecked();
+    expect(state.captureVisible).toBe(true);
+  });
 });

@@ -42,7 +42,12 @@
     "themeSystem": "Sistema",
     "themeLight": "Claro",
     "themeDark": "Oscuro",
-    "storageHint": "Se guarda localmente: nada sale de este dispositivo."
+    "storageHint": "Se guarda localmente: nada sale de este dispositivo.",
+    "debugVisibilityTitle": "Mostrar overlay en capturas de pantalla",
+    "debugVisibilityHint": "Solo para demos y reportes de errores. Mientras esto está activo, el overlay NO está protegido: cualquiera que grabe o comparta tu pantalla lo verá. Se apaga solo la próxima vez que abras la app."
+  },
+  "overlay": {
+    "captureVisibleBanner": "⚠ Visible en capturas de pantalla — no protegido en este momento"
   },
   "tray": {
     "show": "Mostrar ventana",

@@ -7,12 +7,18 @@ import type { AppSettings, DesktopApi } from "@shared/types";
  * enough to test every screen without Electron or IPC.
  */
 export function installFakeApi(
-  initial: { settings?: Partial<AppSettings>; version?: string } = {},
-): { settings: AppSettings } {
+  initial: {
+    settings?: Partial<AppSettings>;
+    version?: string;
+    captureVisible?: boolean;
+  } = {},
+): { settings: AppSettings; captureVisible: boolean } {
   const state = {
     settings: { locale: "en", theme: "system", ...initial.settings } as AppSettings,
+    captureVisible: initial.captureVisible ?? false,
   };
   const listeners = new Set<(settings: AppSettings) => void>();
+  const captureVisibleListeners = new Set<(visible: boolean) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -28,6 +34,18 @@ export function installFakeApi(
       onChanged: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
+      },
+    },
+    overlay: {
+      getCaptureVisible: async () => state.captureVisible,
+      setCaptureVisible: async (visible: boolean) => {
+        state.captureVisible = visible;
+        for (const listener of captureVisibleListeners) listener(state.captureVisible);
+        return state.captureVisible;
+      },
+      onCaptureVisibleChanged: (listener) => {
+        captureVisibleListeners.add(listener);
+        return () => captureVisibleListeners.delete(listener);
       },
     },
   };

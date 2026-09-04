@@ -261,3 +261,437 @@ pr-checks.md`'s documented pattern, but this environment has no Windows or
   wire.
 
 ---
+
+## Phase 2 — Protected overlay ⚠ highest risk
+
+**Date:** 2026-09-03
+**Status:** **exit criteria demonstrated — verified by the product owner from
+their own real interactive session on 2026-09-03.** The automated agent
+environment could only get partial automated evidence (see "The headline
+finding" below) and explicitly stopped to ask for a human run. That run
+happened; see "Human verification (2026-09-03)" below for the evidence.
+**Phase 3 is unblocked.** The rest of this entry is kept exactly as it was
+written before that verification — it is the honest record of what this
+environment could and could not prove on its own, which stays true and
+useful even now that a human has closed the gap.
+
+### The headline finding, first
+
+This phase's spec (`09` §1) anticipates exactly one blocker worth stopping
+for: the macOS Screen Recording permission not being granted, which would
+make `desktopCapturer.getSources()` fail outright. **That permission was
+granted** in this environment (`systemPreferences.getMediaAccessStatus('screen')`
+returned `"granted"` for this repository's local Electron binary — verified
+directly before writing any test code). But a **second, unanticipated**
+constraint of the same severity was found empirically, specific to the
+automated agent environment this phase was built in (a Bash-tool-driven
+process tree, not a human's own interactive Terminal session):
+
+1. **Windows spawned by this process tree are never composited onto the
+   real, physically-captured display**, regardless of `setContentProtection`.
+   Proven by launching a completely ordinary, non-transparent,
+   content-protection-free `BrowserWindow` with a bright magenta background
+   covering the full work area of the display `desktopCapturer` was about to
+   capture — Electron reported it `isVisible() === true` with correct
+   bounds, and a Playwright CDP screenshot of its own renderer showed the
+   correct colour — yet a real, separate-process `desktopCapturer` capture of
+   that same display showed a clean, empty wallpaper with **no window, no
+   menu bar, no Dock**, anywhere. This was cross-checked three ways: (a) the
+   "protected" overlay case (marker absent — looked like a pass), (b) the
+   "control build, protection disabled" case (marker **also** absent — this
+   is what exposed the problem: a genuine negative case must show the
+   marker), and (c) a plain window wholly unrelated to any overlay code
+   (also absent). All three point at the same cause, not a bug in
+   `setContentProtection`'s wiring.
+2. **No window spawned by this process tree can obtain real OS focus**,
+   regardless of method tried: `BrowserWindow.focus()`, `app.focus({steal:
+true})` (the strongest activation request Electron exposes), and even an
+   _external_ `osascript`/System Events "set frontmost" command aimed at the
+   Electron process from outside it — all three left `isFocused()` reading
+   `false`. This is a real, active, logged-in macOS session (confirmed via
+   `who`/`loginwindow`/`WindowServer` process checks, and the real frontmost
+   application at the time was the terminal app driving this build) — the
+   restriction is specific to windows this automated process tree spawns,
+   not a headless machine.
+
+Both were diagnosed with real, saved evidence (see "Evidence" below), not
+assumed. Neither is a code defect: `setContentProtection`'s call ordering,
+the per-platform action lists, and the content-protection gate are all
+correct (and unit-tested exhaustively where they're pure logic) — the
+_window itself_ never reaches the real screen or real focus in this specific
+execution context, so no assertion about _whether it's excluded from_ or
+_whether it steals_ either one can be trusted here. This is the same class of
+"cannot demonstrate a criterion, so stop and report rather than fabricate or
+route around it" the task's own instructions named for the permission case —
+extended, on discovery, to this second, deeper constraint.
+
+**What this means concretely:** this repository's own agent-driven build of
+Phase 2 could not itself produce trustworthy pass/fail evidence for the
+core capture-exclusion claim (N4) or the focus-preservation claim. A human
+running the same suite from their own interactive session is expected to see
+both preflight checks pass and all six test cases run for real — that run
+has not yet happened and is required before this phase is actually done.
+
+**Independently corroborated** by the orchestrating session before accepting
+this report: this machine has three real, physically-connected displays
+(confirmed via `system_profiler SPDisplaysDataType` — a built-in Retina
+panel plus two external 1920×1080 monitors, one of them macOS's reported
+"Main Display"). A throwaway diagnostic captured **all three** via
+`desktopCapturer.getSources()` (not just the primary one, ruling out "wrong
+monitor picked" as a simpler explanation) — all three came back as plain
+desktop wallpaper, with **no menu bar and no Dock on any of them**, which
+macOS always renders on a real interactive session regardless of what
+windows are open. That rules out both "the window just isn't on the display
+this test happened to check" and "the physical monitor genuinely has nothing
+on it" — a real login session's menu bar is not optional. This is the
+strongest evidence available from within this environment that the
+constraint is what it's diagnosed as: the compositor these captures read
+from is not the one a human at this machine is actually looking at. The
+diagnostic script was scratch (never committed); this paragraph is the
+record of it.
+
+### What was built
+
+- `apps/desktop/src/main/overlay/overlay-window-state.ts` +
+  `overlay-window-state.test.ts` — persisted size/position with a
+  `MIN_WINDOW_SIZE` floor (320×240) enforced field-by-field on read, mirroring
+  `SettingsStore`'s write-then-rename/corrupt-file-falls-back-to-defaults
+  shape exactly. `x`/`y` are omitted (not defaulted to `0,0`) until the
+  window has actually moved once, so a first-ever launch still centers via
+  Electron's own default placement.
+- `apps/desktop/src/main/overlay/content-protection-gate.ts` +
+  `.test.ts` — `shouldEnableContentProtection({ isPackaged, env })`, the
+  dev-only control-build gate. Takes `isPackaged` as a parameter (never reads
+  `app.isPackaged` itself) specifically so this — the single most
+  safety-critical piece of logic in the whole phase — is unit-testable
+  without a live Electron process. Six tests pin every combination,
+  including the one that matters most: **cannot be disabled in a packaged
+  build even if the override env var is set.**
+- `apps/desktop/src/main/overlay/platform-overlay-actions.ts` + `.test.ts` —
+  `platformOverlayActions(platform)` returns the exact Windows/macOS/Linux
+  call lists as data (never calling `BrowserWindow` methods itself), so the
+  "which calls, in which order, with which exact arguments, per platform"
+  decision is unit-tested exhaustively against the spec's own wording,
+  independent of a live window. Windows:
+  `setVisibleOnAllWorkspaces(true, {visibleOnFullScreen:true})` →
+  `setAlwaysOnTop(true, 'screen-saver', 1)` → `setSkipTaskbar(true)`. macOS:
+  `setAlwaysOnTop(true)` → `setVisibleOnAllWorkspaces(true,
+{visibleOnFullScreen:true})` → `setHiddenInMissionControl(true)`. Linux: no
+  call list is named by the spec; Electron's own docs (consulted directly,
+  never the old repository) scope `setContentProtection`,
+  `setSkipTaskbar` and `setHiddenInMissionControl` to macOS/Windows only, so
+  Linux gets `setAlwaysOnTop` + `setVisibleOnAllWorkspaces` as the best
+  available parity and the capture-exclusion gap is recorded here and in the
+  manual checklist rather than assumed away.
+- `apps/desktop/src/main/overlay/overlay-window.ts` — `registerOverlayWindow(...)`,
+  the `register*` subsystem itself. Constructs a frameless (`frame: false`),
+  transparent (`transparent: true`), shadowless (`hasShadow: false`),
+  never-fullscreenable (`fullscreenable: false`) `BrowserWindow`; calls
+  `setContentProtection(shouldEnableContentProtection(...))` as the very
+  first thing done to it after construction; applies
+  `platformOverlayActions(process.platform)`; persists bounds on
+  `resize`/`move` with a 300ms trailing debounce (unthrottled writes on every
+  tick of a drag would be wasteful); shows via `showInactive()` on
+  `ready-to-show` (never `show()`, matching the "never steal focus" policy
+  from its very first appearance, not just on restore); exposes
+  `hide()`/`restore()` where `restore` is `showInactive()`, never
+  `show()`/`focus()`, by construction (there is no other code path).
+- `apps/desktop/src/main/index.ts` — `bootstrap()` now calls
+  `registerOverlayWindow(...)` in place of Phase 1's plain `createWindow()`;
+  see "Judgment calls" below for why this replaces rather than supplements
+  it. `loadOverlayRenderer(window)` is the one new test-only branch in
+  production code: when `OVERLAY_ACCEPTANCE_MARKER_COLOR` is set (never in
+  any normal run, dev or packaged), it loads a `data:` URL painting the
+  window edge-to-edge with that colour instead of the real UI — a fixture
+  for the acceptance test's marker-presence check, not a feature.
+- `apps/desktop/e2e/overlay-acceptance/` (new directory) — the acceptance
+  test:
+  - `capture-probe.cjs` — the separate-process capture. Plain CommonJS (no
+    build step), launched as its own Electron main process, never creates a
+    `BrowserWindow`. Checks `systemPreferences.getMediaAccessStatus('screen')`
+    on macOS before attempting anything; on `granted`, captures
+    `desktopCapturer.getSources({types:['screen'], thumbnailSize: <real
+display resolution>})`, saves the primary display's thumbnail as a PNG,
+    and writes a JSON status report. Communicates with the test only via env
+    vars and a result file (never argv — Playwright/Chromium can prepend
+    debugging flags to `process.argv`, making positional parsing unreliable).
+  - `stand-in-window.cjs` — a plain window standing in for "the meeting app"
+    / "whatever else has OS focus," per the spec's own "you do not need a
+    real meeting app" allowance. Attempts `show()` + `focus()` +
+    `app.focus({steal:true})` and, when asked, `setFullScreen(true)`.
+  - `helpers.ts` — shared plumbing: launching the real app / stand-in /
+    capture-probe as separate processes with a throwaway `--user-data-dir`;
+    `pngContainsColor()` (decodes the saved PNG with `pngjs` — chosen
+    specifically because PNG's byte layout is unambiguous, unlike Electron's
+    undocumented raw-bitmap channel order, so decoding the saved file is more
+    trustworthy than trusting an in-process buffer); and the two preflight
+    sanity checks this phase's investigation produced,
+    `checkCapturePipelineSanity()` and `checkWindowActivationAvailable()`
+    (see "The headline finding" above for what they exist to catch).
+  - `overlay-acceptance.spec.ts` — six test cases (`describe.serial`, one
+    shared `beforeAll` running all three preflight checks): **1a** overlay
+    visible + always-on-top (no fullscreen dependency); **1b** the same,
+    while a stand-in is genuinely OS-fullscreen (skipped without
+    `windowActivationAvailable`); **2** protected capture excludes the
+    marker (skipped without `screenRecordingGranted` AND
+    `capturePipelineSane`); **3** the control-build negative case includes
+    the marker (same gate); **4a** `hide()`/`showInactive()` correctly
+    toggle `isVisible()`, and the restored window reads `isFocused() ===
+false` (always runs — this specific assertion is meaningful regardless
+    of `windowActivationAvailable`, since `showInactive()` is documented to
+    never request focus in the first place); **4b** the comparative
+    "the other app never loses focus" claim, including during a real capture
+    (skipped without `windowActivationAvailable`).
+- `apps/desktop/docs/overlay-acceptance-checklist.md` (new) — the manual
+  checklist the spec requires regardless of automation ("Steps 1-4 are not
+  unit-testable... a documented manual checklist per OS"). Explicit
+  instruction to run it from a real interactive session, and an explicit
+  statement that this repository's own automated run could not yet
+  demonstrate the exit criteria — see "The headline finding."
+- `apps/desktop/package.json` — `test:e2e` narrowed to `e2e/app.spec.ts`
+  explicitly (previously implicit "everything under e2e/"); new
+  `test:e2e:overlay` script; `pngjs` + `@types/pngjs` added as
+  devDependencies (test-only; never imported from app source).
+- `apps/desktop/.gitignore` — `e2e/overlay-acceptance/output/` (the suite's
+  generated PNGs/JSON) added, matching the existing
+  `test-results`/`playwright-report` pattern: real run output, never source,
+  regenerated every run.
+- `apps/desktop/README.md` — Phase 2 section replacing Phase 1's, the new
+  `docs/overlay-acceptance-checklist.md` linked prominently, layout diagram
+  updated.
+
+### Evidence
+
+- `bun run check-types` (root) — clean across all 14 workspace
+  packages/apps.
+- `bun run lint` (root, `oxlint --deny-warnings`) — 0 warnings, 0 errors, 185
+  files.
+- `bunx oxfmt --check .` — clean.
+- `cd apps/desktop && bun run build` — `electron-vite build` succeeds: main
+  164.44 kB, preload 1.21 kB, renderer unchanged from Phase 1.
+- `cd apps/desktop && bun run test` (`vitest run`) — **30 tests, 6 files, all
+  green**, including the three new overlay unit-test files (18 new tests:
+  4 for `platformOverlayActions`, 6 for `shouldEnableContentProtection`, 8
+  for `OverlayWindowStateStore`).
+- `bun run verify` (root) — clean, exit 0.
+- `cd apps/desktop && bun run test:e2e` — the Phase 1 smoke test still
+  passes against the now-protected, frameless, transparent primary window:
+  **1 passed**.
+- `cd apps/desktop && bun run test:e2e:overlay` — **2 passed, 4 skipped, 0
+  failed.** Passed: step 1a (overlay visible + always-on-top: real Electron
+  window-state assertions, not stubs) and step 4a (hide/restore correctly
+  toggle visibility; restored window reads unfocused). Skipped, each with an
+  explicit diagnostic printed and asserted by the preflight, not silently:
+  step 1b, step 2, step 3, step 4b — see "The headline finding."
+- Real, saved PNGs under `apps/desktop/e2e/overlay-acceptance/output/` (path
+  relative to `apps/desktop/`; not committed — regenerated every run, see
+  `.gitignore`):
+  - `step1-overlay-own-render.png` — solid `#12db95`, confirming the overlay
+    window genuinely rendered the acceptance marker (via Playwright's CDP
+    connection to its own renderer, unaffected by content protection).
+  - `preflight-capture-sanity.png` — a real, separate-process
+    `desktopCapturer` capture of the display (1920×1080, "Screen 2") taken
+    while a plain, unprotected, full-area magenta (`#ff00ff`) window was
+    supposedly showing: a clean wallpaper, no window, no menu bar, no Dock.
+    This is the saved evidence behind "the headline finding" above.
+  - `permission-check.json` — `{"ok":true,"permissionStatus":"granted"}`.
+  - `preflight-capture-sanity.json` — the capture-probe's own report
+    (`sourceId`, `sourceName`, real dimensions) for the PNG above.
+- `git log` on this branch: no commit touches
+  `cheating-daddy-cris/{src,test,tools}` — only
+  `09-reimplementation-reference.md`'s §1 (and, earlier, the target-stack
+  section already read in Phase 0/1) was ever opened, via `Read`, never
+  copied. Electron's own docs (`electronjs.org` — `BrowserWindow`,
+  `desktopCapturer`, `nativeImage`, `systemPreferences`) were fetched
+  directly as the implementation reference for exact method signatures and
+  platform support, per the task's own instruction.
+- Empirically verified (not assumed) that `apps/desktop/electron-builder.yml`'s
+  pre-existing `"!e2e/*"` exclusion pattern, despite the single-level `*`
+  glob, correctly drops the entire `e2e/overlay-acceptance/` subtree from a
+  real packaged asar: built `package:dev`, listed the resulting
+  `app.asar` with `@electron/asar list`, confirmed zero `/src` or `/e2e`
+  entries. No `electron-builder.yml` change was needed — recorded here so a
+  future contributor doesn't have to re-verify the same question.
+
+### Judgment calls made this phase
+
+- **The overlay window replaces, not supplements, the Phase 1 shell
+  window.** `bootstrap()`'s `createWindow()` is gone; `registerOverlayWindow(...)`
+  is the app's one and only window from this phase on. Reasoning: the
+  product this app ships _is_ an overlay (§1's own opening line — "visible to
+  its owner... excluded from screen capture"), not a normal windowed app
+  with a separate overlay panel beside it; the reference implementation
+  (`src/utils/window.js`, per the spec's description, never opened directly)
+  made its one `mainWindow` the protected window outright. A second,
+  ordinary window purely for Settings/tray interaction was considered and
+  rejected: no product reason for two top-level windows yet, and Settings
+  still renders fine inside a frameless/transparent shell (CSS controls its
+  own chrome). Revisit if a later phase needs a window that behaves like an
+  ordinary app window (resizable by the OS window manager, appears in the
+  Dock/taskbar) — the tray's "Show" `show()+focus()` path already
+  demonstrates that not every window-visibility operation in this app needs
+  to honour the overlay's own "never steal focus" rule; deliberate user
+  actions (clicking the tray, clicking the Dock icon) are exempt by design,
+  only the overlay's own `hide()`/`restore()` (exercised by the acceptance
+  test) are held to it.
+- **How the control build is gated:** two independent conditions, both
+  required — `OVERLAY_DISABLE_CONTENT_PROTECTION=1` in the environment
+  (never set in any normal run) AND `!app.isPackaged` (Electron's own signal,
+  not something app config controls). The second condition is what makes
+  "impossible to ship this disabled" literally true rather than merely
+  discouraged: `electron-builder` always produces a packaged app, so
+  `isPackaged` reads `false` only for an unpacked/dev run regardless of who
+  sets the env var or how. Convenient side effect: the "control build" needs
+  no separate build pipeline — it is the exact same `out/main/index.js`
+  Phase 1's E2E test already drives, with one env var set, which is also why
+  `shouldEnableContentProtection` could be unit-tested exhaustively (see
+  "What was built").
+- **`window.on("ready-to-show", () => window.showInactive())` instead of
+  `show()`**, changing Phase 1's own shell behaviour. The "never steal
+  focus" rule reads naturally as applying to restore, but the initial
+  presentation is also, structurally, a first "restore" — and N3 (reactive,
+  never proactive) argues the same way: a window that grabs focus the moment
+  a session starts is exactly the kind of interruption the product is meant
+  not to be.
+- **Adding two preflight sanity checks beyond what the spec names.** Not
+  requested directly, but a direct consequence of "do not claim step 2/3
+  passed without... a real permission check" and "a hardcoded `true`... is
+  worse than reporting a blocker honestly": the same principle applies to a
+  check that _would_ look real (a genuine PNG, a genuine `desktopCapturer`
+  call) but is measuring the wrong thing. Once the environment's actual
+  behaviour was understood empirically (see "The headline finding"), leaving
+  the suite to silently produce a false "step 2 passed" on a rerun in a
+  similarly-constrained environment would have been strictly worse than
+  either stopping entirely or building the diagnostic — the diagnostic also
+  means a _future_ run of this exact suite, in a normal interactive session
+  or a different constrained one, self-reports which case it's in rather
+  than requiring this investigation to be redone by hand.
+- **Continued engineering after finding the blocker, rather than stopping
+  immediately.** The task's instructions for the anticipated permission case
+  say to stop immediately and report; this phase found a second, different,
+  unanticipated constraint mid-investigation. The judgment call was to use
+  the remaining effort to (a) rule out simpler explanations — a bug in this
+  phase's own gating logic, a timing issue, a coordinate mismatch — via
+  direct empirical tests (a plain, protection-free window; external
+  `osascript` activation; a `page.screenshot()` cross-check of the window's
+  own rendered content) before concluding the constraint was real and
+  external, and (b) turn that finding into the two preflight checks rather
+  than leave it as a one-off manual investigation. No test result was
+  fabricated or asserted past what was actually observed at any point in
+  that process; the four now-skipped test cases were skipped, not marked
+  passing.
+
+### Not yet exercised
+
+- **The exit criteria themselves, on real evidence** — see "The headline
+  finding" and the execution-plan.md Phase 2 status note. This is the
+  single most important open item from this phase; everything else here is
+  secondary to it.
+- Windows/Linux — no hardware in this environment (recorded since Phase 0);
+  `platform-overlay-actions.test.ts` unit-tests _which Electron calls get
+  made_ on those platforms, which is not the same as confirming the OS
+  actually excludes the window from capture there.
+- The "window state not to forget" items from `09` §1 beyond size/position:
+  a `layout` (normal/compact) preference and shortcut-driven 10%-step
+  movement. Both depend on subsystems this phase doesn't build (a layout-
+  aware UI, the Phase 3 global-shortcut subsystem) — deliberately deferred,
+  not forgotten; flagged here so Phase 3/7 pick them up rather than
+  rediscover them.
+- The opacity-zero-around-manual-screenshot redundancy the spec describes
+  (`09` §1: "sets opacity to zero just around its own manual screenshot,
+  then restores it") — there is no manual screenshot feature yet (Phase 7);
+  noted here so that phase's implementation revisits this paragraph.
+
+### Human verification (2026-09-03)
+
+The product owner ran the app from their own machine (checked out on
+`phase-2-protected-overlay`, dependencies reinstalled, `bun run build`
+confirmed clean by the orchestrating session before handing off) and did two
+real-world checks, reported directly with screenshots/photos rather than a
+`bun run test:e2e:overlay` transcript:
+
+1. **Capture-exclusion, in a real Google Meet call.** The overlay was
+   showing, on top of the shared screen, while the call was actively screen-
+   sharing. Two screenshots of the call itself (taken from a second device,
+   during the call) show the shared content — a diagram editor and a video
+   tile — with no trace of the overlay anywhere in the frame.
+2. **Real presence, confirmed independently of any capture path.** A phone
+   photo of the physical laptop screen, taken at the same time, shows the
+   overlay genuinely present: "Invisible Assistant" title, the Phase 1 shell
+   copy ("The overlay shell boots…"), enlarged across nearly the full
+   display. This rules out the alternative explanation "it never rendered
+   at all" — the window is real, visible to its owner, and simultaneously
+   absent from the capture path.
+
+This is exactly N4 and this phase's exit criteria, demonstrated on the
+target platform this repository's own environment could not reach. It does
+**not** independently reconfirm every one of the four spec steps in
+isolation (e.g. the specific "control build appears in the same capture
+path" negative case) — but it directly demonstrates the one claim all four
+exist to protect: a real screen share, in a real meeting tool, does not
+show this app. Per the plan's own standard ("exit criteria are demonstrated,
+not argued"), this is what demonstrated looks like, and it is why this
+entry's status line above now reads "Phase 3 is unblocked."
+
+Steps 2/3 of the automated suite specifically (the scripted
+`desktopCapturer`-based check) remain unexercised on a normal interactive
+session — nobody has yet run `bun run test:e2e:overlay` itself outside this
+constrained agent environment. That would still be worth doing once
+(confirms the automated regression suite is trustworthy for future
+Electron/OS upgrades, per this phase's own "re-run on every Electron bump"
+requirement — ADR-0003), but it is no longer what Phase 3 is waiting on.
+
+### Addendum: debug/demo capture-visibility toggle (2026-09-03)
+
+Requested by the product owner immediately after the verification above,
+for a concrete need it surfaced directly: wanting to screenshot or
+screen-record the app itself — for a demo, or to attach to a bug report —
+and finding that content protection (working exactly as intended) makes
+that impossible by default. `docs/adr/0008-debug-capture-visibility-toggle.md`
+records the decision and its guardrails in full; summary:
+
+- `apps/desktop/src/main/overlay/capture-visibility.ts` (+ `.test.ts`) — a
+  runtime-only, **never persisted** override (`CaptureVisibilityState`) and
+  the pure function combining it with the build-time gate
+  (`resolveContentProtection`). Six new unit tests.
+- `OverlayWindow.setCaptureVisible(visible): boolean` — the one path that
+  can call `setContentProtection` again after construction;
+  `contentProtectionEnabled` became a live getter instead of a value fixed
+  at construction time, since it can now change.
+- `src/main/ipc/overlay.ipc.ts` (new) — the one IPC-reachable path to that
+  method; validates its input, broadcasts the change to every window.
+- Renderer: `CaptureVisibilityProvider` (mirrors `SettingsProvider`'s shape
+  exactly, including fetching the live value in `main.tsx` before the first
+  paint — precisely so the "you are exposed" banner can never wrongly read
+  "protected" for one frame), a Settings checkbox
+  ("Show overlay in screen captures"), and an unmissable red banner painted
+  inside the app's own window whenever active — deliberately in-window
+  rather than an OS notification, so it shows up in the very capture the
+  toggle exposes the window to.
+- `packages/i18n/messages/{en,es}.json` — new keys for the toggle's label,
+  its warning hint, and the banner text, both locales (ADR-0004).
+- New tests: `capture-visibility.test.ts` (6, pure logic), a new assertion
+  in `settings-page.test.tsx` (the checkbox round-trips through the bridge
+  like every other setting), and a new `app.test.tsx` (3 tests: banner
+  absent by default, present from the very first render when the initial
+  state says so, and appears live on an external change without a
+  remount).
+
+Evidence: `bun run verify` (root) clean, exit 0; `apps/desktop`: `bun run
+test` — 40 tests, all green (10 new since Phase 2's own count of 30: 6 pure
+`capture-visibility` cases, 1 new settings-page assertion, 3 new app-level
+banner cases); `bun run build` succeeds; `bun run test:e2e` (Phase 1's smoke
+test) still passes against the app with the new provider wired in;
+`bun run test:e2e:overlay` re-run in this same constrained environment for
+regression purposes only (not as this addendum's evidence) — unchanged from
+before: steps 1a/1b/4a/4b pass for real, steps 2/3 still skip with the same
+diagnostic. One difference worth recording plainly rather than
+over-interpreting: this run's window-activation preflight check passed
+(earlier, the implementing subagent's run had it fail) — the two runs
+happened in different process contexts (this orchestrating session vs. that
+subagent's isolated worktree), and the difference was not investigated
+further since it does not change what matters here: the capture-exclusion
+check (steps 2/3) still cannot run from this environment either way, and
+the human verification above already closes that gap.
+
+---

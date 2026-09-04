@@ -5,7 +5,10 @@ import type { Locale } from "@invisible-assistant/i18n";
 import icon from "../../resources/icon.png?asset";
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
+import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
+import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
+import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
 import { createTray, type AppTray } from "./tray";
 
 // Change this before shipping: it namespaces the app's data directory, the
@@ -15,54 +18,37 @@ const APP_ID = "com.example.desktop";
 let tray: AppTray | null = null;
 let quitting = false;
 
-function createWindow(): BrowserWindow {
-  const window = new BrowserWindow({
-    width: 1000,
-    height: 720,
-    minWidth: 640,
-    minHeight: 480,
-    show: false,
-    autoHideMenuBar: true,
-    ...(process.platform === "linux" ? { icon } : {}),
-    webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
-      // The process boundary this whole app is built on (docs/execution-plan.md
-      // Phase 1): the renderer reaches the main process only through the typed
-      // bridge in src/preload, never through Node directly. `contextIsolation`
-      // and `nodeIntegration` are Electron's own secure defaults — stated
-      // explicitly rather than relied on implicitly, because this app's
-      // renderer runs untrusted-by-default (it will load meeting content in
-      // later phases).
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
-    },
-  });
-
-  window.on("ready-to-show", () => window.show());
-
-  // Closing the window hides it instead of quitting: the tray stays alive,
-  // which is what makes this a background-capable overlay app rather than an
-  // app that disappears the moment its window closes.
-  window.on("close", (event) => {
-    if (quitting) return;
-    event.preventDefault();
-    window.hide();
-  });
-
+/**
+ * How the overlay window gets its content. Normally the real renderer (dev
+ * server URL or the built `index.html`, exactly as Phase 1 loaded it) — with
+ * one test-only branch for the Phase 2 acceptance harness
+ * (`e2e/overlay-acceptance/`), gated on an env var that is never set in any
+ * normal run, dev or packaged: `OVERLAY_ACCEPTANCE_MARKER_COLOR` paints the
+ * window edge-to-edge with a single solid, caller-chosen colour instead of
+ * the app UI, so a separate-process `desktopCapturer` capture has an
+ * unambiguous, deterministic thing to look for. This is a test fixture, not
+ * a feature — it never reads real app state and never appears unless that
+ * exact env var is present.
+ */
+function loadOverlayRenderer(window: BrowserWindow): void {
   window.webContents.setWindowOpenHandler(({ url }) => {
     // Never open an external URL inside the app's own window.
     void shell.openExternal(url);
     return { action: "deny" };
   });
 
+  const acceptanceMarkerColor = process.env["OVERLAY_ACCEPTANCE_MARKER_COLOR"];
+  if (acceptanceMarkerColor) {
+    const html = `<body style="margin:0;width:100vw;height:100vh;background:${encodeURIComponent(acceptanceMarkerColor)}"></body>`;
+    void window.loadURL(`data:text/html,${html}`);
+    return;
+  }
+
   if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
     void window.loadURL(process.env["ELECTRON_RENDERER_URL"]);
   } else {
     void window.loadFile(join(__dirname, "../renderer/index.html"));
   }
-
-  return window;
 }
 
 /**
@@ -77,24 +63,39 @@ function bootstrap(): void {
   const userData = app.getPath("userData");
 
   const settings = new SettingsStore(join(userData, "settings.json"));
+  const overlayWindowState = new OverlayWindowStateStore(join(userData, "overlay-window.json"));
 
   registerAppIpc();
   // Any settings change — from the renderer or from the tray itself — redraws
   // the native menu, so the two can never show different languages.
   const { apply } = registerSettingsIpc(settings, { onChanged: () => tray?.refresh() });
 
-  const window = createWindow();
+  // docs/execution-plan.md Phase 2: the protected overlay is now this app's
+  // primary window, not a second window alongside the Phase 1 shell — see
+  // docs/progress.md's Phase 2 entry for the reasoning.
+  const overlay: OverlayWindow = registerOverlayWindow({
+    preloadPath: join(__dirname, "../preload/index.js"),
+    store: overlayWindowState,
+    ...(process.platform === "linux" ? { icon } : {}),
+    loadRenderer: loadOverlayRenderer,
+    isQuitting: () => quitting,
+  });
+  registerOverlayIpc(overlay);
 
   tray = createTray({
-    window,
+    window: overlay.window,
     getSettings: () => settings.get(),
     onLocaleChange: (locale: Locale) => apply({ locale }),
     onQuit: () => app.quit(),
   });
 
   app.on("activate", () => {
+    // Clicking the Dock/taskbar icon is a deliberate request to bring the app
+    // forward (same as the tray's own "Show" item) — unlike the overlay's own
+    // hide()/restore() (used during a live session), stealing focus here is
+    // exactly what the user asked for.
     if (BrowserWindow.getAllWindows().length === 0) bootstrap();
-    else window.show();
+    else overlay.window.show();
   });
 
   app.on("before-quit", () => {

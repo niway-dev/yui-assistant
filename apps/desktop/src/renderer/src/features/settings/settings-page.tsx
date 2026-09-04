@@ -1,5 +1,6 @@
 import { SUPPORTED_LOCALES, isLocale, useTranslations } from "@invisible-assistant/i18n";
 import { THEME_PREFERENCES, isThemePreference } from "@shared/types";
+import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useSettings } from "@renderer/app/settings-context";
 import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
@@ -16,6 +17,7 @@ const THEME_LABEL = {
 export function SettingsPage() {
   const t = useTranslations();
   const { settings, setLocale, setTheme } = useSettings();
+  const { captureVisible, setCaptureVisible } = useCaptureVisibility();
 
   return (
     <Card title={t("settings.title")} description={t("settings.description")}>
@@ -59,6 +61,22 @@ export function SettingsPage() {
             </option>
           ))}
         </Select>
+      </div>
+
+      {/* docs/adr/0008-debug-capture-visibility-toggle.md: never persisted —
+          this always reads false right after launch, whatever a previous
+          session left it as (see capture-visibility-context.tsx). */}
+      <div className={styles.row}>
+        <div>
+          <div className={styles.label}>{t("settings.debugVisibilityTitle")}</div>
+          <p className={styles.hint}>{t("settings.debugVisibilityHint")}</p>
+        </div>
+        <input
+          type="checkbox"
+          checked={captureVisible}
+          aria-label={t("settings.debugVisibilityTitle")}
+          onChange={(event) => void setCaptureVisible(event.target.checked)}
+        />
       </div>
     </Card>
   );

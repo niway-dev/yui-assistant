@@ -11,6 +11,14 @@ export const IPC_CHANNELS = {
   settingsUpdate: "settings:update",
   /** main -> renderer, broadcast whenever settings change (e.g. from the tray). */
   settingsChanged: "settings:changed",
+  /**
+   * The debug/demo content-protection override — never persisted, always
+   * `false` on launch. See `docs/adr/0008-debug-capture-visibility-toggle.md`.
+   */
+  overlayGetCaptureVisible: "overlay:get-capture-visible",
+  overlaySetCaptureVisible: "overlay:set-capture-visible",
+  /** main -> renderer, broadcast whenever the override changes. */
+  overlayCaptureVisibleChanged: "overlay:capture-visible-changed",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

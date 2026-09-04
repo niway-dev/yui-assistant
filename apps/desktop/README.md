@@ -22,37 +22,56 @@ source code from those repositories is included in this application. See
 ## Commands
 
 ```bash
-bun run dev            # start with HMR (from the repo root: bun run dev:desktop)
-bun run test           # unit tests (main process) + component tests (renderer)
-bun run test:e2e       # build, then run the Playwright suite against the BUILT app
-bun run check-types    # tsc for the node and web projects
-bun run build          # type-check, then electron-vite build -> out/
+bun run dev              # start with HMR (from the repo root: bun run dev:desktop)
+bun run test             # unit tests (main process) + component tests (renderer)
+bun run test:e2e         # build, then run the Phase 1 Playwright smoke test against the BUILT app
+bun run test:e2e:overlay # build, then run the Phase 2 protected-overlay acceptance suite
+bun run check-types      # tsc for the node and web projects
+bun run build            # type-check, then electron-vite build -> out/
 
-bun run package:dev    # unpacked build, for a quick local smoke test
-bun run package:mac    # signed (and notarized) macOS build — see Signing below
+bun run package:dev      # unpacked build, for a quick local smoke test
+bun run package:mac      # signed (and notarized) macOS build — see Signing below
 ```
 
-## Where this stands: Phase 1 — Application shell
+## Where this stands: Phase 2 — Protected overlay
 
-This app currently ships only the process boundary, not the product. There is one window, a
-tray, and two subsystems (`app`, `settings`) wired through a typed IPC contract. The protected
-overlay window, audio capture, the live session thread and reasoning are Phases 2 through 9 —
-see `docs/execution-plan.md`. The renderer's "Overlay" tab is a deliberate placeholder for this
-reason, not the product's real UI.
+The app's one window is now the protected overlay itself (`src/main/overlay/`), not a plain
+shell with an overlay bolted on beside it — see `docs/progress.md`'s Phase 2 entry for why.
+`setContentProtection(true)` runs immediately after construction; per-platform supporting calls
+(always-on-top, all-workspaces, skip-taskbar/hidden-in-Mission-Control) are applied from
+`platform-overlay-actions.ts`. Hide/restore always uses `showInactive()`, never `show()`/`focus()`.
+A dev-only env var (`OVERLAY_DISABLE_CONTENT_PROTECTION=1`) disables protection for the acceptance
+test's negative case; it is structurally inert in a packaged build — see
+`src/main/overlay/content-protection-gate.ts`.
+
+Audio capture, the live session thread and reasoning are still Phases 4 onward — see
+`docs/execution-plan.md`. The renderer's "Overlay" tab is still Phase 1's placeholder UI.
+
+**Read `docs/progress.md`'s Phase 2 entry and
+[`docs/overlay-acceptance-checklist.md`](docs/overlay-acceptance-checklist.md) before trusting a
+green `test:e2e:overlay` run** — the suite runs two preflight sanity checks before asserting
+anything, because some automated execution environments can create and paint Electron windows
+that never reach the real, physically-captured display or never obtain real OS focus, which would
+otherwise produce a false pass.
 
 ## Layout
 
 ```
 src/
-├── main/              # Node. Owns the window, settings and the tray.
-│   ├── index.ts       #   composition root — one register*(…) call per subsystem
-│   ├── tray.ts         #   native menu, translated via i18n's non-React export
-│   ├── infrastructure/#   settings store (locale/theme, persisted JSON)
-│   └── ipc/            #   driving adapters: one module per subsystem's handlers
-├── preload/           # The only bridge. contextIsolation: true, nodeIntegration: false.
-├── shared/types/       # IPC_CHANNELS + DesktopApi — the contract, imported by main AND renderer
-└── renderer/           # React. Never touches Node — only window.api.
-e2e/                    # Playwright, driving the packaged app (see test:e2e above)
+├── main/                # Node. Owns the window(s), settings and the tray.
+│   ├── index.ts         #   composition root — one register*(…) call per subsystem
+│   ├── overlay/          #   the protected overlay window (Phase 2) — see above
+│   ├── tray.ts           #   native menu, translated via i18n's non-React export
+│   ├── infrastructure/  #   settings store (locale/theme, persisted JSON)
+│   └── ipc/              #   driving adapters: one module per subsystem's handlers
+├── preload/             # The only bridge. contextIsolation: true, nodeIntegration: false.
+├── shared/types/         # IPC_CHANNELS + DesktopApi — the contract, imported by main AND renderer
+└── renderer/             # React. Never touches Node — only window.api.
+e2e/                      # Playwright, driving the packaged app
+├── app.spec.ts           #   Phase 1 smoke test
+└── overlay-acceptance/   #   Phase 2 acceptance test — see docs/overlay-acceptance-checklist.md
+docs/
+└── overlay-acceptance-checklist.md  # manual per-OS checklist required alongside the automated suite
 ```
 
 ## The IPC contract
