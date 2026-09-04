@@ -3,6 +3,8 @@ import { electronAPI } from "@electron-toolkit/preload";
 import {
   IPC_CHANNELS,
   type AppSettings,
+  type AskRequest,
+  type AskStreamEvent,
   type CreateProfileInput,
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
@@ -114,6 +116,21 @@ const api: DesktopApi = {
       ipcRenderer.on(IPC_CHANNELS.threadNavigate, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.threadNavigate, handler);
     },
+  },
+  ask: {
+    ask: (request: AskRequest) => ipcRenderer.invoke(IPC_CHANNELS.askAsk, request),
+    onChunk: (listener: (payload: { askId: string; event: AskStreamEvent }) => void) => {
+      const handler = (_event: unknown, payload: { askId: string; event: AskStreamEvent }): void =>
+        listener(payload);
+      ipcRenderer.on(IPC_CHANNELS.askChunk, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.askChunk, handler);
+    },
+  },
+  credentials: {
+    geminiHasKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiHasKey),
+    geminiSetKey: (apiKey: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiSetKey, apiKey),
+    geminiClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiClearKey),
   },
 };
 

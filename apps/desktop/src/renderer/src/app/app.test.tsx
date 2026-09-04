@@ -38,6 +38,8 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: true,
+    transcriptionMode: "local-whisper",
+    reasoningMode: "gemini",
     ...patch,
   };
 }

@@ -2543,3 +2543,582 @@ phase's own new prose (doc comments, i18n copy, this entry) paraphrases rather t
 `AssistantView.js`/`renderer.js` and every other file under `src/`, named or not, were never opened.
 
 ---
+
+## Phase 8 — Reasoning end to end
+
+**Date:** 2026-09-04
+**Status:** exit criteria demonstrated for every slice this environment can honestly demonstrate. The
+literal live network round-trip is not demonstrated — there is no `GEMINI_API_KEY` anywhere in this
+environment and none was provided, per this phase's own central constraint, stated up front rather than
+discovered partway through. **Phase 9 is unblocked.**
+
+### The central constraint, and how this entry is organised around it
+
+This phase's own task instructions state plainly that no live API key exists in this environment and
+none will be provided. Concretely, that means: every piece of this phase is built for real and matches
+TanStack AI's and the Gemini SDK's actual documented shapes (fetched directly, never guessed); every one
+of them is tested with mocks/fakes that inject a scripted response at the exact SDK-client boundary,
+never a real network call; and two things are explicitly _not_ claimed — the literal live round-trip
+("an Ask during a live session returns an answer grounded in the profile and the thread," demonstrated
+here as far as "the payload reaches the adapter correctly and the adapter's response streams back to a
+rendered answer," not as "a real Gemini model actually answered anything"), and ADR-0007's prompt-caching
+number (its verification procedure is implemented, real, and gated on a key that doesn't exist here — see
+its own section below).
+
+One piece of this phase **is** demonstrated fully, honestly, end to end, for real, with no gate at all:
+`safeStorage` credential storage. It gets the same weight in this entry as the central constraint itself,
+per the task's own explicit instruction not to under-sell it just because the network-dependent pieces
+are gated.
+
+### The headline finding: `@tanstack/ai` is ESM-only, and this app's main process is CommonJS
+
+Before any test evidence: the single most load-bearing empirical discovery this phase made, found only
+by actually building and running the packaged app (not by trusting `vitest`, which transforms everything
+through Vite's own ESM-aware pipeline regardless of a package's real `exports` map — see below for why
+that made this gap invisible until the very last verification step).
+
+`docs/execution-plan.md`'s own Phase 8 entry — quoting `09-reimplementation-reference.md` §6 — says D10's
+original CommonJS objection to TanStack AI "no longer applies" because "the new application is
+TypeScript/ESM on the Kaipu structure." That is true of this repository's _source_, but **not of
+`apps/desktop`'s actual build output**: `apps/desktop/package.json` deliberately has no root
+`"type": "module"` (Phase 1's own documented reason, restated in `e2e/app.spec.ts`'s own comment: adding
+one would flip electron-vite's preload output to `.mjs`, which `src/main/index.ts`'s hardcoded
+`../preload/index.js` would then fail to find). Without it, electron-vite's main/preload builds emit
+CommonJS. `@tanstack/ai@0.53.0`'s own `package.json` `exports` map ships an `import` condition only — no
+`require` — confirmed directly:
+
+```
+$ node -e "require('@tanstack/ai')"
+Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: No "exports" main defined in .../node_modules/@tanstack/ai/package.json
+```
+
+`electron.vite.config.ts`'s `externalizeDepsPlugin()` externalizes everything listed in
+`apps/desktop/package.json`'s `dependencies` — which is exactly where a real, versioned npm package like
+`@tanstack/ai` belongs (the established convention here: only genuine runtime deps go in `dependencies`;
+the workspace `@invisible-assistant/*` packages, which ship no `dist`, stay in `devDependencies` and get
+bundled instead). Externalizing `@tanstack/ai` left a real `require("@tanstack/ai")` call in the built
+`out/main/index.js`, for Node to resolve at runtime from `node_modules` — precisely where the CJS/ESM
+clash surfaces. Every `vitest` run in this phase (dozens of them, across three test files) imported
+`@tanstack/ai` successfully and never saw this, because Vitest's own module pipeline (built on Vite)
+understands ESM `exports` conditions regardless of the _consuming_ package's own `"type"` field — a real,
+consequential gap between "the test suite is green" and "the packaged app boots," closed only by actually
+running `bun run build` and launching the real binary (`./node_modules/.bin/electron out/main/index.js`),
+which is exactly what this task's own verification checklist requires and exactly why it caught this.
+
+**The fix:** `electron.vite.config.ts`'s `main` build now excludes `@tanstack/ai` from externalization
+(`externalizeDepsPlugin({ exclude: ["@tanstack/ai"] })`), so Vite bundles it — and its own ESM-only
+transitive dependencies (`@ag-ui/core`, `@tanstack/ai-event-client`, `@tanstack/ai-utils`,
+`partial-json`, `@standard-schema/spec`) — directly into `out/main/index.js` at build time, where Vite's
+own resolver handles the `import` condition correctly. `@google/genai` needed no such treatment — its own
+`exports` map ships a real `require` condition (`./dist/index.cjs`), confirmed the same way, so it stays
+externalized like every other real dependency. The fix is recorded in the config file's own comment, not
+just here, so a future contributor upgrading either package sees the reasoning at the point they'd need
+it. This is exactly the class of finding ADR-0007's "verify, don't assume" discipline is about, applied
+here to packaging rather than to caching — the reference doc's own prose _assumed_ the CJS blocker was
+gone; this build's own output _proved_ it was not, until this line existed.
+
+### What was built
+
+**`packages/overlay-core`** (pure, no `electron` import, no `process.platform` read — the existing
+`no-electron-dependency.test.ts` scan already covers these new files):
+
+- `src/provider-port.ts` (+ `.test.ts`) — the port itself
+  (`09-reimplementation-reference.md` §6: "`sendToProvider`... that single seam is what lets the provider
+  change without touching the memory logic"). Deliberately **not** shaped after TanStack AI's AG-UI
+  protocol or Gemini's own response shape — a small, product-owned discriminated union
+  (`text-delta`/`tool-call`/`tool-result`/`done`/`error`). `ProviderRequest` carries a resolved `model`
+  id, a `systemPrompt` (the assembled stable prefix — the exact slot ADR-0007's caching question targets)
+  and a `messages` array (kept as an array, though v1 only ever sends one, so a future multi-turn Ask
+  needs no port-shape change). `collectProviderResponse` is a small pure helper (drains a stream into
+  final text/tool calls/tool results) used by tests and, in spirit, by `ask-session.ts`.
+- `src/confidential-policy.ts` (+ `.test.ts`) — the confidential hard stop's actual enforcement
+  mechanism, see its own section below.
+- `src/reasoning-selection.ts` (+ `.test.ts`) — the two independent axes (D14):
+  `TranscriptionMode = 'local-whisper' | 'gemini-live'`, `ReasoningMode = 'gemini' | 'local-llama'`,
+  `resolveTranscriptionMode` (purely the global preference — no per-profile override exists for this axis
+  anywhere in the spec), `resolveReasoningMode` (D13/D14: a confidential profile always forces
+  `local-llama`, regardless of the global preference), `resolveGeminiModelId` (D12's per-profile `model:`
+  override, falling back to `DEFAULT_GEMINI_MODEL_ID = "gemini-2.5-flash"`).
+- `src/reasoning-session.ts` (+ `.test.ts`) — `createReasoningProvider`, the orchestration that ties the
+  gate and the selection together behind one function anything wanting a reasoning provider actually
+  calls; see the hard-stop section below for why this is where the structural guarantee actually lives.
+- `src/profile-notes-tool.ts` (+ `.test.ts`) — `searchProfileNotes(profilesRoot, slug, query)`, the one
+  safe, read-only tool (`09` §6's own table). A simple, case-insensitive substring search over every line
+  of every note in `context/*.md`, built directly on Phase 6's existing `listNotes` — no new storage, no
+  new approval concept, no RAG/embeddings (D8). Deliberately excludes `history.md`/`checklist.md`: both
+  already reach the model unconditionally through the stable prefix (`payload.ts`), so this tool exists
+  to let the model _re-find_ something specific mid-answer, not duplicate what it was already given.
+- `package.json`/`tsdown.config.ts` — five new exported subpaths (`./provider-port`,
+  `./confidential-policy`, `./reasoning-selection`, `./reasoning-session`, `./profile-notes-tool`),
+  matching the established one-subpath-per-concern convention. Still zero runtime dependencies beyond
+  Node builtins — no `zod`, no `electron`, no `@tanstack/ai` (that dependency is entirely
+  `apps/desktop`'s own — see "The provider port's exact shape" below for why the pure package never
+  touches TanStack AI's own types at all).
+
+**`apps/desktop`, main process** (`src/main/ai/`, new directory):
+
+- `gemini-sdk-types.ts` — a small, hand-written structural interface (`GeminiSdkClient`) covering exactly
+  the slice of `@google/genai`'s real, current shape this app calls
+  (`models.generateContentStream({model, contents, config})`), confirmed directly against the installed
+  `@google/genai@2.21.0`'s own README and shipped `.d.ts` — never assumed. Kept as _our own_ type, not
+  `import type {GoogleGenAI} from "@google/genai"`, specifically so a unit test can inject a fake object
+  satisfying this exact shape without ever constructing a real client.
+- `gemini-sdk-client.ts` — `createGeminiSdkClient(apiKey)`, the one place `new GoogleGenAI(...)` is ever
+  called in production code. No test ever calls this function.
+- `gemini-text-adapter.ts` (+ `.test.ts`) — `GeminiTextAdapter`, our own hand-written `@tanstack/ai`
+  `TextAdapter` implementation. Implemented against `@tanstack/ai@0.53.0`'s real, current `TextAdapter`
+  interface (`@tanstack/ai/adapters`, read directly from the installed package's own source — a
+  considerably larger, more agentic SDK than the D9/D10-era one this repo's spec assumed; see "Judgment
+  calls" for the scoping this made necessary) and against Google's real Gemini API SDK shape. Deliberately
+  narrower than a general-purpose provider package: text streaming plus one tool-call shape, no structured
+  output (`structuredOutput` rejects — this product never asks for schema-constrained output), no
+  reasoning/thinking-token support, no video Interactions-API path. `chatStream` translates Gemini's real
+  streamed response into `@tanstack/ai`'s real AG-UI event vocabulary (`RUN_STARTED`/`TEXT_MESSAGE_START`
+  `/CONTENT/END`/`TOOL_CALL_START/ARGS/END`/`RUN_FINISHED`/`RUN_ERROR`) — every event shape confirmed by
+  actually driving `@tanstack/ai`'s real `chat()` engine against it (see Evidence). Tool declarations are
+  derived from `options.tools` on every call (the same array `chat()`'s own engine threads down to the
+  adapter on a follow-up turn after executing a tool), converted via `@tanstack/ai`'s own exported
+  `convertSchemaToJsonSchema` — never a hand-rolled schema converter.
+- `gemini-provider.ts` (+ `.test.ts`) — `createGeminiProvider`, the concrete `ProviderPort`
+  implementation. Wires `@tanstack/ai`'s real `chat()` to the real `GeminiTextAdapter` plus the one safe
+  tool (defined once with Zod, per `09` §6's own instruction, via `@tanstack/ai`'s real `toolDefinition()`
+  helper — `searchProfileNotesTool = toolDefinition({...}).server(execute)`), and translates `chat()`'s
+  AG-UI event stream back into the pure port's own small event union. This is the one module in the whole
+  app where AG-UI-shaped knowledge is intentionally contained — see "The provider port's exact shape"
+  below.
+- `credentials-store.ts` (+ `.test.ts`) — `CredentialsStore`, see its own headline-weight section below.
+- `reasoning-provider.ts` (+ `.test.ts`) — `resolveReasoningProvider`, the real `apps/desktop`
+  composition of `reasoning-session.ts`'s pure orchestration with real dependencies (the credentials
+  store, the real Gemini SDK client/provider factories). The one function anything in `apps/desktop`
+  should ever call to get a reasoning provider.
+- `ask-session.ts` (+ `.test.ts`) — `runAsk`, the Ask orchestration proper: reads the profile, assembles
+  the payload (`payload.ts`'s `assemblePayload`, stable prefix as `systemPrompt`, volatile suffix as the
+  one user message, an attached screenshot's real bytes as an image content part when `imageRef` is
+  given), resolves the reasoning provider, and streams its response — persisting exactly `09` §6's own
+  four-step flow: no pending-answer event is ever written to the durable log; only a real, complete
+  `done` gets persisted as one `ask` `SessionEvent`, once; a refusal, an error, or a mid-stream failure
+  writes nothing.
+- `prompt-caching-verification.test.ts` — ADR-0007's own procedure, made runnable; see its own section.
+
+**`apps/desktop`, IPC** (`src/main/ipc/`):
+
+- `ask.ipc.ts` (+ `.test.ts`) — `registerAskIpc`: `ask:ask` (invoke) kicks off `runAsk` in the background
+  and returns `{askId}` immediately; every event `runAsk` yields is broadcast on `ask:chunk`, tagged with
+  that id, to every window — the same "one broadcast channel, main owns delivery" shape
+  `thread.ipc.ts` already established, not a direct Electron-channel subscription in a React component.
+- `credentials.ipc.ts` — `registerCredentialsIpc`: `credentials:gemini-{has,set,clear}-key`. The renderer
+  never receives the key back — `geminiHasKey()` is the only read this surface offers. No dedicated unit
+  test (matches this codebase's own established precedent for a thin Electron-wrapper module whose real
+  logic already has its own exhaustive tests — here, `credentials-store.test.ts`).
+- `src/main/index.ts` (`bootstrap()`) — wires `CredentialsStore` (constructed with the _real_ `safeStorage`
+  import — the only place in the app this happens), `registerCredentialsIpc`, and `registerAskIpc` (with
+  `localReasoningAvailable: false` — the one, explicit, well-commented place that constant is set).
+
+**`apps/desktop`, shared types:**
+
+- `src/shared/types/ai.ts` — re-exports the two-axes types from the pure package (mirrors `thread.ts`'s
+  own "already exactly what crosses the boundary" pattern).
+- `src/shared/types/ask.ts` — `AskRequest`, `AskStreamEvent` (`ProviderStreamEvent`, re-exported unchanged,
+  plus one more case the pure port has no concept of: `{type: "refused", reason}`, the confidential gate's
+  own signal), `AskStartResult`.
+- `ipc.ts`/`electron-api.ts`/`index.ts` — `askAsk`/`askChunk`/`credentialsGemini{Has,Set,Clear}Key`
+  channels, `DesktopApi.ask`/`DesktopApi.credentials`.
+- `settings.ts` — `AppSettings` gains `transcriptionMode`/`reasoningMode` (D14's two global preferences);
+  `settings-store.ts`'s `sanitize()` extended with per-field fallback, matching every existing field's own
+  shape; `settings.ipc.ts`'s `validate()` extended to accept patches for both.
+
+**`apps/desktop`, renderer** (`src/renderer/src/features/ask/`, new directory):
+
+- `use-ask.ts` (+ `.test.ts`) — the Ask feature's live/streaming state hook. Deliberately **not** a
+  literal usage of `@tanstack/ai-react`'s `useChat()` — see "Judgment calls" for the full reasoning; this
+  is the explicit `(or equivalent)` the task's own instruction names. Tracks `activeAskId` so a stale
+  run's late-arriving chunk (or a chunk for a _different_ window's ask) is ignored.
+- `ask-panel.tsx` (+ `.test.tsx`) — profile picker (reusing Phase 6's own `useProfiles()`), question input,
+  streamed preview while `status === 'streaming'`, a refusal/error message otherwise. Mounted inside
+  `LiveThreadPanel`, below the manual-screenshot control. On a real `done`, this panel's own transient
+  preview is irrelevant almost immediately — `runAsk` has already appended the completed `ask` event and
+  broadcast it exactly like a manual screenshot does, so the real answer appears in `<ThreadView>` via
+  the _existing_, untouched `useThreadEvents()` broadcast subscription; this phase changes nothing about
+  how Phase 7's thread renders an `ask` row.
+- `src/renderer/src/features/settings/settings-page.tsx` — a new Card: the two-axes selects (both options
+  shown, the not-yet-functional ones honestly labelled "not built yet"), and Gemini API key
+  management (`geminiHasKey`/`geminiSetKey`/`geminiClearKey`, no key ever reads back).
+- `src/renderer/src/app/settings-context.tsx` — `setTranscriptionMode`/`setReasoningMode`, matching every
+  other setter's own shape.
+- `src/renderer/src/test/fake-api.ts` — `ask`/`credentials` fake surfaces (`askEvents` auto-delivered via
+  `setTimeout` — not `queueMicrotask`, see "Judgment calls" for why that distinction mattered — plus a
+  manual `emitAskChunk` for finer control), `geminiHasKey` seed.
+
+**`apps/desktop`, e2e:**
+
+- `e2e/credentials-safe-storage.spec.ts` — see the headline-weight section below.
+
+**`packages/i18n/messages/{en,es}.json`** — a new `ask.*` namespace, `settings.transcriptionMode*`
+`/reasoningMode*`/`geminiApiKey*`/`reasoningSection*` keys, both locales, per ADR-0004.
+
+### The provider port's exact shape, and how "provider change without touching memory logic" is real
+
+`09` §6's own words: "`sendToProvider` as an injected function. That single seam is what lets the
+provider change without touching the memory logic." The port (`provider-port.ts`) is deliberately **not**
+typed against `@tanstack/ai`'s own AG-UI event shapes, or against Gemini's response shape — it is a small,
+product-owned union (`text-delta`/`tool-call`/`tool-result`/`done`/`error`). This is what makes the claim
+literally true rather than aspirational: `ask-session.ts` (the "memory logic" — payload assembly, what
+gets persisted) only ever imports from `@invisible-assistant/overlay-core/provider-port` and
+`@invisible-assistant/overlay-core/reasoning-session`; it has zero imports of `@tanstack/ai` or
+`@google/genai` anywhere in its own file, confirmed by reading it. All AG-UI-shaped knowledge is
+contained in exactly one module, `gemini-provider.ts`'s `sendToProvider` implementation, which translates
+`chat()`'s real event stream into the port's own shape. A future non-Gemini, non-TanStack-AI adapter
+(local llama, Phase 11; a different cloud provider) only ever means writing a new file implementing
+`ProviderPort` — nothing that calls `sendToProvider` changes, and nothing in `packages/overlay-core`
+needs to import a specific SDK's types at all, keeping that package's own "zero runtime dependencies
+beyond Node builtins" invariant (Phase 5's own exit criterion) intact even after this phase's additions.
+
+One real subtlety this uncovered empirically, not assumed: a tool-calling run emits one
+`RUN_STARTED`/`RUN_FINISHED` pair **per turn** (one before the tool call, one after `chat()`'s agent loop
+re-invokes the adapter with the tool's result appended) — `gemini-provider.ts`'s `sendToProvider` does
+not return on the first `RUN_FINISHED` (an earlier draft did, and `gemini-provider.test.ts`'s tool-call
+test caught the resulting empty final answer immediately); it accumulates across the whole stream and
+only yields `done` once the underlying `chat()` iterable itself naturally ends. `RUN_ERROR`, by contrast,
+genuinely is a whole-run terminal, so it does return immediately.
+
+### The confidential hard stop, wired to be structurally unbypassable
+
+D13, quoted directly: "even though the audio never leaves the Mac, the transcript does travel to the
+provider on every call. For a confidential meeting that is real exposure... a privacy guarantee that
+degrades quietly is not a guarantee." The mechanism, in `confidential-policy.ts`:
+
+- `resolveReasoningAccess({confidential, localReasoningAvailable})` is the **only** function in the
+  codebase that can produce a `ReasoningAccessToken`. The token's brand is a real runtime `Symbol`
+  (`Symbol("reasoningAccessToken")`, not merely a `declare const ...: unique symbol` type-only
+  declaration — the first attempt used the type-only form and every test using the token at runtime threw
+  `ReferenceError: reasoningAccessTokenBrand is not defined`, since a type-only symbol has no runtime
+  value to use as a computed property key; fixed to a real `Symbol()` once, kept as a module-private,
+  never-exported binding).
+- `reasoning-session.ts`'s `createReasoningProvider` is the orchestration: it calls
+  `resolveReasoningAccess` first, unconditionally, and only if `access.allowed` does it ever call
+  `deps.buildGeminiPort(access.token, modelId)` — the **one** place in the whole codebase a concrete
+  Gemini `ProviderPort` is ever constructed. A confidential profile with no local reasoning available
+  (today: every confidential profile, since Phase 11 doesn't exist) returns `{ok: false, reason}` before
+  that line is ever reached.
+- `apps/desktop/src/main/ai/reasoning-provider.ts`'s `resolveReasoningProvider` supplies the _real_
+  `buildGeminiPort` (constructing the real `GoogleGenAI` client and the real `ProviderPort`) as that same
+  parameter — so the guarantee holds all the way to the real app, not just inside the pure package.
+
+**Two independent, isolated tests prove this is structural, not "usually checked":**
+`packages/overlay-core/src/reasoning-session.test.ts`'s "refuses a confidential profile... and NEVER
+constructs the adapter" case passes a `vi.fn()` spy as `buildGeminiPort` and asserts it was never called
+— not that its result was discarded, that it was never invoked at all.
+`apps/desktop/src/main/ai/reasoning-provider.test.ts`'s equivalent case goes one level further: it
+`vi.mock()`s the _real_ `./gemini-sdk-client` and `./gemini-provider` modules and asserts
+`createGeminiSdkClient`/`createGeminiProvider` — the actual functions that would reach a real network
+path — are never called for a confidential profile. Both are pasted in full below.
+
+### `safeStorage` — this phase's one fully, honestly demonstrated piece
+
+`CredentialsStore` (`apps/desktop/src/main/ai/credentials-store.ts`) takes `safeStorage` as an injected
+dependency (`SafeStorageLike`, this codebase's established "take dependencies as parameters" pattern) for
+a concrete reason: `safeStorage` only works from inside a real, running Electron process — a plain
+`vitest` unit test importing `electron` directly gets the CLI-stub export, not the real native binding.
+Two tiers of evidence, both real:
+
+1. **`credentials-store.test.ts`** (8 tests) — a deliberately, obviously fake `SafeStorageLike` (a
+   reversible byte-rotation, labelled `FAKE:` in its own output so a test reading the raw encrypted bytes
+   can assert they're neither the plaintext _nor_ anything the fake didn't produce) proves this module's
+   own file-handling logic: round-trip, "the on-disk file never contains the plaintext value" (asserted
+   directly against the raw JSON on disk, not just against `decryptString`'s return value), atomic
+   write-then-rename (a crash-mid-write test, the same discipline every prior phase's own atomic-write
+   primitive uses), corrupt-file recovery, and — importantly — "refuses to store a key at all when OS-level
+   encryption is unavailable, never falls back to plaintext."
+2. **`e2e/credentials-safe-storage.spec.ts`** (2 tests) — the real thing. Launches the actual built app
+   (`out/main/index.js`, the same binary `test:e2e` drives) via Playwright's `_electron`, and:
+   - Test 1 calls the **real** `safeStorage.isEncryptionAvailable()`/`encryptString`/`decryptString` from
+     inside the real main process (`app.evaluate`) with a fake credential string, and asserts the
+     decrypted value matches and the encrypted bytes never contain the plaintext substring.
+   - Test 2 drives the **real** `CredentialsStore` through this app's **real** preload bridge → real IPC →
+     real `credentials.json` on disk, reading that file back from the test's own process (the same
+     `--user-data-dir` `electron.launch()` was given, which is exactly what `app.getPath("userData")`
+     resolves to inside the main process too) and asserting the plaintext key genuinely never appears in
+     it, before clearing it and confirming it's gone.
+   - Both ran for real, in this environment, and **both passed** — see Evidence. If
+     `safeStorage.isEncryptionAvailable()` had reported `false` here (no OS keychain reachable, the kind
+     of environment wall Phase 2/4 hit for window compositing/focus and TCC dialogs), both tests were
+     written to report that honestly via `test.skip` with the real reported value rather than fabricate a
+     pass — that branch was written, but never exercised, because encryption genuinely was available here.
+
+Two real Playwright/Electron gotchas surfaced building this, both fixed and recorded in the file's own
+comments: `app.evaluate`'s callback runs in an isolated eval context with **neither** `require` **nor a
+working dynamic `import()`** — both throw there, even though it genuinely is the real main process (first
+attempt used `require`, got `ReferenceError: require is not defined`; second attempt used
+`await import(...)`, got `TypeError: A dynamic import callback was not specified`); the file-read step
+was rewritten to run in the _test's own_ Node process instead, using the already-known `userDataDir`
+rather than asking the sandboxed main-process eval to resolve it.
+
+### The two independent axes — scoping note (D14)
+
+`transcription: 'local-whisper' | 'gemini-live'` and `reasoning: 'gemini' | 'local-llama'` are two
+separate global preferences (`AppSettings.transcriptionMode`/`reasoningMode`), plus D12's per-profile
+`model:` override within whichever concrete Gemini model the reasoning axis resolves to. **Neither local
+Whisper nor local llama exist as working engines in this build** — Phase 11 is blocked on the unresolved
+O1 binary-hosting decision. This phase adds the _preference/selection shape_ and the resolution logic
+(`reasoning-selection.ts`, fully pure and tested now) and a real, honest Settings UI (both options listed,
+the non-Gemini ones explicitly labelled "not built yet" in both locales) — not a working local engine.
+`resolveReasoningMode`'s D13/D14 forcing rule (`confidential` always resolves to `local-llama`) is real
+and tested; its practical effect _today_ is that every confidential profile's Ask is refused for privacy
+by `resolveReasoningAccess` before the mode-forcing rule is even reached — `reasoning-session.test.ts`'s
+own "would allow... but still refuses today because local-llama itself isn't built yet" case exists
+specifically to keep these two, structurally distinct refusal reasons (privacy vs. not-yet-implemented)
+honestly separate in the code, so a future Phase 11 UI can tell them apart.
+
+### ADR-0007 — the verification procedure, real and runnable, not run
+
+`apps/desktop/src/main/ai/prompt-caching-verification.test.ts` implements ADR-0007's own procedure
+exactly: a stable prefix built well over Gemini's documented ~1,024-token implicit-caching minimum
+(re-derive that figure against Google's current docs before trusting the test's own multiplier — its own
+comment says so explicitly), two real calls with the same stable prefix and different volatile suffixes,
+for **both** placements ADR-0007 names (the prefix as `systemInstruction` — this payload contract's own
+default — and, as ADR-0007's own documented fallback, the prefix folded into the first `user` message
+instead), reading `cachedContentTokenCount` off each pair's second call's `usageMetadata` and printing it
+plainly so a human can copy the real numbers straight into `docs/progress.md`/ADR-0007's own status line.
+`describe.skipIf(!process.env.GEMINI_API_KEY)` gates the whole block — confirmed empirically that with no
+key set, both tests report **skipped**, not attempted, not a silent pass. A human with a real key runs it
+with one command: `GEMINI_API_KEY=... bun run test:prompt-caching` (from `apps/desktop`) — no re-design,
+no re-reading this section, just supplying the one thing this environment doesn't have. **This has not
+been run.** No cost or latency claim appears anywhere in this phase's own documentation as a result — the
+exact discipline ADR-0007 itself requires.
+
+### Evidence
+
+All eleven items the task's own instructions require, run for real, output pasted (trimmed only where
+noted — full transcripts are reproducible by re-running the exact commands below).
+
+1. **`bun run check-types` (root)** — clean, `11 successful, 11 total` (Turbo), across every workspace
+   package/app including `@invisible-assistant/overlay-core` and `desktop`.
+2. **`bun run lint` (root, `oxlint --deny-warnings`)** — `Found 0 warnings and 0 errors` on 350 files.
+3. **Standalone: `cd packages/overlay-core && bun run test`** — `Test Files 24 passed (24)` /
+   `Tests 340 passed (340)` (28 new since Phase 7's own count of 312: `provider-port.test.ts` 4,
+   `confidential-policy.test.ts` 5, `reasoning-selection.test.ts` 8, `reasoning-session.test.ts` 6,
+   `profile-notes-tool.test.ts` 5). Nothing else running.
+4. **`cd apps/desktop && bun run build`** — `electron-vite build` succeeds: main **534.44 kB** (up from
+   Phase 7's 236.66 kB — `@tanstack/ai` and its own dependencies are now genuinely bundled in, per the
+   headline finding above, not merely installed), preload 12.12 kB, renderer 0.73 kB HTML + 18.34 kB CSS
+   - 770.38 kB JS.
+5. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`; `desktop:test` —
+   `Test Files 46 passed | 1 skipped (47)` / `Tests 297 passed | 2 skipped (299)` (39 new test-file tests
+   since Phase 7's own count of 258, across `ask-session.test.ts`, `ask.ipc.test.ts`,
+   `credentials-store.test.ts`, `gemini-provider.test.ts`, `gemini-text-adapter.test.ts`,
+   `reasoning-provider.test.ts`, `use-ask.test.ts`, `ask-panel.test.tsx`, plus new cases in
+   `settings-store.test.ts`/`settings-page.test.tsx`; the 2 skipped are `prompt-caching-verification.test.ts`'s
+   two `GEMINI_API_KEY`-gated cases, correctly skipped, not attempted).
+6. **`bun run verify` (root)** — real exit code `0` (checked via `$?`): lint clean, `oxfmt --check` clean
+   (after one real `oxfmt --write .` pass — 24 files needed reformatting, all whitespace/wrapping, no
+   semantic changes), check-types clean, full test suite green as in (5).
+7. **The confidential hard-stop test, isolated** —
+   `cd packages/overlay-core && bunx vitest run src/confidential-policy.test.ts src/reasoning-session.test.ts --reporter=verbose`:
+
+   ```
+   ✓ confidential-policy (N6 / D13 — the confidential hard stop) > refuses a confidential profile when no local reasoning is available (this build, always, today)
+   ✓ confidential-policy (N6 / D13 — the confidential hard stop) > allows a non-confidential profile even when local reasoning is unavailable
+   ✓ confidential-policy (N6 / D13 — the confidential hard stop) > allows a confidential profile once local reasoning genuinely becomes available (Phase 11's future case)
+   ✓ confidential-policy (N6 / D13 — the confidential hard stop) > allows a non-confidential profile when local reasoning is available too
+   ✓ confidential-policy (N6 / D13 — the confidential hard stop) > the token carries which decision produced it, for the adapter's own logging
+   ✓ reasoning-session — the confidential hard stop, wired end to end (Phase 8) > refuses a confidential profile with no local reasoning available, and NEVER constructs the adapter
+   ✓ reasoning-session ... > refuses every confidential profile in THIS build regardless of the global reasoning preference
+   ✓ reasoning-session ... > allows a non-confidential profile and constructs the adapter exactly once, with the resolved model id
+   ✓ reasoning-session ... > falls back to the shipped default model id when the profile has no override
+   ✓ reasoning-session ... > refuses (without constructing anything) when the global preference resolves to local-llama for a non-confidential profile, since Phase 11 does not exist yet
+   ✓ reasoning-session ... > would allow a confidential profile once local reasoning is genuinely available (Phase 11's future case) — but still refuses today because local-llama itself isn't built yet
+
+   Test Files  2 passed (2)
+        Tests  11 passed (11)
+   ```
+
+   Plus, at the real `apps/desktop` composition level —
+   `cd apps/desktop && bunx vitest run src/main/ai/reasoning-provider.test.ts --reporter=verbose`:
+
+   ```
+   ✓ resolveReasoningProvider — the confidential hard stop, at the real apps/desktop composition level > refuses a confidential profile and NEVER constructs the real Gemini SDK client or provider
+   ✓ resolveReasoningProvider ... > allows a non-confidential profile and constructs the real client/provider with the stored key
+   ✓ resolveReasoningProvider ... > when no API key is stored yet, still constructs a port (never throws) but that port immediately reports a clear error
+
+   Test Files  1 passed (1)
+        Tests  3 passed (3)
+   ```
+
+8. **The `safeStorage` round-trip test, isolated — this phase's headline finding, given equal weight.**
+   Unit tier: `cd apps/desktop && bunx vitest run src/main/ai/credentials-store.test.ts --reporter=verbose`
+   — `Test Files 1 passed (1)` / `Tests 8 passed (8)`, including "the on-disk file never contains the
+   plaintext credential value" and "refuses to store a key at all when OS-level encryption is
+   unavailable — never falls back to plaintext." Real, end-to-end tier (built app, real OS keychain,
+   real IPC): `cd apps/desktop && bun run build && bunx playwright test e2e/credentials-safe-storage.spec.ts --reporter=list`:
+
+   ```
+   Running 2 tests using 1 worker
+
+     ✓  1 e2e/credentials-safe-storage.spec.ts:38:7 › safeStorage — credentials in safeStorage, never plaintext on disk › the raw safeStorage API: encrypt/decrypt round-trips a real credential string (716ms)
+     ✓  2 e2e/credentials-safe-storage.spec.ts:75:7 › safeStorage — credentials in safeStorage, never plaintext on disk › the real CredentialsStore, via this app's real IPC surface: round-trips a credential, and credentials.json on disk never contains its plaintext (571ms)
+
+     2 passed (1.5s)
+   ```
+
+   Both real, both passed, no gate, no skip — `safeStorage.isEncryptionAvailable()` genuinely reported
+   `true` in this environment.
+
+9. **The mock-adapter tool-call test, isolated** —
+   `cd apps/desktop && bunx vitest run src/main/ai/gemini-text-adapter.test.ts src/main/ai/gemini-provider.test.ts --reporter=verbose`
+   — `Test Files 2 passed (2)` / `Tests 6 passed (6)`, including
+   `"round-trips a real tool call through chat()'s own agent loop — the one safe tool's execute function actually runs"`
+   (drives the real `@tanstack/ai` `chat()` engine with a scripted two-call Gemini SDK fake; asserts the
+   real `searchProfileNotes` tool's `execute` function actually ran with the model's real arguments, and
+   that the second Gemini call's `contents` genuinely carried a `functionResponse`) and
+   `"proves the tool-call round trip end to end: a scripted response that requests searchProfileNotes is actually invoked, and the real note content comes back"`
+   (the same round trip through the pure `ProviderPort`, with a real note file on a real temp profile —
+   the tool's returned snippet is asserted to contain the literal on-disk note content, not a stub).
+10. **`cd apps/desktop && bun run test:e2e`** (Phase 1's smoke test) — **1 passed**, against the real
+    built app with every new Phase 8 subsystem wired into `bootstrap()`. This is also, incidentally, the
+    test that caught the ESM/CJS packaging bug above: it timed out (30s) before the
+    `externalizeDepsPlugin({exclude})` fix (the app was throwing `ERR_PACKAGE_PATH_NOT_EXPORTED` on
+    `require("@tanstack/ai")` before ever showing a window) and passes cleanly (855ms) after it.
+    `test:e2e:overlay` (Phase 2's suite, run for regression purposes) — **2 passed, 4 skipped**, unchanged
+    from every prior phase's own documented result in this environment (steps 1a/4a pass for real; steps
+    1b/2/3/4b skip on the same documented capture-pipeline/window-activation constraint, not a Phase 8
+    regression — this phase never touched the overlay window).
+11. **`git status`** — clean of anything unintended immediately before committing (checked, see the
+    "Clean-room confirmation" section below for the full account of what is and isn't in it).
+
+### Exact TanStack AI package names and versions, and how they were confirmed
+
+Per the task's own instruction (matching Phase 3's own rigor for `@tanstack/react-hotkeys`): fetched
+directly from the npm registry (`curl https://registry.npmjs.org/@tanstack/ai` etc. — real HTTP to the
+public npm registry, not a provider network call, and explicitly permitted the same way every prior
+phase's use of `electronjs.org`/`tanstack.com` was), never assumed or guessed:
+
+| Package               | Confirmed current version                                                                 | Installed / pinned?                                                                                                                                                                                                                                                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@tanstack/ai`        | `0.53.0`                                                                                  | **Yes** — `apps/desktop/package.json#dependencies`, exact, no caret (this repo's established pre-1.0 pin convention). Real, current package name confirmed (`dist-tags.latest`).                                                                                                                                                                                   |
+| `@tanstack/ai-react`  | `0.24.0` (peer-depends on `@tanstack/ai@^0.53.0` — self-consistent with the number above) | **No** — confirmed real and current, not installed. See "Judgment calls" for the full reasoning: this phase's renderer hook is a deliberate `useChat()` **equivalent**, the explicit escape hatch the task's own instructions name, over forcing this product's genuinely simpler v1 needs through AG-UI's much larger durable-run/interrupt/MCP protocol surface. |
+| `@tanstack/ai-client` | `0.31.0` (dependency of `@tanstack/ai-react@0.24.0`, itself `^0.31.0` — consistent)       | **No**, for the same reason — its own package description flags it as "renderer/preload boundary only if needed" per the task's own design guidance, and it was not needed once `use-ask.ts` was built directly over the typed IPC boundary instead.                                                                                                               |
+
+Additionally pinned, confirmed the same way: `@google/genai` — `^2.21.0` in `dependencies` (caret, not
+exact: this repository's normal convention for a post-1.0 package absent a specific reason for an exact
+pin, and `^2.21.0` already satisfies the SDK's own README warning to "pin the SDK version to `< 3.0.0`"
+before its documented breaking Automatic-Function-Calling change in 3.0).
+
+### Judgment calls made this phase
+
+- **The provider port's exact shape: a small, product-owned event union, never AG-UI-typed.** Already
+  covered in full above ("The provider port's exact shape" section) — restated here because it is the
+  single most consequential design decision this phase made, and the task explicitly asks for it by name.
+- **`@tanstack/ai-react`'s `useChat()` is NOT used literally; `use-ask.ts` is a hand-written equivalent.**
+  The task's own wording — "`@tanstack/ai-react`'s `useChat()` (**or equivalent**)" — names this exact
+  escape hatch. Reasoning, in full: `useChat()` structurally expects its transport (a
+  `ConnectionAdapter`) to hand back real AG-UI `StreamChunk`s; the pure `ProviderPort`'s own event union is
+  deliberately _not_ AG-UI-shaped (see above), so wiring `useChat()` for real would mean either (a)
+  re-synthesizing a minimal-but-real AG-UI stream at the IPC boundary from the port's simple events (a
+  second, non-trivial translation, on top of the one already done inside `gemini-provider.ts`, adding a
+  second place a subtle AG-UI-shape bug could hide with zero live-model testing available to catch it), or
+  (b) making the _port itself_ AG-UI-shaped (defeating the whole point of "provider change without
+  touching memory logic," since AG-UI is TanStack's own protocol, not a provider-neutral one). `useChat()`'s
+  real implementation is also built around a durable-run/reconnect/hydrate/interrupt protocol this
+  product's v1 explicitly excludes (external durable-thread persistence, MCP, interrupts, autonomous
+  agents — all named "explicitly out of scope" by this very phase's own deliverable list). Given zero
+  live-key testing was possible either way, the lower-risk, fully-self-tested choice was a small,
+  hand-written hook (`use-ask.ts`) with the same _ergonomics_ `useChat()` offers (streaming text,
+  tool-call visibility, terminal done/error state) over the port's own simple, fully-controlled contract.
+  `@tanstack/ai-react`/`@tanstack/ai-client` were still verified (name + exact current version, from the
+  npm registry directly) and are recorded above, per the task's own instruction to do so regardless.
+- **`@tanstack/ai` genuinely wired and exercised in the main process, not merely installed.** `chat()` and
+  `toolDefinition()` are both called for real, and both are proven against the real, installed 0.53.0
+  engine (not a stub of it) — see the tool-call round-trip evidence above. "Adapter integration tests as
+  the upgrade gate" (the spec's own phrase) is literally what `gemini-text-adapter.test.ts` is: the exact
+  suite a future `@tanstack/ai` version bump should re-run before trusting the upgrade.
+- **`electron.vite.config.ts`'s `externalizeDepsPlugin({exclude: ["@tanstack/ai"]})`.** Covered in full in
+  "The headline finding" above — an empirical, load-bearing packaging fix, not a style preference.
+- **The safeStorage token brand needs a real runtime `Symbol()`, not a type-only `unique symbol`
+  declaration.** `declare const x: unique symbol` is type-only — using it as a computed property key at
+  _runtime_ throws `ReferenceError`, caught immediately by this phase's own first test run (all pure
+  package tests failed identically until fixed). `confidential-policy.ts` now uses a real
+  `const reasoningAccessTokenBrand = Symbol(...)`, module-private, never exported — the runtime value and
+  the structural-typing guarantee (no other module can produce this exact type without an explicit,
+  visible `as` cast) both hold simultaneously.
+- **`Ask` has no new global shortcut.** `09` §8's own shortcut table lists "Ask / capture screen" as one
+  dual-purpose `Cmd/Ctrl+Enter` binding whose "Ask" half is described as "starts a session from the home
+  screen" — i.e., it is about _session start_ (Phase 9's own concept, not built yet), not about submitting
+  a question via keyboard shortcut. Phase 7's own "PHASE 8/9 SEAM" comment in `bootstrap()`'s
+  `captureScreenshot` handler is exactly where a future session-start branch belongs; this phase
+  deliberately does not touch it, and Ask is reached purely through the new UI panel — consistent with
+  every other phase's own discipline of not inventing a feature the spec doesn't actually describe for
+  this exact seam.
+- **The Ask fake (`fake-api.ts`) delivers scripted events via `setTimeout`, not `queueMicrotask`.** Found
+  empirically, not assumed: a `queueMicrotask` call made _inside_ an async function's own synchronous body
+  is enqueued _before_ the caller's `.then()` reaction on that function's returned promise (which can only
+  be enqueued once the function has already returned) — so the fake's chunk delivery was running before
+  `use-ask.ts` had recorded the real `askId` to accept it, silently dropping every event. Five of seven
+  `use-ask.test.ts` cases failed on the first run with this bug, all passed once fixed to `setTimeout`
+  (also a more faithful stand-in for real IPC timing, which is never same-tick).
+- **`readScreenshotAsDataUrl` is injected into `ask-session.ts`, not imported directly.** Keeps `runAsk`
+  fully unit-testable with a fake (`ask-session.test.ts`'s own "attaches a real screenshot's bytes..."
+  case), matching this app's established "take dependencies as parameters" convention rather than
+  reaching into `screenshot-store.ts` (an Electron-adjacent module) directly from a function this phase
+  wanted testable with zero Electron present.
+- **Playwright's `app.evaluate` sandbox has neither `require` nor a working dynamic `import()`.** Found
+  empirically while building the safeStorage e2e test (see its own section above) — the fix was to read
+  the on-disk file from the test's own Node process instead, using the already-known `userDataDir`, rather
+  than fighting the sandboxed eval context further.
+
+### Not yet exercised
+
+- **The literal live network round-trip.** Everything short of the actual model call is demonstrated —
+  payload reaches the adapter correctly (asserted via a fake SDK client seeing the exact request shape,
+  including the real assembled stable prefix/volatile suffix), the adapter's response streams correctly
+  back through IPC to `use-ask.ts`'s own accumulated state (asserted end to end in `ask-panel.test.tsx`),
+  the confidential-profile refusal genuinely blocks before any adapter is even constructed (proven at both
+  the pure-package and the real-composition level). A real `GEMINI_API_KEY` and a human running the app is
+  the natural next step, the same class of gap Phase 2's window compositing and Phase 4's system-audio
+  capture already recorded and asked a human to close.
+- **ADR-0007's actual cached/not-cached result.** The verification procedure is real, runnable, and
+  gated — see its own section. **Not run.** No cost/latency number is asserted anywhere as a consequence.
+- **Local Whisper / local llama actually running.** Phase 11, blocked on O1, unchanged by this phase. The
+  two-axes _preference shape_ and _selection logic_ this phase adds is the real, tested groundwork Phase
+  11 needs; nothing about an actual local engine exists yet.
+- **A second cloud provider, or Groq/OpenAI/Anthropic adapters.** Explicitly out of this phase's own scope
+  (`09` §6: "add Groq/OpenAI/Anthropic only when a profile or product need requires them") — the pure
+  port's own design (see above) is what makes adding one later a new adapter file, not a redesign.
+- **Windows/Linux.** Nothing new in this phase reads `process.platform` (the pure package's own
+  `no-electron-dependency.test.ts` already asserts no new file does); the main-process/IPC/renderer code
+  added this phase has no platform-specific branch either, so this phase carries forward no new
+  platform-specific gap beyond what every prior phase already recorded (no hardware in this environment,
+  since Phase 0).
+- **Real multi-window Ask concurrency.** `use-ask.ts`'s `activeAskId` tracking handles one in-flight Ask
+  per window correctly (tested); two genuinely separate windows each running their own Ask simultaneously
+  was not exercised against a real second `BrowserWindow` — the same class of "this automated environment
+  cannot exercise real interactive multi-window behaviour" gap Phase 6's own entry already recorded for
+  profile-editor concurrency.
+
+### Clean-room confirmation
+
+`cheating-daddy-cris/{src,test,tools}` were never opened at any point in this phase — not read, listed,
+grepped, or searched, including git history. The only files opened from `cheating-daddy-cris` were
+`documentation/09-reimplementation-reference.md`'s "## 6. Providers, modes and the privacy model" section
+(read in full, per the task's own instruction, no other section) and `documentation/03-decisions.md`'s D9,
+D10, D12, D13, D14, D20 (each read in full), both via `Read`, never copied verbatim — every module above
+is freshly authored TypeScript against real vendor documentation (`@tanstack/ai`'s and `@google/genai`'s
+own installed source/README, and the npm registry directly for version confirmation), never against the
+old repository's implementation. This phase's design/implementation choices were made by reading the
+_real, current_ `@tanstack/ai@0.53.0` and `@google/genai@2.21.0` packages' own shipped TypeScript source
+directly (their `node_modules` copies, fetched via a normal `bun add` into a disposable scratch directory
+outside this repository, never through the off-limits old repo) — this is the same "official vendor
+documentation" permitted-input category ADR-0002 names for Electron's own docs, applied here to these two
+SDKs, and it is why several of this phase's findings (the `TOOL_CALL_END` event's actual public fields,
+the ESM-only `exports` map, the per-turn `RUN_STARTED`/`RUN_FINISHED` pairing) are empirically confirmed
+rather than assumed from the reference doc's own, considerably older-vintage description of TanStack AI
+(D10 itself is dated against `@tanstack/ai@0.49.1`; this phase pins `0.53.0`, a materially larger and more
+agentic SDK than D9/D10's own description assumed — AG-UI protocol, interrupts, MCP, sandboxes, durable
+streams — none of which this phase's own scope uses, per the plan's own "explicitly out of scope" list).
+
+`git status` immediately before committing was clean of anything unintended: every modified/untracked
+file listed above is a deliberate part of this phase's own deliverables; no stray `docs/briefings/`,
+`docs/design/`, or `docs/specs/*-design.md` files were created (the task's own explicit warning, checked
+directly) — the pre-existing `docs/specs/2026-07-13-design-tokens-package-design.md` predates this phase
+and was not touched.
+
+---

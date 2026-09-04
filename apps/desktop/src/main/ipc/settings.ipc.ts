@@ -1,6 +1,13 @@
 import { BrowserWindow, ipcMain, nativeTheme } from "electron";
 import { isLocale } from "@invisible-assistant/i18n";
-import { IPC_CHANNELS, isAudioMode, isThemePreference, type AppSettings } from "@shared/types";
+import {
+  IPC_CHANNELS,
+  isAudioMode,
+  isReasoningMode,
+  isThemePreference,
+  isTranscriptionMode,
+  type AppSettings,
+} from "@shared/types";
 import type { SettingsStore } from "../infrastructure/settings-store";
 
 export interface SettingsIpc {
@@ -53,10 +60,15 @@ function validate(patch: unknown): Partial<AppSettings> {
   if (typeof patch !== "object" || patch === null) {
     throw new Error("Settings patch must be an object");
   }
-  const { locale, theme, audioMode, captureDisplayId, hasCompletedOnboarding } = patch as Record<
-    string,
-    unknown
-  >;
+  const {
+    locale,
+    theme,
+    audioMode,
+    captureDisplayId,
+    hasCompletedOnboarding,
+    transcriptionMode,
+    reasoningMode,
+  } = patch as Record<string, unknown>;
   const result: Partial<AppSettings> = {};
   if (locale !== undefined) {
     if (!isLocale(locale)) throw new Error(`Unsupported locale: ${String(locale)}`);
@@ -81,6 +93,18 @@ function validate(patch: unknown): Partial<AppSettings> {
       throw new Error("hasCompletedOnboarding must be a boolean");
     }
     result.hasCompletedOnboarding = hasCompletedOnboarding;
+  }
+  if (transcriptionMode !== undefined) {
+    if (!isTranscriptionMode(transcriptionMode)) {
+      throw new Error(`Unsupported transcription mode: ${String(transcriptionMode)}`);
+    }
+    result.transcriptionMode = transcriptionMode;
+  }
+  if (reasoningMode !== undefined) {
+    if (!isReasoningMode(reasoningMode)) {
+      throw new Error(`Unsupported reasoning mode: ${String(reasoningMode)}`);
+    }
+    result.reasoningMode = reasoningMode;
   }
   return result;
 }

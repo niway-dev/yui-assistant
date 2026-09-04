@@ -10,14 +10,34 @@ import react from "@vitejs/plugin-react";
 // export raw TypeScript from `./src/*.ts` with no `dist`, so externalizing them
 // would leave Node trying to `require` a .ts file at runtime. Bundling them also
 // keeps the app's source out of the shipped asar. Only real, publishable runtime
-// deps (electron-updater, zod, @electron-toolkit/*) belong in `dependencies`.
+// deps (electron-updater, zod, @electron-toolkit/*, @google/genai) belong in
+// `dependencies` and get left externalized.
+//
+// `@tanstack/ai` is the one exception, and it needs `exclude` here rather than
+// living in `devDependencies` like the workspace packages do: it is a real,
+// versioned npm package (so `devDependencies` would misrepresent it), but its
+// `package.json` `exports` map ships an `import` condition only, no `require`
+// (confirmed directly against the installed `@tanstack/ai@0.53.0` — `node
+// -e "console.log(require('@tanstack/ai'))"` throws `ERR_PACKAGE_PATH_NOT_EXPORTED`,
+// exactly the ESM-only blocker D10 originally rejected TanStack AI over, still
+// real for this app's *specific* build output: `apps/desktop` has no root
+// `"type": "module"` — see `e2e/app.spec.ts`'s own comment for why not — so
+// electron-vite's main/preload builds emit CommonJS, and Node's CJS loader
+// cannot `require()` an ESM-only package at runtime no matter what
+// `externalizeDepsPlugin` decides). Excluding it here means Vite bundles it
+// (and its own transitive ESM dependencies) directly into `out/main/index.js`
+// at build time instead, where Vite's own ESM-aware resolver handles the
+// `import` condition correctly — sidestepping the CJS/ESM boundary entirely,
+// the same fix the reference doc's own "no longer a CommonJS problem" framing
+// assumed would already be true and this build's own output proved was not,
+// empirically, until this line existed. See `docs/progress.md`'s Phase 8 entry.
 const alias = {
   "@shared": resolve("src/shared"),
 };
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    plugins: [externalizeDepsPlugin({ exclude: ["@tanstack/ai"] })],
     resolve: { alias },
   },
   preload: {

@@ -59,7 +59,24 @@
     "permissionsSectionTitle": "Permisos",
     "permissionsSectionHint": "El estado real y actual del sistema operativo — no solo si está activado aquí.",
     "redoOnboarding": "Configurar permisos de nuevo",
-    "redoOnboardingHint": "Vuelve a ejecutar la configuración inicial de permisos, para revisar o corregir uno denegado."
+    "redoOnboardingHint": "Vuelve a ejecutar la configuración inicial de permisos, para revisar o corregir uno denegado.",
+    "reasoningSectionTitle": "Razonamiento y transcripción",
+    "reasoningSectionHint": "Dos preferencias independientes (transcripción y razonamiento) más la credencial que necesita una llamada en la nube.",
+    "transcriptionMode": "Transcripción",
+    "transcriptionModeHint": "Solo Whisper local está planeado para v1 — Gemini Live es una opción documentada, todavía no funcional.",
+    "transcriptionModeLocalWhisper": "Whisper local (aún no implementado)",
+    "transcriptionModeGeminiLive": "Gemini Live (aún no implementado)",
+    "reasoningMode": "Razonamiento",
+    "reasoningModeHint": "Un perfil confidencial siempre razona localmente, sin importar esta preferencia — y se niega a ejecutarse hasta que eso exista.",
+    "reasoningModeGemini": "Gemini (nube)",
+    "reasoningModeLocalLlama": "Modelo local (aún no implementado)",
+    "geminiApiKeyTitle": "Clave de API de Gemini",
+    "geminiApiKeyHint": "Se guarda cifrada en este dispositivo (safeStorage) — nunca en texto plano, nunca se envía a ningún lado excepto a Google al hacer una pregunta.",
+    "geminiApiKeyPlaceholder": "Pega tu clave de API",
+    "geminiApiKeySet": "Configurada",
+    "geminiApiKeySave": "Guardar",
+    "geminiApiKeyClear": "Quitar",
+    "geminiApiKeyNotSet": "Sin configurar"
   },
   "overlay": {
     "captureVisibleBanner": "⚠ Visible en capturas de pantalla — no protegido en este momento",
@@ -210,5 +227,15 @@
     "captureButton": "Capturar pantalla",
     "capturing": "Capturando…",
     "captureUnavailable": "No hay una fuente de pantalla disponible para capturar."
+  },
+  "ask": {
+    "title": "Preguntar",
+    "profileLabel": "Perfil",
+    "questionPlaceholder": "Pregunta algo basado en las notas de este perfil y el hilo hasta ahora…",
+    "submit": "Preguntar",
+    "asking": "Preguntando…",
+    "refused": "No enviado: {reason}",
+    "error": "{message}",
+    "toolCallNotice": "Buscando en tus notas…"
   }
 }

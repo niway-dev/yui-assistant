@@ -1,0 +1,161 @@
+/**
+ * The "adapter integration tests as the upgrade gate" `docs/execution-plan.md`
+ * Phase 8 asks for: this drives the REAL, installed `@tanstack/ai@0.53.0`
+ * `chat()` engine against our real `GeminiTextAdapter`, with only the
+ * `@google/genai` SDK client faked at the boundary — never a real network
+ * call, never a real API key. If a future `@tanstack/ai` upgrade changes how
+ * `chat()` interprets a `TextAdapter`'s events, these tests are what would
+ * catch it, per ADR-0003/09 §6's own "upgrade it only with its adapter
+ * integration tests passing."
+ */
+
+import { chat, toolDefinition } from "@tanstack/ai";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { GeminiTextAdapter } from "./gemini-text-adapter";
+import type {
+  GeminiGenerateContentParams,
+  GeminiSdkClient,
+  GeminiStreamChunk,
+} from "./gemini-sdk-types";
+
+async function* streamOf(chunks: GeminiStreamChunk[]): AsyncGenerator<GeminiStreamChunk> {
+  for (const chunk of chunks) yield chunk;
+}
+
+describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () => {
+  it("streams a plain text answer end to end with no tool involved", async () => {
+    const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
+      streamOf([
+        { candidates: [{ content: { parts: [{ text: "The " }] } }] },
+        { candidates: [{ content: { parts: [{ text: "answer is 42." }] } }] },
+        { candidates: [{ content: { parts: [] }, finishReason: "STOP" }] },
+      ]),
+    );
+    const client: GeminiSdkClient = { models: { generateContentStream } };
+    const adapter = new GeminiTextAdapter({ client }, "gemini-2.5-flash");
+
+    const stream = chat({
+      adapter,
+      systemPrompts: ["You are a helpful test assistant."],
+      messages: [{ role: "user", content: "What is the answer?" }],
+    });
+
+    let finalText = "";
+    let sawRunFinished = false;
+    for await (const event of stream) {
+      if (event.type === "TEXT_MESSAGE_CONTENT" && "delta" in event) {
+        finalText += String(event.delta);
+      }
+      if (event.type === "RUN_FINISHED") sawRunFinished = true;
+    }
+
+    expect(finalText).toBe("The answer is 42.");
+    expect(sawRunFinished).toBe(true);
+    expect(generateContentStream).toHaveBeenCalledTimes(1);
+    const call = generateContentStream.mock.calls[0]?.[0];
+    expect(call?.model).toBe("gemini-2.5-flash");
+    expect(call?.config?.systemInstruction).toBe("You are a helpful test assistant.");
+  });
+
+  it("surfaces a RUN_ERROR event when the underlying SDK call throws, never a thrown exception out of chatStream", async () => {
+    const generateContentStream = vi.fn(async () => {
+      throw new Error("simulated network failure");
+    });
+    const client: GeminiSdkClient = { models: { generateContentStream } };
+    const adapter = new GeminiTextAdapter({ client }, "gemini-2.5-flash");
+
+    const stream = chat({ adapter, messages: [{ role: "user", content: "hi" }] });
+
+    const events: string[] = [];
+    let errorMessage: string | undefined;
+    for await (const event of stream) {
+      events.push(event.type);
+      if (event.type === "RUN_ERROR" && "message" in event) errorMessage = event.message;
+    }
+
+    expect(events).toContain("RUN_ERROR");
+    expect(errorMessage).toMatch(/simulated network failure/);
+  });
+
+  it("round-trips a real tool call through chat()'s own agent loop — the one safe tool's execute function actually runs", async () => {
+    const execute = vi.fn(async ({ query }: { query: string }) => ({
+      query,
+      matches: [{ filename: "cv.md", snippet: "Current salary: $120k" }],
+    }));
+
+    const searchProfileNotesTool = toolDefinition({
+      name: "searchProfileNotes",
+      description: "Search this profile's own notes for a query.",
+      inputSchema: z.object({ query: z.string() }),
+      outputSchema: z.object({
+        query: z.string(),
+        matches: z.array(z.object({ filename: z.string(), snippet: z.string() })),
+      }),
+    }).server(execute);
+
+    const generateContentStream = vi.fn();
+    // First call: the model decides to call the tool.
+    generateContentStream.mockResolvedValueOnce(
+      streamOf([
+        {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { functionCall: { name: "searchProfileNotes", args: { query: "salary" } } },
+                ],
+              },
+              finishReason: "STOP",
+            },
+          ],
+        },
+      ]),
+    );
+    // Second call (after the engine executed the tool and appended its result): the final answer.
+    generateContentStream.mockResolvedValueOnce(
+      streamOf([
+        {
+          candidates: [
+            { content: { parts: [{ text: "Your notes say $120k." }] }, finishReason: "STOP" },
+          ],
+        },
+      ]),
+    );
+
+    const client: GeminiSdkClient = { models: { generateContentStream } };
+    const adapter = new GeminiTextAdapter({ client }, "gemini-2.5-flash");
+
+    const stream = chat({
+      adapter,
+      tools: [searchProfileNotesTool],
+      messages: [{ role: "user", content: "What is my salary figure?" }],
+    });
+
+    const eventTypes: string[] = [];
+    let finalText = "";
+    for await (const event of stream) {
+      eventTypes.push(event.type);
+      if (event.type === "TEXT_MESSAGE_CONTENT" && "delta" in event)
+        finalText += String(event.delta);
+    }
+
+    // The tool's own execute function really ran, with the model's real (fake-model-supplied) arguments.
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith({ query: "salary" }, expect.anything());
+
+    // The engine really made two upstream calls — one before, one after the tool executed.
+    expect(generateContentStream).toHaveBeenCalledTimes(2);
+    const secondCallContents = generateContentStream.mock.calls[1]?.[0]?.contents;
+    expect(JSON.stringify(secondCallContents)).toContain("functionResponse");
+
+    // The full round trip is visible on the event stream too.
+    expect(eventTypes).toContain("TOOL_CALL_START");
+    expect(eventTypes).toContain("TOOL_CALL_END");
+    expect(finalText).toBe("Your notes say $120k.");
+
+    // The first call advertised the tool to Gemini in its own documented shape.
+    const firstCallTools = generateContentStream.mock.calls[0]?.[0]?.config?.tools;
+    expect(firstCallTools?.[0]?.functionDeclarations?.[0]?.name).toBe("searchProfileNotes");
+  });
+});

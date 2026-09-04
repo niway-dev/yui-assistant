@@ -18,6 +18,8 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: true,
+    transcriptionMode: "local-whisper",
+    reasoningMode: "gemini",
     ...patch,
   };
 }
@@ -188,6 +190,53 @@ describe("SettingsPage", () => {
       expect(screen.getByLabelText("Capture display")).toHaveValue("");
 
       await waitFor(() => expect(screen.getAllByText("Granted")).toHaveLength(2));
+    });
+  });
+
+  describe("reasoning and transcription (Phase 8; D14's two independent axes)", () => {
+    it("shows the persisted modes and persists a change to each through the bridge", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ transcriptionMode: "local-whisper", reasoningMode: "gemini" }),
+      );
+
+      expect(screen.getByLabelText("Transcription")).toHaveValue("local-whisper");
+      expect(screen.getByLabelText("Reasoning")).toHaveValue("gemini");
+
+      await user.selectOptions(screen.getByLabelText("Transcription"), "gemini-live");
+      expect(state.settings.transcriptionMode).toBe("gemini-live");
+
+      await user.selectOptions(screen.getByLabelText("Reasoning"), "local-llama");
+      expect(state.settings.reasoningMode).toBe("local-llama");
+    });
+
+    it("shows 'Not set' with no Gemini key configured, and saving one flips it to 'Set'", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: false });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await waitFor(() => expect(screen.getByText("Not set")).toBeInTheDocument());
+
+      await user.type(screen.getByLabelText("Gemini API key"), "a-fake-key");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+
+      await waitFor(() => expect(screen.getByText("Set")).toBeInTheDocument());
+      expect(state.geminiHasKey).toBe(true);
+    });
+
+    it("shows 'Set' with a key already configured, and Remove clears it", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: true });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await waitFor(() => expect(screen.getByText("Set")).toBeInTheDocument());
+
+      await user.click(screen.getByRole("button", { name: "Remove" }));
+
+      await waitFor(() => expect(screen.getByText("Not set")).toBeInTheDocument());
+      expect(state.geminiHasKey).toBe(false);
     });
   });
 

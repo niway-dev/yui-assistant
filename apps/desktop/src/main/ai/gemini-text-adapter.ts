@@ -1,0 +1,335 @@
+/**
+ * Our own hand-written TanStack AI `TextAdapter` for Gemini — implemented
+ * against Google's real, current Gemini API SDK shape (`@google/genai`'s own
+ * README and shipped types, fetched directly; see `gemini-sdk-types.ts`'s
+ * doc comment) and against `@tanstack/ai`'s own real, current `TextAdapter`
+ * interface (`@tanstack/ai/adapters`' `chat/adapter.ts`, read directly from
+ * the installed package — not guessed at).
+ *
+ * Deliberately narrower than a general-purpose provider package: no
+ * structured output, no reasoning/thinking-token support, no video
+ * Interactions-API path — this product's only reasoning need is a
+ * single-turn Ask that may make at most one round of tool calls (the one
+ * safe tool, `searchProfileNotes`), so this adapter implements exactly that:
+ * text streaming plus one tool-call shape. `structuredOutput` throws — this
+ * product never asks for schema-constrained output.
+ *
+ * `chatStream` is called once per turn by `@tanstack/ai`'s own agent loop
+ * (`chat()`); the loop — not this adapter — is what re-invokes `chatStream`
+ * with the tool's result appended to `messages` after executing a
+ * server-registered tool. This adapter only ever needs to translate ONE
+ * Gemini call's response into AG-UI events per invocation.
+ */
+
+import { convertSchemaToJsonSchema, EventType } from "@tanstack/ai";
+import type {
+  AdapterYieldChunk,
+  AnyTextAdapter,
+  AnyTool,
+  ModelMessage,
+  TextOptions,
+} from "@tanstack/ai";
+import type { StructuredOutputOptions, StructuredOutputResult } from "@tanstack/ai/adapters";
+import type {
+  GeminiContent,
+  GeminiContentPart,
+  GeminiFunctionDeclaration,
+  GeminiSdkClient,
+} from "./gemini-sdk-types";
+
+export interface GeminiTextAdapterConfig {
+  client: GeminiSdkClient;
+}
+
+/**
+ * `chat()`'s engine threads the SAME tool array a caller passed to `chat({tools: [...]})`
+ * down into `options.tools` on every `chatStream` call (this is how the
+ * engine re-invokes the adapter with the same tools available on a
+ * follow-up turn after executing one) — so this adapter derives Gemini's
+ * `functionDeclarations` from `options.tools` itself, on every call, rather
+ * than baking a fixed tool list in at construction time. Each tool's
+ * `inputSchema` (a Zod schema, per "Define tool contracts once with Zod")
+ * is converted via `@tanstack/ai`'s own `convertSchemaToJsonSchema` — the
+ * same conversion the engine itself uses elsewhere, not a hand-rolled one.
+ */
+function toGeminiFunctionDeclarations(
+  tools: readonly AnyTool[] | undefined,
+): GeminiFunctionDeclaration[] {
+  if (!tools || tools.length === 0) return [];
+  return tools.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    ...(tool.inputSchema !== undefined
+      ? { parametersJsonSchema: convertSchemaToJsonSchema(tool.inputSchema) }
+      : {}),
+  }));
+}
+
+function toGeminiRole(role: ModelMessage["role"]): "user" | "model" {
+  return role === "assistant" ? "model" : "user";
+}
+
+function safeJsonParse(value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return {};
+  }
+}
+
+function contentPartsToGeminiParts(content: ModelMessage["content"]): GeminiContentPart[] {
+  if (typeof content === "string") return content.length > 0 ? [{ text: content }] : [];
+  if (content === null) return [];
+  return content.map((part): GeminiContentPart => {
+    if (part.type === "text") return { text: part.content };
+    const source = part.source;
+    if (source.type === "data") {
+      return { inlineData: { mimeType: source.mimeType, data: source.value } };
+    }
+    // This product only ever attaches locally-read screenshot bytes (a
+    // `data:` source, converted before reaching this adapter) — a URL-typed
+    // part is not a shape any caller in this codebase produces. Represented
+    // defensively rather than silently dropped, so a future caller that does
+    // send one gets an honest (if degraded) signal instead of missing input.
+    return { text: `[unsupported ${part.type} source: ${source.value}]` };
+  });
+}
+
+function toGeminiContents(messages: ModelMessage[]): GeminiContent[] {
+  const contents: GeminiContent[] = [];
+
+  for (const message of messages) {
+    if (message.role === "tool") {
+      contents.push({
+        role: "user",
+        parts: [
+          {
+            functionResponse: {
+              name: message.name ?? "unknown_tool",
+              response:
+                typeof message.content === "string"
+                  ? safeJsonParse(message.content)
+                  : message.content,
+            },
+          },
+        ],
+      });
+      continue;
+    }
+
+    const parts = contentPartsToGeminiParts(message.content);
+    for (const call of message.toolCalls ?? []) {
+      parts.push({
+        functionCall: {
+          name: call.function.name,
+          args: safeJsonParse(call.function.arguments) as Record<string, unknown>,
+          id: call.id,
+        },
+      });
+    }
+    if (parts.length === 0) continue;
+    contents.push({ role: toGeminiRole(message.role), parts });
+  }
+
+  return contents;
+}
+
+function extractSystemInstruction(
+  options: TextOptions<Record<string, unknown>>,
+): string | undefined {
+  const prompts = options.systemPrompts ?? [];
+  if (prompts.length === 0) return undefined;
+  return prompts
+    .map((prompt) => (typeof prompt === "string" ? prompt : prompt.content))
+    .join("\n\n");
+}
+
+export class GeminiTextAdapter implements AnyTextAdapter {
+  readonly kind = "text" as const;
+  readonly name = "gemini" as const;
+  readonly model: string;
+  /** Type-only — never assigned at runtime, matching `@tanstack/ai`'s own `BaseTextAdapter` pattern. */
+  declare "~types": AnyTextAdapter["~types"];
+
+  private readonly client: GeminiSdkClient;
+
+  constructor(config: GeminiTextAdapterConfig, model: string) {
+    this.client = config.client;
+    this.model = model;
+  }
+
+  async *chatStream(
+    options: TextOptions<Record<string, unknown>>,
+  ): AsyncIterable<AdapterYieldChunk> {
+    const { logger } = options;
+    const runId = options.runId ?? `gemini-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const threadId = options.threadId ?? runId;
+    const messageId = `${runId}-msg`;
+    const functionDeclarations = toGeminiFunctionDeclarations(options.tools);
+
+    try {
+      logger.request(
+        `activity=chat provider=gemini model=${this.model} messages=${options.messages.length} tools=${functionDeclarations.length}`,
+        { provider: "gemini", model: this.model },
+      );
+
+      const stream = await this.client.models.generateContentStream({
+        model: this.model,
+        contents: toGeminiContents(options.messages as unknown as ModelMessage[]),
+        config: {
+          ...(extractSystemInstruction(options) !== undefined
+            ? { systemInstruction: extractSystemInstruction(options) }
+            : {}),
+          ...(functionDeclarations.length > 0 ? { tools: [{ functionDeclarations }] } : {}),
+        },
+      });
+
+      yield* this.processStream(stream, { runId, threadId, messageId, logger });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "An unknown error occurred calling Gemini.";
+      logger.errors("gemini.chatStream fatal", { error, source: "gemini.chatStream" });
+      yield {
+        type: EventType.RUN_ERROR,
+        runId,
+        model: this.model,
+        timestamp: Date.now(),
+        message,
+        error: { message },
+      };
+    }
+  }
+
+  private async *processStream(
+    stream: AsyncIterable<{
+      candidates?: Array<{ content?: { parts?: unknown[] }; finishReason?: string }>;
+    }>,
+    ctx: { runId: string; threadId: string; messageId: string; logger: TextOptions["logger"] },
+  ): AsyncIterable<AdapterYieldChunk> {
+    const { runId, threadId, messageId, logger } = ctx;
+    let hasEmittedRunStarted = false;
+    let hasEmittedTextMessageStart = false;
+    let accumulatedContent = "";
+    const toolCallOrder: string[] = [];
+    const toolCallData = new Map<string, { name: string; args: Record<string, unknown> }>();
+
+    for await (const chunk of stream) {
+      logger.provider("provider=gemini", { chunk });
+
+      if (!hasEmittedRunStarted) {
+        hasEmittedRunStarted = true;
+        yield {
+          type: EventType.RUN_STARTED,
+          runId,
+          threadId,
+          model: this.model,
+          timestamp: Date.now(),
+        };
+      }
+
+      const parts = (chunk.candidates?.[0]?.content?.parts ?? []) as Array<{
+        text?: string;
+        functionCall?: { name?: string; args?: Record<string, unknown>; id?: string };
+      }>;
+
+      for (const part of parts) {
+        if (part.text) {
+          if (!hasEmittedTextMessageStart) {
+            hasEmittedTextMessageStart = true;
+            yield {
+              type: EventType.TEXT_MESSAGE_START,
+              messageId,
+              model: this.model,
+              timestamp: Date.now(),
+              role: "assistant",
+            };
+          }
+          accumulatedContent += part.text;
+          yield {
+            type: EventType.TEXT_MESSAGE_CONTENT,
+            messageId,
+            model: this.model,
+            timestamp: Date.now(),
+            delta: part.text,
+            content: accumulatedContent,
+          };
+        }
+
+        if (part.functionCall) {
+          const toolCallId =
+            part.functionCall.id ?? `${part.functionCall.name ?? "tool"}-${toolCallOrder.length}`;
+          if (!toolCallData.has(toolCallId)) {
+            toolCallOrder.push(toolCallId);
+            toolCallData.set(toolCallId, {
+              name: part.functionCall.name ?? "",
+              args: part.functionCall.args ?? {},
+            });
+            yield {
+              type: EventType.TOOL_CALL_START,
+              toolCallId,
+              toolCallName: part.functionCall.name ?? "",
+              toolName: part.functionCall.name ?? "",
+              parentMessageId: messageId,
+              model: this.model,
+              timestamp: Date.now(),
+            };
+          }
+          const args = toolCallData.get(toolCallId)?.args ?? {};
+          const argsJson = JSON.stringify(args);
+          yield {
+            type: EventType.TOOL_CALL_ARGS,
+            toolCallId,
+            model: this.model,
+            timestamp: Date.now(),
+            delta: argsJson,
+            args: argsJson,
+          };
+        }
+      }
+
+      const finishReason = chunk.candidates?.[0]?.finishReason;
+      if (finishReason) {
+        for (const toolCallId of toolCallOrder) {
+          const data = toolCallData.get(toolCallId);
+          yield {
+            type: EventType.TOOL_CALL_END,
+            toolCallId,
+            toolCallName: data?.name ?? "",
+            toolName: data?.name ?? "",
+            model: this.model,
+            timestamp: Date.now(),
+            input: data?.args ?? {},
+          };
+        }
+
+        if (hasEmittedTextMessageStart) {
+          yield {
+            type: EventType.TEXT_MESSAGE_END,
+            messageId,
+            model: this.model,
+            timestamp: Date.now(),
+          };
+        }
+
+        yield {
+          type: EventType.RUN_FINISHED,
+          runId,
+          threadId,
+          model: this.model,
+          timestamp: Date.now(),
+          finishReason: toolCallOrder.length > 0 ? "tool_calls" : "stop",
+        };
+      }
+    }
+  }
+
+  structuredOutput(
+    _options: StructuredOutputOptions<Record<string, unknown>>,
+  ): Promise<StructuredOutputResult<unknown>> {
+    return Promise.reject(
+      new Error(
+        "GeminiTextAdapter.structuredOutput: this product does not use schema-constrained output.",
+      ),
+    );
+  }
+}

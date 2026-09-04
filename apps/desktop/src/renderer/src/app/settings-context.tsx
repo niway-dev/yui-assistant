@@ -8,7 +8,13 @@ import {
   type ReactNode,
 } from "react";
 import type { Locale } from "@invisible-assistant/i18n";
-import type { AppSettings, AudioMode, ThemePreference } from "@shared/types";
+import type {
+  AppSettings,
+  AudioMode,
+  ReasoningMode,
+  ThemePreference,
+  TranscriptionMode,
+} from "@shared/types";
 
 interface SettingsContextValue {
   settings: AppSettings;
@@ -17,6 +23,8 @@ interface SettingsContextValue {
   setAudioMode: (audioMode: AudioMode) => Promise<void>;
   setCaptureDisplayId: (captureDisplayId: string | null) => Promise<void>;
   setHasCompletedOnboarding: (hasCompletedOnboarding: boolean) => Promise<void>;
+  setTranscriptionMode: (transcriptionMode: TranscriptionMode) => Promise<void>;
+  setReasoningMode: (reasoningMode: ReasoningMode) => Promise<void>;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -59,6 +67,14 @@ export function SettingsProvider({
     setSettings(await window.api.settings.update({ hasCompletedOnboarding }));
   }, []);
 
+  const setTranscriptionMode = useCallback(async (transcriptionMode: TranscriptionMode) => {
+    setSettings(await window.api.settings.update({ transcriptionMode }));
+  }, []);
+
+  const setReasoningMode = useCallback(async (reasoningMode: ReasoningMode) => {
+    setSettings(await window.api.settings.update({ reasoningMode }));
+  }, []);
+
   const value = useMemo(
     () => ({
       settings,
@@ -67,8 +83,19 @@ export function SettingsProvider({
       setAudioMode,
       setCaptureDisplayId,
       setHasCompletedOnboarding,
+      setTranscriptionMode,
+      setReasoningMode,
     }),
-    [settings, setLocale, setTheme, setAudioMode, setCaptureDisplayId, setHasCompletedOnboarding],
+    [
+      settings,
+      setLocale,
+      setTheme,
+      setAudioMode,
+      setCaptureDisplayId,
+      setHasCompletedOnboarding,
+      setTranscriptionMode,
+      setReasoningMode,
+    ],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

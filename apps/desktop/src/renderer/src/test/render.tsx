@@ -27,6 +27,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   audioMode: "both",
   captureDisplayId: null,
   hasCompletedOnboarding: true,
+  transcriptionMode: "local-whisper",
+  reasoningMode: "gemini",
 };
 
 /**

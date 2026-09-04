@@ -1,0 +1,151 @@
+/**
+ * The provider port (`docs/execution-plan.md` Phase 8; `09-reimplementation-reference.md`
+ * §6: "`src/core/session.js` takes `sendToProvider` as an injected function.
+ * That single seam is what lets the provider change without touching the
+ * memory logic... in TypeScript it becomes the port interface that each
+ * provider adapter implements").
+ *
+ * This module is deliberately **not** shaped after any specific model SDK or
+ * chat framework — not TanStack AI's AG-UI event protocol, not Gemini's own
+ * response shape. A concrete adapter (`apps/desktop/src/main/ai/gemini-provider.ts`)
+ * is free to use whatever SDK/runtime it wants internally; all that crosses
+ * back into this pure package's own event shape is this small, product-owned
+ * union. That is what "the provider change without touching the memory
+ * logic" means in practice: swapping Gemini for a different cloud provider,
+ * or later a local model (Phase 11), only ever means writing a new
+ * `ProviderPort` implementation — nothing that calls `sendToProvider` needs
+ * to change.
+ */
+
+/** A single request/response turn's content. Kept intentionally small: text plus one optional image, matching what this product's payload contract (`payload.ts`) and volatile suffix ever attach. */
+export interface ProviderTextPart {
+  type: "text";
+  text: string;
+}
+
+export interface ProviderImagePart {
+  type: "image";
+  /** e.g. "image/png" — whatever the screenshot store actually wrote. */
+  mimeType: string;
+  /** Base64-encoded image bytes. Never a data: URL, never a file path — the adapter decides how its SDK wants the bytes. */
+  base64Data: string;
+}
+
+export type ProviderContentPart = ProviderTextPart | ProviderImagePart;
+
+export interface ProviderMessage {
+  role: "user" | "assistant";
+  content: string | ProviderContentPart[];
+}
+
+export interface ProviderRequest {
+  /** The concrete model identifier to use for this call — already resolved by `reasoning-selection.ts` before this request is built. */
+  model: string;
+  /** The assembled stable prefix (`payload.ts`'s `assembleStablePrefix`) — sent as the system prompt/instruction, the slot prompt caching (ADR-0007) targets. */
+  systemPrompt: string;
+  /** The conversation turn(s) to send. v1 sends exactly one user message per Ask (D15: "a single entry point for asking") — this stays an array so a future multi-turn Ask can extend it without a port-shape change. */
+  messages: ProviderMessage[];
+}
+
+/**
+ * The provider's response, as a stream of small, product-owned events. A
+ * concrete adapter emits these regardless of what its own SDK's streaming
+ * shape looks like.
+ */
+export type ProviderStreamEvent =
+  | { type: "text-delta"; text: string }
+  | { type: "tool-call"; toolCallId: string; toolName: string; input: unknown }
+  | { type: "tool-result"; toolCallId: string; toolName: string; output: unknown }
+  | { type: "done"; text: string; finishReason: "stop" | "length" }
+  | { type: "error"; message: string };
+
+export function isTextDeltaEvent(
+  event: ProviderStreamEvent,
+): event is Extract<ProviderStreamEvent, { type: "text-delta" }> {
+  return event.type === "text-delta";
+}
+
+export function isToolCallEvent(
+  event: ProviderStreamEvent,
+): event is Extract<ProviderStreamEvent, { type: "tool-call" }> {
+  return event.type === "tool-call";
+}
+
+export function isToolResultEvent(
+  event: ProviderStreamEvent,
+): event is Extract<ProviderStreamEvent, { type: "tool-result" }> {
+  return event.type === "tool-result";
+}
+
+export function isDoneEvent(
+  event: ProviderStreamEvent,
+): event is Extract<ProviderStreamEvent, { type: "done" }> {
+  return event.type === "done";
+}
+
+export function isErrorEvent(
+  event: ProviderStreamEvent,
+): event is Extract<ProviderStreamEvent, { type: "error" }> {
+  return event.type === "error";
+}
+
+/**
+ * The port every concrete provider adapter implements. `signal`, when
+ * provided and already aborted or later aborted, lets a caller cancel an
+ * in-flight call — an adapter that cannot honour it mid-stream should at
+ * least stop yielding further events once `signal.aborted` is true.
+ */
+export interface ProviderPort {
+  sendToProvider(
+    request: ProviderRequest,
+    signal?: AbortSignal,
+  ): AsyncIterable<ProviderStreamEvent>;
+}
+
+/**
+ * Drains a `ProviderPort`'s stream and reconstructs the final accumulated
+ * text plus every tool call/result observed along the way — a small, pure
+ * helper so callers (and tests) do not each hand-roll the same accumulation
+ * loop. Throws if the stream ends on an `error` event, or ends without ever
+ * reaching a terminal (`done`/`error`) event at all.
+ */
+export interface CollectedProviderResponse {
+  text: string;
+  finishReason: "stop" | "length";
+  toolCalls: Array<{ toolCallId: string; toolName: string; input: unknown }>;
+  toolResults: Array<{ toolCallId: string; toolName: string; output: unknown }>;
+}
+
+export async function collectProviderResponse(
+  events: AsyncIterable<ProviderStreamEvent>,
+): Promise<CollectedProviderResponse> {
+  const toolCalls: CollectedProviderResponse["toolCalls"] = [];
+  const toolResults: CollectedProviderResponse["toolResults"] = [];
+
+  for await (const event of events) {
+    if (isTextDeltaEvent(event)) {
+      // Deltas are for a live caller (streamed display); the `done` event's
+      // own `text` field is the authoritative final text a well-behaved
+      // `ProviderPort` implementation always includes, so nothing needs
+      // accumulating here.
+    } else if (isToolCallEvent(event)) {
+      toolCalls.push({
+        toolCallId: event.toolCallId,
+        toolName: event.toolName,
+        input: event.input,
+      });
+    } else if (isToolResultEvent(event)) {
+      toolResults.push({
+        toolCallId: event.toolCallId,
+        toolName: event.toolName,
+        output: event.output,
+      });
+    } else if (isDoneEvent(event)) {
+      return { text: event.text, finishReason: event.finishReason, toolCalls, toolResults };
+    } else if (isErrorEvent(event)) {
+      throw new Error(event.message);
+    }
+  }
+
+  throw new Error("provider-port.ts: stream ended without a done or error event");
+}

@@ -1,6 +1,13 @@
 # ADR 0007 — Verify prompt caching explicitly; do not assume it in the cost model (open decision O6)
 
-- **Status:** accepted
+- **Status:** accepted; verification procedure implemented 2026-09-04, **not yet
+  run** — this environment has no `GEMINI_API_KEY` (Phase 8's own central
+  constraint). `apps/desktop/src/main/ai/prompt-caching-verification.test.ts`
+  is the exact call sequence below, real and runnable, gated on that env var
+  (`describe.skipIf`) so it is skipped — not attempted — in every run this
+  environment produces. A human with a real key runs it with one command:
+  `GEMINI_API_KEY=... bun run test:prompt-caching` (from `apps/desktop`). See
+  `docs/progress.md`'s Phase 8 entry for the full account.
 - **Date:** 2026-09-03
 - **Applies to:** the payload assembler and provider adapters (Phase 8)
 - **Blocks:** Phase 8

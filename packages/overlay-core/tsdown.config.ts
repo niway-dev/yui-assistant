@@ -19,6 +19,11 @@ export default defineConfig({
     payload: "src/payload.ts",
     "screenshot-ref": "src/screenshot-ref.ts",
     testing: "src/testing/index.ts",
+    "provider-port": "src/provider-port.ts",
+    "confidential-policy": "src/confidential-policy.ts",
+    "reasoning-selection": "src/reasoning-selection.ts",
+    "reasoning-session": "src/reasoning-session.ts",
+    "profile-notes-tool": "src/profile-notes-tool.ts",
   },
 
   // NOTE: exports are managed by hand in package.json (not `exports: devExports`)

@@ -37,6 +37,8 @@ describe("SettingsStore", () => {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: false,
+    transcriptionMode: "local-whisper",
+    reasoningMode: "gemini",
   } as const;
 
   it("starts from defaults when no file exists", () => {

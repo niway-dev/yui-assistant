@@ -38,6 +38,8 @@ export const TEST_SETTINGS: AppSettings = {
   audioMode: "both",
   captureDisplayId: null,
   hasCompletedOnboarding: true,
+  transcriptionMode: "local-whisper",
+  reasoningMode: "gemini",
 };
 
 export function ThreadTestProviders({ children }: { children: ReactNode }) {

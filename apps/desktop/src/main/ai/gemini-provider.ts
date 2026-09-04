@@ -1,0 +1,171 @@
+/**
+ * The concrete Gemini adapter — implements the pure `ProviderPort`
+ * (`@invisible-assistant/overlay-core/provider-port`) by wiring
+ * `@tanstack/ai`'s real `chat()` engine to our real `GeminiTextAdapter` plus
+ * the one safe, read-only tool (`09-reimplementation-reference.md` §6),
+ * defined once with Zod per that section's own instruction. This is the one
+ * module that translates `chat()`'s AG-UI event stream into this product's
+ * own small, provider-agnostic `ProviderStreamEvent` union — everywhere else
+ * in the app (the confidential gate, the ask-session orchestration, its
+ * tests) only ever sees that union, never an AG-UI shape. That containment
+ * is what "the provider change without touching the memory logic" means in
+ * practice (see `provider-port.ts`'s own doc comment).
+ */
+
+import { searchProfileNotes } from "@invisible-assistant/overlay-core/profile-notes-tool";
+import type {
+  ProviderMessage,
+  ProviderPort,
+  ProviderRequest,
+  ProviderStreamEvent,
+} from "@invisible-assistant/overlay-core/provider-port";
+import { chat, toolDefinition } from "@tanstack/ai";
+import type { ModelMessage } from "@tanstack/ai";
+import { z } from "zod";
+import { GeminiTextAdapter } from "./gemini-text-adapter";
+import type { GeminiSdkClient } from "./gemini-sdk-types";
+
+export interface GeminiProviderConfig {
+  client: GeminiSdkClient;
+  /** Scopes the one safe tool to this profile's own notes — never a general filesystem tool. */
+  profilesRoot: string;
+  profileSlug: string;
+}
+
+function buildSearchProfileNotesTool(profilesRoot: string, profileSlug: string) {
+  const definition = toolDefinition({
+    name: "searchProfileNotes",
+    description:
+      "Search this profile's own notes (its context/*.md files) for lines matching a query. " +
+      "Use this to re-find a specific detail already provided in the profile's notes when the " +
+      "instructions/notes already given do not seem to contain it verbatim.",
+    inputSchema: z.object({
+      query: z.string().describe("A word or short phrase to search for, case-insensitive."),
+    }),
+    outputSchema: z.object({
+      query: z.string(),
+      matches: z.array(z.object({ filename: z.string(), snippet: z.string() })),
+    }),
+  });
+
+  // No approval (09 §6's own table: "part of the chosen session context") —
+  // registering it as a server tool with a real `execute` is what makes
+  // `chat()`'s agent loop run it automatically, with no human-in-the-loop
+  // gate anywhere in this path.
+  return definition.server(({ query }) => searchProfileNotes(profilesRoot, profileSlug, query));
+}
+
+function toModelMessage(message: ProviderMessage): ModelMessage {
+  if (typeof message.content === "string") {
+    return { role: message.role, content: message.content };
+  }
+  return {
+    role: message.role,
+    content: message.content.map((part) =>
+      part.type === "text"
+        ? { type: "text" as const, content: part.text }
+        : {
+            type: "image" as const,
+            source: { type: "data" as const, value: part.base64Data, mimeType: part.mimeType },
+          },
+    ),
+  };
+}
+
+/**
+ * Constructs a real, network-capable `ProviderPort` for one profile. Never
+ * call this directly from outside `reasoning-provider.ts`'s own
+ * `buildGeminiPort` — that is the one function
+ * `@invisible-assistant/overlay-core/reasoning-session`'s confidential gate
+ * is wired to invoke, and only when it has genuinely allowed the call.
+ */
+export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort {
+  const tool = buildSearchProfileNotesTool(config.profilesRoot, config.profileSlug);
+
+  return {
+    async *sendToProvider(
+      request: ProviderRequest,
+      signal?: AbortSignal,
+    ): AsyncIterable<ProviderStreamEvent> {
+      const adapter = new GeminiTextAdapter({ client: config.client }, request.model);
+
+      const stream = chat({
+        adapter,
+        systemPrompts: [request.systemPrompt],
+        messages: request.messages.map(toModelMessage),
+        tools: [tool],
+        ...(signal ? { abortController: abortControllerFromSignal(signal) } : {}),
+      });
+
+      let accumulatedText = "";
+      let lastFinishReason: "stop" | "length" = "stop";
+      // The public/normalized TOOL_CALL_END event (unlike our own adapter's
+      // internal yield) does not carry the tool's name — only TOOL_CALL_START
+      // does (@tanstack/ai's own AG-UI type narrowing, confirmed empirically
+      // by this module's own test). Tracked here, keyed by toolCallId.
+      const toolNamesByCallId = new Map<string, string>();
+
+      // A tool-calling run emits one RUN_STARTED/RUN_FINISHED pair PER TURN
+      // (one before the tool call, one after chat()'s agent loop re-invokes
+      // the adapter with the tool's result appended) — the stream only
+      // genuinely ends once the whole run is done, not on the first
+      // RUN_FINISHED. `done` is therefore yielded once, after the loop
+      // drains naturally, using whatever text/finishReason accumulated
+      // across every turn. RUN_ERROR is different: it is a true terminal for
+      // the whole run, so it returns immediately.
+      for await (const event of stream) {
+        if (
+          event.type === "TEXT_MESSAGE_CONTENT" &&
+          "delta" in event &&
+          typeof event.delta === "string"
+        ) {
+          accumulatedText += event.delta;
+          yield { type: "text-delta", text: event.delta };
+        } else if (event.type === "TOOL_CALL_START" && "toolCallId" in event) {
+          const toolName = "toolCallName" in event ? String(event.toolCallName ?? "") : "";
+          toolNamesByCallId.set(event.toolCallId, toolName);
+        } else if (event.type === "TOOL_CALL_END" && "toolCallId" in event) {
+          yield {
+            type: "tool-call",
+            toolCallId: event.toolCallId,
+            toolName: toolNamesByCallId.get(event.toolCallId) ?? "",
+            input: "input" in event ? event.input : undefined,
+          };
+        } else if (event.type === "TOOL_CALL_RESULT" && "toolCallId" in event) {
+          yield {
+            type: "tool-result",
+            toolCallId: event.toolCallId,
+            toolName: tool.name,
+            output: "content" in event ? event.content : undefined,
+          };
+        } else if (event.type === "RUN_FINISHED") {
+          if ("finishReason" in event && event.finishReason === "length")
+            lastFinishReason = "length";
+        } else if (event.type === "RUN_ERROR") {
+          const message = "message" in event ? String(event.message) : "Unknown provider error.";
+          yield { type: "error", message };
+          return;
+        }
+      }
+
+      yield { type: "done", text: accumulatedText, finishReason: lastFinishReason };
+    },
+  };
+}
+
+/**
+ * `@tanstack/ai`'s `chat()` takes an `AbortController`, not a bare
+ * `AbortSignal` — this small adapter lets `ProviderPort.sendToProvider`'s
+ * own signature (an `AbortSignal`, the platform-standard cancellation
+ * primitive) stay independent of that detail. Aborting the returned
+ * controller when the original signal aborts is the only wiring needed.
+ */
+function abortControllerFromSignal(signal: AbortSignal): AbortController {
+  const controller = new AbortController();
+  if (signal.aborted) {
+    controller.abort();
+  } else {
+    signal.addEventListener("abort", () => controller.abort(), { once: true });
+  }
+  return controller;
+}

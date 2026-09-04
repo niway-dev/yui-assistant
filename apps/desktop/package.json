@@ -12,8 +12,10 @@
     "check-types": "tsc --noEmit -p tsconfig.node.json --composite false && tsc --noEmit -p tsconfig.web.json --composite false",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:prompt-caching": "vitest run src/main/ai/prompt-caching-verification.test.ts",
     "test:e2e": "bun run build && playwright test e2e/app.spec.ts",
     "test:e2e:overlay": "bun run build && playwright test e2e/overlay-acceptance",
+    "test:e2e:credentials": "bun run build && playwright test e2e/credentials-safe-storage.spec.ts",
     "test:e2e:capture": "bun run build && playwright test e2e/capture.spec.ts",
     "postinstall": "install-electron && electron-builder install-app-deps",
     "package:dev": "bun run build && electron-builder --dir",
@@ -24,6 +26,8 @@
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
+    "@google/genai": "^2.21.0",
+    "@tanstack/ai": "0.53.0",
     "electron-updater": "^6.6.2",
     "zod": "catalog:"
   },
