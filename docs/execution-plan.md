@@ -188,14 +188,20 @@ release for an OS this phase's checklist has not actually been run on.
 
 **Deliverables**
 
-- [ ] Global shortcut subsystem with persistence, an editor UI, and re-registration after a window that suspends shortcuts is destroyed. — Kaipu's `src/main/shortcuts/global-shortcuts.ts` pattern, reused per ADR-0005.
-- [ ] The documented default set per platform.
-- [ ] Click-through with a single authoritative main-process boolean, `setIgnoreMouseEvents(true, { forward: true })`, announced over IPC, off automatically when leaving the live view, and visually unambiguous.
-- [ ] A decision on the emergency-erase shortcut: keep, change or drop. It is high-risk and its policy was never settled.
+- [x] Global shortcut subsystem with persistence, an editor UI, and re-registration after a window that suspends shortcuts is destroyed. — Kaipu's `src/main/shortcuts/global-shortcuts.ts` pattern, reused per ADR-0005.
+- [x] The documented default set per platform — six actions, not the spec's full seven: emergency erase is dropped (ADR-0009) and the three session/answer-thread actions don't exist yet (Phases 6-8). See `docs/progress.md`'s Phase 3 entry for the explicit scoping.
+- [x] Click-through with a single authoritative main-process boolean, `setIgnoreMouseEvents(true, { forward: true })`, announced over IPC, visually unambiguous. "Off automatically when leaving the live view" is deferred — there is no live session view yet (Phase 7); see `docs/progress.md`.
+- [x] A decision on the emergency-erase shortcut: **dropped** — ADR-0009.
 
 **Read:** `09` §8.
 
-**Exit criteria:** every shortcut fires while a different app is focused; enabling click-through lets clicks reach the app underneath and the state is visible; leaving the live view restores interactivity.
+**Exit criteria:** every shortcut fires while a different app is focused; enabling click-through lets clicks reach the app underneath and the state is visible; leaving the live view restores interactivity — demonstrated for the parts of this criterion that exist yet (there is no live view to leave until Phase 7). See `docs/progress.md`'s Phase 3 entry for full evidence.
+
+**Status 2026-09-03: exit criteria demonstrated** (scoped as above). `bun run verify` clean; `apps/desktop`'s
+`test:e2e` (Phase 1 smoke test) passes against the app with the new subsystems wired in; `test:e2e:overlay`
+(Phase 2's acceptance suite) re-run for regression purposes, unchanged from Phase 2's own documented result
+in this environment (2 passed, 4 skipped with the same diagnostic — not a new problem). **Phase 4 is
+unblocked.**
 
 ---
 

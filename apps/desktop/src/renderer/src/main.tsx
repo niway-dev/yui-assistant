@@ -4,22 +4,29 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/app";
 import { CaptureVisibilityProvider } from "./app/capture-visibility-context";
+import { ClickThroughProvider } from "./app/click-through-context";
 import { I18nRoot } from "./app/i18n-root";
 import { SettingsProvider } from "./app/settings-context";
+import { ShortcutsProvider } from "./app/shortcuts-context";
 import { ThemeEffect } from "./app/theme";
 
 /**
- * Settings and the capture-visibility override are both read before the
- * first paint. Settings: so fetching them afterwards would not flash the
- * wrong language and palette. Capture visibility: so the "you are currently
- * exposed" banner (docs/adr/0008-debug-capture-visibility-toggle.md) can
- * never render "protected" for even one frame while the real window is, in
- * fact, visible in captures.
+ * Settings, the capture-visibility override, click-through, and the
+ * shortcut bindings/status are all read before the first paint. Settings: so
+ * fetching them afterwards would not flash the wrong language and palette.
+ * Capture visibility and click-through: so their "this is the current state
+ * right now" banners/indicators (docs/adr/0008-debug-capture-visibility-toggle.md,
+ * docs/execution-plan.md Phase 3) can never render the wrong state for even
+ * one frame. Shortcuts: so the editor doesn't flash "unregistered" for every
+ * action while its first fetch is in flight.
  */
 async function bootstrap(): Promise<void> {
-  const [settings, captureVisible] = await Promise.all([
+  const [settings, captureVisible, clickThrough, shortcuts, shortcutStatus] = await Promise.all([
     window.api.settings.get(),
     window.api.overlay.getCaptureVisible(),
+    window.api.overlay.getClickThrough(),
+    window.api.shortcuts.get(),
+    window.api.shortcuts.getStatus(),
   ]);
 
   createRoot(document.getElementById("root")!).render(
@@ -28,7 +35,11 @@ async function bootstrap(): Promise<void> {
         <ThemeEffect />
         <I18nRoot>
           <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
-            <App />
+            <ClickThroughProvider initialClickThrough={clickThrough}>
+              <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
+                <App />
+              </ShortcutsProvider>
+            </ClickThroughProvider>
           </CaptureVisibilityProvider>
         </I18nRoot>
       </SettingsProvider>

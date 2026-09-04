@@ -7,8 +7,11 @@ import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
+import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
+import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
+import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { createTray, type AppTray } from "./tray";
 
 // Change this before shipping: it namespaces the app's data directory, the
@@ -62,7 +65,13 @@ function loadOverlayRenderer(window: BrowserWindow): void {
 function bootstrap(): void {
   const userData = app.getPath("userData");
 
-  const settings = new SettingsStore(join(userData, "settings.json"));
+  // The one place `process.platform` is read to resolve a shortcut default —
+  // everything downstream (SettingsStore's fallback, the initial
+  // registration) takes the resolved ShortcutSettings as data, never the
+  // platform itself. See src/main/shortcuts/default-shortcuts.ts.
+  const defaultShortcuts = resolveDefaultShortcuts(process.platform);
+
+  const settings = new SettingsStore(join(userData, "settings.json"), defaultShortcuts);
   const overlayWindowState = new OverlayWindowStateStore(join(userData, "overlay-window.json"));
 
   registerAppIpc();
@@ -80,7 +89,39 @@ function bootstrap(): void {
     loadRenderer: loadOverlayRenderer,
     isQuitting: () => quitting,
   });
-  registerOverlayIpc(overlay);
+  const overlayIpc = registerOverlayIpc(overlay);
+
+  // docs/execution-plan.md Phase 3: the global shortcut subsystem. Move
+  // actions and toggle-visibility call straight into the live OverlayWindow;
+  // toggle-click-through goes through `overlayIpc.setClickThrough` rather
+  // than `overlay.setClickThrough` directly so a shortcut-driven toggle
+  // broadcasts to every window's indicator exactly like an IPC-driven one
+  // does — one call site for "change it and tell the renderer," reused by
+  // both triggers.
+  const shortcutHandlers: ShortcutHandlers = {
+    moveOverlayUp: () => overlay.moveBy("up"),
+    moveOverlayDown: () => overlay.moveBy("down"),
+    moveOverlayLeft: () => overlay.moveBy("left"),
+    moveOverlayRight: () => overlay.moveBy("right"),
+    toggleVisibility: () => (overlay.window.isVisible() ? overlay.hide() : overlay.restore()),
+    toggleClickThrough: () => {
+      overlayIpc.setClickThrough(!overlay.clickThroughEnabled);
+    },
+  };
+  const shortcuts = registerGlobalShortcuts({
+    getShortcuts: () => settings.get().shortcuts,
+    handlers: shortcutHandlers,
+  });
+  registerShortcutsIpc({ store: settings, shortcuts });
+
+  // Defensive re-registration: covers the overlay window (the one window
+  // that can suspend shortcuts, via the Settings editor's record flow) being
+  // destroyed while shortcuts happen to be suspended, without depending on
+  // the renderer's own `shortcuts:resume` cleanup having run first. `apply()`
+  // is idempotent and cheap, so this needs no separate code path from the
+  // editor's own explicit suspend/resume.
+  overlay.window.on("closed", () => shortcuts.apply());
+  app.on("will-quit", () => shortcuts.unregisterAll());
 
   tray = createTray({
     window: overlay.window,

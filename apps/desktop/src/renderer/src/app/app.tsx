@@ -3,6 +3,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { SettingsPage } from "@renderer/features/settings/settings-page";
 import { ShellPage } from "@renderer/features/shell/shell-page";
 import { useCaptureVisibility } from "./capture-visibility-context";
+import { useClickThrough } from "./click-through-context";
 import styles from "./app.module.css";
 
 const TABS = ["shell", "settings"] as const;
@@ -21,6 +22,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>("shell");
   const t = useTranslations();
   const { captureVisible } = useCaptureVisibility();
+  const { clickThroughEnabled } = useClickThrough();
 
   return (
     <div className={styles.shell}>
@@ -32,6 +34,15 @@ export function App() {
       {captureVisible && (
         <div className={styles.captureVisibleBanner} role="status">
           {t("overlay.captureVisibleBanner")}
+        </div>
+      )}
+      {/* A different colour and different copy from the capture-visible
+          banner above on purpose — the two mean different things (screen
+          capture vs. mouse input) and can be true at once; conflating their
+          look would make that impossible to tell apart at a glance. */}
+      {clickThroughEnabled && (
+        <div className={styles.clickThroughBanner} role="status">
+          {t("overlay.clickThroughBanner")}
         </div>
       )}
       <header className={styles.header}>
