@@ -27,3 +27,20 @@ export type {
   SystemAudioStrategy,
 } from "./capture";
 export type { DesktopApi } from "./electron-api";
+export { PROFILE_OPERATION_ERROR_KINDS } from "./profiles";
+export type {
+  CreateProfileInput,
+  DeleteProfileInput,
+  DeleteProfileNoteInput,
+  ProfileChecklistDto,
+  ProfileDocumentDto,
+  ProfileEditorSnapshotDto,
+  ProfileNoteDto,
+  ProfileOperationError,
+  ProfileOperationErrorKind,
+  ProfileOperationResult,
+  ProfileSummaryDto,
+  UpdateProfileChecklistInput,
+  UpdateProfileDocumentInput,
+  UpdateProfileNoteInput,
+} from "./profiles";

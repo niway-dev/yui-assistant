@@ -4,6 +4,20 @@ import type {
   PermissionStatus,
   SystemAudioStrategy,
 } from "./capture";
+import type {
+  CreateProfileInput,
+  DeleteProfileInput,
+  DeleteProfileNoteInput,
+  ProfileChecklistDto,
+  ProfileDocumentDto,
+  ProfileEditorSnapshotDto,
+  ProfileNoteDto,
+  ProfileOperationResult,
+  ProfileSummaryDto,
+  UpdateProfileChecklistInput,
+  UpdateProfileDocumentInput,
+  UpdateProfileNoteInput,
+} from "./profiles";
 import type { AppSettings } from "./settings";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 
@@ -73,5 +87,32 @@ export interface DesktopApi {
     ): Promise<{ id: string; name: string; displayId: string } | null>;
     /** Which real Electron capability this platform has for system audio — see `src/main/capture/system-audio-strategy.ts`. */
     getSystemAudioStrategy(): Promise<SystemAudioStrategy>;
+  };
+  /**
+   * The profile editor (`docs/execution-plan.md` Phase 6). Every mutating
+   * call returns a {@link ProfileOperationResult} rather than throwing on a
+   * revision conflict — see `src/shared/types/profiles.ts`'s doc comment for
+   * why, and `profile-editor.tsx`'s autosave hook for how the renderer uses
+   * `current` to offer reload/copy instead of silently overwriting an
+   * external edit (D30).
+   */
+  profiles: {
+    list(): Promise<ProfileSummaryDto[]>;
+    /** `null` when no profile exists at that slug. */
+    get(slug: string): Promise<ProfileEditorSnapshotDto | null>;
+    create(input: CreateProfileInput): Promise<ProfileOperationResult<ProfileDocumentDto>>;
+    /** Writes the whole document as one call — see `IPC_CHANNELS.profilesUpdateDocument`'s own comment. */
+    updateDocument(
+      input: UpdateProfileDocumentInput,
+    ): Promise<ProfileOperationResult<ProfileDocumentDto>>;
+    updateChecklist(
+      input: UpdateProfileChecklistInput,
+    ): Promise<ProfileOperationResult<ProfileChecklistDto>>;
+    /** Also creates a new note when `expectedRevision` is `null`. */
+    updateNote(input: UpdateProfileNoteInput): Promise<ProfileOperationResult<ProfileNoteDto>>;
+    deleteNote(input: DeleteProfileNoteInput): Promise<ProfileOperationResult<undefined>>;
+    delete(input: DeleteProfileInput): Promise<ProfileOperationResult<undefined>>;
+    /** The Phase 8/9 "lock the editor during a live session" seam — always `false` in this build. */
+    isLocked(): Promise<boolean>;
   };
 }

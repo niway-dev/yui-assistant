@@ -1586,3 +1586,407 @@ numbers_ are the one piece of upstream expression named in ADR-0002, and nothing
 `vad.ts` touches them.
 
 ---
+
+## Phase 6 — Profiles and the payload contract
+
+**Date:** 2026-09-03
+**Status:** exit criteria demonstrated. **Phase 7 is unblocked.**
+
+### What was built
+
+**`packages/overlay-core`** (extends the pure package Phase 5 opened):
+
+- `src/frontmatter.ts` (+ `.test.ts`) — a hand-written frontmatter parser/serializer, no YAML
+  dependency (`09` §5's own explicit requirement). Recognises exactly three managed keys
+  (`name`, `confidential`, `model`); every other `key: value` line, blank line, or comment inside
+  the `---`/`---` block is preserved verbatim as an "unknown line," reordered to a canonical layout
+  (managed keys first, then unknown lines) but never dropped. See "Judgment calls" for the exact
+  grammar and why layout, not byte-identical line order, is what's preserved.
+- `src/checklist.ts` (+ `.test.ts`) — `checklist.md`'s shape: plain markdown bullets, one item per
+  line (`- text`, a GitHub-style `- [ ]`/`- [x]` checkbox marker accepted on read and stripped —
+  v1 has no ticked state to preserve, D16). Ids are deterministic and content-derived (first 10 hex
+  characters of a SHA-256 digest of the normalised text, with `-2`/`-3`... suffixes for duplicate
+  text within one file) rather than stored state — see "Judgment calls" for why.
+- `src/atomic-file.ts` (+ `.test.ts`) — `computeRevision`/`readRevisioned`/`writeAtomicRevisioned`:
+  the revisioned write-then-rename primitive every profile document write goes through. Revision
+  fingerprint = SHA-256 content hash, truncated to 16 hex characters — see "The revision-fingerprint
+  mechanism" below for the full reasoning. `writeAtomicRevisioned(path, content, expectedRevision)`
+  throws `RevisionMismatchError` (carrying the file's current content/revision) on a mismatch,
+  `expectedRevision: null` meaning "must not already exist." A dedicated test reproduces the exact
+  "crash between the temp write and the rename" scenario (a real orphaned `.tmp-*` sibling, never
+  renamed) and asserts the original file is untouched — this phase's own version of the crash-
+  mid-write discipline `event-log.test.ts` established in Phase 5.
+- `src/base-instructions.ts` (+ `.test.ts`) — `BASE_INSTRUCTIONS`, authored fresh from `09` §5's own
+  one-sentence description (there was no prior text to carry over even in spirit — see "The
+  BASE_INSTRUCTIONS content" below for the full text and the reasoning behind its wording).
+- `src/profile.ts` (+ `.test.ts`) — the profile-folder API: `readProfileDocument`/
+  `writeProfileDocument` (`profile.md`), `readChecklist`/`writeChecklist`, `readHistory`/
+  `writeHistory` (`history.md` — Phase 9 builds the actual digest-append/trim logic on top of this
+  read/write primitive), `listNotes`/`readNote`/`writeNote`/`deleteNote` (`context/*.md`),
+  `createProfile` (builds the whole folder in a temp sibling, then a single `rename()` into place —
+  D30's own words, "construct a complete temporary folder before its single rename into place"),
+  `deleteProfile` (throws unless called with `confirmed: true`), `listProfiles`/`profileExists`.
+  **Slug immutability (D30):** `deriveProfileSlug` runs once, at `createProfile` time; every other
+  function takes `slug` as an opaque parameter and never re-derives or changes it —
+  `writeProfileDocument` can change `name` freely without touching the folder, pinned by a dedicated
+  test ("renaming a profile ... never touches the slug or folder path"). Also dedicated tests:
+  create rejects an empty/colliding slug rather than disambiguating one (D30); a leftover
+  `.tmp-create-*` from a simulated interrupted create is invisible to `listProfiles`; a hand-written
+  profile folder (built with plain `fs` calls, bypassing `createProfile` entirely) reads back
+  identically through the same API the editor uses, and an app-driven edit through that same API is
+  then visible on disk unchanged in every other field — the literal "editing a profile by hand on
+  disk and in the editor converge" exit criterion, exercised as a unit test per the task's own
+  framing of what counts as sufficient evidence for this specific check.
+- `src/bootstrap.ts` (+ `.test.ts`) — `bootstrapDefaultProfiles(profilesRoot)`, idempotent, seeding
+  exactly `interview` and `meeting` (D7 / `09` §5's own named slugs) via `createProfile`. A dedicated
+  test asserts a second call creates nothing more, and that a profile already customised by the user
+  survives a repeated bootstrap call untouched.
+- `src/payload.ts` (+ `.test.ts`) — `assembleStablePrefix`/`assembleVolatileSuffix`/`assemblePayload`.
+  **This phase's single most load-bearing test** (N8, non-negotiable) lives in `payload.test.ts`'s
+  "N8 pinning test" `describe` block: the same stable input assembled twice with two genuinely
+  different volatile inputs (different transcripts, different timestamps baked into an image ref,
+  different questions — including one pair generated from two real, different `Date.now()` calls 5ms
+  apart) produces a byte-identical `stablePrefix` both times, and a companion test proves the pin is
+  real by running the identical "assemble twice, compare" methodology against a small,
+  deliberately-broken local stand-in that folds the volatile transcript into its own output — that
+  broken version's two outputs are asserted **not** equal, which is what makes the real pin
+  trustworthy rather than vacuous. The volatile suffix (transcript → image → question) accepts these
+  as plain typed parameters (`PayloadVolatileInput`) with no live producer required, per the task's
+  own explicit scope note — Phase 7/8 supply real values, this phase only needs the assembler itself
+  to be correct and demonstrably stable.
+- `package.json`/`tsdown.config.ts` — seven new exported subpaths (`./frontmatter`, `./checklist`,
+  `./atomic-file`, `./base-instructions`, `./profile`, `./bootstrap`, `./payload`), matching the
+  existing one-subpath-per-concern convention. Still zero runtime dependencies beyond Node builtins
+  (`node:fs/promises`, `node:path`, `node:crypto`) — no `zod`, no YAML library, no `electron`.
+
+**`apps/desktop`** (the UI and Electron-specific wiring):
+
+- `src/shared/types/profiles.ts` (new) — the IPC-facing DTOs, deliberately distinct from the pure
+  package's own types (a small transport boundary, matching every other `DesktopApi` surface in this
+  app). `ProfileOperationResult<T>` is the key shape: every mutating call returns
+  `{ok:true, value:T} | {ok:false, error, current?:T}` instead of throwing on a revision conflict, so
+  `current` (the on-disk value) reaches the renderer with full type safety rather than depending on
+  Electron's IPC error-serialization fidelity for custom `Error` subclass properties (see "Judgment
+  calls" for why this was chosen over letting `RevisionMismatchError` cross the boundary as a thrown
+  error). The checklist is transported as one bullet-line string (`ProfileChecklistDto.text`), not a
+  structured item array — see "Judgment calls."
+- `src/shared/types/ipc.ts` / `electron-api.ts` / `index.ts` — nine new `profiles:*` channels and the
+  `DesktopApi.profiles` surface (`list`/`get`/`create`/`updateDocument`/`updateChecklist`/
+  `updateNote`/`deleteNote`/`delete`/`isLocked`).
+- `src/main/ipc/profiles.ipc.ts` (new, + `.test.ts`) — `registerProfilesIpc({ profilesRoot,
+isSessionActive })`. Every handler validates its input (`isValidProfileSlug`/`isValidNoteFilename` —
+  the exact same regexes `profile.ts` itself enforces, checked a second, independent time before any
+  filesystem call) before touching `@invisible-assistant/overlay-core/profile` at all — ids only,
+  never raw paths, matching every prior phase's validate-before-touching-Electron convention.
+  `RevisionMismatchError` is caught here and converted into the `revision-conflict` result shape
+  (never left to cross the IPC boundary as a thrown error). `isSessionActive` is the named Phase 8/9
+  seam — see "Where the 'lock the editor' seam lives" below. `profiles.ipc.test.ts` mocks
+  `ipcMain.handle` (the same pattern `permissions.test.ts`/`global-shortcuts.test.ts` already
+  established for a file that has to call live Electron APIs) and exercises: path-traversal-shaped
+  slugs/filenames rejected before any disk access; a full create → list → get → update-document →
+  update-checklist → update-note → delete-note → delete round trip through the actually-registered
+  handlers; a revision conflict returning `current` rather than throwing, with the stale write
+  proven never to have applied; `create` returning a `collision` result (not a thrown error) for an
+  already-taken slug; `delete`/`delete-note` refusing without `confirmed: true`; and the lock seam
+  itself — every mutating call rejected with a `locked` result while `isSessionActive()` reports
+  `true`, while `list`/`get` are proven to stay unaffected.
+- `src/main/index.ts` (`bootstrap()`) — now `async`; awaits `bootstrapDefaultProfiles(join(userData,
+"profiles"))` before registering `registerProfilesIpc({ profilesRoot, isSessionActive: () => false
+})`. The two call sites that invoke `bootstrap()` (`app.whenReady()` and the macOS `activate`
+  re-launch path) both now `void` it, since neither needs to block on its completion.
+- `src/preload/index.ts` — bridges the nine new channels; no logic, matching this file's existing
+  "thin `invoke` wrapper only" convention.
+- `src/renderer/src/features/profiles/` (new directory) — the editor:
+  - `use-autosave-region.ts` (+ `.test.ts`, 9 tests) — the generic autosave primitive every region
+    (the whole `profile.md` document, the checklist, each note) is built from. See "How autosave-
+    per-region serialises against the single-document constraint" below for the full mechanism.
+  - `save-status.tsx` — "Saving… / Saved HH:MM / Save failed," one shared presentational component.
+  - `confirm-dialog.tsx` — an in-app, testable confirmation step (never a bare button, D30) used by
+    both profile deletion and note deletion.
+  - `use-profiles.ts` — the profile list (`list`/`create`/`refresh`), used by the top-level page.
+  - `note-editor.tsx` — one note's own autosave region, its own conflict banner, its own guarded
+    delete.
+  - `profile-editor.tsx` — `ProfileEditor` (loads the snapshot for a slug) hands off to
+    `ProfileEditorForm` (`key={slug}`-remounted, so every autosave region starts fresh whenever the
+    selected profile changes) — name/model/confidential/instructions on one shared autosave region,
+    the checklist as a plain multi-line textarea on its own region, notes each with their own
+    `<NoteEditor>`, guarded profile deletion.
+  - `profiles-page.tsx` — the list, a "New profile" form, and the selected profile's editor, all
+    visible **at once, side by side** — not a modal over the list (D30's own rejected alternative:
+    "a modal editor over a profile list... hides the other profiles while you work").
+  - `profiles.module.css` — new CSS module, reusing the existing design-token variables
+    (`--border`/`--muted-foreground`/`--destructive`/etc.) every other feature already draws from.
+  - `profiles-page.test.tsx` (7 tests) — the end-to-end renderer evidence: empty state → create;
+    selecting a seeded profile shows real values; editing the name field autosaves as **one**
+    document write (`state.updateDocumentCalls === 1`, pinning D30's "not four independent ones
+    racing each other"); a revision conflict (simulated by mutating the fake API's store directly,
+    as if another window/hand-edit changed the file) surfaces the on-disk value and "Reload from
+    disk" adopts it without ever silently discarding the local draft first; delete-with-confirm,
+    including the Cancel path leaving the profile untouched; add-note/delete-note, each behind its
+    own control.
+  - `src/renderer/src/test/fake-api.ts` — extended with a `profiles` fake surface (an in-memory
+    store, `deriveProfileSlug` imported from the real pure package for realistic slugs, a
+    `updateDocumentCalls` counter, and direct `state.profiles[slug]` mutation as the test-side way to
+    simulate a concurrent external edit for conflict tests) and `src/renderer/src/app/app.tsx` — a
+    third tab, "Profiles," alongside Overlay/Settings.
+- `packages/i18n/messages/{en,es}.json` — a new `profiles.*` namespace (every string this UI shows)
+  plus `nav.profiles`, both locales, per ADR-0004 — no literal English in any component.
+
+### The revision-fingerprint mechanism, and why
+
+**A SHA-256 content hash, truncated to 16 hex characters** (`atomic-file.ts`'s `computeRevision`) —
+not mtime+size, the other option the task named as reasonable. Reasoning, in full:
+
+- The actual question this mechanism exists to answer is "is the file I last read still the file
+  that's there now?" — a content hash answers that directly, with no filesystem-metadata semantics
+  (mtime granularity, clock skew, timezone/DST edge cases) to reason about at all.
+- mtime resolution is coarse on some filesystems (often whole-second). A read immediately followed
+  by a write within that same window — autosave firing quickly, or a test — could see an _unchanged_
+  mtime+size pair on content that genuinely changed underneath it, or the reverse: a spurious
+  mismatch from a clock/filesystem quirk on content that never actually changed. Either failure mode
+  is exactly the kind of bug this mechanism exists to prevent, not merely a style preference.
+- Profile documents are small (markdown, realistically well under a few dozen KB) — hashing the full
+  content on every read/write is negligible cost, so there is no real efficiency argument left for
+  the cheaper metadata-based check.
+
+The one race this does **not** close, by design: a concurrent writer can still change the file in
+the window between `writeAtomicRevisioned`'s own revision check and its rename. D30 is explicit that
+this is "optimistic concurrency, not file watching or bidirectional sync" — accepted, not
+overlooked; a single local desktop user's own app and their own text editor are the only expected
+writers.
+
+### The frontmatter parser's exact grammar and limits
+
+Documented in full in `frontmatter.ts`'s own doc comment; summarised here since the task asks for it
+explicitly:
+
+- A frontmatter block exists only when the file's first line is exactly `---`; the next line that is
+  exactly `---` closes it. No closing fence found → the whole file is treated as plain body, never
+  throws (a plain-text or malformed `profile.md` cannot crash the app).
+- Inside the block, each line is either a managed line (`name:`/`model:` — any string, including
+  empty; `confidential:` — only when the value case-insensitively parses as `true`/`false`) or an
+  _unknown_ line, preserved byte-for-byte: a differently-cased key, an unrecognised key, a
+  `confidential:` line with a non-boolean value (e.g. hand-written `confidential: yes` — preserved
+  verbatim rather than silently discarded or coerced), a blank line, a comment.
+- `\r\n` is tolerated on read (a trailing `\r` is stripped before matching); every write always uses
+  `\n`, matching every other writer in this codebase.
+- **The one real judgment call:** on serialize, managed keys are written first (in the fixed order
+  `name`, `confidential`, `model`), then unknown lines, in their own original relative order — this
+  _canonicalises_ layout rather than preserving the exact interleaved position a person may have
+  hand-written a key in. A completely untouched read-then-immediate-write is therefore not
+  guaranteed byte-identical if the original hand-written order interleaved managed and unmanaged
+  keys unusually — but every value, managed or not, is guaranteed to survive. Nothing in this phase's
+  exit criteria depends on byte-identical line order, only on no value being lost across a
+  read-then-write, which is what the round-trip tests in `frontmatter.test.ts` actually assert.
+
+### The `BASE_INSTRUCTIONS` content, and the reasoning behind its wording
+
+The full text lives in `base-instructions.ts`; reproduced here since the task asks for it explicitly:
+
+> You are a memory assistant for a live conversation — a meeting or an interview — not a
+> teleprompter. You do not feed the user lines to read aloud, and you never speak on your own. You
+> listen quietly in the background, accumulate what you hear and see, and answer only when the user
+> explicitly asks you something.
+>
+> When you are asked, ground your answer in what you actually have: this profile's notes and context
+> files, the checklist below, and the transcript of this conversation so far. Prefer what was
+> actually said or written over anything you might otherwise assume.
+>
+> If the answer to a question is not in the notes, the checklist, or the transcript, say so plainly
+> — for example, "that's not in your notes" — rather than inventing a name, a number, a date, or a
+> decision nobody actually gave you. A confident-sounding guess is worse than an honest "I don't have
+> that."
+>
+> You may connect and summarize what is genuinely present — noticing, for instance, that a note
+> already answers a question someone in the conversation just asked — but never present a guess or
+> an inference as something you were told. Keep answers short and direct: they are read in the
+> middle of a live conversation, not afterwards.
+
+Authored fresh from `09` §5's own one-sentence description — there was no prior text to carry over
+even in spirit, per the task's own explicit framing (finding H6: this content _replaced_ the old
+app's hardcoded teleprompter prompt; `cheating-daddy-cris`'s actual prompt string was never opened).
+Four things the wording is doing deliberately: (1) opens by naming what it is _not_ (a teleprompter)
+before what it is, directly answering N3/D1's reactive-not-proactive framing in the same voice the
+model will actually read; (2) names its three grounding sources explicitly (notes, checklist,
+transcript) so "ground your answer" isn't left abstract, and so a future contributor can see exactly
+which of `payload.ts`'s three stable-prefix sections this sentence is pointing at; (3) gives the
+refusal-to-invent instruction a concrete example phrase ("that's not in your notes") rather than
+leaving "say so" to the model's own judgment of what that should sound like; (4) explicitly permits
+_connecting_ existing material (so the assistant isn't forced into total passivity even when it does
+have grounding) while drawing the line precisely at presenting an inference as a fact — the
+distinction D30/`09` §5's own reasoning is actually about.
+
+### How autosave-per-region serialises against the single-document constraint
+
+D30's own warning: "the visible name, model, confidential flag and instructions are separately
+editable, but all live in `profile.md`; their writes must be serialized as one document or an old
+debounce can erase a newer field." The mechanism (`use-autosave-region.ts`):
+
+- `ProfileEditorForm` holds **one** `useAutosaveRegion<ProfileDocumentDto>` for all four visible
+  document fields. Every field's `onChange` calls the _same_ region's `update(patch)` with just that
+  field's change; `update()` merges the patch into one shared `draft` object and (re)starts one
+  shared debounce timer.
+- Because there is exactly one timer and one `draft`, editing the name and then the model within the
+  debounce window collapses into **one** `save(draft)` call carrying both edits — never two calls
+  racing to write the same file, and never a scenario where an in-flight write for one field could
+  be overwritten by a stale value for a different field. A dedicated test ("collapses several rapid
+  updates into exactly one save") proves this directly, and `profiles-page.test.tsx`'s renderer-level
+  test independently confirms it end to end (`state.updateDocumentCalls === 1` after one edit).
+- The checklist and each note get their _own_, separate `useAutosaveRegion` instances — independent
+  saves, independent "Saving…/Saved/Save failed" state, matching D30's "each region... carries its
+  own" language exactly.
+- **Manual edits do not lose to autosave (D30):** on a `revision-conflict` result, the region
+  _freezes_ — `update()` becomes a no-op and no further save is attempted — until
+  `reloadFromDisk()` is called. This was a deliberate design choice over "retry with the same stale
+  revision" (which would just conflict again, forever) or "silently adopt the disk value" (exactly
+  what D30 forbids): freezing is what makes "silently overwriting an external edit" structurally
+  impossible rather than merely unlikely, and the editor's conflict banner offers exactly D30's own
+  two named options — reload (adopt the disk value, shown live in `profiles-page.test.tsx`'s
+  conflict test) or copy (a "Copy my draft" button that puts the local draft's text on the
+  clipboard, so the user can paste it somewhere safe before reloading).
+
+### Where the "lock the editor during a live session" seam lives (for Phase 8/9)
+
+Per the task's own scope note: there is no session concept in this build, so nothing here invents a
+fake "session running" state. The seam is `registerProfilesIpc`'s `isSessionActive: () => boolean`
+parameter (`src/main/ipc/profiles.ipc.ts`) — every mutating handler (`create`, `update-document`,
+`update-checklist`, `update-note`, `delete-note`, `delete`) checks it first and returns the `locked`
+result shape unchanged if it reports `true`; `list`/`get` are deliberately never gated (reads should
+stay available even "read-only"). `bootstrap()` (`src/main/index.ts`) currently wires this to
+`() => false` — a single line. **Phase 8/9: whichever phase starts a real live session should
+replace that one line with a real check (e.g. reading whether a session is currently open) — nothing
+in `profiles.ipc.ts` itself, or in the renderer, needs to change.** This deliberately puts the
+authority in the main process, not the renderer (D30: "The main process enforces the live-session
+lock too; a disabled renderer is not an authority boundary") — the renderer never independently
+decides whether editing is allowed; it only ever finds out by a mutating call coming back `locked`
+(`profiles.ipc.test.ts`'s own dedicated test block proves exactly this: every mutating call rejected
+while `isSessionActive()` reports `true`, reads unaffected).
+
+### Evidence
+
+All commands below were run for real, output pasted verbatim (trimmed only where noted).
+
+1. **`bun run check-types` (root)** — clean, `11 successful, 11 total` (`@invisible-assistant/overlay-core`
+   and `desktop` both real, non-cached runs).
+2. **`bun run lint` (root, `--deny-warnings`)** — `Found 0 warnings and 0 errors` on 286 files.
+3. **Standalone**: `cd packages/overlay-core && bun run test` alone — `Test Files 18 passed (18)` /
+   `Tests 297 passed (297)` (107 new tests since Phase 5's own count of 190). Nothing else running.
+4. **`cd apps/desktop && bun run build`** — `electron-vite build` succeeds: main 222.98 kB, preload
+   8.22 kB, renderer 0.73 kB HTML + 14.10 kB CSS + 738.51 kB JS.
+5. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`; `desktop:test` — `Test Files 25 passed
+(25)` / `Tests 199 passed (199)` (28 new since Phase 4's own count of 171: 9 for
+   `use-autosave-region.ts`, 12 for `profiles.ipc.ts`, 7 for `profiles-page.tsx`).
+6. **`bun run verify` (root)** — real exit code `0` (checked via `$?`, not assumed from piped
+   output): `Tasks: 7 successful, 7 total`.
+7. **The N8 stable-prefix pinning test, in isolation**
+   (`cd packages/overlay-core && bunx vitest run src/payload.test.ts --reporter=verbose`) — all 11
+   tests pass, five of them under the `"N8 pinning test — the stable prefix never depends on the
+clock or the conversation"` describe block specifically: the byte-identical-prefix-across-two-
+   different-volatile-calls pin; a check that the prefix contains none of the volatile call's own
+   content; the same pin re-run against content derived from two real, 5ms-apart `Date.now()` calls;
+   and the negative control (the deliberately-broken local stand-in) proving the pin's own two
+   outputs correctly differ, i.e. the methodology can catch a real leak.
+8. **`cd apps/desktop && bun run test:e2e`** (Phase 1's smoke test) — `1 passed`, against the real
+   built app with `registerProfilesIpc`/the new "Profiles" tab wired into `bootstrap()`/`app.tsx`.
+9. **The manual-convergence check** — `profile.test.ts`'s `"hand-edit / app-edit convergence (Phase 6
+exit criterion)"` block: a profile folder built entirely with plain `fs` calls (no `createProfile`
+   involved) is read back through `readProfileDocument`/`readChecklist` — the same functions the
+   editor's IPC layer calls — and every field matches what was hand-written; the same profile is then
+   edited through `writeProfileDocument` (as the editor would), and the disk file reflects exactly
+   that one change with every untouched field intact. `profiles.ipc.test.ts`'s full round trip
+   (create → list → get → update-document → update-checklist → update-note → delete-note → delete,
+   through the actually-registered IPC handlers) is corroborating evidence at the next layer up.
+
+Also run, for regression purposes (not new evidence for this phase specifically, since this phase
+never touched the overlay window or click-through):
+`cd apps/desktop && bun run test:e2e:overlay` — **4 passed, 2 skipped** this run (steps 1a/1b/4a/4b
+passed for real this time — this environment's window-activation availability varies run to run, as
+already documented in Phase 2/3's own entries; steps 2/3 still skip on the same documented capture-
+pipeline constraint). Not a regression: this suite exercises code this phase never touched.
+
+### Judgment calls made this phase
+
+- **"Notes" in the payload's stable prefix covers both `context/*.md` files and `history.md`'s
+  content, not just the former.** `09` §5's payload-ordering sentence names three sections
+  (instructions → my notes → session checklist); the Profile deliverable list separately names
+  `history.md` as part of the folder contract. Since Phase 9's own exit criterion ("the second
+  session with a profile visibly knows about the first") only makes sense if a prior session's digest
+  actually reaches the model, and the only documented slot for non-instruction, non-checklist,
+  profile-derived material is "notes," `payload.ts`'s `PayloadStableInput.notes` is typed to accept
+  both context files and history content under one caller-assembled list — documented explicitly in
+  `payload.ts`'s own doc comment so this isn't rediscovered as an oversight later.
+- **The checklist crosses the IPC boundary as one bullet-line string (`ProfileChecklistDto.text`),
+  not a structured `{id, text}[]` array**, even though the pure package's stable, content-derived ids
+  are real and exhaustively tested at that layer (`checklist.test.ts`). The editor's own UI need is
+  simply "one item per line," which a `<textarea>` bound to raw text satisfies exactly and mirrors
+  `checklist.md`'s own on-disk shape (good affordance: what you see in the box is what's on disk).
+  `profiles.ipc.ts` is the one place that converts between the two — `parseChecklist`/
+  `serializeChecklist` on the way in/out — so a future phase that needs structured per-item ids in
+  the UI (e.g. v2's "tick an item" per D16) has a natural seam to extend rather than a redesign.
+- **`ProfileOperationResult<T>` (a discriminated result), not a thrown `RevisionMismatchError`,
+  crosses the IPC boundary.** Electron's `ipcMain.handle`/`ipcRenderer.invoke` reliably preserves a
+  thrown `Error`'s `message` but not custom properties on an `Error` subclass — relying on
+  `error.filePath`/`error.currentContent` surviving serialization would be fragile and undocumented
+  behaviour to depend on for a feature this central. Returning `{ok:false, error, current}` as an
+  ordinary resolved value sidesteps that fragility entirely and is exactly as type-safe on the
+  renderer side, at the cost of every mutating handler needing an explicit `try/catch` — a trade
+  worth making once, in one file, for the whole feature.
+- **Checklist item ids are content-derived (a normalised-text hash with a `-2`/`-3` collision
+  suffix), not positionally assigned or separately stored.** D16 keeps v1 deliberately stateless (no
+  "ticked" state anywhere yet) — a positional id (`item-1`, `item-2`, ...) would _not_ be stable
+  under reordering or insertion (exactly what "stable ids" is supposed to prevent), while a
+  content-derived id survives reordering by construction and needs no extra state file to track
+  ticked/unticked status that v1 doesn't have yet. The trade-off, named explicitly: editing an item's
+  own text changes its id (content-addressing's usual property) — acceptable for now since nothing
+  yet references a checklist item's id across a save (that's v2/D16's own explicit future work).
+- **`writeAtomicRevisioned`'s temp filename includes random bytes (`${filePath}.tmp-${randomHex}`),
+  not the fixed `${filePath}.tmp` `SettingsStore`/`OverlayWindowStateStore` already use.** Those two
+  existing stores each have exactly one plausible writer in practice (the app's own settings/window-
+  state code, essentially serialized by the composition root); profile documents are written from
+  React autosave regions that could, in principle, fire two saves close together before the first
+  browser-visible flush completes (e.g. a rapid `update()` immediately followed by a `flush()` on
+  blur). A unique temp name per write removes any chance of two concurrent writers to the _same_
+  path interleaving into one corrupt temp file before either gets to rename — a small, strictly
+  additive hardening over the existing pattern, not a redesign of it.
+- **Branch:** this worktree's isolation branch (`phase-6-work`) was created from `main`'s tip
+  (`eff6607`, also `phase-6-profiles-payload`'s own starting point), not from
+  `phase-6-profiles-payload` directly — that branch was already checked out, at the same commit, in
+  the sibling main checkout. Same precedent Phases 3 and 5 already recorded for this exact situation.
+
+### Not yet exercised
+
+- **Real multi-window/concurrent-write conflict testing against a live Electron process.** Every
+  revision-conflict scenario in this phase's evidence is exercised at the pure-package level (a
+  second `writeAtomicRevisioned` call between two others) or the IPC-handler level (calling the
+  registered handler twice) or the renderer level (mutating the fake API's in-memory store directly)
+  — never two genuinely separate `BrowserWindow`s racing a real write against the same file. This is
+  the same class of gap Phase 2/3's own entries recorded for "this automated environment cannot
+  exercise real interactive multi-window behaviour" — nothing about this phase's design depends on
+  it being untested here, but a human with a normal interactive session could open the same profile
+  in two windows (once multi-window is a real feature) and confirm the conflict banner appears for
+  real.
+- **The payload assembler consumed by a real provider call.** Explicitly out of scope per the task's
+  own framing (Phase 8 builds the provider port); `payload.ts` is complete and tested against its own
+  contract, but nothing yet calls it with a real transcript/screenshot/question.
+- **The checklist's ids referenced by anything.** `ChecklistEvent.itemId` (`session-context.ts`,
+  Phase 5) and this phase's `checklist.ts` ids are the same _kind_ of id (content/session-derived,
+  stable) but nothing wires them together yet — that is v2/D16's own explicit future work, not a gap
+  in this phase.
+- **Windows/Linux** — nothing in `packages/overlay-core`'s new modules reads `process.platform`
+  (asserted by the existing `no-electron-dependency.test.ts`, which scans the whole `src/` tree, this
+  phase's new files included); `apps/desktop`'s new IPC/renderer code has no platform-specific branch
+  either, so this phase carries no new platform-specific gap forward.
+
+### Clean-room confirmation
+
+`cheating-daddy-cris/{src,test,tools}` were never opened at any point in this phase — not read,
+listed, grepped, or searched, including git history. The only files opened from `cheating-daddy-cris`
+were `documentation/09-reimplementation-reference.md` (its "## 5. Profiles and the payload contract"
+section specifically) and `documentation/03-decisions.md` (D7, D16, D30, D31 specifically), both via
+`Read`, never copied verbatim. `BASE_INSTRUCTIONS` in particular was authored from `09` §5's one-
+sentence description alone, with no prior prompt text of any kind to adapt from — see "The
+`BASE_INSTRUCTIONS` content" above for the full text and reasoning. `core/profiles.js`,
+`core/payload.js`, `core/atomic-file.js`, and `ProfilesView.js` — named explicitly in the task as
+off-limits — were never opened.
+
+---

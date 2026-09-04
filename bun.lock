@@ -31,6 +31,7 @@
       "devDependencies": {
         "@electron-toolkit/tsconfig": "^2.0.0",
         "@invisible-assistant/i18n": "workspace:*",
+        "@invisible-assistant/overlay-core": "workspace:*",
         "@invisible-assistant/tokens": "workspace:*",
         "@playwright/test": "^1.48.0",
         "@tanstack/react-hotkeys": "0.10.0",

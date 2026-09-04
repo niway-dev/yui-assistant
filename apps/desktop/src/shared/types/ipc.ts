@@ -56,6 +56,25 @@ export const IPC_CHANNELS = {
   captureGetScreenSource: "capture:get-screen-source",
   /** Which real, documented Electron capability this platform has for system audio — see `src/main/capture/system-audio-strategy.ts`. */
   captureGetSystemAudioStrategy: "capture:get-system-audio-strategy",
+  /**
+   * The profile editor (`docs/execution-plan.md` Phase 6). Every one of
+   * these accepts profile/note *ids* (a slug, a note filename), never a raw
+   * filesystem path — `src/main/ipc/profiles.ipc.ts` validates and resolves
+   * them through `@invisible-assistant/overlay-core/profile` before ever
+   * touching disk.
+   */
+  profilesList: "profiles:list",
+  profilesGet: "profiles:get",
+  profilesCreate: "profiles:create",
+  /** Writes the whole `profile.md` document as one call — name/model/confidential/instructions never save independently (D30: "an old debounce can erase a newer field"). */
+  profilesUpdateDocument: "profiles:update-document",
+  profilesUpdateChecklist: "profiles:update-checklist",
+  /** Also how a new note is created: pass `expectedRevision: null`. */
+  profilesUpdateNote: "profiles:update-note",
+  profilesDeleteNote: "profiles:delete-note",
+  profilesDelete: "profiles:delete",
+  /** The Phase 8/9 seam: always `false` in this build — see `registerProfilesIpc`'s `isSessionActive` parameter. */
+  profilesIsLocked: "profiles:is-locked",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
