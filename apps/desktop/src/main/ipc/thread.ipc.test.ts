@@ -3,11 +3,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserWindow, ipcMain } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import type { ResolvedScreenSource } from "../capture/display-sources";
 import { captureScreenshot } from "../capture/screenshot-capture";
+import type { SessionEventLog } from "../session/session-manager";
 import { resolveScreenshotsRoot } from "../thread/screenshot-store";
-import { createSessionEventLog, resolveSessionEventLogPath } from "../thread/session-event-log";
 import { registerThreadIpc } from "./thread.ipc";
+
+/** A minimal in-memory `SessionEventLog` fake — this test only cares that `registerThreadIpc` appends/reads through whatever event log it is given, not about a specific backing store (the real, file-backed `SessionManager.eventLog` is exercised directly in `session-manager.test.ts`). */
+function createInMemoryEventLog(): SessionEventLog {
+  const events: SessionEvent[] = [];
+  return {
+    append: async (event) => {
+      events.push(event);
+    },
+    readAll: async () => [...events],
+  };
+}
 
 /**
  * Mirrors `profiles.ipc.test.ts`/`permissions.test.ts`'s established pattern
@@ -46,13 +58,13 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 const FAKE_SOURCE: ResolvedScreenSource = { id: "screen:0:0", name: "Screen 1", displayId: "1" };
 
 let userData: string;
-let eventLog: ReturnType<typeof createSessionEventLog>;
+let eventLog: SessionEventLog;
 let screenshotsRoot: string;
 let sentTo: { channel: string; payload: unknown }[];
 
 beforeEach(async () => {
   userData = await mkdtemp(join(tmpdir(), "overlay-desktop-thread-ipc-"));
-  eventLog = createSessionEventLog(resolveSessionEventLogPath(userData));
+  eventLog = createInMemoryEventLog();
   screenshotsRoot = resolveScreenshotsRoot(userData);
 
   vi.mocked(ipcMain.handle).mockClear();
@@ -75,7 +87,11 @@ afterEach(async () => {
 
 describe("registerThreadIpc", () => {
   it("thread:get-events returns whatever the event log currently holds", async () => {
-    registerThreadIpc({ eventLog, screenshotsRoot, getCaptureDisplayId: () => null });
+    registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => screenshotsRoot,
+      getCaptureDisplayId: () => null,
+    });
     await eventLog.append({ t: 1, kind: "checklist", itemId: "c1", status: "done" });
 
     await expect(invoke("thread:get-events")).resolves.toEqual([
@@ -88,7 +104,11 @@ describe("registerThreadIpc", () => {
       source: FAKE_SOURCE,
       pngBuffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
     });
-    registerThreadIpc({ eventLog, screenshotsRoot, getCaptureDisplayId: () => "1" });
+    registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => screenshotsRoot,
+      getCaptureDisplayId: () => "1",
+    });
 
     const event = await invoke<{ t: number; kind: string; imageRef: string } | null>(
       "thread:capture-screenshot",
@@ -105,7 +125,11 @@ describe("registerThreadIpc", () => {
 
   it("thread:capture-screenshot returns null and appends nothing when no screen source is available", async () => {
     vi.mocked(captureScreenshot).mockResolvedValue(null);
-    registerThreadIpc({ eventLog, screenshotsRoot, getCaptureDisplayId: () => null });
+    registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => screenshotsRoot,
+      getCaptureDisplayId: () => null,
+    });
 
     await expect(invoke("thread:capture-screenshot")).resolves.toBeNull();
     await expect(eventLog.readAll()).resolves.toEqual([]);
@@ -113,14 +137,22 @@ describe("registerThreadIpc", () => {
   });
 
   it("thread:get-screenshot rejects a non-string imageRef before touching disk", async () => {
-    registerThreadIpc({ eventLog, screenshotsRoot, getCaptureDisplayId: () => null });
+    registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => screenshotsRoot,
+      getCaptureDisplayId: () => null,
+    });
     await expect(invoke("thread:get-screenshot", 42)).rejects.toThrow(/expects a string/);
   });
 
   it("thread:get-screenshot round-trips a screenshot saved via thread:capture-screenshot", async () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
     vi.mocked(captureScreenshot).mockResolvedValue({ source: FAKE_SOURCE, pngBuffer: png });
-    registerThreadIpc({ eventLog, screenshotsRoot, getCaptureDisplayId: () => null });
+    registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => screenshotsRoot,
+      getCaptureDisplayId: () => null,
+    });
 
     const event = await invoke<{ imageRef: string }>("thread:capture-screenshot");
     const dataUrl = await invoke<string | null>("thread:get-screenshot", event.imageRef);
@@ -129,10 +161,36 @@ describe("registerThreadIpc", () => {
   });
 
   it("navigate() broadcasts the action to every window", () => {
-    const ipc = registerThreadIpc({ eventLog, screenshotsRoot, getCaptureDisplayId: () => null });
+    const ipc = registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => screenshotsRoot,
+      getCaptureDisplayId: () => null,
+    });
 
     ipc.navigate("next-answer");
 
     expect(sentTo).toEqual([{ channel: "thread:navigate", payload: "next-answer" }]);
+  });
+
+  it("thread:capture-screenshot returns null and never calls captureScreenshot when no session is active (docs/execution-plan.md Phase 9)", async () => {
+    registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => null,
+      getCaptureDisplayId: () => null,
+    });
+
+    await expect(invoke("thread:capture-screenshot")).resolves.toBeNull();
+    expect(captureScreenshot).not.toHaveBeenCalled();
+    expect(sentTo).toEqual([]);
+  });
+
+  it("thread:get-screenshot returns null (not an error) when no session is active", async () => {
+    registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => null,
+      getCaptureDisplayId: () => null,
+    });
+
+    await expect(invoke("thread:get-screenshot", "screenshots/x.png")).resolves.toBeNull();
   });
 });

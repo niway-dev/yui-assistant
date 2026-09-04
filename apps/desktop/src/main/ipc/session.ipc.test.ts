@@ -1,0 +1,150 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  createSession,
+  updateSessionMetadata,
+} from "@invisible-assistant/overlay-core/session-store";
+import { ipcMain } from "electron";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionManager } from "../session/session-manager";
+import { registerSessionIpc } from "./session.ipc";
+
+vi.mock("electron", () => ({
+  ipcMain: { handle: vi.fn() },
+}));
+
+type Handler = (event: unknown, ...args: unknown[]) => unknown;
+
+function getHandlers(): Map<string, Handler> {
+  const handlers = new Map<string, Handler>();
+  for (const call of vi.mocked(ipcMain.handle).mock.calls) {
+    handlers.set(call[0] as string, call[1] as Handler);
+  }
+  return handlers;
+}
+
+async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+  const handler = getHandlers().get(channel);
+  if (!handler) throw new Error(`no handler registered for ${channel}`);
+  return handler({}, ...args) as Promise<T>;
+}
+
+let sessionsRoot: string;
+let profilesRoot: string;
+
+beforeEach(async () => {
+  sessionsRoot = await mkdtemp(join(tmpdir(), "overlay-desktop-session-ipc-sessions-"));
+  profilesRoot = await mkdtemp(join(tmpdir(), "overlay-desktop-session-ipc-profiles-"));
+  vi.mocked(ipcMain.handle).mockClear();
+});
+
+afterEach(async () => {
+  await rm(sessionsRoot, { recursive: true, force: true });
+  await rm(profilesRoot, { recursive: true, force: true });
+});
+
+function makeManager(): SessionManager {
+  return new SessionManager({
+    sessionsRoot,
+    profilesRoot,
+    resolveProvider: async () => ({
+      ok: true,
+      port: { sendToProvider: () => (async function* () {})() },
+      modelId: "fake",
+      reasoningMode: "gemini",
+    }),
+    runDigest: async () => ({ kind: "complete", summary: "x" }),
+  });
+}
+
+describe("registerSessionIpc", () => {
+  it("session:get-current is null before any session starts", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await expect(invoke("session:get-current")).resolves.toBeNull();
+  });
+
+  it("session:start rejects a non-string/empty profile slug before touching the manager", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await expect(invoke("session:start", 42)).rejects.toThrow(/expects a non-empty profile slug/);
+    await expect(invoke("session:start", "")).rejects.toThrow(/expects a non-empty profile slug/);
+  });
+
+  it("session:start creates a real session, and session:get-current reflects it", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+
+    const result = await invoke<{ sessionId: string }>("session:start", "interview");
+    expect(result.sessionId).toBeTypeOf("string");
+
+    await expect(invoke("session:get-current")).resolves.toEqual({
+      sessionId: result.sessionId,
+      profileSlug: "interview",
+    });
+  });
+
+  it("session:close returns instantly (the manager's own digest is fired, not awaited) and reports the closed session id", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    const { sessionId } = await invoke<{ sessionId: string }>("session:start", "interview");
+
+    await expect(invoke("session:close")).resolves.toEqual({ sessionId });
+    await expect(invoke("session:get-current")).resolves.toBeNull();
+  });
+
+  it("session:close is null when no session is active", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await expect(invoke("session:close")).resolves.toBeNull();
+  });
+
+  it("session:list-history lists real stored sessions", async () => {
+    await createSession(sessionsRoot, { profileSlug: "interview", startedAt: 1000 });
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+
+    const list = await invoke<Array<{ profileSlug: string }>>("session:list-history");
+    expect(list).toHaveLength(1);
+    expect(list[0]?.profileSlug).toBe("interview");
+  });
+
+  it("session:get-events rejects a non-string sessionId, and reads a real stored session's events otherwise", async () => {
+    const handle = await createSession(sessionsRoot, { profileSlug: "interview" });
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+
+    await expect(invoke("session:get-events", 1)).rejects.toThrow(/expects a non-empty sessionId/);
+    await expect(invoke("session:get-events", handle.sessionId)).resolves.toEqual([]);
+  });
+
+  it("session:generate-digest rejects a non-string sessionId", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await expect(invoke("session:generate-digest", null)).rejects.toThrow(
+      /expects a non-empty sessionId/,
+    );
+  });
+
+  it("session:generate-digest resets a failed session and re-attempts its digest", async () => {
+    const handle = await createSession(sessionsRoot, { profileSlug: "interview" });
+    await updateSessionMetadata(sessionsRoot, handle.sessionId, (current) => ({
+      ...current,
+      endedAt: 2000,
+      digest: { status: "failed", attempts: 3, lastError: "boom" },
+    }));
+
+    const runDigest = vi.fn(async () => ({ kind: "complete", summary: "retried" }) as const);
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: { sendToProvider: () => (async function* () {})() },
+        modelId: "fake",
+        reasoningMode: "gemini",
+      }),
+      runDigest,
+    });
+    registerSessionIpc({ sessionsRoot, sessionManager: manager });
+
+    await invoke("session:generate-digest", handle.sessionId);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(runDigest).toHaveBeenCalledWith(handle.sessionId, expect.anything());
+  });
+});

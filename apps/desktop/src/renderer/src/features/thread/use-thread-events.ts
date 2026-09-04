@@ -14,16 +14,22 @@ import type { SessionEvent } from "@shared/types";
  * seed could in principle overwrite it. This build has exactly one window
  * and one producer of events (the manual-screenshot shortcut/button), so the
  * window is vanishingly small in practice; a future phase with a real,
- * continuous live pipeline (Phase 8/9) should revisit this before that
- * becomes a real gap — same "accepted, not overlooked" discipline
- * `docs/progress.md`'s Phase 6 entry already used for the revision-fingerprint
- * mechanism's own optimistic-concurrency race.
+ * continuous live pipeline should revisit this before that becomes a real
+ * gap — same "accepted, not overlooked" discipline `docs/progress.md`'s
+ * Phase 6 entry already used for the revision-fingerprint mechanism's own
+ * optimistic-concurrency race.
+ *
+ * `sessionKey` (Phase 9: the current session's id, or `null`) re-seeds and
+ * clears the visible thread whenever it changes — a session boundary starts
+ * the thread fresh, the same way `window.api.thread.getEvents()` itself now
+ * reflects whatever session is current (`SessionManager.eventLog`).
  */
-export function useThreadEvents(): SessionEvent[] {
+export function useThreadEvents(sessionKey?: string | null): SessionEvent[] {
   const [events, setEvents] = useState<SessionEvent[]>([]);
 
   useEffect(() => {
     let cancelled = false;
+    setEvents([]); // a session boundary (start, close, or neither yet) starts the visible thread fresh
 
     void window.api.thread.getEvents().then((seeded) => {
       if (!cancelled) setEvents(seeded);
@@ -37,7 +43,7 @@ export function useThreadEvents(): SessionEvent[] {
       cancelled = true;
       unsubscribe();
     };
-  }, []);
+  }, [sessionKey]);
 
   return events;
 }

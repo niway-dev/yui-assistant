@@ -10,6 +10,7 @@ import {
   type DeleteProfileNoteInput,
   type DesktopApi,
   type PermissionKind,
+  type SessionDigestFinishedPayload,
   type SessionEvent,
   type ShortcutAction,
   type ShortcutSettings,
@@ -131,6 +132,26 @@ const api: DesktopApi = {
     geminiSetKey: (apiKey: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiSetKey, apiKey),
     geminiClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiClearKey),
+  },
+  session: {
+    getCurrent: () => ipcRenderer.invoke(IPC_CHANNELS.sessionGetCurrent),
+    start: (profileSlug: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionStart, profileSlug),
+    close: () => ipcRenderer.invoke(IPC_CHANNELS.sessionClose),
+    onDigestStarted: (listener: (sessionId: string) => void) => {
+      const handler = (_event: unknown, sessionId: string): void => listener(sessionId);
+      ipcRenderer.on(IPC_CHANNELS.sessionDigestStarted, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionDigestStarted, handler);
+    },
+    onDigestFinished: (listener: (payload: SessionDigestFinishedPayload) => void) => {
+      const handler = (_event: unknown, payload: SessionDigestFinishedPayload): void =>
+        listener(payload);
+      ipcRenderer.on(IPC_CHANNELS.sessionDigestFinished, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionDigestFinished, handler);
+    },
+    listHistory: () => ipcRenderer.invoke(IPC_CHANNELS.sessionListHistory),
+    getEvents: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionGetEvents, sessionId),
+    generateDigest: (sessionId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionGenerateDigest, sessionId),
   },
 };
 

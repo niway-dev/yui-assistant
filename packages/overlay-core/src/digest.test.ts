@@ -1,0 +1,292 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  appendDigestToHistory,
+  buildDigestTranscript,
+  DIGEST_MAX_ATTEMPTS,
+  parseHistoryEntries,
+  runSessionDigest,
+  serializeHistoryEntries,
+  type DigestProfileForProvider,
+  type HistoryEntry,
+} from "./digest";
+import { createProfile, readHistory } from "./profile";
+import { createReasoningProvider } from "./reasoning-session";
+import type { ReasoningSessionResult } from "./reasoning-session";
+import {
+  appendSessionEvent,
+  closeSession,
+  createSession,
+  readSessionMetadata,
+} from "./session-store";
+import type { ProviderPort } from "./provider-port";
+import type { SessionEvent } from "./session-context";
+
+let profilesRoot: string;
+let sessionsRoot: string;
+
+beforeEach(async () => {
+  profilesRoot = await mkdtemp(join(tmpdir(), "overlay-core-digest-profiles-"));
+  sessionsRoot = await mkdtemp(join(tmpdir(), "overlay-core-digest-sessions-"));
+});
+
+afterEach(async () => {
+  await rm(profilesRoot, { recursive: true, force: true });
+  await rm(sessionsRoot, { recursive: true, force: true });
+});
+
+function fakePort(text: string): ProviderPort {
+  return {
+    sendToProvider: () =>
+      (async function* () {
+        yield { type: "done" as const, text, finishReason: "stop" as const };
+      })(),
+  };
+}
+
+function erroringPort(message: string): ProviderPort {
+  return {
+    sendToProvider: () =>
+      (async function* () {
+        yield { type: "error" as const, message };
+      })(),
+  };
+}
+
+describe("buildDigestTranscript", () => {
+  it("includes only non-echoed speech, speaker-labelled", () => {
+    const events: SessionEvent[] = [
+      { t: 1, kind: "speech", speaker: "them", text: "hello" },
+      { t: 2, kind: "speech", speaker: "me", text: "and how was your day", echo: true },
+      { t: 3, kind: "screen", imageRef: "screenshots/a.png" },
+    ];
+    const transcript = buildDigestTranscript(events);
+    expect(transcript).toBe("them: hello");
+    expect(transcript).not.toContain("how was your day");
+  });
+
+  it("names the empty case explicitly rather than sending a blank prompt", () => {
+    expect(buildDigestTranscript([])).toMatch(/no speech was captured/);
+  });
+});
+
+describe("history.md entry parsing/serializing (D17)", () => {
+  it("round-trips entries byte-for-byte through parse -> serialize -> parse", () => {
+    const entries: HistoryEntry[] = [
+      { at: 1_000, text: "## Agreements\nAlice will send the deck." },
+      { at: 2_000, text: "## Open items\nConfirm the budget figure." },
+    ];
+    const serialized = serializeHistoryEntries(entries);
+    expect(parseHistoryEntries(serialized)).toEqual(entries);
+  });
+
+  it("drops any preamble before the first heading (history.md's only managed shape is entries)", () => {
+    const content =
+      "Some hand-written note at the top.\n\n## 2026-01-01T00:00:00.000Z\n\nreal entry\n";
+    expect(parseHistoryEntries(content)).toEqual([
+      { at: Date.parse("2026-01-01T00:00:00.000Z"), text: "real entry" },
+    ]);
+  });
+
+  it("parses empty content as zero entries", () => {
+    expect(parseHistoryEntries("")).toEqual([]);
+  });
+});
+
+describe("appendDigestToHistory (D17)", () => {
+  it("appends a real digest entry to a real profile's history.md", async () => {
+    const created = await createProfile(profilesRoot, { name: "Interview" });
+    await appendDigestToHistory(profilesRoot, created.slug, "First digest text.", 20, 1000);
+
+    const history = await readHistory(profilesRoot, created.slug);
+    expect(history.content).toContain("First digest text.");
+    expect(parseHistoryEntries(history.content)).toHaveLength(1);
+  });
+
+  it("trims to the last N entries so the cached prefix cannot grow without bound (D17: N=20 by default)", async () => {
+    const created = await createProfile(profilesRoot, { name: "Interview" });
+    for (let i = 0; i < 25; i += 1) {
+      await appendDigestToHistory(profilesRoot, created.slug, `digest #${i}`, 20, i);
+    }
+
+    const history = await readHistory(profilesRoot, created.slug);
+    const entries = parseHistoryEntries(history.content);
+    expect(entries).toHaveLength(20);
+    // The oldest 5 are gone; the most recent 20 (#5..#24) survive, in order.
+    expect(entries[0]!.text).toBe("digest #5");
+    expect(entries.at(-1)!.text).toBe("digest #24");
+  });
+
+  it("the trim count is configurable, not hardcoded", async () => {
+    const created = await createProfile(profilesRoot, { name: "Interview" });
+    for (let i = 0; i < 5; i += 1) {
+      await appendDigestToHistory(profilesRoot, created.slug, `digest #${i}`, 3, i);
+    }
+    const history = await readHistory(profilesRoot, created.slug);
+    expect(parseHistoryEntries(history.content)).toHaveLength(3);
+  });
+});
+
+describe("runSessionDigest", () => {
+  async function makeClosedSession(
+    profileSlug: string,
+    speech = "them: let's begin",
+  ): Promise<string> {
+    const handle = await createSession(sessionsRoot, { profileSlug, startedAt: 1000 });
+    await appendSessionEvent(sessionsRoot, handle.sessionId, {
+      t: 1500,
+      kind: "speech",
+      speaker: "them",
+      text: speech,
+    });
+    await closeSession(sessionsRoot, handle.sessionId, 2000);
+    return handle.sessionId;
+  }
+
+  it("skips a session id that does not exist", async () => {
+    const outcome = await runSessionDigest("nope", {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: vi.fn(),
+    });
+    expect(outcome).toEqual({ kind: "skipped", reason: "not-found" });
+  });
+
+  it("on success: marks the digest complete, appends the real summary to history.md, and increments attempts exactly once", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port: fakePort("Scripted digest: Alice will send the deck by Friday."),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider,
+    });
+
+    expect(outcome).toEqual({
+      kind: "complete",
+      summary: "Scripted digest: Alice will send the deck by Friday.",
+    });
+
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest.status).toBe("complete");
+    expect(metadata?.digest.attempts).toBe(1);
+    expect(metadata?.digest.completedAt).toBeTypeOf("number");
+
+    const history = await readHistory(profilesRoot, profile.slug);
+    expect(history.content).toContain("Alice will send the deck by Friday.");
+  });
+
+  it("skips (without a new call) a session whose digest is already complete — never double-charges", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port: fakePort("done"),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await runSessionDigest(sessionId, { sessionsRoot, profilesRoot, resolveProvider });
+    expect(resolveProvider).toHaveBeenCalledTimes(1);
+
+    const second = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider,
+    });
+    expect(second).toEqual({ kind: "skipped", reason: "already-complete" });
+    expect(resolveProvider).toHaveBeenCalledTimes(1); // still 1 — no second model call
+  });
+
+  it("on a provider error: stays pending and keeps attempting up to the cap, then goes terminal (failed) — D24", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port: erroringPort("network exploded"),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    for (let i = 1; i <= DIGEST_MAX_ATTEMPTS; i += 1) {
+      const outcome = await runSessionDigest(sessionId, {
+        sessionsRoot,
+        profilesRoot,
+        resolveProvider,
+      });
+      expect(outcome).toEqual({ kind: "error", message: "network exploded" });
+      const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+      expect(metadata?.digest.attempts).toBe(i);
+      expect(metadata?.digest.status).toBe(i < DIGEST_MAX_ATTEMPTS ? "pending" : "failed");
+    }
+
+    // A 4th call is skipped outright — the cap genuinely stops retrying.
+    const capped = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider,
+    });
+    expect(capped).toEqual({ kind: "skipped", reason: "cap-reached" });
+    expect(resolveProvider).toHaveBeenCalledTimes(DIGEST_MAX_ATTEMPTS);
+  });
+
+  it(
+    "a confidential profile's digest is refused by the EXACT SAME gate an Ask uses (confidential-policy.ts, via reasoning-session.ts) " +
+      "— never constructs a real provider adapter, the same structural guarantee Phase 8 already proved for Ask",
+    async () => {
+      const profile = await createProfile(profilesRoot, { name: "Secret", confidential: true });
+      const sessionId = await makeClosedSession(profile.slug, "them: something sensitive");
+
+      // Not a bespoke fake gate — the REAL createReasoningProvider
+      // (reasoning-session.ts), exactly as apps/desktop's
+      // resolveReasoningProvider wires it for both Ask and the digest.
+      const buildGeminiPort = vi.fn(() => fakePort("should never be produced"));
+      const resolveProvider = (profileForProvider: DigestProfileForProvider) =>
+        Promise.resolve(
+          createReasoningProvider(
+            { confidential: profileForProvider.confidential, model: profileForProvider.model },
+            { localReasoningAvailable: false, globalReasoningMode: "gemini", buildGeminiPort },
+          ),
+        );
+
+      const outcome = await runSessionDigest(sessionId, {
+        sessionsRoot,
+        profilesRoot,
+        resolveProvider,
+      });
+
+      expect(outcome.kind).toBe("refused");
+      if (outcome.kind === "refused") expect(outcome.reason).toMatch(/confidential/i);
+      expect(buildGeminiPort).not.toHaveBeenCalled();
+
+      const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+      expect(metadata?.digest.status).toBe("refused");
+
+      // Refused is terminal — a second call does not retry it, and does not
+      // touch the profile's history.md at all (N6: nothing was sent anywhere).
+      const second = await runSessionDigest(sessionId, {
+        sessionsRoot,
+        profilesRoot,
+        resolveProvider,
+      });
+      expect(second).toEqual({ kind: "skipped", reason: "already-refused" });
+      const history = await readHistory(profilesRoot, profile.slug);
+      expect(history.content).toBe("");
+    },
+  );
+});

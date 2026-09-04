@@ -24,6 +24,9 @@ export default defineConfig({
     "reasoning-selection": "src/reasoning-selection.ts",
     "reasoning-session": "src/reasoning-session.ts",
     "profile-notes-tool": "src/profile-notes-tool.ts",
+    "session-store": "src/session-store.ts",
+    "transcript-md": "src/transcript-md.ts",
+    digest: "src/digest.ts",
   },
 
   // NOTE: exports are managed by hand in package.json (not `exports: devExports`)

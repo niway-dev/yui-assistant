@@ -57,3 +57,11 @@ export {
 } from "./ai";
 export type { ReasoningMode, TranscriptionMode } from "./ai";
 export type { AskRequest, AskStartResult, AskStreamEvent, ProviderStreamEvent } from "./ask";
+export type {
+  CurrentSession,
+  DigestRunOutcome,
+  DigestStatus,
+  SessionDigestFinishedPayload,
+  SessionDigestState,
+  SessionSummary,
+} from "./session";

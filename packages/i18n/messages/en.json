@@ -14,7 +14,8 @@
     "shell": "Overlay",
     "profiles": "Profiles",
     "signIn": "Sign in",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "history": "History"
   },
   "auth": {
     "email": "Email",
@@ -237,5 +238,28 @@
     "refused": "Not sent: {reason}",
     "error": "{message}",
     "toolCallNotice": "Searching your notes…"
+  },
+  "session": {
+    "activeLabel": "Session active — {profileSlug}",
+    "profileLabel": "Profile",
+    "startButton": "Start session",
+    "closeButton": "Close session",
+    "digestStarted": "Summarizing the session…",
+    "digestComplete": "Summary saved to this profile's history.",
+    "digestRefused": "Summary skipped — this profile is confidential and no local reasoning is available yet.",
+    "digestError": "The summary could not be generated."
+  },
+  "history": {
+    "title": "History",
+    "description": "Every stored session, and what the assistant remembers from each.",
+    "loading": "Loading…",
+    "empty": "No sessions yet — close a session from the Overlay tab to see it here.",
+    "digestNotStarted": "No summary",
+    "digestPending": "Summarizing…",
+    "digestComplete": "Summarized",
+    "digestRefused": "Confidential — not summarized",
+    "digestFailed": "Summary failed",
+    "detailTitle": "{profileSlug} session",
+    "generateDigestButton": "Generate summary"
   }
 }

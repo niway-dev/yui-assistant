@@ -20,6 +20,7 @@ import type {
   UpdateProfileNoteInput,
 } from "./profiles";
 import type { AppSettings } from "./settings";
+import type { CurrentSession, SessionDigestFinishedPayload, SessionSummary } from "./session";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent, ThreadNavigateAction } from "./thread";
 
@@ -123,7 +124,7 @@ export interface DesktopApi {
    * `projectThread` — see `src/renderer/src/features/thread/thread-view.tsx`.
    */
   thread: {
-    /** The full current event array (whatever the placeholder event log currently holds). */
+    /** The current session's full event array (empty when no session is active). */
     getEvents(): Promise<SessionEvent[]>;
     /**
      * Captures a still image of the preference-selected display, saves it as
@@ -163,5 +164,32 @@ export interface DesktopApi {
     geminiHasKey(): Promise<boolean>;
     geminiSetKey(apiKey: string): Promise<void>;
     geminiClearKey(): Promise<void>;
+  };
+  /**
+   * Session lifecycle and the post-session digest loop
+   * (`docs/execution-plan.md` Phase 9; D17/D24/D26). `start`/`close` are this
+   * build's own explicit trigger for a real, closeable per-session folder —
+   * see `docs/progress.md`'s Phase 9 entry for the full scope note. `close`
+   * resolves instantly regardless of digest latency; the digest itself
+   * reports its own progress via `onDigestStarted`/`onDigestFinished`.
+   */
+  session: {
+    /** `null` when no session is currently active. */
+    getCurrent(): Promise<CurrentSession | null>;
+    start(profileSlug: string): Promise<{ sessionId: string }>;
+    /** `null` when no session was active to close. */
+    close(): Promise<{ sessionId: string } | null>;
+    onDigestStarted(listener: (sessionId: string) => void): () => void;
+    onDigestFinished(listener: (payload: SessionDigestFinishedPayload) => void): () => void;
+    /** Every stored session, newest first — the History view's own list. */
+    listHistory(): Promise<SessionSummary[]>;
+    /**
+     * One stored session's raw events, for the History detail view to feed
+     * into the exact same `<ThreadView>`/`projectThread` the live view uses
+     * — this phase's own "same projection as the live view" requirement.
+     */
+    getEvents(sessionId: string): Promise<SessionEvent[]>;
+    /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. */
+    generateDigest(sessionId: string): Promise<void>;
   };
 }

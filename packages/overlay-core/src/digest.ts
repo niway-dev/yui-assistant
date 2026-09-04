@@ -1,0 +1,301 @@
+/**
+ * The post-session summary loop (D17, D24; `docs/execution-plan.md` Phase
+ * 9). `09-reimplementation-reference.md` §7, verbatim:
+ *
+ * ```
+ * session ends -> transcript on disk -> digest (10-15 lines) -> appended to the profile's history.md
+ *             -> the next session with that profile loads it as one more note
+ * ```
+ *
+ * {@link runSessionDigest} is the whole loop: read a closed session's
+ * events, send a summarisation prompt through Phase 8's provider port
+ * (`provider-port.ts` — the exact same seam an Ask uses), and append the
+ * result to the profile's `history.md` (`profile.ts`), trimmed to the last N
+ * entries (D17: N=20 by default) so the cached stable prefix
+ * (`payload.ts`'s `assembleStablePrefix`) cannot grow without bound.
+ *
+ * **The confidential hard stop is reused, not re-derived.** `resolveProvider`
+ * is deliberately the *exact same shape* `apps/desktop/src/main/ai/ask-session.ts`
+ * already takes (`(profile) => Promise<ReasoningSessionResult>`), and in the
+ * real app it is wired to the exact same `resolveReasoningProvider` an Ask
+ * uses — so a confidential profile's digest is refused by the identical
+ * `resolveReasoningAccess` gate (`confidential-policy.ts`), for the
+ * identical reason, with zero new confidential-checking logic in this file.
+ * See `docs/progress.md`'s Phase 9 entry for the isolated test proving this.
+ *
+ * **The pending-mark / attempt-cap mechanism (D24)** lives in
+ * `session-store.ts`'s `SessionDigestState` — this module only ever
+ * transitions it via `updateSessionMetadata`, never invents a second
+ * "still owes a summary" signal. D24's own reasoning, verbatim: "deducing it
+ * would sweep up the entire back catalogue... spend a model call on each one
+ * without being asked." A session's digest is only ever attempted because
+ * its `session.json` explicitly says so.
+ */
+
+import { RevisionMismatchError } from "./atomic-file";
+import { readHistory, readProfileDocument, writeHistory } from "./profile";
+import { collectProviderResponse } from "./provider-port";
+import type { ReasoningSessionResult } from "./reasoning-session";
+import { isSpeechEvent, type SessionEvent } from "./session-context";
+import {
+  DIGEST_STATUSES,
+  readSessionEvents,
+  readSessionMetadata,
+  updateSessionMetadata,
+} from "./session-store";
+
+/** D24: "After three failed attempts it stops retrying, so one broken session cannot retry on every launch for ever." */
+export const DIGEST_MAX_ATTEMPTS = 3;
+/** D17: "`history.md` is trimmed to the last N entries (N=20) so the cached prefix cannot grow without bound." Configurable — see {@link RunDigestDeps.historyTrimEntries}. */
+export const DEFAULT_HISTORY_TRIM_ENTRIES = 20;
+
+export const DIGEST_INSTRUCTIONS = `You are producing a short post-session summary for a memory-assistant profile's history.
+
+Write only what was actually said in the transcript below. Use these sections, in this order, and omit any section that has nothing to report:
+
+## Agreements
+## Open items
+## Names and roles
+## Figures and dates
+
+Do not invent or infer anything the transcript does not say. Keep the whole summary to 10-15 lines.`;
+
+/** Speech-only, echo-excluded — the model's own input for the digest. Deliberately separate from `transcript-md.ts`'s full, human-facing rendering (which includes screenshots/asks/checklist entries the digest prompt has no use for). */
+export function buildDigestTranscript(events: readonly SessionEvent[]): string {
+  const lines = events
+    .filter(isSpeechEvent)
+    .filter((event) => !event.echo)
+    .map((event) => `${event.speaker}: ${event.text}`);
+  return lines.length > 0 ? lines.join("\n") : "(no speech was captured in this session)";
+}
+
+export interface DigestProfileForProvider {
+  slug: string;
+  confidential: boolean;
+  model?: string | null;
+}
+
+export interface RunDigestDeps {
+  sessionsRoot: string;
+  profilesRoot: string;
+  /** Reuses Phase 8's own gate — see the module doc. `apps/desktop` wires this to `resolveReasoningProvider`; tests inject a fake, or the real `createReasoningProvider` directly to prove genuine reuse. */
+  resolveProvider: (profile: DigestProfileForProvider) => Promise<ReasoningSessionResult>;
+  /** D17's N — defaults to {@link DEFAULT_HISTORY_TRIM_ENTRIES}. */
+  historyTrimEntries?: number;
+  /** Testability only — defaults to `Date.now`. */
+  now?: () => number;
+}
+
+export type DigestRunOutcome =
+  | { kind: "complete"; summary: string }
+  | { kind: "refused"; reason: string }
+  | { kind: "error"; message: string }
+  | {
+      kind: "skipped";
+      reason: "not-found" | "already-complete" | "already-refused" | "cap-reached";
+    };
+
+/**
+ * Runs one digest attempt for a closed session. Safe to call repeatedly:
+ * a session already `complete` or `refused` is skipped outright (no wasted
+ * call), and one at/over the attempt cap is skipped too — see
+ * `DigestRunOutcome`'s `skipped` cases. The attempt counter and `pending`
+ * mark are updated *before* the provider call starts (D24) so a crash
+ * mid-call leaves exactly the state `SessionManager.resumePendingDigests`
+ * (`apps/desktop`) knows how to pick back up, and a completed digest is
+ * never re-submitted (no double charge).
+ */
+export async function runSessionDigest(
+  sessionId: string,
+  deps: RunDigestDeps,
+): Promise<DigestRunOutcome> {
+  const metadata = await readSessionMetadata(deps.sessionsRoot, sessionId);
+  if (!metadata) return { kind: "skipped", reason: "not-found" };
+  if (metadata.digest.status === "complete") return { kind: "skipped", reason: "already-complete" };
+  if (metadata.digest.status === "refused") return { kind: "skipped", reason: "already-refused" };
+  if (metadata.digest.attempts >= DIGEST_MAX_ATTEMPTS) {
+    return { kind: "skipped", reason: "cap-reached" };
+  }
+
+  await updateSessionMetadata(deps.sessionsRoot, sessionId, (current) => ({
+    ...current,
+    digest: { ...current.digest, status: "pending", attempts: current.digest.attempts + 1 },
+  }));
+
+  const profileDoc = await readProfileDocument(deps.profilesRoot, metadata.profileSlug);
+  if (!profileDoc) {
+    const message = `digest: no profile found at slug ${JSON.stringify(metadata.profileSlug)}.`;
+    await recordAttemptFailure(deps, sessionId, message);
+    return { kind: "error", message };
+  }
+
+  const result = await deps.resolveProvider({
+    slug: metadata.profileSlug,
+    confidential: profileDoc.confidential,
+    model: profileDoc.model,
+  });
+
+  if (!result.ok) {
+    // The exact same refusal Ask would get for this profile, right now, for
+    // the same reason (N6/D13) — see the module doc. Terminal: `refused`
+    // never auto-retries (it would refuse identically every time until
+    // Phase 11 exists), unlike `failed`'s attempt-cap accounting above.
+    await updateSessionMetadata(deps.sessionsRoot, sessionId, (current) => ({
+      ...current,
+      digest: { ...current.digest, status: "refused", lastError: result.reason },
+    }));
+    return { kind: "refused", reason: result.reason };
+  }
+
+  let summary: string;
+  try {
+    const events = await readSessionEvents(deps.sessionsRoot, sessionId);
+    const transcript = buildDigestTranscript(events);
+    const collected = await collectProviderResponse(
+      result.port.sendToProvider({
+        model: result.modelId,
+        systemPrompt: DIGEST_INSTRUCTIONS,
+        messages: [{ role: "user", content: `## Transcript\n${transcript}` }],
+      }),
+    );
+    summary = collected.text.trim();
+    if (summary.length === 0) {
+      throw new Error("digest: the model returned an empty summary.");
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await recordAttemptFailure(deps, sessionId, message);
+    return { kind: "error", message };
+  }
+
+  await appendDigestToHistory(
+    deps.profilesRoot,
+    metadata.profileSlug,
+    summary,
+    deps.historyTrimEntries ?? DEFAULT_HISTORY_TRIM_ENTRIES,
+    deps.now?.() ?? Date.now(),
+  );
+
+  await updateSessionMetadata(deps.sessionsRoot, sessionId, (current) => ({
+    ...current,
+    digest: {
+      status: "complete",
+      attempts: current.digest.attempts,
+      completedAt: deps.now?.() ?? Date.now(),
+    },
+  }));
+
+  return { kind: "complete", summary };
+}
+
+/** After incrementing above, this attempt's own failure either leaves the mark `pending` (eligible for another resume) or flips it to the terminal `failed` once the cap is reached — D24's own "after three failed attempts it stops retrying." */
+async function recordAttemptFailure(
+  deps: RunDigestDeps,
+  sessionId: string,
+  message: string,
+): Promise<void> {
+  await updateSessionMetadata(deps.sessionsRoot, sessionId, (current) => ({
+    ...current,
+    digest: {
+      ...current.digest,
+      status: current.digest.attempts >= DIGEST_MAX_ATTEMPTS ? "failed" : "pending",
+      lastError: message,
+    },
+  }));
+}
+
+// ---- history.md entry format --------------------------------------------
+// A minimal, deterministic, round-trippable shape: one `## <ISO timestamp>`
+// heading per digest, its body underneath. Parsing/serializing are pure and
+// tested directly (`digest.test.ts`) so trimming (D17) is a plain array
+// slice, never string surgery on the raw markdown.
+
+export interface HistoryEntry {
+  at: number;
+  text: string;
+}
+
+// Deliberately strict — an ISO-8601 instant only, never "any '## ' line" —
+// because a real digest's own body legitimately contains its own "## "
+// sub-headings (`DIGEST_INSTRUCTIONS` above asks for "## Agreements",
+// "## Open items", etc.). A loose heading match would misparse the digest's
+// own content as a second entry boundary; requiring the exact timestamp
+// shape this module itself always writes rules that out structurally.
+const HISTORY_ENTRY_HEADING = /^## (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
+
+export function parseHistoryEntries(content: string): HistoryEntry[] {
+  const entries: HistoryEntry[] = [];
+  let current: { at: number; lines: string[] } | null = null;
+
+  const flush = (): void => {
+    if (current) {
+      const text = current.lines.join("\n").trim();
+      if (text.length > 0) entries.push({ at: current.at, text });
+    }
+    current = null;
+  };
+
+  for (const rawLine of content.split("\n")) {
+    const match = HISTORY_ENTRY_HEADING.exec(rawLine);
+    if (match) {
+      flush();
+      const parsed = Date.parse(match[1]!);
+      current = { at: Number.isFinite(parsed) ? parsed : 0, lines: [] };
+    } else if (current) {
+      current.lines.push(rawLine);
+    }
+    // Content before the first heading (e.g. a hand-written preamble) is
+    // deliberately dropped by this parser — history.md's only managed shape
+    // is a sequence of digest entries; see the module doc.
+  }
+  flush();
+
+  return entries;
+}
+
+export function serializeHistoryEntries(entries: readonly HistoryEntry[]): string {
+  if (entries.length === 0) return "";
+  return `${entries
+    .map((entry) => `## ${new Date(entry.at).toISOString()}\n\n${entry.text}\n`)
+    .join("\n")}\n`;
+}
+
+const MAX_HISTORY_WRITE_RETRIES = 3;
+
+/**
+ * Appends one digest entry to `history.md` and trims to the last `maxEntries`
+ * (D17) — a plain read-modify-write through `profile.ts`'s own revisioned
+ * primitives, retried a few times against a genuine concurrent writer (the
+ * profile editor's own autosave, unlike `session.json`'s single-writer
+ * assumption — see `session-store.ts`'s `updateSessionMetadata` doc for the
+ * contrast).
+ */
+export async function appendDigestToHistory(
+  profilesRoot: string,
+  slug: string,
+  digestText: string,
+  maxEntries: number,
+  at: number = Date.now(),
+): Promise<void> {
+  for (let attempt = 0; attempt < MAX_HISTORY_WRITE_RETRIES; attempt += 1) {
+    const current = await readHistory(profilesRoot, slug);
+    const entries = parseHistoryEntries(current.content);
+    entries.push({ at, text: digestText });
+    const trimmed = entries.slice(-maxEntries);
+    const serialized = serializeHistoryEntries(trimmed);
+    try {
+      await writeHistory(profilesRoot, slug, serialized, current.revision);
+      return;
+    } catch (error) {
+      if (error instanceof RevisionMismatchError && attempt < MAX_HISTORY_WRITE_RETRIES - 1) {
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+// Re-exported so a caller that only imports from "digest" can still name
+// every possible status (e.g. a UI badge's switch) without a second import.
+export { DIGEST_STATUSES };
+export type { DigestStatus, SessionDigestState } from "./session-store";

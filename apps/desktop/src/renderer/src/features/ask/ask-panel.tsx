@@ -17,7 +17,12 @@ import { useAsk } from "./use-ask";
  * `useThreadEvents()`'s existing broadcast subscription. This panel never
  * writes to the thread itself.
  */
-export function AskPanel() {
+export interface AskPanelProps {
+  /** Phase 9: true while no session is active — an Ask that completed would otherwise fail to persist its answer (`SessionManager.eventLog.append` requires an active session), so this panel refuses to submit rather than surface that as a confusing late error. */
+  disabled?: boolean;
+}
+
+export function AskPanel({ disabled = false }: AskPanelProps = {}) {
   const t = useTranslations();
   const { profiles } = useProfiles();
   const { state, ask } = useAsk();
@@ -28,7 +33,7 @@ export function AskPanel() {
   const isAsking = state.status === "streaming";
 
   const submit = (): void => {
-    if (!effectiveSlug || question.trim().length === 0 || isAsking) return;
+    if (disabled || !effectiveSlug || question.trim().length === 0 || isAsking) return;
     ask(effectiveSlug, question.trim());
     setQuestion("");
   };
@@ -40,7 +45,7 @@ export function AskPanel() {
           aria-label={t("ask.profileLabel")}
           value={effectiveSlug}
           onChange={(event) => setProfileSlug(event.target.value)}
-          disabled={profiles.length === 0}
+          disabled={disabled || profiles.length === 0}
         >
           {profiles.map((profile) => (
             <option key={profile.slug} value={profile.slug}>
@@ -59,12 +64,12 @@ export function AskPanel() {
             }
           }}
           placeholder={t("ask.questionPlaceholder")}
-          disabled={profiles.length === 0}
+          disabled={disabled || profiles.length === 0}
         />
         <Button
           type="button"
           variant="primary"
-          disabled={isAsking || !effectiveSlug || question.trim().length === 0}
+          disabled={disabled || isAsking || !effectiveSlug || question.trim().length === 0}
           onClick={submit}
         >
           {isAsking ? t("ask.asking") : t("ask.submit")}

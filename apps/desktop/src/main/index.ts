@@ -1,8 +1,10 @@
 import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
+import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 import { app, safeStorage, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
+import { IPC_CHANNELS } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
 import { resolveReasoningProvider } from "./ai/reasoning-provider";
@@ -19,16 +21,25 @@ import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
+import { registerSessionIpc } from "./ipc/session.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
+import { SessionManager } from "./session/session-manager";
 import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
-import { readScreenshotAsDataUrl, resolveScreenshotsRoot } from "./thread/screenshot-store";
-import { createSessionEventLog, resolveSessionEventLogPath } from "./thread/session-event-log";
+import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
 import { createTray, type AppTray } from "./tray";
+
+/** main -> every window, for the two subsystems (Phase 9's digest events) that broadcast without owning their own `register*Ipc` broadcast helper — see `SessionManager`'s construction below for why. */
+function broadcastToAllWindows(channel: string, payload: unknown): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.webContents.send(channel, payload);
+  }
+}
+
 
 // Namespaces the app's data directory, the Windows taskbar grouping, and —
 // via the built app's Info.plist `CFBundleIdentifier` — what macOS keys TCC
@@ -121,33 +132,17 @@ async function bootstrap(): Promise<void> {
   // idempotent (a profile already on disk is left untouched) and awaited
   // here — both default profiles are tiny and only ever written once, so
   // there is no reason for the window to appear before they exist.
-  //
-  // `isSessionActive` is the Phase 8/9 "lock the editor during a live
-  // session" seam (D30) — there is no session concept yet, so this always
-  // reports unlocked. Whichever phase starts a real session should replace
-  // this one line with a real check, not touch profiles.ipc.ts itself.
   const profilesRoot = join(userData, "profiles");
   await bootstrapDefaultProfiles(profilesRoot);
-  registerProfilesIpc({ profilesRoot, isSessionActive: () => false });
-
-  // docs/execution-plan.md Phase 7: the live session thread. There is no
-  // real session lifecycle yet (Phase 9) — `eventLog` is one fixed,
-  // placeholder file under userData, not a per-session folder; see
-  // src/main/thread/session-event-log.ts's own doc comment and
-  // docs/progress.md's Phase 7 entry.
-  const screenshotsRoot = resolveScreenshotsRoot(userData);
-  const eventLog = createSessionEventLog(resolveSessionEventLogPath(userData));
-  const threadIpc = registerThreadIpc({
-    eventLog,
-    screenshotsRoot,
-    getCaptureDisplayId: () => settings.get().captureDisplayId,
-  });
 
   // docs/execution-plan.md Phase 8: reasoning end to end. `safeStorage` is
   // the real Electron module here — the only place this build ever
   // constructs a `CredentialsStore` with it; every unit test injects a fake
   // `SafeStorageLike` instead (`credentials-store.test.ts`), and the real
-  // round trip is proven by `e2e/credentials-safe-storage.spec.ts`.
+  // round trip is proven by `e2e/credentials-safe-storage.spec.ts`. Moved
+  // ahead of Phase 9's SessionManager below so its own `resolveProvider`
+  // can reuse `resolveReasoningProvider` exactly as Ask does — no separate
+  // credential/provider wiring for the digest.
   const credentialsStore = new CredentialsStore(join(userData, "credentials.json"), safeStorage);
   registerCredentialsIpc(credentialsStore);
 
@@ -157,19 +152,79 @@ async function bootstrap(): Promise<void> {
   // see `docs/progress.md`'s Phase 8 entry). This is the one place that
   // constant is set — `reasoning-provider.ts`/`reasoning-session.ts` both take
   // it as a real parameter so Phase 11 only has to change this one value.
+  // Digest (Phase 9) reuses this exact same function — see `SessionManager`'s
+  // `resolveProvider` below — so a confidential profile's digest is refused
+  // by the identical gate, for the identical reason, with no second check.
+  const resolveProvider = (profile: {
+    slug: string;
+    confidential: boolean;
+    model?: string | null;
+  }) =>
+    resolveReasoningProvider(profile, {
+      credentialsStore,
+      profilesRoot,
+      globalReasoningMode: settings.get().reasoningMode,
+      localReasoningAvailable: false,
+    });
+
+  // docs/execution-plan.md Phase 9: session = folder, and the post-session
+  // digest loop (D17/D24/D26). Replaces Phase 7/8's single fixed placeholder
+  // event log and screenshots directory — every session now gets its own
+  // real, closeable folder under `sessionsRoot`; see `docs/progress.md`'s
+  // Phase 9 entry for the full account of what "close a session" means in
+  // this build (an explicit Overlay-tab action — there is still no real
+  // live-capture-driven lifecycle).
+  //
+  // `onDigestStarted`/`onDigestFinished` broadcast to every window directly
+  // here (not inside `session.ipc.ts`) because they must be supplied at
+  // *construction* time, before `registerSessionIpc` ever runs — see
+  // `session.ipc.ts`'s own doc comment for the full reasoning.
+  const sessionsRoot = join(userData, "sessions");
+  const sessionManager = new SessionManager({
+    sessionsRoot,
+    profilesRoot,
+    resolveProvider,
+    onDigestStarted: (sessionId) => {
+      broadcastToAllWindows(IPC_CHANNELS.sessionDigestStarted, sessionId);
+    },
+    onDigestFinished: (sessionId, outcome: DigestRunOutcome) => {
+      broadcastToAllWindows(IPC_CHANNELS.sessionDigestFinished, { sessionId, outcome });
+    },
+  });
+  registerSessionIpc({ sessionsRoot, sessionManager });
+
+  // Resume on next launch (Phase 9's own testable startup behaviour): any
+  // session left `pending` below the attempt cap (D24) — e.g. the app was
+  // killed mid-digest last time — is resumed here, detached, exactly like a
+  // fresh close would fire it. Never awaited: a slow/never-resolving digest
+  // here must not delay the window appearing.
+  void sessionManager.resumePendingDigests();
+
+  // docs/execution-plan.md Phase 6 (D30): the profile editor is locked while
+  // a session is running — now backed by the real SessionManager instead of
+  // the Phase 8 placeholder that always reported unlocked.
+  registerProfilesIpc({ profilesRoot, isSessionActive: () => sessionManager.isSessionActive() });
+
+  // docs/execution-plan.md Phase 7: the live session thread — now backed by
+  // the current session's own real event log/screenshots folder (via
+  // `sessionManager`) instead of Phase 7's single fixed placeholder file.
+  const threadIpc = registerThreadIpc({
+    eventLog: sessionManager.eventLog,
+    getScreenshotsRoot: () => sessionManager.getScreenshotsRoot(),
+    getCaptureDisplayId: () => settings.get().captureDisplayId,
+  });
+
   registerAskIpc({
     askSessionDeps: {
       profilesRoot,
-      eventLog,
-      resolveProvider: (profile) =>
-        resolveReasoningProvider(profile, {
-          credentialsStore,
-          profilesRoot,
-          globalReasoningMode: settings.get().reasoningMode,
-          localReasoningAvailable: false,
-        }),
-      readScreenshotAsDataUrl: (imageRef: string) =>
-        readScreenshotAsDataUrl(screenshotsRoot, imageRef),
+      eventLog: sessionManager.eventLog,
+      resolveProvider,
+      readScreenshotAsDataUrl: (imageRef: string) => {
+        const screenshotsRoot = sessionManager.getScreenshotsRoot();
+        return screenshotsRoot
+          ? readScreenshotAsDataUrl(screenshotsRoot, imageRef)
+          : Promise.resolve(null);
+      },
     },
   });
 
@@ -213,15 +268,14 @@ async function bootstrap(): Promise<void> {
     // docs/execution-plan.md Phase 7 / `09-reimplementation-reference.md` §8:
     // Cmd/Ctrl+Enter is documented as dual-purpose — "starts a session from
     // the home screen, or captures a manual screenshot during a session."
-    // There is no session-start flow yet (Phase 8/9 builds it), so this
-    // action is scoped to screenshot-capture only for now.
-    //
-    // *** PHASE 8/9 SEAM: whichever phase adds session-start should branch
-    // right here. *** If no session is currently active (home screen
-    // showing), start a session instead of capturing; if a session is
-    // active, keep calling `threadIpc.captureScreenshot()` exactly as below.
-    // Nothing else in this file, `thread.ipc.ts`, or the renderer needs to
-    // change for that branch to land.
+    // Phase 9 adds a real session-start trigger, but deliberately as an
+    // explicit UI action in the Overlay tab (`SessionControls`,
+    // alongside the manual-screenshot button) rather than by branching this
+    // global shortcut — see docs/progress.md's Phase 9 entry for the full
+    // reasoning (a keyboard shortcut with no profile picker cannot express
+    // "start a session for which profile"). This action stays scoped to
+    // screenshot-capture only; a future phase wiring a real live pipeline
+    // may still want to revisit this seam then.
     captureScreenshot: () => {
       void threadIpc.captureScreenshot();
     },

@@ -1,0 +1,183 @@
+import { join } from "node:path";
+import {
+  DIGEST_MAX_ATTEMPTS,
+  runSessionDigest,
+  type DigestProfileForProvider,
+  type DigestRunOutcome,
+} from "@invisible-assistant/overlay-core/digest";
+import { SCREENSHOTS_DIR_NAME } from "@invisible-assistant/overlay-core/screenshot-ref";
+import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
+import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
+import {
+  appendSessionEvent,
+  closeSession as closeSessionOnDisk,
+  createSession,
+  listSessions,
+  readSessionEvents,
+  resetSessionDigestForRetry,
+  sessionDir,
+  type SessionMetadata,
+} from "@invisible-assistant/overlay-core/session-store";
+
+export interface SessionEventLog {
+  append(event: SessionEvent): Promise<void>;
+  readAll(): Promise<SessionEvent[]>;
+}
+
+type RunDigestFn = (
+  sessionId: string,
+  deps: {
+    sessionsRoot: string;
+    profilesRoot: string;
+    resolveProvider: (profile: DigestProfileForProvider) => Promise<ReasoningSessionResult>;
+  },
+) => Promise<DigestRunOutcome>;
+
+export interface SessionManagerDeps {
+  sessionsRoot: string;
+  profilesRoot: string;
+  /** Reuses Phase 8's own gate — see `digest.ts`'s module doc. Wired to `resolveReasoningProvider` in `bootstrap()`, exactly what `ask-session.ts` already uses. */
+  resolveProvider: (profile: DigestProfileForProvider) => Promise<ReasoningSessionResult>;
+  /** D24's own "digest-started/digest-finished" shape — `session.ipc.ts` broadcasts these over IPC. */
+  onDigestStarted?: (sessionId: string) => void;
+  onDigestFinished?: (sessionId: string, outcome: DigestRunOutcome) => void;
+  /** Injectable so tests can control digest timing without a real provider call — defaults to the real `runSessionDigest`. This is exactly what makes "close is instant regardless of digest latency" independently, isolatedly testable: inject a never-resolving promise and prove `closeSession()`'s own returned promise still resolves. */
+  runDigest?: RunDigestFn;
+}
+
+/**
+ * The one composition point for a session's lifecycle in this build
+ * (`docs/execution-plan.md` Phase 9). There is still no real
+ * live-capture-driven session lifecycle (that is Phase 4/5/8/11 territory,
+ * genuinely out of this phase's scope — see `docs/progress.md`'s Phase 9
+ * entry) — `startSession`/`closeSession` are the explicit, honest triggers
+ * this build has today: a UI action in the Overlay tab, exactly the shape
+ * the task's own scope notes describe. Everything downstream (event
+ * appends, screenshot storage, the digest loop) is wired through *this*
+ * object precisely so a future phase that adds a real capture-driven
+ * lifecycle only has to change what calls `startSession`/`closeSession`,
+ * never `thread.ipc.ts`/`ask-session.ts`'s own logic.
+ */
+export class SessionManager {
+  private current: SessionMetadata | null = null;
+  private readonly inFlightDigests = new Set<string>();
+
+  constructor(private readonly deps: SessionManagerDeps) {}
+
+  getCurrentSessionId(): string | null {
+    return this.current?.sessionId ?? null;
+  }
+
+  getCurrentProfileSlug(): string | null {
+    return this.current?.profileSlug ?? null;
+  }
+
+  isSessionActive(): boolean {
+    return this.current !== null;
+  }
+
+  async startSession(profileSlug: string): Promise<{ sessionId: string }> {
+    if (this.current) {
+      throw new Error(
+        "session-manager: a session is already active; close it before starting another.",
+      );
+    }
+    const handle = await createSession(this.deps.sessionsRoot, { profileSlug });
+    this.current = handle.metadata;
+    return { sessionId: handle.sessionId };
+  }
+
+  /**
+   * Returns instantly, regardless of digest latency (D24 / this phase's own
+   * exit criterion): the real disk work here (stamping `endedAt`,
+   * regenerating `transcript.md`) is fast, local I/O, never a model call —
+   * the digest itself is fired via {@link runDigestDetached} and
+   * deliberately never awaited by this method. `null` when no session is
+   * currently active (nothing to close).
+   */
+  async closeSession(): Promise<{ sessionId: string } | null> {
+    if (!this.current) return null;
+    const sessionId = this.current.sessionId;
+    this.current = null;
+    await closeSessionOnDisk(this.deps.sessionsRoot, sessionId);
+    void this.runDigestDetached(sessionId);
+    return { sessionId };
+  }
+
+  private async runDigestDetached(sessionId: string): Promise<void> {
+    // Guards against ever firing two overlapping digest calls for the same
+    // session within one process run (e.g. a resume-scan racing a close for
+    // the same id, or a manual retry racing the automatic resume) — "never
+    // double-charges" holds within a run, not only across the pending-mark
+    // that protects it across relaunches.
+    if (this.inFlightDigests.has(sessionId)) return;
+    this.inFlightDigests.add(sessionId);
+    this.deps.onDigestStarted?.(sessionId);
+    try {
+      const run = this.deps.runDigest ?? runSessionDigest;
+      const outcome = await run(sessionId, {
+        sessionsRoot: this.deps.sessionsRoot,
+        profilesRoot: this.deps.profilesRoot,
+        resolveProvider: this.deps.resolveProvider,
+      });
+      this.deps.onDigestFinished?.(sessionId, outcome);
+    } finally {
+      this.inFlightDigests.delete(sessionId);
+    }
+  }
+
+  /**
+   * `bootstrap()`'s resume-on-launch (docs/execution-plan.md Phase 9): scans
+   * every stored session for a `pending` digest mark below the attempt cap
+   * and resumes each — real, testable startup behaviour, not just
+   * documented intent. Returns the ids it resumed, for the caller/tests to
+   * assert against without depending on timing.
+   */
+  async resumePendingDigests(): Promise<string[]> {
+    const sessions = await listSessions(this.deps.sessionsRoot);
+    const resumed: string[] = [];
+    for (const summary of sessions) {
+      if (summary.digest.status === "pending" && summary.digest.attempts < DIGEST_MAX_ATTEMPTS) {
+        resumed.push(summary.sessionId);
+        void this.runDigestDetached(summary.sessionId);
+      }
+    }
+    return resumed;
+  }
+
+  /** D24's own "Generate summary" manual retry — any stored session, terminal or not, is eligible; a terminal (`failed`/`refused`) digest is reset to a fresh attempt cycle first. Outcome is delivered via `onDigestFinished`, matching every other async path in this app. */
+  async generateDigest(sessionId: string): Promise<void> {
+    const sessions = await listSessions(this.deps.sessionsRoot);
+    const summary = sessions.find((s) => s.sessionId === sessionId);
+    if (!summary) return;
+    if (summary.digest.status === "failed" || summary.digest.status === "refused") {
+      await resetSessionDigestForRetry(this.deps.sessionsRoot, sessionId);
+    }
+    void this.runDigestDetached(sessionId);
+  }
+
+  /** The live event log for whatever session is current right now — a stable object reference `thread.ipc.ts`/`ask-session.ts` hold onto unchanged; each method re-resolves `this.current` at call time. */
+  readonly eventLog: SessionEventLog = {
+    // Deliberately `async` (not a plain function returning a promise) so
+    // the "no session active" guard always surfaces as a *rejected*
+    // promise, matching this method's own `Promise<void>` contract exactly
+    // — a synchronous throw here would instead throw out of the caller's
+    // own call expression, before any `.catch`/`await` had a chance to see it.
+    append: async (event: SessionEvent): Promise<void> => {
+      if (!this.current) {
+        throw new Error("session-manager: no session is active — start one before capturing.");
+      }
+      await appendSessionEvent(this.deps.sessionsRoot, this.current.sessionId, event);
+    },
+    readAll: (): Promise<SessionEvent[]> => {
+      if (!this.current) return Promise.resolve([]);
+      return readSessionEvents(this.deps.sessionsRoot, this.current.sessionId);
+    },
+  };
+
+  /** `null` when no session is active — screenshots live inside the current session's own folder, re-rooted from Phase 7's single fixed placeholder directory (see `docs/progress.md`'s Phase 7 "Phase 9 caveat" and this phase's own entry). */
+  getScreenshotsRoot(): string | null {
+    if (!this.current) return null;
+    return join(sessionDir(this.deps.sessionsRoot, this.current.sessionId), SCREENSHOTS_DIR_NAME);
+  }
+}

@@ -1,0 +1,360 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
+import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
+import {
+  readSessionMetadata,
+  updateSessionMetadata,
+} from "@invisible-assistant/overlay-core/session-store";
+import { createSession } from "@invisible-assistant/overlay-core/session-store";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionManager } from "./session-manager";
+
+let sessionsRoot: string;
+let profilesRoot: string;
+
+beforeEach(async () => {
+  sessionsRoot = await mkdtemp(join(tmpdir(), "overlay-desktop-session-manager-sessions-"));
+  profilesRoot = await mkdtemp(join(tmpdir(), "overlay-desktop-session-manager-profiles-"));
+});
+
+afterEach(async () => {
+  await rm(sessionsRoot, { recursive: true, force: true });
+  await rm(profilesRoot, { recursive: true, force: true });
+});
+
+const OK_RESULT: ReasoningSessionResult = {
+  ok: true,
+  port: { sendToProvider: () => (async function* () {})() },
+  modelId: "fake",
+  reasoningMode: "gemini",
+};
+
+describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () => {
+  it("has no active session before startSession is called", () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+    });
+    expect(manager.isSessionActive()).toBe(false);
+    expect(manager.getCurrentSessionId()).toBeNull();
+    expect(manager.getScreenshotsRoot()).toBeNull();
+  });
+
+  it("startSession creates a real session folder and becomes current", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+    });
+
+    const { sessionId } = await manager.startSession("interview");
+
+    expect(manager.isSessionActive()).toBe(true);
+    expect(manager.getCurrentSessionId()).toBe(sessionId);
+    expect(manager.getCurrentProfileSlug()).toBe("interview");
+    expect(manager.getScreenshotsRoot()).toBe(join(sessionsRoot, sessionId, "screenshots"));
+
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.profileSlug).toBe("interview");
+    expect(metadata?.endedAt).toBeNull();
+  });
+
+  it("refuses to start a second session while one is already active", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+    });
+    await manager.startSession("interview");
+    await expect(manager.startSession("meeting")).rejects.toThrow(/already active/);
+  });
+
+  it("eventLog.append writes into the current session's own real event log", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+    });
+    await manager.startSession("interview");
+
+    await manager.eventLog.append({ t: 1, kind: "speech", speaker: "them", text: "hello" });
+    await expect(manager.eventLog.readAll()).resolves.toEqual([
+      { t: 1, kind: "speech", speaker: "them", text: "hello" },
+    ]);
+  });
+
+  it("eventLog.append throws a clear error when no session is active", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+    });
+    await expect(
+      manager.eventLog.append({ t: 1, kind: "speech", speaker: "them", text: "x" }),
+    ).rejects.toThrow(/no session is active/);
+  });
+
+  it("eventLog.readAll returns an empty array (not a throw) when no session is active", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+    });
+    await expect(manager.eventLog.readAll()).resolves.toEqual([]);
+  });
+
+  it("closeSession returns null when no session is active", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+    });
+    await expect(manager.closeSession()).resolves.toBeNull();
+  });
+
+  it("closeSession clears the current session and writes real endedAt/transcript to disk", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      runDigest: async () => ({ kind: "complete", summary: "x" }) satisfies DigestRunOutcome,
+    });
+    const { sessionId } = await manager.startSession("interview");
+    await manager.eventLog.append({ t: 1, kind: "speech", speaker: "them", text: "hi" });
+
+    const result = await manager.closeSession();
+
+    expect(result).toEqual({ sessionId });
+    expect(manager.isSessionActive()).toBe(false);
+    expect(manager.getScreenshotsRoot()).toBeNull();
+
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.endedAt).toBeTypeOf("number");
+  });
+});
+
+describe("SessionManager — close is instant regardless of digest latency (D24 / this phase's own exit criterion)", () => {
+  it("closeSession's own promise resolves even though the injected digest call NEVER resolves", async () => {
+    let digestWasStarted = false;
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      // Deliberately never resolves. If SessionManager.closeSession ever
+      // awaited this (directly or indirectly), the test below would hang
+      // until Vitest's own timeout — that failure mode IS the proof, not a
+      // timing heuristic.
+      runDigest: () => {
+        digestWasStarted = true;
+        return new Promise<DigestRunOutcome>(() => {});
+      },
+    });
+    await manager.startSession("interview");
+
+    const result = await manager.closeSession();
+
+    expect(result).not.toBeNull();
+    // The digest was genuinely fired (fire-and-forget), not merely skipped —
+    // proving this is real detachment, not an accidental no-op.
+    expect(digestWasStarted).toBe(true);
+  });
+
+  it("onDigestStarted fires synchronously-soon after close, without waiting for the digest to finish", async () => {
+    const started: string[] = [];
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      onDigestStarted: (sessionId) => started.push(sessionId),
+      runDigest: () => new Promise<DigestRunOutcome>(() => {}),
+    });
+    const { sessionId } = await manager.startSession("interview");
+
+    await manager.closeSession();
+    // Flush one microtask turn so the fire-and-forget digest's own
+    // synchronous prelude (marking in-flight, calling onDigestStarted) has
+    // had a chance to run — still real evidence, not a fixed wall-clock wait.
+    await Promise.resolve();
+
+    expect(started).toEqual([sessionId]);
+  });
+});
+
+describe("SessionManager — the digest actually completes and reports back (not just detached, but real)", () => {
+  it("onDigestFinished eventually fires with the real outcome once the digest call resolves", async () => {
+    let resolveDigest!: (outcome: DigestRunOutcome) => void;
+    const digestPromise = new Promise<DigestRunOutcome>((resolve) => {
+      resolveDigest = resolve;
+    });
+    const finished: Array<{ sessionId: string; outcome: DigestRunOutcome }> = [];
+
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      onDigestFinished: (sessionId, outcome) => finished.push({ sessionId, outcome }),
+      runDigest: () => digestPromise,
+    });
+    const { sessionId } = await manager.startSession("interview");
+    await manager.closeSession();
+
+    expect(finished).toEqual([]); // not yet — still pending
+
+    resolveDigest({ kind: "complete", summary: "done" });
+    await digestPromise;
+    await Promise.resolve();
+
+    expect(finished).toEqual([{ sessionId, outcome: { kind: "complete", summary: "done" } }]);
+  });
+});
+
+describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launch, Phase 9)", () => {
+  it("resumes a session left pending below the attempt cap, and calls the digest for it", async () => {
+    const handle = await createSession(sessionsRoot, { profileSlug: "interview" });
+    await updateSessionMetadata(sessionsRoot, handle.sessionId, (current) => ({
+      ...current,
+      endedAt: 2000,
+      digest: { status: "pending", attempts: 1 },
+    }));
+
+    const runDigest = vi.fn(
+      async () => ({ kind: "complete", summary: "resumed" }) as DigestRunOutcome,
+    );
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      runDigest,
+    });
+
+    const resumed = await manager.resumePendingDigests();
+    expect(resumed).toEqual([handle.sessionId]);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(runDigest).toHaveBeenCalledWith(handle.sessionId, expect.anything());
+  });
+
+  it("does NOT resume a session already at the attempt cap, already complete, or refused — never double-charges", async () => {
+    const complete = await createSession(sessionsRoot, { profileSlug: "interview" });
+    await updateSessionMetadata(sessionsRoot, complete.sessionId, (current) => ({
+      ...current,
+      endedAt: 2000,
+      digest: { status: "complete", attempts: 1, completedAt: 2100 },
+    }));
+
+    const capped = await createSession(sessionsRoot, { profileSlug: "interview" });
+    await updateSessionMetadata(sessionsRoot, capped.sessionId, (current) => ({
+      ...current,
+      endedAt: 2000,
+      digest: { status: "pending", attempts: 3 },
+    }));
+
+    const refused = await createSession(sessionsRoot, { profileSlug: "secret" });
+    await updateSessionMetadata(sessionsRoot, refused.sessionId, (current) => ({
+      ...current,
+      endedAt: 2000,
+      digest: { status: "refused", attempts: 1, lastError: "confidential" },
+    }));
+
+    const runDigest = vi.fn(async () => ({ kind: "complete", summary: "x" }) as DigestRunOutcome);
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      runDigest,
+    });
+
+    const resumed = await manager.resumePendingDigests();
+    expect(resumed).toEqual([]);
+    expect(runDigest).not.toHaveBeenCalled();
+  });
+
+  it("a second resumePendingDigests call (simulating a second launch) does not re-fire an already-completed digest", async () => {
+    const handle = await createSession(sessionsRoot, { profileSlug: "interview" });
+    await updateSessionMetadata(sessionsRoot, handle.sessionId, (current) => ({
+      ...current,
+      endedAt: 2000,
+      digest: { status: "pending", attempts: 0 },
+    }));
+
+    const runDigest = vi.fn(async (sessionId: string) => {
+      await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+        ...current,
+        digest: { status: "complete", attempts: 1, completedAt: 3000 },
+      }));
+      return { kind: "complete", summary: "x" } as DigestRunOutcome;
+    });
+
+    // Real synchronisation on the digest's own completion — not a fixed
+    // number of microtask flushes — so the second "launch" below only ever
+    // starts once the first digest has genuinely landed on disk.
+    let firstDigestFinished!: () => void;
+    const firstDigestFinishedPromise = new Promise<void>((resolve) => {
+      firstDigestFinished = resolve;
+    });
+
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      runDigest,
+      onDigestFinished: () => firstDigestFinished(),
+    });
+
+    await manager.resumePendingDigests();
+    await firstDigestFinishedPromise;
+    expect(runDigest).toHaveBeenCalledTimes(1);
+
+    // A fresh manager instance, exactly simulating a second app launch.
+    const secondLaunchManager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      runDigest,
+    });
+    await secondLaunchManager.resumePendingDigests();
+    expect(runDigest).toHaveBeenCalledTimes(1); // still 1 — the completed session was never resumed again
+  });
+});
+
+describe("SessionManager — generateDigest (D24's own manual 'Generate summary' way back)", () => {
+  it("resets a failed digest and retries it", async () => {
+    const handle = await createSession(sessionsRoot, { profileSlug: "interview" });
+    await updateSessionMetadata(sessionsRoot, handle.sessionId, (current) => ({
+      ...current,
+      endedAt: 2000,
+      digest: { status: "failed", attempts: 3, lastError: "boom" },
+    }));
+
+    const runDigest = vi.fn(
+      async () => ({ kind: "complete", summary: "retried" }) as DigestRunOutcome,
+    );
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      runDigest,
+    });
+
+    await manager.generateDigest(handle.sessionId);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(runDigest).toHaveBeenCalledWith(handle.sessionId, expect.anything());
+  });
+
+  it("does nothing for an unknown session id", async () => {
+    const runDigest = vi.fn(async () => ({ kind: "complete", summary: "x" }) as DigestRunOutcome);
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      runDigest,
+    });
+    await manager.generateDigest("does-not-exist");
+    expect(runDigest).not.toHaveBeenCalled();
+  });
+});
