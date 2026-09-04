@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { HistoryPage } from "@renderer/features/history/history-page";
 import { OnboardingFlow } from "@renderer/features/onboarding/onboarding-flow";
 import { ProfilesPage } from "@renderer/features/profiles/profiles-page";
 import { SettingsPage } from "@renderer/features/settings/settings-page";
@@ -9,7 +10,7 @@ import { useClickThrough } from "./click-through-context";
 import { useSettings } from "./settings-context";
 import styles from "./app.module.css";
 
-const TABS = ["shell", "profiles", "settings"] as const;
+const TABS = ["shell", "profiles", "history", "settings"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -77,7 +78,9 @@ export function App() {
                 ? t("nav.shell")
                 : candidate === "profiles"
                   ? t("nav.profiles")
-                  : t("settings.title")}
+                  : candidate === "history"
+                    ? t("nav.history")
+                    : t("settings.title")}
             </button>
           ))}
         </nav>
@@ -89,6 +92,8 @@ export function App() {
             <ShellPage />
           ) : tab === "profiles" ? (
             <ProfilesPage />
+          ) : tab === "history" ? (
+            <HistoryPage />
           ) : (
             <SettingsPage onReplayOnboarding={() => setReplayOnboarding(true)} />
           )}

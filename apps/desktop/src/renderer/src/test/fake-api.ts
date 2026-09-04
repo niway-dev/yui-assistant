@@ -15,7 +15,11 @@ import {
   type ProfileNoteDto,
   type ProfileOperationResult,
   type ProfileSummaryDto,
+  type CurrentSession,
+  type DigestRunOutcome,
+  type SessionDigestFinishedPayload,
   type SessionEvent,
+  type SessionSummary,
   type ShortcutAction,
   type ShortcutSettings,
   type SystemAudioStrategy,
@@ -84,6 +88,14 @@ export function installFakeApi(
     /** Auto-delivered (asynchronously, matching real IPC timing) after every `ask.ask()` call, tagged with that call's askId. Defaults to a single `done` event with a fake answer. Set `[]` and drive `emitAskChunk` manually for finer control. */
     askEvents?: AskStreamEvent[];
     geminiHasKey?: boolean;
+    /** Seeds `session.getCurrent()` — `null` (default) means no session is active yet. */
+    currentSession?: CurrentSession | null;
+    /** Seeds `session.listHistory()` — the History view's own list. */
+    sessionHistory?: SessionSummary[];
+    /** Seeds `session.getEvents(sessionId)` per session id — the History detail view's own events. */
+    sessionEventsBySessionId?: Record<string, SessionEvent[]>;
+    /** What `session.close()` auto-delivers via `onDigestStarted`/`onDigestFinished`, matching real "detached, reports back later" timing. Defaults to a `complete` outcome. */
+    digestOutcome?: DigestRunOutcome;
   } = {},
 ): {
   settings: AppSettings;
@@ -114,6 +126,18 @@ export function installFakeApi(
   /** Publishes one `ask:chunk`-shaped event to every `ask.onChunk` subscriber, for a given askId — the fake's manual-control counterpart to the auto-delivered `askEvents` default. */
   emitAskChunk: (askId: string, event: AskStreamEvent) => void;
   geminiHasKey: boolean;
+  /** `null` when no session is active — mutate directly, or use `session.start()`/`session.close()` through the fake API itself. */
+  currentSession: CurrentSession | null;
+  /** Every profile slug `session.start()` was called with, in order. */
+  sessionStartCalls: string[];
+  sessionCloseCalls: number;
+  /** Every session id `session.generateDigest()` was called with, in order. */
+  generateDigestCalls: string[];
+  sessionHistory: SessionSummary[];
+  /** Publishes a `session:digest-started`-shaped event to every subscriber — the fake's manual-control counterpart to `session.close()`'s auto-delivered default. */
+  emitDigestStarted: (sessionId: string) => void;
+  /** Publishes a `session:digest-finished`-shaped event to every subscriber. */
+  emitDigestFinished: (payload: SessionDigestFinishedPayload) => void;
 } {
   const state = {
     settings: {
@@ -142,11 +166,17 @@ export function installFakeApi(
     captureScreenshotCalls: 0,
     askCalls: [] as AskRequest[],
     geminiHasKey: initial.geminiHasKey ?? false,
-    // Referencing `threadEventListeners`/`threadNavigateListeners`/`askChunkListeners`
-    // (declared further down, alongside every other `*Listeners` set) is safe
-    // here: these functions are only ever *called* later, well after those
-    // declarations have run — a standard self-referential-closure pattern,
-    // not a real temporal-dead-zone hazard.
+    currentSession: initial.currentSession ?? null,
+    sessionStartCalls: [] as string[],
+    sessionCloseCalls: 0,
+    generateDigestCalls: [] as string[],
+    sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
+    // Referencing `threadEventListeners`/`threadNavigateListeners`/`askChunkListeners`/
+    // `digestStartedListeners`/`digestFinishedListeners` (declared further
+    // down, alongside every other `*Listeners` set) is safe here: these
+    // functions are only ever *called* later, well after those declarations
+    // have run — a standard self-referential-closure pattern, not a real
+    // temporal-dead-zone hazard.
     emitThreadEvent: (event: SessionEvent): void => {
       state.threadEvents = [...state.threadEvents, event];
       for (const listener of threadEventListeners) listener(event);
@@ -156,6 +186,12 @@ export function installFakeApi(
     },
     emitAskChunk: (askId: string, event: AskStreamEvent): void => {
       for (const listener of askChunkListeners) listener({ askId, event });
+    },
+    emitDigestStarted: (sessionId: string): void => {
+      for (const listener of digestStartedListeners) listener(sessionId);
+    },
+    emitDigestFinished: (payload: SessionDigestFinishedPayload): void => {
+      for (const listener of digestFinishedListeners) listener(payload);
     },
   };
 
@@ -189,6 +225,8 @@ export function installFakeApi(
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
   const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
+  const digestStartedListeners = new Set<(sessionId: string) => void>();
+  const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -482,6 +520,49 @@ export function installFakeApi(
       },
       geminiClearKey: async () => {
         state.geminiHasKey = false;
+      },
+    },
+    session: {
+      getCurrent: async () => state.currentSession,
+      start: async (profileSlug: string) => {
+        state.sessionStartCalls = [...state.sessionStartCalls, profileSlug];
+        const sessionId = `fake-session-${state.sessionStartCalls.length}`;
+        state.currentSession = { sessionId, profileSlug };
+        return { sessionId };
+      },
+      close: async () => {
+        state.sessionCloseCalls += 1;
+        const closed = state.currentSession;
+        state.currentSession = null;
+        if (!closed) return null;
+        // Auto-delivered on a macrotask, matching `ask.ask()`'s own
+        // "detached, reports back later" timing — never awaited by this
+        // method itself, so a test asserting `close()` resolves promptly
+        // never accidentally waits on the digest too.
+        const outcome: DigestRunOutcome = initial.digestOutcome ?? {
+          kind: "complete",
+          summary: "A fake digest.",
+        };
+        setTimeout(() => {
+          state.emitDigestStarted(closed.sessionId);
+          setTimeout(() => {
+            state.emitDigestFinished({ sessionId: closed.sessionId, outcome });
+          }, 0);
+        }, 0);
+        return { sessionId: closed.sessionId };
+      },
+      onDigestStarted: (listener) => {
+        digestStartedListeners.add(listener);
+        return () => digestStartedListeners.delete(listener);
+      },
+      onDigestFinished: (listener) => {
+        digestFinishedListeners.add(listener);
+        return () => digestFinishedListeners.delete(listener);
+      },
+      listHistory: async () => state.sessionHistory,
+      getEvents: async (sessionId: string) => initial.sessionEventsBySessionId?.[sessionId] ?? [],
+      generateDigest: async (sessionId: string) => {
+        state.generateDigestCalls = [...state.generateDigestCalls, sessionId];
       },
     },
   };

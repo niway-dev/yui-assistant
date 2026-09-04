@@ -1,25 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { AskPanel } from "@renderer/features/ask/ask-panel";
+import { SessionControls } from "@renderer/features/session/session-controls";
+import { useSession } from "@renderer/features/session/use-session";
 import { Button } from "@renderer/ui/button";
 import { ThreadView, type ThreadViewHandle } from "./thread-view";
 import styles from "./live-thread-panel.module.css";
 import { useThreadEvents } from "./use-thread-events";
 
 /**
- * Composes the live event source (`useThreadEvents`), the pure renderer
- * (`<ThreadView>`), shortcut-driven navigation, and the manual-screenshot
- * button into the one surface `<ShellPage>` actually mounts. `<ThreadView>`
- * itself stays presentational (`events` in, rows out) — everything IPC-shaped
- * lives here, one layer up, so the equivalence test can exercise
- * `<ThreadView>` directly without this component's own live wiring.
+ * Composes the session lifecycle (`SessionControls`, Phase 9), the live
+ * event source (`useThreadEvents`), the pure renderer (`<ThreadView>`),
+ * shortcut-driven navigation, and the manual-screenshot button into the one
+ * surface `<ShellPage>` actually mounts. `<ThreadView>` itself stays
+ * presentational (`events` in, rows out) — everything IPC-shaped lives here,
+ * one layer up, so the equivalence test can exercise `<ThreadView>` directly
+ * without this component's own live wiring.
  */
 export function LiveThreadPanel() {
   const t = useTranslations();
-  const events = useThreadEvents();
+  const { currentSession } = useSession();
+  const events = useThreadEvents(currentSession?.sessionId ?? null);
   const threadRef = useRef<ThreadViewHandle>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
+  const sessionActive = currentSession !== null;
 
   // Shortcut-driven navigation (previous/next answer, scroll up/down): the
   // main process has no DOM of its own to scroll or bubble to focus, so it
@@ -61,19 +66,20 @@ export function LiveThreadPanel() {
 
   return (
     <section className={styles.panel}>
+      <SessionControls />
       <ThreadView ref={threadRef} events={events} />
       <div className={styles.controls}>
         <Button
           type="button"
           variant="secondary"
-          disabled={isCapturing}
+          disabled={isCapturing || !sessionActive}
           onClick={() => void captureScreenshot()}
         >
           {isCapturing ? t("thread.capturing") : t("thread.captureButton")}
         </Button>
         {captureError && <p className={styles.error}>{captureError}</p>}
       </div>
-      <AskPanel />
+      <AskPanel disabled={!sessionActive} />
     </section>
   );
 }

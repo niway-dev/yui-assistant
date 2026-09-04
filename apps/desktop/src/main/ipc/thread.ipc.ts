@@ -2,12 +2,21 @@ import { BrowserWindow, ipcMain } from "electron";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { IPC_CHANNELS, type ThreadNavigateAction } from "@shared/types";
 import { captureScreenshot } from "../capture/screenshot-capture";
+import type { SessionEventLog } from "../session/session-manager";
 import { readScreenshotAsDataUrl, saveScreenshotPng } from "../thread/screenshot-store";
-import type { SessionEventLog } from "../thread/session-event-log";
 
 export interface RegisterThreadIpcOptions {
   eventLog: SessionEventLog;
-  screenshotsRoot: string;
+  /**
+   * A *live* getter, not a fixed path (`docs/execution-plan.md` Phase 9):
+   * screenshots now live inside the current session's own folder
+   * (`<sessionsRoot>/<sessionId>/screenshots/`), so this is re-resolved on
+   * every call rather than captured once at `bootstrap()` time. `null` means
+   * no session is currently active — capture is unavailable, the same way
+   * "no screen source" already is, rather than a thrown error for an
+   * ordinary, expected state.
+   */
+  getScreenshotsRoot: () => string | null;
   getCaptureDisplayId: () => string | null;
 }
 
@@ -25,14 +34,16 @@ export interface ThreadIpc {
 }
 
 /**
- * The live session thread's IPC surface (`docs/execution-plan.md` Phase 7).
- * Composes three already-tested pieces — the live `desktopCapturer` call
+ * The live session thread's IPC surface (`docs/execution-plan.md` Phase 7,
+ * rewired in Phase 9 onto a real per-session folder). Composes three
+ * already-tested pieces — the live `desktopCapturer` call
  * (`captureScreenshot`), the pure-ish file store (`screenshot-store.ts`), and
- * the placeholder event log (`session-event-log.ts`) — into the one flow a
- * manual screenshot actually needs: capture -> save PNG -> build a `screen`
- * event with a *relative* `imageRef` -> append -> broadcast. Nothing here
- * ever hands a byte of image data to the event log — only the relative
- * reference `saveScreenshotPng` returns.
+ * the current session's own real event log (`eventLog`, backed by
+ * `SessionManager` — see `src/main/index.ts`'s `bootstrap()`) — into the one
+ * flow a manual screenshot actually needs: capture -> save PNG -> build a
+ * `screen` event with a *relative* `imageRef` -> append -> broadcast.
+ * Nothing here ever hands a byte of image data to the event log — only the
+ * relative reference `saveScreenshotPng` returns.
  */
 export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc {
   const broadcastEvent = (event: SessionEvent): void => {
@@ -48,11 +59,14 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
   };
 
   const captureAndAppend = async (): Promise<SessionEvent | null> => {
+    const screenshotsRoot = options.getScreenshotsRoot();
+    if (!screenshotsRoot) return null; // no active session — nothing to capture into
+
     const captured = await captureScreenshot(options.getCaptureDisplayId());
     if (!captured) return null;
 
     const t = Date.now();
-    const saved = await saveScreenshotPng(options.screenshotsRoot, captured.pngBuffer, t);
+    const saved = await saveScreenshotPng(screenshotsRoot, captured.pngBuffer, t);
     // The only place a `screen` event is ever constructed in this build:
     // `imageRef` is always `saved.imageRef` (a relative path built by
     // `screenshot-ref.ts`) — never the buffer, never a data URI. See
@@ -72,7 +86,9 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     if (typeof imageRef !== "string") {
       throw new Error("thread:get-screenshot expects a string imageRef");
     }
-    return readScreenshotAsDataUrl(options.screenshotsRoot, imageRef);
+    const screenshotsRoot = options.getScreenshotsRoot();
+    if (!screenshotsRoot) return null;
+    return readScreenshotAsDataUrl(screenshotsRoot, imageRef);
   });
 
   return { captureScreenshot: captureAndAppend, navigate: broadcastNavigate };

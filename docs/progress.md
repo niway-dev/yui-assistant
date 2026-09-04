@@ -3016,3 +3016,388 @@ directly) — the pre-existing `docs/specs/2026-07-13-design-tokens-package-desi
 and was not touched.
 
 ---
+
+## Phase 9 — Persistence and the post-session loop
+
+**Date:** 2026-09-04
+**Status:** exit criteria demonstrated for every slice this environment can honestly demonstrate. The
+digest call is built for real, through Phase 8's provider port, and tested exclusively against a
+mocked/scripted provider response — **never a real network call**, per this phase's own carried-forward
+central constraint (there is no `GEMINI_API_KEY` anywhere in this environment). Everything else about
+the persistence/post-session loop — the per-session folder, the transcript, the digest orchestration and
+its pending-mark/attempt-cap/refusal state machine, history.md trimming, the detached-close/resume-on-
+launch behaviour, and the History view — is fully real and tested, with no gate at all.
+
+### Branch note
+
+The exact worktree/branch-name conflict Phases 3, 5, 6 and 7 each hit and documented recurred here:
+`phase-9-persistence` (based on `phase-8-reasoning`'s tip, commit `62f251e`) was already checked out in
+the sibling main checkout. A new local branch, `phase-9-persistence-work`, was created at that exact
+commit (`git checkout -b phase-9-persistence-work 62f251e`) — content-wise indistinguishable from
+continuing directly on `phase-9-persistence`.
+
+### Scope, decided before writing any code
+
+Per the task's own explicit instruction, four judgment calls were made up front rather than discovered
+mid-implementation:
+
+1. **What "close a session" means in this build, today.** There is still no real live-capture-driven
+   session lifecycle (no VAD, no audio wiring — that is Phase 4/5/8/11 territory this phase does not
+   touch). The honest trigger this phase builds is a pair of explicit UI actions in the Overlay tab —
+   `SessionControls`'s "Start session" (with a profile picker, reusing Phase 6's `useProfiles()` exactly
+   the way `AskPanel` already does) and "Close session" — alongside the existing manual-screenshot
+   button, matching the task's own suggested shape. **Why a "Start" action too, when only "close" was
+   named as required:** every session in this build belongs to exactly one profile (D17's own post-
+   session loop: the digest is appended to _that profile's_ `history.md`), so a session cannot be created
+   at all without a profile decision made somewhere — an explicit "Start" action with a profile picker is
+   the minimal, honest way to make that decision real rather than inventing an implicit "current profile"
+   setting nobody asked for. `Cmd/Ctrl+Enter`'s own Phase 7/8 "seam" comment in `bootstrap()` is
+   deliberately left untouched (still screenshot-capture only) — rewiring a global shortcut with no room
+   for a profile picker to also mean "start a session" would be inventing product behaviour the spec
+   doesn't describe for that exact key, the same discipline every prior phase applied to that seam.
+2. **The session-folder layout (D26).** `<sessionsRoot>/<sessionId>/` (`sessionsRoot` = `userData/sessions`,
+   matching every existing top-level store's own pattern) holding `session.json` (metadata, written
+   atomically via `atomic-file.ts`'s `writeAtomicRevisioned`, expectedRevision `null` on create — the
+   same primitive `profile.ts` already uses for `profile.md`), `events.jsonl` (append-only, `event-log.ts`
+   unchanged, just re-rooted per session instead of Phase 7's one placeholder file), and `transcript.md`
+   (regenerated and rewritten, write-then-rename, on every close — see `transcript-md.ts` below).
+   `sessionId` is `<ISO-8601 startedAt, `:`/`.`->`-`>-<random hex token>` — sortable and collision-
+   resistant, mirroring `screenshot-ref.ts`'s own timestamp+token filename scheme. Screenshots move
+   _inside_ each session's own folder too (`<sessionId>/screenshots/`), resolving the exact question
+   Phase 7's own progress entry flagged explicitly for this phase ("Phase 9 must decide how this
+   relative-ref scheme maps onto its real per-session folder layout") — and because `imageRef` was always
+   kept genuinely relative (never absolute), this re-rooting needed zero changes to `screenshot-ref.ts`
+   itself, exactly as that entry predicted.
+3. **The digest pending-mark / attempt-cap / refusal mechanism (D24).** `SessionDigestState` is an
+   explicit `{status, attempts, lastError?, completedAt?}` on `session.json`, with five statuses:
+   `not-started` (never closed), `pending` (marked the instant `closeSession` runs, _before_ any model
+   call — the exact D24 mark a crash mid-digest leaves behind), `complete`, `failed` (the attempt cap,
+   D24: 3, was reached on a genuine error — terminal for the automatic resume path only), and `refused`
+   — see judgment call 4. Attempts increment inside `runSessionDigest` itself, immediately before the
+   provider call, so a crash between the increment and the call landing costs at most one attempt, never
+   an untracked retry loop.
+4. **`refused` is a fifth status, deliberately distinct from `failed`'s attempt-cap accounting.** A
+   confidential profile's digest refusal (via the reused `resolveReasoningAccess` gate) is an instant,
+   local, no-network decision that will refuse _identically_ on every future attempt until Phase 11 adds
+   real local reasoning — folding it into `failed`'s "retry up to 3 times, then give up" semantics would
+   either waste three pointless local checks before going terminal, or (worse) make a privacy refusal
+   look, in the UI, exactly like a transient network failure worth a manual retry. `refused` is terminal
+   on the very first attempt and is never picked up by the automatic resume scan — this is a real
+   behavioural distinction from `failed`, not just cosmetic, documented directly in `session-store.ts`'s
+   `DigestStatus` doc comment. (A manual "Generate summary" retry, D24's own "way back" language, can
+   still reset either terminal state — see `SessionManager.generateDigest` below.)
+
+### Where things live — what was built
+
+**`packages/overlay-core`** (pure, no Electron — the existing `no-electron-dependency.test.ts` scan
+already covers every new file below):
+
+- `src/session-store.ts` (+ 19 tests) — session-as-folder (D26): `createSession`, `appendSessionEvent`/
+  `readSessionEvents` (thin wrappers over Phase 5's unchanged `event-log.ts`), `readSessionMetadata`,
+  `updateSessionMetadata` (a small read-modify-write retry loop against `RevisionMismatchError` — see
+  its own doc comment for why this is defensive robustness, not a real concurrency requirement, unlike
+  `history.md`'s genuinely concurrent writer below), `closeSession` (stamps `endedAt`, marks the digest
+  `pending`, regenerates+writes `transcript.md` — guards against closing an already-closed session, which
+  would otherwise silently reset a completed digest back to `pending`), `resetSessionDigestForRetry`
+  (D24's manual "way back"), `listSessions` (newest first — the History view's own list and the
+  resume-scan's source), `regenerateTranscript`/`readTranscript`, and a guarded `deleteSession` (mirrors
+  `profile.ts`'s `deleteProfile` guard, added defensively — this codebase never leaves a delete path
+  unguarded once it exists, even though this phase's own deliverables didn't name deletion).
+- `src/transcript-md.ts` (+ 7 tests) — `renderTranscriptMarkdown`: a pure function from the full event
+  array (every kind — speech, screenshots, asks, checklist) to readable Markdown, sorted by `t`
+  defensively, echo-flagged turns shown inline (never silently dropped, D23). Always derived; no code
+  path anywhere reads `transcript.md` back as a source of truth for anything (`session-store.ts`'s
+  `closeSession`/`regenerateTranscript` are its only two callers, both write-only).
+- `src/digest.ts` (+ 13 tests) — D17's post-session loop: `buildDigestTranscript` (speech-only, echo-
+  excluded — deliberately separate from `transcript-md.ts`'s full human-facing rendering, since the
+  digest prompt has no use for screenshot/ask/checklist rows), `DIGEST_INSTRUCTIONS` (agreements / open
+  items / names and roles / figures and dates, empty sections omitted, authored fresh from D17's own
+  one-line description — no prior prompt text existed to adapt, the same `base-instructions.ts`
+  precedent Phase 6 set), `runSessionDigest` (the whole orchestration: reads the closed session, calls
+  the _reused_ Phase 8 gate — see below — sends the digest request through `provider-port.ts`'s real
+  `collectProviderResponse`, appends the result to `history.md`, and transitions `SessionDigestState`),
+  and `parseHistoryEntries`/`serializeHistoryEntries`/`appendDigestToHistory` (D17's own trim to the
+  last N entries, default 20, a real parameter not a hardcoded constant). **One real bug caught by its
+  own test, not assumed away:** the first entry-heading regex (`/^## (.+)$/`) collided with a real
+  digest's own `## Agreements`/`## Open items` sub-headings — `DIGEST_INSTRUCTIONS` asks the model for
+  exactly the markdown shape that would have been misparsed as a second entry boundary. Fixed by
+  requiring the heading to be an exact ISO-8601 instant (the only shape this module itself ever writes),
+  caught immediately by `digest.test.ts`'s own round-trip test using realistic digest text, not
+  synthetic placeholder strings.
+- **The confidential hard stop is reused, not re-derived.** `runSessionDigest`'s `resolveProvider`
+  parameter is deliberately the exact same shape `apps/desktop/src/main/ai/ask-session.ts` already
+  takes (`(profile) => Promise<ReasoningSessionResult>`) — see "The confidential-digest refusal test,
+  isolated" in Evidence below, which drives the _real_ `createReasoningProvider` (not a bespoke fake
+  gate) and asserts the injected Gemini-port builder is never called, the identical structural proof
+  `reasoning-session.test.ts` already established for Ask in Phase 8. Zero new confidential-checking
+  logic exists anywhere in this phase.
+- `src/post-session-loop.integration.test.ts` (+ 2 tests) — this phase's headline evidence; see its own
+  section below.
+- `package.json` / `tsdown.config.ts` — three new exported subpaths (`./session-store`,
+  `./transcript-md`, `./digest`), matching the established one-subpath-per-concern convention. Still
+  zero runtime dependencies beyond Node builtins.
+
+**`apps/desktop`, main process:**
+
+- `src/main/session/session-manager.ts` (new, + 16 tests) — `SessionManager`, the one composition point
+  for a session's lifecycle: `startSession`/`closeSession` (the latter D24's own "returns instantly" —
+  see below), `resumePendingDigests` (`bootstrap()`'s real, testable startup behaviour), `generateDigest`
+  (D24's manual retry, resetting a terminal digest first), and two live surfaces other subsystems consume
+  unchanged — `eventLog` (a stable `{append, readAll}` object that resolves "whatever session is current"
+  at call time; `append` throws a clear error with no active session, `readAll` returns `[]`) and
+  `getScreenshotsRoot()` (`null` with no active session). `runDigest` is injectable (defaults to the real
+  `runSessionDigest`) — this is what makes "close is instant" and "resumes on next launch" independently,
+  deterministically testable without a real provider call. An in-memory `inFlightDigests` set guards
+  against ever firing two overlapping digest calls for the same session id within one process run.
+- `src/main/ipc/session.ipc.ts` (new, + 9 tests) — the request/response IPC surface (`session:get-current`
+  /`start`/`close`/`list-history`/`get-events`/`generate-digest`); the `digest-started`/`digest-finished`
+  _broadcast_ channels are deliberately wired in `bootstrap()` instead (see its own doc comment) — they
+  must be supplied to `SessionManager`'s constructor, before this function ever runs.
+- `src/main/ipc/thread.ipc.ts` — `RegisterThreadIpcOptions.screenshotsRoot: string` became
+  `getScreenshotsRoot: () => string | null`, re-resolved on every call instead of captured once at
+  `bootstrap()` time (screenshots now live inside whichever session is current); `captureAndAppend`/the
+  `get-screenshot` handler both return `null` gracefully (not a thrown error) with no active session —
+  two new tests pin this exactly.
+- `src/main/thread/session-event-log.ts` (deleted, with its test) — Phase 7's own placeholder single
+  fixed-path event log, fully superseded by `SessionManager.eventLog`; nothing in production code called
+  it anymore. `screenshot-store.ts`'s `resolveScreenshotsRoot` survives only as a small, generic
+  `<root>/screenshots` path-join helper its own test suite still uses to build a real path — its module
+  doc comment now says so explicitly, so a future reader doesn't mistake it for production wiring.
+- `src/main/index.ts` (`bootstrap()`) — `credentialsStore` construction moved earlier so
+  `SessionManager`'s `resolveProvider` can reuse `resolveReasoningProvider` verbatim (the same function,
+  the same instance, `ask-session.ts` already uses); `SessionManager` is constructed with
+  `onDigestStarted`/`onDigestFinished` broadcasting to every window; `sessionManager.resumePendingDigests()`
+  is called, unawaited, right after; `registerProfilesIpc`'s `isSessionActive` now reads
+  `sessionManager.isSessionActive()` (D30's own named Phase 8/9 seam, finally wired to something real);
+  `registerThreadIpc`/`registerAskIpc` both now take `sessionManager.eventLog`/`getScreenshotsRoot()`
+  instead of the deleted placeholder.
+
+**`apps/desktop`, shared types:** `src/shared/types/session.ts` (new — re-exports `SessionSummary`/
+`DigestStatus`/`DigestRunOutcome` directly from the pure package, matching `thread.ts`'s own "already
+exactly what crosses the boundary" pattern; `CurrentSession`/`SessionDigestFinishedPayload` are the two
+shapes with no pure-package equivalent); eight new `IPC_CHANNELS` entries; `DesktopApi.session`;
+`preload/index.ts`'s thin bridge for all eight.
+
+**`apps/desktop`, renderer:**
+
+- `src/renderer/src/features/session/` (new) — `use-session.ts` (+ 4 tests, the live hook: seeds
+  `getCurrent()`, tracks `onDigestStarted`/`onDigestFinished` as `lastDigestStatus`, exposes `start`/
+  `close`), `session-controls.tsx` (+ 7 tests, this phase's own explicit trigger: profile picker + Start
+  when idle, a status label + Close when active, a live digest-status line).
+- `src/renderer/src/features/history/` (new) — `use-session-history.ts` (list + per-session events,
+  refreshing the list on every `digest-finished` broadcast so a status badge never goes stale),
+  `history-page.tsx` (+ 4 tests): a list of every stored session with its digest-status badge, and a
+  detail view that feeds the selected session's real events into **the exact same `<ThreadView>`
+  component and `projectThread` projection** Phase 7 already built for the live view — no second
+  rendering path, per this phase's own explicit deliverable wording. A "Generate summary" button appears
+  only for a `failed`/`refused` session (D24's own "way back").
+- `src/renderer/src/app/app.tsx` — a fourth tab, "History", between Profiles and Settings.
+- `src/renderer/src/features/thread/use-thread-events.ts` — now takes a `sessionKey` parameter
+  (the current session's id, or `null`) and resets its own `events` state whenever it changes, so the
+  visible live thread starts fresh at a session boundary instead of showing a prior/closed session's
+  stale rows.
+- `src/renderer/src/features/thread/live-thread-panel.tsx` — mounts `<SessionControls>`; the manual-
+  screenshot button and `<AskPanel>` are both disabled while no session is active (`AskPanel` gained a
+  `disabled` prop) — avoids the awkward case where an Ask streams a full answer and only then fails to
+  persist it (`SessionManager.eventLog.append` requires an active session).
+- `src/renderer/src/test/fake-api.ts` — a `session` fake surface (`currentSession`, `sessionHistory`,
+  `sessionEventsBySessionId`, `emitDigestStarted`/`emitDigestFinished`); `close()` auto-delivers a
+  scripted `digestOutcome` on a macrotask pair, matching `ask.ask()`'s own established "detached, reports
+  back later" fake timing.
+
+**`packages/i18n/messages/{en,es}.json`** — new `session.*`/`history.*` namespaces plus `nav.history`,
+both locales, per ADR-0004.
+
+### This phase's headline finding: the second session with a profile visibly knows about the first
+
+`packages/overlay-core/src/post-session-loop.integration.test.ts` is real, executable proof across the
+real modules — event log -> digest -> `history.md` -> payload — with only the model call itself faked,
+exactly as the task specified:
+
+1. A real session is created (`createSession`), real `SpeechEvent`s are appended (`appendSessionEvent`),
+   and it is closed for real (`closeSession`) — all through `session-store.ts`'s actual disk-backed
+   functions, a real temp directory, no mocking below the provider call.
+2. `runSessionDigest` is called with a `resolveProvider` that returns a **scripted** `ProviderPort`
+   (`sendToProvider` yields one `done` event with fixed text) — the one and only faked piece, matching
+   this phase's central network constraint exactly.
+3. The scripted digest text is asserted to have genuinely landed in the profile's real `history.md` on
+   disk (read back through `profile.ts`'s own `readHistory`, not asserted against an in-memory value).
+4. A **second**, fresh session is created for the same profile, and Phase 6's own `assembleStablePrefix`
+   (`payload.ts`, completely untouched by this phase) is asked for its stable prefix, assembled the exact
+   same way `ask-session.ts` assembles it for a real Ask (notes + `history.md` content in the "Notes"
+   slot). The prefix **contains** what session 1's mocked digest wrote — the literal exit criterion.
+
+A second test in the same file extends this to a third session, proving the accumulation stays
+chronologically ordered across two prior digests before D17's trim ever needs to engage.
+
+### `history.md` trimming and Phase 6's N8 pinning test — reasoned through explicitly
+
+`payload.test.ts`'s N8 pinning test asserts that calling `assembleStablePrefix` **twice with the same
+`STABLE_INPUT` value** and different volatile input each time yields a byte-identical prefix — it proves
+the function has no hidden dependency on the clock or the conversation _for a fixed stable input_. It
+does not, and was never meant to, assert that a profile's stable input (notes, checklist, and — since
+Phase 6 — `history.md`) stays constant across the profile's whole lifetime; the entire point of the
+post-session loop is that it doesn't. Concretely: within any single session, `history.md` is read once
+by `ask-session.ts` and passed as a fixed `PayloadStableInput` to every Ask that session makes — the
+digest that would change it only ever runs _after_ the session closes (D24: detached from close), so
+`history.md` never changes out from under a session already in progress, which is exactly what N8 is
+actually protecting against (the prefix shifting mid-session because of the clock or something said).
+Trimming changes `history.md`'s content **between** sessions, which is the intended, load-bearing
+behaviour this whole phase exists to build — not a violation of N8, a different profile-derived input
+value the next session's own (still-pinned-for-its-own-duration) prefix is assembled from. `payload.ts`
+itself is untouched this phase, and `payload.test.ts` was not modified — nothing about its own contract
+changed; this section is the explicit reasoning the task asked for, not a code change.
+
+### Evidence
+
+All items run for real, output pasted verbatim — **no real network call, ever.**
+
+1. **`bun run check-types` (root)** — clean, `11 successful, 11 total`.
+2. **`bun run lint` (root, `--deny-warnings`)** — `Found 0 warnings and 0 errors` on 367 files.
+3. **Standalone: `cd packages/overlay-core && bun run test`** — `Test Files 28 passed (28)` /
+   `Tests 381 passed (381)` (41 new since Phase 8's own count of 340: `session-store.test.ts` 19,
+   `transcript-md.test.ts` 7, `digest.test.ts` 13, `post-session-loop.integration.test.ts` 2). Nothing
+   else running.
+4. **`cd apps/desktop && bun run build`** — `electron-vite build` succeeds: main 558.82 kB, preload
+   14.87 kB, renderer 0.73 kB HTML + 19.85 kB CSS + 783.24 kB JS.
+5. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`; `desktop:test` —
+   `Test Files 50 passed | 1 skipped (51)` / `Tests 336 passed | 2 skipped (338)`.
+6. **`bun run verify` (root)** — real exit code `0` (checked via `$?` on its own, not piped through
+   another command): lint clean, `oxfmt --check` clean, check-types clean, full test suite green as in
+   (5); a confirming re-run shows `>>> FULL TURBO` (all 7 tasks cache-hit).
+7. **The "second session knows about the first" integration test, isolated** —
+   `cd packages/overlay-core && bunx vitest run src/post-session-loop.integration.test.ts --reporter=verbose`:
+
+   ```
+   ✓ src/post-session-loop.integration.test.ts > the post-session loop, end to end: the second session with a profile visibly knows about the first > session 1 closes -> a mocked digest call returns scripted summary text -> that text lands in history.md -> session 2's assembled stable prefix contains it 18ms
+   ✓ src/post-session-loop.integration.test.ts > the post-session loop, end to end: the second session with a profile visibly knows about the first > a THIRD session's prefix accumulates both prior digests, in order, until D17's trim caps it 7ms
+
+   Test Files  1 passed (1)
+        Tests  2 passed (2)
+   ```
+
+8. **The "close is instant regardless of digest latency" test, isolated** —
+   `cd apps/desktop && bunx vitest run src/main/session/session-manager.test.ts -t "close is instant" --reporter=verbose`:
+
+   ```
+   ✓ |main| ... > closeSession's own promise resolves even though the injected digest call NEVER resolves 6ms
+   ✓ |main| ... > onDigestStarted fires synchronously-soon after close, without waiting for the digest to finish 2ms
+
+   Test Files  1 passed (1)
+        Tests  2 passed | 14 skipped (16)
+   ```
+
+   The first case's own proof is structural, not a timing heuristic: `runDigest` is injected as a promise
+   that **never resolves**; if `SessionManager.closeSession` ever awaited it (directly or indirectly),
+   this test would hang until Vitest's own timeout rather than pass in 6ms.
+
+9. **The confidential-profile digest refusal test, isolated** —
+   `cd packages/overlay-core && bunx vitest run src/digest.test.ts -t "confidential profile" --reporter=verbose`:
+
+   ```
+   ✓ src/digest.test.ts > runSessionDigest > a confidential profile's digest is refused by the EXACT SAME gate an Ask uses (confidential-policy.ts, via reasoning-session.ts) — never constructs a real provider adapter, the same structural guarantee Phase 8 already proved for Ask 12ms
+
+   Test Files  1 passed (1)
+        Tests  1 passed | 12 skipped (13)
+   ```
+
+10. **The digest-resumes-on-next-launch test, isolated** —
+    `cd apps/desktop && bunx vitest run src/main/session/session-manager.test.ts -t "resumePendingDigests" --reporter=verbose`:
+
+    ```
+    ✓ |main| ... > resumes a session left pending below the attempt cap, and calls the digest for it 6ms
+    ✓ |main| ... > does NOT resume a session already at the attempt cap, already complete, or refused — never double-charges 4ms
+    ✓ |main| ... > a second resumePendingDigests call (simulating a second launch) does not re-fire an already-completed digest 3ms
+
+    Test Files  1 passed (1)
+         Tests  3 passed | 13 skipped (16)
+    ```
+
+11. **`cd apps/desktop && bun run test:e2e`** (Phase 1's smoke test) — **1 passed**, against the real
+    built app with every Phase 9 subsystem wired into `bootstrap()`. `test:e2e:overlay` (Phase 2's suite,
+    re-run for regression purposes only) — **4 passed, 2 skipped**, unchanged from every prior phase's
+    own documented result in this environment (steps 1a/1b/4a/4b pass for real; steps 2/3 skip on the
+    same documented capture-pipeline constraint, not a Phase 9 regression — this phase never touched the
+    overlay window).
+12. **`git status`** — clean of anything unintended immediately before committing; see "Clean-room
+    confirmation" below.
+
+### Judgment calls made this phase
+
+Beyond the four scoping decisions made up front (see "Scope, decided before writing any code"):
+
+- **`SessionManager.eventLog`/`getScreenshotsRoot()` as live, re-resolved surfaces rather than swapping
+  the object `thread.ipc.ts`/`ask-session.ts` hold onto.** Both take the exact same `{append, readAll}`
+  shape Phase 7/8 already defined; only `screenshotsRoot`'s type changed (`string` -> `() => string |
+null`), and `thread.ipc.ts`'s own test suite was extended (not rewritten) to cover the "no active
+  session" case explicitly. This kept the blast radius on two already-tested, working files as small as
+  the actual behavioural change (screenshots are now session-scoped) required.
+- **Deleting Phase 7's placeholder (`session-event-log.ts`) outright, not deprecating it in place.** The
+  task's own "Where things live" section names this file directly as what Phase 9 replaces; once
+  `bootstrap()` no longer called it, keeping it around untested-but-present would misrepresent the
+  current design to a future reader. `resolveScreenshotsRoot` in `screenshot-store.ts` was kept (its own
+  test suite still uses it as a generic path-join helper, and six call sites would have needed rewriting
+  for a function that remains completely correct, just no longer wired into production) — its module doc
+  comment says explicitly why.
+- **`AskPanel`/manual-screenshot-capture disabled with no active session, via a new `disabled` prop and
+  `sessionActive` gate, rather than left to fail on the backend.** Without this, a completed Ask with no
+  session active would stream a full answer to the renderer and only then throw on
+  `SessionManager.eventLog.append`'s final persist step (surfaced as a confusing late error after an
+  apparently-successful answer). Gating the UI is cheap and prevents the confusing case from ever being
+  reachable through normal use; the backend guard (`eventLog.append` throwing a clear message) stays as
+  defence in depth.
+- **`useThreadEvents` gained a `sessionKey` parameter that resets its own state on change.** Without this,
+  closing a session and starting a new one would leave the previous session's rows visibly lingering in
+  the live thread until the next event happened to arrive — a real, user-visible correctness gap directly
+  created by session boundaries now existing at all, fixed at the one hook this concern already lives in.
+- **A `digest.ts`-local `buildDigestTranscript`, not a shared helper reused from `ask-session.ts`'s own
+  near-identical private function.** The two are genuinely a few lines each and structurally similar
+  (speech-only, echo-excluded, speaker-labelled) but not proven identical in intent (a digest prompt may
+  reasonably want different framing from an Ask's transcript slot later); duplicating five lines was
+  judged lower-risk than touching an already-tested, working Phase 8 file to extract a shared abstraction
+  this phase doesn't strictly need.
+- **`transcript.md` is written with a plain write-then-rename, not `atomic-file.ts`'s revisioned
+  primitive.** Nothing ever reads its revision or needs optimistic-concurrency protection against a
+  second writer (it is regenerated wholesale on every close/regenerate call, always by this app alone) —
+  the revisioned primitive's extra bookkeeping would be pure overhead for a file that is, by design,
+  never partially updated.
+
+### Not yet exercised
+
+- **A real digest against a real model.** Everything short of the actual model call is demonstrated for
+  real: the payload the digest sends is exactly what `buildDigestTranscript`/`DIGEST_INSTRUCTIONS`
+  produce (asserted via a fake port seeing the real request shape in `digest.test.ts`), the response
+  flows through the real `provider-port.ts`/`profile.ts` machinery into a real, on-disk `history.md`, and
+  the confidential refusal genuinely blocks before any adapter is constructed. A real `GEMINI_API_KEY`
+  and a human running the app is the natural next step — the same class of gap Phase 8's own entry
+  recorded for the literal live Ask round-trip, carried forward unchanged to the digest.
+- **A real, continuous live-capture-driven session lifecycle.** Explicitly out of scope per the task's
+  own instructions (Phase 4/5/8/11 territory) — `SessionControls`'s explicit Start/Close buttons are this
+  build's own honest stand-in, as documented above.
+- **Windows/Linux.** Nothing new this phase reads `process.platform` (the pure package's own
+  `no-electron-dependency.test.ts` already asserts no new file does); the main-process/IPC/renderer code
+  added this phase has no platform-specific branch either — no new platform-specific gap beyond what
+  every prior phase already recorded (no hardware in this environment, since Phase 0).
+- **A second, independent verification pass of `resolveScreenshotsRoot`'s now-unused-in-production status
+  a year from now.** Flagged in its own module doc comment so a future contributor doesn't have to
+  rediscover why it's still there but nothing calls it — documented once, here and in the file itself,
+  not left implicit.
+
+### Clean-room confirmation
+
+`cheating-daddy-cris/{src,test,tools}` were never opened at any point in this phase — not read, listed,
+grepped, or searched, including git history. The only files opened from `cheating-daddy-cris` were
+`documentation/09-reimplementation-reference.md`'s "## 7. Session persistence and the post-session loop"
+section (read in full, per the task's own instruction, no other section) and `documentation/03-decisions.md`'s
+D17, D24, D26 (each read in full), both via `Read`, never copied verbatim — every module above is freshly
+authored TypeScript, composing only this repository's own already-built primitives (`atomic-file.ts`,
+`event-log.ts`, `profile.ts`, `provider-port.ts`, `reasoning-session.ts`). `DIGEST_INSTRUCTIONS` in
+particular was authored fresh from D17's own one-sentence description, the same "no prior prompt text to
+adapt from" precedent Phase 6 set for `BASE_INSTRUCTIONS`.
+
+No skill listed as off-limits by this phase's own task instructions (briefing/design-spec/brainstorming-
+style exploratory-output skills) was invoked at any point. `git status` immediately before committing was
+clean of anything unintended: every modified/untracked file is a deliberate, listed part of this phase's
+own deliverables; no `docs/briefings/`, `docs/design/`, or `docs/specs/*-design.md` files were created.
+
+---

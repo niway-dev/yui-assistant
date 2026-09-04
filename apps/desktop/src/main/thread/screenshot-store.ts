@@ -9,21 +9,26 @@ import {
 } from "@invisible-assistant/overlay-core/screenshot-ref";
 
 /**
- * Where manual screenshots live on disk, and how a saved file's on-disk
- * bytes relate to the *relative* `imageRef` a `screen` event actually
- * stores. There is no real per-session folder yet (`docs/execution-plan.md`
- * Phase 9: "Session = folder") — `SCREENSHOTS_DIR_NAME`
- * (`@invisible-assistant/overlay-core/screenshot-ref`) is a deliberate,
- * clearly-named placeholder root, resolved here under `app.getPath("userData")`,
- * matching every prior phase's own storage pattern
- * (`settings.json`/`overlay-window.json`/`profiles/`). **Phase 9 must decide
- * how this relative-ref scheme maps onto its real per-session folder
- * layout** — see `docs/progress.md`'s Phase 7 entry. Nothing here bakes in
- * an absolute path: `imageRef` stays `screenshots/<filename>.png` regardless
- * of where `screenshotsRoot` itself resolves to, which is what lets a future
- * phase re-root it with no data migration.
+ * How a saved screenshot's on-disk bytes relate to the *relative* `imageRef`
+ * a `screen` event actually stores. `saveScreenshotPng`/
+ * `readScreenshotAsDataUrl` below take `screenshotsRoot` as a plain
+ * parameter — they have never cared *which* directory that is, only that
+ * `imageRef` stays relative to it (`screenshot-ref.ts`'s own `SCREENSHOTS_DIR_NAME`
+ * subfolder name, never an absolute path).
+ *
+ * **Resolved by `docs/execution-plan.md` Phase 9:** the real root is now
+ * `<sessionsRoot>/<sessionId>/screenshots/` — inside each session's own
+ * folder (D26), computed by `SessionManager.getScreenshotsRoot()`
+ * (`src/main/session/session-manager.ts`), not this file. Phase 7's own
+ * fixed, single, non-session-scoped root is gone from `bootstrap()`'s real
+ * wiring; `resolveScreenshotsRoot` below survives only as a small, generic
+ * "build me a `screenshots/` subdirectory path" helper this file's own test
+ * suite still uses to construct a real path to exercise
+ * `saveScreenshotPng`/`readScreenshotAsDataUrl` against — nothing in
+ * production code calls it anymore.
  */
 
+/** A generic `<root>/screenshots` path-join helper — see the module doc for why this is no longer `bootstrap()`'s own screenshots root. */
 export function resolveScreenshotsRoot(userDataPath: string): string {
   return join(userDataPath, SCREENSHOTS_DIR_NAME);
 }

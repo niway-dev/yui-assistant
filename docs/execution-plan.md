@@ -372,17 +372,31 @@ app's stack). **Phase 9 is unblocked.**
 
 **Deliverables**
 
-- [ ] Session = folder: metadata written atomically and rarely, events appended.
-- [ ] Human-readable transcript regenerated from the log, never the reverse.
-- [ ] History view over stored sessions, using the same projection as the live view.
-- [ ] Digest: agreements, open items, names and roles, figures and dates — only what was said.
-- [ ] Digest appended to the profile's `history.md`, trimmed so the cached prefix cannot grow without bound.
-- [ ] Digest runs **detached from session close**, marked explicitly as pending, with an attempt cap.
-- [ ] Confidential profiles route their digest to local reasoning.
+- [x] Session = folder: metadata written atomically and rarely, events appended. — `packages/overlay-core/src/session-store.ts`.
+- [x] Human-readable transcript regenerated from the log, never the reverse. — `packages/overlay-core/src/transcript-md.ts`.
+- [x] History view over stored sessions, using the same projection as the live view. — `apps/desktop/src/renderer/src/features/history/history-page.tsx`, reuses `<ThreadView>`/`projectThread` directly.
+- [x] Digest: agreements, open items, names and roles, figures and dates — only what was said. — `packages/overlay-core/src/digest.ts`.
+- [x] Digest appended to the profile's `history.md`, trimmed so the cached prefix cannot grow without bound. — `appendDigestToHistory`, D17's N=20 default, configurable.
+- [x] Digest runs **detached from session close**, marked explicitly as pending, with an attempt cap. — `SessionManager.closeSession`/`resumePendingDigests`, D24's `SessionDigestState` (cap 3).
+- [x] Confidential profiles route their digest to local reasoning. — reuses Phase 8's `resolveReasoningAccess`/`createReasoningProvider` gate directly (no second check); refused today since local reasoning (Phase 11) does not exist yet, honestly, same as Ask.
 
 **Read:** `09` §7; D17, D24, D26.
 
 **Exit criteria:** closing a session is instant regardless of digest latency; killing the app mid-digest leaves work that resumes and never double-charges; the second session with a profile visibly knows about the first.
+
+**Status 2026-09-04: exit criteria demonstrated for every slice this environment can honestly demonstrate.**
+The digest call is built for real through Phase 8's provider port and tested exclusively against a
+mocked/scripted response — never a real network call, the same central constraint Phase 8 already
+carried. `packages/overlay-core/src/post-session-loop.integration.test.ts` demonstrates the headline exit
+criterion directly: a real session closes, a mocked digest lands real text in a real profile's
+`history.md`, and a second real session's `assembleStablePrefix` (Phase 6, untouched) contains it.
+"Close is instant" is proven structurally, not by timing: `SessionManager.closeSession`'s own test injects
+a digest promise that never resolves and still passes. "Resumes and never double-charges" is proven by a
+real `bootstrap()`-equivalent resume scan across two simulated launches. The confidential-digest refusal
+reuses Phase 8's real `createReasoningProvider` gate directly, proven never to construct a real adapter —
+zero new confidential-checking logic. See `docs/progress.md`'s Phase 9 entry for the full account,
+including the explicit reasoning on why `history.md` trimming does not put Phase 6's N8 pinning test at
+risk. **Phase 10 is unblocked.**
 
 ---
 

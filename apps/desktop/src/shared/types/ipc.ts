@@ -73,13 +73,13 @@ export const IPC_CHANNELS = {
   profilesUpdateNote: "profiles:update-note",
   profilesDeleteNote: "profiles:delete-note",
   profilesDelete: "profiles:delete",
-  /** The Phase 8/9 seam: always `false` in this build — see `registerProfilesIpc`'s `isSessionActive` parameter. */
+  /** D30's "the editor is read-only while a session runs" — wired to the real `SessionManager.isSessionActive()` as of Phase 9; see `registerProfilesIpc`'s `isSessionActive` parameter. */
   profilesIsLocked: "profiles:is-locked",
   /**
-   * The live session thread (`docs/execution-plan.md` Phase 7). There is no
-   * real session lifecycle yet (Phase 9) — every event this build produces
-   * (currently: manual screenshots only) accumulates in one fixed,
-   * placeholder event-log file; see `src/main/thread/session-event-log.ts`.
+   * The live session thread (`docs/execution-plan.md` Phase 7, rewired in
+   * Phase 9 onto a real per-session folder). Events accumulate in whatever
+   * session is currently active (`session:start`/`session:close` below) —
+   * `null`/empty when no session is active.
    */
   threadGetEvents: "thread:get-events",
   /** Captures a still image of the preference-selected display, saves it as a PNG, appends the resulting `screen` event, and returns it (`null` if no screen source is available at all). */
@@ -115,6 +115,29 @@ export const IPC_CHANNELS = {
   credentialsGeminiHasKey: "credentials:gemini-has-key",
   credentialsGeminiSetKey: "credentials:gemini-set-key",
   credentialsGeminiClearKey: "credentials:gemini-clear-key",
+  /**
+   * Session lifecycle and the post-session digest loop
+   * (`docs/execution-plan.md` Phase 9; D17/D24/D26). Replaces Phase 7's
+   * single, fixed placeholder event log with a real, closeable per-session
+   * folder — `session:start`/`session:close` are this build's own honest
+   * "start/close a session" trigger (an explicit Overlay-tab action; see
+   * `docs/progress.md`'s Phase 9 entry for why, given there is still no
+   * real live-capture-driven session lifecycle).
+   */
+  sessionGetCurrent: "session:get-current",
+  sessionStart: "session:start",
+  /** Returns instantly regardless of digest latency (D24) — the digest call is fired and not awaited by this handler. */
+  sessionClose: "session:close",
+  /** main -> renderer, broadcast the instant a session's digest attempt begins. */
+  sessionDigestStarted: "session:digest-started",
+  /** main -> renderer, broadcast once a digest attempt lands (complete/refused/error/skipped) — see `SessionDigestFinishedPayload`. */
+  sessionDigestFinished: "session:digest-finished",
+  /** Every stored session's metadata, newest first — the History view's own list. */
+  sessionListHistory: "session:list-history",
+  /** One stored session's raw events — fed through the exact same `<ThreadView>`/`projectThread` the live view uses (this phase's own "same projection" requirement), never a second rendering path. */
+  sessionGetEvents: "session:get-events",
+  /** D24's own "Generate summary" manual retry — any stored session, terminal or not. */
+  sessionGenerateDigest: "session:generate-digest",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
