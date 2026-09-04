@@ -13,12 +13,11 @@
     "test:integration:ci": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
-    "@better-auth/expo": "catalog:",
-    "@monorepo-template/application": "workspace:*",
-    "@monorepo-template/domain": "workspace:*",
-    "@monorepo-template/infra-auth": "workspace:*",
-    "@monorepo-template/infra-db": "workspace:*",
-    "@monorepo-template/infra-env": "workspace:*",
+    "@invisible-assistant/application": "workspace:*",
+    "@invisible-assistant/domain": "workspace:*",
+    "@invisible-assistant/infra-auth": "workspace:*",
+    "@invisible-assistant/infra-db": "workspace:*",
+    "@invisible-assistant/infra-env": "workspace:*",
     "@orpc/contract": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
@@ -28,7 +27,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@monorepo-template/config": "workspace:*",
+    "@invisible-assistant/config": "workspace:*",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",

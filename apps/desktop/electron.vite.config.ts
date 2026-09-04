@@ -6,7 +6,7 @@ import react from "@vitejs/plugin-react";
 // `dependencies`, and electron-builder packages exactly that too. Everything else
 // is bundled into out/.
 //
-// That is why the `@monorepo-template/*` packages sit in devDependencies: they
+// That is why the `@invisible-assistant/*` packages sit in devDependencies: they
 // export raw TypeScript from `./src/*.ts` with no `dist`, so externalizing them
 // would leave Node trying to `require` a .ts file at runtime. Bundling them also
 // keeps the app's source out of the shipped asar. Only real, publishable runtime

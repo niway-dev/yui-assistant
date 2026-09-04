@@ -1,21 +1,9 @@
 # Development Rules
 
-This is a **multi-pattern** monorepo template (DDD + Hexagonal Architecture, TypeScript, Bun,
-Turborepo). It ships four interchangeable web patterns, a backend-only service pattern and a
-local-first desktop pattern, plus optional mobile, docs and desktop add-ons; `bun run customize`
-strips it down to the one you pick.
-
-## Template Customization
-
-Before starting development, customize a fresh clone:
-
-- `bun run customize` — Interactive CLI: choose pattern, optional features (mobile, docs, desktop,
-  Convex), project name. Handles directory deletion, package.json cleanup, CI/CD generation, infra-env
-  cleanup, lint config cleanup, and scope rename. Self-deletes after completion.
-- `bun run rename <scope>` — Standalone scope rename (`@monorepo-template` -> `@your-scope` across
-  60+ files). Use if you only need to rename.
-
-Always recommend `bun run customize` on a fresh clone. Do NOT do manual file-by-file customization.
+`invisible-assistant` is a **Client-Server Hono + oRPC** monorepo (DDD + Hexagonal Architecture,
+TypeScript, Bun, Turborepo), scaffolded from monorepo-template: `apps/web-hono` (TanStack Start)
+talks to `apps/server-hono` (Hono + oRPC API) through the same-origin proxy, plus a local-first
+Electron desktop app (`apps/desktop`) and a documentation site (`apps/documentation`).
 
 ## Knowledge lives in the hub, not here
 
@@ -27,18 +15,10 @@ here):
 - **Feature workflow** — [MVP first, then refactor](https://github.com/csdev19/general-knowledge/blob/main/conventions/mvp-first-then-refactor.md).
 - **Architecture & the dependency rule** — [architecture/](https://github.com/csdev19/general-knowledge/blob/main/architecture/README.md)
   (`domain <- application <- infra-*`; `infra-*` naming convention; import rules).
-- **Client-Server proxy (Elysia/Hono patterns)** — the web app proxies `/api/auth/*` and `/api/v1/*`
+- **Client-Server proxy (Hono pattern)** — the web app proxies `/api/auth/*` and `/api/v1/*`
   to the API Worker via Cloudflare Service Bindings (same-origin cookies on Workers). See
   [api/](https://github.com/csdev19/general-knowledge/blob/main/api/README.md) and the
-  [elysia](https://github.com/csdev19/general-knowledge/blob/main/stacks/fullstack-elysia-eden.md) /
-  [hono](https://github.com/csdev19/general-knowledge/blob/main/stacks/fullstack-hono-orpc.md) recipes.
-- **Backend-only pattern (no web app)** — every consumer calls the service cross-origin, so there is
-  no proxy and CORS becomes the real access boundary. The allowlist (`CORS_ORIGIN`), Better Auth's
-  `trustedOrigins`, and `sameSite: "none"` cookies must all agree. See
-  [service-only-hono](https://github.com/csdev19/general-knowledge/blob/main/stacks/service-only-hono.md)
-  and [centralized auth service](https://github.com/csdev19/general-knowledge/blob/main/api/centralized-auth-service.md).
-- **Convex (realtime pattern)** — [convex/](https://github.com/csdev19/general-knowledge/blob/main/convex/README.md)
-  (client connection, Better Auth hosted in Convex, pinned SDK versions).
+  [hono](https://github.com/csdev19/general-knowledge/blob/main/stacks/fullstack-hono-orpc.md) recipe.
 - **web-ui `dist/` build strategy** — [web/web-ui-package.md](https://github.com/csdev19/general-knowledge/blob/main/web/web-ui-package.md).
 - **Cloudflare Wrangler & env config** — [monorepos/wrangler-env-config.md](https://github.com/csdev19/general-knowledge/blob/main/monorepos/wrangler-env-config.md).
 
@@ -47,8 +27,6 @@ here):
 - `domain` never imports from `application` or `infra-*`
 - `application` never imports from `infra-*` (uses domain interfaces)
 - `infra-*` never imports from `application`
-- Mobile apps (`apps/mobile/`, `apps/mobile-convex/`) only import `@monorepo-template/domain`
-  (and, for `mobile-convex`, `@monorepo-template/convex-auth-api`)
 - The desktop app (`apps/desktop/`) is the second adapter of `ITodoRepository`: its main process
   implements the port over on-device SQLite and runs the same `application` use cases the server
   does. Its renderer never touches Node — everything crosses the preload bridge.
@@ -65,12 +43,12 @@ here):
   `wrangler types` after editing one. Full rules in the hub link above.
 - **Desktop workspace deps are devDependencies, on purpose:** `externalizeDepsPlugin` externalizes
   exactly what `dependencies` lists, and electron-builder packages exactly that. The
-  `@monorepo-template/*` packages export raw TypeScript with no `dist`, so externalizing them would
+  `@invisible-assistant/*` packages export raw TypeScript with no `dist`, so externalizing them would
   make Node `require` a `.ts` file at runtime. Keeping them in `devDependencies` bundles them into
   `out/` and keeps the source out of the shipped asar. Full reasoning in
   `docs/adr/0001-desktop-app.md`.
-- **web-ui needs `dist/`:** `@monorepo-template/web-ui` exports point to built files, and `dist/` is
-  NOT committed — a fresh clone has none. Run `bun run build --filter='@monorepo-template/*'` before
+- **web-ui needs `dist/`:** `@invisible-assistant/web-ui` exports point to built files, and `dist/` is
+  NOT committed — a fresh clone has none. Run `bun run build --filter='@invisible-assistant/*'` before
   `bun run check-types`, or the apps that import web-ui fail with "Cannot find module". CI already
   builds packages first. Rebuild after editing web-ui components.
 

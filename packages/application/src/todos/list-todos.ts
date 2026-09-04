@@ -1,6 +1,6 @@
-import type { ITodoRepository } from "@monorepo-template/domain/repositories";
-import type { TodoBase } from "@monorepo-template/domain/schemas";
-import type { Result, PaginationQuery, PaginatedResult } from "@monorepo-template/domain/types";
+import type { ITodoRepository } from "@invisible-assistant/domain/repositories";
+import type { TodoBase } from "@invisible-assistant/domain/schemas";
+import type { Result, PaginationQuery, PaginatedResult } from "@invisible-assistant/domain/types";
 
 export async function listTodos(params: {
   repo: ITodoRepository;

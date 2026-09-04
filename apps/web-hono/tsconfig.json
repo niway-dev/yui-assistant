@@ -1,5 +1,5 @@
 {
-  "extends": "@monorepo-template/config/tsconfig.web.json",
+  "extends": "@invisible-assistant/config/tsconfig.web.json",
   "include": ["**/*.ts", "**/*.tsx"],
   "compilerOptions": {
     "baseUrl": ".",

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { DEFAULT_LOCALE, normalizeLocale } from "@monorepo-template/i18n";
+import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
 import { isThemePreference, type AppSettings } from "@shared/types";
 
 const DEFAULTS: AppSettings = { locale: DEFAULT_LOCALE, theme: "system" };

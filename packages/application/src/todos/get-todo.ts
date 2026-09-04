@@ -1,5 +1,5 @@
-import type { ITodoRepository } from "@monorepo-template/domain/repositories";
-import type { TodoBase } from "@monorepo-template/domain/schemas";
+import type { ITodoRepository } from "@invisible-assistant/domain/repositories";
+import type { TodoBase } from "@invisible-assistant/domain/schemas";
 
 export async function getTodo(
   repository: ITodoRepository,

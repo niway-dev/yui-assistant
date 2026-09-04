@@ -1,20 +1,25 @@
 ---
-title: Monorepo Template Documentation
-description: Documentation for the Monorepo Template full-stack application
+title: invisible-assistant Documentation
+description: Documentation for the invisible-assistant full-stack application
 ---
 
 ## Welcome
 
-Welcome to the **Monorepo Template** documentation. This is a modern full-stack monorepo with multiple API stack options, all sharing the same DDD + Hexagonal Architecture packages.
+Welcome to the **invisible-assistant** documentation. This is a Client-Server Hono + oRPC monorepo,
+plus a local-first Electron desktop app, all sharing the same DDD + Hexagonal Architecture packages.
 
-### Stack Options
+### Apps
 
-| Stack           | Web App           | API Server           | Type-Safe Client | Docs                                       |
-| --------------- | ----------------- | -------------------- | ---------------- | ------------------------------------------ |
-| **Elysia**      | `apps/web-elysia` | `apps/server-elysia` | Eden Treaty      | [Elysia Stack](/fullstack-tanstack-elysia) |
-| **Hono + oRPC** | `apps/web-hono`   | `apps/server-hono`   | oRPC OpenAPILink | [Hono Stack](/fullstack-tanstack-hono)     |
+| App                | Role                               | Docs                                   |
+| ------------------ | ---------------------------------- | -------------------------------------- |
+| `apps/web-hono`    | TanStack Start web app (oRPC)      | [Hono Stack](/fullstack-tanstack-hono) |
+| `apps/server-hono` | Hono + oRPC API                    | [Hono Stack](/fullstack-tanstack-hono) |
+| `apps/desktop`     | Electron app, local-first (SQLite) | —                                      |
 
-Both stacks deploy as two Cloudflare Workers (web + API) connected via Service Bindings. The web Worker proxies API requests for same-origin cookie auth.
+`web-hono` and `server-hono` deploy as two Cloudflare Workers (web + API) connected via Service
+Bindings; the web Worker proxies API requests for same-origin cookie auth. `apps/desktop` ships
+independently (a `desktop-v*` tag triggers the release workflow) — it never calls `server-hono`,
+it runs the same `application` use cases against on-device SQLite.
 
 ---
 
@@ -23,7 +28,7 @@ Both stacks deploy as two Cloudflare Workers (web + API) connected via Service B
 ### Prerequisites
 
 - **Bun** - Package manager and runtime
-- **PostgreSQL** - Database
+- **PostgreSQL** - Database (for `apps/server-hono`; not needed to run `apps/desktop` alone)
 - **Node.js** - For tooling
 
 ### Installation
@@ -36,29 +41,32 @@ git clone <repo-url>
 bun install
 
 # Set up environment variables
-cp .env.example .env
-cp .dev.vars.example .dev.vars
+cp apps/web-hono/.env.example apps/web-hono/.env
+cp apps/server-hono/.env.example apps/server-hono/.env
 
 # Run database migrations
 bun run db:push
 
 # Start development servers
-bun run dev                # Start all apps
-bun run dev:web-elysia     # Elysia web app
-bun run dev:server-elysia  # Elysia API server
-bun run dev:web-hono       # Hono web app
-bun run dev:server-hono    # Hono API server
+bun run dev             # Start all apps
+bun run dev:web-hono    # Hono web app only
+bun run dev:server-hono # Hono API server only
+bun run dev:desktop     # Electron app only
 ```
 
 ### Development
 
 ```bash
 # Web app
-cd apps/web
+cd apps/web-hono
 bun run dev
 
 # Backend
-cd apps/server
+cd apps/server-hono
+bun run dev
+
+# Desktop
+cd apps/desktop
 bun run dev
 
 # Documentation
@@ -78,18 +86,17 @@ bun run dev
 
 ### Frontend
 
-- **Framework**: React with TanStack Start
+- **Framework**: React with TanStack Start (`web-hono`) / React + Electron (`desktop`)
 - **Routing**: TanStack Router
 - **State Management**: TanStack Query
 - **UI Library**: shadcn/ui with TailwindCSS
 - **Forms**: React Hook Form with Zod resolver
 - **Validation**: Zod v4
 
-### Backend (choose one)
+### Backend
 
-- **Elysia stack**: Elysia + Eden Treaty (type-safe client via `App` type export)
-- **Hono + oRPC stack**: Hono + oRPC with contract-first approach (OpenAPILink client)
-- **Database**: PostgreSQL with Drizzle ORM
+- **API**: Hono + oRPC, contract-first (OpenAPILink client)
+- **Database**: PostgreSQL with Drizzle ORM (server) / SQLite (desktop, on-device)
 - **Authentication**: Better Auth
 - **Validation**: Zod v4
 
@@ -102,24 +109,26 @@ bun run dev
 ## Project Structure
 
 ```
-monorepo-template/
+invisible-assistant/
 ├── apps/
-│   ├── web-elysia/            # Web app (TanStack Start + Eden Treaty)
-│   ├── server-elysia/         # API server (Elysia)
-│   ├── web-hono/              # Web app (TanStack Start + oRPC client)
-│   ├── server-hono/           # API server (Hono + oRPC)
-│   └── documentation/         # Documentation site (Astro Starlight)
+│   ├── web-hono/               # Web app (TanStack Start + oRPC client)
+│   ├── server-hono/            # API server (Hono + oRPC)
+│   ├── desktop/                # Electron app, local-first (SQLite)
+│   └── documentation/          # Documentation site (Astro Starlight)
 │
 ├── packages/
-│   ├── domain/                # Domain schemas, types, interfaces
-│   ├── application/           # Use cases (depends on domain)
-│   ├── infra-db/              # Database (Drizzle repos, schemas)
-│   ├── infra-auth/            # Authentication (Better Auth config)
-│   ├── infra-env/             # Environment variable schemas
-│   ├── config/                # Shared TypeScript config
-│   └── web-ui/                # Shared UI components (shadcn/ui)
+│   ├── domain/                 # Domain schemas, types, interfaces
+│   ├── application/            # Use cases (depends on domain)
+│   ├── infra-db/                # Database (Drizzle repos, schemas) — server only
+│   ├── infra-auth/              # Authentication (Better Auth config)
+│   ├── infra-cloudflare/        # Service Binding fetch + proxy handler
+│   ├── infra-env/               # Environment variable schemas
+│   ├── i18n/                    # Message catalogs, React provider, non-React core
+│   ├── tokens/                  # Design tokens (web + desktop stylesheets)
+│   ├── config/                  # Shared TypeScript config
+│   └── web-ui/                  # Shared UI components (shadcn/ui)
 │
-└── turbo.json                 # Turbo configuration
+└── turbo.json                  # Turbo configuration
 ```
 
 ---
@@ -151,21 +160,22 @@ export type CreateUser = z.infer<typeof createUserSchema>;
 
 ### Full-Stack Type Safety
 
-Types flow seamlessly from backend to frontend:
+Types flow seamlessly from backend to frontend through the oRPC contract:
 
 ```typescript
-// Backend defines the contract
-app.post("/users", async ({ body }) => {
-  const user = await db.createUser(body);
-  return success(user);
-});
+// Backend defines the contract-first router
+export const usersRouter = {
+  create: pub.input(createUserSchema).handler(async ({ input }) => {
+    return await db.createUser(input);
+  }),
+};
 
-// Frontend consumes with full types
-const { data } = await eden.users.post({
+// Frontend consumes with full types via the oRPC client
+const user = await client.users.create({
   email: "user@example.com",
   name: "John Doe",
 });
-// data is fully typed!
+// user is fully typed!
 ```
 
 ---
@@ -211,13 +221,13 @@ bun test path/to/test.ts
 - [Better Auth Docs](https://better-auth.com)
 - [TanStack Router Docs](https://tanstack.com/router)
 - [TanStack Start Docs](https://tanstack.com/start)
-- [Elysia Docs](https://elysiajs.com)
 - [Hono Docs](https://hono.dev)
 - [oRPC Docs](https://orpc.dev)
 - [Drizzle ORM Docs](https://orm.drizzle.team)
+- [Electron Docs](https://www.electronjs.org)
 
 ---
 
 :::tip[Ready to Build]
-You're all set! Start exploring the documentation to understand the architecture and patterns used in this monorepo template.
+You're all set! Start exploring the documentation to understand the architecture and patterns used in this monorepo.
 :::

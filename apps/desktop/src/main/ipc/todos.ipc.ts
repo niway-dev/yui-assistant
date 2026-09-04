@@ -1,8 +1,8 @@
 import { ipcMain } from "electron";
-import { createTodo, deleteTodo, listTodos, updateTodo } from "@monorepo-template/application";
-import type { ITodoRepository } from "@monorepo-template/domain/repositories";
-import { unwrap } from "@monorepo-template/domain/types";
-import { createTodoSchema, updateTodoSchema } from "@monorepo-template/domain/schemas";
+import { createTodo, deleteTodo, listTodos, updateTodo } from "@invisible-assistant/application";
+import type { ITodoRepository } from "@invisible-assistant/domain/repositories";
+import { unwrap } from "@invisible-assistant/domain/types";
+import { createTodoSchema, updateTodoSchema } from "@invisible-assistant/domain/schemas";
 import { IPC } from "@shared/types";
 import { LOCAL_USER_ID } from "../local-user";
 
@@ -16,7 +16,7 @@ const LIST_PAGE_SIZE = 100;
 /**
  * The IPC layer is a driving adapter: it validates what arrives from the
  * renderer, then delegates to the shared use cases. No business logic lives here
- * — that is what makes this app and the server share `@monorepo-template/application`.
+ * — that is what makes this app and the server share `@invisible-assistant/application`.
  */
 export function registerTodosIpc(repository: ITodoRepository): void {
   ipcMain.handle(IPC.todos.list, async () => {

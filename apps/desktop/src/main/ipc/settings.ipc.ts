@@ -1,5 +1,5 @@
 import { BrowserWindow, ipcMain, nativeTheme } from "electron";
-import { isLocale } from "@monorepo-template/i18n";
+import { isLocale } from "@invisible-assistant/i18n";
 import { IPC, isThemePreference, type AppSettings } from "@shared/types";
 import type { SettingsStore } from "../infrastructure/settings-store";
 

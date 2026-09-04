@@ -1,4 +1,4 @@
-import type { Locale } from "@monorepo-template/i18n";
+import type { Locale } from "@invisible-assistant/i18n";
 
 /** Theme preference. "system" follows the OS; the renderer resolves it to light/dark. */
 export const THEME_PREFERENCES = ["system", "light", "dark"] as const;
