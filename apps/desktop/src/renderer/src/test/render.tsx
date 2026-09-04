@@ -24,6 +24,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   locale: "en",
   theme: "system",
   shortcuts: DEFAULT_SHORTCUTS,
+  audioMode: "both",
+  captureDisplayId: null,
+  hasCompletedOnboarding: true,
 };
 
 /**

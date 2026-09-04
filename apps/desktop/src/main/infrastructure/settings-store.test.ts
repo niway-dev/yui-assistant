@@ -25,43 +25,56 @@ describe("SettingsStore", () => {
     return new SettingsStore(filePath, DEFAULT_SHORTCUTS);
   }
 
+  const DEFAULTS = {
+    locale: "en",
+    theme: "system",
+    shortcuts: DEFAULT_SHORTCUTS,
+    audioMode: "both",
+    captureDisplayId: null,
+    hasCompletedOnboarding: false,
+  } as const;
+
   it("starts from defaults when no file exists", () => {
-    expect(store().get()).toEqual({ locale: "en", theme: "system", shortcuts: DEFAULT_SHORTCUTS });
+    expect(store().get()).toEqual(DEFAULTS);
   });
 
   it("persists an update and reloads it in a new instance", () => {
     store().update({ locale: "es", theme: "dark" });
 
-    expect(store().get()).toEqual({ locale: "es", theme: "dark", shortcuts: DEFAULT_SHORTCUTS });
+    expect(store().get()).toEqual({ ...DEFAULTS, locale: "es", theme: "dark" });
   });
 
   it("merges a partial update instead of replacing the file", () => {
     const s = store();
     s.update({ theme: "light" });
 
-    expect(s.update({ locale: "es" })).toEqual({
-      locale: "es",
-      theme: "light",
-      shortcuts: DEFAULT_SHORTCUTS,
-    });
+    expect(s.update({ locale: "es" })).toEqual({ ...DEFAULTS, locale: "es", theme: "light" });
   });
 
   it("falls back to defaults when the file is corrupt rather than throwing", () => {
     writeFileSync(filePath, "{ not json");
 
-    expect(store().get()).toEqual({ locale: "en", theme: "system", shortcuts: DEFAULT_SHORTCUTS });
+    expect(store().get()).toEqual(DEFAULTS);
   });
 
   it("repairs unknown values field by field", () => {
-    writeFileSync(filePath, JSON.stringify({ locale: "fr", theme: "neon" }));
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        locale: "fr",
+        theme: "neon",
+        audioMode: "stereo",
+        hasCompletedOnboarding: "yes",
+      }),
+    );
 
-    expect(store().get()).toEqual({ locale: "en", theme: "system", shortcuts: DEFAULT_SHORTCUTS });
+    expect(store().get()).toEqual(DEFAULTS);
   });
 
   it("normalizes a region locale to its supported base", () => {
     writeFileSync(filePath, JSON.stringify({ locale: "es-419", theme: "dark" }));
 
-    expect(store().get()).toEqual({ locale: "es", theme: "dark", shortcuts: DEFAULT_SHORTCUTS });
+    expect(store().get()).toEqual({ ...DEFAULTS, locale: "es", theme: "dark" });
   });
 
   it("hands out copies, so a caller cannot mutate the cache", () => {
@@ -77,10 +90,52 @@ describe("SettingsStore", () => {
   it("writes valid JSON to disk", () => {
     store().update({ locale: "es" });
 
-    expect(JSON.parse(readFileSync(filePath, "utf8"))).toEqual({
-      locale: "es",
-      theme: "system",
-      shortcuts: DEFAULT_SHORTCUTS,
+    expect(JSON.parse(readFileSync(filePath, "utf8"))).toEqual({ ...DEFAULTS, locale: "es" });
+  });
+
+  describe("audioMode", () => {
+    it("persists a valid mode and reloads it in a new instance", () => {
+      store().update({ audioMode: "microphone" });
+
+      expect(store().get().audioMode).toBe("microphone");
+    });
+
+    it("falls back to the default when the persisted value is not a known mode", () => {
+      writeFileSync(filePath, JSON.stringify({ audioMode: "stereo" }));
+
+      expect(store().get().audioMode).toBe("both");
+    });
+  });
+
+  describe("captureDisplayId", () => {
+    it("persists a chosen display id", () => {
+      store().update({ captureDisplayId: "2" });
+
+      expect(store().get().captureDisplayId).toBe("2");
+    });
+
+    it("falls back to null (primary display) for a non-string or empty persisted value", () => {
+      writeFileSync(filePath, JSON.stringify({ captureDisplayId: "" }));
+      expect(store().get().captureDisplayId).toBeNull();
+
+      writeFileSync(filePath, JSON.stringify({ captureDisplayId: 2 }));
+      expect(store().get().captureDisplayId).toBeNull();
+    });
+
+    it("defaults to null — the primary display — until the user picks one explicitly", () => {
+      expect(store().get().captureDisplayId).toBeNull();
+    });
+  });
+
+  describe("hasCompletedOnboarding", () => {
+    it("persists true once onboarding finishes", () => {
+      store().update({ hasCompletedOnboarding: true });
+
+      expect(store().get().hasCompletedOnboarding).toBe(true);
+    });
+
+    it("defaults to false, so a fresh install shows onboarding", () => {
+      expect(store().get().hasCompletedOnboarding).toBe(false);
     });
   });
 

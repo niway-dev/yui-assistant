@@ -1,3 +1,9 @@
+import type {
+  CaptureDisplayOption,
+  PermissionKind,
+  PermissionStatus,
+  SystemAudioStrategy,
+} from "./capture";
 import type { AppSettings } from "./settings";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 
@@ -46,5 +52,26 @@ export interface DesktopApi {
     /** Re-register every shortcut from the current settings. Call after suspend, success or not. */
     resume(): Promise<void>;
     onChanged(listener: (shortcuts: ShortcutSettings) => void): () => void;
+  };
+  permissions: {
+    /** Real, re-read OS status for every kind. Never inferred from a preference. */
+    check(): Promise<PermissionStatus>;
+    /** Prompts if the platform/state allows a native prompt, else deep-links System Settings; always returns the re-read status. */
+    request(kind: PermissionKind): Promise<PermissionStatus>;
+    openSystemSettings(kind: PermissionKind): Promise<void>;
+  };
+  capture: {
+    /** The physical-display picker list for the "capture display" preference. */
+    listDisplays(): Promise<CaptureDisplayOption[]>;
+    /**
+     * A fresh `desktopCapturer` source for the given display (or the primary
+     * display when `displayId` is omitted) — `null` when no screen source is
+     * available at all (e.g. the Screen Recording permission is not granted).
+     */
+    getScreenSource(
+      displayId?: string | null,
+    ): Promise<{ id: string; name: string; displayId: string } | null>;
+    /** Which real Electron capability this platform has for system audio — see `src/main/capture/system-audio-strategy.ts`. */
+    getSystemAudioStrategy(): Promise<SystemAudioStrategy>;
   };
 }

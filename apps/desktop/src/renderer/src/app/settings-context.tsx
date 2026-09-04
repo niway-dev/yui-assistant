@@ -8,12 +8,15 @@ import {
   type ReactNode,
 } from "react";
 import type { Locale } from "@invisible-assistant/i18n";
-import type { AppSettings, ThemePreference } from "@shared/types";
+import type { AppSettings, AudioMode, ThemePreference } from "@shared/types";
 
 interface SettingsContextValue {
   settings: AppSettings;
   setLocale: (locale: Locale) => Promise<void>;
   setTheme: (theme: ThemePreference) => Promise<void>;
+  setAudioMode: (audioMode: AudioMode) => Promise<void>;
+  setCaptureDisplayId: (captureDisplayId: string | null) => Promise<void>;
+  setHasCompletedOnboarding: (hasCompletedOnboarding: boolean) => Promise<void>;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -44,7 +47,29 @@ export function SettingsProvider({
     setSettings(await window.api.settings.update({ theme }));
   }, []);
 
-  const value = useMemo(() => ({ settings, setLocale, setTheme }), [settings, setLocale, setTheme]);
+  const setAudioMode = useCallback(async (audioMode: AudioMode) => {
+    setSettings(await window.api.settings.update({ audioMode }));
+  }, []);
+
+  const setCaptureDisplayId = useCallback(async (captureDisplayId: string | null) => {
+    setSettings(await window.api.settings.update({ captureDisplayId }));
+  }, []);
+
+  const setHasCompletedOnboarding = useCallback(async (hasCompletedOnboarding: boolean) => {
+    setSettings(await window.api.settings.update({ hasCompletedOnboarding }));
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      settings,
+      setLocale,
+      setTheme,
+      setAudioMode,
+      setCaptureDisplayId,
+      setHasCompletedOnboarding,
+    }),
+    [settings, setLocale, setTheme, setAudioMode, setCaptureDisplayId, setHasCompletedOnboarding],
+  );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

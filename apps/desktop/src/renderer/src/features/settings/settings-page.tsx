@@ -1,8 +1,19 @@
+import { useEffect, useState } from "react";
 import { SUPPORTED_LOCALES, isLocale, useTranslations } from "@invisible-assistant/i18n";
-import { THEME_PREFERENCES, isThemePreference } from "@shared/types";
+import {
+  AUDIO_MODES,
+  PERMISSION_KINDS,
+  THEME_PREFERENCES,
+  isAudioMode,
+  isThemePreference,
+  type CaptureDisplayOption,
+  type PermissionStatus,
+} from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useClickThrough } from "@renderer/app/click-through-context";
 import { useSettings } from "@renderer/app/settings-context";
+import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permission-status-label";
+import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
 import { ShortcutsSection } from "./shortcuts-section";
@@ -15,12 +26,36 @@ const THEME_LABEL = {
   light: "settings.themeLight",
   dark: "settings.themeDark",
 } as const;
+const AUDIO_MODE_LABEL = {
+  system: "settings.audioModeSystem",
+  microphone: "settings.audioModeMicrophone",
+  both: "settings.audioModeBoth",
+} as const;
+const PERMISSION_LABEL = {
+  microphone: "permissions.microphone",
+  screen: "permissions.screen",
+} as const;
 
-export function SettingsPage() {
+/** `""` stands for "primary display" (`captureDisplayId: null`) — `<select>` values are always strings, so `null` needs a real sentinel rather than being unrepresentable. */
+const PRIMARY_DISPLAY_VALUE = "";
+
+export interface SettingsPageProps {
+  /** Re-triggers the same first-run flow, from Settings (`docs/execution-plan.md` Phase 4). */
+  onReplayOnboarding: () => void;
+}
+
+export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
   const t = useTranslations();
-  const { settings, setLocale, setTheme } = useSettings();
+  const { settings, setLocale, setTheme, setAudioMode, setCaptureDisplayId } = useSettings();
   const { captureVisible, setCaptureVisible } = useCaptureVisibility();
   const { clickThroughEnabled, setClickThroughEnabled } = useClickThrough();
+  const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
+  const [permissionStatus, setPermissionStatus] = useState<PermissionStatus | null>(null);
+
+  useEffect(() => {
+    void window.api.capture.listDisplays().then(setDisplays);
+    void window.api.permissions.check().then(setPermissionStatus);
+  }, []);
 
   return (
     <>
@@ -101,6 +136,79 @@ export function SettingsPage() {
           />
         </div>
       </Card>
+
+      <Card title={t("capture.title")} description={t("settings.audioModeHint")}>
+        <div className={styles.row}>
+          <div>
+            <div className={styles.label}>{t("settings.audioMode")}</div>
+            <p className={styles.hint}>{t("settings.audioModeHint")}</p>
+          </div>
+          <Select
+            value={settings.audioMode}
+            aria-label={t("settings.audioMode")}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (isAudioMode(next)) void setAudioMode(next);
+            }}
+          >
+            {AUDIO_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(AUDIO_MODE_LABEL[mode])}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        {/* 09-reimplementation-reference.md §3: chosen here, never prompted
+          for at session start — there is no session-start flow yet (Phases
+          6-9), so this is already the only place this preference is ever
+          set; see docs/progress.md's Phase 4 entry for the explicit note. */}
+        <div className={styles.row}>
+          <div>
+            <div className={styles.label}>{t("settings.captureDisplay")}</div>
+            <p className={styles.hint}>{t("settings.captureDisplayHint")}</p>
+          </div>
+          <Select
+            value={settings.captureDisplayId ?? PRIMARY_DISPLAY_VALUE}
+            aria-label={t("settings.captureDisplay")}
+            onChange={(event) => {
+              const next = event.target.value;
+              void setCaptureDisplayId(next === PRIMARY_DISPLAY_VALUE ? null : next);
+            }}
+          >
+            <option value={PRIMARY_DISPLAY_VALUE}>{t("settings.captureDisplayPrimary")}</option>
+            {displays.map((display) => (
+              <option key={display.id} value={display.id}>
+                {display.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </Card>
+
+      <Card
+        title={t("settings.permissionsSectionTitle")}
+        description={t("settings.permissionsSectionHint")}
+      >
+        {PERMISSION_KINDS.map((kind) => (
+          <div className={styles.row} key={kind}>
+            <div className={styles.label}>{t(PERMISSION_LABEL[kind])}</div>
+            <span className={styles.accelerator}>
+              {permissionStatus ? t(PERMISSION_STATUS_LABEL_KEY[permissionStatus[kind]]) : "…"}
+            </span>
+          </div>
+        ))}
+        <div className={styles.row}>
+          <div>
+            <div className={styles.label}>{t("settings.redoOnboarding")}</div>
+            <p className={styles.hint}>{t("settings.redoOnboardingHint")}</p>
+          </div>
+          <Button type="button" variant="secondary" onClick={onReplayOnboarding}>
+            {t("settings.redoOnboarding")}
+          </Button>
+        </div>
+      </Card>
+
       <ShortcutsSection />
     </>
   );

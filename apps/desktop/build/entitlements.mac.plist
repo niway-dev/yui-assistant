@@ -13,9 +13,14 @@
   <key>com.apple.security.cs.disable-library-validation</key><true/>
   -->
 
-  <!-- Add per feature, e.g. a recorder:
-  <key>com.apple.security.device.audio-input</key><true/>
-  <key>com.apple.security.device.camera</key><true/>
-  -->
+  <!-- docs/execution-plan.md Phase 4: real microphone capture
+       (getUserMedia({audio:true}) in the renderer) needs this under the
+       hardened runtime, on top of the NSMicrophoneUsageDescription Info.plist
+       string (electron-builder.yml's mac.extendInfo). System/call audio
+       piggybacks on the Screen Recording OS permission, not a separate
+       entitlement — no camera entitlement: this product has no camera
+       feature (docs/adr/0005-kaipu-reuse-approval.md). -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
 </dict>
 </plist>

@@ -1,7 +1,7 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SHORTCUT_DEFINITIONS, type AppSettings, type ShortcutSettings } from "@shared/types";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { SettingsPage } from "./settings-page";
@@ -11,7 +11,15 @@ const SHORTCUTS: ShortcutSettings = Object.fromEntries(
 ) as ShortcutSettings;
 
 function settings(patch: Partial<AppSettings> = {}): AppSettings {
-  return { locale: "en", theme: "system", shortcuts: SHORTCUTS, ...patch };
+  return {
+    locale: "en",
+    theme: "system",
+    shortcuts: SHORTCUTS,
+    audioMode: "both",
+    captureDisplayId: null,
+    hasCompletedOnboarding: true,
+    ...patch,
+  };
 }
 
 describe("SettingsPage", () => {
@@ -20,7 +28,10 @@ describe("SettingsPage", () => {
   });
 
   it("shows the persisted preferences as the selected options", () => {
-    renderWithProviders(<SettingsPage />, settings({ locale: "es", theme: "dark" }));
+    renderWithProviders(
+      <SettingsPage onReplayOnboarding={vi.fn()} />,
+      settings({ locale: "es", theme: "dark" }),
+    );
 
     expect(screen.getByLabelText("Idioma")).toHaveValue("es");
     expect(screen.getByLabelText("Tema")).toHaveValue("dark");
@@ -32,7 +43,7 @@ describe("SettingsPage", () => {
    */
   it("re-renders in the new language when the locale changes", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<SettingsPage />, settings());
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
     await user.selectOptions(screen.getByLabelText("Language"), "es");
 
@@ -42,7 +53,7 @@ describe("SettingsPage", () => {
   it("persists a theme change through the bridge", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
-    renderWithProviders(<SettingsPage />, settings());
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
     await user.selectOptions(screen.getByLabelText("Theme"), "dark");
 
@@ -58,7 +69,7 @@ describe("SettingsPage", () => {
   it("starts unchecked (protected) and toggling it calls the overlay bridge", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
-    renderWithProviders(<SettingsPage />, settings());
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
     const toggle = await screen.findByLabelText("Show overlay in screen captures");
     expect(toggle).not.toBeChecked();
@@ -77,7 +88,7 @@ describe("SettingsPage", () => {
   it("starts unchecked and toggling click-through calls the overlay bridge", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
-    renderWithProviders(<SettingsPage />, settings());
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
     const toggle = await screen.findByLabelText("Click-through", { exact: false });
     expect(toggle).not.toBeChecked();
@@ -88,8 +99,8 @@ describe("SettingsPage", () => {
     expect(state.clickThrough).toBe(true);
   });
 
-  it("renders a row for every shortcut definition, showing its current binding", () => {
-    renderWithProviders(<SettingsPage />, settings(), false, false, {
+  it("renders a row for every shortcut definition, showing its current binding", async () => {
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings(), false, false, {
       ...SHORTCUTS,
       toggleClickThrough: "CommandOrControl+K",
     });
@@ -101,18 +112,98 @@ describe("SettingsPage", () => {
     expect(screen.getByText("Toggle visibility")).toBeInTheDocument();
     expect(screen.getByText("Toggle click-through")).toBeInTheDocument();
     expect(screen.getByText("Ctrl/⌘ + K")).toBeInTheDocument();
+
+    // Lets the permission-status/displays fetch this page also kicks off
+    // settle, so it isn't left pending past the end of this test.
+    await waitFor(() => expect(screen.getAllByText("Granted")).toHaveLength(2));
   });
 
-  it("shows a warning next to a binding that failed to register", () => {
-    renderWithProviders(<SettingsPage />, settings(), false, false, SHORTCUTS, {
-      moveOverlayUp: false,
-      moveOverlayDown: true,
-      moveOverlayLeft: true,
-      moveOverlayRight: true,
-      toggleVisibility: true,
-      toggleClickThrough: true,
-    });
+  it("shows a warning next to a binding that failed to register", async () => {
+    renderWithProviders(
+      <SettingsPage onReplayOnboarding={vi.fn()} />,
+      settings(),
+      false,
+      false,
+      SHORTCUTS,
+      {
+        moveOverlayUp: false,
+        moveOverlayDown: true,
+        moveOverlayLeft: true,
+        moveOverlayRight: true,
+        toggleVisibility: true,
+        toggleClickThrough: true,
+      },
+    );
 
     expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+    await screen.findByLabelText("Capture display");
+  });
+
+  describe("audio mode and capture display", () => {
+    it("shows the persisted audio mode and persists a change through the bridge", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ audioMode: "system" }),
+      );
+
+      expect(screen.getByLabelText("Audio mode")).toHaveValue("system");
+
+      await user.selectOptions(screen.getByLabelText("Audio mode"), "microphone");
+
+      expect(state.settings.audioMode).toBe("microphone");
+    });
+
+    it("lists the real displays and persists the chosen one, using its string id", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        displays: [
+          { id: "1", label: "Display 1 (1920×1080)", isPrimary: true, width: 1920, height: 1080 },
+          { id: "2", label: "Display 2 (2560×1440)", isPrimary: false, width: 2560, height: 1440 },
+        ],
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      const select = await screen.findByLabelText("Capture display");
+      await waitFor(() => expect(screen.getByText("Display 2 (2560×1440)")).toBeInTheDocument());
+
+      await user.selectOptions(select, "2");
+
+      expect(state.settings.captureDisplayId).toBe("2");
+    });
+
+    it("defaults to the primary-display option when no display has been chosen", async () => {
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ captureDisplayId: null }),
+      );
+
+      expect(screen.getByLabelText("Capture display")).toHaveValue("");
+
+      await waitFor(() => expect(screen.getAllByText("Granted")).toHaveLength(2));
+    });
+  });
+
+  describe("permissions section", () => {
+    it("shows the real, current status for every permission kind", async () => {
+      installFakeApi({ permissionStatus: { microphone: "denied", screen: "granted" } });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await waitFor(() => expect(screen.getByText("Denied")).toBeInTheDocument());
+      expect(screen.getByText("Granted")).toBeInTheDocument();
+    });
+
+    it("calls onReplayOnboarding when its button is clicked", async () => {
+      const user = userEvent.setup();
+      const onReplayOnboarding = vi.fn();
+      installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={onReplayOnboarding} />, settings());
+
+      await user.click(screen.getByRole("button", { name: "Set up permissions again" }));
+
+      expect(onReplayOnboarding).toHaveBeenCalledTimes(1);
+    });
   });
 });

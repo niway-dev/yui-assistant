@@ -1,0 +1,50 @@
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.label {
+  width: 3rem;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+
+.track {
+  position: relative;
+  flex: 1;
+  height: 0.875rem;
+  border-radius: calc(var(--radius) - 4px);
+  background: var(--secondary);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #22c55e;
+  transition: width 80ms linear;
+}
+
+/* Distinct per non-active state, so a screenshot of the panel never leaves
+   "off" and "active but silent" looking the same — see meter.tsx. */
+.meter[data-state="denied"] .offGlyph {
+  color: #dc2626;
+}
+
+.meter[data-state="unavailable"] .offGlyph {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+
+.offGlyph {
+  padding-left: 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}

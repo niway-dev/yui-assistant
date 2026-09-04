@@ -46,7 +46,19 @@
     "debugVisibilityTitle": "Mostrar overlay en capturas de pantalla",
     "debugVisibilityHint": "Solo para demos y reportes de errores. Mientras esto está activo, el overlay NO está protegido: cualquiera que grabe o comparta tu pantalla lo verá. Se apaga solo la próxima vez que abras la app.",
     "clickThroughTitle": "Clic a través",
-    "clickThroughHint": "Los clics del mouse pasan a través de la ventana hacia lo que está detrás. Si lo activas desde aquí, usa el atajo «Alternar clic a través» de abajo para desactivarlo de nuevo: la casilla misma deja de responder a los clics mientras está activo."
+    "clickThroughHint": "Los clics del mouse pasan a través de la ventana hacia lo que está detrás. Si lo activas desde aquí, usa el atajo «Alternar clic a través» de abajo para desactivarlo de nuevo: la casilla misma deja de responder a los clics mientras está activo.",
+    "audioMode": "Modo de audio",
+    "audioModeHint": "Qué canal(es) capturar. Es solo una preferencia — nunca implica que un permiso haya sido otorgado.",
+    "audioModeSystem": "Solo audio del sistema",
+    "audioModeMicrophone": "Solo micrófono",
+    "audioModeBoth": "Ambos",
+    "captureDisplay": "Pantalla a capturar",
+    "captureDisplayHint": "Se elige aquí, nunca se pregunta de nuevo al iniciar una sesión.",
+    "captureDisplayPrimary": "Pantalla principal",
+    "permissionsSectionTitle": "Permisos",
+    "permissionsSectionHint": "El estado real y actual del sistema operativo — no solo si está activado aquí.",
+    "redoOnboarding": "Configurar permisos de nuevo",
+    "redoOnboardingHint": "Vuelve a ejecutar la configuración inicial de permisos, para revisar o corregir uno denegado."
   },
   "overlay": {
     "captureVisibleBanner": "⚠ Visible en capturas de pantalla — no protegido en este momento",
@@ -86,5 +98,42 @@
   "tray": {
     "show": "Mostrar ventana",
     "quit": "Salir"
+  },
+  "permissions": {
+    "microphone": "Micrófono",
+    "screen": "Grabación de pantalla (para audio del sistema)",
+    "statusGranted": "Otorgado",
+    "statusDenied": "Denegado",
+    "statusNotDetermined": "Aún no solicitado",
+    "statusUnavailable": "No requerido en esta plataforma"
+  },
+  "onboarding": {
+    "title": "Configuración inicial",
+    "welcomeTitle": "Configura Invisible Assistant",
+    "welcomeDescription": "Un par de verificaciones rápidas de permisos — cada una muestra el resultado real de tu sistema operativo.",
+    "micTitle": "Micrófono",
+    "micDescription": "Se usa para capturar lo que dices, etiquetado como «yo» en la transcripción.",
+    "screenTitle": "Grabación de pantalla",
+    "screenDescription": "En macOS, el audio del sistema/llamada depende de este permiso — se usa para capturar lo que dice la otra parte, etiquetado como «ellos».",
+    "doneTitle": "Todo listo",
+    "doneDescription": "Puedes revisar estos permisos en cualquier momento desde Ajustes.",
+    "checkingStatus": "Verificando…",
+    "grant": "Otorgar",
+    "openSettings": "Abrir ajustes del sistema",
+    "next": "Siguiente",
+    "finish": "Finalizar",
+    "skip": "Omitir por ahora"
+  },
+  "capture": {
+    "title": "Captura en vivo",
+    "description": "Dos canales independientes, cada uno con su propio estado — nunca dice capturar lo que no captura.",
+    "statusOff": "Apagado",
+    "statusDenied": "Denegado",
+    "statusUnavailable": "No disponible",
+    "start": "Iniciar captura",
+    "starting": "Iniciando…",
+    "stop": "Detener captura",
+    "micError": "Micrófono: {error}",
+    "systemError": "Audio del sistema: {error}"
   }
 }

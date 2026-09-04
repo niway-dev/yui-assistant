@@ -4,4 +4,26 @@ export { THEME_PREFERENCES, isThemePreference } from "./settings";
 export type { AppSettings, ThemePreference } from "./settings";
 export { SHORTCUT_ACTIONS, SHORTCUT_DEFINITIONS, isShortcutAction } from "./shortcuts";
 export type { ShortcutAction, ShortcutDefinition, ShortcutSettings } from "./shortcuts";
+export {
+  AUDIO_MODES,
+  CAPTURE_CHANNELS,
+  CAPTURE_CHANNEL_STATES,
+  PERMISSION_KINDS,
+  PERMISSION_STATES,
+  SYSTEM_AUDIO_STRATEGIES,
+  audioModeWantsChannel,
+  isAudioMode,
+  isPermissionKind,
+} from "./capture";
+export type {
+  AudioMode,
+  CaptureChannel,
+  CaptureChannelState,
+  CaptureDisplayOption,
+  CaptureState,
+  PermissionKind,
+  PermissionState,
+  PermissionStatus,
+  SystemAudioStrategy,
+} from "./capture";
 export type { DesktopApi } from "./electron-api";

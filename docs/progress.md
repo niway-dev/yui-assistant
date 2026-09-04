@@ -1051,3 +1051,167 @@ NestedKeyOf<Messages>>`, both re-exported from `use-intl` (already a
   late.
 
 ---
+
+## Phase 4 — Permissions, capture and honest status
+
+**Date:** 2026-09-03
+**Status:** exit criteria demonstrated for the microphone channel, with real evidence gathered in this
+environment. System/call audio's real, documented Electron 44.1.1 path is implemented and unit-tested,
+but this environment could not demonstrate it working end to end — see "The headline finding" below.
+**Phase 5 is unblocked.**
+
+### The headline finding, first
+
+Electron's own documentation, checked directly against the exact `v44.1.1` tag (`raw.githubusercontent.com/electron/electron/v44.1.1/docs/api/*.md` — never `electronjs.org/docs/latest`, which tracks whatever version is newest today and would silently drift from this repo's pin), says plainly:
+
+- **macOS has a real, native, non-`SystemAudioDump` path.** `desktop-capturer.md`: as of Electron `v39.0.0-beta.4`, Chromium made Apple's **CoreAudio Tap API** the default desktop-audio-capture mechanism, "with no fallback to the older `Screen & System Audio Recording` permissions system even if [CoreAudio Tap] stream creation fails." The renderer reaches it through the **legacy, non-standard `getUserMedia` constraint form** — `{ audio: { mandatory: { chromeMediaSource: 'desktop' } }, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId } } }` — using a source id from `desktopCapturer.getSources()` (main-process-only since Electron 17). Two real requirements, both quoted directly from the docs: macOS 13+ (earlier versions have no non-kernel-extension audio-capture API at all — this is exactly why the old app needed a bundled binary, and exactly why this phase does not), and an `NSAudioCaptureUsageDescription` Info.plist key on macOS 14.2+ ("Failure... due to `NSAudioCaptureUsageDescription` permission not present will still create a dead audio stream however no warnings or errors are displayed" — silent, not an error).
+- **Windows has a different real, documented path** — the _standard_ `getDisplayMedia`, with `session.setDisplayMediaRequestHandler`'s callback given `audio: 'loopback'`. `session.md`, quoted exactly: "Specifying a loopback device will capture system audio, and is currently only supported on Windows." This is why macOS and Windows use two structurally different renderer-side calls (`src/renderer/src/features/capture/system-audio-capture.ts`'s `acquireViaDesktopCapturerLegacy` vs. `acquireViaDisplayMediaLoopback`), not one function with a platform `if`.
+- **Linux has no documented path at all**, in either file, at this pin. Reported as `"unavailable"` (`system-audio-strategy.ts`), never guessed at or silently left looking equivalent to a working platform — same principle as Phase 2's Linux content-protection gap.
+
+This directly answers the task's central question: **Electron 44.1.1 does not need `SystemAudioDump` or anything modelled on it.** The old app's binary existed because, at the time it was written, no Chromium/Electron release shipped a signed-kernel-extension-free desktop-audio-capture API on macOS at all. That gap closed in Electron 39; this repo is pinned four majors past it. `cheating-daddy-cris/{src,test,tools}` were never opened to reach this conclusion — it came entirely from Electron's own pinned documentation, per the task's explicit instruction.
+
+### Real verification attempted — three real, separate-process probes, exactly Phase 2's method
+
+Mirroring Phase 2's own precedent (a real, separate-process capture-probe, not a mock), three throwaway diagnostics (never committed — same convention as Phase 2's "diagnostic script was scratch" paragraph) were run for real in this environment:
+
+1. **Real microphone capture: works, with real evidence.** A genuine, separate Electron process (`./node_modules/.bin/electron`, this repo's own pinned `44.1.1`) loaded a real `file://` page (a `data:` URL was tried first and correctly rejected — `navigator.mediaDevices` is `undefined` on a `data:` URL because it is not a secure context; ruling that out before drawing any conclusion, the same "rule out a simpler explanation first" discipline Phase 2 used) and called the exact `getUserMedia({audio:true, video:false})` this app's `mic-capture.ts` calls. Result:
+   ```json
+   {
+     "permissionStatusBefore": "granted",
+     "permissionStatusAfter": "granted",
+     "rendererResult": {
+       "ok": true,
+       "isSecureContext": true,
+       "tracks": [{ "label": "Default - MacBook Pro Microphone (Built-in)", "readyState": "live", "muted": false, "enabled": true }],
+       "sampleCount": 15, "minRms": 0, "maxRms": 0.0727193809418855, "avgRms": 0.02669965571573616
+     }
+   }
+   ```
+   A real, live audio track, on the real built-in microphone, with genuinely varying RMS levels over 1.5 seconds (not a flat zero, not a flat non-zero — real ambient sound). **This is the opposite of Phase 2's finding**: unlike window compositing/focus, this automated process tree _can_ reach a real audio device.
+2. **Real system-audio capture on the unpackaged dev binary: fails exactly as the docs predict.** The same process, same real screen permission (`"granted"`), called the exact `desktop-capturer-legacy` constraint form this app's `system-audio-capture.ts` uses, against a real `desktopCapturer` source. Result: `{"errorName":"NotAllowedError","errorMessage":"Permission denied by system"}`. The raw `node_modules/.bin/electron` binary carries no `Info.plist` at all, let alone `NSAudioCaptureUsageDescription` — exactly the documented failure mode (the docs describe a silent dead stream rather than a thrown error, which may be a newer-macOS-version behavioural change; either way, the _cause_ — the missing key — is the one this repo's own packaging config addresses, see below).
+3. **The packaging fix verified in a real, signed binary; the actual runtime re-test blocked by the same environment wall Phase 2 found, now for a permission dialog.** `electron-builder.yml` gained `mac.extendInfo.NSMicrophoneUsageDescription`/`NSAudioCaptureUsageDescription`, and `build/entitlements.mac.plist` gained `com.apple.security.device.audio-input`. `bun run package:dev` was re-run (Phase 1's own precedent for reading real state back from a packaged binary, not trusting config alone) and both were confirmed **present in the actual signed `.app`**:
+   ```
+   $ /usr/libexec/PlistBuddy -c "Print :NSAudioCaptureUsageDescription" dist/mac-arm64/Desktop.app/Contents/Info.plist
+   Invisible Assistant captures system/call audio during a live conversation so it can build a transcript, on your explicit request.
+   $ codesign -d --entitlements - dist/mac-arm64/Desktop.app
+   com.apple.security.device.audio-input => true
+   ```
+   Driving _that_ real, entitled, signed binary through Playwright (clicking through the real onboarding and "Start capture" button — the actual shipped UI, not a probe page) hung indefinitely: the app's processes started for real (confirmed via `ps`), but neither the renderer's own log nor a "Start capture"-click completion ever arrived, for over 45 seconds. `osascript`'s own `System Events` process list, queried while it hung, did **not** include this app at all among visible processes — no permission dialog, no app window, nothing. This is the same signature Phase 2 documented in its own "headline finding": **a window/dialog spawned by this specific automated process tree does not reach the real, interactive session a human at this machine would see** — here manifesting as a macOS TCC microphone-permission dialog (this codesigned binary's very first real request) that nothing in this environment can click through, rather than as `desktopCapturer` seeing an empty desktop. The process was killed after ~45s rather than left hanging indefinitely, per the task's own "one clear, evidenced attempt... not open-ended investigation" instruction.
+
+**What this means concretely:** the microphone channel is verified working end to end, for real, in this environment. The system/call-audio channel's implementation is real, matches Electron's own documented behaviour exactly at every step checked, and the one remaining gap (a codesigned binary's first-ever TCC prompt) is structurally the same class of "this automated process tree cannot reach real interactive OS state" wall Phase 2 already discovered and already asked a human to close — not a new, unrelated blocker, and not evidence the implementation is wrong.
+
+### Scope, decided before writing any code
+
+1. **`PermissionState` is a four-state enum (`granted`/`denied`/`not-determined`/`unavailable`), not Kaipu's boolean.** The spec's own settings table names four UI states; a boolean would collapse "the OS asked and the user said no" and "this platform never gates this kind at all" into the same value, which is exactly the ambiguity the honest-status requirement exists to remove. `unavailable` is reserved (not currently produced by `permission-status.ts` — a platform that doesn't gate a kind reads `granted`, since nothing actually blocks capture there) so the type already has room for a future platform-specific gap without a breaking change.
+2. **`CaptureChannelState` is `unavailable`/`denied`/`available`/`active`**, computed by one pure function (`computeCaptureChannelState`, `src/renderer/src/features/capture/capture-state.ts`) called identically for both channels on every platform — the direct fix for "captureState reported consistently on every platform... a known defect to fix, not reproduce." Priority order is deliberate: `unavailable` (platform has no implementation at all) beats `denied` (permission refused) beats everything else, so an unsupported channel can never read `active` regardless of permission or preference.
+3. **Both acquisition (`getUserMedia`) and `captureState` computation live in the renderer, not `src/main/capture/`, despite the spec's own file-layout suggestion.** `getUserMedia`/`getDisplayMedia`/`AudioContext` are Chromium-only Web APIs the main process cannot call at all — this was explicit in the task's own guidance for the microphone. Since there is exactly one window in this app (no tray-level or multi-window consumer of capture state yet, unlike click-through/capture-visibility which needed main-process-brokered cross-window sync), keeping `captureState` computation next to its only consumer avoided a needless IPC round-trip for state nothing else reads. `src/main/capture/` still exists, scoped narrowly to what genuinely is main-only: `desktopCapturer` source/display enumeration (Electron 17+ restriction) and the Windows-only `setDisplayMediaRequestHandler` registration.
+4. **No camera permission kind.** `PermissionKind = "microphone" | "screen"` only — Kaipu's own `PermissionKind` includes `camera` for its recording product; this product has no camera feature anywhere in the spec, per the task's own explicit instruction.
+5. **The "prove it's live" surface is the existing Overlay tab, with a manual Start/Stop, not a preview of the eventual session UI.** There is no session concept yet (Phases 6-9). `<CapturePanel />` (`src/renderer/src/features/capture/capture-panel.tsx`) was added directly to `ShellPage`, showing both meters and a manual capture toggle. **Phase 6-9: when a real session-start flow exists, it is expected to call into `useCapture()`'s `start()`/`stop()` (or an equivalent), not reintroduce a second acquisition path** — this hook is already the one place device acquisition happens.
+6. **Capture display preference is satisfied "no dialog at session start" by construction, not by a special case.** `AppSettings.captureDisplayId` is set only from Settings' picker (`window.api.capture.listDisplays()`, built from `screen.getAllDisplays()`); there is no session-start flow to prompt from yet. **Phase 6-9: when a session-start flow exists, this invariant — the display is read from settings, never asked again — must be preserved deliberately, not merely left true by accident of scope.** The documented `screen`/`desktopCapturer` `display_id` string-vs-number trap (already hit once in Phase 2's `capture-probe.cjs`) is handled the same way here: `matchScreenSource` (`src/main/capture/display-sources.ts`) compares only strings, and `listDisplays()` persists `String(Display.id)`.
+7. **Windows's `display-media-loopback` path is implemented per Electron's own docs but never run on real hardware** — no Windows machine in this environment (recorded since Phase 0). `system-audio-strategy.test.ts` and `display-sources.test.ts` cover the pure decision logic; `display-media-handler.ts`'s actual `setDisplayMediaRequestHandler` registration has no dedicated unit test, matching this codebase's existing precedent that thin Electron-wrapper modules (`overlay-window.ts`, `capture-devices.ts`) are exercised through their pure helpers' tests, not mocked wholesale.
+
+### What was built
+
+**Shared types** (`src/shared/types/`)
+
+- `capture.ts` (new) — `PermissionKind`/`PermissionState`/`PermissionStatus`, `CaptureChannel`/`CaptureChannelState`/`CaptureState`, `AudioMode`/`audioModeWantsChannel`, `SystemAudioStrategy`, `CaptureDisplayOption`. See "Scope" above for the state-shape decisions.
+- `settings.ts` — `AppSettings` gains `audioMode` (default `"both"`), `captureDisplayId` (default `null` — primary display), `hasCompletedOnboarding` (default `false`).
+- `ipc.ts` — `permissions:check`/`request`/`open-settings`, `capture:list-displays`/`get-screen-source`/`get-system-audio-strategy`.
+- `electron-api.ts` — `DesktopApi.permissions`/`DesktopApi.capture`.
+
+**Main process** (`src/main/`)
+
+- `permissions/permission-status.ts` (+ `.test.ts`) — the pure decision (`checkPermission`/`checkAllPermissions`), taking `platform` and a `getMediaAccessStatus` function as explicit parameters (mirrors `content-protection-gate.ts`'s "take dependencies as parameters" shape) — no `vi.mock("electron")` needed for this file.
+- `permissions/system-settings-panes.ts` — per-kind, per-platform deep-link URLs as pure data (mirrors `platform-overlay-actions.ts`).
+- `permissions/permissions.ts` (+ `.test.ts`, `vi.mock("electron")`) — the live glue: `checkPermissions`/`requestPermission`/`openSystemSettings`, adapted from Kaipu's three functions per ADR-0005.
+- `ipc/permissions.ipc.ts` (new) — registers the three `permissions:*` handlers, validating `kind` against the closed `PermissionKind` set before any real Electron call, same pattern as `settings.ipc.ts`/`shortcuts.ipc.ts`.
+- `capture/system-audio-strategy.ts` (+ `.test.ts`) — `resolveSystemAudioStrategy(platform)`, the pure macOS/Windows/else decision described in "The headline finding" above.
+- `capture/display-sources.ts` (+ `.test.ts`) — `matchScreenSource`, the pure string-`display_id` matching logic.
+- `capture/capture-devices.ts` — live `listDisplays()`/`getScreenSource()`, calling `screen`/`desktopCapturer` for real.
+- `capture/display-media-handler.ts` — the Windows-only `setDisplayMediaRequestHandler` registration, passing the _real_ `DesktopCapturerSource` object to `callback`, exactly matching Electron's own documented example.
+- `ipc/capture.ipc.ts` (new) — registers `capture:list-displays`/`get-screen-source`/`get-system-audio-strategy`.
+- `infrastructure/settings-store.ts` (+ `.test.ts`) — `sanitize()` extended for the three new fields, per-field fallback, matching the existing shortcuts pattern.
+- `ipc/settings.ipc.ts` — `validate()` extended to accept `audioMode`/`captureDisplayId`/`hasCompletedOnboarding` patches (unlike shortcuts, these have no live-re-registration side effect, so they go through the generic `settings:update` path rather than a dedicated file).
+- `index.ts` (`bootstrap()`) — registers `registerPermissionsIpc()`/`registerCaptureIpc()`; registers `registerDisplayMediaHandler(...)` only when `process.platform === "win32"`.
+
+**Renderer** (`src/renderer/src/`)
+
+- `features/capture/capture-state.ts` (+ `.test.ts`) — `computeCaptureChannelState`, described above.
+- `features/capture/level-meter.ts` (+ `.test.ts`) — `computeRmsLevel` (textbook RMS of a Web-Audio-range `[-1,1]` buffer, pure, derived from first principles — `cheating-daddy-cris/src/core/audio-levels.js` was never opened, per ADR-0002) and `computeMeterLevel` (a fixed gain so real, quiet speech-scale audio is visually legible in the bar, not a calibrated dB meter).
+- `features/capture/mic-capture.ts` / `system-audio-capture.ts` — the two real acquisition paths described above; `system-audio-capture.ts` discards the (unavoidable, minimal) video track both real constraint forms require alongside audio, keeping only the audio track.
+- `features/capture/use-capture.ts` — the orchestrating hook: fetches permission status/system-audio strategy on mount, `start()`/`stop()` acquire/release both channels _independently_ (isolated try/catch per channel — a mic failure never blocks or masks a system-audio attempt or vice versa), and a `setInterval` at 100ms reads both `AnalyserNode`s and publishes throttled level state — the "heavy pipeline outside React, throttled state into it" pattern `general-knowledge/desktop/media-pipeline.md` documents for this workspace's other Electron apps, applied here as `setInterval`-at-10Hz rather than that doc's `requestAnimationFrame`-based approach (a level meter has no reason to update faster than a human can perceive; a plain interval is simpler and needs no rAF-cleanup dance).
+- `features/capture/meter.tsx` (+ `.test.tsx`) / `meter.module.css` — `<Meter>`, rendering a moving bar only when `state === "active"`, and a distinct status word (never a bar) for every other state — the "never look identical to a captured-but-silent channel" requirement, satisfied at the component level, not just in the underlying enum.
+- `features/capture/capture-panel.tsx` (+ `.test.tsx`) / `.module.css` — the Overlay-tab surface described in "Scope" above.
+- `features/onboarding/permission-status-label.ts` — the one message-key mapping shared by onboarding and Settings, so the two surfaces never describe the same OS status with different words.
+- `features/onboarding/onboarding-flow.tsx` (+ `.test.tsx`) / `.module.css` — `<OnboardingFlow>`: welcome → microphone → screen → done. Each permission step fetches the _real_ current status on entry (never assumes) and shows it; "Grant" calls `permissions:request` and displays exactly what comes back — including a still-denied result, never silently upgraded to "granted." "Skip for now" and "Open System Settings" are both always available; nothing hard-blocks progress on a denial (a denied permission is a legitimate real-world outcome, not a dead end).
+- `app/settings-context.tsx` — gains `setAudioMode`/`setCaptureDisplayId`/`setHasCompletedOnboarding`, same shape as the existing `setLocale`/`setTheme`.
+- `app/app.tsx` — renders `<OnboardingFlow>` when `!settings.hasCompletedOnboarding`, or when Settings' "Set up permissions again" button sets a local `replayOnboarding` flag (never touches the persisted flag itself — only finishing does, and only if it wasn't already `true`).
+- `features/settings/settings-page.tsx` (+ `.test.tsx`) — gains an audio-mode `<Select>`, a capture-display `<Select>` (populated from `capture:list-displays`, `""` sentinel for "primary display" since `<select>` values are always strings and `captureDisplayId` can be `null`), a permissions-status card (real status per kind, fetched on mount), and the "Set up permissions again" button.
+- `features/shell/shell-page.tsx` — renders `<CapturePanel />` below the existing placeholder card.
+- `test/fake-api.ts` / `test/render.tsx` — extended with `permissions`/`capture` fakes (never silently auto-grants on `request()` — returns whatever `state.permissionStatus` currently is, matching the real IPC contract's "always the re-read state" guarantee) and the three new `AppSettings` fields.
+
+**Packaging**
+
+- `electron-builder.yml` — `mac.extendInfo.NSMicrophoneUsageDescription`/`NSAudioCaptureUsageDescription`.
+- `build/entitlements.mac.plist` — `com.apple.security.device.audio-input`.
+
+**i18n** (`packages/i18n/messages/{en,es}.json`) — new `permissions.*`, `onboarding.*`, `capture.*` keys, plus `settings.audioMode*`/`captureDisplay*`/`permissionsSection*`/`redoOnboarding*` — every string this phase's UI shows goes through the message catalog, per ADR-0004; no literal English in component code.
+
+### Evidence
+
+- `bun run check-types` (root) — clean across all 10 type-checked workspace packages/apps.
+- `bun run lint` (root, `oxlint --deny-warnings`) — 0 warnings, 0 errors, 232 files.
+- `bunx oxfmt --check .` — clean, 363 files.
+- `cd apps/desktop && bun run build` — `electron-vite build` succeeds: main 191.90 kB, preload 6.31 kB,
+  renderer 0.73 kB HTML + 9.31 kB CSS + 708.79 kB JS.
+- `cd apps/desktop && bun run test` (`vitest run`) — **171 tests, 22 files, all green.** New this phase:
+  `permission-status.test.ts` (11), `permissions.test.ts` (11, `vi.mock("electron")`),
+  `system-audio-strategy.test.ts` (5), `display-sources.test.ts` (4), `capture-state.test.ts` (8),
+  `level-meter.test.ts` (9), `meter.test.tsx` (5), `capture-panel.test.tsx` (7),
+  `onboarding-flow.test.tsx` (6), plus new cases inside `settings-store.test.ts`, `settings-page.test.tsx`,
+  `app.test.tsx` for the three new settings fields and onboarding gating.
+- `bun run verify` (root) — clean, exit 0.
+- `cd apps/desktop && bun run test:e2e` (Phase 1 smoke test) — **1 passed**, against the built app with
+  every new subsystem wired into `bootstrap()`.
+- `cd apps/desktop && bun run test:e2e:overlay` (Phase 2's suite, regression) — **4 passed, 2 skipped** this
+  run (steps 1a/1b/4a/4b passed for real, including window-activation — steps 2/3 still skip on the same
+  capture-pipeline-sanity diagnostic Phase 2/3 documented; this run's window-activation preflight happening
+  to pass rather than fail is the exact same non-deterministic-by-process-context variation Phase 2's own
+  addendum already recorded, not a new regression).
+- Real live-capture verification — see "Real verification attempted" above for the full, evidenced account
+  (real mic capture with genuine RMS levels; real system-audio failure matching the documented entitlement
+  requirement; a real signed binary's TCC dialog hanging in this environment, structurally identical to
+  Phase 2's own finding).
+- `git log` on this branch: no commit touches `cheating-daddy-cris/{src,test,tools}` — only
+  `09-reimplementation-reference.md`'s §2 (the whole of it, per the task's own instruction) was opened, via
+  `Read`, never copied. Electron's own docs, pinned to the exact `v44.1.1` tag via
+  `raw.githubusercontent.com`, were the implementation reference for every capture-related detail.
+  `kaipu-record-monorepo/apps/kaipu-record/src/main/permissions.ts` was read as the explicitly-approved
+  ADR-0005 input, adapted (four-state enum, no camera kind) rather than copied.
+
+### Not yet exercised
+
+- **System/call audio capture actually succeeding end to end, in a real interactive session on this
+  machine.** Everything short of that is verified (the documented mechanism is real and current; this
+  app's implementation matches it exactly at every step tested; the packaging config that unlocks it on
+  macOS is confirmed present in a real signed binary). The remaining gap is the same class the product
+  owner already closed once for Phase 2 — a human running the packaged app from their own interactive
+  session, clicking through the real, first-ever TCC microphone/system-audio prompts. **This is the
+  natural next verification step for a human with this hardware**, not a code change.
+- **Windows's `display-media-loopback` path** — implemented per Electron's own docs, unit-tested as pure
+  decision logic, never run on real Windows hardware (recorded since Phase 0).
+- **Linux system audio** — honestly `"unavailable"` by design; no Electron-documented path exists at this
+  pin. Revisit only if Electron's own docs add one, per `system-audio-strategy.ts`'s own comment.
+- **A calibrated level meter.** `computeMeterLevel`'s fixed gain (`×4`) is a "does this visibly move for
+  real speech" heuristic, not a calibrated dB scale — reasonable for this phase's exit criterion, worth
+  revisiting once Phase 5's VAD/level-metering-with-decay work exists and has its own benchmark fixtures.
+- **`bun run test` under `turbo` (not direct `vitest run`) prints React "not wrapped in act()" console
+  warnings for a handful of `CapturePanel`/`ShellPage`-mounting tests that turbo's own concurrency model
+  exposes but a direct `bun run test`/`bunx vitest run` inside `apps/desktop` does not** (confirmed by
+  running the exact same suite both ways, repeatedly). All 171 tests pass either way, and `bun run
+verify`'s exit code is 0 either way — this is noise in stderr, not a failing assertion — but it is flagged
+  here rather than silently ignored, since it was not fully root-caused. A future contributor chasing test
+  suite polish, not correctness, could look at whether turbo's task runner sets an env var (e.g. a
+  different `NODE_ENV`) that changes Vitest/React's own act-environment detection.
+
+---

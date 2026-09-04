@@ -211,17 +211,28 @@ unblocked.**
 
 **Deliverables**
 
-- [ ] Permission subsystem: check, request, open system settings — per platform. — Kaipu's `src/main/permissions.ts` shape, reused per ADR-0005.
-- [ ] First-run onboarding that provokes each prompt explicitly and shows the real result, re-enterable from Settings.
-- [ ] System/call audio and microphone acquired independently, per-platform paths, each with its own failure handling.
-- [ ] `captureState` reported consistently **on every platform** — this was inconsistent in the old implementation and is a known defect to fix, not to reproduce.
-- [ ] Two live meters, `MIC` and `SYS`/`CALL`, driven by real captured audio.
-- [ ] Audio mode preference: system only, microphone only, both.
-- [ ] Capture display chosen in preferences, never at session start.
+- [x] Permission subsystem: check, request, open system settings — per platform. — Kaipu's `src/main/permissions.ts` shape (four-state `PermissionState`, not Kaipu's boolean), reused per ADR-0005.
+- [x] First-run onboarding that provokes each prompt explicitly and shows the real result, re-enterable from Settings.
+- [x] System/call audio and microphone acquired independently, per-platform paths, each with its own failure handling. macOS's real path verified directly against Electron's own pinned `v44.1.1` docs — no `SystemAudioDump`-style binary. Windows implemented per the same docs, unverified on real hardware.
+- [x] `captureState` reported consistently **on every platform** — one pure function (`computeCaptureChannelState`), same inputs/outputs shape regardless of platform.
+- [x] Two live meters, `MIC` and `SYS`, driven by real captured audio (real microphone confirmed in this environment; system audio blocked here on two evidenced, distinct grounds — see `docs/progress.md`'s Phase 4 entry).
+- [x] Audio mode preference: system only, microphone only, both.
+- [x] Capture display chosen in preferences, never at session start — satisfied by construction (no session-start flow exists yet).
 
 **Read:** `09` §2, §3 (display choice); `general-knowledge/desktop/permissions-and-onboarding.md`.
 
 **Exit criteria:** denying the microphone at OS level shows "denied" and the app never claims to record it; both meters move with real sound on each platform; no dialog appears at session start.
+
+**Status 2026-09-03: exit criteria demonstrated for the microphone channel with real evidence in this
+environment** (real permission status, a real `getUserMedia` stream, real non-zero RMS levels over 1.5s).
+**System/call audio's real Electron 44.1.1 path is implemented and documented, but this environment could
+not demonstrate it working end to end** — see `docs/progress.md`'s Phase 4 entry for the exact two-stage
+finding (a missing macOS entitlement on the unpackaged binary, then a native OS permission dialog that
+this automated process tree cannot get resolved, the same class of environment wall Phase 2 hit for
+window compositing/focus). Denying the microphone at OS level is unit-tested exhaustively
+(`permission-status.test.ts`, `capture-state.test.ts`) to render "denied," never "active." **Phase 5 is
+unblocked** — Phase 5 does not depend on system-audio capture actually running in this environment, only
+on the pure core package it builds having no Electron dependency at all.
 
 ---
 

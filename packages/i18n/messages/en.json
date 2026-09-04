@@ -46,7 +46,19 @@
     "debugVisibilityTitle": "Show overlay in screen captures",
     "debugVisibilityHint": "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app.",
     "clickThroughTitle": "Click-through",
-    "clickThroughHint": "Mouse clicks pass through the window to whatever is behind it. If you turn this on from here, use the Toggle click-through shortcut below to turn it back off — the checkbox itself becomes unclickable while it's on."
+    "clickThroughHint": "Mouse clicks pass through the window to whatever is behind it. If you turn this on from here, use the Toggle click-through shortcut below to turn it back off — the checkbox itself becomes unclickable while it's on.",
+    "audioMode": "Audio mode",
+    "audioModeHint": "Which channel(s) to capture. This is a preference only — it never implies a permission was granted.",
+    "audioModeSystem": "System audio only",
+    "audioModeMicrophone": "Microphone only",
+    "audioModeBoth": "Both",
+    "captureDisplay": "Capture display",
+    "captureDisplayHint": "Chosen here, never asked again when a session starts.",
+    "captureDisplayPrimary": "Primary display",
+    "permissionsSectionTitle": "Permissions",
+    "permissionsSectionHint": "The real, current OS status — not just whether it's enabled here.",
+    "redoOnboarding": "Set up permissions again",
+    "redoOnboardingHint": "Re-runs the first-run permission setup, so you can review or fix a denied permission."
   },
   "overlay": {
     "captureVisibleBanner": "⚠ Visible in screen captures — not protected right now",
@@ -86,5 +98,42 @@
   "tray": {
     "show": "Show window",
     "quit": "Quit"
+  },
+  "permissions": {
+    "microphone": "Microphone",
+    "screen": "Screen recording (for system audio)",
+    "statusGranted": "Granted",
+    "statusDenied": "Denied",
+    "statusNotDetermined": "Not requested yet",
+    "statusUnavailable": "Not required on this platform"
+  },
+  "onboarding": {
+    "title": "Onboarding",
+    "welcomeTitle": "Set up Invisible Assistant",
+    "welcomeDescription": "A couple of quick permission checks — each one shows the real result from your operating system.",
+    "micTitle": "Microphone",
+    "micDescription": "Used to capture what you say, labelled as \"me\" in the transcript.",
+    "screenTitle": "Screen recording",
+    "screenDescription": "On macOS, system/call audio piggybacks on this permission — used to capture what the other side says, labelled as \"them\".",
+    "doneTitle": "You're all set",
+    "doneDescription": "You can revisit these permissions any time from Settings.",
+    "checkingStatus": "Checking…",
+    "grant": "Grant",
+    "openSettings": "Open System Settings",
+    "next": "Next",
+    "finish": "Finish",
+    "skip": "Skip for now"
+  },
+  "capture": {
+    "title": "Live capture",
+    "description": "Two independent channels, each with its own status — never claims to capture what it isn't.",
+    "statusOff": "Off",
+    "statusDenied": "Denied",
+    "statusUnavailable": "Unavailable",
+    "start": "Start capture",
+    "starting": "Starting…",
+    "stop": "Stop capture",
+    "micError": "Microphone: {error}",
+    "systemError": "System audio: {error}"
   }
 }

@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { CapturePanel } from "@renderer/features/capture/capture-panel";
 import { Card } from "@renderer/ui/card";
 import styles from "./shell.module.css";
 
 /**
- * Phase 1's whole product surface: proof that the shell boots, not the
- * product. The protected overlay, capture, live thread and reasoning views
- * are Phases 2 through 7 (docs/execution-plan.md).
- *
- * Reading the app version through `window.api.app.getVersion()` doubles as a
- * visible, manually-checkable instance of the typed IPC round trip — a real
- * `invoke` crossing the preload bridge, not just a settings echo.
+ * The Overlay tab. Phase 1's own placeholder proved the process boundary;
+ * this phase (`docs/execution-plan.md` Phase 4) adds the "prove it's live"
+ * surface directly here — there is no session concept yet (Phases 6-9), so
+ * `<CapturePanel />` is this phase's minimal, deliberate home for the two
+ * meters, not a preview of the eventual live-session view. See
+ * `docs/progress.md`'s Phase 4 entry for the full scoping note.
  */
 export function ShellPage() {
   const t = useTranslations();
@@ -21,8 +21,11 @@ export function ShellPage() {
   }, []);
 
   return (
-    <Card title={t("shell.title")} description={t("shell.description")}>
-      <p className={styles.version}>{t("shell.version", { version: version ?? "…" })}</p>
-    </Card>
+    <>
+      <Card title={t("shell.title")} description={t("shell.description")}>
+        <p className={styles.version}>{t("shell.version", { version: version ?? "…" })}</p>
+      </Card>
+      <CapturePanel />
+    </>
   );
 }
