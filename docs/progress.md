@@ -1990,3 +1990,450 @@ sentence description alone, with no prior prompt text of any kind to adapt from 
 off-limits — were never opened.
 
 ---
+
+## Phase 7 — The live session thread
+
+**Date:** 2026-09-04
+**Status:** exit criteria demonstrated. **Phase 8 is unblocked.**
+
+### Branch note
+
+This worktree's isolation branch defaulted to `main`'s tip (the same recurring conflict Phases 3, 5
+and 6 each hit and documented): `phase-7-live-thread` (based on `phase-6-profiles-payload`'s tip,
+commit `8563216`) was already checked out in the sibling main checkout. A new local branch,
+`phase-7-live-thread-work`, was created at that exact commit (`git checkout -b
+phase-7-live-thread-work 8563216`) — content-wise indistinguishable from continuing directly on
+`phase-7-live-thread`.
+
+### What was built
+
+**`packages/overlay-core`** (a small, deliberate addition to the pure package Phase 5/6 already
+built — this phase's job is the renderer UI and the Electron-side capture mechanism, not the
+projection, which is used exactly as Phase 5 left it):
+
+- `src/screenshot-ref.ts` (+ `.test.ts`) — the pure helpers behind the manual-screenshot
+  relative-reference scheme: `SCREENSHOTS_DIR_NAME` ("screenshots"), `buildScreenshotFilename(t,
+randomToken)`, `buildScreenshotImageRef(filename)` (always forward-slash, never `path.join`, so the
+  reference stays portable), and `isPlausibleRelativeImageRef` — a structural sanity check rejecting
+  an absolute path, a Windows drive-letter path, a backslash, or a `data:` URI. Used both
+  defensively (`apps/desktop`'s screenshot-store, before an event is ever built) and directly in the
+  new event-log test below.
+- `src/event-log.test.ts` — extended with a new describe block, `"screen events never carry base64
+into the log (Phase 7 exit criterion)"`: appends a real manual-screenshot `ScreenEvent` (built via
+  `buildScreenshotImageRef`) through the real `createEventLogWriter`, reads the **raw** JSONL line
+  back off disk, and asserts it contains no `data:`/`base64` substring and stays under 200 bytes — a
+  real PNG's base64 encoding, even a tiny one, runs to thousands of characters, so this is a
+  meaningful bound, not a token check. A second test pins the exact boundary of what's enforced where:
+  `isValidSessionEvent` (Phase 5, shape-only) does **not** itself reject a data-URI `imageRef` — the
+  "never base64" guarantee is producer-side discipline (`screenshot-store.ts` always builds a relative
+  ref) plus `isPlausibleRelativeImageRef`, never a type-level impossibility, and that boundary is now
+  pinned by a test rather than left implicit.
+- `package.json`/`tsdown.config.ts` — one new exported subpath, `./screenshot-ref`, matching the
+  existing one-subpath-per-concern convention. Still zero runtime dependencies beyond Node builtins.
+
+**`apps/desktop`, main process** (screenshot capture — needs a real `BrowserWindow`/`desktopCapturer`,
+so it cannot live in the pure package):
+
+- `src/main/capture/screenshot-capture.ts` (new) — `captureScreenshot(preferredDisplayId)`: a _still
+  image_ (never audio) of the preference-selected display via `desktopCapturer.getSources({types:
+["screen"], thumbnailSize: <the target display's real resolution>})` — `thumbnailSize` deliberately
+  set to the real display size, since `desktopCapturer`'s default "thumbnail" is a small preview, not
+  a usable screenshot. Reuses Phase 4's own `matchScreenSource` (`display-sources.ts`) for the
+  string-vs-number `display_id` matching rather than duplicating it, per the task's own instruction to
+  reuse Phase 4's capture machinery. `null` when no screen source is available at all (Screen Recording
+  permission not granted). No dedicated unit test — the same established precedent Phase 4 set for
+  `capture-devices.ts` ("thin Electron-wrapper modules... exercised through their pure helpers' tests,
+  not mocked wholesale"); the one real decision this file makes (`matchScreenSource`) is already
+  exhaustively tested in `display-sources.test.ts`.
+- `src/main/thread/screenshot-store.ts` (new, + `.test.ts`, 10 tests) — `resolveScreenshotsRoot`,
+  `saveScreenshotPng` (writes the PNG under a fresh, random-token-suffixed filename — mirrors
+  `atomic-file.ts`'s own `${filePath}.tmp-${randomHex}` reasoning: a fixed name would let two rapid
+  manual screenshots race), and `readScreenshotAsDataUrl` (the one path a `screen` event's `imageRef`
+  is ever turned back into pixels — validates the ref before ever touching disk: rejects anything
+  outside the screenshots prefix, any nested path separator or `..` in what's left, the same
+  validate-before-touching-disk discipline `profiles.ipc.ts` already established for slugs/filenames).
+  See "The screenshot-storage path and the Phase 9 caveat" below for the full reasoning.
+- `src/main/thread/session-event-log.ts` (new, + `.test.ts`, 4 tests) — `resolveSessionEventLogPath`,
+  `createSessionEventLog`: the **one fixed, placeholder event-log file** this build actually writes
+  to, wrapping Phase 5's real `createEventLogWriter`/`readEventLog`. See "The placeholder session
+  boundary" below.
+- `src/main/ipc/thread.ipc.ts` (new, + `.test.ts`, 6 tests) — `registerThreadIpc({eventLog,
+screenshotsRoot, getCaptureDisplayId})`: `thread:get-events`, `thread:capture-screenshot` (capture ->
+  save PNG -> build a `screen` event whose `imageRef` is **always** `saved.imageRef`, the relative
+  path `screenshot-store.ts` returns, never the buffer or a data URI -> append -> broadcast),
+  `thread:get-screenshot` (reads a file, returns a transient `data:` URL for display only — never
+  touches the event log). Mocks `electron` (`ipcMain.handle`, `BrowserWindow.getAllWindows`) and
+  `../capture/screenshot-capture`, mirroring `profiles.ipc.test.ts`'s established pattern for a file
+  that has to call live Electron APIs.
+- `src/main/index.ts` (`bootstrap()`) — wires `screenshotsRoot`/`eventLog`/`threadIpc` right after
+  profiles; the five new shortcut handlers (`captureScreenshot`, `previousAnswer`, `nextAnswer`,
+  `scrollThreadUp`, `scrollThreadDown`). See "Where the Cmd/Ctrl+Enter context-sensitivity seam lives"
+  below for the exact spot and its comment.
+- `src/preload/index.ts` — bridges the five new `thread:*` channels; no logic, matching this file's
+  existing "thin `invoke` wrapper only" convention.
+
+**`apps/desktop`, shared types:**
+
+- `src/shared/types/thread.ts` (new) — re-exports `SessionEvent` from
+  `@invisible-assistant/overlay-core/session-context` directly (unlike `profiles.ts`, this file does
+  **not** define its own DTO layer — `SessionEvent` is already exactly what crosses the IPC boundary:
+  plain, JSON-serializable data with no revision/conflict concerns to translate, unlike profiles);
+  `THREAD_NAVIGATE_ACTIONS`/`ThreadNavigateAction` (`"previous-answer" | "next-answer" | "scroll-up" |
+"scroll-down"` — what the main process broadcasts when a navigation shortcut fires, since it has no
+  DOM of its own to scroll or bubble to focus).
+- `src/shared/types/shortcuts.ts` — five new `SHORTCUT_ACTIONS` entries and their
+  `SHORTCUT_DEFINITIONS` (accelerators confirmed directly against Electron `v44.1.1`'s own
+  `docs/tutorial/keyboard-shortcuts.md`, fetched live rather than assumed: `Return` is the canonical
+  Enter-key token, `Enter` a documented alias; `[`/`]` are literal valid key codes). All five use
+  `CommandOrControl+…`, matching `09` §8's own one-accelerator-per-action table for these five.
+- `src/shared/types/ipc.ts` / `electron-api.ts` / `index.ts` — five new `thread:*` channels and the
+  `DesktopApi.thread` surface (`getEvents`/`captureScreenshot`/`onEventAppended`/`getScreenshot`/`onNavigate`).
+
+**`apps/desktop`, renderer** (`src/renderer/src/features/thread/`, new directory):
+
+- `row-key.ts` (+ `.test.ts`, 5 tests) — `rowKey(row)`: a stable, content-derived React key per row
+  (speech keys on `startedAt`, stable across a merge; screen/ask key on `t`; checklist keys on `t` +`itemId`). This is what makes value-based memoization possible at all, since `projectThread`
+  allocates a fresh row array — and fresh row objects — on every call.
+- `use-render-count.ts` — a tiny shared hook (`useRenderCount()`), a real, inspectable render counter
+  surfaced as `data-render-count` by every leaf bubble — the actual evidence behind "stays readable
+  through a long meeting." See "How 'stays readable through a long meeting' is satisfied and proven"
+  below.
+- `speech-bubble.tsx` / `.module.css` (+ `.test.tsx`, 5 tests) — labelled `them`/`me`
+  (`t("thread.speakerMe"/"speakerThem")`); an echo-flagged turn renders an inline, non-fatal notice
+  (`t("thread.echoNotice")`) — the one "notice" the current `ThreadRow` union actually carries (see
+  "Judgment calls" for why this isn't a synthetic new row kind).
+- `screenshot-image.tsx` / `.module.css` (new, shared leaf, no dedicated test file of its own — fully
+  exercised through `screenshot-thumbnail.test.tsx`/`ask-bubble.test.tsx`) — the one place a
+  screenshot's bytes ever reach the renderer: fetches a transient `data:` URL over
+  `window.api.thread.getScreenshot(imageRef)`, shows a loading state then the image, or an
+  "unavailable" fallback. Shared by `screenshot-thumbnail.tsx` (a top-level `screen` row) and
+  `ask-bubble.tsx` (an attached screenshot, `compact`).
+- `screenshot-thumbnail.tsx` / `.module.css` (+ `.test.tsx`, 3 tests) — the `screen` row kind.
+- `ask-bubble.tsx` / `.module.css` (+ `.test.tsx`, 7 tests) — the `ask` row kind. `AskEvent.answer` is
+  a required `string` in the Phase 5 event union — there is no separate pending/completed shape yet
+  (Phase 8 builds real Ask). This component reads an empty string as "pending" (shows
+  `t("thread.answerPending")`) and anything else as "completed," a renderer-side interpretation of the
+  existing field, not a change to the event shape or the projection. `focused` (a boolean prop, driven
+  by `ThreadView`'s own local state) surfaces as `data-focused` for reliable testing, independent of
+  hashed CSS-module class names.
+- `checklist-notice.tsx` / `.module.css` (+ `.test.tsx`, 3 tests) — the `checklist` row kind, rendered
+  as a compact pill/notice rather than a full bubble. Renders exactly what `ChecklistEvent` carries
+  (`itemId`, `status`) — nothing yet maps the content-derived `itemId` back to the checklist item's own
+  text (Phase 6's own progress entry: "that is v2/D16's own explicit future work"), so this does not
+  invent a lookup this phase has nothing to back it with.
+- `thread-view.tsx` / `.module.css` (+ three test files, 15 tests total — see below) — `ThreadView`,
+  the pure/`forwardRef` projector+renderer: `useMemo(() => projectThread(events, options), [events,
+options])`, then one dispatcher (`ThreadRowView`, an exhaustive `switch` with a compile-time `never`
+  check) handing off to the five leaf components above. Exposes a `ThreadViewHandle`
+  (`scrollBy`/`focusPreviousAnswer`/`focusNextAnswer`) imperatively rather than through props,
+  specifically so the component's _rendered output_ stays a pure function of `events`/`options` alone
+  — see "The live/stored equivalence test" below.
+- `use-thread-events.ts` (+ `.test.ts`, 3 tests) — the live IPC hook: seeds from
+  `window.api.thread.getEvents()` on mount, appends exactly one event per `onEventAppended` broadcast.
+  This _is_ "live arrival" for the real running app — the same mechanism the equivalence test exercises
+  manually.
+- `live-thread-panel.tsx` / `.module.css` (+ `.test.tsx`, 3 tests) — composes `useThreadEvents()` +
+  `<ThreadView ref>` + the navigation-broadcast subscription + the manual "Capture screenshot" button
+  (mirrors `capture-panel.tsx`'s manual Start/Stop button shape). This is what `<ShellPage>` actually
+  mounts; `<ThreadView>` itself stays presentational.
+- `test-thread-render.tsx` (test-only helper, not exported to production code) — a local provider
+  wrapper (`ThreadTestProviders`) for the two tests below that need direct access to RTL's own
+  `rerender` against a continuously-mounted tree — `test/render.tsx`'s existing `renderWithProviders`
+  returns a plain render result with no such access.
+- `thread-view.test.tsx` (7 tests) — empty state, one-component-per-row-kind dispatch, chronological
+  ordering regardless of input order, and the navigation handle: `focusNextAnswer`/`focusPreviousAnswer`
+  only ever land on a _completed_ ask (skip a pending one, wrap around), a safe no-op with zero
+  completed asks, `scrollBy` adjusting the thread's own `scrollTop`.
+- `thread-view.performance.test.tsx` (1 test, the "stays readable through a long meeting" proof) — see
+  below.
+- `thread-view.equivalence.test.tsx` (1 test, **the single most important test of this phase**) — see
+  below.
+
+**`apps/desktop/src/renderer/src/features/shell/shell-page.tsx`** — `<LiveThreadPanel />` mounted
+above `<CapturePanel />`. See "The layout decision" below.
+
+**`apps/desktop/src/renderer/src/test/fake-api.ts`** — a `thread` fake surface: `getEvents`,
+`captureScreenshot` (appends+broadcasts a fresh `screen` event by default, or whatever
+`threadCaptureResult` a test configures, including `null` for "no screen source"), `onEventAppended`,
+`getScreenshot` (a deterministic, imageRef-derived fake data URL — never real pixels, since no test
+needs them), `onNavigate`. Also exposes `emitThreadEvent`/`emitThreadNavigate` so a test can simulate a
+broadcast this window didn't itself trigger.
+
+**`packages/i18n/messages/{en,es}.json`** — a new `thread.*` namespace (every string this UI shows)
+plus five new `shortcuts.*` label/description pairs, both locales, per ADR-0004.
+
+**Six pre-existing test files updated** for the five new `SHORTCUT_ACTIONS` entries (a `ShortcutSettings`
+literal missing a key is a real type error, so these were compile failures, not optional touch-ups):
+`default-shortcuts.test.ts`, `global-shortcuts.test.ts` (register-count assertions: 6 → 11, 12 → 22),
+`settings-store.test.ts`, `app.test.tsx`, `capture-panel.test.tsx`, `settings-page.test.tsx`,
+`shortcuts-section.test.tsx`. `shell-page.test.tsx` gained one `afterEach` flush for
+`LiveThreadPanel`'s own async fetch, mirroring `app.test.tsx`'s existing identical pattern for
+`CapturePanel`'s fetch.
+
+### The live/stored equivalence test — this phase's single most important piece of evidence
+
+`thread-view.equivalence.test.tsx` demonstrates the exit criterion literally, per the task's own
+specified method:
+
+- **(a) Live**: eight fixture events (covering all four kinds — merged speech, an echo-flagged turn
+  that deliberately does _not_ merge, a screenshot, a completed ask with an attached screenshot, a
+  pending ask too far from any screenshot to attach one, a checklist item) are fed into `<ThreadView>`
+  **one at a time**, re-rendering after each — the exact "simulating live arrival" the task specifies.
+- **(b) Stored**: the _same_ eight events are written to a real temp file via
+  `@invisible-assistant/overlay-core/event-log`'s real `createEventLogWriter`, read back via its real,
+  torn-line-tolerant `readEventLog`, and fed into a **fresh** mount of the **same** `<ThreadView>`
+  component in one shot.
+- Both DOM trees are normalized (only `data-render-count` stripped — it legitimately differs between
+  an incrementally-rerendered tree and a freshly-mounted one; every other attribute and every piece of
+  visible content must still match) and compared with `toBe`. They match exactly.
+
+This is possible, and meaningful, specifically because `ThreadView` has **no separate "incremental"
+code path** — it calls `projectThread(events, options)` fresh on every `events` change, full stop
+(`thread-view.tsx`'s own doc comment). The "live" case is nothing more than that same call happening
+once per growing array; the final state after feeding all eight events one at a time is, by
+construction, the exact same call `projectThread` makes once over the full array. The test is real,
+executable proof that this is actually true of the implementation — not just of the pure function in
+isolation — including the render layer (memoization, key stability, dispatch) that sits on top of it.
+
+### How "stays readable through a long meeting" is satisfied and proven
+
+Checked `general-knowledge/desktop/renderer-architecture.md` first, per the task's own instruction —
+it documents this codebase's folder/migration conventions but has no guidance on list-rendering
+performance specifically, so this phase's approach is original to it, documented here rather than
+following a hub precedent that doesn't exist.
+
+**The approach:** value-based `React.memo` on every leaf bubble, not a virtualized-list library.
+`projectThread` (`packages/overlay-core`, unchanged) recomputes the full row array from scratch on
+every new event — a brand-new array, and brand-new row objects, every time, even for rows whose
+content hasn't changed at all. A stable, content-derived key (`row-key.ts`) lets React correctly
+associate each row's DOM node across that recomputation; each leaf component (`SpeechBubble`,
+`ScreenshotThumbnail`, `AskBubble`, `ChecklistNotice`) is wrapped in `React.memo` with a comparator
+that checks its own row's actual fields by value, not the row object's identity (which changes every
+call regardless of content). The net effect: a row that hasn't changed skips re-rendering entirely
+when a later, unrelated event is appended — only the genuinely new/changed row(s) do real work.
+
+**Why this, not a virtualized list:** the budget this project already measured (`docs/execution-plan.md`
+§7: "Event log ~44 KB per hour-long meeting") implies even a multi-hour session's _row_ count (after
+merging) stays in the low hundreds, not the tens of thousands a virtualization library exists to
+handle. A full virtualized-list dependency would add real complexity (windowing, dynamic row heights
+for variable-length speech/ask text, scroll-restoration on new-item-append) for a problem this
+project's own numbers say doesn't exist yet. Documented here as the explicit call it is, not an
+oversight — revisit if a real multi-hour session (once Phase 8/9 exist) turns out to hold far more
+rows than this estimate assumes.
+
+**The proof:** `thread-view.performance.test.tsx` builds 52 speech events — 50 strictly alternating
+`them`/`me` (so no two are ever adjacent-same-speaker; each creates a brand-new, never-touched-again
+row) followed by two final same-speaker, close-in-time events that **do** genuinely merge. All 52 are
+fed one at a time (52 `rerender` calls). After the full sequence: the very **first** row's
+`data-render-count` reads exactly `"1"` — 49 further, unrelated appends plus the final merge never
+touched it again — while the **merged** row at the tail reads `"2"`, real evidence the memo comparator
+lets an actual content change through rather than always silently skipping (which would make the "1"
+result on the first row vacuous rather than meaningful).
+
+### The screenshot-storage path, and the Phase 9 caveat
+
+A manual screenshot is captured as a real PNG (`nativeImage.toPNG()`, via `desktopCapturer`'s
+full-resolution thumbnail for the preference-selected display — never audio) and saved under a fixed
+`screenshots/` directory resolved beneath `app.getPath("userData")`
+(`resolveScreenshotsRoot`/`SCREENSHOTS_DIR_NAME`, `@invisible-assistant/overlay-core/screenshot-ref`).
+The resulting `ScreenEvent.imageRef` is **always** the value `saveScreenshotPng` returns —
+`screenshots/<filename>.png`, built with `buildScreenshotImageRef` (forward-slash, never
+`path.join`) — genuinely relative to that root, never an absolute path baked into the event.
+
+**There is no real per-session folder yet** (`docs/execution-plan.md` Phase 9: "Session = folder").
+`SCREENSHOTS_DIR_NAME` is a deliberate, clearly-named placeholder root, not a guess at Phase 9's future
+per-session layout — **Phase 9 must decide how this relative-ref scheme maps onto its real per-session
+folder structure** (e.g. whether `screenshots/` becomes a subfolder _inside_ each session's own folder,
+whether existing screenshots get moved or the reference gets re-rooted, whether the placeholder
+`session-events.jsonl` this phase writes to gets split per-session retroactively or only forward from
+that point). Nothing here bakes in an assumption about that shape — keeping `imageRef` genuinely
+relative (never absolute) is exactly what leaves that door open with no data migration required for
+the reference scheme itself; whatever Phase 9 needs to move on disk is a file-move, not a rewrite of
+every stored event.
+
+### The placeholder session boundary
+
+The task is explicit there is no real session lifecycle yet — no start/stop, no session id, no
+per-session folder (Phase 9 builds that). Rather than invent a fake one, every event this build
+actually produces (currently: manual screenshots only, via the shortcut or the panel's own button)
+accumulates in **one fixed file**, `session-events.jsonl`, under `userData`
+(`src/main/thread/session-event-log.ts`) — the same "one file under userData" pattern
+`settings.json`/`overlay-window.json` already use. `useThreadEvents()` seeds from it on mount and
+appends live via IPC broadcast, so the thread genuinely survives a relaunch (within this
+one-file-forever scope) even though nothing about it is scoped to "one meeting" yet. **Phase 8/9,
+whichever starts a real session first, replaces this one fixed path with real per-session files** —
+flagged explicitly here, the same "clearly-named placeholder, not a guess at the real shape" discipline
+the screenshots root above uses.
+
+### Where the Cmd/Ctrl+Enter context-sensitivity seam lives
+
+Per the task's own scoping: `09` §8 documents `Cmd+Enter`/`Ctrl+Enter` as dual-purpose ("Starts a
+session from the home screen, or captures a manual screenshot during a session"). Session-start does
+not exist yet (Phase 8/9), so this build binds the action to screenshot-capture only. The exact spot a
+future phase should branch is `src/main/index.ts`'s `bootstrap()`, in the `shortcutHandlers` object, at
+the `captureScreenshot` key — marked with an explicit `*** PHASE 8/9 SEAM ***` comment in the code
+itself:
+
+```ts
+captureScreenshot: () => {
+  void threadIpc.captureScreenshot();
+},
+```
+
+Whichever phase adds session-start should branch here: if no session is active (home screen showing),
+start a session instead of capturing; if a session is active, keep calling
+`threadIpc.captureScreenshot()` exactly as now. Nothing else in `thread.ipc.ts` or the renderer needs
+to change for that branch to land — the seam is deliberately this one call site.
+
+### The layout decision
+
+The thread sits above the capture panel, in the same document flow `app.module.css`'s `.content`
+already lays every tab's cards out in (a flex column inside `.main`'s own page-level scroll) —
+unchanged for the Profiles/Settings tabs. The thread gets its **own independent scroll region**
+(`thread-view.module.css`'s `.thread`: `max-height: 22rem` + `overflow-y: auto`, deliberately a fixed
+max-height rather than `flex: 1` — `.content` has no bounded height of its own for `flex: 1` to
+distribute against, since `.main`, not `.content`, is what actually scrolls every other tab; a
+`max-height` sidesteps that ancestor-height dependency entirely and scrolls internally regardless).
+That inner region, not the page-level scroll, is what "stays readable through a long meeting" and the
+scroll-up/down shortcuts actually act on. The capture panel stays exactly as Phase 4 built it, below,
+unaffected. Considered collapsing the capture panel into a compact status strip once the thread has
+content (the task's own suggested alternative) — not done: there is no session-start/stop lifecycle
+yet to key that collapse off, and the two meters are still the only "is this actually capturing" signal
+this build has; a content-based heuristic (`rows.length > 0`) would flip on unrelated live-thread state
+rather than the capture state it's meant to describe.
+
+### Evidence
+
+All commands below were run for real, output pasted verbatim (trimmed only where noted).
+
+1. **`bun run check-types` (root)** — clean, `11 successful, 11 total`.
+2. **`bun run lint` (root, `--deny-warnings`)** — `Found 0 warnings and 0 errors` on 317 files.
+3. **Standalone**: `cd packages/overlay-core && bun run test` alone — `Test Files 19 passed (19)` /
+   `Tests 312 passed (312)` (15 new since Phase 6's own count of 297: `screenshot-ref.test.ts`'s 12,
+   `event-log.test.ts`'s 3 new "never carry base64" cases). Nothing else running.
+4. **`cd apps/desktop && bun run build`** — `electron-vite build` succeeds: main 236.66 kB, preload
+   10.38 kB, renderer 0.73 kB HTML + 17.65 kB CSS + 757.05 kB JS.
+5. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`; `desktop:test` — `Test Files 38 passed
+(38)` / `Tests 258 passed (258)` (59 new since Phase 6's own count of 199: 20 main-process tests —
+   `screenshot-store.test.ts` 10, `session-event-log.test.ts` 4, `thread.ipc.test.ts` 6 — plus 38
+   renderer tests across ten new `features/thread/*.test.{ts,tsx}` files, plus small additions to
+   six pre-existing shortcut-fixture test files forced by the five new `SHORTCUT_ACTIONS` entries).
+6. **`bun run verify` (root)** — exit `0`: `Tasks: 7 successful, 7 total`, `>>> FULL TURBO` on the
+   confirming re-run.
+7. **The live/stored-render-equivalence test, in isolation** (`cd apps/desktop && bunx vitest run
+--project renderer src/renderer/src/features/thread/thread-view.equivalence.test.tsx
+--reporter=verbose`):
+
+   ```
+   ✓ |renderer| src/renderer/src/features/thread/thread-view.equivalence.test.tsx > ThreadView — live and stored render identically from the same events (Phase 7 exit criterion) > renders byte-identical markup whether events arrive one at a time or are read back from a real JSONL file 50ms
+
+   Test Files  1 passed (1)
+        Tests  1 passed (1)
+   ```
+
+8. **The "screenshots never enter the event log as base64" test, in isolation** (`cd
+packages/overlay-core && bunx vitest run src/event-log.test.ts --reporter=verbose`) — all 35 tests
+   pass, including both new ones:
+
+   ```
+   ✓ src/event-log.test.ts > createEventLogWriter / readEventLog > screen events never carry base64 into the log (Phase 7 exit criterion) > a real manual-screenshot ScreenEvent's raw JSONL line is a short relative path, never a data URI 2ms
+   ✓ src/event-log.test.ts > createEventLogWriter / readEventLog > screen events never carry base64 into the log (Phase 7 exit criterion) > isValidSessionEvent does not itself reject a data-URI imageRef (the guard lives in the caller, per isPlausibleRelativeImageRef) 0ms
+
+   Test Files  1 passed (1)
+        Tests  35 passed (35)
+   ```
+
+9. **`cd apps/desktop && bun run test:e2e`** (Phase 1's smoke test) — `1 passed`, against the real
+   built app with `registerThreadIpc`/the five new shortcut handlers/`<LiveThreadPanel>` all wired
+   into `bootstrap()`/`ShellPage`.
+
+### Judgment calls made this phase
+
+- **"Non-fatal notices" render as an inline annotation on the existing `speech` row (the echo flag),
+  not as a synthetic new `ThreadRow` kind.** The deliverable list names "non-fatal notices" alongside
+  speech/screenshots/ask-answer, but `ThreadRow`'s actual union (Phase 5, unchanged this phase) has
+  exactly four kinds — none called "notice." The only signal the current projection genuinely carries
+  that reads as a notice is `SpeechEvent.echo`/`SpeechThreadRow.echo` (D23). Inventing a fifth row kind
+  for arbitrary system messages (mic denied, etc. — none of which are durable events; they're live
+  capture _state_, already surfaced by Phase 4's `<Meter>`) would be exactly the "redesign the
+  projection" the task explicitly rules out ("it does not redesign the projection logic"). Rendering
+  the existing projection, not inventing content it doesn't produce, was the more literal, defensible
+  reading.
+- **`AskEvent.answer`'s empty string is read as "pending," not a new optional field.** Same reasoning:
+  the event union is a Phase 5 artifact this phase renders, not redesigns. `answer: string` (required)
+  has no separate "pending" variant; an empty string is the only sentinel the existing shape offers,
+  and it is a natural one (no real Ask flow exists yet to produce a different value — Phase 8). Only
+  _completed_ (non-empty) asks are navigable via `previousAnswer`/`nextAnswer`, matching this same
+  distinction.
+- **`ThreadView`'s navigation/scroll state is exposed via `useImperativeHandle`, not props.** A
+  props-driven design (e.g. `focusedAskIndex` as a controlled prop) would have made the component's
+  rendered output depend on state a caller manages — fine for the real app, but it would have
+  complicated the equivalence test's own guarantee ("the same props always render the same output").
+  An imperative handle keeps `events`/`options` as the _only_ inputs that affect what's rendered; the
+  handle's own local state (which ask is focused, scroll position) starts at the same default on every
+  fresh mount and is never touched by the equivalence test, which is what keeps that test meaningful
+  rather than accidentally passing.
+- **Value-based `React.memo`, not a virtualized-list library, for "stays readable through a long
+  meeting."** Full reasoning above — the project's own measured budget (`~44 KB/hour` event log)
+  implies row counts nowhere near virtualization's actual threshold; a fixed-size dependency for a
+  scale problem the numbers say doesn't exist would be the wrong trade today. Revisit once a real
+  multi-hour session (Phase 8/9) shows otherwise.
+- **A `max-height`, not `flex: 1`, gives the thread its own scroll region.** Discovered empirically
+  while wiring the layout: `app.module.css`'s `.content` (shared by every tab) has no bounded height of
+  its own — `.main`, its ancestor, is the actual page-level scroller — so `flex: 1` on a `.content`
+  child has nothing to distribute against and silently does nothing. A fixed `max-height` sidesteps
+  that ancestor-height dependency entirely, without touching the shared `.content`/`.main` rules other
+  tabs still rely on unmodified.
+- **`screenshot-image.tsx` has no dedicated test file of its own** — it is fully exercised through
+  `screenshot-thumbnail.test.tsx` (the top-level row) and `ask-bubble.test.tsx` (the attached-screenshot
+  case), which between them cover every state (loading, loaded, unavailable, caption, compact). A third,
+  separate test file would duplicate exactly those cases against the same component rather than adding
+  new coverage.
+- **The `Cmd/Ctrl+Enter` accelerator uses the canonical `Return` token, not the `Enter` alias**, and
+  `[`/`]` are used as literal key names — all three confirmed directly against Electron `v44.1.1`'s own
+  `docs/tutorial/keyboard-shortcuts.md` (fetched live, not assumed), matching this codebase's own
+  established discipline (Phase 3/4's own entries) of checking exact vendor documentation for the exact
+  pinned version rather than guessing at accelerator syntax.
+- **`use-thread-events.ts`'s seed-vs-broadcast race is accepted, not solved.** If a `thread:event-appended`
+  broadcast arrives in the narrow window between mount and `getEvents()` resolving, the seed could in
+  principle overwrite it. This build has exactly one window and one event producer (the manual-screenshot
+  shortcut/button), so the window is vanishingly small in practice — documented explicitly in the hook's
+  own doc comment, the same "accepted, not overlooked" discipline Phase 6's own entry used for the
+  revision-fingerprint mechanism's optimistic-concurrency race, flagged for whichever future phase adds a
+  real, continuous live pipeline (Phase 8/9) to revisit.
+
+### Not yet exercised
+
+- **Real global shortcuts firing while a different app has OS focus** — same environment wall Phase 2/3
+  already documented (this automated process tree's window-activation preflight cannot be trusted here);
+  the five new shortcut handlers are wired identically to Phase 3's existing six and share the same
+  `registerGlobalShortcuts` machinery, but a real interactive-session confirmation of "Cmd+Enter actually
+  fires while another app is focused" has not happened in this environment.
+- **A real screenshot captured from a real meeting/full-screen app** — `screenshot-capture.ts` is
+  implemented against Electron's own documented `desktopCapturer` API exactly as Phase 4's own real,
+  demonstrated `getScreenSource` path already uses it, but this environment's Screen Recording permission
+  state for capturing an actual PNG (as opposed to Phase 4's own source-list-only exercise) was not
+  independently re-verified this phase — Phase 4's own entry already covers the underlying permission
+  path in depth; this phase adds no new permission surface, only a new consumer of an already-verified one.
+- **Windows/Linux** — the five new shortcuts use `CommandOrControl+…` uniformly (both platform columns
+  identical, like `toggleVisibility`/`toggleClickThrough` already do), so there is no new
+  platform-specific branch to leave unverified beyond what Phase 3 already flagged for the existing six.
+- **Real multi-window screenshot-store concurrency** — `saveScreenshotPng`'s random-token filename makes
+  two concurrent saves land on two different files by construction (unlike `atomic-file.ts`'s revisioned
+  writes, there is no shared file for two writers to race over at all), so this class of gap Phase 6's
+  entry flagged for profile documents does not apply here the same way; not independently re-verified
+  against two genuinely separate processes regardless.
+- **The Phase 9 session-boundary and screenshots-root re-rooting** — both explicitly named as Phase 9's
+  own work above, not gaps in this phase's own scope.
+
+### Clean-room confirmation
+
+`cheating-daddy-cris/{src,test,tools}` were never opened at any point in this phase — not read, listed,
+grepped, or searched, including git history. The only file opened from `cheating-daddy-cris` was
+`documentation/09-reimplementation-reference.md`'s "## 4. Conversation bubbles and event model" section
+specifically, via `Read`, never copied verbatim — the event shapes it documents were already
+implemented in Phase 5's `session-context.ts`/`thread-view.ts` and used here exactly as they are; this
+phase's own new prose (doc comments, i18n copy, this entry) paraphrases rather than quotes.
+`AssistantView.js`/`renderer.js` and every other file under `src/`, named or not, were never opened.
+
+---

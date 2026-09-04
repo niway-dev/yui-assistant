@@ -75,6 +75,26 @@ export const IPC_CHANNELS = {
   profilesDelete: "profiles:delete",
   /** The Phase 8/9 seam: always `false` in this build — see `registerProfilesIpc`'s `isSessionActive` parameter. */
   profilesIsLocked: "profiles:is-locked",
+  /**
+   * The live session thread (`docs/execution-plan.md` Phase 7). There is no
+   * real session lifecycle yet (Phase 9) — every event this build produces
+   * (currently: manual screenshots only) accumulates in one fixed,
+   * placeholder event-log file; see `src/main/thread/session-event-log.ts`.
+   */
+  threadGetEvents: "thread:get-events",
+  /** Captures a still image of the preference-selected display, saves it as a PNG, appends the resulting `screen` event, and returns it (`null` if no screen source is available at all). */
+  threadCaptureScreenshot: "thread:capture-screenshot",
+  /** main -> renderer, broadcast with the single new event whenever one is appended — this is what "live arrival" means to the renderer's `useThreadEvents` hook. */
+  threadEventAppended: "thread:event-appended",
+  /**
+   * Reads a screenshot PNG referenced by a `screen` event's `imageRef` and
+   * returns it as a `data:` URL for `<img src>` — a transient, in-memory
+   * convenience for display only. This never touches the event log, which
+   * only ever stores the relative path (`docs/progress.md`'s Phase 7 entry).
+   */
+  threadGetScreenshot: "thread:get-screenshot",
+  /** main -> renderer, broadcast when a thread-navigation shortcut fires — see `ThreadNavigateAction`. */
+  threadNavigate: "thread:navigate",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

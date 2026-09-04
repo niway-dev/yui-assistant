@@ -13,10 +13,13 @@ import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
+import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
 import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
+import { resolveScreenshotsRoot } from "./thread/screenshot-store";
+import { createSessionEventLog, resolveSessionEventLogPath } from "./thread/session-event-log";
 import { createTray, type AppTray } from "./tray";
 
 // Change this before shipping: it namespaces the app's data directory, the
@@ -106,6 +109,19 @@ async function bootstrap(): Promise<void> {
   await bootstrapDefaultProfiles(profilesRoot);
   registerProfilesIpc({ profilesRoot, isSessionActive: () => false });
 
+  // docs/execution-plan.md Phase 7: the live session thread. There is no
+  // real session lifecycle yet (Phase 9) — `eventLog` is one fixed,
+  // placeholder file under userData, not a per-session folder; see
+  // src/main/thread/session-event-log.ts's own doc comment and
+  // docs/progress.md's Phase 7 entry.
+  const screenshotsRoot = resolveScreenshotsRoot(userData);
+  const eventLog = createSessionEventLog(resolveSessionEventLogPath(userData));
+  const threadIpc = registerThreadIpc({
+    eventLog,
+    screenshotsRoot,
+    getCaptureDisplayId: () => settings.get().captureDisplayId,
+  });
+
   // Windows-only real system-audio path (`capture/system-audio-strategy.ts`):
   // registers `setDisplayMediaRequestHandler` so the renderer's standard
   // `getDisplayMedia({audio:true,...})` resolves to real loopback audio. A
@@ -143,6 +159,25 @@ async function bootstrap(): Promise<void> {
     toggleClickThrough: () => {
       overlayIpc.setClickThrough(!overlay.clickThroughEnabled);
     },
+    // docs/execution-plan.md Phase 7 / `09-reimplementation-reference.md` §8:
+    // Cmd/Ctrl+Enter is documented as dual-purpose — "starts a session from
+    // the home screen, or captures a manual screenshot during a session."
+    // There is no session-start flow yet (Phase 8/9 builds it), so this
+    // action is scoped to screenshot-capture only for now.
+    //
+    // *** PHASE 8/9 SEAM: whichever phase adds session-start should branch
+    // right here. *** If no session is currently active (home screen
+    // showing), start a session instead of capturing; if a session is
+    // active, keep calling `threadIpc.captureScreenshot()` exactly as below.
+    // Nothing else in this file, `thread.ipc.ts`, or the renderer needs to
+    // change for that branch to land.
+    captureScreenshot: () => {
+      void threadIpc.captureScreenshot();
+    },
+    previousAnswer: () => threadIpc.navigate("previous-answer"),
+    nextAnswer: () => threadIpc.navigate("next-answer"),
+    scrollThreadUp: () => threadIpc.navigate("scroll-up"),
+    scrollThreadDown: () => threadIpc.navigate("scroll-down"),
   };
   const shortcuts = registerGlobalShortcuts({
     getShortcuts: () => settings.get().shortcuts,

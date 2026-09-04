@@ -1,0 +1,38 @@
+.bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  max-width: 32rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+
+.bubble[data-speaker="me"] {
+  align-self: flex-end;
+  background: var(--secondary);
+}
+
+.bubble[data-speaker="them"] {
+  align-self: flex-start;
+}
+
+.label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.echoNotice {
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+  font-style: italic;
+}

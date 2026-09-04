@@ -13,9 +13,11 @@ import {
   type ProfileNoteDto,
   type ProfileOperationResult,
   type ProfileSummaryDto,
+  type SessionEvent,
   type ShortcutAction,
   type ShortcutSettings,
   type SystemAudioStrategy,
+  type ThreadNavigateAction,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
   type UpdateProfileNoteInput,
@@ -73,6 +75,10 @@ export function installFakeApi(
     profiles?: FakeProfileSeed[];
     /** Every mutating profiles.* call fails with this "locked" result when set — the Phase 8/9 seam's fake-side counterpart. */
     profilesLocked?: boolean;
+    /** Seeds `thread.getEvents()` — the fake's stand-in for "whatever the placeholder event log currently holds". */
+    threadEvents?: SessionEvent[];
+    /** What `thread.captureScreenshot()` resolves to, and appends+broadcasts, on every call. `null` simulates "no screen source available". Defaults to a fresh `screen` event each call. */
+    threadCaptureResult?: SessionEvent | null;
   } = {},
 ): {
   settings: AppSettings;
@@ -91,6 +97,13 @@ export function installFakeApi(
   profiles: Record<string, FakeProfileRecord>;
   /** How many times profiles.updateDocument actually landed a write — pins "one document write, not four independent ones" (D30). */
   updateDocumentCalls: number;
+  /** The event array `thread.getEvents()`/`onEventAppended` reflect — mutate `threadEvents` directly plus call `emitThreadEvent` to simulate a broadcast from another source. */
+  threadEvents: SessionEvent[];
+  captureScreenshotCalls: number;
+  /** Publishes an event to every `onEventAppended` subscriber, appending it to `threadEvents` too — the fake's stand-in for a main-process broadcast this window didn't itself trigger. */
+  emitThreadEvent: (event: SessionEvent) => void;
+  /** Publishes a navigation action to every `onNavigate` subscriber. */
+  emitThreadNavigate: (action: ThreadNavigateAction) => void;
 } {
   const state = {
     settings: {
@@ -113,6 +126,20 @@ export function installFakeApi(
     openSettingsCalls: { microphone: 0, screen: 0 } as Record<string, number>,
     profiles: {} as Record<string, FakeProfileRecord>,
     updateDocumentCalls: 0,
+    threadEvents: [...(initial.threadEvents ?? [])] as SessionEvent[],
+    captureScreenshotCalls: 0,
+    // Referencing `threadEventListeners`/`threadNavigateListeners` (declared
+    // further down, alongside every other `*Listeners` set) is safe here:
+    // these two functions are only ever *called* later, well after that
+    // declaration has run — a standard self-referential-closure pattern, not
+    // a real temporal-dead-zone hazard.
+    emitThreadEvent: (event: SessionEvent): void => {
+      state.threadEvents = [...state.threadEvents, event];
+      for (const listener of threadEventListeners) listener(event);
+    },
+    emitThreadNavigate: (action: ThreadNavigateAction): void => {
+      for (const listener of threadNavigateListeners) listener(action);
+    },
   };
 
   let revisionCounter = 0;
@@ -142,6 +169,8 @@ export function installFakeApi(
   const captureVisibleListeners = new Set<(visible: boolean) => void>();
   const clickThroughListeners = new Set<(enabled: boolean) => void>();
   const shortcutsListeners = new Set<(shortcuts: ShortcutSettings) => void>();
+  const threadEventListeners = new Set<(event: SessionEvent) => void>();
+  const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -370,6 +399,35 @@ export function installFakeApi(
       },
 
       isLocked: async () => initial.profilesLocked ?? false,
+    },
+    thread: {
+      getEvents: async () => state.threadEvents,
+      captureScreenshot: async (): Promise<SessionEvent | null> => {
+        state.captureScreenshotCalls += 1;
+        const event =
+          initial.threadCaptureResult === undefined
+            ? ({
+                t: 1_000 + state.captureScreenshotCalls,
+                kind: "screen",
+                imageRef: `screenshots/fake-${state.captureScreenshotCalls}.png`,
+              } satisfies SessionEvent)
+            : initial.threadCaptureResult;
+        if (event) state.emitThreadEvent(event);
+        return event;
+      },
+      onEventAppended: (listener) => {
+        threadEventListeners.add(listener);
+        return () => threadEventListeners.delete(listener);
+      },
+      // Deterministic, purely a function of imageRef — real pixel content is
+      // never relevant to a test; what matters is that two calls with the
+      // same imageRef agree (see thread-view.equivalence.test.tsx).
+      getScreenshot: async (imageRef: string) =>
+        `data:image/png;base64,${btoa(imageRef).slice(0, 24)}`,
+      onNavigate: (listener) => {
+        threadNavigateListeners.add(listener);
+        return () => threadNavigateListeners.delete(listener);
+      },
     },
   };
 

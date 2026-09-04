@@ -303,14 +303,29 @@ torn temp file never replaces a good target document. **Phase 7 is unblocked.**
 
 **Deliverables**
 
-- [ ] React conversation bubbles rendered from the projection, not from raw events.
-- [ ] Speech turns labelled by channel, screenshot thumbnails, ask/answer pairs, non-fatal notices.
-- [ ] Manual screenshot shortcut; screenshots stored as files with a relative reference in the event.
-- [ ] Answer navigation and thread scrolling by shortcut.
+- [x] React conversation bubbles rendered from the projection, not from raw events. — `apps/desktop/src/renderer/src/features/thread/thread-view.tsx`, one component per row kind.
+- [x] Speech turns labelled by channel, screenshot thumbnails, ask/answer pairs, non-fatal notices. — `speech-bubble.tsx`, `screenshot-thumbnail.tsx`/`screenshot-image.tsx`, `ask-bubble.tsx`, `checklist-notice.tsx`; the echo flag renders inline as the one "notice" the current event union carries.
+- [x] Manual screenshot shortcut; screenshots stored as files with a relative reference in the event. — `src/main/capture/screenshot-capture.ts` + `src/main/thread/screenshot-store.ts`, `Cmd/Ctrl+Enter` (`captureScreenshot` action), `imageRef` genuinely relative (`screenshots/<file>.png`).
+- [x] Answer navigation and thread scrolling by shortcut. — `previousAnswer`/`nextAnswer` (`Cmd/Ctrl+[`/`]`), `scrollThreadUp`/`scrollThreadDown` (`Cmd/Ctrl+Shift+Up/Down`), `ThreadView`'s imperative handle.
 
 **Read:** `09` §4.
 
 **Exit criteria:** the live view and a stored session render identically from the same events; the thread stays readable through a long meeting; screenshots never enter the event log as base64.
+
+**Status 2026-09-04: exit criteria demonstrated.** `thread-view.equivalence.test.tsx` feeds the same
+fixture events one at a time into `<ThreadView>` (live) and, separately, writes them to a real JSONL
+file via `overlay-core`'s `event-log.ts`, reads them back, and feeds that array into the same
+component in one shot (stored) — the normalized markup is byte-identical. `event-log.test.ts`'s
+"screen events never carry base64 into the log" block appends a real manual-screenshot `ScreenEvent`
+and asserts the raw JSONL line contains no `data:`/`base64` and stays under 200 bytes.
+`thread-view.performance.test.tsx` proves "stays readable through a long meeting" directly: an early,
+finalized row's `data-render-count` never increases across 49 further, unrelated appends, while a row
+that genuinely changes (a same-speaker merge at the tail) does re-render — see `docs/progress.md`'s
+Phase 7 entry for the full approach (value-based `React.memo` per row, not a virtualized list) and its
+reasoning. There is no real session lifecycle yet (Phase 9) — the running app's own thread accumulates
+in one fixed placeholder event log, not a per-session folder; see `docs/progress.md` for the exact
+Phase 8/9 seams this leaves (session-start branch in the `Cmd/Ctrl+Enter` handler, and the
+`imageRef`/screenshots-root re-rooting Phase 9 needs to do). **Phase 8 is unblocked.**
 
 ---
 

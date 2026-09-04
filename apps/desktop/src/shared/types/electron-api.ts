@@ -20,6 +20,7 @@ import type {
 } from "./profiles";
 import type { AppSettings } from "./settings";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
+import type { SessionEvent, ThreadNavigateAction } from "./thread";
 
 /**
  * The surface the preload bridge exposes on `window.api`. This is the app's
@@ -114,5 +115,32 @@ export interface DesktopApi {
     delete(input: DeleteProfileInput): Promise<ProfileOperationResult<undefined>>;
     /** The Phase 8/9 "lock the editor during a live session" seam — always `false` in this build. */
     isLocked(): Promise<boolean>;
+  };
+  /**
+   * The live session thread (`docs/execution-plan.md` Phase 7). Renders
+   * `SessionEvent[]` through `@invisible-assistant/overlay-core/thread-view`'s
+   * `projectThread` — see `src/renderer/src/features/thread/thread-view.tsx`.
+   */
+  thread: {
+    /** The full current event array (whatever the placeholder event log currently holds). */
+    getEvents(): Promise<SessionEvent[]>;
+    /**
+     * Captures a still image of the preference-selected display, saves it as
+     * a PNG under the screenshots directory, appends the resulting `screen`
+     * event to the log, and returns it. `null` when no screen source is
+     * available at all (e.g. the Screen Recording permission is not
+     * granted) — never a fabricated event.
+     */
+    captureScreenshot(): Promise<SessionEvent | null>;
+    /** Fired once per newly appended event — this is "live arrival" from the renderer's point of view. */
+    onEventAppended(listener: (event: SessionEvent) => void): () => void;
+    /**
+     * Reads a screenshot file by its event `imageRef` and returns a `data:`
+     * URL for display, or `null` if it cannot be read. Transient/in-memory
+     * only — the event log itself never stores this.
+     */
+    getScreenshot(imageRef: string): Promise<string | null>;
+    /** Fired when a thread-navigation global shortcut (previous/next answer, scroll up/down) is pressed. */
+    onNavigate(listener: (action: ThreadNavigateAction) => void): () => void;
   };
 }

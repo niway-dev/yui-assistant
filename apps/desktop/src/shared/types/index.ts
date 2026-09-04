@@ -44,3 +44,5 @@ export type {
   UpdateProfileDocumentInput,
   UpdateProfileNoteInput,
 } from "./profiles";
+export { THREAD_NAVIGATE_ACTIONS } from "./thread";
+export type { SessionEvent, ThreadNavigateAction } from "./thread";

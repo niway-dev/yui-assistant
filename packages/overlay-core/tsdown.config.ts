@@ -17,6 +17,7 @@ export default defineConfig({
     profile: "src/profile.ts",
     bootstrap: "src/bootstrap.ts",
     payload: "src/payload.ts",
+    "screenshot-ref": "src/screenshot-ref.ts",
     testing: "src/testing/index.ts",
   },
 

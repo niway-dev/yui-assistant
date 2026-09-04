@@ -12,6 +12,11 @@ const DEFAULT_SHORTCUTS: ShortcutSettings = {
   moveOverlayRight: "Alt+Right",
   toggleVisibility: "CommandOrControl+\\",
   toggleClickThrough: "CommandOrControl+M",
+  captureScreenshot: "CommandOrControl+Return",
+  previousAnswer: "CommandOrControl+[",
+  nextAnswer: "CommandOrControl+]",
+  scrollThreadUp: "CommandOrControl+Shift+Up",
+  scrollThreadDown: "CommandOrControl+Shift+Down",
 };
 
 describe("SettingsStore", () => {

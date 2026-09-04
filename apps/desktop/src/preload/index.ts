@@ -8,8 +8,10 @@ import {
   type DeleteProfileNoteInput,
   type DesktopApi,
   type PermissionKind,
+  type SessionEvent,
   type ShortcutAction,
   type ShortcutSettings,
+  type ThreadNavigateAction,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
   type UpdateProfileNoteInput,
@@ -96,6 +98,22 @@ const api: DesktopApi = {
       ipcRenderer.invoke(IPC_CHANNELS.profilesDeleteNote, input),
     delete: (input: DeleteProfileInput) => ipcRenderer.invoke(IPC_CHANNELS.profilesDelete, input),
     isLocked: () => ipcRenderer.invoke(IPC_CHANNELS.profilesIsLocked),
+  },
+  thread: {
+    getEvents: () => ipcRenderer.invoke(IPC_CHANNELS.threadGetEvents),
+    captureScreenshot: () => ipcRenderer.invoke(IPC_CHANNELS.threadCaptureScreenshot),
+    onEventAppended: (listener: (event: SessionEvent) => void) => {
+      const handler = (_event: unknown, appended: SessionEvent): void => listener(appended);
+      ipcRenderer.on(IPC_CHANNELS.threadEventAppended, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.threadEventAppended, handler);
+    },
+    getScreenshot: (imageRef: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.threadGetScreenshot, imageRef),
+    onNavigate: (listener: (action: ThreadNavigateAction) => void) => {
+      const handler = (_event: unknown, action: ThreadNavigateAction): void => listener(action);
+      ipcRenderer.on(IPC_CHANNELS.threadNavigate, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.threadNavigate, handler);
+    },
   },
 };
 
