@@ -1,0 +1,90 @@
+import { useState } from "react";
+import { useTranslations } from "@invisible-assistant/i18n";
+import { useProfiles } from "@renderer/features/profiles/use-profiles";
+import { Button } from "@renderer/ui/button";
+import { Select } from "@renderer/ui/select";
+import { TextField } from "@renderer/ui/text-field";
+import styles from "./ask-panel.module.css";
+import { useAsk } from "./use-ask";
+
+/**
+ * D15: "a single entry point for asking." Composes the profile list
+ * (`useProfiles`, already Phase 6's own hook) with `useAsk`'s live streaming
+ * state. On a real `done`, this component's own transient preview is
+ * irrelevant almost immediately — the main process has already appended a
+ * completed `ask` event to the session log and broadcast it exactly like a
+ * manual screenshot does, so the real answer appears in `<ThreadView>` via
+ * `useThreadEvents()`'s existing broadcast subscription. This panel never
+ * writes to the thread itself.
+ */
+export function AskPanel() {
+  const t = useTranslations();
+  const { profiles } = useProfiles();
+  const { state, ask } = useAsk();
+  const [profileSlug, setProfileSlug] = useState<string>("");
+  const [question, setQuestion] = useState("");
+
+  const effectiveSlug = profileSlug || profiles[0]?.slug || "";
+  const isAsking = state.status === "streaming";
+
+  const submit = (): void => {
+    if (!effectiveSlug || question.trim().length === 0 || isAsking) return;
+    ask(effectiveSlug, question.trim());
+    setQuestion("");
+  };
+
+  return (
+    <section className={styles.panel}>
+      <div className={styles.row}>
+        <Select
+          aria-label={t("ask.profileLabel")}
+          value={effectiveSlug}
+          onChange={(event) => setProfileSlug(event.target.value)}
+          disabled={profiles.length === 0}
+        >
+          {profiles.map((profile) => (
+            <option key={profile.slug} value={profile.slug}>
+              {profile.name}
+              {profile.confidential ? ` (${t("profiles.confidentialBadge")})` : ""}
+            </option>
+          ))}
+        </Select>
+        <TextField
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              submit();
+            }
+          }}
+          placeholder={t("ask.questionPlaceholder")}
+          disabled={profiles.length === 0}
+        />
+        <Button
+          type="button"
+          variant="primary"
+          disabled={isAsking || !effectiveSlug || question.trim().length === 0}
+          onClick={submit}
+        >
+          {isAsking ? t("ask.asking") : t("ask.submit")}
+        </Button>
+      </div>
+
+      {state.status === "streaming" && state.toolCalls.length > 0 && (
+        <p className={styles.notice}>{t("ask.toolCallNotice")}</p>
+      )}
+      {state.status === "streaming" && state.text.length > 0 && (
+        <p className={styles.preview} data-testid="ask-preview">
+          {state.text}
+        </p>
+      )}
+      {state.status === "refused" && state.message && (
+        <p className={styles.refused}>{t("ask.refused", { reason: state.message })}</p>
+      )}
+      {state.status === "error" && state.message && (
+        <p className={styles.error}>{t("ask.error", { message: state.message })}</p>
+      )}
+    </section>
+  );
+}

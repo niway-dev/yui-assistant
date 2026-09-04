@@ -2,6 +2,8 @@ import { deriveProfileSlug } from "@invisible-assistant/overlay-core/profile";
 import {
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type AskRequest,
+  type AskStreamEvent,
   type CaptureDisplayOption,
   type CreateProfileInput,
   type DeleteProfileInput,
@@ -79,6 +81,9 @@ export function installFakeApi(
     threadEvents?: SessionEvent[];
     /** What `thread.captureScreenshot()` resolves to, and appends+broadcasts, on every call. `null` simulates "no screen source available". Defaults to a fresh `screen` event each call. */
     threadCaptureResult?: SessionEvent | null;
+    /** Auto-delivered (asynchronously, matching real IPC timing) after every `ask.ask()` call, tagged with that call's askId. Defaults to a single `done` event with a fake answer. Set `[]` and drive `emitAskChunk` manually for finer control. */
+    askEvents?: AskStreamEvent[];
+    geminiHasKey?: boolean;
   } = {},
 ): {
   settings: AppSettings;
@@ -104,6 +109,11 @@ export function installFakeApi(
   emitThreadEvent: (event: SessionEvent) => void;
   /** Publishes a navigation action to every `onNavigate` subscriber. */
   emitThreadNavigate: (action: ThreadNavigateAction) => void;
+  /** Every request `ask.ask()` received, in order — pins what the renderer actually sent. */
+  askCalls: AskRequest[];
+  /** Publishes one `ask:chunk`-shaped event to every `ask.onChunk` subscriber, for a given askId — the fake's manual-control counterpart to the auto-delivered `askEvents` default. */
+  emitAskChunk: (askId: string, event: AskStreamEvent) => void;
+  geminiHasKey: boolean;
 } {
   const state = {
     settings: {
@@ -113,6 +123,8 @@ export function installFakeApi(
       audioMode: "both",
       captureDisplayId: null,
       hasCompletedOnboarding: true,
+      transcriptionMode: "local-whisper",
+      reasoningMode: "gemini",
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,
@@ -128,17 +140,22 @@ export function installFakeApi(
     updateDocumentCalls: 0,
     threadEvents: [...(initial.threadEvents ?? [])] as SessionEvent[],
     captureScreenshotCalls: 0,
-    // Referencing `threadEventListeners`/`threadNavigateListeners` (declared
-    // further down, alongside every other `*Listeners` set) is safe here:
-    // these two functions are only ever *called* later, well after that
-    // declaration has run — a standard self-referential-closure pattern, not
-    // a real temporal-dead-zone hazard.
+    askCalls: [] as AskRequest[],
+    geminiHasKey: initial.geminiHasKey ?? false,
+    // Referencing `threadEventListeners`/`threadNavigateListeners`/`askChunkListeners`
+    // (declared further down, alongside every other `*Listeners` set) is safe
+    // here: these functions are only ever *called* later, well after those
+    // declarations have run — a standard self-referential-closure pattern,
+    // not a real temporal-dead-zone hazard.
     emitThreadEvent: (event: SessionEvent): void => {
       state.threadEvents = [...state.threadEvents, event];
       for (const listener of threadEventListeners) listener(event);
     },
     emitThreadNavigate: (action: ThreadNavigateAction): void => {
       for (const listener of threadNavigateListeners) listener(action);
+    },
+    emitAskChunk: (askId: string, event: AskStreamEvent): void => {
+      for (const listener of askChunkListeners) listener({ askId, event });
     },
   };
 
@@ -171,6 +188,7 @@ export function installFakeApi(
   const shortcutsListeners = new Set<(shortcuts: ShortcutSettings) => void>();
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
   const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
+  const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -427,6 +445,43 @@ export function installFakeApi(
       onNavigate: (listener) => {
         threadNavigateListeners.add(listener);
         return () => threadNavigateListeners.delete(listener);
+      },
+    },
+    ask: {
+      ask: async (request: AskRequest) => {
+        state.askCalls = [...state.askCalls, request];
+        const askId = `fake-ask-${state.askCalls.length}`;
+        const scripted = initial.askEvents ?? [
+          { type: "done" as const, text: "A fake answer.", finishReason: "stop" as const },
+        ];
+        // A macrotask, not a same-tick microtask: a `queueMicrotask` here
+        // would run *before* the caller's own `.then()` on this async
+        // function's returned promise (that reaction is only enqueued once
+        // this function returns, so it always lands behind a microtask
+        // queued from inside the function body) — which would deliver every
+        // chunk before `use-ask.ts` has recorded the askId to accept them.
+        // `setTimeout` genuinely orders after that, matching real IPC's
+        // "the invoke response always arrives before any broadcast" timing
+        // (see `use-ask.ts`'s own doc comment on `activeAskId`).
+        setTimeout(() => {
+          for (const event of scripted) {
+            for (const listener of askChunkListeners) listener({ askId, event });
+          }
+        }, 0);
+        return { askId };
+      },
+      onChunk: (listener) => {
+        askChunkListeners.add(listener);
+        return () => askChunkListeners.delete(listener);
+      },
+    },
+    credentials: {
+      geminiHasKey: async () => state.geminiHasKey,
+      geminiSetKey: async () => {
+        state.geminiHasKey = true;
+      },
+      geminiClearKey: async () => {
+        state.geminiHasKey = false;
       },
     },
   };

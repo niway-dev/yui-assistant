@@ -148,6 +148,8 @@ describe("CapturePanel", () => {
       audioMode: "microphone",
       captureDisplayId: null,
       hasCompletedOnboarding: true,
+      transcriptionMode: "local-whisper",
+      reasoningMode: "gemini",
     });
 
     await user.click(screen.getByText("Start capture"));

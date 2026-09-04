@@ -1,0 +1,82 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { installFakeApi } from "@renderer/test/fake-api";
+import { renderWithProviders } from "@renderer/test/render";
+import { AskPanel } from "./ask-panel";
+
+describe("AskPanel (D15: a single entry point for asking)", () => {
+  it("submits a question for the selected profile and shows the streamed preview", async () => {
+    const user = userEvent.setup();
+    installFakeApi({
+      profiles: [{ name: "Interview" }],
+      askEvents: [
+        { type: "text-delta", text: "The " },
+        { type: "text-delta", text: "answer is 42." },
+      ],
+    });
+    renderWithProviders(<AskPanel />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
+    );
+
+    await user.type(screen.getByPlaceholderText(/ask something/i), "What is the answer?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("ask-preview")).toHaveTextContent("The answer is 42."),
+    );
+  });
+
+  it("the question input clears immediately after submitting", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ profiles: [{ name: "Interview" }], askEvents: [] });
+    renderWithProviders(<AskPanel />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
+    );
+    const input = screen.getByPlaceholderText(/ask something/i) as HTMLInputElement;
+
+    await user.type(input, "hello");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(input.value).toBe("");
+  });
+
+  it("shows the refusal reason when the confidential hard stop refuses the ask", async () => {
+    const user = userEvent.setup();
+    installFakeApi({
+      profiles: [{ name: "Confidential meeting", confidential: true }],
+      askEvents: [{ type: "refused", reason: "This profile is marked confidential..." }],
+    });
+    renderWithProviders(<AskPanel />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: /Confidential meeting/ })).toBeInTheDocument(),
+    );
+
+    await user.type(screen.getByPlaceholderText(/ask something/i), "What did we agree?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(await screen.findByText(/not sent.*confidential/i)).toBeInTheDocument();
+  });
+
+  it("the Ask button stays disabled with no question typed, and disables again while a run is in flight", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ profiles: [{ name: "Interview" }], askEvents: [] });
+    renderWithProviders(<AskPanel />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+
+    await user.type(screen.getByPlaceholderText(/ask something/i), "hi");
+    expect(screen.getByRole("button", { name: "Ask" })).not.toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByRole("button", { name: "Asking…" })).toBeDisabled();
+  });
+});

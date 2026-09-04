@@ -1,0 +1,161 @@
+/**
+ * The Ask orchestration (D15: "a single entry point for asking"): reads a
+ * profile, assembles the payload (stable prefix -> volatile suffix, N8),
+ * resolves whether a reasoning provider may be used at all (the confidential
+ * hard stop), and — if allowed — streams the provider's response, persisting
+ * exactly the reference doc's own four-step flow (`09` §6):
+ *
+ * 1. The renderer creates a pending Ask row itself (this module never writes
+ *    a "pending" event to the durable log — see step 3).
+ * 2. Stream display text through the IPC transport (`AskStreamEvent`s, this
+ *    generator's own yields).
+ * 3. On successful completion, persist the completed `ask` event through
+ *    the main-process session service (`deps.eventLog.append`) — once, with
+ *    the final text, never before it is known.
+ * 4. On failure/cancellation/refusal, no `ask` event is ever written — a
+ *    partial or refused answer never becomes a completed durable event.
+ */
+
+import {
+  readChecklist,
+  readHistory,
+  readProfileDocument,
+  listNotes,
+} from "@invisible-assistant/overlay-core/profile";
+import { assemblePayload } from "@invisible-assistant/overlay-core/payload";
+import type {
+  PayloadStableInput,
+  PayloadVolatileInput,
+} from "@invisible-assistant/overlay-core/payload";
+import type {
+  ProviderContentPart,
+  ProviderRequest,
+} from "@invisible-assistant/overlay-core/provider-port";
+import {
+  isSpeechEvent,
+  type SessionEvent,
+} from "@invisible-assistant/overlay-core/session-context";
+import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
+import type { AskRequest, AskStreamEvent } from "@shared/types/ask";
+
+export interface AskSessionEventLog {
+  append(event: SessionEvent): Promise<void>;
+  readAll(): Promise<SessionEvent[]>;
+}
+
+export interface AskProfileForProvider {
+  slug: string;
+  confidential: boolean;
+  model?: string | null;
+}
+
+export interface AskSessionDeps {
+  profilesRoot: string;
+  eventLog: AskSessionEventLog;
+  /** Injected so this module never has to know how a reasoning provider is actually built — see `reasoning-provider.ts`. Testable with a trivial fake. */
+  resolveProvider: (profile: AskProfileForProvider) => Promise<ReasoningSessionResult>;
+  /** Reads a screenshot's bytes back as a `data:` URL — `screenshot-store.ts`'s own function, scoped to this build's screenshots root. `null` when unreadable. */
+  readScreenshotAsDataUrl: (imageRef: string) => Promise<string | null>;
+}
+
+const DATA_URL_PATTERN = /^data:([^;]+);base64,(.+)$/;
+
+function parseDataUrl(dataUrl: string): ProviderContentPart | null {
+  const match = DATA_URL_PATTERN.exec(dataUrl);
+  if (!match) return null;
+  const [, mimeType, base64Data] = match;
+  if (!mimeType || !base64Data) return null;
+  return { type: "image", mimeType, base64Data };
+}
+
+function buildTranscript(events: SessionEvent[]): string {
+  const lines = events
+    .filter(isSpeechEvent)
+    .filter((event) => !event.echo)
+    .map((event) => `${event.speaker}: ${event.text}`);
+  return lines.length > 0 ? lines.join("\n") : "(nothing captured yet in this session)";
+}
+
+/**
+ * Runs one Ask end to end, yielding `AskStreamEvent`s as they occur. The
+ * caller (`ask.ipc.ts`) is responsible for broadcasting each yielded event
+ * over IPC — this generator itself never touches Electron.
+ */
+export async function* runAsk(
+  request: AskRequest,
+  deps: AskSessionDeps,
+): AsyncGenerator<AskStreamEvent, void, unknown> {
+  const profileDoc = await readProfileDocument(deps.profilesRoot, request.profileSlug);
+  if (!profileDoc) {
+    yield { type: "error", message: `No profile found at slug "${request.profileSlug}".` };
+    return;
+  }
+
+  const result = await deps.resolveProvider({
+    slug: request.profileSlug,
+    confidential: profileDoc.confidential,
+    model: profileDoc.model,
+  });
+
+  if (!result.ok) {
+    yield { type: "refused", reason: result.reason };
+    return;
+  }
+
+  const [notes, history, checklist, events] = await Promise.all([
+    listNotes(deps.profilesRoot, request.profileSlug),
+    readHistory(deps.profilesRoot, request.profileSlug),
+    readChecklist(deps.profilesRoot, request.profileSlug),
+    deps.eventLog.readAll(),
+  ]);
+
+  const stable: PayloadStableInput = {
+    instructions: profileDoc.instructions,
+    notes: [
+      ...notes.map((note) => ({ title: note.filename, content: note.content })),
+      ...(history.content.trim().length > 0
+        ? [{ title: "History", content: history.content }]
+        : []),
+    ],
+    checklist: checklist.items.map((item) => ({ id: item.id, text: item.text })),
+  };
+
+  const volatile: PayloadVolatileInput = {
+    transcript: buildTranscript(events),
+    image: request.imageRef ? { ref: request.imageRef } : null,
+    question: request.question,
+  };
+
+  const assembled = assemblePayload(stable, volatile);
+
+  const content: ProviderContentPart[] = [{ type: "text", text: assembled.volatileSuffix }];
+  if (request.imageRef) {
+    const dataUrl = await deps.readScreenshotAsDataUrl(request.imageRef);
+    const imagePart = dataUrl ? parseDataUrl(dataUrl) : null;
+    if (imagePart) content.push(imagePart);
+  }
+
+  const providerRequest: ProviderRequest = {
+    model: result.modelId,
+    systemPrompt: assembled.stablePrefix,
+    messages: [{ role: "user", content }],
+  };
+
+  let finalText: string | null = null;
+  let sawError = false;
+
+  for await (const event of result.port.sendToProvider(providerRequest)) {
+    yield event;
+    if (event.type === "done") finalText = event.text;
+    if (event.type === "error") sawError = true;
+  }
+
+  if (!sawError && finalText !== null) {
+    await deps.eventLog.append({
+      t: Date.now(),
+      kind: "ask",
+      question: request.question,
+      answer: finalText,
+    });
+  }
+}

@@ -1,13 +1,17 @@
 import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
-import { app, shell, BrowserWindow } from "electron";
+import { app, safeStorage, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import icon from "../../resources/icon.png?asset";
+import { CredentialsStore } from "./ai/credentials-store";
+import { resolveReasoningProvider } from "./ai/reasoning-provider";
 import { registerDisplayMediaHandler } from "./capture/display-media-handler";
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
+import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
+import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
@@ -18,7 +22,7 @@ import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-win
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
 import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
-import { resolveScreenshotsRoot } from "./thread/screenshot-store";
+import { readScreenshotAsDataUrl, resolveScreenshotsRoot } from "./thread/screenshot-store";
 import { createSessionEventLog, resolveSessionEventLogPath } from "./thread/session-event-log";
 import { createTray, type AppTray } from "./tray";
 
@@ -120,6 +124,36 @@ async function bootstrap(): Promise<void> {
     eventLog,
     screenshotsRoot,
     getCaptureDisplayId: () => settings.get().captureDisplayId,
+  });
+
+  // docs/execution-plan.md Phase 8: reasoning end to end. `safeStorage` is
+  // the real Electron module here — the only place this build ever
+  // constructs a `CredentialsStore` with it; every unit test injects a fake
+  // `SafeStorageLike` instead (`credentials-store.test.ts`), and the real
+  // round trip is proven by `e2e/credentials-safe-storage.spec.ts`.
+  const credentialsStore = new CredentialsStore(join(userData, "credentials.json"), safeStorage);
+  registerCredentialsIpc(credentialsStore);
+
+  // `localReasoningAvailable` is always `false` in this build — Phase 11
+  // (local Whisper/llama) has not been built yet, so every confidential
+  // profile's cloud-reasoning attempt is refused, honestly, right now (N6/D13;
+  // see `docs/progress.md`'s Phase 8 entry). This is the one place that
+  // constant is set — `reasoning-provider.ts`/`reasoning-session.ts` both take
+  // it as a real parameter so Phase 11 only has to change this one value.
+  registerAskIpc({
+    askSessionDeps: {
+      profilesRoot,
+      eventLog,
+      resolveProvider: (profile) =>
+        resolveReasoningProvider(profile, {
+          credentialsStore,
+          profilesRoot,
+          globalReasoningMode: settings.get().reasoningMode,
+          localReasoningAvailable: false,
+        }),
+      readScreenshotAsDataUrl: (imageRef: string) =>
+        readScreenshotAsDataUrl(screenshotsRoot, imageRef),
+    },
   });
 
   // Windows-only real system-audio path (`capture/system-audio-strategy.ts`):

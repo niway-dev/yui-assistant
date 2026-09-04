@@ -28,6 +28,11 @@
     "./payload": "./src/payload.ts",
     "./screenshot-ref": "./src/screenshot-ref.ts",
     "./testing": "./src/testing/index.ts",
+    "./provider-port": "./src/provider-port.ts",
+    "./confidential-policy": "./src/confidential-policy.ts",
+    "./reasoning-selection": "./src/reasoning-selection.ts",
+    "./reasoning-session": "./src/reasoning-session.ts",
+    "./profile-notes-tool": "./src/profile-notes-tool.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -49,6 +54,11 @@
       "./payload": "./dist/payload.mjs",
       "./screenshot-ref": "./dist/screenshot-ref.mjs",
       "./testing": "./dist/testing.mjs",
+      "./provider-port": "./dist/provider-port.mjs",
+      "./confidential-policy": "./dist/confidential-policy.mjs",
+      "./reasoning-selection": "./dist/reasoning-selection.mjs",
+      "./reasoning-session": "./dist/reasoning-session.mjs",
+      "./profile-notes-tool": "./dist/profile-notes-tool.mjs",
       "./package.json": "./package.json"
     }
   },

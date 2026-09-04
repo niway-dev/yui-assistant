@@ -1,3 +1,4 @@
+import type { AskRequest, AskStartResult, AskStreamEvent } from "./ask";
 import type {
   CaptureDisplayOption,
   PermissionKind,
@@ -142,5 +143,25 @@ export interface DesktopApi {
     getScreenshot(imageRef: string): Promise<string | null>;
     /** Fired when a thread-navigation global shortcut (previous/next answer, scroll up/down) is pressed. */
     onNavigate(listener: (action: ThreadNavigateAction) => void): () => void;
+  };
+  /**
+   * The Ask feature (`docs/execution-plan.md` Phase 8; D15). `ask()` returns
+   * an id immediately; the real work streams over `onChunk`, tagged with
+   * that id — the renderer's own `use-ask.ts` hook is the one place this
+   * surface is consumed, not individual components (`09` §6's own
+   * architecture instruction).
+   */
+  ask: {
+    ask(request: AskRequest): Promise<AskStartResult>;
+    onChunk(listener: (payload: { askId: string; event: AskStreamEvent }) => void): () => void;
+  };
+  /**
+   * Credentials (`docs/execution-plan.md` Phase 8; `09` §6). The renderer
+   * never receives the key itself back — only whether one is configured.
+   */
+  credentials: {
+    geminiHasKey(): Promise<boolean>;
+    geminiSetKey(apiKey: string): Promise<void>;
+    geminiClearKey(): Promise<void>;
   };
 }

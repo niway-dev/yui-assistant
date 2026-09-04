@@ -2,8 +2,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
 import {
+  DEFAULT_REASONING_MODE,
+  DEFAULT_TRANSCRIPTION_MODE,
   isAudioMode,
+  isReasoningMode,
   isThemePreference,
+  isTranscriptionMode,
   SHORTCUT_ACTIONS,
   type AppSettings,
   type ShortcutSettings,
@@ -38,6 +42,8 @@ export class SettingsStore {
       audioMode: "both",
       captureDisplayId: null,
       hasCompletedOnboarding: false,
+      transcriptionMode: DEFAULT_TRANSCRIPTION_MODE,
+      reasoningMode: DEFAULT_REASONING_MODE,
     };
     this.cache = this.read();
   }
@@ -90,6 +96,12 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
       typeof value.hasCompletedOnboarding === "boolean"
         ? value.hasCompletedOnboarding
         : defaults.hasCompletedOnboarding,
+    transcriptionMode: isTranscriptionMode(value.transcriptionMode)
+      ? value.transcriptionMode
+      : defaults.transcriptionMode,
+    reasoningMode: isReasoningMode(value.reasoningMode)
+      ? value.reasoningMode
+      : defaults.reasoningMode,
   };
 }
 

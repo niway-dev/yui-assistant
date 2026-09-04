@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { AskPanel } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
 import { ThreadView, type ThreadViewHandle } from "./thread-view";
 import styles from "./live-thread-panel.module.css";
@@ -72,6 +73,7 @@ export function LiveThreadPanel() {
         </Button>
         {captureError && <p className={styles.error}>{captureError}</p>}
       </div>
+      <AskPanel />
     </section>
   );
 }

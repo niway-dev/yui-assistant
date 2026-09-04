@@ -95,6 +95,26 @@ export const IPC_CHANNELS = {
   threadGetScreenshot: "thread:get-screenshot",
   /** main -> renderer, broadcast when a thread-navigation shortcut fires — see `ThreadNavigateAction`. */
   threadNavigate: "thread:navigate",
+  /**
+   * The Ask feature (`docs/execution-plan.md` Phase 8; D15's own "single
+   * entry point for asking"). `ask:ask` returns an `{askId}` immediately —
+   * the real work streams asynchronously over `ask:chunk`, tagged with that
+   * id, matching the exact reference-doc flow: a pending row in the
+   * renderer, streamed display text, a completed `ask` event persisted only
+   * on success (see `src/main/ai/ask-session.ts`).
+   */
+  askAsk: "ask:ask",
+  /** main -> renderer, broadcast for every event `runAsk` yields, tagged with the `askId` `ask:ask` returned. */
+  askChunk: "ask:chunk",
+  /**
+   * Credentials (`docs/execution-plan.md` Phase 8; `09` §6: "the new
+   * application should use Electron `safeStorage`... for the key material").
+   * `set`/`clear` never return the key itself — only whether one is
+   * currently configured, which is all the Settings UI needs to show.
+   */
+  credentialsGeminiHasKey: "credentials:gemini-has-key",
+  credentialsGeminiSetKey: "credentials:gemini-set-key",
+  credentialsGeminiClearKey: "credentials:gemini-clear-key",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

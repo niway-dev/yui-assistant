@@ -1,4 +1,5 @@
 import type { Locale } from "@invisible-assistant/i18n";
+import type { ReasoningMode, TranscriptionMode } from "./ai";
 import type { AudioMode } from "./capture";
 import type { ShortcutSettings } from "./shortcuts";
 
@@ -45,4 +46,16 @@ export interface AppSettings {
    * `docs/progress.md`'s Phase 4 entry.
    */
   hasCompletedOnboarding: boolean;
+  /**
+   * The two independent axes (D14): which transcription/reasoning engine
+   * this app prefers globally. Neither `gemini-live` transcription nor
+   * `local-llama` reasoning actually run anything yet in this build (Phase
+   * 11 is unbuilt) — see `docs/progress.md`'s Phase 8 entry. A confidential
+   * profile always forces `reasoningMode` to `local-llama` regardless of
+   * this preference (D13/D14) — see
+   * `@invisible-assistant/overlay-core/reasoning-selection`'s
+   * `resolveReasoningMode`.
+   */
+  transcriptionMode: TranscriptionMode;
+  reasoningMode: ReasoningMode;
 }

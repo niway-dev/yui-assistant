@@ -3,9 +3,13 @@ import { SUPPORTED_LOCALES, isLocale, useTranslations } from "@invisible-assista
 import {
   AUDIO_MODES,
   PERMISSION_KINDS,
+  REASONING_MODES,
   THEME_PREFERENCES,
+  TRANSCRIPTION_MODES,
   isAudioMode,
+  isReasoningMode,
   isThemePreference,
+  isTranscriptionMode,
   type CaptureDisplayOption,
   type PermissionStatus,
 } from "@shared/types";
@@ -35,6 +39,14 @@ const PERMISSION_LABEL = {
   microphone: "permissions.microphone",
   screen: "permissions.screen",
 } as const;
+const TRANSCRIPTION_MODE_LABEL = {
+  "local-whisper": "settings.transcriptionModeLocalWhisper",
+  "gemini-live": "settings.transcriptionModeGeminiLive",
+} as const;
+const REASONING_MODE_LABEL = {
+  gemini: "settings.reasoningModeGemini",
+  "local-llama": "settings.reasoningModeLocalLlama",
+} as const;
 
 /** `""` stands for "primary display" (`captureDisplayId: null`) — `<select>` values are always strings, so `null` needs a real sentinel rather than being unrepresentable. */
 const PRIMARY_DISPLAY_VALUE = "";
@@ -46,16 +58,39 @@ export interface SettingsPageProps {
 
 export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
   const t = useTranslations();
-  const { settings, setLocale, setTheme, setAudioMode, setCaptureDisplayId } = useSettings();
+  const {
+    settings,
+    setLocale,
+    setTheme,
+    setAudioMode,
+    setCaptureDisplayId,
+    setTranscriptionMode,
+    setReasoningMode,
+  } = useSettings();
   const { captureVisible, setCaptureVisible } = useCaptureVisibility();
   const { clickThroughEnabled, setClickThroughEnabled } = useClickThrough();
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus | null>(null);
+  const [geminiHasKey, setGeminiHasKey] = useState<boolean | null>(null);
+  const [geminiKeyDraft, setGeminiKeyDraft] = useState("");
 
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
     void window.api.permissions.check().then(setPermissionStatus);
+    void window.api.credentials.geminiHasKey().then(setGeminiHasKey);
   }, []);
+
+  const saveGeminiKey = async (): Promise<void> => {
+    if (geminiKeyDraft.trim().length === 0) return;
+    await window.api.credentials.geminiSetKey(geminiKeyDraft.trim());
+    setGeminiKeyDraft("");
+    setGeminiHasKey(true);
+  };
+
+  const clearGeminiKey = async (): Promise<void> => {
+    await window.api.credentials.geminiClearKey();
+    setGeminiHasKey(false);
+  };
 
   return (
     <>
@@ -206,6 +241,98 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
           <Button type="button" variant="secondary" onClick={onReplayOnboarding}>
             {t("settings.redoOnboarding")}
           </Button>
+        </div>
+      </Card>
+
+      {/* docs/execution-plan.md Phase 8; D14: two independent axes. Neither
+        gemini-live transcription nor local-llama reasoning run anything yet
+        in this build (Phase 11 is unbuilt) — the option is shown, honestly
+        labelled, so the preference shape is real and testable now without
+        pretending either engine exists. */}
+      <Card
+        title={t("settings.reasoningSectionTitle")}
+        description={t("settings.reasoningSectionHint")}
+      >
+        <div className={styles.row}>
+          <div>
+            <div className={styles.label}>{t("settings.transcriptionMode")}</div>
+            <p className={styles.hint}>{t("settings.transcriptionModeHint")}</p>
+          </div>
+          <Select
+            value={settings.transcriptionMode}
+            aria-label={t("settings.transcriptionMode")}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (isTranscriptionMode(next)) void setTranscriptionMode(next);
+            }}
+          >
+            {TRANSCRIPTION_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(TRANSCRIPTION_MODE_LABEL[mode])}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className={styles.row}>
+          <div>
+            <div className={styles.label}>{t("settings.reasoningMode")}</div>
+            <p className={styles.hint}>{t("settings.reasoningModeHint")}</p>
+          </div>
+          <Select
+            value={settings.reasoningMode}
+            aria-label={t("settings.reasoningMode")}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (isReasoningMode(next)) void setReasoningMode(next);
+            }}
+          >
+            {REASONING_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(REASONING_MODE_LABEL[mode])}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className={styles.row}>
+          <div>
+            <div className={styles.label}>{t("settings.geminiApiKeyTitle")}</div>
+            <p className={styles.hint}>{t("settings.geminiApiKeyHint")}</p>
+          </div>
+          <div className={styles.shortcutControls}>
+            <span className={styles.accelerator}>
+              {geminiHasKey === null
+                ? "…"
+                : geminiHasKey
+                  ? t("settings.geminiApiKeySet")
+                  : t("settings.geminiApiKeyNotSet")}
+            </span>
+            {geminiHasKey ? (
+              <Button type="button" variant="secondary" onClick={() => void clearGeminiKey()}>
+                {t("settings.geminiApiKeyClear")}
+              </Button>
+            ) : (
+              <>
+                <input
+                  type="password"
+                  className={styles.accelerator}
+                  value={geminiKeyDraft}
+                  placeholder={t("settings.geminiApiKeyPlaceholder")}
+                  aria-label={t("settings.geminiApiKeyTitle")}
+                  onChange={(event) => setGeminiKeyDraft(event.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={geminiKeyDraft.trim().length === 0}
+                  onClick={() => void saveGeminiKey()}
+                >
+                  {t("settings.geminiApiKeySave")}
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </Card>
 

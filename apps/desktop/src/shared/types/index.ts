@@ -46,3 +46,14 @@ export type {
 } from "./profiles";
 export { THREAD_NAVIGATE_ACTIONS } from "./thread";
 export type { SessionEvent, ThreadNavigateAction } from "./thread";
+export {
+  DEFAULT_GEMINI_MODEL_ID,
+  DEFAULT_REASONING_MODE,
+  DEFAULT_TRANSCRIPTION_MODE,
+  isReasoningMode,
+  isTranscriptionMode,
+  REASONING_MODES,
+  TRANSCRIPTION_MODES,
+} from "./ai";
+export type { ReasoningMode, TranscriptionMode } from "./ai";
+export type { AskRequest, AskStartResult, AskStreamEvent, ProviderStreamEvent } from "./ask";

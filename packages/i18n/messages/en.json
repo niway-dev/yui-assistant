@@ -59,7 +59,24 @@
     "permissionsSectionTitle": "Permissions",
     "permissionsSectionHint": "The real, current OS status — not just whether it's enabled here.",
     "redoOnboarding": "Set up permissions again",
-    "redoOnboardingHint": "Re-runs the first-run permission setup, so you can review or fix a denied permission."
+    "redoOnboardingHint": "Re-runs the first-run permission setup, so you can review or fix a denied permission.",
+    "reasoningSectionTitle": "Reasoning and transcription",
+    "reasoningSectionHint": "Two independent preferences (transcription and reasoning) plus the credential a cloud call needs.",
+    "transcriptionMode": "Transcription",
+    "transcriptionModeHint": "Only local Whisper is planned for v1 — Gemini Live is a documented option, not a working one yet.",
+    "transcriptionModeLocalWhisper": "Local Whisper (not built yet)",
+    "transcriptionModeGeminiLive": "Gemini Live (not built yet)",
+    "reasoningMode": "Reasoning",
+    "reasoningModeHint": "A confidential profile always reasons locally, regardless of this preference — and refuses to run until that exists.",
+    "reasoningModeGemini": "Gemini (cloud)",
+    "reasoningModeLocalLlama": "Local model (not built yet)",
+    "geminiApiKeyTitle": "Gemini API key",
+    "geminiApiKeyHint": "Stored encrypted on this device (safeStorage) — never in plaintext, never sent anywhere except to Google when you ask a question.",
+    "geminiApiKeyPlaceholder": "Paste your API key",
+    "geminiApiKeySet": "Set",
+    "geminiApiKeySave": "Save",
+    "geminiApiKeyClear": "Remove",
+    "geminiApiKeyNotSet": "Not set"
   },
   "overlay": {
     "captureVisibleBanner": "⚠ Visible in screen captures — not protected right now",
@@ -210,5 +227,15 @@
     "captureButton": "Capture screenshot",
     "capturing": "Capturing…",
     "captureUnavailable": "No screen source is available to capture."
+  },
+  "ask": {
+    "title": "Ask",
+    "profileLabel": "Profile",
+    "questionPlaceholder": "Ask something grounded in this profile's notes and the thread so far…",
+    "submit": "Ask",
+    "asking": "Asking…",
+    "refused": "Not sent: {reason}",
+    "error": "{message}",
+    "toolCallNotice": "Searching your notes…"
   }
 }

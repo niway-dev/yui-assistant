@@ -335,20 +335,34 @@ Phase 8/9 seams this leaves (session-start branch in the `Cmd/Ctrl+Enter` handle
 
 **Deliverables**
 
-- [ ] The provider port, with the model runtime behind it.
-- [ ] TanStack AI wired in the main process; exact pinned version; adapter integration tests as the upgrade gate.
-- [ ] One cloud adapter (Gemini first) and the IPC chat transport feeding streamed state to React.
-- [ ] Two independent axes — transcription and reasoning — selectable, with the per-profile model override.
-- [ ] The confidential hard stop: a confidential profile with no local reasoning available refuses to run.
-- [ ] Credentials in `safeStorage`, never plaintext on disk.
-- [ ] One safe read-only tool, to prove the tool path.
-- [ ] Prompt-caching verification per ADR-0007 (a real call over the caching threshold, `cachedContentTokenCount` read back and recorded) before any cost/latency claim is written down.
+- [x] The provider port, with the model runtime behind it. — `packages/overlay-core/src/provider-port.ts` (pure, SDK-agnostic event union) + `apps/desktop/src/main/ai/gemini-provider.ts` (the concrete implementation).
+- [x] TanStack AI wired in the main process; exact pinned version; adapter integration tests as the upgrade gate. — `@tanstack/ai@0.53.0`, real `chat()` + real `toolDefinition()` driven end to end in `gemini-text-adapter.test.ts`/`gemini-provider.test.ts`, only the `@google/genai` SDK client faked.
+- [x] One cloud adapter (Gemini first) and the IPC chat transport feeding streamed state to React. — `gemini-text-adapter.ts` (hand-written, against `@google/genai`'s real shape) + `apps/desktop/src/main/ipc/ask.ipc.ts` + `apps/desktop/src/renderer/src/features/ask/use-ask.ts` (a deliberate `useChat()` **equivalent**, not the literal hook — see `docs/progress.md`'s Phase 8 entry for why).
+- [x] Two independent axes — transcription and reasoning — selectable, with the per-profile model override. — `packages/overlay-core/src/reasoning-selection.ts`; the Settings UI shows both, honestly labelled as not-yet-functional beyond Gemini (Phase 11 unbuilt).
+- [x] The confidential hard stop: a confidential profile with no local reasoning available refuses to run. — `packages/overlay-core/src/confidential-policy.ts` (a branded-token gate — structurally, not just conventionally, unbypassable) + `reasoning-session.ts`; tested at both the pure-package and the real `apps/desktop` composition level (`reasoning-provider.test.ts`), proving the real Gemini SDK client/provider are never constructed, not merely that their result is discarded.
+- [x] Credentials in `safeStorage`, never plaintext on disk. — `apps/desktop/src/main/ai/credentials-store.ts`; the one piece of this phase demonstrated **fully, for real** (`e2e/credentials-safe-storage.spec.ts`, both tests passing against the real OS keychain in this environment).
+- [x] One safe read-only tool, to prove the tool path. — `searchProfileNotes` (`packages/overlay-core/src/profile-notes-tool.ts`, wired as a real Zod `toolDefinition().server(...)` in `gemini-provider.ts`), its round trip proven against the real `chat()` engine with a scripted Gemini SDK response.
+- [x] Prompt-caching verification per ADR-0007 — **the verification procedure is implemented and runnable, not yet run**: `apps/desktop/src/main/ai/prompt-caching-verification.test.ts`, gated on `GEMINI_API_KEY` (absent in this environment, per this phase's own central constraint), one command for a human to run once a key exists (`bun run test:prompt-caching`). No cost/latency claim is written down anywhere in this phase's own docs as a result.
 
 **Read:** `09` §6 in full.
 
 **Exit criteria:** an Ask during a live session returns an answer grounded in the profile and the thread; a confidential profile pointed at the cloud fails with a clear message and sends nothing; killing the app leaves no key in a readable file.
 
 **Explicitly out of scope here:** autonomous agents, MCP, sandbox/code mode, external durable-thread persistence, realtime voice. They create a second capture or thread authority beside the event log.
+
+**Status 2026-09-04: exit criteria demonstrated for every slice this environment can demonstrate; the
+literal live network round-trip cannot be, honestly, per this phase's own central constraint — there is
+no `GEMINI_API_KEY` anywhere in this environment, and none was provided.** The confidential hard stop is
+demonstrated for real and is structurally unbypassable (a branded token only an allowed gate decision can
+produce). `safeStorage` credential storage is demonstrated **fully, for real**, against the real OS
+keychain, in this environment — the headline finding of this phase, given equal weight to the network
+gap. The full TanStack AI + Gemini adapter + one-tool wiring is proven against the real, installed
+`@tanstack/ai@0.53.0` engine with only the `@google/genai` SDK client faked — including a genuine
+packaging-level finding (`@tanstack/ai` is ESM-only with no CommonJS export condition, which broke the
+real packaged app at runtime until excluded from `externalizeDepsPlugin`'s externalization and bundled
+directly — see `docs/progress.md`'s Phase 8 entry for the full account; this is the practical, empirical
+form of the same CJS/ESM question D10 originally raised and `09` §6 assumed was already resolved by this
+app's stack). **Phase 9 is unblocked.**
 
 ---
 
