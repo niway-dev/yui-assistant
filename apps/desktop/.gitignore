@@ -4,6 +4,13 @@ out
 .DS_Store
 *.log*
 
+# Playwright's own run artifacts (e2e/app.spec.ts) — never source, regenerated
+# by every `bun run test:e2e`.
+test-results
+playwright-report
+blob-report
+playwright/.cache
+
 # electron-builder's buildResources (icons + entitlements) are SOURCE inputs, not
 # build output. The root .gitignore "build" rule would drop them, so re-include.
 !build/

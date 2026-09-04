@@ -1,32 +1,30 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
-import type { CreateTodo, UpdateTodo } from "@invisible-assistant/domain/schemas";
-import type { Locale } from "@invisible-assistant/i18n";
-import { IPC, type AppSettings, type DesktopApi, type ThemePreference } from "@shared/types";
+import { IPC_CHANNELS, type AppSettings, type DesktopApi } from "@shared/types";
 
 /**
- * The whole surface the renderer gets. Each method is a thin `invoke` — no logic
- * here, because code in the preload runs with Node privileges and anything it
- * exposes is reachable from page scripts.
+ * The whole surface the renderer gets. Each method is a thin `invoke` — no
+ * logic here, because code in the preload runs with Node privileges and
+ * anything it exposes is reachable from page scripts. `IPC_CHANNELS` and
+ * `DesktopApi` (`src/shared/types`) are the single source of truth on both
+ * sides of this boundary: a channel used here that main never registers a
+ * handler for compiles fine but fails at runtime, which is why every channel
+ * this file calls has a matching `ipcMain.handle` in `src/main/ipc/*`.
  */
 const api: DesktopApi = {
+  app: {
+    getVersion: () => ipcRenderer.invoke(IPC_CHANNELS.appGetVersion),
+  },
   settings: {
-    get: () => ipcRenderer.invoke(IPC.settings.get),
-    setLocale: (locale: Locale) => ipcRenderer.invoke(IPC.settings.setLocale, locale),
-    setTheme: (theme: ThemePreference) => ipcRenderer.invoke(IPC.settings.setTheme, theme),
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGet),
+    update: (patch: Partial<AppSettings>) => ipcRenderer.invoke(IPC_CHANNELS.settingsUpdate, patch),
     onChanged: (listener: (settings: AppSettings) => void) => {
       // Wrap the listener so the renderer never sees Electron's IpcRendererEvent,
       // and hand back an unsubscribe rather than exposing removeListener.
       const handler = (_event: unknown, settings: AppSettings): void => listener(settings);
-      ipcRenderer.on(IPC.settings.changed, handler);
-      return () => ipcRenderer.removeListener(IPC.settings.changed, handler);
+      ipcRenderer.on(IPC_CHANNELS.settingsChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.settingsChanged, handler);
     },
-  },
-  todos: {
-    list: () => ipcRenderer.invoke(IPC.todos.list),
-    create: (input: CreateTodo) => ipcRenderer.invoke(IPC.todos.create, input),
-    update: (id: string, input: UpdateTodo) => ipcRenderer.invoke(IPC.todos.update, id, input),
-    remove: (id: string) => ipcRenderer.invoke(IPC.todos.remove, id),
   },
 };
 

@@ -115,3 +115,149 @@ excludes the window from a real screen capture there. Phase 2 is where this
 stops being a footnote — see its entry once that phase starts.
 
 ---
+
+## Phase 1 — Application shell
+
+**Date:** 2026-09-03
+**Status:** exit criteria demonstrated.
+
+### What was built
+
+`apps/desktop`'s template-generated Todo CRUD example is replaced by the overlay
+product's shell, per ADR-0003. Removed: `src/main/infrastructure/{database,
+sqlite-todo.repository}.ts` (+ its test), `src/main/ipc/todos.ipc.ts`,
+`src/main/local-user.ts`, `src/renderer/src/features/todos/` — no consumer of
+`@invisible-assistant/domain` or `@invisible-assistant/application` remains in
+this app, so both left `package.json`'s `devDependencies`. Kept and adapted, per
+the plan: `infrastructure/settings-store.ts` (unchanged — its locale/theme
+shape was never Todo-specific), `tray.ts` (unchanged — no Todo-specific menu
+items existed), `app/i18n-root.tsx` + `theme.tsx`, `ui/*`.
+
+- `src/shared/types/ipc.ts` — `IPC_CHANNELS`, a flat const (`app:get-version`,
+  `settings:get`, `settings:update`, `settings:changed`) and its `IpcChannel`
+  union, replacing the previous nested `IPC` object — the single source of
+  truth on both sides of the process boundary, per
+  `general-knowledge/desktop/ipc-contract.md`.
+- `src/shared/types/electron-api.ts` — `DesktopApi` now has two subsystems,
+  `app` and `settings`; `todos` is gone. Settings collapsed from two calls
+  (`setLocale`/`setTheme`) to one `update(patch)`, matching the documented
+  pattern instead of the template's original shape.
+- `src/main/ipc/app.ipc.ts` (new) and `src/main/ipc/settings.ipc.ts` (adapted)
+  — one `register*` module per subsystem; `src/main/index.ts`'s `bootstrap()`
+  calls both inside `app.whenReady()`, alongside `createWindow()` and
+  `createTray()`. `contextIsolation: true` / `nodeIntegration: false` are now
+  explicit in `webPreferences` (previously implicit defaults).
+- `src/preload/index.ts` — rebuilt against the new `DesktopApi`/`IPC_CHANNELS`.
+- `src/renderer/src/features/shell/` (new) — `ShellPage`, this phase's
+  placeholder: renders `t("shell.title")`/`t("shell.description")` and the
+  app version read through `window.api.app.getVersion()`, a visible,
+  manually-checkable instance of the typed IPC round trip. Wired into
+  `app.tsx` as the "Overlay" tab, replacing "Todos"; "Settings" stays.
+- `packages/i18n/messages/{en,es}.json` — `todos`/`nav.todos` removed,
+  `shell`/`nav.shell` added, `common.appName` → "Invisible Assistant". Safe:
+  grep confirmed only `apps/desktop` imports `@invisible-assistant/i18n`.
+- `apps/desktop/e2e/app.spec.ts` (new) + `playwright.config.ts` (new) —
+  `@playwright/test`'s `_electron.launch()` drives `out/main/index.js` (the
+  **built** app, not the dev server) with a throwaway `--user-data-dir`,
+  asserting: the window exists and renders the real shell (`<h1>` text); the
+  renderer cannot reach Node (`typeof window.require`/`window.process` are
+  both `"undefined"`); a real `invoke` across the preload bridge returns the
+  packaged app's version. `package.json` gained `test:e2e` (`bun run build &&
+playwright test`); `.github/workflows/ci-desktop.yml` gained per-OS E2E
+  steps (Linux: `xvfb-run` + `playwright install-deps chromium` +
+  `--no-sandbox`, added only under `CI`), per
+  `general-knowledge/monorepos/pr-checks.md`.
+- `electron-builder.yml` — `electronFuses`: `runAsNode: false`,
+  `enableNodeOptionsEnvironmentVariable: false`,
+  `enableNodeCliInspectArguments: false`,
+  `enableEmbeddedAsarIntegrityValidation: true`, `onlyLoadAppFromAsar: true`,
+  plus `resetAdHocDarwinSignature: true` (needed only for the unsigned/ad-hoc
+  local `package:dev` path on Apple Silicon — real releases are re-signed
+  with a Developer ID after fuse-flipping either way). Also excluded the new
+  `e2e/`, `playwright.config.ts`, `test-results/`, `playwright-report/` from
+  the packaged app's `files`, matching the existing `vitest.config.*`
+  exclusion.
+- `apps/desktop/README.md` — rewritten: this app is now the overlay product,
+  not the Todo example: what Phase 1 actually shipped, the IPC contract, and
+  the E2E harness.
+
+### Evidence
+
+- `bun run check-types` (root) — clean across all 14 workspace packages/apps.
+- `bun run lint` (root, `oxlint --deny-warnings`) — 0 warnings, 0 errors on
+  174 files.
+- `cd apps/desktop && bun run build` — `electron-vite build` succeeds: main
+  (159.68 kB), preload (1.21 kB), renderer (0.73 kB HTML + 4.66 kB CSS +
+  640.87 kB JS) all bundle with no errors.
+- `cd apps/desktop && bun run test` — `vitest run`: 3 test files, 12 tests,
+  all green (`settings-store.test.ts`, `settings-page.test.tsx`,
+  `shell-page.test.tsx`).
+- `cd apps/desktop && bun run test:e2e` — builds, then `playwright test`:
+  **1 passed** — `e2e/app.spec.ts:21:5 › the built app opens a window whose
+renderer cannot reach Node`. Run against the real `out/main/index.js`, not
+  the dev server.
+- `bun run verify` (root: `oxlint --deny-warnings && oxfmt --check . &&
+bun run check-types && bun run test`) — clean, exit 0, across all 10
+  type-checked and 6 tested workspace packages/apps.
+- Fuses: not just configured — **read back from the actual signed packaged
+  binary**. `bun run package:dev` (`electron-builder --dir`) produced
+  `dist/mac-arm64/Desktop.app`, signed with a real local Developer ID
+  identity found on this machine; `@electron/fuses`' own `getCurrentFuseWire`
+  against that `.app` confirmed `RunAsNode`, `EnableNodeOptionsEnvironmentVariable`
+  and `EnableNodeCliInspectArguments` read `'0'` (disabled) and
+  `EnableEmbeddedAsarIntegrityValidation` / `OnlyLoadAppFromAsar` read `'1'`
+  (enabled) — the exact spec'd values, in the real binary, not asserted from
+  config alone.
+- `git log` on `phase-1-app-shell`: no commit touches
+  `cheating-daddy-cris/{src,test,tools}` — only `documentation/*.md` was
+  opened (via `Read`), and only `09-reimplementation-reference.md`'s named
+  sections, never copied.
+
+### Judgment calls made this phase
+
+- **Settings IPC shape**: collapsed the template's separate `setLocale`/
+  `setTheme` calls into one `settings:update(patch)` + `settings:get` +
+  `settings:changed`, matching `general-knowledge/desktop/ipc-contract.md`'s
+  documented pattern exactly (the doc this phase was told to implement) over
+  preserving the pre-existing template shape.
+- **`register*` composition style**: kept the existing template's explicit
+  composition-root (`bootstrap()` constructs `SettingsStore`, passes it into
+  `registerSettingsIpc(store, …)`) rather than switching to Kaipu's
+  module-level-singleton style (`registerSettings()` owning its own store
+  internally). Both satisfy "one `register*` call per subsystem inside
+  `app.whenReady()`"; the composition-root style keeps `SettingsStore`
+  dependency-injected and unit-testable, which the kept
+  `settings-store.test.ts` already relies on.
+- **Todo domain packages**: `@invisible-assistant/domain` and
+  `@invisible-assistant/application` were listed in `apps/desktop`'s
+  `devDependencies` only for the Todo example; with the Todo code removed,
+  nothing in this app imports them, so they were dropped from
+  `package.json` too — a direct consequence of "remove the Todo wiring," not
+  a separate decision.
+- **E2E CI placement**: added the Playwright job to the existing per-OS
+  `ci-desktop.yml` matrix rather than a second `e2e-desktop.yml` workflow
+  (the split `general-knowledge/monorepos/pr-checks.md` documents for a
+  larger, more mature E2E suite). One workflow is simpler and sufficient for
+  a single smoke test; revisit the split once the E2E suite grows enough to
+  want an independent required-status and its own heavier setup cost kept
+  off the default gate.
+- **Fuse mechanism**: electron-builder 26 (the pinned major) supports fuses
+  natively via an `electronFuses` config key (wrapping `@electron/fuses`
+  internally) rather than needing a custom `afterPack` hook calling
+  `flipFuses` by hand — confirmed by reading `app-builder-lib`'s own
+  shipped `.d.ts`, then verified against the real packaged binary (see
+  Evidence).
+
+### Not yet exercised
+
+- Windows/Linux E2E in CI — written per `general-knowledge/monorepos/
+pr-checks.md`'s documented pattern, but this environment has no Windows or
+  Linux hardware to run it on directly (per the environment constraint
+  recorded in Phase 0). It will run for real the next time this branch's CI
+  executes.
+- `bun run package:mac`'s signed + notarized path and `package:win`/
+  `package:linux` — out of scope for Phase 1 (Phase 10). `package:dev`
+  (unsigned `--dir` build) was run once, specifically to read back the fuse
+  wire.
+
+---

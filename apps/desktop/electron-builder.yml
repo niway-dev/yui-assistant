@@ -10,6 +10,9 @@ files:
   - "!src/*"
   - "!electron.vite.config.{js,ts,mjs,cjs}"
   - "!vitest.config.{js,ts,mjs,cjs}"
+  - "!playwright.config.{js,ts,mjs,cjs}"
+  - "!e2e/*"
+  - "!{test-results,playwright-report}/*"
   - "!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}"
   - "!{.env,.env.*,.npmrc,pnpm-lock.yaml,bun.lock}"
   - "!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}"
@@ -17,6 +20,29 @@ asarUnpack:
   # The tray icon is read from disk at runtime, so it must not stay inside the
   # asar archive.
   - resources/**
+
+# Hardened-build fuses (docs/execution-plan.md Phase 1; electron-builder wraps
+# @electron/fuses and flips these into the packaged binary after signing).
+# This process holds meeting audio and API keys in later phases, so these
+# matter more here than in an ordinary app:
+#   - runAsNode / nodeOptions / nodeCliInspect: off — no way to re-launch the
+#     packaged binary as a plain Node process or attach a debugger to it.
+#   - embeddedAsarIntegrityValidation + onlyLoadAppFromAsar: on — the app can
+#     only run the exact code inside its signed app.asar, not a substituted
+#     app/ directory or default_app.asar fallback.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  # Flipping fuses rewrites the binary after signing, which breaks the ad-hoc
+  # signature macOS applies by default (Apple Silicon refuses to run it
+  # otherwise). Real releases are re-signed with a Developer ID afterwards
+  # (`mac.notarize` below) either way, so this only matters for the unsigned
+  # `package:dev` / local `package:mac` path — see
+  # https://github.com/electron/fuses?tab=readme-ov-file#apple-silicon.
+  resetAdHocDarwinSignature: true
 
 mac:
   category: public.app-category.productivity # cosmetic (LSApplicationCategoryType)

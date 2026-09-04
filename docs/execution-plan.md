@@ -126,12 +126,12 @@ Each phase states its goal, what it delivers, what to read, and how you know it 
 
 **Deliverables**
 
-- [ ] `electron-vite` dev/build/preview working.
-- [ ] `src/main` with one `register*(…)` per subsystem, all called inside `app.whenReady()`.
-- [ ] `contextIsolation: true`, `nodeIntegration: false`, a single typed `contextBridge` API.
-- [ ] `IPC_CHANNELS` const and shared types in `src/shared` as the source of truth.
-- [ ] Electron fuses set as specified.
-- [ ] Playwright launching the built app and asserting the window exists.
+- [x] `electron-vite` dev/build/preview working.
+- [x] `src/main` with one `register*(…)` per subsystem, all called inside `app.whenReady()`.
+- [x] `contextIsolation: true`, `nodeIntegration: false`, a single typed `contextBridge` API.
+- [x] `IPC_CHANNELS` const and shared types in `src/shared` as the source of truth.
+- [x] Electron fuses set as specified.
+- [x] Playwright launching the built app and asserting the window exists.
 
 **Read:** `09` §Target stack, §10 (fuses); `general-knowledge/desktop/main-process-architecture.md`, `ipc-contract.md`.
 

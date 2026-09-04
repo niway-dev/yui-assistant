@@ -1,24 +1,20 @@
-import type { CreateTodo, TodoBase, UpdateTodo } from "@invisible-assistant/domain/schemas";
-import type { Locale } from "@invisible-assistant/i18n";
-import type { AppSettings, ThemePreference } from "./settings";
+import type { AppSettings } from "./settings";
 
 /**
- * The surface the preload bridge exposes on `window.api`. This is the app's real
- * boundary: the renderer never touches Node, the filesystem or the database — it
- * only calls these methods.
+ * The surface the preload bridge exposes on `window.api`. This is the app's
+ * real boundary: the renderer never touches Node or the filesystem — it only
+ * calls these methods, and every one is backed by a live handler registered
+ * in `src/main/ipc/*` (see `docs/execution-plan.md` Phase 1).
  */
 export interface DesktopApi {
+  app: {
+    getVersion(): Promise<string>;
+  };
   settings: {
     get(): Promise<AppSettings>;
-    setLocale(locale: Locale): Promise<AppSettings>;
-    setTheme(theme: ThemePreference): Promise<AppSettings>;
+    /** Merge a partial change; the main process validates and persists it. */
+    update(patch: Partial<AppSettings>): Promise<AppSettings>;
     /** Subscribe to changes made outside the renderer. Returns an unsubscribe. */
     onChanged(listener: (settings: AppSettings) => void): () => void;
-  };
-  todos: {
-    list(): Promise<TodoBase[]>;
-    create(input: CreateTodo): Promise<TodoBase>;
-    update(id: string, input: UpdateTodo): Promise<TodoBase | null>;
-    remove(id: string): Promise<boolean>;
   };
 }

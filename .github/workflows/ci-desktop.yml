@@ -55,8 +55,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # The workspace packages this app uses (domain, application, i18n, tokens)
-      # resolve from source, so no package build step is needed first.
+      # The workspace packages this app uses (i18n, tokens) resolve from
+      # source, so no package build step is needed first.
       - name: Test
         working-directory: apps/desktop
         run: bun run test
@@ -67,3 +67,29 @@ jobs:
       - name: Build
         working-directory: apps/desktop
         run: bun run build
+
+      # Playwright drives the electron binary directly via CDP — no browser
+      # download, but Chromium's shared libraries (libnss3, libgbm, …) still
+      # need to be present on the runner, and there is no display to attach to.
+      - name: Install Playwright system dependencies (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          bunx playwright install-deps chromium
+
+      # Playwright + Electron E2E smoke test (docs/execution-plan.md Phase 1):
+      # launches the BUILT app and asserts the window exists and the renderer
+      # cannot reach Node. `xvfb-run` gives Linux a virtual display to open a
+      # window on; `--no-sandbox` (set inside e2e/app.spec.ts when `CI` is set)
+      # works around the missing SUID sandbox helper on headless runners — see
+      # general-knowledge/monorepos/pr-checks.md.
+      - name: E2E (Playwright, built app) — Linux
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: apps/desktop
+        run: xvfb-run --auto-servernum bun run test:e2e
+
+      - name: E2E (Playwright, built app)
+        if: matrix.os != 'ubuntu-latest'
+        working-directory: apps/desktop
+        run: bun run test:e2e

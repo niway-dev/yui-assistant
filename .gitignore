@@ -43,6 +43,10 @@ lerna-debug.log*
 # Testing
 coverage
 .nyc_output
+# Playwright's own run artifacts (apps/desktop/e2e)
+test-results
+playwright-report
+blob-report
 
 # Misc
 *.tgz

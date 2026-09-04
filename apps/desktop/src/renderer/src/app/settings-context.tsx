@@ -37,11 +37,11 @@ export function SettingsProvider({
   useEffect(() => window.api.settings.onChanged(setSettings), []);
 
   const setLocale = useCallback(async (locale: Locale) => {
-    setSettings(await window.api.settings.setLocale(locale));
+    setSettings(await window.api.settings.update({ locale }));
   }, []);
 
   const setTheme = useCallback(async (theme: ThemePreference) => {
-    setSettings(await window.api.settings.setTheme(theme));
+    setSettings(await window.api.settings.update({ theme }));
   }, []);
 
   const value = useMemo(() => ({ settings, setLocale, setTheme }), [settings, setLocale, setTheme]);

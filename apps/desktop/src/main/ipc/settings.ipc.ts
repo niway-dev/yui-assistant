@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain, nativeTheme } from "electron";
 import { isLocale } from "@invisible-assistant/i18n";
-import { IPC, isThemePreference, type AppSettings } from "@shared/types";
+import { IPC_CHANNELS, isThemePreference, type AppSettings } from "@shared/types";
 import type { SettingsStore } from "../infrastructure/settings-store";
 
 export interface SettingsIpc {
@@ -28,27 +28,40 @@ export function registerSettingsIpc(
     nativeTheme.themeSource = settings.theme;
 
     for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send(IPC.settings.changed, settings);
+      window.webContents.send(IPC_CHANNELS.settingsChanged, settings);
     }
     options.onChanged?.(settings);
 
     return settings;
   };
 
-  ipcMain.handle(IPC.settings.get, () => store.get());
+  ipcMain.handle(IPC_CHANNELS.settingsGet, () => store.get());
 
-  ipcMain.handle(IPC.settings.setLocale, (_event, locale: unknown) => {
-    if (!isLocale(locale)) throw new Error(`Unsupported locale: ${String(locale)}`);
-    return apply({ locale });
-  });
-
-  ipcMain.handle(IPC.settings.setTheme, (_event, theme: unknown) => {
-    if (!isThemePreference(theme)) throw new Error(`Unsupported theme: ${String(theme)}`);
-    return apply({ theme });
-  });
+  ipcMain.handle(IPC_CHANNELS.settingsUpdate, (_event, patch: unknown) => apply(validate(patch)));
 
   // Reflect the persisted preference before any window is shown.
   nativeTheme.themeSource = store.get().theme;
 
   return { apply };
+}
+
+/**
+ * Trust nothing from the renderer, even though we wrote it: validate every
+ * field a patch claims to set rather than casting it wholesale.
+ */
+function validate(patch: unknown): Partial<AppSettings> {
+  if (typeof patch !== "object" || patch === null) {
+    throw new Error("Settings patch must be an object");
+  }
+  const { locale, theme } = patch as Record<string, unknown>;
+  const result: Partial<AppSettings> = {};
+  if (locale !== undefined) {
+    if (!isLocale(locale)) throw new Error(`Unsupported locale: ${String(locale)}`);
+    result.locale = locale;
+  }
+  if (theme !== undefined) {
+    if (!isThemePreference(theme)) throw new Error(`Unsupported theme: ${String(theme)}`);
+    result.theme = theme;
+  }
+  return result;
 }
