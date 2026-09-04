@@ -50,6 +50,22 @@ mac:
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist
+  # docs/execution-plan.md Phase 4: real microphone + system-audio capture.
+  # NSMicrophoneUsageDescription gates the mic prompt itself (no key -> the
+  # OS refuses getUserMedia outright, not just "denied" but a hard failure).
+  # NSAudioCaptureUsageDescription is Electron 44's own documented
+  # requirement for `desktopCapturer` audio on macOS 14.2+ (Apple's CoreAudio
+  # Tap API) — without it, capture silently produces a dead/silent audio
+  # track rather than an error (`docs/progress.md`'s Phase 4 entry has the
+  # exact evidence). Neither key exists on this product's Info.plist until
+  # now because no capture feature needed them before this phase.
+  extendInfo:
+    NSMicrophoneUsageDescription: >-
+      Invisible Assistant listens during a live conversation so it can build a
+      transcript, on your explicit request.
+    NSAudioCaptureUsageDescription: >-
+      Invisible Assistant captures system/call audio during a live
+      conversation so it can build a transcript, on your explicit request.
   # electron-builder@26: `notarize` is a boolean — the older {teamId} object is
   # rejected by the schema. Notarization activates only when the APPLE_API_* env
   # vars are present (see scripts/build-mac-local.sh); the API key carries the

@@ -3,9 +3,12 @@ import { app, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import icon from "../../resources/icon.png?asset";
+import { registerDisplayMediaHandler } from "./capture/display-media-handler";
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
+import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
+import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
@@ -78,6 +81,22 @@ function bootstrap(): void {
   // Any settings change — from the renderer or from the tray itself — redraws
   // the native menu, so the two can never show different languages.
   const { apply } = registerSettingsIpc(settings, { onChanged: () => tray?.refresh() });
+
+  // docs/execution-plan.md Phase 4: permissions and capture. Neither needs a
+  // live window injected — both are static Electron modules
+  // (`systemPreferences`/`desktopCapturer`/`shell`/`screen`), unlike overlay/
+  // shortcuts which act on the one live `OverlayWindow`.
+  registerPermissionsIpc();
+  registerCaptureIpc();
+
+  // Windows-only real system-audio path (`capture/system-audio-strategy.ts`):
+  // registers `setDisplayMediaRequestHandler` so the renderer's standard
+  // `getDisplayMedia({audio:true,...})` resolves to real loopback audio. A
+  // no-op to register on any other platform, so it is simply never called
+  // there rather than registered-then-ignored.
+  if (process.platform === "win32") {
+    registerDisplayMediaHandler(() => settings.get().captureDisplayId);
+  }
 
   // docs/execution-plan.md Phase 2: the protected overlay is now this app's
   // primary window, not a second window alongside the Phase 1 shell — see

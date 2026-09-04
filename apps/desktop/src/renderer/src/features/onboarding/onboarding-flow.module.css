@@ -1,0 +1,53 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgb(0 0 0 / 45%);
+}
+
+.permissionStep {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.status {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.status[data-status="granted"] {
+  color: #16a34a;
+}
+
+.status[data-status="denied"] {
+  color: #dc2626;
+}
+
+.status[data-status="not-determined"],
+.status[data-status="checking"] {
+  color: var(--muted-foreground);
+}
+
+.status[data-status="unavailable"] {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 1.25rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--border);
+}

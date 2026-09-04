@@ -1,9 +1,12 @@
 import {
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type CaptureDisplayOption,
   type DesktopApi,
+  type PermissionStatus,
   type ShortcutAction,
   type ShortcutSettings,
+  type SystemAudioStrategy,
 } from "@shared/types";
 
 /** A plausible default binding set for tests — any fixed accelerator per action works; nothing here reads a real platform. */
@@ -21,6 +24,12 @@ const DEFAULT_STATUS: Record<ShortcutAction, boolean> = Object.fromEntries(
  * The renderer's only dependency is `window.api`, so faking that one object is
  * enough to test every screen without Electron or IPC.
  */
+const DEFAULT_PERMISSION_STATUS: PermissionStatus = { microphone: "granted", screen: "granted" };
+
+const DEFAULT_DISPLAYS: CaptureDisplayOption[] = [
+  { id: "1", label: "Display 1 (1920×1080)", isPrimary: true, width: 1920, height: 1080 },
+];
+
 export function installFakeApi(
   initial: {
     settings?: Partial<AppSettings>;
@@ -29,6 +38,10 @@ export function installFakeApi(
     clickThrough?: boolean;
     shortcuts?: Partial<ShortcutSettings>;
     shortcutStatus?: Partial<Record<ShortcutAction, boolean>>;
+    permissionStatus?: Partial<PermissionStatus>;
+    systemAudioStrategy?: SystemAudioStrategy;
+    displays?: CaptureDisplayOption[];
+    screenSource?: { id: string; name: string; displayId: string } | null;
   } = {},
 ): {
   settings: AppSettings;
@@ -39,12 +52,19 @@ export function installFakeApi(
   /** Call counts for the suspend/resume round trip — the recorder must call resume() exactly once per attempt, success or not. */
   suspendCalls: number;
   resumeCalls: number;
+  permissionStatus: PermissionStatus;
+  /** Call counts per kind — tests pin that "Grant" always does something visible, exactly once per click. */
+  requestCalls: Record<string, number>;
+  openSettingsCalls: Record<string, number>;
 } {
   const state = {
     settings: {
       locale: "en",
       theme: "system",
       shortcuts: DEFAULT_SHORTCUTS,
+      audioMode: "both",
+      captureDisplayId: null,
+      hasCompletedOnboarding: true,
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,
@@ -53,6 +73,9 @@ export function installFakeApi(
     shortcutStatus: { ...DEFAULT_STATUS, ...initial.shortcutStatus },
     suspendCalls: 0,
     resumeCalls: 0,
+    permissionStatus: { ...DEFAULT_PERMISSION_STATUS, ...initial.permissionStatus },
+    requestCalls: { microphone: 0, screen: 0 } as Record<string, number>,
+    openSettingsCalls: { microphone: 0, screen: 0 } as Record<string, number>,
   };
   const listeners = new Set<(settings: AppSettings) => void>();
   const captureVisibleListeners = new Set<(visible: boolean) => void>();
@@ -116,6 +139,30 @@ export function installFakeApi(
         shortcutsListeners.add(listener);
         return () => shortcutsListeners.delete(listener);
       },
+    },
+    permissions: {
+      check: async () => state.permissionStatus,
+      // A real request may or may not change anything — the fake never
+      // silently grants on the caller's behalf. Tests that want to exercise
+      // "the user granted it" set `initial.permissionStatus` (or mutate
+      // `state.permissionStatus` between calls) themselves, and this always
+      // returns whatever is current, exactly like the real IPC contract's
+      // "always the re-read state" guarantee.
+      request: async (kind) => {
+        state.requestCalls[kind] = (state.requestCalls[kind] ?? 0) + 1;
+        return state.permissionStatus;
+      },
+      openSystemSettings: async (kind) => {
+        state.openSettingsCalls[kind] = (state.openSettingsCalls[kind] ?? 0) + 1;
+      },
+    },
+    capture: {
+      listDisplays: async () => initial.displays ?? DEFAULT_DISPLAYS,
+      getScreenSource: async () =>
+        initial.screenSource === undefined
+          ? { id: "screen:0:0", name: "Screen 1", displayId: "1" }
+          : initial.screenSource,
+      getSystemAudioStrategy: async () => initial.systemAudioStrategy ?? "desktop-capturer-legacy",
     },
   };
 

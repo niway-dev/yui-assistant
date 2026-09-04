@@ -40,6 +40,22 @@ export const IPC_CHANNELS = {
   shortcutsResume: "shortcuts:resume",
   /** main -> renderer, broadcast whenever the persisted bindings change. */
   shortcutsChanged: "shortcuts:changed",
+  /** Real, re-read OS permission status for every kind — never a cached assumption. */
+  permissionsCheck: "permissions:check",
+  /** Prompts if the platform/state allows it, else deep-links System Settings; always returns the re-read status. */
+  permissionsRequest: "permissions:request",
+  permissionsOpenSettings: "permissions:open-settings",
+  /** The `screen`/`getAllDisplays()` picker list for the "capture display" preference (`09` §3). */
+  captureListDisplays: "capture:list-displays",
+  /**
+   * A fresh `desktopCapturer` source (`{ id, name, displayId }`) for the
+   * preferred display, resolved right before the renderer starts system-audio
+   * acquisition — `desktopCapturer.getSources` is main-process-only since
+   * Electron 17, so the renderer cannot call it directly.
+   */
+  captureGetScreenSource: "capture:get-screen-source",
+  /** Which real, documented Electron capability this platform has for system audio — see `src/main/capture/system-audio-strategy.ts`. */
+  captureGetSystemAudioStrategy: "capture:get-system-audio-strategy",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

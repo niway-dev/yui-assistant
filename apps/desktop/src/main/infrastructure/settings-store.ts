@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
 import {
+  isAudioMode,
   isThemePreference,
   SHORTCUT_ACTIONS,
   type AppSettings,
@@ -30,7 +31,14 @@ export class SettingsStore {
     private readonly filePath: string,
     defaultShortcuts: ShortcutSettings,
   ) {
-    this.defaults = { locale: DEFAULT_LOCALE, theme: "system", shortcuts: defaultShortcuts };
+    this.defaults = {
+      locale: DEFAULT_LOCALE,
+      theme: "system",
+      shortcuts: defaultShortcuts,
+      audioMode: "both",
+      captureDisplayId: null,
+      hasCompletedOnboarding: false,
+    };
     this.cache = this.read();
   }
 
@@ -73,6 +81,15 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     locale: normalizeLocale(typeof value.locale === "string" ? value.locale : null),
     theme: isThemePreference(value.theme) ? value.theme : defaults.theme,
     shortcuts: sanitizeShortcuts(value.shortcuts, defaults.shortcuts),
+    audioMode: isAudioMode(value.audioMode) ? value.audioMode : defaults.audioMode,
+    captureDisplayId:
+      typeof value.captureDisplayId === "string" && value.captureDisplayId.trim().length > 0
+        ? value.captureDisplayId
+        : null,
+    hasCompletedOnboarding:
+      typeof value.hasCompletedOnboarding === "boolean"
+        ? value.hasCompletedOnboarding
+        : defaults.hasCompletedOnboarding,
   };
 }
 

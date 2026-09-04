@@ -4,6 +4,7 @@ import {
   IPC_CHANNELS,
   type AppSettings,
   type DesktopApi,
+  type PermissionKind,
   type ShortcutAction,
   type ShortcutSettings,
 } from "@shared/types";
@@ -62,6 +63,18 @@ const api: DesktopApi = {
       ipcRenderer.on(IPC_CHANNELS.shortcutsChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.shortcutsChanged, handler);
     },
+  },
+  permissions: {
+    check: () => ipcRenderer.invoke(IPC_CHANNELS.permissionsCheck),
+    request: (kind: PermissionKind) => ipcRenderer.invoke(IPC_CHANNELS.permissionsRequest, kind),
+    openSystemSettings: (kind: PermissionKind) =>
+      ipcRenderer.invoke(IPC_CHANNELS.permissionsOpenSettings, kind),
+  },
+  capture: {
+    listDisplays: () => ipcRenderer.invoke(IPC_CHANNELS.captureListDisplays),
+    getScreenSource: (displayId?: string | null) =>
+      ipcRenderer.invoke(IPC_CHANNELS.captureGetScreenSource, displayId),
+    getSystemAudioStrategy: () => ipcRenderer.invoke(IPC_CHANNELS.captureGetSystemAudioStrategy),
   },
 };
 

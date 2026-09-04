@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain, nativeTheme } from "electron";
 import { isLocale } from "@invisible-assistant/i18n";
-import { IPC_CHANNELS, isThemePreference, type AppSettings } from "@shared/types";
+import { IPC_CHANNELS, isAudioMode, isThemePreference, type AppSettings } from "@shared/types";
 import type { SettingsStore } from "../infrastructure/settings-store";
 
 export interface SettingsIpc {
@@ -53,7 +53,10 @@ function validate(patch: unknown): Partial<AppSettings> {
   if (typeof patch !== "object" || patch === null) {
     throw new Error("Settings patch must be an object");
   }
-  const { locale, theme } = patch as Record<string, unknown>;
+  const { locale, theme, audioMode, captureDisplayId, hasCompletedOnboarding } = patch as Record<
+    string,
+    unknown
+  >;
   const result: Partial<AppSettings> = {};
   if (locale !== undefined) {
     if (!isLocale(locale)) throw new Error(`Unsupported locale: ${String(locale)}`);
@@ -62,6 +65,22 @@ function validate(patch: unknown): Partial<AppSettings> {
   if (theme !== undefined) {
     if (!isThemePreference(theme)) throw new Error(`Unsupported theme: ${String(theme)}`);
     result.theme = theme;
+  }
+  if (audioMode !== undefined) {
+    if (!isAudioMode(audioMode)) throw new Error(`Unsupported audio mode: ${String(audioMode)}`);
+    result.audioMode = audioMode;
+  }
+  if (captureDisplayId !== undefined) {
+    if (captureDisplayId !== null && typeof captureDisplayId !== "string") {
+      throw new Error("captureDisplayId must be a string or null");
+    }
+    result.captureDisplayId = captureDisplayId;
+  }
+  if (hasCompletedOnboarding !== undefined) {
+    if (typeof hasCompletedOnboarding !== "boolean") {
+      throw new Error("hasCompletedOnboarding must be a boolean");
+    }
+    result.hasCompletedOnboarding = hasCompletedOnboarding;
   }
   return result;
 }

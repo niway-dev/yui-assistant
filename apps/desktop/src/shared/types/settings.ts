@@ -1,4 +1,5 @@
 import type { Locale } from "@invisible-assistant/i18n";
+import type { AudioMode } from "./capture";
 import type { ShortcutSettings } from "./shortcuts";
 
 /** Theme preference. "system" follows the OS; the renderer resolves it to light/dark. */
@@ -21,4 +22,27 @@ export interface AppSettings {
    * `src/main/shortcuts/global-shortcuts.ts`.
    */
   shortcuts: ShortcutSettings;
+  /**
+   * Which channel(s) to capture — `09-reimplementation-reference.md` §2's
+   * "Audio mode" setting. Purely a preference: it never implies a permission
+   * was granted, and `computeCaptureChannelState` (`src/renderer/src/features/capture/capture-state.ts`)
+   * is the one place that combines this with the real permission/acquisition
+   * outcome.
+   */
+  audioMode: AudioMode;
+  /**
+   * The physical display to capture, chosen in Settings — never prompted for
+   * at session start (`09` §3; `docs/execution-plan.md` Phase 4's exit
+   * criteria). `null` means "use the primary display," the default until the
+   * user picks one explicitly. A `String(Display.id)` (`src/main/capture/displays.ts`),
+   * matched against `desktopCapturer`'s own (string) `display_id` only at the
+   * moment capture actually starts — never persisted as, or compared to, a number.
+   */
+  captureDisplayId: string | null;
+  /**
+   * Whether the first-run onboarding flow (`src/renderer/src/features/onboarding/`)
+   * has been shown. Re-enterable from Settings regardless of this flag — see
+   * `docs/progress.md`'s Phase 4 entry.
+   */
+  hasCompletedOnboarding: boolean;
 }

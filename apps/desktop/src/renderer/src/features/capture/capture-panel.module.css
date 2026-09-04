@@ -1,0 +1,15 @@
+.meters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.error {
+  margin: 0.625rem 0 0;
+  font-size: 0.75rem;
+  color: #dc2626;
+}
+
+.controls {
+  margin-top: 0.875rem;
+}

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { OnboardingFlow } from "@renderer/features/onboarding/onboarding-flow";
 import { SettingsPage } from "@renderer/features/settings/settings-page";
 import { ShellPage } from "@renderer/features/shell/shell-page";
 import { useCaptureVisibility } from "./capture-visibility-context";
 import { useClickThrough } from "./click-through-context";
+import { useSettings } from "./settings-context";
 import styles from "./app.module.css";
 
 const TABS = ["shell", "settings"] as const;
@@ -23,6 +25,18 @@ export function App() {
   const t = useTranslations();
   const { captureVisible } = useCaptureVisibility();
   const { clickThroughEnabled } = useClickThrough();
+  const { settings, setHasCompletedOnboarding } = useSettings();
+  // Re-enterable from Settings without touching the persisted flag — the
+  // flag only gates the *automatic* first-run display (see
+  // `settings-page.tsx`'s "Set up permissions again" button and
+  // `docs/progress.md`'s Phase 4 entry).
+  const [replayOnboarding, setReplayOnboarding] = useState(false);
+  const showOnboarding = !settings.hasCompletedOnboarding || replayOnboarding;
+
+  const finishOnboarding = (): void => {
+    if (!settings.hasCompletedOnboarding) void setHasCompletedOnboarding(true);
+    setReplayOnboarding(false);
+  };
 
   return (
     <div className={styles.shell}>
@@ -65,8 +79,16 @@ export function App() {
       </header>
 
       <main className={styles.main}>
-        <div className={styles.content}>{tab === "shell" ? <ShellPage /> : <SettingsPage />}</div>
+        <div className={styles.content}>
+          {tab === "shell" ? (
+            <ShellPage />
+          ) : (
+            <SettingsPage onReplayOnboarding={() => setReplayOnboarding(true)} />
+          )}
+        </div>
       </main>
+
+      {showOnboarding && <OnboardingFlow onFinish={finishOnboarding} />}
     </div>
   );
 }

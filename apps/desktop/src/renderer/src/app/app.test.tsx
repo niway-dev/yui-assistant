@@ -1,8 +1,41 @@
-import { act, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { AppSettings } from "@shared/types";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { App } from "./app";
+
+// `<App>` mounts `<CapturePanel>` (docs/execution-plan.md Phase 4), whose
+// `useCapture()` hook fetches permission status/system-audio strategy on
+// mount. None of the assertions below depend on that fetch, but letting it
+// resolve after a test has already finished trips React's "update not
+// wrapped in act()" warning — flushed here, once, for every test in this
+// file, rather than repeating an unrelated `waitFor` in each one.
+afterEach(async () => {
+  await act(async () => {});
+});
+
+const SHORTCUTS: AppSettings["shortcuts"] = {
+  moveOverlayUp: "Alt+Up",
+  moveOverlayDown: "Alt+Down",
+  moveOverlayLeft: "Alt+Left",
+  moveOverlayRight: "Alt+Right",
+  toggleVisibility: "CommandOrControl+\\",
+  toggleClickThrough: "CommandOrControl+M",
+};
+
+function settingsWith(patch: Partial<AppSettings>): AppSettings {
+  return {
+    locale: "en",
+    theme: "system",
+    shortcuts: SHORTCUTS,
+    audioMode: "both",
+    captureDisplayId: null,
+    hasCompletedOnboarding: true,
+    ...patch,
+  };
+}
 
 /**
  * docs/adr/0008-debug-capture-visibility-toggle.md: the banner is the
@@ -88,5 +121,53 @@ describe("App click-through banner", () => {
     const statuses = screen.getAllByRole("status");
     expect(statuses).toHaveLength(2);
     expect(statuses[0]?.textContent).not.toBe(statuses[1]?.textContent);
+  });
+});
+
+/**
+ * docs/execution-plan.md Phase 4: no dialog appears at session start (there
+ * is no session start yet), but onboarding *does* appear automatically on a
+ * genuinely fresh install, and never again afterwards unless replayed from
+ * Settings — see docs/progress.md's Phase 4 entry.
+ */
+describe("App onboarding gating", () => {
+  beforeEach(() => {
+    installFakeApi();
+  });
+
+  it("shows onboarding automatically when hasCompletedOnboarding is false", () => {
+    renderWithProviders(<App />, settingsWith({ hasCompletedOnboarding: false }));
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("never shows onboarding automatically once it has been completed", () => {
+    renderWithProviders(<App />, settingsWith({ hasCompletedOnboarding: true }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("finishing onboarding persists hasCompletedOnboarding and closes the dialog", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi();
+    renderWithProviders(<App />, settingsWith({ hasCompletedOnboarding: false }));
+
+    await user.click(screen.getByText("Skip for now"));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(state.settings.hasCompletedOnboarding).toBe(true));
+  });
+
+  it("re-entering onboarding from Settings shows it again without touching the persisted flag first", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi();
+    renderWithProviders(<App />, settingsWith({ hasCompletedOnboarding: true }));
+
+    await user.click(screen.getByText("Settings"));
+    await user.click(screen.getByRole("button", { name: "Set up permissions again" }));
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // Opening the replay must not itself write anything — only finishing does.
+    expect(state.settings.hasCompletedOnboarding).toBe(true);
   });
 });
