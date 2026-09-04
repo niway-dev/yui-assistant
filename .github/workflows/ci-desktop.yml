@@ -3,6 +3,15 @@ name: Desktop CI
 # The desktop app's own checks, path-filtered so they only run when the app or a
 # shared package changes. Lint and formatting for the whole repo live in the
 # universal PR Validation workflow.
+#
+# Matrix over macOS/Windows/Linux (docs/execution-plan.md Phase 0): this app is
+# the desktop overlay product from Phase 1 onward, and every risky behaviour in
+# its spec is platform-specific (content protection, system audio, global
+# shortcuts, permissions — 09-reimplementation-reference.md §10). Type-check and
+# unit/component tests run on all three; screen-capture-exclusion itself
+# (Phase 2) is not reliably exercisable in a headless CI runner and stays a
+# per-OS manual checklist regardless of this matrix — see docs/adr/ once Phase 2
+# lands.
 
 on:
   pull_request:
@@ -20,8 +29,12 @@ concurrency:
 
 jobs:
   verify:
-    name: Type-check, test & build
-    runs-on: ubuntu-latest
+    name: Type-check, test & build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

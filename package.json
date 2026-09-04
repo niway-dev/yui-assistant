@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "A monorepo template with DDD + Hexagonal Architecture, auth, deployment configs, and a Todo CRUD example",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "workspaces": {
     "packages": [
       "apps/*",
@@ -38,10 +38,11 @@
   "scripts": {
     "prepare": "husky",
     "postinstall": "turbo run postinstall -F desktop",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
     "format": "oxfmt --write .",
     "format:tracked": "git ls-files | grep -E '\\.(ts|tsx|js|jsx|json|jsonc|md|mdx)$' | xargs oxfmt --write",
     "check": "bun run lint && bun run format",
+    "verify": "bun run lint && oxfmt --check . && bun run check-types && bun run test",
     "dev": "turbo run dev",
     "build": "turbo run build",
     "build:no-cache": "turbo run build --force",
