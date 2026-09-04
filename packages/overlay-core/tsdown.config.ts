@@ -1,0 +1,34 @@
+import { defineConfig } from "tsdown";
+
+export default defineConfig({
+  entry: {
+    "event-log": "src/event-log.ts",
+    "session-context": "src/session-context.ts",
+    "thread-view": "src/thread-view.ts",
+    "audio-math": "src/audio-math.ts",
+    vad: "src/vad.ts",
+    "level-meter": "src/level-meter.ts",
+    "echo-filter": "src/echo-filter.ts",
+    "transcript-filter": "src/transcript-filter.ts",
+    testing: "src/testing/index.ts",
+  },
+
+  // NOTE: exports are managed by hand in package.json (not `exports: devExports`)
+  // because bench/ needs its own tsconfig include without becoming a publish
+  // entry point — see packages/domain/tsdown.config.ts for the devExports
+  // alternative used where that isn't a concern.
+  format: ["esm"],
+
+  outDir: "dist",
+  clean: true,
+  sourcemap: true,
+
+  dts: true,
+
+  external: [],
+
+  target: "es2022",
+
+  treeshake: true,
+  minify: false,
+});

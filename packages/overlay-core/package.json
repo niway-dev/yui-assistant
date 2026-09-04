@@ -1,0 +1,54 @@
+{
+  "name": "@invisible-assistant/overlay-core",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pure domain package for the desktop overlay: event log, session/event types, thread projection, VAD, level metering, echo detection and hallucination filtering. No Electron import; filesystem root is always caller-injected (docs/execution-plan.md Phase 5).",
+  "license": "UNLICENSED",
+  "author": "",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "exports": {
+    "./event-log": "./src/event-log.ts",
+    "./session-context": "./src/session-context.ts",
+    "./thread-view": "./src/thread-view.ts",
+    "./audio-math": "./src/audio-math.ts",
+    "./vad": "./src/vad.ts",
+    "./level-meter": "./src/level-meter.ts",
+    "./echo-filter": "./src/echo-filter.ts",
+    "./transcript-filter": "./src/transcript-filter.ts",
+    "./testing": "./src/testing/index.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "exports": {
+      "./event-log": "./dist/event-log.mjs",
+      "./session-context": "./dist/session-context.mjs",
+      "./thread-view": "./dist/thread-view.mjs",
+      "./audio-math": "./dist/audio-math.mjs",
+      "./vad": "./dist/vad.mjs",
+      "./level-meter": "./dist/level-meter.mjs",
+      "./echo-filter": "./dist/echo-filter.mjs",
+      "./transcript-filter": "./dist/transcript-filter.mjs",
+      "./testing": "./dist/testing.mjs",
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "clean": "rm -rf dist",
+    "check-types": "tsc --noEmit",
+    "lint": "oxlint src bench",
+    "test": "vitest run",
+    "bench": "bun bench/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.1",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "packageManager": "bun@1.3.4"
+}

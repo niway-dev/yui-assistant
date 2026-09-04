@@ -237,6 +237,16 @@
         "typescript": "catalog:",
       },
     },
+    "packages/overlay-core": {
+      "name": "@invisible-assistant/overlay-core",
+      "version": "1.0.0",
+      "devDependencies": {
+        "@types/node": "^22.14.1",
+        "tsdown": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/tokens": {
       "name": "@invisible-assistant/tokens",
       "version": "1.0.0",
@@ -674,6 +684,8 @@
     "@invisible-assistant/infra-db": ["@invisible-assistant/infra-db@workspace:packages/infra-db"],
 
     "@invisible-assistant/infra-env": ["@invisible-assistant/infra-env@workspace:packages/infra-env"],
+
+    "@invisible-assistant/overlay-core": ["@invisible-assistant/overlay-core@workspace:packages/overlay-core"],
 
     "@invisible-assistant/tokens": ["@invisible-assistant/tokens@workspace:packages/tokens"],
 

@@ -1,0 +1,158 @@
+/**
+ * Thread projection: turns the raw, durable event array into the rows a UI
+ * actually renders. Per N7 / `09-reimplementation-reference.md` §4, this is
+ * a pure *projection* — persistence (`event-log.ts`) keeps raw events, this
+ * module never writes anything back. The live view and a stored session
+ * render identically because both call this same function over the same
+ * events.
+ *
+ * Two documented defaults, carried from §4's own prose (a permitted input —
+ * product behaviour, not upstream code):
+ * - Adjacent same-speaker speech fragments merge within an 8s window
+ *   (VAD emits one segment per pause, so one spoken sentence often arrives
+ *   in pieces).
+ * - A recent screenshot attaches to the next question within a 30s window
+ *   (a screenshot and the question that uses it are one gesture).
+ */
+
+import type { AskEvent, ScreenEvent, SessionEvent, Speaker } from "./session-context";
+
+export const DEFAULT_SPEECH_MERGE_WINDOW_MS = 8_000;
+export const DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS = 30_000;
+
+export interface ThreadProjectionOptions {
+  speechMergeWindowMs?: number;
+  screenshotAttachWindowMs?: number;
+}
+
+export interface SpeechThreadRow {
+  kind: "speech";
+  speaker: Speaker;
+  text: string;
+  startedAt: number;
+  endedAt: number;
+  echo?: true;
+}
+
+export interface ScreenThreadRow {
+  kind: "screen";
+  imageRef: string;
+  caption?: string;
+  t: number;
+}
+
+export interface AttachedScreenshot {
+  imageRef: string;
+  t: number;
+}
+
+export interface AskThreadRow {
+  kind: "ask";
+  question: string;
+  answer: string;
+  t: number;
+  attachedScreenshot?: AttachedScreenshot;
+}
+
+export interface ChecklistThreadRow {
+  kind: "checklist";
+  itemId: string;
+  status: string;
+  t: number;
+}
+
+export type ThreadRow = SpeechThreadRow | ScreenThreadRow | AskThreadRow | ChecklistThreadRow;
+
+function toAttachedScreenshot(screen: ScreenEvent): AttachedScreenshot {
+  return { imageRef: screen.imageRef, t: screen.t };
+}
+
+function toAskRow(
+  event: AskEvent,
+  lastScreenshot: ScreenEvent | undefined,
+  windowMs: number,
+): AskThreadRow {
+  const delta = lastScreenshot ? event.t - lastScreenshot.t : Number.POSITIVE_INFINITY;
+  const attachedScreenshot =
+    lastScreenshot && delta >= 0 && delta <= windowMs
+      ? toAttachedScreenshot(lastScreenshot)
+      : undefined;
+  return {
+    kind: "ask",
+    question: event.question,
+    answer: event.answer,
+    t: event.t,
+    attachedScreenshot,
+  };
+}
+
+/**
+ * Projects a raw, chronological event array into UI rows. Events are sorted
+ * by `t` defensively before merging — the writer always appends in order,
+ * but a projection should not silently misbehave if a caller hands it
+ * something unsorted (e.g. events merged from two sources).
+ */
+export function projectThread(
+  events: readonly SessionEvent[],
+  options: ThreadProjectionOptions = {},
+): ThreadRow[] {
+  const speechMergeWindowMs = options.speechMergeWindowMs ?? DEFAULT_SPEECH_MERGE_WINDOW_MS;
+  const screenshotAttachWindowMs =
+    options.screenshotAttachWindowMs ?? DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS;
+
+  const sorted = [...events].sort((a, b) => a.t - b.t);
+  const rows: ThreadRow[] = [];
+  let lastScreenshot: ScreenEvent | undefined;
+  let lastSpeechIndex = -1;
+
+  for (const event of sorted) {
+    switch (event.kind) {
+      case "screen": {
+        lastScreenshot = event;
+        rows.push({ kind: "screen", imageRef: event.imageRef, caption: event.caption, t: event.t });
+        break;
+      }
+      case "ask": {
+        rows.push(toAskRow(event, lastScreenshot, screenshotAttachWindowMs));
+        break;
+      }
+      case "checklist": {
+        rows.push({ kind: "checklist", itemId: event.itemId, status: event.status, t: event.t });
+        break;
+      }
+      case "speech": {
+        const lastSpeech =
+          lastSpeechIndex >= 0 ? (rows[lastSpeechIndex] as SpeechThreadRow) : undefined;
+        const sameSpeaker = lastSpeech?.speaker === event.speaker;
+        const sameEchoStatus = Boolean(lastSpeech?.echo) === Boolean(event.echo);
+        const withinWindow =
+          lastSpeech !== undefined && event.t - lastSpeech.endedAt <= speechMergeWindowMs;
+
+        if (lastSpeech && sameSpeaker && sameEchoStatus && withinWindow) {
+          rows[lastSpeechIndex] = {
+            ...lastSpeech,
+            text: `${lastSpeech.text} ${event.text}`.trim(),
+            endedAt: event.t,
+          };
+        } else {
+          rows.push({
+            kind: "speech",
+            speaker: event.speaker,
+            text: event.text,
+            startedAt: event.t,
+            endedAt: event.t,
+            echo: event.echo,
+          });
+          lastSpeechIndex = rows.length - 1;
+        }
+        break;
+      }
+      default: {
+        const exhaustive: never = event;
+        throw new Error(`thread-view: unhandled event kind: ${JSON.stringify(exhaustive)}`);
+      }
+    }
+  }
+
+  return rows;
+}
