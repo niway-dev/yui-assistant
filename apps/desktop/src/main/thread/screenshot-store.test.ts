@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   readScreenshotAsDataUrl,
@@ -33,7 +33,13 @@ describe("saveScreenshotPng", () => {
 
     expect(saved.imageRef.startsWith("screenshots/")).toBe(true);
     expect(saved.imageRef).not.toContain(userData);
-    expect(saved.imageRef).not.toContain(sep === "/" ? "\\" : "/");
+    // The ref scheme is forward-slash on every platform (`screenshot-ref.ts`:
+    // never `path.join`), so a backslash is the tell-tale of an OS path
+    // leaking in — on Windows too, where `sep` itself is the backslash. The
+    // previous `sep === "/" ? "\\" : "/"` asserted the opposite on Windows and
+    // failed there for a correct ref.
+    expect(saved.imageRef).not.toContain("\\");
+    expect(saved.absolutePath).toBe(join(root, saved.imageRef.slice("screenshots/".length)));
 
     const onDisk = await readFile(saved.absolutePath);
     expect(onDisk.equals(png)).toBe(true);
