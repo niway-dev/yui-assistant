@@ -1,0 +1,308 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_VAD_CONFIG,
+  chunkIntoFrames,
+  createInitialVadState,
+  createVadChannel,
+  vadStep,
+  type VadConfig,
+  type VadSegment,
+  type VadState,
+} from "./vad";
+
+type LabeledSegment = (VadSegment & { channel: string }) | null;
+
+/** A constant-value ("DC") frame has RMS exactly equal to its magnitude — makes threshold tests exact, not approximate. */
+function frame(index: number, rms: number, size = 8): { index: number; samples: Float32Array } {
+  return { index, samples: new Float32Array(size).fill(rms) };
+}
+
+function feed(
+  state: VadState,
+  indices: number[],
+  rms: number | ((i: number) => number),
+  config: VadConfig = DEFAULT_VAD_CONFIG,
+) {
+  let s = state;
+  let lastCompleted: ReturnType<typeof vadStep>["completedSegment"] = null;
+  for (const i of indices) {
+    const value = typeof rms === "function" ? rms(i) : rms;
+    const result = vadStep(s, frame(i, value), config);
+    s = result.state;
+    if (result.completedSegment) lastCompleted = result.completedSegment;
+  }
+  return { state: s, lastCompleted };
+}
+
+const range = (start: number, endInclusive: number) =>
+  Array.from({ length: endInclusive - start + 1 }, (_, i) => start + i);
+
+describe("VAD threshold configuration", () => {
+  it("onset/offset thresholds are distinct from the prior implementation's forbidden values (0.02, 0.01)", () => {
+    expect(DEFAULT_VAD_CONFIG.onsetRmsThreshold).not.toBe(0.02);
+    expect(DEFAULT_VAD_CONFIG.onsetRmsThreshold).not.toBe(0.01);
+    expect(DEFAULT_VAD_CONFIG.offsetRmsThreshold).not.toBe(0.02);
+    expect(DEFAULT_VAD_CONFIG.offsetRmsThreshold).not.toBe(0.01);
+  });
+
+  it("silence-to-end frame count is distinct from the prior implementation's forbidden values (15, 30)", () => {
+    expect(DEFAULT_VAD_CONFIG.silenceFramesToEndSegment).not.toBe(15);
+    expect(DEFAULT_VAD_CONFIG.silenceFramesToEndSegment).not.toBe(30);
+  });
+
+  it("offset threshold sits below onset threshold (a real hysteresis gap, not an accidental tie)", () => {
+    expect(DEFAULT_VAD_CONFIG.offsetRmsThreshold).toBeLessThan(
+      DEFAULT_VAD_CONFIG.onsetRmsThreshold,
+    );
+  });
+
+  it("D22's default maxSegmentSeconds (12) is carried as a permitted input, not re-derived", () => {
+    expect(DEFAULT_VAD_CONFIG.maxSegmentSeconds).toBe(12);
+  });
+});
+
+describe("vadStep — idle / onset", () => {
+  it("stays idle through sustained silence", () => {
+    const { state } = feed(createInitialVadState(), range(0, 49), 0);
+    expect(state.mode).toBe("idle");
+    expect(state.segment).toBeNull();
+  });
+
+  it("does not confirm onset from a single-frame spike (onsetConfirmFrames=2)", () => {
+    let state = createInitialVadState();
+    state = feed(state, range(0, 4), 0).state; // warm-up silence
+    state = vadStep(state, frame(5, 0.05), DEFAULT_VAD_CONFIG).state; // one loud frame
+    expect(state.mode).toBe("idle"); // not yet confirmed
+    state = feed(state, range(6, 10), 0).state; // back to silence
+    expect(state.mode).toBe("idle");
+    expect(state.segment).toBeNull();
+  });
+
+  it("confirms onset on 2 consecutive voice frames and captures pre-roll", () => {
+    const capacity = Math.round(DEFAULT_VAD_CONFIG.preRollMs / DEFAULT_VAD_CONFIG.frameDurationMs);
+    const preRollFrames = 6; // fewer than capacity — every pre-roll frame should be captured
+    expect(preRollFrames).toBeLessThan(capacity);
+
+    let state = feed(createInitialVadState(), range(0, preRollFrames - 1), 0).state;
+    expect(state.mode).toBe("idle");
+    state = vadStep(state, frame(preRollFrames, 0.05), DEFAULT_VAD_CONFIG).state;
+    expect(state.mode).toBe("idle"); // first of the two confirm frames
+    state = vadStep(state, frame(preRollFrames + 1, 0.05), DEFAULT_VAD_CONFIG).state;
+
+    expect(state.mode).toBe("speech");
+    expect(state.segment?.startIndex).toBe(0);
+    expect(state.segment?.frames).toHaveLength(preRollFrames + 2);
+  });
+
+  it("caps pre-roll at the configured capacity even with much longer preceding silence", () => {
+    const capacity = Math.round(DEFAULT_VAD_CONFIG.preRollMs / DEFAULT_VAD_CONFIG.frameDurationMs);
+    const preRollFrames = 20; // deliberately more than capacity
+    expect(preRollFrames).toBeGreaterThan(capacity);
+
+    let state = feed(createInitialVadState(), range(0, preRollFrames - 1), 0).state;
+    state = vadStep(state, frame(preRollFrames, 0.05), DEFAULT_VAD_CONFIG).state;
+    state = vadStep(state, frame(preRollFrames + 1, 0.05), DEFAULT_VAD_CONFIG).state;
+
+    expect(state.mode).toBe("speech");
+    expect(state.segment?.frames).toHaveLength(capacity);
+    // The captured pre-roll starts exactly `capacity` frames before the onset was confirmed.
+    expect(state.segment?.startIndex).toBe(preRollFrames + 1 - capacity + 1);
+  });
+});
+
+describe("vadStep — silence correctly ends a segment", () => {
+  it("does not end the segment on a brief dip shorter than silenceFramesToEndSegment", () => {
+    let state = feed(createInitialVadState(), range(0, 4), 0).state; // pre-roll
+    state = vadStep(state, frame(5, 0.05), DEFAULT_VAD_CONFIG).state;
+    state = vadStep(state, frame(6, 0.05), DEFAULT_VAD_CONFIG).state; // onset confirmed
+    expect(state.mode).toBe("speech");
+
+    const briefDip = DEFAULT_VAD_CONFIG.silenceFramesToEndSegment - 1;
+    const dipResult = feed(state, range(7, 7 + briefDip - 1), 0);
+    expect(dipResult.state.mode).toBe("speech"); // still open
+    expect(dipResult.lastCompleted).toBeNull();
+
+    // Voice resumes — the near-miss silence run resets rather than accumulating toward the cap.
+    const resumed = vadStep(dipResult.state, frame(7 + briefDip, 0.05), DEFAULT_VAD_CONFIG).state;
+    expect(resumed.consecutiveSilenceFrames).toBe(0);
+    expect(resumed.mode).toBe("speech");
+  });
+
+  it("ends the segment on exactly silenceFramesToEndSegment consecutive silent frames, trimming the trailing silence out of the emitted content", () => {
+    let state = feed(createInitialVadState(), range(0, 4), 0).state; // 5 pre-roll silence frames (idx 0-4)
+    state = vadStep(state, frame(5, 0.05), DEFAULT_VAD_CONFIG).state;
+    state = vadStep(state, frame(6, 0.05), DEFAULT_VAD_CONFIG).state; // onset confirmed at idx6
+    state = feed(state, range(7, 15), 0.05).state; // continuous voice through idx15
+
+    const silenceStart = 16;
+    const silenceEnd = silenceStart + DEFAULT_VAD_CONFIG.silenceFramesToEndSegment - 1;
+    const result = feed(state, range(silenceStart, silenceEnd), 0);
+
+    expect(result.lastCompleted).not.toBeNull();
+    const segment = result.lastCompleted!;
+    expect(segment.endReason).toBe("silence");
+    expect(segment.startFrameIndex).toBe(0);
+    expect(segment.endFrameIndex).toBe(15); // last true voice frame, trailing silence trimmed
+    expect(segment.frames).toHaveLength(16); // 5 pre-roll + 11 voice (idx 5-15)
+    expect(segment.startTimeMs).toBe(0);
+    expect(segment.endTimeMs).toBe(16 * DEFAULT_VAD_CONFIG.frameDurationMs);
+    expect(result.state.mode).toBe("idle");
+    expect(result.state.segment).toBeNull();
+
+    // Segmentation latency: how long after real speech ends the app can know
+    // the segment is closed — exactly the hangover window, since content
+    // ends at t=320ms but the segment isn't emitted until frame `silenceEnd`.
+    const detectionLatencyMs =
+      (silenceEnd + 1) * DEFAULT_VAD_CONFIG.frameDurationMs - segment.endTimeMs;
+    expect(detectionLatencyMs).toBe(
+      DEFAULT_VAD_CONFIG.silenceFramesToEndSegment * DEFAULT_VAD_CONFIG.frameDurationMs,
+    );
+  });
+});
+
+describe("vadStep — D22 length-based cut", () => {
+  it("cuts at the quietest frame within the last second, ignoring a quieter dip outside that window, and loses no audio across the cut", () => {
+    const config: VadConfig = { ...DEFAULT_VAD_CONFIG, maxSegmentSeconds: 2 }; // 100 frames @ 20ms
+    const loud = 0.05;
+    const dipOutsideWindow = 0.001; // at frame 20 — in the first half, must be ignored
+    const dipInsideWindow = 0.02; // at frame 70 — within the trailing 50-frame ("last second") window, still above offset threshold
+
+    let state = createInitialVadState();
+    let completed: ReturnType<typeof vadStep>["completedSegment"] = null;
+    for (let i = 0; i <= 99; i += 1) {
+      const rms = i === 20 ? dipOutsideWindow : i === 70 ? dipInsideWindow : loud;
+      const result = vadStep(state, frame(i, rms), config);
+      state = result.state;
+      if (result.completedSegment) completed = result.completedSegment;
+    }
+
+    expect(completed).not.toBeNull();
+    const segment = completed!;
+    expect(segment.endReason).toBe("max-length");
+    expect(segment.startFrameIndex).toBe(0);
+    expect(segment.endFrameIndex).toBe(70); // the quietest frame *within the last second*, not frame 20
+    expect(segment.frames).toHaveLength(71);
+
+    expect(state.mode).toBe("speech"); // continues immediately, no re-onset-confirmation needed
+    expect(state.segment?.startIndex).toBe(71);
+    expect(state.segment?.frames).toHaveLength(29);
+
+    // Close the continuation segment and verify the two segments together
+    // cover the entire continuous utterance with no gap and no duplication.
+    const closeStart = 100;
+    const closeEnd = closeStart + config.silenceFramesToEndSegment - 1;
+    const closing = feed(state, range(closeStart, closeEnd), 0, config);
+    expect(closing.lastCompleted).not.toBeNull();
+    const secondSegment = closing.lastCompleted!;
+    expect(secondSegment.endReason).toBe("silence");
+    expect(secondSegment.startFrameIndex).toBe(71);
+    expect(secondSegment.endFrameIndex).toBe(99);
+    expect(secondSegment.frames).toHaveLength(29);
+
+    expect(segment.frames.length + secondSegment.frames.length).toBe(100);
+  });
+
+  it("only a voice frame can trip the cap — a segment that reaches silence-end first never force-cuts", () => {
+    const config: VadConfig = { ...DEFAULT_VAD_CONFIG, maxSegmentSeconds: 1 }; // 50 frames
+    let state = createInitialVadState();
+    state = vadStep(state, frame(0, 0.05), config).state;
+    state = vadStep(state, frame(1, 0.05), config).state; // onset confirmed, 2 frames so far
+
+    // Silence immediately — ends the segment on silence long before 50 frames of *speech* ever accumulate.
+    const result = feed(state, range(2, 2 + config.silenceFramesToEndSegment - 1), 0, config);
+    expect(result.lastCompleted).not.toBeNull();
+    expect(result.lastCompleted!.endReason).toBe("silence");
+  });
+});
+
+describe("createVadChannel", () => {
+  it("labels completed segments with the channel name", () => {
+    const channel = createVadChannel("mic");
+    for (let i = 0; i < 5; i += 1) channel.pushFrame(new Float32Array(8).fill(0));
+    channel.pushFrame(new Float32Array(8).fill(0.05));
+    const segment = channel.pushFrame(new Float32Array(8).fill(0.05));
+    expect(segment).toBeNull(); // still open — just confirmed onset
+
+    let completed: LabeledSegment = null;
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment; i += 1) {
+      const s = channel.pushFrame(new Float32Array(8).fill(0));
+      if (s) completed = s;
+    }
+    expect(completed).not.toBeNull();
+    expect(completed!.channel).toBe("mic");
+  });
+
+  it("keeps two channels' state fully independent", () => {
+    const mic = createVadChannel("mic");
+    const sys = createVadChannel("system");
+
+    // Drive `mic` into an active speech segment.
+    for (let i = 0; i < 5; i += 1) mic.pushFrame(new Float32Array(8).fill(0));
+    mic.pushFrame(new Float32Array(8).fill(0.05));
+    mic.pushFrame(new Float32Array(8).fill(0.05));
+
+    // `system` has seen nothing at all yet — a single spike must not confirm onset there.
+    const sysResult = sys.pushFrame(new Float32Array(8).fill(0.05));
+    expect(sysResult).toBeNull();
+    const sysSilenceResult = sys.pushFrame(new Float32Array(8).fill(0));
+    expect(sysSilenceResult).toBeNull();
+  });
+
+  it("reset() clears both the state machine mode AND the pre-roll ring, not just the mode", () => {
+    const channel = createVadChannel("mic");
+    // Pre-reset: get into an open speech segment with 3 loud frames.
+    channel.pushFrame(new Float32Array(8).fill(0.05));
+    channel.pushFrame(new Float32Array(8).fill(0.05));
+    channel.pushFrame(new Float32Array(8).fill(0.05));
+
+    channel.reset();
+
+    // Post-reset: 2 fresh silence frames, then confirm onset with 2 fresh loud frames.
+    channel.pushFrame(new Float32Array(8).fill(0));
+    channel.pushFrame(new Float32Array(8).fill(0));
+    channel.pushFrame(new Float32Array(8).fill(0.05));
+    channel.pushFrame(new Float32Array(8).fill(0.05));
+
+    // Close immediately with silence and inspect exactly what was captured.
+    let completed: LabeledSegment = null;
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment; i += 1) {
+      const s = channel.pushFrame(new Float32Array(8).fill(0));
+      if (s) completed = s;
+    }
+
+    expect(completed).not.toBeNull();
+    // If reset() had not cleared the ring, the 3 stale pre-reset loud frames
+    // would still be sitting in it and would leak into this "fresh" segment's
+    // pre-roll, inflating this to 7 frames instead of 4.
+    expect(completed!.frames).toHaveLength(4);
+    expect(completed!.startFrameIndex).toBe(0);
+  });
+});
+
+describe("chunkIntoFrames", () => {
+  it("splits an exact multiple into frames of the right sample count", () => {
+    const sampleRate = 16000;
+    const frameDurationMs = 20;
+    const frameSize = (sampleRate * frameDurationMs) / 1000; // 320
+    const samples = new Float32Array(frameSize * 3).map((_, i) => i);
+
+    const frames = chunkIntoFrames(samples, sampleRate, frameDurationMs);
+    expect(frames).toHaveLength(3);
+    for (const f of frames) expect(f).toHaveLength(frameSize);
+    expect(frames[0]![0]).toBe(0);
+    expect(frames[1]![0]).toBe(frameSize);
+  });
+
+  it("zero-pads a trailing partial frame instead of dropping the tail", () => {
+    const sampleRate = 16000;
+    const frameDurationMs = 20;
+    const frameSize = (sampleRate * frameDurationMs) / 1000; // 320
+    const samples = new Float32Array(frameSize + 10).fill(0.5);
+
+    const frames = chunkIntoFrames(samples, sampleRate, frameDurationMs);
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toHaveLength(frameSize);
+    expect(frames[1]!.slice(0, 10).every((v) => v === 0.5)).toBe(true);
+    expect(frames[1]!.slice(10).every((v) => v === 0)).toBe(true);
+  });
+});

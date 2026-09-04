@@ -1,0 +1,264 @@
+import { describe, expect, it } from "vitest";
+import type {
+  AskEvent,
+  ChecklistEvent,
+  ScreenEvent,
+  SessionEvent,
+  SpeechEvent,
+} from "./session-context";
+import {
+  DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS,
+  DEFAULT_SPEECH_MERGE_WINDOW_MS,
+  projectThread,
+  type AskThreadRow,
+  type SpeechThreadRow,
+} from "./thread-view";
+
+const speech = (
+  t: number,
+  speaker: SpeechEvent["speaker"],
+  text: string,
+  echo?: true,
+): SpeechEvent => ({
+  t,
+  kind: "speech",
+  speaker,
+  text,
+  ...(echo ? { echo } : {}),
+});
+const screen = (t: number, imageRef: string, caption?: string): ScreenEvent => ({
+  t,
+  kind: "screen",
+  imageRef,
+  ...(caption ? { caption } : {}),
+});
+const ask = (t: number, question: string, answer: string): AskEvent => ({
+  t,
+  kind: "ask",
+  question,
+  answer,
+});
+const checklist = (t: number, itemId: string, status: string): ChecklistEvent => ({
+  t,
+  kind: "checklist",
+  itemId,
+  status,
+});
+
+describe("projectThread — empty input", () => {
+  it("returns no rows for an empty event array", () => {
+    expect(projectThread([])).toEqual([]);
+  });
+});
+
+describe("projectThread — speech merging", () => {
+  it("merges two adjacent same-speaker fragments within the 8s window", () => {
+    const rows = projectThread([speech(0, "them", "Hello"), speech(2000, "them", "there")]);
+    expect(rows).toEqual([
+      { kind: "speech", speaker: "them", text: "Hello there", startedAt: 0, endedAt: 2000 },
+    ]);
+  });
+
+  it("merges exactly at the 8s boundary (inclusive)", () => {
+    const rows = projectThread([
+      speech(0, "them", "Hello"),
+      speech(DEFAULT_SPEECH_MERGE_WINDOW_MS, "them", "there"),
+    ]);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("does not merge past the 8s window", () => {
+    const rows = projectThread([
+      speech(0, "them", "Hello"),
+      speech(DEFAULT_SPEECH_MERGE_WINDOW_MS + 1, "them", "there"),
+    ]);
+    expect(rows).toHaveLength(2);
+  });
+
+  it("does not merge fragments from different speakers", () => {
+    const rows = projectThread([speech(0, "them", "Hello"), speech(1000, "me", "hi")]);
+    expect(rows).toHaveLength(2);
+    expect((rows[0] as SpeechThreadRow).speaker).toBe("them");
+    expect((rows[1] as SpeechThreadRow).speaker).toBe("me");
+  });
+
+  it("does not merge across an echo-status change, even for the same speaker within the window", () => {
+    const rows = projectThread([
+      speech(0, "me", "and how was your day"),
+      speech(1000, "me", "and how was your day", true),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect((rows[0] as SpeechThreadRow).echo).toBeUndefined();
+    expect((rows[1] as SpeechThreadRow).echo).toBe(true);
+  });
+
+  it("merges three consecutive fragments into one row", () => {
+    const rows = projectThread([
+      speech(0, "them", "one"),
+      speech(1000, "them", "two"),
+      speech(2000, "them", "three"),
+    ]);
+    expect(rows).toEqual([
+      { kind: "speech", speaker: "them", text: "one two three", startedAt: 0, endedAt: 2000 },
+    ]);
+  });
+
+  it("merging tracks the last SPEECH row specifically, looking past an intervening screenshot", () => {
+    const rows = projectThread([
+      speech(0, "them", "Hello"),
+      screen(1000, "shot1"),
+      speech(2000, "them", "there"),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual({
+      kind: "speech",
+      speaker: "them",
+      text: "Hello there",
+      startedAt: 0,
+      endedAt: 2000,
+    });
+    expect(rows[1]).toMatchObject({ kind: "screen", imageRef: "shot1", t: 1000 });
+  });
+
+  it("merging tracks the last SPEECH row specifically, looking past an intervening checklist update", () => {
+    const rows = projectThread([
+      speech(0, "them", "Hello"),
+      checklist(1000, "c1", "done"),
+      speech(2000, "them", "there"),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual({
+      kind: "speech",
+      speaker: "them",
+      text: "Hello there",
+      startedAt: 0,
+      endedAt: 2000,
+    });
+  });
+
+  it("sorts unsorted input by t before merging", () => {
+    const rows = projectThread([speech(2000, "them", "World"), speech(0, "them", "Hello")]);
+    expect(rows).toEqual([
+      { kind: "speech", speaker: "them", text: "Hello World", startedAt: 0, endedAt: 2000 },
+    ]);
+  });
+
+  it("respects a custom speechMergeWindowMs override", () => {
+    const rows = projectThread([speech(0, "them", "Hello"), speech(2000, "them", "there")], {
+      speechMergeWindowMs: 100,
+    });
+    expect(rows).toHaveLength(2); // would have merged under the 8s default
+  });
+});
+
+describe("projectThread — screen rows", () => {
+  it("preserves an optional caption", () => {
+    const rows = projectThread([screen(0, "shot1", "slide 3")]);
+    expect(rows).toEqual([{ kind: "screen", imageRef: "shot1", caption: "slide 3", t: 0 }]);
+  });
+
+  it("has no caption field set when none was given", () => {
+    const rows = projectThread([screen(0, "shot1")]);
+    expect((rows[0] as { caption?: string }).caption).toBeUndefined();
+  });
+});
+
+describe("projectThread — screenshot attaches to the next question", () => {
+  it("attaches a screenshot within the 30s window", () => {
+    const rows = projectThread([screen(0, "shot1"), ask(5000, "what is this?", "a diagram")]);
+    const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
+    expect(askRow.attachedScreenshot).toEqual({ imageRef: "shot1", t: 0 });
+  });
+
+  it("attaches exactly at the 30s boundary (inclusive)", () => {
+    const rows = projectThread([
+      screen(0, "shot1"),
+      ask(DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS, "q", "a"),
+    ]);
+    const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
+    expect(askRow.attachedScreenshot).toEqual({ imageRef: "shot1", t: 0 });
+  });
+
+  it("does not attach a screenshot past the 30s window", () => {
+    const rows = projectThread([
+      screen(0, "shot1"),
+      ask(DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS + 1, "q", "a"),
+    ]);
+    const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
+    expect(askRow.attachedScreenshot).toBeUndefined();
+  });
+
+  it("leaves attachedScreenshot undefined when no screenshot preceded the question", () => {
+    const rows = projectThread([ask(1000, "q", "a")]);
+    expect((rows[0] as AskThreadRow).attachedScreenshot).toBeUndefined();
+  });
+
+  it("never attaches a screenshot taken after the question", () => {
+    const rows = projectThread([ask(0, "q", "a"), screen(500, "shot1")]);
+    const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
+    expect(askRow.attachedScreenshot).toBeUndefined();
+  });
+
+  it("attaches the most recent of several preceding screenshots, not an older one", () => {
+    const rows = projectThread([screen(0, "shot1"), screen(5000, "shot2"), ask(6000, "q", "a")]);
+    const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
+    expect(askRow.attachedScreenshot).toEqual({ imageRef: "shot2", t: 5000 });
+  });
+
+  it("respects a custom screenshotAttachWindowMs override", () => {
+    const rows = projectThread([screen(0, "shot1"), ask(5000, "q", "a")], {
+      screenshotAttachWindowMs: 1000,
+    });
+    const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
+    expect(askRow.attachedScreenshot).toBeUndefined();
+  });
+});
+
+describe("projectThread — checklist rows", () => {
+  it("passes checklist events through unchanged", () => {
+    const rows = projectThread([checklist(0, "c1", "pending")]);
+    expect(rows).toEqual([{ kind: "checklist", itemId: "c1", status: "pending", t: 0 }]);
+  });
+});
+
+describe("projectThread — mixed realistic sequence", () => {
+  it("produces the expected row shape for a small realistic session slice", () => {
+    const events: SessionEvent[] = [
+      speech(0, "them", "So, can you walk me through"),
+      speech(1200, "them", "your last project?"),
+      speech(3000, "me", "Sure, so it was a"),
+      speech(4100, "me", "migration project."),
+      screen(10_000, "shot1", "architecture diagram"),
+      ask(12_000, "what does this diagram show?", "the migration's target architecture"),
+      checklist(12_500, "mention-metrics", "done"),
+    ];
+
+    const rows = projectThread(events);
+
+    expect(rows).toEqual([
+      {
+        kind: "speech",
+        speaker: "them",
+        text: "So, can you walk me through your last project?",
+        startedAt: 0,
+        endedAt: 1200,
+      },
+      {
+        kind: "speech",
+        speaker: "me",
+        text: "Sure, so it was a migration project.",
+        startedAt: 3000,
+        endedAt: 4100,
+      },
+      { kind: "screen", imageRef: "shot1", caption: "architecture diagram", t: 10_000 },
+      {
+        kind: "ask",
+        question: "what does this diagram show?",
+        answer: "the migration's target architecture",
+        t: 12_000,
+        attachedScreenshot: { imageRef: "shot1", t: 10_000 },
+      },
+      { kind: "checklist", itemId: "mention-metrics", status: "done", t: 12_500 },
+    ]);
+  });
+});

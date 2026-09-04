@@ -1,0 +1,95 @@
+/**
+ * The durable event shapes and the session that accumulates them.
+ *
+ * Per N7 ("raw events are the durable truth"), these are the only shapes an
+ * {@link EventLogWriter} (see `event-log.ts`) ever appends — everything the UI
+ * shows is a *projection* over this array (`thread-view.ts`), never a second
+ * source of truth. Shapes match `09-reimplementation-reference.md` §4 exactly:
+ *
+ * ```
+ * { t, kind: 'speech', speaker: 'them' | 'me', text }
+ * { t, kind: 'screen', imageRef, caption? }
+ * { t, kind: 'ask', question, answer }
+ * { t, kind: 'checklist', itemId, status }
+ * ```
+ */
+
+/** Channel labelling, not diarisation (N5 / D6): the source stream decides the label. */
+export type Speaker = "them" | "me";
+
+interface BaseSessionEvent {
+  /** Epoch milliseconds. Event logs are append-only, so `t` is expected non-decreasing across a session. */
+  t: number;
+}
+
+export interface SpeechEvent extends BaseSessionEvent {
+  kind: "speech";
+  speaker: Speaker;
+  text: string;
+  /**
+   * Set by `echo-filter.ts` per D23: a mic turn that closely matches a
+   * recent system-channel turn is *flagged*, never deleted or mutated away.
+   * Absent (not `false`) on an event that was never evaluated for echo.
+   */
+  echo?: true;
+}
+
+export interface ScreenEvent extends BaseSessionEvent {
+  kind: "screen";
+  /** A relative reference to a screenshot file, never inline base64 (see Phase 7's exit criterion). */
+  imageRef: string;
+  caption?: string;
+}
+
+export interface AskEvent extends BaseSessionEvent {
+  kind: "ask";
+  question: string;
+  answer: string;
+}
+
+export interface ChecklistEvent extends BaseSessionEvent {
+  kind: "checklist";
+  itemId: string;
+  status: string;
+}
+
+export type SessionEvent = SpeechEvent | ScreenEvent | AskEvent | ChecklistEvent;
+
+export type SessionEventKind = SessionEvent["kind"];
+
+export function isSpeechEvent(event: SessionEvent): event is SpeechEvent {
+  return event.kind === "speech";
+}
+
+export function isScreenEvent(event: SessionEvent): event is ScreenEvent {
+  return event.kind === "screen";
+}
+
+export function isAskEvent(event: SessionEvent): event is AskEvent {
+  return event.kind === "ask";
+}
+
+export function isChecklistEvent(event: SessionEvent): event is ChecklistEvent {
+  return event.kind === "checklist";
+}
+
+/**
+ * A minimal, immutable in-memory aggregate over a session's events. This is
+ * deliberately not the persistence layer (`event-log.ts` owns that) — it is
+ * the shape a caller holds in memory while a session is live, and the shape
+ * `thread-view.ts` projects from.
+ */
+export interface SessionContext {
+  readonly sessionId: string;
+  readonly startedAt: number;
+  readonly events: readonly SessionEvent[];
+}
+
+export function createSessionContext(sessionId: string, startedAt: number): SessionContext {
+  return { sessionId, startedAt, events: [] };
+}
+
+/** Pure append: returns a new context, never mutates the one passed in. */
+export function appendSessionEvent(context: SessionContext, event: SessionEvent): SessionContext {
+  return { ...context, events: [...context.events, event] };
+}
