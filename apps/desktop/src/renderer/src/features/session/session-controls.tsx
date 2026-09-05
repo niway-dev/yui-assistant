@@ -39,17 +39,30 @@ export function SessionControls() {
       await start(effectiveSlug);
       // Both re-read from main rather than assumed: `start` swallows a failed
       // session start into its own error state, and the engine run id is
-      // main's to assign. No session or no run id means there is nothing to
-      // submit against — capture stays off rather than running blind.
+      // main's to assign.
       const current = await window.api.session.getCurrent();
       const engineState = await window.api.transcription.getState();
-      if (current && engineState.engineRunId) {
-        await captureEngine.start({
-          audioMode: settings.audioMode,
-          captureDisplayId: settings.captureDisplayId,
-          session: { sessionId: current.sessionId, engineRunId: engineState.engineRunId },
-        });
-      }
+      if (!current) return;
+
+      // A standalone run (the Capture card's own Start) already owns the
+      // engine, and `start()` returns early while one is live — it would go on
+      // running with `session: null`, dropping every segment while the card
+      // reads "Managed by the session". Restart it: a fresh run also means
+      // fresh VAD state and sequences for this session.
+      const snapshot = captureEngine.getSnapshot();
+      if (snapshot.isRunning || snapshot.isStarting) captureEngine.stop();
+
+      await captureEngine.start({
+        audioMode: settings.audioMode,
+        captureDisplayId: settings.captureDisplayId,
+        // Main assigns the run id synchronously, so a null one here means the
+        // engine already failed (runtime missing, spawn failure) — spec §7's
+        // "Runtime missing" row: the session stays open and capture keeps
+        // running with honest meters, it simply submits nothing.
+        session: engineState.engineRunId
+          ? { sessionId: current.sessionId, engineRunId: engineState.engineRunId }
+          : null,
+      });
     } finally {
       setBusy(false);
     }

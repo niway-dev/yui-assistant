@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { ShellPage } from "@renderer/features/shell/shell-page";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -21,6 +22,10 @@ const ASK_PLACEHOLDER = /Ask something grounded/;
  * layout the app actually ships.
  */
 describe("session state shared across the shell's panels", () => {
+  // Start drives the real engine singleton here (spec §9: it outlives the
+  // components), so release it rather than relying on unmount.
+  afterEach(() => captureEngine.stop());
+
   it("Start makes the capture card session-managed and enables Ask; Close reverses both", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: [{ name: "Interview" }] });
