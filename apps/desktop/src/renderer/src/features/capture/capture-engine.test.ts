@@ -1,7 +1,7 @@
 import { DEFAULT_VAD_CONFIG } from "@invisible-assistant/overlay-core/vad";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createCaptureEngine, type CaptureEngine } from "./capture-engine";
+import { createCaptureEngine, type CaptureEngine, type CaptureEngineDeps } from "./capture-engine";
 
 // The worklet is loaded by URL in production (Vite emits a separate bundle
 // for it). There is no worklet scope under jsdom, and the engine's default
@@ -21,10 +21,10 @@ function fakeStream(): MediaStream {
   } as unknown as MediaStream;
 }
 
-function fakeAudioContext(): AudioContext {
+function fakeAudioContext(onClose: () => void): AudioContext {
   return {
     sampleRate: 16000,
-    close: async () => {},
+    close: async () => onClose(),
     createAnalyser: () => ({
       fftSize: 1024,
       getFloatTimeDomainData: (a: Float32Array) => a.fill(0.2),
@@ -44,14 +44,18 @@ function fakeAudioContext(): AudioContext {
  * `Date.now()`) run ahead of the wall clock, so `emittedAt >= closedAt`
  * could never hold no matter how the engine behaved.
  */
-function harness() {
+function harness(overrides: Partial<CaptureEngineDeps> = {}) {
   const state = installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
   const taps: Record<string, (frame: Float32Array) => void> = {};
+  const closed = { contexts: 0 };
   let tapCount = 0;
   let nowMs = 100_000;
   const engine = createCaptureEngine({
     api: window.api,
-    createAudioContext: fakeAudioContext,
+    createAudioContext: () =>
+      fakeAudioContext(() => {
+        closed.contexts += 1;
+      }),
     loadWorklet: async () => {},
     createTap: (_ctx, _stream, onFrame) => {
       taps[tapCount === 0 ? "mic" : "system"] = (frame) => {
@@ -65,8 +69,9 @@ function harness() {
     acquireSystem: async () => fakeStream(),
     now: () => nowMs,
     meterIntervalMs: 100,
+    ...overrides,
   });
-  return { state, engine, taps };
+  return { state, engine, taps, closed };
 }
 
 const flushMicrotasks = () => new Promise((r) => setTimeout(r, 0));
@@ -170,6 +175,36 @@ describe("captureEngine", () => {
     await flushMicrotasks();
 
     expect(h.state.submittedSegments).toHaveLength(0);
+  });
+
+  it("recovers when the shared setup fails: no stranded isStarting, and Start still retries", async () => {
+    let failWorklet = true;
+    const h = harness({
+      loadWorklet: async () => {
+        if (!failWorklet) return;
+        failWorklet = false;
+        throw new Error("worklet module failed to load");
+      },
+    });
+    engine = h.engine;
+    const session = { sessionId: "s1", engineRunId: "run" };
+
+    await engine.start({ audioMode: "both", captureDisplayId: null, session });
+
+    const failed = engine.getSnapshot();
+    expect(failed.isStarting).toBe(false);
+    expect(failed.isRunning).toBe(false);
+    expect(failed.errors).toEqual({
+      mic: "worklet module failed to load",
+      system: "worklet module failed to load",
+    });
+    // The half-built context is released, not leaked.
+    expect(h.closed.contexts).toBe(1);
+
+    // A stale `isStarting` would make every later attempt a silent no-op.
+    await engine.start({ audioMode: "both", captureDisplayId: null, session });
+    expect(engine.getSnapshot().isRunning).toBe(true);
+    expect(engine.getSnapshot().errors).toEqual({ mic: null, system: null });
   });
 
   it("answers a flush request from main for its own run and ignores another run's", async () => {

@@ -351,9 +351,33 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       publish({ isStarting: true, errors: { mic: null, system: null }, session });
 
       const api = resolveApi();
-      strategy = await api.capture.getSystemAudioStrategy();
-      context = deps.createAudioContext();
-      await deps.loadWorklet(context);
+      // Shared setup, before either channel is attempted: a failure here (no
+      // audio context available, a worklet module that will not load) is not
+      // channel-local, so it has no per-channel catch to land in. Guarded
+      // because an escaping throw would leave `isStarting: true` published
+      // for good — Start permanently disabled, with no Stop to recover
+      // through — and surface as an unhandled rejection in the caller.
+      try {
+        strategy = await api.capture.getSystemAudioStrategy();
+        context = deps.createAudioContext();
+        await deps.loadWorklet(context);
+      } catch (error) {
+        const message = describeAcquisitionError(error);
+        if (context) {
+          void context.close();
+          context = null;
+        }
+        // Both channels report it: neither was reached, and blaming one would
+        // be a fabrication.
+        publish({
+          isStarting: false,
+          isRunning: false,
+          errors: { mic: message, system: message },
+        });
+        recompute();
+        reportCaptureState();
+        return;
+      }
 
       wanted = {
         mic: audioModeWantsChannel(audioMode, "mic"),
