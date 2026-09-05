@@ -77,9 +77,9 @@ Spec §1 "Background behaviour", §7 "Ask cutoff", delivery step 1. This answers
 - Temporarily modify: `apps/desktop/src/renderer/src/features/capture/use-capture.ts`, create `apps/desktop/src/renderer/src/features/capture/pcm-tap.worklet.ts` (the real worklet from Task 13 may be reused verbatim)
 - Commit only: `docs/progress.md` (new section "Phase 11 — Plan 1 spike findings")
 
-- [ ] **Step 1: Write the worklet exactly as Task 13 specifies** (copy the code block from Task 13 Step 3 into `pcm-tap.worklet.ts`).
+- [x] **Step 1: Write the worklet exactly as Task 13 specifies** (copy the code block from Task 13 Step 3 into `pcm-tap.worklet.ts`).
 
-- [ ] **Step 2: Wire a throwaway tap into `use-capture.ts`'s `start()`**
+- [x] **Step 2: Wire a throwaway tap into `use-capture.ts`'s `start()`**
 
 Inside `start()`, after `const context = new AudioContext();`, replace that line and add a tap for each rig:
 
@@ -96,16 +96,16 @@ tap.port.onmessage = (event: MessageEvent<Float32Array>) => {
 };
 ```
 
-- [ ] **Step 3: Build and run the real app, record what you observe**
+- [x] **Step 3: Build and run the real app, record what you observe**
 
 Run: `cd apps/desktop && bun run build && ./node_modules/.bin/electron out/main/index.js`
 Check in DevTools console (F12): (a) `rate=16000` and `len=320` for MIC; (b) start system audio (play a video) and confirm `len=320` for SYS with a stereo source; (c) minimize the window for 30 s — frames keep counting; (d) switch to the Settings tab — capture stops (this is the known defect Task 14 fixes; record it); (e) no CSP violation in the console.
 
-- [ ] **Step 4: Record findings, revert the throwaway code**
+- [x] **Step 4: Record findings, revert the throwaway code**
 
 Append to `docs/progress.md` a section `## Phase 11 — Plan 1 spike findings (YYYY-MM-DD)` with the five observations as a bullet list (what was tried, exact console output for a and b, pass/fail for c–e). Then `git checkout -- apps/desktop/src/renderer/src/features/capture/use-capture.ts` and delete the worklet file (Task 13 recreates it).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/progress.md
@@ -132,7 +132,7 @@ Spec §1 (VAD → 16-bit PCM), §6 (`encodeWav16`), file table (`wav.ts`).
 
 - Produces: `floatTo16BitPcm(samples: Float32Array): Uint8Array` (little-endian int16, clamped, rounded), `downmixToMono(channels: readonly Float32Array[]): Float32Array`, `encodeWav16(pcm16: Uint8Array, sampleRate: number): Uint8Array`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `packages/overlay-core/src/audio-math.test.ts` (append to the existing file, keep existing tests):
 
@@ -208,12 +208,12 @@ describe("encodeWav16", () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `cd packages/overlay-core && bun run test -- audio-math wav`
 Expected: FAIL — `floatTo16BitPcm`, `downmixToMono`, `encodeWav16` are not exported.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Append to `packages/overlay-core/src/audio-math.ts`:
 
@@ -312,12 +312,12 @@ Delete the now-unused `writeAsciiString` only if nothing else in the file uses i
 
 Add to `packages/overlay-core/package.json` `exports`: `"./wav": "./src/wav.ts"`; to `publishConfig.exports`: `"./wav": "./dist/wav.mjs"`; to `tsdown.config.ts` `entry`: `wav: "src/wav.ts"`.
 
-- [ ] **Step 4: Run the package tests**
+- [x] **Step 4: Run the package tests**
 
 Run: `cd packages/overlay-core && bun run test`
 Expected: PASS, including the existing `vad.test.ts`/bench fixtures that use `encodeWav`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/overlay-core
@@ -341,7 +341,7 @@ Spec §6 "Time semantics, decided" items 1–3.
 
 - Produces: `SpeechEvent.durationMs?: number` (additive, optional).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append to `packages/overlay-core/src/thread-view.test.ts`:
 
@@ -397,12 +397,12 @@ describe("buildDigestTranscript ordering (spec §6)", () => {
 
 Append to `apps/desktop/src/main/ai/ask-session.test.ts` a case that seeds the fake event log with `[{t:2000,…"second"}, {t:1000,…"first"}]` and asserts the provider received a system/user payload whose transcript contains `"them: first\nme: second"` (follow the file's existing fake-provider pattern; capture `providerRequest.messages[0].content[0].text`).
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `cd packages/overlay-core && bun run test -- thread-view event-log digest` and `cd apps/desktop && bun run test -- ask-session`
 Expected: FAIL on the merge case (rows length 2), the `durationMs: "x"` case (currently `true`), and both ordering cases.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `session-context.ts` — change the `t` comment and add the field:
 
@@ -473,12 +473,12 @@ export interface SpeechEvent extends BaseSessionEvent {
 
 `apps/desktop/src/main/ai/ask-session.ts` `buildTranscript` — same `[...events].sort((a, b) => a.t - b.t)` before the filters.
 
-- [ ] **Step 4: Run all tests**
+- [x] **Step 4: Run all tests**
 
 Run: `cd packages/overlay-core && bun run test` then `cd apps/desktop && bun run test`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/overlay-core apps/desktop/src/main/ai/ask-session.ts apps/desktop/src/main/ai/ask-session.test.ts
@@ -500,7 +500,7 @@ Spec §1 "Flush", §2 `endReason: "flush"`, §7 "Ask cutoff and completeness".
 
 - Produces: `VadSegmentEndReason = "silence" | "max-length" | "flush"`; `vadFlush(state, cutoffFrameIndexInclusive, config): VadStepResult` (pure); `VadChannel.flush(cutoffFrameIndexInclusive: number): (VadSegment & { channel }) | null`; `VadChannel.lastFrameIndex(): number` (−1 before any frame).
 
-- [ ] **Step 1: Write the failing tests** (append to `vad.test.ts`, reusing its `frame`/`feed`/`range` helpers)
+- [x] **Step 1: Write the failing tests** (append to `vad.test.ts`, reusing its `frame`/`feed`/`range` helpers)
 
 ```ts
 import { vadFlush } from "./vad";
@@ -554,12 +554,12 @@ describe("flush through a frame boundary (spec §1/§7)", () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `cd packages/overlay-core && bun run test -- vad`
 Expected: FAIL — `vadFlush` not exported, `flush`/`lastFrameIndex` missing.
 
-- [ ] **Step 3: Implement** in `vad.ts`
+- [x] **Step 3: Implement** in `vad.ts`
 
 Change the end-reason type and add the reducer after `handleSpeechFrame`:
 
@@ -647,9 +647,9 @@ export function createVadChannel(channel: string, config: VadConfig = DEFAULT_VA
 }
 ```
 
-- [ ] **Step 4: Run tests** — `cd packages/overlay-core && bun run test` → PASS (also `bun run bench` still runs).
+- [x] **Step 4: Run tests** — `cd packages/overlay-core && bun run test` → PASS (also `bun run bench` still runs).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/overlay-core/src/vad.ts packages/overlay-core/src/vad.test.ts
@@ -694,7 +694,7 @@ export function speechFromTranscription(
 ): SpeechEvent | null
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -770,9 +770,9 @@ describe("speechFromTranscription", () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify they fail** — `cd packages/overlay-core && bun run test -- speech-from-transcription` → FAIL (module not found).
+- [x] **Step 2: Run to verify they fail** — `cd packages/overlay-core && bun run test -- speech-from-transcription` → FAIL (module not found).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `transcription-port.ts`:
 
@@ -858,9 +858,9 @@ export function speechFromTranscription(
 
 Check `flagEcho`'s signature in `echo-filter.ts:112` (`flagEcho(event: SpeechEvent, result: EchoDetectionResult): SpeechEvent`) — it returns a copy with `echo: true`; `detectEcho` already applies `windowMs` relative to the candidate's `t`. Register both new subpaths in `package.json` (`exports` and `publishConfig.exports`) and `tsdown.config.ts`.
 
-- [ ] **Step 4: Run tests** — `cd packages/overlay-core && bun run test` → PASS (`no-electron-dependency.test.ts` included).
+- [x] **Step 4: Run tests** — `cd packages/overlay-core && bun run test` → PASS (`no-electron-dependency.test.ts` included).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/overlay-core
@@ -884,7 +884,7 @@ Spec "Benchmark harness" (`accuracy` mode).
 
 - Produces: `tokenizeForWer(text: string): string[]`, `wordErrorRate(reference: string, hypothesis: string): { wer: number; substitutions: number; deletions: number; insertions: number; referenceWords: number }`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -908,9 +908,9 @@ describe("wordErrorRate", () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify failure** — `bun run test -- wer` → FAIL.
+- [x] **Step 2: Run to verify failure** — `bun run test -- wer` → FAIL.
 
-- [ ] **Step 3: Implement** `wer.ts`
+- [x] **Step 3: Implement** `wer.ts`
 
 ```ts
 /** Word error rate via word-level Levenshtein alignment — the benchmark's accuracy metric (spec "Benchmark harness"). Pure. */
@@ -961,7 +961,7 @@ export function wordErrorRate(reference: string, hypothesis: string): WerResult 
 }
 ```
 
-- [ ] **Step 4: Run tests** → PASS. **Step 5: Commit** `feat(overlay-core): word error rate helper for the transcription benchmark`.
+- [x] **Step 4: Run tests** → PASS. **Step 5: Commit** `feat(overlay-core): word error rate helper for the transcription benchmark`.
 
 ---
 
@@ -1134,7 +1134,7 @@ export type AskStreamEvent =
   };
 ```
 
-- [ ] **Step 1: Write the failing guard test** `src/shared/types/transcription.test.ts`
+- [x] **Step 1: Write the failing guard test** `src/shared/types/transcription.test.ts`
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -1149,9 +1149,9 @@ describe("transcription contracts", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd apps/desktop && bun run test -- transcription` → FAIL (module not found).
+- [x] **Step 2: Run** `cd apps/desktop && bun run test -- transcription` → FAIL (module not found).
 
-- [ ] **Step 3: Implement** the files above; re-export from `index.ts`:
+- [x] **Step 3: Implement** the files above; re-export from `index.ts`:
 
 ```ts
 export { SEGMENT_END_REASONS, SEGMENT_SAMPLE_RATE, TRANSCRIPTION_ENGINE_STATUSES, isSegmentEndReason } from "./transcription";
@@ -1206,9 +1206,9 @@ Fake API (`src/renderer/src/test/fake-api.ts`) — add to `initial`: `transcript
 
 with `state.transcriptionState` defaulting to `{ status: "stopped", engineRunId: null, modelId: "large-v3-turbo", detail: null, queueDepth: 0, inFlight: false, speakingChannels: [], droppedCount: 0, ...initial.transcriptionState }`, and `ask.resolvePending: async (askId, decision) => { state.resolvePendingCalls = [...state.resolvePendingCalls, { askId, decision }]; }`.
 
-- [ ] **Step 4: Type-check and test** — `cd apps/desktop && bun run check-types && bun run test` → PASS (existing renderer tests still compile against the extended `DesktopApi`).
+- [x] **Step 4: Type-check and test** — `cd apps/desktop && bun run check-types && bun run test` → PASS (existing renderer tests still compile against the extended `DesktopApi`).
 
-- [ ] **Step 5: Commit** `feat(desktop): transcription IPC contracts, preload namespace and fake API`.
+- [x] **Step 5: Commit** `feat(desktop): transcription IPC contracts, preload namespace and fake API`.
 
 ---
 
