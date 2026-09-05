@@ -1,0 +1,205 @@
+import { DEFAULT_VAD_CONFIG } from "@invisible-assistant/overlay-core/vad";
+import { installFakeApi } from "@renderer/test/fake-api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createCaptureEngine, type CaptureEngine } from "./capture-engine";
+
+// The worklet is loaded by URL in production (Vite emits a separate bundle
+// for it). There is no worklet scope under jsdom, and the engine's default
+// `createTap` is replaced by the harness anyway — so the URL import only
+// needs to resolve to a string.
+vi.mock("./pcm-tap.worklet?worker&url", () => ({ default: "worklet.js" }));
+
+const loud = new Float32Array(320).fill(DEFAULT_VAD_CONFIG.onsetRmsThreshold * 2);
+const quiet = new Float32Array(320).fill(0);
+
+function fakeStream(): MediaStream {
+  return {
+    getTracks: () => [],
+    getAudioTracks: () => [],
+    getVideoTracks: () => [],
+    removeTrack: () => {},
+  } as unknown as MediaStream;
+}
+
+function fakeAudioContext(): AudioContext {
+  return {
+    sampleRate: 16000,
+    close: async () => {},
+    createAnalyser: () => ({
+      fftSize: 1024,
+      getFloatTimeDomainData: (a: Float32Array) => a.fill(0.2),
+      disconnect: () => {},
+    }),
+    createMediaStreamSource: () => ({ connect: () => {} }),
+  } as unknown as AudioContext;
+}
+
+/**
+ * A capture engine wired to fake taps, so a test can hand it exact frames.
+ *
+ * The clock advances by one frame duration for every frame a tap delivers —
+ * the same relationship a real 20 ms tap has with wall-clock time. A frozen
+ * clock would make the engine's audio timestamps (derived from sample
+ * positions counted forward from the clock origin, never from a late
+ * `Date.now()`) run ahead of the wall clock, so `emittedAt >= closedAt`
+ * could never hold no matter how the engine behaved.
+ */
+function harness() {
+  const state = installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
+  const taps: Record<string, (frame: Float32Array) => void> = {};
+  let tapCount = 0;
+  let nowMs = 100_000;
+  const engine = createCaptureEngine({
+    api: window.api,
+    createAudioContext: fakeAudioContext,
+    loadWorklet: async () => {},
+    createTap: (_ctx, _stream, onFrame) => {
+      taps[tapCount === 0 ? "mic" : "system"] = (frame) => {
+        nowMs += DEFAULT_VAD_CONFIG.frameDurationMs;
+        onFrame(frame);
+      };
+      tapCount += 1;
+      return { disconnect: () => {} };
+    },
+    acquireMic: async () => fakeStream(),
+    acquireSystem: async () => fakeStream(),
+    now: () => nowMs,
+    meterIntervalMs: 100,
+  });
+  return { state, engine, taps };
+}
+
+const flushMicrotasks = () => new Promise((r) => setTimeout(r, 0));
+
+describe("captureEngine", () => {
+  let engine: CaptureEngine;
+  afterEach(() => engine?.stop());
+
+  it("feeds frames through the VAD and submits a closed segment with channel, sequence, samples and audio times", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start({
+      audioMode: "both",
+      captureDisplayId: null,
+      session: { sessionId: "s1", engineRunId: "run" },
+    });
+
+    for (let i = 0; i < 50; i += 1) h.taps["system"]!(loud); // 1 s of voice
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1)
+      h.taps["system"]!(quiet);
+    await flushMicrotasks();
+
+    expect(h.state.submittedSegments).toHaveLength(1);
+    const s = h.state.submittedSegments[0]!;
+    expect(s).toMatchObject({
+      sessionId: "s1",
+      engineRunId: "run",
+      channel: "system",
+      sequence: 0,
+      endReason: "silence",
+      sampleRate: 16000,
+    });
+    expect(s.endSample - s.startSample).toBe(s.pcm16.byteLength / 2);
+    expect(s.closedAt - s.startedAt).toBeCloseTo(((s.endSample - s.startSample) / 16000) * 1000, 0);
+    expect(s.emittedAt).toBeGreaterThanOrEqual(s.closedAt);
+  });
+
+  it("reports speaking channels while a segment is open and clears them when it closes", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start({
+      audioMode: "both",
+      captureDisplayId: null,
+      session: { sessionId: "s1", engineRunId: "run" },
+    });
+
+    for (let i = 0; i < 5; i += 1) h.taps["mic"]!(loud);
+    await flushMicrotasks();
+    expect(engine.getSnapshot().speakingChannels).toEqual(["mic"]);
+    expect(h.state.captureStateReports.at(-1)?.speakingChannels).toEqual(["mic"]);
+
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1)
+      h.taps["mic"]!(quiet);
+    await flushMicrotasks();
+    expect(engine.getSnapshot().speakingChannels).toEqual([]);
+  });
+
+  it("markCutoff freezes the last received frame index; flush submits through it and keeps later audio open", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start({
+      audioMode: "both",
+      captureDisplayId: null,
+      session: { sessionId: "s1", engineRunId: "run" },
+    });
+
+    for (let i = 0; i < 10; i += 1) h.taps["mic"]!(loud);
+    const cutoff = engine.markCutoff();
+    expect(cutoff.lastFrameIndexByChannel).toEqual({ mic: 9, system: -1 });
+
+    for (let i = 0; i < 5; i += 1) h.taps["mic"]!(loud); // after the cutoff
+    const last = await engine.flush(cutoff);
+
+    expect(last).toEqual({ mic: 0, system: null });
+    const flushed = h.state.submittedSegments[0]!;
+    expect(flushed.endReason).toBe("flush");
+    expect(flushed.endSample).toBe(10 * 320);
+    expect(engine.getSnapshot().speakingChannels).toEqual(["mic"]); // remainder still open
+  });
+
+  it("flush with nothing open resolves with nulls and submits nothing", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start({
+      audioMode: "both",
+      captureDisplayId: null,
+      session: { sessionId: "s1", engineRunId: "run" },
+    });
+
+    await expect(engine.flush(engine.markCutoff())).resolves.toEqual({ mic: null, system: null });
+    expect(h.state.submittedSegments).toHaveLength(0);
+  });
+
+  it("without a session, frames are metered but never submitted", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start({ audioMode: "both", captureDisplayId: null, session: null });
+
+    for (let i = 0; i < 50; i += 1) h.taps["mic"]!(loud);
+    for (let i = 0; i < 40; i += 1) h.taps["mic"]!(quiet);
+    await flushMicrotasks();
+
+    expect(h.state.submittedSegments).toHaveLength(0);
+  });
+
+  it("answers a flush request from main for its own run and ignores another run's", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start({
+      audioMode: "both",
+      captureDisplayId: null,
+      session: { sessionId: "s1", engineRunId: "run" },
+    });
+
+    h.state.emitFlushRequest({
+      requestId: "r1",
+      sessionId: "s1",
+      engineRunId: "other",
+      cutoff: null,
+    });
+    await flushMicrotasks();
+    expect(h.state.flushCompletes).toHaveLength(0);
+
+    h.state.emitFlushRequest({
+      requestId: "r2",
+      sessionId: "s1",
+      engineRunId: "run",
+      cutoff: null,
+    });
+    await flushMicrotasks();
+    expect(h.state.flushCompletes[0]).toMatchObject({
+      requestId: "r2",
+      lastSequenceByChannel: { mic: null, system: null },
+    });
+  });
+});

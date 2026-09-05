@@ -1,0 +1,493 @@
+import { computeRms, floatTo16BitPcm } from "@invisible-assistant/overlay-core/audio-math";
+import {
+  createVadChannel,
+  DEFAULT_VAD_CONFIG,
+  type VadChannel,
+  type VadSegment,
+} from "@invisible-assistant/overlay-core/vad";
+import {
+  audioModeWantsChannel,
+  CAPTURE_CHANNELS,
+  SEGMENT_SAMPLE_RATE,
+  type AudioMode,
+  type CaptureChannel,
+  type CaptureCutoff,
+  type CaptureState,
+  type DesktopApi,
+  type FlushRequest,
+  type PermissionStatus,
+  type SubmittedSegment,
+  type SystemAudioStrategy,
+} from "@shared/types";
+import {
+  computeCaptureChannelState,
+  describeAcquisitionError,
+  isPermissionRefusal,
+} from "./capture-state";
+import { computeMeterLevel } from "./level-meter";
+import { acquireMicStream } from "./mic-capture";
+import pcmTapWorkletUrl from "./pcm-tap.worklet?worker&url";
+import { acquireSystemAudioStream } from "./system-audio-capture";
+
+/** 320 samples — 20 ms at 16 kHz, the frame the worklet emits and the VAD consumes. */
+const FRAME_SAMPLES = Math.round((SEGMENT_SAMPLE_RATE * DEFAULT_VAD_CONFIG.frameDurationMs) / 1000);
+const ANALYSER_FFT_SIZE = 1024;
+
+export interface CaptureErrors {
+  mic: string | null;
+  system: string | null;
+}
+
+/** The session a capture run submits into. `engineRunId` scopes every sequence and flush reply. */
+export interface CaptureSession {
+  sessionId: string;
+  engineRunId: string;
+}
+
+export interface CaptureEngineSnapshot {
+  /** `mic`/`system` channel status, computed the same way on every platform (`capture-state.ts`). */
+  captureState: CaptureState;
+  /** 0..1, published at `meterIntervalMs`. Only meaningful while the corresponding channel is `active`. */
+  micLevel: number;
+  systemLevel: number;
+  isRunning: boolean;
+  isStarting: boolean;
+  /** The real error from the last acquisition attempt, per channel — never fabricated, cleared on the next attempt. */
+  errors: CaptureErrors;
+  /** Channels with an open (not yet closed) VAD segment right now. */
+  speakingChannels: CaptureChannel[];
+  session: CaptureSession | null;
+}
+
+export interface StartCaptureOptions {
+  audioMode: AudioMode;
+  captureDisplayId: string | null;
+  session: CaptureSession | null;
+}
+
+export interface CaptureEngineDeps {
+  api: DesktopApi;
+  createAudioContext: () => AudioContext;
+  loadWorklet: (context: AudioContext) => Promise<void>;
+  createTap: (
+    context: AudioContext,
+    stream: MediaStream,
+    onFrame: (frame: Float32Array) => void,
+  ) => { disconnect(): void };
+  acquireMic: () => Promise<MediaStream>;
+  acquireSystem: (strategy: SystemAudioStrategy, sourceId: string | null) => Promise<MediaStream>;
+  now: () => number;
+  meterIntervalMs: number;
+}
+
+export interface CaptureEngine {
+  getSnapshot(): CaptureEngineSnapshot;
+  subscribe(listener: () => void): () => void;
+  start(options: StartCaptureOptions): Promise<void>;
+  stop(): void;
+  /** Frozen at Ask activation: last received frame index per channel + wall clock. */
+  markCutoff(): CaptureCutoff;
+  /** Closes open audio through the cutoff on each channel and submits it; resolves with the last submitted sequence per channel after the submissions were acknowledged. */
+  flush(cutoff: CaptureCutoff | null): Promise<Record<CaptureChannel, number | null>>;
+  /** Re-reads the platform inputs `captureState` depends on: the OS permission status and this platform's system-audio strategy. */
+  refreshPermissions(): Promise<void>;
+}
+
+interface ChannelRig {
+  channel: CaptureChannel;
+  stream: MediaStream;
+  analyser: AnalyserNode;
+  // `AnalyserNode.getFloatTimeDomainData` requires a plain-`ArrayBuffer`-backed
+  // Float32Array specifically (TypeScript's DOM lib types, not just any
+  // ArrayBufferLike) — spelled out explicitly rather than left to inference.
+  buffer: Float32Array<ArrayBuffer>;
+  tap: { disconnect(): void };
+  vad: VadChannel;
+  sequence: number;
+  lastSubmitted: number | null;
+  /** Epoch ms at which frame index 0 started — audio time is sample positions from here. */
+  clockOriginMs: number;
+}
+
+const DEFAULT_DEPS: CaptureEngineDeps = {
+  // Resolved lazily through `window.api` (see `resolveApi` below): this module
+  // constructs its singleton at import time, before a test's fake bridge — or
+  // the real preload bridge — has necessarily been installed.
+  api: undefined as unknown as DesktopApi,
+  createAudioContext: () => new AudioContext({ sampleRate: SEGMENT_SAMPLE_RATE }),
+  loadWorklet: (context) => context.audioWorklet.addModule(pcmTapWorkletUrl),
+  createTap: (context, stream, onFrame) => {
+    const node = new AudioWorkletNode(context, "pcm-tap", {
+      numberOfInputs: 1,
+      numberOfOutputs: 0,
+    });
+    context.createMediaStreamSource(stream).connect(node);
+    node.port.onmessage = (event: MessageEvent<Float32Array>) => onFrame(event.data);
+    return {
+      disconnect: () => {
+        node.port.onmessage = null;
+        node.disconnect();
+      },
+    };
+  },
+  acquireMic: acquireMicStream,
+  acquireSystem: acquireSystemAudioStream,
+  now: Date.now,
+  /**
+   * How often level readings are read from the analyser and published — not
+   * on every audio callback. `general-knowledge/desktop/media-pipeline.md`'s
+   * own established pattern for this workspace's other Electron apps is "the
+   * heavy pipeline lives outside React, throttled state into it"; 10 Hz is
+   * plainly enough for a level meter a human is watching.
+   */
+  meterIntervalMs: 100,
+};
+
+/**
+ * The capture pipeline outside React (spec §9, `media-pipeline.md`'s store
+ * pattern): a module singleton that survives tab switches and remounts, owns
+ * the streams, the worklet taps and one VAD per channel, and is the only
+ * thing that ever calls `transcription.submitSegment`. `useCapture` is a thin
+ * `useSyncExternalStore` binding over it.
+ *
+ * "Two independent channels, each with its own failure handling"
+ * (`09-reimplementation-reference.md` §2) is structural here: `start()`
+ * attempts the microphone and system audio acquisition independently, in an
+ * isolated try/catch each, so a failure on one channel (e.g. a denied
+ * microphone) never prevents or masks the other succeeding.
+ *
+ * `createCaptureEngine` exists as a test seam; production code uses the
+ * `captureEngine` singleton exported at the bottom of this file.
+ */
+export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}): CaptureEngine {
+  const deps: CaptureEngineDeps = { ...DEFAULT_DEPS, ...overrides };
+  const resolveApi = (): DesktopApi => overrides.api ?? window.api;
+
+  const listeners = new Set<() => void>();
+  let snapshot: CaptureEngineSnapshot = {
+    captureState: { mic: "available", system: "available" },
+    micLevel: 0,
+    systemLevel: 0,
+    isRunning: false,
+    isStarting: false,
+    errors: { mic: null, system: null },
+    speakingChannels: [],
+    session: null,
+  };
+  let permissionStatus: PermissionStatus | null = null;
+  let strategy: SystemAudioStrategy = "unavailable";
+  let context: AudioContext | null = null;
+  const rigs: Partial<Record<CaptureChannel, ChannelRig>> = {};
+  let meterTimer: ReturnType<typeof setInterval> | null = null;
+  // "The attempt is the truth" (ADR-0011): a real `NotAllowedError` from the
+  // last acquisition marks that channel denied in the meter, whatever the OS
+  // pre-check said. Re-tested, never remembered: cleared by the next `start()`.
+  let refused: Record<CaptureChannel, boolean> = { mic: false, system: false };
+  let wanted: Record<CaptureChannel, boolean> = { mic: false, system: false };
+  let unsubscribeFlush: (() => void) | null = null;
+  /** Whether a VAD segment is currently open, per channel — the "speaking" signal. */
+  const speakingByChannel: Record<CaptureChannel, boolean> = { mic: false, system: false };
+
+  // ---------------------------------------------------------------- snapshot
+
+  const publish = (patch: Partial<CaptureEngineSnapshot>): void => {
+    snapshot = { ...snapshot, ...patch };
+    for (const listener of listeners) listener();
+  };
+
+  const recompute = (): void => {
+    publish({
+      captureState: {
+        mic: computeCaptureChannelState({
+          supported: true,
+          permission: refused.mic ? "denied" : (permissionStatus?.microphone ?? "not-determined"),
+          requested: snapshot.isRunning && wanted.mic,
+          acquired: rigs.mic !== undefined,
+        }),
+        system: computeCaptureChannelState({
+          supported: strategy !== "unavailable",
+          permission: refused.system ? "denied" : (permissionStatus?.screen ?? "not-determined"),
+          requested: snapshot.isRunning && wanted.system,
+          acquired: rigs.system !== undefined,
+        }),
+      },
+    });
+  };
+
+  const reportCaptureState = (): void => {
+    const session = snapshot.session;
+    if (!session) return;
+    void resolveApi().transcription.reportCaptureState({
+      sessionId: session.sessionId,
+      engineRunId: session.engineRunId,
+      speakingChannels: snapshot.speakingChannels,
+      captureErrors: snapshot.errors,
+    });
+  };
+
+  const setSpeaking = (channel: CaptureChannel, speaking: boolean): void => {
+    const current = new Set(snapshot.speakingChannels);
+    if (speaking) current.add(channel);
+    else current.delete(channel);
+    const next = CAPTURE_CHANNELS.filter((c) => current.has(c));
+    if (next.join() === snapshot.speakingChannels.join()) return;
+    publish({ speakingChannels: next });
+    reportCaptureState();
+  };
+
+  // ------------------------------------------------------------------ submit
+
+  const submit = async (rig: ChannelRig, segment: VadSegment): Promise<void> => {
+    const session = snapshot.session;
+    // Without a session there is nowhere to submit to: frames still drive the
+    // meters and the VAD, they are simply never sent.
+    if (!session) return;
+
+    const startSample = segment.startFrameIndex * FRAME_SAMPLES;
+    const endSample = (segment.endFrameIndex + 1) * FRAME_SAMPLES;
+    const samples = new Float32Array(segment.frames.length * FRAME_SAMPLES);
+    segment.frames.forEach((frame, i) => samples.set(frame, i * FRAME_SAMPLES));
+
+    // Audio times come from sample positions counted forward from this run's
+    // clock origin — never from a `Date.now()` taken when the segment was
+    // *detected*, which is always late by the silence-confirmation window.
+    const startedAt = Math.round(rig.clockOriginMs + (startSample / SEGMENT_SAMPLE_RATE) * 1000);
+    const closedAt = Math.round(rig.clockOriginMs + (endSample / SEGMENT_SAMPLE_RATE) * 1000);
+
+    const sequence = rig.sequence;
+    rig.sequence += 1;
+    const submitted: SubmittedSegment = {
+      sessionId: session.sessionId,
+      engineRunId: session.engineRunId,
+      channel: rig.channel,
+      sequence,
+      startSample,
+      endSample,
+      startedAt,
+      closedAt,
+      emittedAt: deps.now(),
+      endReason: segment.endReason,
+      sampleRate: SEGMENT_SAMPLE_RATE,
+      pcm16: floatTo16BitPcm(samples),
+    };
+
+    const result = await resolveApi().transcription.submitSegment(submitted);
+    if (result.accepted) rig.lastSubmitted = sequence;
+  };
+
+  // -------------------------------------------------------------------- rigs
+
+  const buildRig = async (channel: CaptureChannel, stream: MediaStream): Promise<ChannelRig> => {
+    const ctx = context!;
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = ANALYSER_FFT_SIZE;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+
+    const rig: ChannelRig = {
+      channel,
+      stream,
+      analyser,
+      buffer: new Float32Array(analyser.fftSize),
+      tap: { disconnect: () => {} },
+      vad: createVadChannel(channel),
+      sequence: 0,
+      lastSubmitted: null,
+      clockOriginMs: deps.now(),
+    };
+
+    rig.tap = deps.createTap(ctx, stream, (frame) => {
+      const closed = rig.vad.pushFrame(frame);
+      // "Speaking" = a segment is open. `VadChannel` exposes no mode, so it is
+      // tracked here from the same onset rule the VAD uses (the shared
+      // `computeRms`, so the two never disagree at the threshold) and cleared
+      // the moment the VAD hands a closed segment back.
+      speakingByChannel[channel] = closed
+        ? false
+        : speakingByChannel[channel] || computeRms(frame) >= DEFAULT_VAD_CONFIG.onsetRmsThreshold;
+      setSpeaking(channel, speakingByChannel[channel]);
+      if (closed) void submit(rig, closed);
+    });
+    return rig;
+  };
+
+  const teardownRig = (rig: ChannelRig | undefined): void => {
+    if (!rig) return;
+    rig.tap.disconnect();
+    for (const track of rig.stream.getTracks()) track.stop();
+    rig.analyser.disconnect();
+  };
+
+  // ------------------------------------------------------------ the engine
+
+  const engine: CaptureEngine = {
+    getSnapshot: () => snapshot,
+
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    // A grant/revoke made outside this window (System Settings) never notifies
+    // this app on its own — Electron/macOS expose no such event
+    // (`docs/progress.md`'s Phase 4 entry), so the binding re-checks on window
+    // refocus. The system-audio strategy is read here too: it is the
+    // `supported` input to `captureState`, and both were fetched together by
+    // the hook this engine replaces.
+    refreshPermissions: async () => {
+      const api = resolveApi();
+      const [status, nextStrategy] = await Promise.all([
+        api.permissions.check(),
+        api.capture.getSystemAudioStrategy(),
+      ]);
+      permissionStatus = status;
+      strategy = nextStrategy;
+      recompute();
+    },
+
+    start: async ({ audioMode, captureDisplayId, session }) => {
+      if (snapshot.isRunning || snapshot.isStarting) return;
+      publish({ isStarting: true, errors: { mic: null, system: null }, session });
+
+      const api = resolveApi();
+      strategy = await api.capture.getSystemAudioStrategy();
+      context = deps.createAudioContext();
+      await deps.loadWorklet(context);
+
+      wanted = {
+        mic: audioModeWantsChannel(audioMode, "mic"),
+        system: audioModeWantsChannel(audioMode, "system"),
+      };
+      refused = { mic: false, system: false };
+      const errors: CaptureErrors = { mic: null, system: null };
+
+      if (wanted.mic) {
+        try {
+          rigs.mic = await buildRig("mic", await deps.acquireMic());
+        } catch (error) {
+          errors.mic = describeAcquisitionError(error);
+          refused.mic = isPermissionRefusal(error);
+        }
+      }
+
+      if (wanted.system) {
+        try {
+          let sourceId: string | null = null;
+          if (strategy === "desktop-capturer-legacy") {
+            sourceId = (await api.capture.getScreenSource(captureDisplayId))?.id ?? null;
+          }
+          rigs.system = await buildRig("system", await deps.acquireSystem(strategy, sourceId));
+        } catch (error) {
+          errors.system = describeAcquisitionError(error);
+          refused.system = isPermissionRefusal(error);
+        }
+      }
+
+      publish({ errors });
+      // Re-read permission status after the attempt: a request may have just
+      // resolved a not-determined prompt, or a denial is only known for real
+      // once acquisition was actually tried.
+      void engine.refreshPermissions();
+
+      // Nothing was captured: "running" would be a lie and "Stop" a dead end.
+      // Stay stopped — the errors remain visible and Start is the retry.
+      if (!rigs.mic && !rigs.system) {
+        void context.close();
+        context = null;
+        publish({ isStarting: false, isRunning: false });
+        recompute();
+        reportCaptureState();
+        return;
+      }
+
+      meterTimer = setInterval(() => {
+        const read = (rig?: ChannelRig): number => {
+          if (!rig) return 0;
+          rig.analyser.getFloatTimeDomainData(rig.buffer);
+          return computeMeterLevel(rig.buffer);
+        };
+        publish({ micLevel: read(rigs.mic), systemLevel: read(rigs.system) });
+      }, deps.meterIntervalMs);
+
+      unsubscribeFlush = api.transcription.onFlushRequest((request: FlushRequest) => {
+        const current = snapshot.session;
+        // Another window's run, or a stale request from a previous one: only
+        // the owner of that exact run can answer for its audio.
+        if (
+          !current ||
+          request.engineRunId !== current.engineRunId ||
+          request.sessionId !== current.sessionId
+        ) {
+          return;
+        }
+        void engine.flush(request.cutoff).then((lastSequenceByChannel) =>
+          resolveApi().transcription.flushComplete({
+            requestId: request.requestId,
+            sessionId: current.sessionId,
+            engineRunId: current.engineRunId,
+            lastSequenceByChannel,
+          }),
+        );
+      });
+
+      publish({ isStarting: false, isRunning: true });
+      recompute();
+      reportCaptureState();
+    },
+
+    stop: () => {
+      if (meterTimer) {
+        clearInterval(meterTimer);
+        meterTimer = null;
+      }
+      unsubscribeFlush?.();
+      unsubscribeFlush = null;
+      teardownRig(rigs.mic);
+      teardownRig(rigs.system);
+      delete rigs.mic;
+      delete rigs.system;
+      void context?.close();
+      context = null;
+      speakingByChannel.mic = false;
+      speakingByChannel.system = false;
+      publish({
+        isRunning: false,
+        isStarting: false,
+        micLevel: 0,
+        systemLevel: 0,
+        speakingChannels: [],
+        session: null,
+      });
+      recompute();
+    },
+
+    markCutoff: () => ({
+      atEpochMs: deps.now(),
+      lastFrameIndexByChannel: {
+        mic: rigs.mic?.vad.lastFrameIndex() ?? -1,
+        system: rigs.system?.vad.lastFrameIndex() ?? -1,
+      },
+    }),
+
+    flush: async (cutoff) => {
+      const effective = cutoff ?? engine.markCutoff();
+      const submissions: Promise<void>[] = [];
+      for (const channel of CAPTURE_CHANNELS) {
+        const rig = rigs[channel];
+        if (!rig) continue;
+        const closed = rig.vad.flush(effective.lastFrameIndexByChannel[channel] ?? -1);
+        // The remainder (frames after the cutoff) stays open in the VAD, so
+        // audio spoken after the Ask is never lost or attributed to it.
+        if (closed) submissions.push(submit(rig, closed));
+      }
+      await Promise.all(submissions);
+      return { mic: rigs.mic?.lastSubmitted ?? null, system: rigs.system?.lastSubmitted ?? null };
+    },
+  };
+
+  return engine;
+}
+
+/** The one capture pipeline this renderer has. Lives outside React on purpose (spec §9). */
+export const captureEngine: CaptureEngine = createCaptureEngine();
