@@ -1237,7 +1237,7 @@ export function setupInstructions(userData: string, modelId: string): string;
 export async function resolveWhisperRuntime(userData: string, modelId: string): Promise<RuntimeResolution>;
 ```
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -1277,9 +1277,9 @@ describe("resolveWhisperRuntime", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `bun run test -- runtime-locator` → FAIL.
+- [x] **Step 2: Run** `bun run test -- runtime-locator` → FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 ```ts
 import { access } from "node:fs/promises";
@@ -1332,7 +1332,7 @@ export async function resolveWhisperRuntime(userData: string, modelId: string): 
 }
 ```
 
-- [ ] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): whisper runtime locator with fixed userData layout`.
+- [x] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): whisper runtime locator with fixed userData layout`.
 
 ---
 
@@ -1374,7 +1374,7 @@ export async function cleanupOrphanedWhisperServer(userData: string, deps?: Orph
 export async function findFreePort(): Promise<number>;
 ```
 
-- [ ] **Step 1: Create the fake executable** `__fixtures__/fake-whisper-server.cjs`
+- [x] **Step 1: Create the fake executable** `__fixtures__/fake-whisper-server.cjs`
 
 ```js
 // A stand-in for whisper-server used only by tests: same flags we pass the
@@ -1415,7 +1415,7 @@ server.listen(port, host);
 process.on("SIGTERM", () => { server.close(); process.exit(0); });
 ```
 
-- [ ] **Step 2: Write the failing tests** `whisper-process.test.ts`
+- [x] **Step 2: Write the failing tests** `whisper-process.test.ts`
 
 ```ts
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -1510,9 +1510,9 @@ describe("cleanupOrphanedWhisperServer", () => {
 });
 ```
 
-- [ ] **Step 3: Run** `bun run test -- whisper-process` → FAIL (module not found).
+- [x] **Step 3: Run** `bun run test -- whisper-process` → FAIL (module not found).
 
-- [ ] **Step 4: Implement** `whisper-process.ts`
+- [x] **Step 4: Implement** `whisper-process.ts`
 
 ```ts
 import { execFile, spawn } from "node:child_process";
@@ -1685,9 +1685,9 @@ export async function cleanupOrphanedWhisperServer(userData: string, deps: Orpha
 }
 ```
 
-- [ ] **Step 5: Run** `bun run test -- whisper-process` → PASS (fake server on random ports; `lsof`/`ps` are only hit by the default deps, which the tests override).
+- [x] **Step 5: Run** `bun run test -- whisper-process` → PASS (fake server on random ports; `lsof`/`ps` are only hit by the default deps, which the tests override).
 
-- [ ] **Step 6: Commit** `feat(desktop): whisper-server process lifecycle with /health readiness and identity-checked orphan cleanup`.
+- [x] **Step 6: Commit** `feat(desktop): whisper-server process lifecycle with /health readiness and identity-checked orphan cleanup`.
 
 ---
 
@@ -1704,7 +1704,7 @@ Spec §3.
 
 - Produces: `createWhisperServerTranscription(baseUrl: string, fetchImpl?: typeof fetch): TranscriptionPort`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 import { createServer, type Server } from "node:http";
@@ -1767,7 +1767,7 @@ describe("createWhisperServerTranscription", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement**
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement**
 
 ```ts
 import type { TranscriptionPort, TranscriptionResponse } from "@invisible-assistant/overlay-core/transcription-port";
@@ -1815,7 +1815,7 @@ function toResponse(raw: unknown): TranscriptionResponse {
 }
 ```
 
-- [ ] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): TranscriptionPort implementation over whisper-server /inference`.
+- [x] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): TranscriptionPort implementation over whisper-server /inference`.
 
 ---
 
@@ -1866,7 +1866,7 @@ export class TranscriptionService {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -2090,9 +2090,9 @@ describe("TranscriptionService.waitForSettled (spec §7)", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `bun run test -- transcription-service` → FAIL (module not found).
+- [x] **Step 2: Run** `bun run test -- transcription-service` → FAIL (module not found).
 
-- [ ] **Step 3: Implement** `transcription-service.ts`
+- [x] **Step 3: Implement** `transcription-service.ts`
 
 ```ts
 import { randomBytes } from "node:crypto";
@@ -2395,9 +2395,9 @@ export function validateSegment(candidate: unknown, maxBytes: number): Validatio
 }
 ```
 
-- [ ] **Step 4: Run** `bun run test -- transcription-service` → PASS. If the "times out with the pending count" case hangs under fake timers, make `prepare()`'s awaits resolve with `await vi.advanceTimersByTimeAsync(1)` twice as in the test (already written), or switch that test to real timers with `deadlineMs: 50`.
+- [x] **Step 4: Run** `bun run test -- transcription-service` → PASS. If the "times out with the pending count" case hangs under fake timers, make `prepare()`'s awaits resolve with `await vi.advanceTimersByTimeAsync(1)` twice as in the test (already written), or switch that test to real timers with `deadlineMs: 50`.
 
-- [ ] **Step 5: Commit** `feat(desktop): transcription service with validated FIFO queue, session re-check and settle barrier`.
+- [x] **Step 5: Commit** `feat(desktop): transcription service with validated FIFO queue, session re-check and settle barrier`.
 
 ---
 
@@ -2433,7 +2433,7 @@ export const REPLAY_ENV = { mic: "OVERLAY_REPLAY_WAV_MIC", system: "OVERLAY_REPL
 export async function loadReplayFixtures(env: NodeJS.ProcessEnv, readFileImpl?: typeof readFile): Promise<ReplayFixture[]>;
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `replay-fixtures.test.ts`:
 
@@ -2510,9 +2510,9 @@ describe("registerTranscriptionIpc", () => {
 
 Extend `thread.ipc.test.ts`: `appendAndBroadcast(event)` appends to the event log and sends exactly one `thread:event-appended` with that event. Extend `session.ipc.test.ts`: `onStarted` is called with the new session id after `session:start`; `onClosing` is awaited **before** `closeSession` runs (assert order with a recorded call list).
 
-- [ ] **Step 2: Run** the three suites → FAIL.
+- [x] **Step 2: Run** the three suites → FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `replay-fixtures.ts`:
 
@@ -2700,9 +2700,9 @@ and change the earlier `registerSessionIpc({ sessionsRoot, sessionManager })` ca
 
 `stop()` resolves once the run is invalid and the child's `stop()` has been _started_; to actually await the child's exit within the 3 s grace, make `TranscriptionService.stop()` return after `handle.stop()` when called with `{ awaitChild: true }` — add that optional parameter in Task 10's `stop(options?: { awaitChild?: boolean })` and use it here: `transcriptionService.stop({ awaitChild: true })`.
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS. Then `bun run build && ./node_modules/.bin/electron out/main/index.js`: start a session in the Overlay tab with no runtime installed → the app keeps running, `transcription:get-state` (DevTools: `await window.api.transcription.getState()`) reads `status: "error"` with the setup instructions in `detail`. Launch a second instance while the first runs → it exits at once.
+- [x] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS. Then `bun run build && ./node_modules/.bin/electron out/main/index.js`: start a session in the Overlay tab with no runtime installed → the app keeps running, `transcription:get-state` (DevTools: `await window.api.transcription.getState()`) reads `status: "error"` with the setup instructions in `detail`. Launch a second instance while the first runs → it exits at once.
 
-- [ ] **Step 5: Commit** `feat(desktop): transcription IPC, session hooks, single-instance lock and coordinated quit`.
+- [x] **Step 5: Commit** `feat(desktop): transcription IPC, session hooks, single-instance lock and coordinated quit`.
 
 ---
 
@@ -2735,7 +2735,7 @@ export async function* runAsk(request: AskRequest, deps: AskSessionDeps, askId: 
 export interface RegisterAskIpcOptions { askSessionDeps: AskSessionDeps; transcription?: { ipc: TranscriptionIpc; service: TranscriptionService; getCurrentSessionId: () => string | null } }
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append to `ask-session.test.ts` (follow the file's existing fake provider that records the `ProviderRequest`):
 
@@ -2814,9 +2814,9 @@ describe("ask.ipc flush protocol", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL (signature changes).
+- [x] **Step 2: Run** → FAIL (signature changes).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `ask-session.ts` — new exports and the preparation loop at the top of `runAsk`, before profile reading:
 
@@ -2934,7 +2934,7 @@ Extend `isValidAskRequest` to accept `captureCutoff` as `null`/absent or `{ atEp
 
 In `bootstrap()`: `registerAskIpc({ askSessionDeps: {...}, transcription: { ipc: transcriptionIpc, service: transcriptionService, getCurrentSessionId: () => sessionManager.getCurrentSessionId() } })`.
 
-- [ ] **Step 4: Run** `bun run test` in `apps/desktop` → PASS. **Step 5: Commit** `feat(desktop): Ask freezes a capture cutoff, flushes, waits a bounded time and asks before answering incomplete`.
+- [x] **Step 4: Run** `bun run test` in `apps/desktop` → PASS. **Step 5: Commit** `feat(desktop): Ask freezes a capture cutoff, flushes, waits a bounded time and asks before answering incomplete`.
 
 ---
 
