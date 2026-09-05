@@ -2951,7 +2951,7 @@ Spec §1 "PCM tap worklet". A worklet cannot import from the renderer's React co
 
 - Produces: `createFrameAccumulator(frameSize: number, post: (frame: Float32Array) => void): { push(inputChannels: readonly Float32Array[]): void }` (pure, testable); the worklet registers `"pcm-tap"` and posts 320-sample mono `Float32Array` frames with the buffer transferred.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -2976,9 +2976,9 @@ describe("createFrameAccumulator", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd apps/desktop && bun run test -- pcm-tap` → FAIL.
+- [x] **Step 2: Run** `cd apps/desktop && bun run test -- pcm-tap` → FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 ```ts
 import { downmixToMono } from "@invisible-assistant/overlay-core/audio-math";
@@ -3029,7 +3029,7 @@ if (typeof registerProcessor === "function") {
 
 The `typeof registerProcessor` guard is what lets vitest import the module for the accumulator test outside an `AudioWorkletGlobalScope`.
 
-- [ ] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): pcm-tap AudioWorklet producing 20 ms mono frames`.
+- [x] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): pcm-tap AudioWorklet producing 20 ms mono frames`.
 
 ---
 
@@ -3074,7 +3074,7 @@ export const captureEngine: CaptureEngine;                                      
 
 with `CaptureEngineDeps = { api: DesktopApi; createAudioContext: () => AudioContext; loadWorklet: (ctx: AudioContext) => Promise<void>; createTap: (ctx: AudioContext, stream: MediaStream, onFrame: (f: Float32Array) => void) => { disconnect(): void }; acquireMic; acquireSystem; now: () => number; meterIntervalMs: number }`.
 
-- [ ] **Step 1: Write the failing tests** `capture-engine.test.ts`
+- [x] **Step 1: Write the failing tests** `capture-engine.test.ts`
 
 ```ts
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -3179,9 +3179,9 @@ describe("captureEngine", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL (module not found).
+- [x] **Step 2: Run** → FAIL (module not found).
 
-- [ ] **Step 3: Implement** `capture-engine.ts`
+- [x] **Step 3: Implement** `capture-engine.ts`
 
 ```ts
 import { floatTo16BitPcm } from "@invisible-assistant/overlay-core/audio-math";
@@ -3468,11 +3468,11 @@ export function useCapture(): UseCaptureResult {
 
 The unmount effect that stopped capture is gone on purpose — that is the defect §9 fixes.
 
-- [ ] **Step 4: Keep `capture-panel.test.tsx` green**
+- [x] **Step 4: Keep `capture-panel.test.tsx` green**
 
 Its `FakeAudioContext` needs `audioWorklet: { addModule: async () => {} }`, and the test needs `vi.stubGlobal("AudioWorkletNode", class { port = { onmessage: null }; disconnect() {} })` plus `vi.mock("./pcm-tap.worklet?worker&url", () => ({ default: "worklet.js" }))`. Because the singleton now survives between tests, add `afterEach(() => captureEngine.stop())`.
 
-- [ ] **Step 5: Run** `cd apps/desktop && bun run test` → PASS (both projects). **Step 6: Commit** `feat(desktop): capture engine singleton with VAD, segment submission, cutoff and flush`.
+- [x] **Step 5: Run** `cd apps/desktop && bun run test` → PASS (both projects). **Step 6: Commit** `feat(desktop): capture engine singleton with VAD, segment submission, cutoff and flush`.
 
 ---
 
@@ -3491,7 +3491,7 @@ Spec §7 (start/close rows, "What closing loses"), §8.
 - Consumes: `captureEngine` (Task 14), `window.api.transcription.getState/onStateChanged` (Task 6).
 - Produces: `useTranscriptionState(): TranscriptionEngineState` (seeded from `getState()`, updated by broadcasts).
 
-- [ ] **Step 1: Add the i18n keys** (both files; `es.json` values in Spanish)
+- [x] **Step 1: Add the i18n keys** (both files; `es.json` values in Spanish)
 
 `en.json`, inside `session`: `"startingTranscription": "Preparing transcription…"`, `"closePending": "Close session ({count} processing)"`, `"closeWarning": "Unfinished transcription will be discarded."`. Inside `capture`: `"managedBySession": "Managed by the session"`. New namespace `transcription`:
 
@@ -3508,7 +3508,7 @@ Spec §7 (start/close rows, "What closing loses"), §8.
 
 `es.json` equivalents: `"Preparando transcripción…"`, `"Finalizar sesión ({count} en proceso)"`, `"La transcripción pendiente se descartará."`, `"Gestionado por la sesión"`, and `transcription`: `"Preparando transcripción…"`, `"Escuchando"`, `"{count} segmentos en proceso"`, `"Hablando"`, `"Transcripción apagada"`, `"Transcripción no disponible: {detail}"`.
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 `use-transcription-state.test.ts`:
 
@@ -3535,7 +3535,7 @@ describe("useTranscriptionState", () => {
 
 `live-thread-panel.test.tsx` additions: renders "Preparing transcription…" for `status: "preparing"`, "Listening" for `ready` with an empty queue, "2 segments processing" for `queueDepth: 2`, "Speech in progress" when `speakingChannels: ["mic"]` even with `queueDepth: 0`, and the `detail` text for `error`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `use-transcription-state.ts`:
 
@@ -3608,7 +3608,7 @@ function EngineStatusLine() {
 
 Add `.engineStatus` to `live-thread-panel.module.css` (small, muted text). Settings: in `packages/i18n/messages/en.json` change `"transcriptionModeLocalWhisper": "Local Whisper (not built yet)"` to `"Local Whisper"` (and the Spanish equivalent).
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run test` and `cd packages/i18n && bun run test` (the i18n package has a key-parity test) → PASS. **Step 5: Commit** `feat(desktop): session start/close drive capture; engine status line; inert capture card during a session`.
+- [x] **Step 4: Run** `cd apps/desktop && bun run test` and `cd packages/i18n && bun run test` (the i18n package has a key-parity test) → PASS. **Step 5: Commit** `feat(desktop): session start/close drive capture; engine status line; inert capture card during a session`.
 
 ---
 
@@ -3626,9 +3626,9 @@ Spec §7 "Ask", "Review refinements" 1.
 - Consumes: `captureEngine.markCutoff()` (Task 14), `window.api.ask.resolvePending` (Task 6).
 - Produces: `AskStatus` gains `"context-incomplete" | "cancelled"`; `AskState` gains `pendingSegments: number`; `useAsk()` returns `resolvePending(decision)`.
 
-- [ ] **Step 1: i18n keys** under `ask`: `"contextIncomplete": "Recent speech is still processing ({count} pending). {reason}"`, `"keepWaiting": "Keep waiting"`, `"answerNow": "Answer with available context"`, `"cancel": "Cancel"`, `"cancelled": "Cancelled."` (Spanish: `"Aún se está procesando lo último que se dijo ({count} pendientes). {reason}"`, `"Seguir esperando"`, `"Responder con lo disponible"`, `"Cancelar"`, `"Cancelado."`).
+- [x] **Step 1: i18n keys** under `ask`: `"contextIncomplete": "Recent speech is still processing ({count} pending). {reason}"`, `"keepWaiting": "Keep waiting"`, `"answerNow": "Answer with available context"`, `"cancel": "Cancel"`, `"cancelled": "Cancelled."` (Spanish: `"Aún se está procesando lo último que se dijo ({count} pendientes). {reason}"`, `"Seguir esperando"`, `"Responder con lo disponible"`, `"Cancelar"`, `"Cancelado."`).
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 `use-ask.test.ts` additions:
 
@@ -3654,7 +3654,7 @@ Spec §7 "Ask", "Review refinements" 1.
 
 `ask-panel.test.tsx` addition: with `askEvents: [{ type: "context-incomplete", … }]`, after asking, three buttons "Keep waiting" / "Answer with available context" / "Cancel" are visible; clicking "Cancel" calls `resolvePending` with `cancel`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `use-ask.ts`:
 
@@ -3695,7 +3695,7 @@ export interface AskState { status: AskStatus; text: string; message: string | n
 
 and `isAsking = state.status === "streaming" || state.status === "context-incomplete"`.
 
-- [ ] **Step 4: Run** `bun run test` → PASS. **Step 5: Commit** `feat(desktop): Ask sends the capture cutoff and offers wait / answer / cancel when recent speech is pending`.
+- [x] **Step 4: Run** `bun run test` → PASS. **Step 5: Commit** `feat(desktop): Ask sends the capture cutoff and offers wait / answer / cancel when recent speech is pending`.
 
 ---
 
