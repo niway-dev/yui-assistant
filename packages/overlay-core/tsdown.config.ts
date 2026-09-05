@@ -30,6 +30,7 @@ export default defineConfig({
     digest: "src/digest.ts",
     "transcription-port": "src/transcription-port.ts",
     "speech-from-transcription": "src/speech-from-transcription.ts",
+    wer: "src/wer.ts",
   },
 
   // NOTE: exports are managed by hand in package.json (not `exports: devExports`)

@@ -39,6 +39,7 @@
     "./digest": "./src/digest.ts",
     "./transcription-port": "./src/transcription-port.ts",
     "./speech-from-transcription": "./src/speech-from-transcription.ts",
+    "./wer": "./src/wer.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -71,6 +72,7 @@
       "./digest": "./dist/digest.mjs",
       "./transcription-port": "./dist/transcription-port.mjs",
       "./speech-from-transcription": "./dist/speech-from-transcription.mjs",
+      "./wer": "./dist/wer.mjs",
       "./package.json": "./package.json"
     }
   },
