@@ -185,6 +185,23 @@ class WhisperServerAdapter extends BaseTranscriptionAdapter<"large-v3-turbo"> {
 LLM reuses an official adapter; local Whisper needs one small adapter we
 write, the same pattern the Gemini integration already established.
 
+> **Correction (2026-09-04, design review round 1).** The Whisper half of
+> that conclusion holds only if Whisper's `no_speech_prob` (D25's filter
+> input) can pass through TanStack's activity. Verified against the
+> installed package: `generateTranscription()` returns the fixed
+> `TranscriptionResult` shape, which has no provider-metadata field, and its
+> per-segment `confidence` means transcription confidence — a different
+> quantity. Carrying `no_speech_prob` would mean overloading `confidence` or
+> an untyped cast, both rejected in review. **v1 therefore calls
+> `whisper-server` directly behind the product-owned `TranscriptionPort`;
+> TanStack stays in the reasoning path.** See
+> `2026-09-04-live-transcription-pipeline-design.md` §3 for the decision and
+> what would reopen it. Two further findings from the same review, both
+> verified in `server.cpp` at tag v1.9.2: the server's default `language` is
+> `"en"` and autodetection requires sending `language=auto` explicitly; and
+> a `GET /health` route exists (200 ready / 503 loading), which the README
+> read above did not list.
+
 ## Why these run as separate server processes, not in-process
 
 Both engines are C++ with Metal acceleration; Node cannot load them directly
