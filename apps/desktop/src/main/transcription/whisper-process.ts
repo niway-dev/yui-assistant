@@ -104,6 +104,30 @@ function isAlive(pid: number): boolean {
   }
 }
 
+async function readRecord(recordPath: string): Promise<WhisperRecord | null> {
+  return readFile(recordPath, "utf8")
+    .then((raw) => JSON.parse(raw) as WhisperRecord)
+    .catch(() => null);
+}
+
+/**
+ * Spec §4: "delete a record only if it still belongs to the run being cleaned
+ * up, so old cleanup cannot remove a new run's record". Every decision to
+ * remove one is separated from the removal by awaits (child shutdown, `ps`,
+ * `lsof`), and a concurrently starting instance may have written its own
+ * record in that window — so the file is re-read and matched before `rm`.
+ */
+async function removeRecordOfRun(
+  recordPath: string,
+  engineRunId: string,
+  pid?: number,
+): Promise<void> {
+  const current = await readRecord(recordPath);
+  if (current?.engineRunId !== engineRunId) return;
+  if (pid !== undefined && current.pid !== pid) return;
+  await rm(recordPath, { force: true });
+}
+
 export async function startWhisperServer(
   options: StartWhisperServerOptions,
 ): Promise<WhisperProcessHandle> {
@@ -133,13 +157,32 @@ export async function startWhisperServer(
     stderrTail.push(chunk.toString("utf8"));
     while (stderrTail.length > 20) stderrTail.shift();
   });
-  const exited = new Promise<number | null>((resolve) =>
-    child.once("exit", (code) => resolve(code)),
-  );
-  const pid = child.pid;
-  if (pid === undefined) throw new Error("whisper-process: spawn produced no pid");
+  const failure = (reason: string): Error =>
+    new Error(`whisper-process: ${reason}\n${stderrTail.join("")}`);
+
+  // A child that cannot be spawned at all (ENOENT, EACCES, EPERM) emits
+  // "error" asynchronously and never emits "exit". Without this listener the
+  // emit becomes an uncaughtException in the main process; with it, the
+  // failure settles `exited` and leaves through the same rejection path as
+  // every other start failure, carrying the reason and the stderr tail.
+  let spawnError: Error | undefined;
+  const exited = new Promise<number | null>((resolve) => {
+    child.once("exit", (code) => resolve(code));
+    child.once("error", (error: Error) => {
+      spawnError = error;
+      resolve(null);
+    });
+  });
 
   const recordPath = whisperRecordPath(options.userData);
+  const pid = child.pid;
+  if (pid === undefined) {
+    // The "error" event is a tick away; wait for it so the rejection can say why.
+    await exited;
+    await removeRecordOfRun(recordPath, options.engineRunId);
+    throw failure(`spawn failed: ${spawnError?.message ?? "no pid"}`);
+  }
+
   await mkdir(dirname(recordPath), { recursive: true });
   const record: WhisperRecord = {
     pid,
@@ -170,34 +213,33 @@ export async function startWhisperServer(
       clearTimeout(graceTimer);
       await exited;
     }
-    // Only this run's own record may be removed: a newer run may have written
-    // its own over ours while we were shutting down.
-    const current = await readFile(recordPath, "utf8")
-      .then((raw) => JSON.parse(raw) as WhisperRecord)
-      .catch(() => null);
-    if (current?.engineRunId === options.engineRunId) await rm(recordPath, { force: true });
+    await removeRecordOfRun(recordPath, options.engineRunId, pid);
   };
 
   const deadline = now() + readinessTimeoutMs;
   while (now() < deadline) {
     if (exitedEarly !== undefined) {
       await stop();
-      throw new Error(
-        `whisper-process: exited with code ${String(exitedEarly)} before ready\n${stderrTail.join("")}`,
-      );
+      throw spawnError
+        ? failure(`spawn failed: ${spawnError.message}`)
+        : failure(`exited with code ${String(exitedEarly)} before ready`);
     }
+    // A child that binds the port but never answers would otherwise leave this
+    // request pending past the deadline, so each one is bounded by whatever is
+    // left of it (spec §4: readiness gives up after readinessTimeoutMs).
+    const perRequestMs = Math.max(1, Math.min(Math.max(pollIntervalMs, 1_000), deadline - now()));
     try {
-      const response = await fetchImpl(`${baseUrl}/health`);
+      const response = await fetchImpl(`${baseUrl}/health`, {
+        signal: AbortSignal.timeout(perRequestMs),
+      });
       if (response.status === 200) return { pid, port, baseUrl, exited, stop };
     } catch {
-      /* not listening yet */
+      /* not listening yet, or this probe outlived its budget */
     }
     await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
   }
   await stop();
-  throw new Error(
-    `whisper-process: not ready after ${readinessTimeoutMs} ms\n${stderrTail.join("")}`,
-  );
+  throw failure(`not ready after ${readinessTimeoutMs} ms`);
 }
 
 export interface OrphanCleanupDeps {
@@ -244,7 +286,7 @@ export async function cleanupOrphanedWhisperServer(
     });
 
   if (!alive(record.pid)) {
-    await rm(recordPath, { force: true });
+    await removeRecordOfRun(recordPath, record.engineRunId, record.pid);
     return "none";
   }
   const ownerAlive =
@@ -258,6 +300,6 @@ export async function cleanupOrphanedWhisperServer(
   const listener = await owner(record.port);
   if (listener !== null && listener !== record.pid) return "skipped";
   if (!kill(record.pid, "SIGTERM")) return "skipped";
-  await rm(recordPath, { force: true });
+  await removeRecordOfRun(recordPath, record.engineRunId, record.pid);
   return "killed";
 }

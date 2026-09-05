@@ -78,6 +78,45 @@ describe("startWhisperServer", () => {
       }),
     ).rejects.toThrow(/exited with code 3/);
   });
+
+  it("reports a spawn failure through the rejection instead of crashing the process", async () => {
+    // `ChildProcess` emits "error" asynchronously when the process cannot be
+    // spawned and never emits "exit"; with no listener that emit becomes an
+    // uncaughtException in the main process. The sentinel below both detects
+    // one and keeps it from killing this worker.
+    const crashes: unknown[] = [];
+    const sentinel = (error: unknown): void => {
+      crashes.push(error);
+    };
+    process.on("uncaughtException", sentinel);
+    try {
+      await expect(
+        startWhisperServer({
+          ...base(),
+          command: { file: join(userData, "does-not-exist"), argsPrefix: [] },
+          pollIntervalMs: 20,
+        }),
+      ).rejects.toThrow(/spawn failed/);
+      // Give any stray emit the tick it would have arrived on.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(crashes).toEqual([]);
+      await expect(readFile(whisperRecordPath(userData), "utf8")).rejects.toThrow();
+    } finally {
+      process.off("uncaughtException", sentinel);
+    }
+  });
+
+  it("bounds each /health request so a child that never answers still hits the deadline", async () => {
+    process.env.FAKE_HEALTH_HANG = "1";
+    try {
+      await expect(
+        startWhisperServer({ ...base(), readinessTimeoutMs: 300, pollIntervalMs: 20 }),
+      ).rejects.toThrow(/not ready after 300 ms/);
+      await expect(readFile(whisperRecordPath(userData), "utf8")).rejects.toThrow();
+    } finally {
+      delete process.env.FAKE_HEALTH_HANG;
+    }
+  });
 });
 
 describe("cleanupOrphanedWhisperServer", () => {
@@ -111,6 +150,41 @@ describe("cleanupOrphanedWhisperServer", () => {
     expect(await cleanupOrphanedWhisperServer(userData, deps)).toBe("killed");
     expect(kill).toHaveBeenCalledWith(4242, "SIGTERM");
     await expect(readFile(whisperRecordPath(userData), "utf8")).rejects.toThrow();
+  });
+
+  it("keeps a newer run's record when one is written while the identity checks run", async () => {
+    const { writeFile, mkdir } = await import("node:fs/promises");
+    await mkdir(join(userData, "runtimes"), { recursive: true });
+    const old = {
+      pid: 4242,
+      port: 5555,
+      binaryPath: "/x/whisper-server",
+      engineRunId: "old",
+      spawnedAt: 1,
+      ownerPid: 999999,
+      ownerStartTime: "Mon",
+      childStartTime: "Tue",
+    };
+    await writeFile(whisperRecordPath(userData), JSON.stringify(old));
+    const kill = vi.fn(() => true);
+    const result = await cleanupOrphanedWhisperServer(userData, {
+      isAlive: (pid: number) => pid === 4242,
+      // A concurrently starting instance takes the file over mid-check.
+      psCommand: async () => {
+        await writeFile(
+          whisperRecordPath(userData),
+          JSON.stringify({ ...old, engineRunId: "new", pid: 5151 }),
+        );
+        return "/x/whisper-server -m model --port 5555";
+      },
+      psStartTime: async (pid: number) => (pid === 4242 ? "Tue" : null),
+      listeningPid: async () => 4242,
+      kill,
+    });
+    expect(result).toBe("killed");
+    expect(kill).toHaveBeenCalledWith(4242, "SIGTERM");
+    const onDisk = JSON.parse(await readFile(whisperRecordPath(userData), "utf8"));
+    expect(onDisk).toMatchObject({ engineRunId: "new", pid: 5151 });
   });
 
   it("refuses when the start time differs (pid reused) and keeps the record for diagnosis", async () => {

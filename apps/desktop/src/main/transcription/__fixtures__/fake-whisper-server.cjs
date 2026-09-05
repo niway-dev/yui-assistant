@@ -11,6 +11,8 @@ const startedAt = Date.now();
 
 const server = http.createServer((req, res) => {
   if (req.url === "/health") {
+    // Imitates a child that binds the port but never answers.
+    if (process.env.FAKE_HEALTH_HANG === "1") return;
     const ready = Date.now() - startedAt >= loadingMs;
     res.writeHead(ready ? 200 : 503, { "content-type": "application/json" });
     res.end(JSON.stringify(ready ? { status: "ok" } : { status: "loading model" }));
