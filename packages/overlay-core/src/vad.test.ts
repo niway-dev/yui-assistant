@@ -278,6 +278,46 @@ describe("createVadChannel", () => {
     expect(completed!.frames).toHaveLength(4);
     expect(completed!.startFrameIndex).toBe(0);
   });
+
+  it("isSpeaking() reports the state machine's own mode, through every way a segment can open and close", () => {
+    const loud = () => new Float32Array(8).fill(DEFAULT_VAD_CONFIG.onsetRmsThreshold * 2);
+    const silent = () => new Float32Array(8).fill(0);
+    const channel = createVadChannel("mic");
+
+    expect(channel.isSpeaking()).toBe(false);
+
+    // One loud frame is not speech yet: onset needs `onsetConfirmFrames` in a
+    // row, so anything latching on a single frame would already disagree.
+    channel.pushFrame(loud());
+    expect(channel.isSpeaking()).toBe(false);
+
+    channel.pushFrame(loud());
+    expect(channel.isSpeaking()).toBe(true);
+
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment; i += 1) {
+      channel.pushFrame(silent());
+    }
+    expect(channel.isSpeaking()).toBe(false);
+
+    // A max-length cut is a length cut, not a pause: the remainder continues
+    // as an open segment, so the channel is still speaking straight through it.
+    const capped = createVadChannel("mic", { ...DEFAULT_VAD_CONFIG, maxSegmentSeconds: 0.2 });
+    let cut: LabeledSegment = null;
+    for (let i = 0; i < 20; i += 1) {
+      const segment = capped.pushFrame(loud());
+      if (segment) cut = segment;
+    }
+    expect(cut?.endReason).toBe("max-length");
+    expect(capped.isSpeaking()).toBe(true);
+
+    // A flush that consumes the whole open segment leaves nothing open.
+    const flushed = createVadChannel("mic");
+    flushed.pushFrame(loud());
+    flushed.pushFrame(loud());
+    expect(flushed.isSpeaking()).toBe(true);
+    expect(flushed.flush(flushed.lastFrameIndex())?.endReason).toBe("flush");
+    expect(flushed.isSpeaking()).toBe(false);
+  });
 });
 
 describe("chunkIntoFrames", () => {

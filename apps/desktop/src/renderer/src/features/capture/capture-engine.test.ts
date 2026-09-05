@@ -58,12 +58,19 @@ function harness(overrides: Partial<CaptureEngineDeps> = {}) {
       }),
     loadWorklet: async () => {},
     createTap: (_ctx, _stream, onFrame) => {
-      taps[tapCount === 0 ? "mic" : "system"] = (frame) => {
+      const channel = tapCount === 0 ? "mic" : "system";
+      taps[channel] = (frame) => {
         nowMs += DEFAULT_VAD_CONFIG.frameDurationMs;
         onFrame(frame);
       };
       tapCount += 1;
-      return { disconnect: () => {} };
+      // Disconnecting really does take the callback out of service, so a test
+      // can tell a released tap from a live one.
+      return {
+        disconnect: () => {
+          delete taps[channel];
+        },
+      };
     },
     acquireMic: async () => fakeStream(),
     acquireSystem: async () => fakeStream(),
@@ -75,6 +82,18 @@ function harness(overrides: Partial<CaptureEngineDeps> = {}) {
 }
 
 const flushMicrotasks = () => new Promise((r) => setTimeout(r, 0));
+
+/** A promise plus its resolver, so a test can decide exactly when an await returns. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = (): void => {};
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+const SESSION = { sessionId: "s1", engineRunId: "run" };
+const RUN = { audioMode: "both", captureDisplayId: null, session: SESSION } as const;
 
 describe("captureEngine", () => {
   let engine: CaptureEngine;
@@ -175,6 +194,155 @@ describe("captureEngine", () => {
     await flushMicrotasks();
 
     expect(h.state.submittedSegments).toHaveLength(0);
+  });
+
+  it("a single loud frame is not speech yet — the VAD's own onset confirmation decides", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start(RUN);
+
+    h.taps["mic"]!(loud);
+    expect(engine.getSnapshot().speakingChannels).toEqual([]);
+
+    h.taps["mic"]!(loud); // onset confirmed on the second consecutive frame
+    expect(engine.getSnapshot().speakingChannels).toEqual(["mic"]);
+  });
+
+  it("a flush that consumes the whole open segment clears speakingChannels", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start(RUN);
+
+    for (let i = 0; i < 10; i += 1) h.taps["mic"]!(loud);
+    expect(engine.getSnapshot().speakingChannels).toEqual(["mic"]);
+
+    // No audio after the cutoff, so the flush leaves no remainder — the
+    // production `cutoff: null` path always looks like this.
+    await engine.flush(null);
+    expect(engine.getSnapshot().speakingChannels).toEqual([]);
+    expect(h.state.captureStateReports.at(-1)?.speakingChannels).toEqual([]);
+  });
+
+  it("flush waits for a submission still in flight instead of reporting nothing for that channel", async () => {
+    const h = harness();
+    const ack = deferred();
+    window.api.transcription.submitSegment = async (segment) => {
+      await ack.promise;
+      h.state.submittedSegments = [...h.state.submittedSegments, segment];
+      return { accepted: true };
+    };
+    engine = h.engine;
+    await engine.start(RUN);
+
+    // A segment closes on silence and is handed to main...
+    for (let i = 0; i < 10; i += 1) h.taps["mic"]!(loud);
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1) {
+      h.taps["mic"]!(quiet);
+    }
+    await flushMicrotasks();
+    expect(h.state.submittedSegments).toHaveLength(0); // still mid-IPC
+
+    // ...and the Ask lands while it is still unacknowledged. The VAD is idle,
+    // so a flush that only consulted the VAD would answer "nothing here" for
+    // audio main is about to receive.
+    const flushing = engine.flush(engine.markCutoff());
+    ack.resolve();
+
+    await expect(flushing).resolves.toEqual({ mic: 0, system: null });
+    expect(h.state.submittedSegments).toHaveLength(1);
+  });
+
+  it("keeps lastSubmitted monotonic when acknowledgements come back out of order", async () => {
+    const h = harness();
+    const gates: (() => void)[] = [];
+    window.api.transcription.submitSegment = async (segment) => {
+      await new Promise<void>((resolve) => gates.push(resolve));
+      h.state.submittedSegments = [...h.state.submittedSegments, segment];
+      return { accepted: true };
+    };
+    engine = h.engine;
+    await engine.start(RUN);
+
+    const utterance = (): void => {
+      for (let i = 0; i < 5; i += 1) h.taps["mic"]!(loud);
+      for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1) {
+        h.taps["mic"]!(quiet);
+      }
+    };
+    utterance();
+    utterance();
+    expect(gates).toHaveLength(2);
+
+    // Sequence 1 is acknowledged first; the late ack for 0 must not walk the
+    // high-water mark back and make main re-wait for audio it already has.
+    gates[1]!();
+    gates[0]!();
+
+    await expect(engine.flush(engine.markCutoff())).resolves.toEqual({ mic: 1, system: null });
+  });
+
+  it("still answers a flush request when a submission is rejected", async () => {
+    const h = harness();
+    window.api.transcription.submitSegment = async () => {
+      throw new Error("main refused the segment");
+    };
+    engine = h.engine;
+    await engine.start(RUN);
+
+    for (let i = 0; i < 10; i += 1) h.taps["mic"]!(loud);
+    h.state.emitFlushRequest({
+      requestId: "r1",
+      sessionId: "s1",
+      engineRunId: "run",
+      cutoff: null,
+    });
+    await flushMicrotasks();
+
+    // Main is blocked on `r1`: silence here would hang it until its own
+    // timeout. The last *acknowledged* sequences are the honest answer.
+    expect(h.state.flushCompletes).toHaveLength(1);
+    expect(h.state.flushCompletes[0]).toMatchObject({
+      requestId: "r1",
+      lastSequenceByChannel: { mic: null, system: null },
+    });
+  });
+
+  it("a start superseded by stop() releases what it acquired instead of committing", async () => {
+    const requested = deferred();
+    const release = deferred();
+    let stoppedTracks = 0;
+    const track = {
+      stop: () => {
+        stoppedTracks += 1;
+      },
+      kind: "audio",
+    } as unknown as MediaStreamTrack;
+    const stream = {
+      getTracks: () => [track],
+      getAudioTracks: () => [track],
+      getVideoTracks: () => [],
+      removeTrack: () => {},
+    } as unknown as MediaStream;
+
+    const h = harness({
+      acquireMic: async () => {
+        requested.resolve();
+        await release.promise;
+        return stream;
+      },
+    });
+    engine = h.engine;
+
+    const starting = engine.start(RUN);
+    await requested.promise; // the device is open but not yet handed back
+    engine.stop(); // the user switched capture off mid-acquisition
+    release.resolve();
+
+    await expect(starting).resolves.toBeUndefined();
+    expect(stoppedTracks).toBe(1);
+    expect(h.taps["mic"]).toBeUndefined();
+    expect(engine.getSnapshot().isRunning).toBe(false);
+    expect(engine.getSnapshot().isStarting).toBe(false);
   });
 
   it("recovers when the shared setup fails: no stranded isStarting, and Start still retries", async () => {

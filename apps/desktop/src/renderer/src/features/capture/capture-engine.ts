@@ -1,4 +1,4 @@
-import { computeRms, floatTo16BitPcm } from "@invisible-assistant/overlay-core/audio-math";
+import { floatTo16BitPcm } from "@invisible-assistant/overlay-core/audio-math";
 import {
   createVadChannel,
   DEFAULT_VAD_CONFIG,
@@ -105,6 +105,13 @@ interface ChannelRig {
   vad: VadChannel;
   sequence: number;
   lastSubmitted: number | null;
+  /**
+   * Submissions handed to main but not yet acknowledged. `flush()` waits on
+   * these as well as on what it closes itself — audio that closed moments
+   * before an Ask is still pre-cutoff audio, and answering "nothing on this
+   * channel" while it is mid-IPC would be a lie.
+   */
+  pending: Set<Promise<void>>;
   /** Epoch ms at which frame index 0 started — audio time is sample positions from here. */
   clockOriginMs: number;
 }
@@ -185,8 +192,13 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
   let refused: Record<CaptureChannel, boolean> = { mic: false, system: false };
   let wanted: Record<CaptureChannel, boolean> = { mic: false, system: false };
   let unsubscribeFlush: (() => void) | null = null;
-  /** Whether a VAD segment is currently open, per channel — the "speaking" signal. */
-  const speakingByChannel: Record<CaptureChannel, boolean> = { mic: false, system: false };
+  /**
+   * Identifies the current start attempt. `stop()` and every later `start()`
+   * bump it, so a start still sitting on one of its awaits knows it has been
+   * superseded and must release what it acquired instead of overwriting the
+   * newer run's rigs, meter timer and flush subscription.
+   */
+  let runToken = 0;
 
   // ---------------------------------------------------------------- snapshot
 
@@ -272,13 +284,30 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     };
 
     const result = await resolveApi().transcription.submitSegment(submitted);
-    if (result.accepted) rig.lastSubmitted = sequence;
+    // Acknowledgements can arrive out of order; `lastSubmitted` is a
+    // high-water mark, so a late ack for an earlier segment must never walk it
+    // backwards and make main re-wait for audio it already has.
+    if (result.accepted && (rig.lastSubmitted === null || sequence > rig.lastSubmitted)) {
+      rig.lastSubmitted = sequence;
+    }
+  };
+
+  /** Submits and registers the promise on the rig, so `flush()` can wait for it. */
+  const submitTracked = (rig: ChannelRig, segment: VadSegment): Promise<void> => {
+    const inFlight: Promise<void> = submit(rig, segment).finally(() => {
+      rig.pending.delete(inFlight);
+    });
+    rig.pending.add(inFlight);
+    return inFlight;
   };
 
   // -------------------------------------------------------------------- rigs
 
-  const buildRig = async (channel: CaptureChannel, stream: MediaStream): Promise<ChannelRig> => {
-    const ctx = context!;
+  const buildRig = async (
+    ctx: AudioContext,
+    channel: CaptureChannel,
+    stream: MediaStream,
+  ): Promise<ChannelRig> => {
     const analyser = ctx.createAnalyser();
     analyser.fftSize = ANALYSER_FFT_SIZE;
     ctx.createMediaStreamSource(stream).connect(analyser);
@@ -292,20 +321,19 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       vad: createVadChannel(channel),
       sequence: 0,
       lastSubmitted: null,
+      pending: new Set(),
       clockOriginMs: deps.now(),
     };
 
     rig.tap = deps.createTap(ctx, stream, (frame) => {
       const closed = rig.vad.pushFrame(frame);
-      // "Speaking" = a segment is open. `VadChannel` exposes no mode, so it is
-      // tracked here from the same onset rule the VAD uses (the shared
-      // `computeRms`, so the two never disagree at the threshold) and cleared
-      // the moment the VAD hands a closed segment back.
-      speakingByChannel[channel] = closed
-        ? false
-        : speakingByChannel[channel] || computeRms(frame) >= DEFAULT_VAD_CONFIG.onsetRmsThreshold;
-      setSpeaking(channel, speakingByChannel[channel]);
-      if (closed) void submit(rig, closed);
+      // Spec §7's "open audio" is the VAD's own segment state — asked for, not
+      // re-derived here, so the two can never disagree about an unconfirmed
+      // onset or a mid-utterance max-length cut.
+      setSpeaking(channel, rig.vad.isSpeaking());
+      // A submission that fails is main's to report; it must not take the
+      // audio path down with it. `flush()` still observes it via `rig.pending`.
+      if (closed) void submitTracked(rig, closed).catch(() => {});
     });
     return rig;
   };
@@ -348,9 +376,26 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
     start: async ({ audioMode, captureDisplayId, session }) => {
       if (snapshot.isRunning || snapshot.isStarting) return;
+      runToken += 1;
+      const token = runToken;
+      const superseded = (): boolean => token !== runToken;
+
       publish({ isStarting: true, errors: { mic: null, system: null }, session });
 
       const api = resolveApi();
+      // Everything this run acquires stays local until it commits, so a
+      // `stop()` (or a later `start()`) landing on one of the awaits below can
+      // never be handed a half-built rig, and this run can never close the
+      // newer run's context or steal its slot in `rigs`.
+      const ownRigs: Partial<Record<CaptureChannel, ChannelRig>> = {};
+      let ownContext: AudioContext | null = null;
+      /** Releases what this run acquired, touching no shared state. */
+      const abandon = (): void => {
+        teardownRig(ownRigs.mic);
+        teardownRig(ownRigs.system);
+        if (ownContext) void ownContext.close();
+      };
+
       // Shared setup, before either channel is attempted: a failure here (no
       // audio context available, a worklet module that will not load) is not
       // channel-local, so it has no per-channel catch to land in. Guarded
@@ -359,14 +404,12 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       // through — and surface as an unhandled rejection in the caller.
       try {
         strategy = await api.capture.getSystemAudioStrategy();
-        context = deps.createAudioContext();
-        await deps.loadWorklet(context);
+        ownContext = deps.createAudioContext();
+        await deps.loadWorklet(ownContext);
       } catch (error) {
         const message = describeAcquisitionError(error);
-        if (context) {
-          void context.close();
-          context = null;
-        }
+        abandon();
+        if (superseded()) return;
         // Both channels report it: neither was reached, and blaming one would
         // be a fabrication.
         publish({
@@ -378,6 +421,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         reportCaptureState();
         return;
       }
+      if (superseded()) return abandon();
 
       wanted = {
         mic: audioModeWantsChannel(audioMode, "mic"),
@@ -388,12 +432,13 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
       if (wanted.mic) {
         try {
-          rigs.mic = await buildRig("mic", await deps.acquireMic());
+          ownRigs.mic = await buildRig(ownContext, "mic", await deps.acquireMic());
         } catch (error) {
           errors.mic = describeAcquisitionError(error);
           refused.mic = isPermissionRefusal(error);
         }
       }
+      if (superseded()) return abandon();
 
       if (wanted.system) {
         try {
@@ -401,12 +446,17 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
           if (strategy === "desktop-capturer-legacy") {
             sourceId = (await api.capture.getScreenSource(captureDisplayId))?.id ?? null;
           }
-          rigs.system = await buildRig("system", await deps.acquireSystem(strategy, sourceId));
+          ownRigs.system = await buildRig(
+            ownContext,
+            "system",
+            await deps.acquireSystem(strategy, sourceId),
+          );
         } catch (error) {
           errors.system = describeAcquisitionError(error);
           refused.system = isPermissionRefusal(error);
         }
       }
+      if (superseded()) return abandon();
 
       publish({ errors });
       // Re-read permission status after the attempt: a request may have just
@@ -416,14 +466,19 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
       // Nothing was captured: "running" would be a lie and "Stop" a dead end.
       // Stay stopped — the errors remain visible and Start is the retry.
-      if (!rigs.mic && !rigs.system) {
-        void context.close();
-        context = null;
+      if (!ownRigs.mic && !ownRigs.system) {
+        abandon();
         publish({ isStarting: false, isRunning: false });
         recompute();
         reportCaptureState();
         return;
       }
+
+      // Commit: past this point the run owns the engine's shared state, and
+      // `stop()` is what releases it.
+      context = ownContext;
+      if (ownRigs.mic) rigs.mic = ownRigs.mic;
+      if (ownRigs.system) rigs.system = ownRigs.system;
 
       meterTimer = setInterval(() => {
         const read = (rig?: ChannelRig): number => {
@@ -445,14 +500,27 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         ) {
           return;
         }
-        void engine.flush(request.cutoff).then((lastSequenceByChannel) =>
+        const reply = (
+          lastSequenceByChannel: Record<CaptureChannel, number | null>,
+        ): Promise<void> =>
           resolveApi().transcription.flushComplete({
             requestId: request.requestId,
             sessionId: current.sessionId,
             engineRunId: current.engineRunId,
             lastSequenceByChannel,
-          }),
-        );
+          });
+        // Main is blocked on this `requestId`. A submission that fails is a
+        // reason to report the last sequences actually acknowledged — never a
+        // reason to leave the request unanswered.
+        void engine
+          .flush(request.cutoff)
+          .then(reply, () =>
+            reply({
+              mic: rigs.mic?.lastSubmitted ?? null,
+              system: rigs.system?.lastSubmitted ?? null,
+            }),
+          )
+          .catch(() => {});
       });
 
       publish({ isStarting: false, isRunning: true });
@@ -461,6 +529,9 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     },
 
     stop: () => {
+      // Cancels a start still waiting on a device: it will release whatever it
+      // acquired instead of committing over this teardown.
+      runToken += 1;
       if (meterTimer) {
         clearInterval(meterTimer);
         meterTimer = null;
@@ -473,8 +544,6 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       delete rigs.system;
       void context?.close();
       context = null;
-      speakingByChannel.mic = false;
-      speakingByChannel.system = false;
       publish({
         isRunning: false,
         isStarting: false,
@@ -496,17 +565,31 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
     flush: async (cutoff) => {
       const effective = cutoff ?? engine.markCutoff();
-      const submissions: Promise<void>[] = [];
+      // Resolved once, up front: a `stop()` arriving while the submissions are
+      // in flight must not turn an accepted sequence into a `null` reply.
+      const flushed: Partial<Record<CaptureChannel, ChannelRig>> = {
+        mic: rigs.mic,
+        system: rigs.system,
+      };
+      const waits: Promise<void>[] = [];
       for (const channel of CAPTURE_CHANNELS) {
-        const rig = rigs[channel];
+        const rig = flushed[channel];
         if (!rig) continue;
         const closed = rig.vad.flush(effective.lastFrameIndexByChannel[channel] ?? -1);
         // The remainder (frames after the cutoff) stays open in the VAD, so
         // audio spoken after the Ask is never lost or attributed to it.
-        if (closed) submissions.push(submit(rig, closed));
+        if (closed) submitTracked(rig, closed);
+        // `submitTracked` registers on the rig, so this snapshot covers both
+        // what this flush just closed and anything the VAD closed on its own
+        // moments earlier that main has not acknowledged yet.
+        waits.push(...rig.pending);
+        setSpeaking(channel, rig.vad.isSpeaking());
       }
-      await Promise.all(submissions);
-      return { mic: rigs.mic?.lastSubmitted ?? null, system: rigs.system?.lastSubmitted ?? null };
+      await Promise.all(waits);
+      return {
+        mic: flushed.mic?.lastSubmitted ?? null,
+        system: flushed.system?.lastSubmitted ?? null,
+      };
     },
   };
 

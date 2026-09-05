@@ -367,6 +367,18 @@ export interface VadChannel {
   flush(cutoffFrameIndexInclusive: number): (VadSegment & { channel: string }) | null;
   /** Index of the most recently pushed frame, −1 before the first push — the renderer records this at Ask activation as the cutoff. */
   lastFrameIndex(): number;
+  /**
+   * Whether a segment is open right now — spec §7's "open audio", the single
+   * honest source for the capture owner's `speakingChannels`.
+   *
+   * This is the state machine's own mode, not a re-derivation from the last
+   * frame's RMS: a lone loud frame that has not yet met
+   * {@link VadConfig.onsetConfirmFrames} is not speech, a `max-length` cut
+   * that leaves a remainder is still speech, and a flush that consumes the
+   * whole segment is not. Any caller tracking this itself would disagree with
+   * the VAD in exactly those three cases.
+   */
+  isSpeaking(): boolean;
   reset(): void;
 }
 
@@ -401,6 +413,9 @@ export function createVadChannel(
     },
     lastFrameIndex() {
       return nextIndex - 1;
+    },
+    isSpeaking() {
+      return state.mode === "speech";
     },
     reset() {
       state = createInitialVadState();
