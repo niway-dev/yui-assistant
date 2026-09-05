@@ -36,12 +36,26 @@ function controlledPort() {
   };
 }
 
-function fakeHandle(): WhisperProcessHandle & { stopped: boolean } {
+/**
+ * `exited` stays pending until a test resolves it through `resolveExited`: a
+ * real handle only exists once `/health` answered, so its child has not exited
+ * yet. Pre-resolving it here would make the service's exit watcher fire on the
+ * first microtask of every run.
+ */
+function fakeHandle(): WhisperProcessHandle & {
+  stopped: boolean;
+  resolveExited: (code: number | null) => void;
+} {
+  let resolveExited!: (code: number | null) => void;
+  const exited = new Promise<number | null>((r) => {
+    resolveExited = r;
+  });
   const handle = {
     pid: 1,
     port: 1,
     baseUrl: "http://127.0.0.1:1",
-    exited: Promise.resolve(0),
+    exited,
+    resolveExited,
     stopped: false,
     stop: async () => {
       handle.stopped = true;
@@ -160,6 +174,32 @@ describe("TranscriptionService lifecycle", () => {
     expect(handle.stopped).toBe(true);
     expect(s.submit(segment({ engineRunId: run, sequence: 2 })).accepted).toBe(false);
     expect(appended).toEqual([]);
+  });
+
+  it("goes to error when the child exits after readiness, and stops accepting", async () => {
+    const s = service();
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    expect(s.getState().status).toBe("ready");
+    handle.resolveExited(1);
+    await flush();
+    expect(s.getState()).toMatchObject({
+      status: "error",
+      detail: expect.stringContaining("exited unexpectedly"),
+    });
+    expect(s.submit(segment({ engineRunId: run })).accepted).toBe(false);
+  });
+
+  it("ignores the child exit that stop() itself caused", async () => {
+    const s = service();
+    s.start("s1");
+    await flush();
+    await flush();
+    await s.stop();
+    handle.resolveExited(0);
+    await flush();
+    expect(s.getState()).toMatchObject({ status: "stopped", detail: null });
   });
 });
 

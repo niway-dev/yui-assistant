@@ -184,12 +184,16 @@ export class TranscriptionService {
       }
       run.handle = handle;
       run.port = (this.deps.createPort ?? createWhisperServerTranscription)(handle.baseUrl);
-      // No watcher on `handle.exited`: a child that dies before readiness never
-      // produces a handle at all (`startWhisperServer` throws with the stderr
-      // tail, and the catch below turns that into `error`), and one that dies
-      // afterwards is only visible here as failing requests — which the
-      // consecutive-failure limit already escalates to `error`. Watching the
-      // promise would add a second, stderr-less path to the same state.
+      // A child that dies after readiness is otherwise invisible until three
+      // segments have failed against it (spec §4, "Error handling": child exits
+      // → `error`). The guard keeps the watcher from resurrecting a run that
+      // stop() or fail() already retired — including the exit that stop() itself
+      // causes, which is expected, not a failure.
+      void handle.exited.then((code) => {
+        if (!run.invalidated && this.run === run) {
+          this.fail(run, `whisper-server exited unexpectedly with code ${code}`);
+        }
+      });
       this.setStatus("ready");
       void this.pump(run);
     } catch (error) {
