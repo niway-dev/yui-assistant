@@ -31,6 +31,14 @@ export interface ThreadIpc {
   captureScreenshot: () => Promise<SessionEvent | null>;
   /** The same broadcast path for the four navigation shortcut handlers — see `bootstrap()`. */
   navigate: (action: ThreadNavigateAction) => void;
+  /**
+   * Append one event and broadcast it — the same pair `captureScreenshot`
+   * performs internally, exposed for the one other main-process producer of
+   * session events: the transcription engine (`TranscriptionService`, Phase
+   * 11), whose speech events reach the renderer through this existing
+   * `thread:event-appended` broadcast rather than a channel of their own.
+   */
+  appendAndBroadcast: (event: SessionEvent) => Promise<void>;
 }
 
 /**
@@ -58,6 +66,11 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     }
   };
 
+  const appendAndBroadcast = async (event: SessionEvent): Promise<void> => {
+    await options.eventLog.append(event);
+    broadcastEvent(event);
+  };
+
   const captureAndAppend = async (): Promise<SessionEvent | null> => {
     const screenshotsRoot = options.getScreenshotsRoot();
     if (!screenshotsRoot) return null; // no active session — nothing to capture into
@@ -73,8 +86,7 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     // `event-log.test.ts`'s "screen events never carry base64 into the log".
     const event: SessionEvent = { t, kind: "screen", imageRef: saved.imageRef };
 
-    await options.eventLog.append(event);
-    broadcastEvent(event);
+    await appendAndBroadcast(event);
     return event;
   };
 
@@ -91,5 +103,5 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     return readScreenshotAsDataUrl(screenshotsRoot, imageRef);
   });
 
-  return { captureScreenshot: captureAndAppend, navigate: broadcastNavigate };
+  return { captureScreenshot: captureAndAppend, navigate: broadcastNavigate, appendAndBroadcast };
 }
