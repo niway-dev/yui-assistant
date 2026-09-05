@@ -6,6 +6,7 @@ export default defineConfig({
     "session-context": "src/session-context.ts",
     "thread-view": "src/thread-view.ts",
     "audio-math": "src/audio-math.ts",
+    wav: "src/wav.ts",
     vad: "src/vad.ts",
     "level-meter": "src/level-meter.ts",
     "echo-filter": "src/echo-filter.ts",
