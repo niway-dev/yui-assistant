@@ -28,6 +28,8 @@ export default defineConfig({
     "session-store": "src/session-store.ts",
     "transcript-md": "src/transcript-md.ts",
     digest: "src/digest.ts",
+    "transcription-port": "src/transcription-port.ts",
+    "speech-from-transcription": "src/speech-from-transcription.ts",
   },
 
   // NOTE: exports are managed by hand in package.json (not `exports: devExports`)

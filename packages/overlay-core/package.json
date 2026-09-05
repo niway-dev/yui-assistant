@@ -37,6 +37,8 @@
     "./session-store": "./src/session-store.ts",
     "./transcript-md": "./src/transcript-md.ts",
     "./digest": "./src/digest.ts",
+    "./transcription-port": "./src/transcription-port.ts",
+    "./speech-from-transcription": "./src/speech-from-transcription.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -67,6 +69,8 @@
       "./session-store": "./dist/session-store.mjs",
       "./transcript-md": "./dist/transcript-md.mjs",
       "./digest": "./dist/digest.mjs",
+      "./transcription-port": "./dist/transcription-port.mjs",
+      "./speech-from-transcription": "./dist/speech-from-transcription.mjs",
       "./package.json": "./package.json"
     }
   },
