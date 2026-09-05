@@ -3507,3 +3507,146 @@ clean of anything unintended: every modified/untracked file is a deliberate, lis
 own deliverables; no `docs/briefings/`, `docs/design/`, or `docs/specs/*-design.md` files were created.
 
 ---
+
+## Phase 11 — Plan 1 spike findings (2026-09-05)
+
+A throwaway spike (Plan 1, Task 0 of `docs/superpowers/plans/2026-09-05-live-transcription-pipeline.md`),
+run _before_ any of the pipeline's real code was written, to test the renderer assumptions that plan makes
+and that nothing in the repository had yet exercised: a 16 kHz `AudioContext`, a Vite-bundled
+`AudioWorklet` under the renderer's `script-src 'self'` CSP, 320-sample mono frames out of both a mono
+microphone and a stereo desktop stream, and whether frames survive a minimize. **Nothing from this spike
+ships**: the worklet file, the tap instrumentation in `use-capture.ts`, the temporary `downmixToMono`
+export in `overlay-core/src/audio-math.ts` and the driver script were all reverted; this section is the
+only artifact.
+
+### What was actually run
+
+Built app, not the dev server: `cd apps/desktop && bun run build`, then the real `out/main/index.js`
+launched through Playwright's Electron driver (`_electron.launch`, throwaway `--user-data-dir`), the same
+pattern `e2e/capture.spec.ts` uses. There is no human at a DevTools console in this environment, so the
+renderer's console was collected over CDP with `page.on("console", …)` and `page.on("pageerror", …)`
+instead — every line quoted below is verbatim renderer output, timestamped relative to launch. The driver
+clicked "Skip for now", clicked "Start capture", let the microphone run alone for ~6 s, then played a
+generated **stereo** WAV (440 Hz left / 660 Hz right, 0.6 amplitude, 48 kHz 16-bit) through the default
+output device with `afplay` (`say` is mono, so it would not have tested the downmix), minimized the window
+for 30 s, restored it, and finally clicked the Settings tab. Real microphone, no fake-device flags.
+
+Environment: macOS 26.5.1 (build 25F80), Electron 44.1.1, Node v22.23.2, worktree at `883ad92`.
+`systemPreferences.getMediaAccessStatus` reported `{"microphone":"granted","screen":"granted"}` for the
+responsible process, so nothing below is a permission-blocked non-observation.
+
+The instrumentation: `new AudioContext({ sampleRate: 16000 })`, `context.audioWorklet.addModule(url)` with
+`import pcmTapWorkletUrl from "./pcm-tap.worklet?worker&url"`, and one
+`new AudioWorkletNode(context, "pcm-tap", { numberOfInputs: 1, numberOfOutputs: 0 })` per channel fed by
+`context.createMediaStreamSource(stream)`. The worklet itself was the plan's own Task 13 source, verbatim.
+`rmsPeak` is an extra field the spike added on top of the planned log line — the peak per-frame RMS since
+the previous line — so that "frames arrived" could be told apart from "frames of silence arrived".
+
+### The five observations
+
+- **(a) A 16 kHz `AudioContext` is accepted and the microphone produces 320-sample frames at that rate —
+  confirmed.** The context reported the rate it was asked for, and the worklet delivered exactly
+  320-sample buffers, one line per 50 frames arriving once per second — i.e. 50 frames/s, one 20 ms frame
+  every 20 ms:
+
+  ```
+  [spike] context rate=16000 state=running
+  [spike] MIC track channelCount=1 trackRate=48000
+  [spike] MIC frames=50 len=320 rate=16000 rmsPeak=0.0011
+  [spike] MIC frames=100 len=320 rate=16000 rmsPeak=0.0019
+  [spike] MIC frames=150 len=320 rate=16000 rmsPeak=0.0019
+  ```
+
+  Note `trackRate=48000` against `rate=16000`: the device really is running at 48 kHz and Web Audio is
+  resampling into the context, which is exactly the arrangement the plan depends on and had not been
+  tested here before.
+
+- **(b) A stereo desktop stream is downmixed to the same 320-sample mono frames — confirmed, and the
+  downmix is measurably a downmix.** The system-audio track arrives with two channels (macOS's
+  `desktop-capturer-legacy` path, `src/main/capture/system-audio-strategy.ts`), and the frames leaving the
+  worklet are still `len=320`. Silence before `afplay`, then the tone:
+
+  ```
+  [spike] SYS track channelCount=2 trackRate=48000
+  [spike] SYS frames=250 len=320 rate=16000 rmsPeak=0.0000
+  MARK afplay-stereo-start          (driver-side marker, not renderer console output)
+  [spike] SYS frames=300 len=320 rate=16000 rmsPeak=0.3105
+  [spike] SYS frames=350 len=320 rate=16000 rmsPeak=0.3105
+  [spike] SYS frames=400 len=320 rate=16000 rmsPeak=0.3105
+  ```
+
+  0.3105 is the arithmetic check that the two channels were averaged rather than one being passed through:
+  averaging two uncorrelated 0.6-amplitude sines gives an expected RMS of `sqrt(2·(0.3²/2)) = 0.300`,
+  whereas taking a single channel would have read `0.6/√2 = 0.424`. The measured value is within 4% of the
+  downmixed figure and 27% below the single-channel one, so the averaging really happened.
+
+- **(c) Frames keep arriving with the window minimized — PASS.** `BrowserWindow.minimize()` on this
+  frameless/transparent window returns `isMinimized() === false` if read synchronously, so the state was
+  re-read after settling and confirmed as `{"minimized":true,"visible":false}`. Across the 30 s the window
+  was minimized, both channels produced exactly 30 log lines each — the same 50 frames/s as when visible,
+  with no gap and no drop — and `SYS` stayed at `rmsPeak=0.3105` throughout, so the frames carried real
+  audio rather than silence. The counter ran continuously from `frames=700` (at minimize) to `frames=2150`
+  (at restore) with no discontinuity. This is the assumption the "background behaviour" requirement rests
+  on, and it holds.
+
+- **(d) Switching to the Settings tab stops capture — CONFIRMED as a defect, exactly as the plan predicts.**
+  `app.tsx` renders one tab at a time, so leaving the Overlay tab unmounts `CapturePanel`, which unmounts
+  `useCapture`, whose unmount effect calls `stop()` and closes the `AudioContext`. Measured: the last
+  `[spike]` line was 0.56 s before the Settings tab click, and **zero** `[spike]` lines were emitted in the
+  6 s after it, on either channel. This is the known defect the plan's Task 14 fixes by moving the capture
+  engine out of the component tree; recorded here as reproduced, not assumed.
+
+- **(e) No CSP violation — PASS.** `addModule` resolved, and the URL it resolved is a plain sibling asset
+  of the built renderer:
+
+  ```
+  [spike] addModule OK url=file:///…/apps/desktop/out/renderer/assets/pcm-tap.worklet-uo7X08Uy.js
+  ```
+
+  Across both runs, every renderer console line (94 per run) was one of the spike's own `log` lines: zero
+  `error`, zero `warning`, zero `pageerror`, and no line matching `csp` / `content security` / `refused` /
+  `violat` — and a blocked worklet would have surfaced as exactly such a console error plus a rejected
+  `addModule`. So `src/renderer/index.html`'s `script-src 'self'` needs **no** relaxation — in particular
+  no `blob:`, which is what a `Blob`-URL-based worklet loader would have forced. Vite's `?worker&url`
+  emits a self-contained IIFE chunk into `out/renderer/assets/`, loaded same-origin.
+
+### Two mechanics worth keeping, beyond the five questions
+
+- `numberOfOutputs: 0` **is** pulled. The tap node is connected to nothing downstream and never reaches
+  `context.destination`, and it still received frames continuously for ~45 s (2250 frames × 20 ms), across
+  a minimize and a restore, until the tab switch tore the context down. The plan's node shape needs
+  no dummy `connect(context.destination)` or zero-gain sink.
+- The worklet's `typeof registerProcessor === "function"` guard survives the production build unchanged —
+  the emitted chunk keeps the guard and the `registerProcessor("pcm-tap", …)` call inside it, so the same
+  module is importable by vitest outside an `AudioWorkletGlobalScope` (what Task 13's accumulator test
+  relies on) without a second build target.
+
+### Not observed in this environment
+
+- **The dev-server renderer.** Only the built app was exercised, where the renderer is loaded over
+  `file://`. Whether `electron-vite dev`'s `http://localhost` origin loads the same worklet under the same
+  CSP was not tested; it is a different origin and a different (unbundled) module graph.
+- **Windows and Linux.** No hardware here, as every phase since Phase 0 has recorded. `(b)` in particular
+  is the macOS `desktop-capturer-legacy` path only; the Windows `display-media-loopback` path was not run.
+- **Long-running stability.** The longest continuous capture measured was ~45 s. Nothing here says
+  anything about drift, buffer growth or device changes over a meeting-length session.
+- **A real speech source.** The stereo source was a synthetic two-tone WAV, chosen because its expected
+  downmixed RMS is computable and therefore checkable. It says nothing about VAD behaviour on speech.
+
+### Clean-room confirmation
+
+`cheating-daddy-cris/` was not opened, listed, grepped or searched at any point during this spike — no path
+under it at all, not even documentation. The worklet code was the plan's own Task 13 block, and
+`downmixToMono` the plan's own Task 1 block, both already authored in this repository's planning documents.
+The only files read outside `docs/` and `.superpowers/` were this app's own
+`src/renderer/src/features/capture/*`, `src/main/capture/system-audio-strategy.ts`, `src/main/overlay/overlay-window.ts`,
+`src/renderer/index.html`, `src/renderer/src/app/app.tsx` and the existing `e2e/*.spec.ts`.
+
+### Reverted before commit
+
+`git checkout -- apps/desktop/src/renderer/src/features/capture/use-capture.ts packages/overlay-core/src/audio-math.ts`,
+plus deletion of `apps/desktop/src/renderer/src/features/capture/pcm-tap.worklet.ts` (Task 13 recreates it,
+with its test) and of the throwaway driver script. `apps/desktop`'s `bun run test` was re-run after the
+revert and `git status` showed only this file modified.
+
+---
