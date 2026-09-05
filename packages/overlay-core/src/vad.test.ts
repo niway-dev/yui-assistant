@@ -4,6 +4,7 @@ import {
   chunkIntoFrames,
   createInitialVadState,
   createVadChannel,
+  vadFlush,
   vadStep,
   type VadConfig,
   type VadSegment,
@@ -304,5 +305,53 @@ describe("chunkIntoFrames", () => {
     expect(frames[1]).toHaveLength(frameSize);
     expect(frames[1]!.slice(0, 10).every((v) => v === 0.5)).toBe(true);
     expect(frames[1]!.slice(10).every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe("flush through a frame boundary (spec §1/§7)", () => {
+  const loud = DEFAULT_VAD_CONFIG.onsetRmsThreshold * 2;
+
+  it("emits the open segment up to and including the cutoff frame, keeps the rest open", () => {
+    // Frames 0..9 are voice; onset confirms at frame 1 (2-frame confirm).
+    const { state } = feed(createInitialVadState(), range(0, 9), loud);
+    const result = vadFlush(state, 5);
+    expect(result.completedSegment?.endReason).toBe("flush");
+    expect(result.completedSegment?.endFrameIndex).toBe(5);
+    expect(result.state.mode).toBe("speech");
+    expect(result.state.segment?.startIndex).toBe(6);
+    expect(result.state.segment?.frames.map((f) => f.index)).toEqual([6, 7, 8, 9]);
+  });
+
+  it("emits everything and returns to idle when the cutoff is at or past the last frame", () => {
+    const { state } = feed(createInitialVadState(), range(0, 9), loud);
+    const result = vadFlush(state, 9);
+    expect(result.completedSegment?.endFrameIndex).toBe(9);
+    expect(result.state.mode).toBe("idle");
+    expect(result.state.segment).toBeNull();
+  });
+
+  it("returns null and leaves state untouched when idle", () => {
+    const state = createInitialVadState();
+    const result = vadFlush(state, 100);
+    expect(result.completedSegment).toBeNull();
+    expect(result.state).toBe(state);
+  });
+
+  it("returns null when the cutoff precedes the open segment entirely, keeping it open", () => {
+    const { state } = feed(createInitialVadState(), range(0, 9), loud);
+    const result = vadFlush(state, -1);
+    expect(result.completedSegment).toBeNull();
+    expect(result.state.mode).toBe("speech");
+  });
+
+  it("VadChannel.flush labels the segment and lastFrameIndex tracks pushes", () => {
+    const channel = createVadChannel("mic");
+    expect(channel.lastFrameIndex()).toBe(-1);
+    for (let i = 0; i < 10; i += 1) channel.pushFrame(new Float32Array(8).fill(loud));
+    expect(channel.lastFrameIndex()).toBe(9);
+    const flushed = channel.flush(9);
+    expect(flushed?.channel).toBe("mic");
+    expect(flushed?.endReason).toBe("flush");
+    expect(channel.flush(9)).toBeNull();
   });
 });

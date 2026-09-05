@@ -108,7 +108,7 @@ export const DEFAULT_VAD_CONFIG: VadConfig = {
   maxSegmentSeconds: 12,
 };
 
-export type VadSegmentEndReason = "silence" | "max-length";
+export type VadSegmentEndReason = "silence" | "max-length" | "flush";
 
 export interface VadSegment {
   /** Index (0-based, in frame units) of the segment's first frame, including pre-roll. */
@@ -310,6 +310,46 @@ function handleSpeechFrame(
   };
 }
 
+/**
+ * Pure flush: closes the open segment through `cutoffFrameIndexInclusive`
+ * (spec §7's "explicit sample-position boundary", expressed in frames — a
+ * frame is the VAD's unit; 20 ms at the shipped config). Frames after the
+ * cutoff stay open as a new segment so audio after an Ask is never lost or
+ * attributed to the wrong side of the boundary. Idle state, or a cutoff
+ * before the segment started, flushes nothing.
+ */
+export function vadFlush(
+  state: VadState,
+  cutoffFrameIndexInclusive: number,
+  config: VadConfig = DEFAULT_VAD_CONFIG,
+): VadStepResult {
+  if (state.mode !== "speech" || !state.segment) {
+    return { state, completedSegment: null };
+  }
+  const frames = state.segment.frames;
+  const emitted = frames.filter((entry) => entry.index <= cutoffFrameIndexInclusive);
+  if (emitted.length === 0) {
+    return { state, completedSegment: null };
+  }
+  const remainder = frames.filter((entry) => entry.index > cutoffFrameIndexInclusive);
+  const completedSegment = buildSegment(emitted, "flush", config.frameDurationMs);
+  if (remainder.length === 0) {
+    return {
+      state: { mode: "idle", ring: state.ring, consecutiveSilenceFrames: 0, segment: null },
+      completedSegment,
+    };
+  }
+  return {
+    state: {
+      mode: "speech",
+      ring: state.ring,
+      consecutiveSilenceFrames: countTrailingSilence(remainder, config.offsetRmsThreshold),
+      segment: { startIndex: remainder[0]!.index, frames: remainder },
+    },
+    completedSegment,
+  };
+}
+
 function countTrailingSilence(entries: RingEntry[], offsetRmsThreshold: number): number {
   let count = 0;
   for (let i = entries.length - 1; i >= 0; i -= 1) {
@@ -323,6 +363,10 @@ export interface VadChannel {
   readonly channel: string;
   /** Feeds one frame of audio; returns a completed, channel-labelled segment when one just closed. */
   pushFrame(samples: Float32Array): (VadSegment & { channel: string }) | null;
+  /** Closes the open segment through this frame index (inclusive) — spec §7's Ask cutoff. `null` when nothing is open at or before it. */
+  flush(cutoffFrameIndexInclusive: number): (VadSegment & { channel: string }) | null;
+  /** Index of the most recently pushed frame, −1 before the first push — the renderer records this at Ask activation as the cutoff. */
+  lastFrameIndex(): number;
   reset(): void;
 }
 
@@ -345,6 +389,18 @@ export function createVadChannel(
       state = nextState;
       nextIndex += 1;
       return completedSegment ? { ...completedSegment, channel } : null;
+    },
+    flush(cutoffFrameIndexInclusive: number) {
+      const { state: nextState, completedSegment } = vadFlush(
+        state,
+        cutoffFrameIndexInclusive,
+        config,
+      );
+      state = nextState;
+      return completedSegment ? { ...completedSegment, channel } : null;
+    },
+    lastFrameIndex() {
+      return nextIndex - 1;
     },
     reset() {
       state = createInitialVadState();
