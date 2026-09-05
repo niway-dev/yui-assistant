@@ -1,0 +1,64 @@
+import { access } from "node:fs/promises";
+import { join } from "node:path";
+
+/**
+ * Where the app looks for the local transcription runtime (spec §5; ADR-0012
+ * Stage 1). Fixed layout under `userData`; never `PATH`, never a package
+ * manager. Plan 2 replaces this function's body with catalog resolution and
+ * download — its signature and return type stay.
+ */
+export const WHISPER_SERVER_VERSION = "v1.9.2";
+export const DEFAULT_WHISPER_MODEL_ID = "large-v3-turbo";
+
+const MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9.-]*$/i;
+
+export type RuntimeResolution =
+  | { ok: true; binaryPath: string; modelPath: string; modelId: string }
+  | {
+      ok: false;
+      missing: Array<{ what: "binary" | "model"; expectedPath: string }>;
+      instructions: string;
+    };
+
+export function whisperBinaryPath(userData: string): string {
+  return join(userData, "runtimes", "whisper-server", WHISPER_SERVER_VERSION, "whisper-server");
+}
+
+export function whisperModelPath(userData: string, modelId: string): string {
+  return join(userData, "models", "whisper", `ggml-${modelId}.bin`);
+}
+
+export function setupInstructions(userData: string, modelId: string): string {
+  return [
+    "Local Whisper is not installed for this app yet. From the repository root run:",
+    `  bash apps/desktop/scripts/setup-local-runtimes.sh --user-data "${userData}" --model ${modelId}`,
+    "It builds whisper-server from the pinned whisper.cpp tag and places the model file (see docs/adr/0012-local-runtime-binaries.md).",
+  ].join("\n");
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function resolveWhisperRuntime(
+  userData: string,
+  modelId: string,
+): Promise<RuntimeResolution> {
+  if (!MODEL_ID_PATTERN.test(modelId)) {
+    throw new Error(`runtime-locator: invalid model id "${modelId}"`);
+  }
+  const binaryPath = whisperBinaryPath(userData);
+  const modelPath = whisperModelPath(userData, modelId);
+  const missing: Array<{ what: "binary" | "model"; expectedPath: string }> = [];
+  if (!(await exists(binaryPath))) missing.push({ what: "binary", expectedPath: binaryPath });
+  if (!(await exists(modelPath))) missing.push({ what: "model", expectedPath: modelPath });
+  if (missing.length > 0) {
+    return { ok: false, missing, instructions: setupInstructions(userData, modelId) };
+  }
+  return { ok: true, binaryPath, modelPath, modelId };
+}
