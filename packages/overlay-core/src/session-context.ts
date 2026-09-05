@@ -18,7 +18,13 @@
 export type Speaker = "them" | "me";
 
 interface BaseSessionEvent {
-  /** Epoch milliseconds. Event logs are append-only, so `t` is expected non-decreasing across a session. */
+  /**
+   * Epoch milliseconds of the event's own moment (speech onset, screenshot
+   * time, ask time). Not guaranteed monotonic across a log: a transcription
+   * lands after the audio it describes, so a `speech` event can be appended
+   * after a `screen` event with a later `t`. Consumers that care about order
+   * sort by `t` (`thread-view.ts`, `transcript-md.ts`, `digest.ts`).
+   */
   t: number;
 }
 
@@ -26,6 +32,8 @@ export interface SpeechEvent extends BaseSessionEvent {
   kind: "speech";
   speaker: Speaker;
   text: string;
+  /** How long the turn lasted, in ms (audio time). Absent on events written before this field existed. */
+  durationMs?: number;
   /**
    * Set by `echo-filter.ts` per D23: a mic turn that closely matches a
    * recent system-channel turn is *flagged*, never deleted or mutated away.

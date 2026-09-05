@@ -290,3 +290,13 @@ describe("runSessionDigest", () => {
     },
   );
 });
+
+describe("buildDigestTranscript ordering (spec §6)", () => {
+  it("sorts by t so a late-appended earlier turn reads in spoken order", () => {
+    const text = buildDigestTranscript([
+      { t: 2_000, kind: "speech", speaker: "me", text: "second" },
+      { t: 1_000, kind: "speech", speaker: "them", text: "first" },
+    ]);
+    expect(text).toBe("them: first\nme: second");
+  });
+});

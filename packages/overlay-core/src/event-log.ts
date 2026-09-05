@@ -37,7 +37,9 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
       return (
         (record.speaker === "them" || record.speaker === "me") &&
         typeof record.text === "string" &&
-        (record.echo === undefined || record.echo === true)
+        (record.echo === undefined || record.echo === true) &&
+        (record.durationMs === undefined ||
+          (typeof record.durationMs === "number" && Number.isFinite(record.durationMs)))
       );
     case "screen":
       return (

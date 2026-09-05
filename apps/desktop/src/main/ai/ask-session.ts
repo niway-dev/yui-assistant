@@ -69,7 +69,8 @@ function parseDataUrl(dataUrl: string): ProviderContentPart | null {
 }
 
 function buildTranscript(events: SessionEvent[]): string {
-  const lines = events
+  const lines = [...events]
+    .sort((a, b) => a.t - b.t)
     .filter(isSpeechEvent)
     .filter((event) => !event.echo)
     .map((event) => `${event.speaker}: ${event.text}`);

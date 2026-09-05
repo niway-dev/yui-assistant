@@ -245,4 +245,43 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       base64Data: "ZmFrZS1wbmctYnl0ZXM=",
     });
   });
+
+  it("sorts the transcript by t so a late-appended earlier turn reads in spoken order (spec §6)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    await eventLog.append({ t: 2000, kind: "speech", speaker: "me", text: "second" });
+    await eventLog.append({ t: 1000, kind: "speech", speaker: "them", text: "first" });
+
+    let capturedRequest: ProviderRequest | undefined;
+    const port: ProviderPort = {
+      sendToProvider: (request) => {
+        capturedRequest = request;
+        return (async function* () {
+          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+        })();
+      },
+    };
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "What happened?" },
+        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+      ),
+    );
+
+    const content = capturedRequest?.messages[0]?.content;
+    expect(Array.isArray(content)).toBe(true);
+    if (!Array.isArray(content)) throw new Error("unreachable");
+    const textPart = content[0];
+    if (textPart?.type !== "text") throw new Error("unreachable");
+    expect(textPart.text).toContain("them: first\nme: second");
+  });
 });
