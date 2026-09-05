@@ -40,7 +40,6 @@ function broadcastToAllWindows(channel: string, payload: unknown): void {
   }
 }
 
-
 // Namespaces the app's data directory, the Windows taskbar grouping, and —
 // via the built app's Info.plist `CFBundleIdentifier` — what macOS keys TCC
 // (Screen Recording/Microphone) permission entries on. Must match `appId` in
