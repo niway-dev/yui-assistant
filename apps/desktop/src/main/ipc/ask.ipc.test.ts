@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { createProfile } from "@invisible-assistant/overlay-core/profile";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { BrowserWindow, ipcMain } from "electron";
+import { IPC_CHANNELS, type FlushRequest } from "@shared/types";
+import type { AskStreamEvent } from "@shared/types/ask";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskSessionDeps } from "../ai/ask-session";
 import { registerAskIpc } from "./ask.ipc";
@@ -124,5 +126,170 @@ describe("registerAskIpc", () => {
     await expect(invoke("ask:ask", { question: "hi" })).rejects.toThrow(/ask:ask expects/);
     await expect(invoke("ask:ask", null)).rejects.toThrow(/ask:ask expects/);
     expect(resolveProvider).not.toHaveBeenCalled();
+  });
+});
+
+describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
+  /** The same shape the first suite builds inline: a provider that answers at once. */
+  function scriptedDeps(): AskSessionDeps {
+    return {
+      profilesRoot,
+      eventLog: fakeEventLog(),
+      resolveProvider: async () => ({
+        ok: true,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+        port: {
+          sendToProvider: () =>
+            (async function* () {
+              yield { type: "done" as const, text: "hi", finishReason: "stop" as const };
+            })(),
+        },
+      }),
+      readScreenshotAsDataUrl: async () => null,
+    };
+  }
+
+  function chunks(): AskStreamEvent[] {
+    return sentTo
+      .filter((sent) => sent.channel === IPC_CHANNELS.askChunk)
+      .map((sent) => (sent.payload as { event: AskStreamEvent }).event);
+  }
+
+  it("broadcasts a flush request carrying the renderer's cutoff, waits for the matching reply, then waits for the barrier", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const calls: string[] = [];
+    const ipc = {
+      requestFlush: vi.fn((_request: FlushRequest) => {
+        calls.push("flush");
+      }),
+      awaitFlushComplete: vi.fn(async () => {
+        calls.push("reply");
+        return {
+          requestId: "x",
+          sessionId: "s1",
+          engineRunId: "run",
+          lastSequenceByChannel: { mic: 2, system: null },
+        };
+      }),
+      broadcastState: vi.fn(),
+    };
+    const service = {
+      waitForSettled: vi.fn(async (barrier: Record<string, number | null>) => {
+        calls.push(`settle:${JSON.stringify(barrier)}`);
+        return { settled: true, pending: 0, cancelled: false };
+      }),
+      currentRunId: () => "run",
+    };
+
+    registerAskIpc({
+      askSessionDeps: scriptedDeps(),
+      transcription: {
+        ipc: ipc as never,
+        service: service as never,
+        getCurrentSessionId: () => "s1",
+      },
+    });
+
+    await invoke(IPC_CHANNELS.askAsk, {
+      profileSlug: profile.slug,
+      question: "q",
+      captureCutoff: { atEpochMs: 1, lastFrameIndexByChannel: { mic: 5, system: null } },
+    });
+
+    await vi.waitFor(() => {
+      expect(calls).toHaveLength(3);
+    });
+    expect(calls).toEqual(["flush", "reply", 'settle:{"mic":2,"system":null}']);
+    expect(ipc.requestFlush.mock.calls[0]?.[0]).toMatchObject({
+      sessionId: "s1",
+      engineRunId: "run",
+      cutoff: { atEpochMs: 1 },
+    });
+  });
+
+  it("ask:resolve-pending routes the decision to the waiting ask and rejects unknown decisions", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const ipc = {
+      requestFlush: vi.fn(),
+      // Nobody confirms the flush, so preparation ends incomplete and the
+      // person — not main — decides what to do about it.
+      awaitFlushComplete: vi.fn(async () => null),
+      broadcastState: vi.fn(),
+    };
+    const service = { waitForSettled: vi.fn(), currentRunId: () => "run" };
+
+    registerAskIpc({
+      askSessionDeps: scriptedDeps(),
+      transcription: {
+        ipc: ipc as never,
+        service: service as never,
+        getCurrentSessionId: () => "s1",
+      },
+    });
+
+    const { askId } = await invoke<{ askId: string }>(IPC_CHANNELS.askAsk, {
+      profileSlug: profile.slug,
+      question: "q",
+      captureCutoff: { atEpochMs: 1, lastFrameIndexByChannel: { mic: 5, system: null } },
+    });
+
+    await vi.waitFor(() => {
+      expect(chunks().map((event) => event.type)).toContain("context-incomplete");
+    });
+
+    await expect(
+      invoke(IPC_CHANNELS.askResolvePending, { askId, decision: "later" }),
+    ).rejects.toThrow(/decision/);
+
+    await invoke(IPC_CHANNELS.askResolvePending, { askId, decision: "cancel" });
+    await vi.waitFor(() => {
+      expect(chunks().at(-1)).toEqual({ type: "cancelled" });
+    });
+    expect(service.waitForSettled).not.toHaveBeenCalled();
+  });
+
+  it("session close aborts an ask still preparing: it yields cancelled and appends nothing", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const ipc = {
+      requestFlush: vi.fn(),
+      awaitFlushComplete: vi.fn(async () => ({
+        requestId: "x",
+        sessionId: "s1",
+        engineRunId: "run",
+        lastSequenceByChannel: { mic: 1, system: null },
+      })),
+      broadcastState: vi.fn(),
+    };
+    // The session closes while the ask waits on the barrier — exactly what
+    // `bootstrap()`'s `onClosing` does through `abortAll()`.
+    const service = {
+      waitForSettled: vi.fn(async () => {
+        askIpc.abortAll();
+        return { settled: false, pending: 1, cancelled: true };
+      }),
+      currentRunId: () => "run",
+    };
+    const eventLog = fakeEventLog();
+
+    const askIpc = registerAskIpc({
+      askSessionDeps: { ...scriptedDeps(), eventLog },
+      transcription: {
+        ipc: ipc as never,
+        service: service as never,
+        getCurrentSessionId: () => "s1",
+      },
+    });
+
+    await invoke(IPC_CHANNELS.askAsk, {
+      profileSlug: profile.slug,
+      question: "q",
+      captureCutoff: { atEpochMs: 1, lastFrameIndexByChannel: { mic: 5, system: null } },
+    });
+
+    await vi.waitFor(() => {
+      expect(chunks().at(-1)).toEqual({ type: "cancelled" });
+    });
+    expect(eventLog.append).not.toHaveBeenCalled();
   });
 });

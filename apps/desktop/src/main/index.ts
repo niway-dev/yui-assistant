@@ -208,8 +208,9 @@ async function bootstrap(): Promise<void> {
     },
   });
   // `registerSessionIpc` is deliberately *not* called here: its `onStarted`/
-  // `onClosing` hooks need the transcription service, which in turn needs
-  // `threadIpc`. See its call below, after both exist.
+  // `onClosing` hooks need the transcription service (which in turn needs
+  // `threadIpc`) and the Ask subsystem's `abortAll`. See its call below, after
+  // all three exist.
 
   // Resume on next launch (Phase 9's own testable startup behaviour): any
   // session left `pending` below the attempt cap (D24) — e.g. the app was
@@ -253,20 +254,13 @@ async function bootstrap(): Promise<void> {
     getReplayFixtures: () => loadReplayFixtures(process.env),
   });
 
-  // Session lifecycle (Phase 9), now also the engine's start/stop trigger
-  // (spec §7): starting a session starts the engine without waiting for
-  // Whisper, and closing one invalidates the run before the durable close so
-  // no in-flight result can land in a session that is already closed.
-  registerSessionIpc({
-    sessionsRoot,
-    sessionManager,
-    onStarted: (sessionId) => {
-      transcriptionService.start(sessionId);
-    },
-    onClosing: () => transcriptionService.stop(),
-  });
-
-  registerAskIpc({
+  // Ask, now also the owner of the cutoff protocol (spec §7): it broadcasts
+  // the flush the renderer's frozen cutoff asks for, waits a bounded time for
+  // the engine's barrier, and asks the person what to do when the context is
+  // still incomplete. Registered before `registerSessionIpc` below because
+  // that subsystem's `onClosing` needs `abortAll` — session close cancels
+  // preparation and any in-flight ask.
+  const askIpc = registerAskIpc({
     askSessionDeps: {
       profilesRoot,
       eventLog: sessionManager.eventLog,
@@ -277,6 +271,28 @@ async function bootstrap(): Promise<void> {
           ? readScreenshotAsDataUrl(screenshotsRoot, imageRef)
           : Promise.resolve(null);
       },
+    },
+    transcription: {
+      ipc: transcriptionIpc,
+      service: transcriptionService,
+      getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
+    },
+  });
+
+  // Session lifecycle (Phase 9), now also the engine's start/stop trigger
+  // (spec §7): starting a session starts the engine without waiting for
+  // Whisper, and closing one aborts every in-flight ask and then invalidates
+  // the run before the durable close, so no in-flight result can land in a
+  // session that is already closed.
+  registerSessionIpc({
+    sessionsRoot,
+    sessionManager,
+    onStarted: (sessionId) => {
+      transcriptionService.start(sessionId);
+    },
+    onClosing: () => {
+      askIpc.abortAll();
+      return transcriptionService.stop();
     },
   });
 
