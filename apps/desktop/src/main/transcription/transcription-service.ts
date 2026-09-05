@@ -1,0 +1,497 @@
+import { randomBytes } from "node:crypto";
+import type { EchoCandidateTurn } from "@invisible-assistant/overlay-core/echo-filter";
+import { DEFAULT_ECHO_FILTER_CONFIG } from "@invisible-assistant/overlay-core/echo-filter";
+import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
+import { speechFromTranscription } from "@invisible-assistant/overlay-core/speech-from-transcription";
+import type { TranscriptionPort } from "@invisible-assistant/overlay-core/transcription-port";
+import { DEFAULT_VAD_CONFIG } from "@invisible-assistant/overlay-core/vad";
+import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
+import {
+  CAPTURE_CHANNELS,
+  SEGMENT_SAMPLE_RATE,
+  isSegmentEndReason,
+  type CaptureChannel,
+  type CaptureStateReport,
+  type SubmitSegmentResult,
+  type SubmittedSegment,
+  type TranscriptionEngineState,
+} from "@shared/types";
+import { resolveWhisperRuntime, type RuntimeResolution } from "./runtime-locator";
+import {
+  cleanupOrphanedWhisperServer,
+  startWhisperServer,
+  type WhisperProcessHandle,
+} from "./whisper-process";
+import { createWhisperServerTranscription } from "./whisper-server-transcription";
+
+export interface TranscriptionServiceDeps {
+  userData: string;
+  modelId: string;
+  getCurrentSessionId: () => string | null;
+  appendAndBroadcast: (event: SessionEvent) => Promise<void>;
+  onStateChanged: (state: TranscriptionEngineState) => void;
+  locate?: (userData: string, modelId: string) => Promise<RuntimeResolution>;
+  startProcess?: (options: {
+    binaryPath: string;
+    modelPath: string;
+    userData: string;
+    engineRunId: string;
+  }) => Promise<WhisperProcessHandle>;
+  cleanupOrphans?: (userData: string) => Promise<unknown>;
+  createPort?: (baseUrl: string) => TranscriptionPort;
+  /**
+   * Injected clock, part of the deps contract the IPC surface and the
+   * benchmark construct. The service itself reads no wall clock: every time it
+   * reasons about (`t`, `durationMs`, the echo window) is audio time carried
+   * on the segment, so a fake clock changes nothing here today.
+   */
+  now?: () => number;
+  maxQueueDepth?: number;
+  maxSegmentSeconds?: number;
+  consecutiveFailureLimit?: number;
+}
+
+export interface SettleResult {
+  settled: boolean;
+  pending: number;
+  cancelled: boolean;
+}
+
+interface Run {
+  id: string;
+  sessionId: string;
+  handle: WhisperProcessHandle | null;
+  port: TranscriptionPort | null;
+  queue: SubmittedSegment[];
+  inFlight: { segment: SubmittedSegment; abort: AbortController } | null;
+  /** Accepted, not yet settled, per channel — the settle barrier's only input. */
+  outstanding: Record<CaptureChannel, Set<number>>;
+  seen: Record<CaptureChannel, Set<number>>;
+  recentThem: EchoCandidateTurn[];
+  consecutiveFailures: number;
+  invalidated: boolean;
+}
+
+interface Waiter {
+  barrier: Record<CaptureChannel, number | null>;
+  resolve: (r: SettleResult) => void;
+  timer: ReturnType<typeof setTimeout>;
+  signal?: AbortSignal;
+  onAbort?: () => void;
+}
+
+const DURATION_TOLERANCE_MS = 1;
+
+function emptyChannels<T>(make: () => T): Record<CaptureChannel, T> {
+  return { mic: make(), system: make() };
+}
+
+/**
+ * The live transcription orchestrator (spec §6). Owns exactly one run at a
+ * time; everything session-shaped is re-validated at the two points a stale
+ * result could leak — on receipt and just before append.
+ */
+export class TranscriptionService {
+  private run: Run | null = null;
+  private status: TranscriptionEngineState["status"] = "stopped";
+  private detail: string | null = null;
+  private droppedCount = 0;
+  private speakingChannels: CaptureChannel[] = [];
+  private waiters = new Set<Waiter>();
+  private readonly maxQueueDepth: number;
+  private readonly maxBytes: number;
+  private readonly failureLimit: number;
+
+  constructor(private readonly deps: TranscriptionServiceDeps) {
+    this.maxQueueDepth = deps.maxQueueDepth ?? 20;
+    const maxSeconds = deps.maxSegmentSeconds ?? DEFAULT_VAD_CONFIG.maxSegmentSeconds;
+    this.maxBytes = (maxSeconds + 1) * SEGMENT_SAMPLE_RATE * 2;
+    this.failureLimit = deps.consecutiveFailureLimit ?? 3;
+  }
+
+  getState(): TranscriptionEngineState {
+    return {
+      status: this.status,
+      engineRunId: this.run && !this.run.invalidated ? this.run.id : null,
+      modelId: this.deps.modelId,
+      detail: this.detail,
+      queueDepth: this.run?.queue.length ?? 0,
+      inFlight: this.run?.inFlight !== null && this.run?.inFlight !== undefined,
+      speakingChannels: [...this.speakingChannels],
+      droppedCount: this.droppedCount,
+    };
+  }
+
+  currentRunId(): string | null {
+    return this.run && !this.run.invalidated ? this.run.id : null;
+  }
+
+  /**
+   * Synchronous: assigns the run id and enters `preparing`; locate/spawn/
+   * readiness continue in the background and report through `onStateChanged`.
+   * Nothing waits on Whisper (spec §7 "Start session").
+   */
+  start(sessionId: string): { engineRunId: string } {
+    if (this.run && !this.run.invalidated) {
+      throw new Error("transcription-service: a run is already active; stop it first");
+    }
+    const run: Run = {
+      id: randomBytes(8).toString("hex"),
+      sessionId,
+      handle: null,
+      port: null,
+      queue: [],
+      inFlight: null,
+      outstanding: emptyChannels(() => new Set<number>()),
+      seen: emptyChannels(() => new Set<number>()),
+      recentThem: [],
+      consecutiveFailures: 0,
+      invalidated: false,
+    };
+    this.run = run;
+    this.droppedCount = 0;
+    this.detail = null;
+    this.speakingChannels = [];
+    this.setStatus("preparing");
+    void this.prepare(run);
+    return { engineRunId: run.id };
+  }
+
+  private async prepare(run: Run): Promise<void> {
+    try {
+      await (this.deps.cleanupOrphans ?? cleanupOrphanedWhisperServer)(this.deps.userData);
+      const resolution = await (this.deps.locate ?? resolveWhisperRuntime)(
+        this.deps.userData,
+        this.deps.modelId,
+      );
+      if (run.invalidated) return;
+      if (!resolution.ok) {
+        this.fail(
+          run,
+          `${resolution.missing.map((m) => `${m.what} missing: ${m.expectedPath}`).join("; ")}\n${resolution.instructions}`,
+        );
+        return;
+      }
+      const handle = await (this.deps.startProcess ?? startWhisperServer)({
+        binaryPath: resolution.binaryPath,
+        modelPath: resolution.modelPath,
+        userData: this.deps.userData,
+        engineRunId: run.id,
+      });
+      if (run.invalidated) {
+        void handle.stop();
+        return;
+      }
+      run.handle = handle;
+      run.port = (this.deps.createPort ?? createWhisperServerTranscription)(handle.baseUrl);
+      // No watcher on `handle.exited`: a child that dies before readiness never
+      // produces a handle at all (`startWhisperServer` throws with the stderr
+      // tail, and the catch below turns that into `error`), and one that dies
+      // afterwards is only visible here as failing requests — which the
+      // consecutive-failure limit already escalates to `error`. Watching the
+      // promise would add a second, stderr-less path to the same state.
+      this.setStatus("ready");
+      void this.pump(run);
+    } catch (error) {
+      if (!run.invalidated) this.fail(run, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private fail(run: Run, message: string): void {
+    this.detail = message;
+    this.setStatus("error");
+    run.invalidated = true;
+    run.inFlight?.abort.abort();
+    for (const segment of run.queue) this.settle(run, segment, true);
+    run.queue = [];
+    if (run.inFlight) {
+      this.settle(run, run.inFlight.segment, true);
+      run.inFlight = null;
+    }
+    const handle = run.handle;
+    run.handle = null;
+    if (handle) void handle.stop();
+    this.resolveWaiters(true);
+    this.emit();
+  }
+
+  /**
+   * Invalidates the run for submissions and results, aborts the in-flight
+   * request, discards the queue, reaps the child. Resolves once the run is
+   * invalid — not once the child has exited, because spec §7 Close forbids
+   * holding the live-session interface for process-exit grace time. The
+   * coordinated app quit is the one caller that wants the child reaped before
+   * it proceeds, and passes `awaitChild: true`.
+   */
+  async stop(options?: { awaitChild?: boolean }): Promise<void> {
+    const run = this.run;
+    if (!run) return;
+    run.invalidated = true;
+    run.inFlight?.abort.abort();
+    run.queue = [];
+    run.inFlight = null;
+    const handle = run.handle;
+    run.handle = null;
+    this.run = null;
+    this.speakingChannels = [];
+    this.detail = null;
+    this.setStatus("stopped");
+    this.resolveWaiters(true);
+    if (!handle) return;
+    if (options?.awaitChild) await handle.stop();
+    else void handle.stop(); // reaped asynchronously (spec §7 Close)
+  }
+
+  submit(candidate: unknown): SubmitSegmentResult {
+    const run = this.run;
+    const refuse = (reason: string): SubmitSegmentResult => {
+      this.droppedCount += 1;
+      this.emit();
+      return { accepted: false, reason };
+    };
+    if (!run || run.invalidated || this.status === "error" || this.status === "stopped") {
+      return refuse("no active transcription run");
+    }
+    const v = validateSegment(candidate, this.maxBytes);
+    if (!v.ok) return refuse(v.reason);
+    const segment = v.segment;
+    if (segment.engineRunId !== run.id) return refuse("stale engine run");
+    if (
+      segment.sessionId !== run.sessionId ||
+      segment.sessionId !== this.deps.getCurrentSessionId()
+    ) {
+      return refuse("segment belongs to another session");
+    }
+    // A duplicate is refused "without creating duplicate work" (spec §2) but
+    // is not a drop: the original was accepted and no audio was lost, so
+    // counting it would overstate what the user is missing.
+    if (run.seen[segment.channel].has(segment.sequence)) {
+      return {
+        accepted: false,
+        reason: `duplicate sequence ${segment.sequence} on ${segment.channel}`,
+      };
+    }
+    run.seen[segment.channel].add(segment.sequence);
+    run.outstanding[segment.channel].add(segment.sequence);
+    run.queue.push(segment);
+    if (run.queue.length > this.maxQueueDepth) {
+      const dropped = run.queue.shift()!;
+      this.settle(run, dropped, true);
+      this.detail = `Transcription is falling behind; ${this.droppedCount} segment(s) dropped`;
+    }
+    this.emit();
+    if (this.status === "ready") void this.pump(run);
+    return { accepted: true };
+  }
+
+  reportCaptureState(report: CaptureStateReport): void {
+    if (!this.run || report.engineRunId !== this.run.id) return;
+    this.speakingChannels = [...report.speakingChannels];
+    this.emit();
+  }
+
+  /**
+   * Resolves when every accepted segment with sequence ≤ `barrier[channel]`
+   * has settled (transcribed, empty, failed or dropped), or at the deadline,
+   * or on `stop()`/abort. The barrier is fixed at the call: later speech never
+   * extends it, and failure or a drop counts as settled-but-missing, not as
+   * successfully transcribed (spec §7 "Ask cutoff and completeness").
+   */
+  waitForSettled(
+    barrier: Record<CaptureChannel, number | null>,
+    deadlineMs: number,
+    signal?: AbortSignal,
+  ): Promise<SettleResult> {
+    return new Promise((resolve) => {
+      if (!this.run || this.run.invalidated) {
+        resolve({ settled: false, pending: 0, cancelled: true });
+        return;
+      }
+      const pending = this.pendingFor(this.run, barrier);
+      if (pending === 0) {
+        resolve({ settled: true, pending: 0, cancelled: false });
+        return;
+      }
+      const waiter: Waiter = {
+        barrier,
+        resolve,
+        signal,
+        timer: setTimeout(() => {
+          this.waiters.delete(waiter);
+          resolve({
+            settled: false,
+            pending: this.run ? this.pendingFor(this.run, barrier) : 0,
+            cancelled: false,
+          });
+        }, deadlineMs),
+      };
+      if (signal) {
+        waiter.onAbort = () => {
+          clearTimeout(waiter.timer);
+          this.waiters.delete(waiter);
+          resolve({
+            settled: false,
+            pending: this.run ? this.pendingFor(this.run, barrier) : 0,
+            cancelled: true,
+          });
+        };
+        signal.addEventListener("abort", waiter.onAbort, { once: true });
+      }
+      this.waiters.add(waiter);
+    });
+  }
+
+  private pendingFor(run: Run, barrier: Record<CaptureChannel, number | null>): number {
+    let count = 0;
+    for (const channel of CAPTURE_CHANNELS) {
+      const limit = barrier[channel];
+      if (limit === null) continue;
+      for (const sequence of run.outstanding[channel]) if (sequence <= limit) count += 1;
+    }
+    return count;
+  }
+
+  private resolveWaiters(cancelled: boolean): void {
+    for (const waiter of this.waiters) {
+      clearTimeout(waiter.timer);
+      if (waiter.onAbort && waiter.signal)
+        waiter.signal.removeEventListener("abort", waiter.onAbort);
+      const pending = this.run && !cancelled ? this.pendingFor(this.run, waiter.barrier) : 0;
+      if (cancelled) waiter.resolve({ settled: false, pending, cancelled: true });
+      else if (pending === 0) waiter.resolve({ settled: true, pending: 0, cancelled: false });
+      else continue;
+      this.waiters.delete(waiter);
+    }
+  }
+
+  /**
+   * Idempotent on purpose: a failing in-flight segment is settled by `pump`'s
+   * catch and again by `fail()`, which sweeps whatever is still in flight. The
+   * `delete` result is the guard — settling twice must not count two drops.
+   */
+  private settle(run: Run, segment: SubmittedSegment, dropped: boolean): void {
+    if (!run.outstanding[segment.channel].delete(segment.sequence)) return;
+    if (dropped) this.droppedCount += 1;
+    this.resolveWaiters(false);
+  }
+
+  private async pump(run: Run): Promise<void> {
+    if (run.inFlight || run.invalidated || this.status !== "ready" || !run.port) return;
+    const segment = run.queue.shift();
+    if (!segment) {
+      // Draining the queue clears the overflow notice — and only then is there
+      // anything to broadcast. An idle pump over an already-clean state emits
+      // nothing, so `ready` is reported once, not once per empty poll.
+      if (this.detail?.startsWith("Transcription is falling behind")) {
+        this.detail = null;
+        this.emit();
+      }
+      return;
+    }
+    const abort = new AbortController();
+    run.inFlight = { segment, abort };
+    this.emit();
+    try {
+      const response = await run.port.transcribe(
+        encodeWav16(segment.pcm16, SEGMENT_SAMPLE_RATE),
+        abort.signal,
+      );
+      if (run.invalidated) return;
+      const stillCurrent =
+        this.run === run &&
+        segment.sessionId === this.deps.getCurrentSessionId() &&
+        segment.engineRunId === run.id;
+      if (!stillCurrent) {
+        this.settle(run, segment, true);
+        return;
+      }
+      run.consecutiveFailures = 0;
+      const cutoff = segment.startedAt - DEFAULT_ECHO_FILTER_CONFIG.windowMs;
+      run.recentThem = run.recentThem.filter((turn) => turn.t >= cutoff);
+      const event = speechFromTranscription(
+        {
+          channel: segment.channel,
+          startedAt: segment.startedAt,
+          closedAt: segment.closedAt,
+          response,
+        },
+        run.recentThem,
+      );
+      if (event) {
+        await this.deps.appendAndBroadcast(event);
+        if (event.speaker === "them")
+          run.recentThem.push({ t: event.t, speaker: "them", text: event.text });
+      }
+      this.settle(run, segment, false);
+    } catch (error) {
+      if (run.invalidated) return;
+      run.consecutiveFailures += 1;
+      this.settle(run, segment, true);
+      this.detail = `Transcription failed: ${error instanceof Error ? error.message : String(error)}`;
+      if (run.consecutiveFailures >= this.failureLimit) {
+        this.fail(run, `${this.failureLimit} consecutive transcription failures — engine stopped`);
+        return;
+      }
+    } finally {
+      if (run.inFlight?.segment === segment) run.inFlight = null;
+      this.emit();
+    }
+    void this.pump(run);
+  }
+
+  private setStatus(status: TranscriptionEngineState["status"]): void {
+    this.status = status;
+    this.emit();
+  }
+
+  private emit(): void {
+    this.deps.onStateChanged(this.getState());
+  }
+}
+
+type Validation = { ok: true; segment: SubmittedSegment } | { ok: false; reason: string };
+
+/** Spec §2 "Validation on receipt" — trusts nothing from the renderer, even though we wrote it. */
+export function validateSegment(candidate: unknown, maxBytes: number): Validation {
+  if (typeof candidate !== "object" || candidate === null) {
+    return { ok: false, reason: "segment must be an object" };
+  }
+  const s = candidate as Record<string, unknown>;
+  const isInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+  const isFinite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  if (typeof s["sessionId"] !== "string" || s["sessionId"].length === 0) {
+    return { ok: false, reason: "missing session id" };
+  }
+  if (typeof s["engineRunId"] !== "string" || s["engineRunId"].length === 0) {
+    return { ok: false, reason: "missing engine run id" };
+  }
+  if (s["channel"] !== "mic" && s["channel"] !== "system") {
+    return { ok: false, reason: "unknown channel" };
+  }
+  if (!isInt(s["sequence"]) || !isInt(s["startSample"]) || !isInt(s["endSample"])) {
+    return { ok: false, reason: "sequence and sample indices must be non-negative integers" };
+  }
+  if (!isFinite(s["startedAt"]) || !isFinite(s["closedAt"]) || !isFinite(s["emittedAt"])) {
+    return { ok: false, reason: "timestamps must be finite" };
+  }
+  if (s["sampleRate"] !== SEGMENT_SAMPLE_RATE) {
+    return { ok: false, reason: "sample rate must be 16000" };
+  }
+  if (!isSegmentEndReason(s["endReason"])) return { ok: false, reason: "unknown end reason" };
+  const pcm16 = s["pcm16"];
+  if (!(pcm16 instanceof Uint8Array) || pcm16.byteLength === 0) {
+    return { ok: false, reason: "pcm16 must be a non-empty Uint8Array" };
+  }
+  if (pcm16.byteLength % 2 !== 0) return { ok: false, reason: "pcm16 byte length must be even" };
+  if (pcm16.byteLength > maxBytes) return { ok: false, reason: "segment too long" };
+  const samples = pcm16.byteLength / 2;
+  if (s["endSample"] - s["startSample"] !== samples) {
+    return { ok: false, reason: "sample range does not match pcm16 length" };
+  }
+  if (s["startedAt"] > s["closedAt"]) return { ok: false, reason: "startedAt after closedAt" };
+  const impliedMs = (samples / SEGMENT_SAMPLE_RATE) * 1000;
+  if (Math.abs(s["closedAt"] - s["startedAt"] - impliedMs) > DURATION_TOLERANCE_MS) {
+    return { ok: false, reason: "duration does not match samples" };
+  }
+  return { ok: true, segment: candidate as SubmittedSegment };
+}
