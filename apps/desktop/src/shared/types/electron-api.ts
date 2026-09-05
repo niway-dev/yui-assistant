@@ -1,4 +1,4 @@
-import type { AskRequest, AskStartResult, AskStreamEvent } from "./ask";
+import type { AskPendingDecision, AskRequest, AskStartResult, AskStreamEvent } from "./ask";
 import type {
   CaptureDisplayOption,
   PermissionKind,
@@ -23,6 +23,15 @@ import type { AppSettings } from "./settings";
 import type { CurrentSession, SessionDigestFinishedPayload, SessionSummary } from "./session";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent, ThreadNavigateAction } from "./thread";
+import type {
+  CaptureStateReport,
+  FlushComplete,
+  FlushRequest,
+  ReplayFixture,
+  SubmitSegmentResult,
+  SubmittedSegment,
+  TranscriptionEngineState,
+} from "./transcription";
 
 /**
  * The surface the preload bridge exposes on `window.api`. This is the app's
@@ -155,6 +164,22 @@ export interface DesktopApi {
   ask: {
     ask(request: AskRequest): Promise<AskStartResult>;
     onChunk(listener: (payload: { askId: string; event: AskStreamEvent }) => void): () => void;
+    /** Answers a `context-incomplete` event for that ask. */
+    resolvePending(askId: string, decision: AskPendingDecision): Promise<void>;
+  };
+  /**
+   * Live transcription (spec §2). The renderer owns audio and submits closed
+   * VAD segments; main owns the whisper-server child and the transcription
+   * queue.
+   */
+  transcription: {
+    submitSegment(segment: SubmittedSegment): Promise<SubmitSegmentResult>;
+    getState(): Promise<TranscriptionEngineState>;
+    onStateChanged(listener: (state: TranscriptionEngineState) => void): () => void;
+    onFlushRequest(listener: (request: FlushRequest) => void): () => void;
+    flushComplete(reply: FlushComplete): Promise<void>;
+    reportCaptureState(report: CaptureStateReport): Promise<void>;
+    getReplayFixtures(): Promise<ReplayFixture[]>;
   };
   /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6). The renderer
