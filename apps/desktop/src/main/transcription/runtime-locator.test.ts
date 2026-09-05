@@ -1,14 +1,24 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveWhisperRuntime, whisperBinaryPath, whisperModelPath } from "./runtime-locator";
+
+// `access` is mocked (delegating to the real implementation by default) so the
+// "propagates a non-not-found error" test below can force one EACCES-shaped
+// rejection without a portable way to reproduce a real permission error
+// (root-dependent `chmod 000`, and CI runs a Windows leg).
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, access: vi.fn(actual.access) };
+});
 
 let userData: string;
 beforeEach(async () => {
   userData = await mkdtemp(join(tmpdir(), "runtime-locator-"));
 });
 afterEach(async () => {
+  vi.mocked(access).mockClear();
   await rm(userData, { recursive: true, force: true });
 });
 
@@ -44,5 +54,13 @@ describe("resolveWhisperRuntime", () => {
 
   it("rejects a model id that could escape the models directory", async () => {
     await expect(resolveWhisperRuntime(userData, "../evil")).rejects.toThrow(/model id/);
+  });
+
+  it("propagates a non-not-found filesystem error instead of reporting it as missing", async () => {
+    const permissionError = Object.assign(new Error("EACCES: permission denied, access"), {
+      code: "EACCES",
+    });
+    vi.mocked(access).mockRejectedValueOnce(permissionError);
+    await expect(resolveWhisperRuntime(userData, "large-v3-turbo")).rejects.toBe(permissionError);
   });
 });
