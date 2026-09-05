@@ -271,6 +271,18 @@ describe("CapturePanel", () => {
     expect(document.querySelectorAll('[data-state="active"]')).toHaveLength(2);
   });
 
+  // Spec §8: the card keeps its standalone Start/Stop for testing meters
+  // without a session, but while a session is active it can neither stop that
+  // session's capture nor start a second one.
+  it("while a session is active the card is managed by it, with no standalone Start/Stop", async () => {
+    installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
+    renderWithProviders(<CapturePanel />);
+
+    expect(await screen.findByText("Managed by the session")).toBeInTheDocument();
+    expect(screen.queryByText("Start capture")).not.toBeInTheDocument();
+    expect(screen.queryByText("Stop capture")).not.toBeInTheDocument();
+  });
+
   it("surfaces a real acquisition error per channel without crashing or falsely showing either channel as active", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     installFakeApi();

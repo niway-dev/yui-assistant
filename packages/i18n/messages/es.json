@@ -65,7 +65,7 @@
     "reasoningSectionHint": "Dos preferencias independientes (transcripción y razonamiento) más la credencial que necesita una llamada en la nube.",
     "transcriptionMode": "Transcripción",
     "transcriptionModeHint": "Solo Whisper local está planeado para v1 — Gemini Live es una opción documentada, todavía no funcional.",
-    "transcriptionModeLocalWhisper": "Whisper local (aún no implementado)",
+    "transcriptionModeLocalWhisper": "Whisper local",
     "transcriptionModeGeminiLive": "Gemini Live (aún no implementado)",
     "reasoningMode": "Razonamiento",
     "reasoningModeHint": "Un perfil confidencial siempre razona localmente, sin importar esta preferencia — y se niega a ejecutarse hasta que eso exista.",
@@ -173,7 +173,8 @@
     "starting": "Iniciando…",
     "stop": "Detener captura",
     "micError": "Micrófono: {error}",
-    "systemError": "Audio del sistema: {error}"
+    "systemError": "Audio del sistema: {error}",
+    "managedBySession": "Gestionado por la sesión"
   },
   "profiles": {
     "title": "Perfiles",
@@ -243,11 +244,22 @@
     "activeLabel": "Sesión activa — {profileSlug}",
     "profileLabel": "Perfil",
     "startButton": "Iniciar sesión",
+    "startingTranscription": "Preparando transcripción…",
     "closeButton": "Finalizar sesión",
+    "closePending": "Finalizar sesión ({count} en proceso)",
+    "closeWarning": "La transcripción pendiente se descartará.",
     "digestStarted": "Resumiendo la sesión…",
     "digestComplete": "Resumen guardado en el historial de este perfil.",
     "digestRefused": "Resumen omitido — este perfil es confidencial y todavía no hay razonamiento local disponible.",
     "digestError": "No se pudo generar el resumen."
+  },
+  "transcription": {
+    "preparing": "Preparando transcripción…",
+    "listening": "Escuchando",
+    "processing": "{count} segmentos en proceso",
+    "speaking": "Hablando",
+    "stopped": "Transcripción apagada",
+    "error": "Transcripción no disponible: {detail}"
   },
   "history": {
     "title": "Historial",

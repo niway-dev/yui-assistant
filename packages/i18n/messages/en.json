@@ -65,7 +65,7 @@
     "reasoningSectionHint": "Two independent preferences (transcription and reasoning) plus the credential a cloud call needs.",
     "transcriptionMode": "Transcription",
     "transcriptionModeHint": "Only local Whisper is planned for v1 — Gemini Live is a documented option, not a working one yet.",
-    "transcriptionModeLocalWhisper": "Local Whisper (not built yet)",
+    "transcriptionModeLocalWhisper": "Local Whisper",
     "transcriptionModeGeminiLive": "Gemini Live (not built yet)",
     "reasoningMode": "Reasoning",
     "reasoningModeHint": "A confidential profile always reasons locally, regardless of this preference — and refuses to run until that exists.",
@@ -173,7 +173,8 @@
     "starting": "Starting…",
     "stop": "Stop capture",
     "micError": "Microphone: {error}",
-    "systemError": "System audio: {error}"
+    "systemError": "System audio: {error}",
+    "managedBySession": "Managed by the session"
   },
   "profiles": {
     "title": "Profiles",
@@ -243,11 +244,22 @@
     "activeLabel": "Session active — {profileSlug}",
     "profileLabel": "Profile",
     "startButton": "Start session",
+    "startingTranscription": "Preparing transcription…",
     "closeButton": "Close session",
+    "closePending": "Close session ({count} processing)",
+    "closeWarning": "Unfinished transcription will be discarded.",
     "digestStarted": "Summarizing the session…",
     "digestComplete": "Summary saved to this profile's history.",
     "digestRefused": "Summary skipped — this profile is confidential and no local reasoning is available yet.",
     "digestError": "The summary could not be generated."
+  },
+  "transcription": {
+    "preparing": "Preparing transcription…",
+    "listening": "Listening",
+    "processing": "{count} segments processing",
+    "speaking": "Speech in progress",
+    "stopped": "Transcription off",
+    "error": "Transcription unavailable: {detail}"
   },
   "history": {
     "title": "History",

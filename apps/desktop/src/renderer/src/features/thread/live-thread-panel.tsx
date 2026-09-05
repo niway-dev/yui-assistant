@@ -3,6 +3,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { AskPanel } from "@renderer/features/ask/ask-panel";
 import { SessionControls } from "@renderer/features/session/session-controls";
 import { useSession } from "@renderer/features/session/use-session";
+import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
 import { Button } from "@renderer/ui/button";
 import { ThreadView, type ThreadViewHandle } from "./thread-view";
 import styles from "./live-thread-panel.module.css";
@@ -67,6 +68,7 @@ export function LiveThreadPanel() {
   return (
     <section className={styles.panel}>
       <SessionControls />
+      <EngineStatusLine />
       <ThreadView ref={threadRef} events={events} />
       <div className={styles.controls}>
         <Button
@@ -81,5 +83,44 @@ export function LiveThreadPanel() {
       </div>
       <AskPanel disabled={!sessionActive} />
     </section>
+  );
+}
+
+/**
+ * The one status line spec §8 asks for, fed by `transcription:state-changed`.
+ *
+ * Two independent facts, joined rather than collapsed (spec §7's "what closing
+ * loses"): what the engine is doing with the work it already accepted, and
+ * whether a channel still has open audio. "Speech in progress" therefore stays
+ * visible at a processing count of zero — an empty queue is never a claim that
+ * every captured word is saved.
+ */
+function EngineStatusLine() {
+  const t = useTranslations();
+  const engine = useTranscriptionState();
+  const processing = engine.queueDepth + (engine.inFlight ? 1 : 0);
+
+  const parts: string[] = [];
+  if (engine.status === "preparing") parts.push(t("transcription.preparing"));
+  else if (engine.status === "ready")
+    parts.push(
+      processing > 0
+        ? t("transcription.processing", { count: processing })
+        : t("transcription.listening"),
+    );
+  else if (engine.status === "error")
+    parts.push(t("transcription.error", { detail: engine.detail ?? "" }));
+  else parts.push(t("transcription.stopped"));
+  if (engine.speakingChannels.length > 0) parts.push(t("transcription.speaking"));
+
+  return (
+    <p
+      className={styles.engineStatus}
+      role="status"
+      data-testid="engine-status"
+      data-status={engine.status}
+    >
+      {parts.join(" · ")}
+    </p>
   );
 }
