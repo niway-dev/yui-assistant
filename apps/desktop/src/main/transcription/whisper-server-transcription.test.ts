@@ -1,0 +1,76 @@
+import { createServer, type Server } from "node:http";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
+import { createWhisperServerTranscription } from "./whisper-server-transcription";
+
+let server: Server;
+let baseUrl: string;
+let lastBody = "";
+let nextResponse: unknown = null;
+let nextStatus = 200;
+
+beforeEach(async () => {
+  server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      lastBody = Buffer.concat(chunks).toString("latin1");
+      res.writeHead(nextStatus, { "content-type": "application/json" });
+      res.end(typeof nextResponse === "string" ? nextResponse : JSON.stringify(nextResponse));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const address = server.address();
+  baseUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  nextStatus = 200;
+});
+afterEach(async () => {
+  await new Promise<void>((r) => server.close(() => r()));
+});
+
+const wav = encodeWav16(new Uint8Array([0, 0, 1, 0]), 16000);
+
+describe("createWhisperServerTranscription", () => {
+  it("posts multipart with file, verbose_json, temperature 0 and language=auto, and maps no_speech_prob", async () => {
+    nextResponse = {
+      text: " Hello there. ",
+      language: "en",
+      segments: [{ id: 0, text: " Hello there.", no_speech_prob: 0.12 }],
+    };
+    const port = createWhisperServerTranscription(baseUrl);
+    const result = await port.transcribe(wav);
+    expect(lastBody).toContain('name="file"; filename="segment.wav"');
+    expect(lastBody).toContain('name="response_format"\r\n\r\nverbose_json');
+    expect(lastBody).toContain('name="temperature"\r\n\r\n0');
+    expect(lastBody).toContain('name="language"\r\n\r\nauto');
+    expect(lastBody).toContain("RIFF");
+    expect(result).toEqual({
+      text: "Hello there.",
+      language: "en",
+      segments: [{ text: "Hello there.", noSpeechProb: 0.12 }],
+    });
+  });
+
+  it("tolerates a response without segments by wrapping the text as one segment without noSpeechProb", async () => {
+    nextResponse = { text: "just text" };
+    const result = await createWhisperServerTranscription(baseUrl).transcribe(wav);
+    expect(result.segments).toEqual([{ text: "just text", noSpeechProb: undefined }]);
+  });
+
+  it("rejects on a non-200 status and on malformed JSON", async () => {
+    nextStatus = 500;
+    nextResponse = { error: "boom" };
+    await expect(createWhisperServerTranscription(baseUrl).transcribe(wav)).rejects.toThrow(/500/);
+    nextStatus = 200;
+    nextResponse = "not json";
+    await expect(createWhisperServerTranscription(baseUrl).transcribe(wav)).rejects.toThrow(/JSON/);
+  });
+
+  it("honours an aborted signal", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      createWhisperServerTranscription(baseUrl).transcribe(wav, controller.signal),
+    ).rejects.toThrow();
+  });
+});
