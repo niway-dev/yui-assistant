@@ -8,7 +8,7 @@
 
 **Tech Stack:** Electron 44.1.1 (pinned), electron-vite, React 19, TypeScript strict, vitest, Playwright, bun workspaces; `whisper.cpp` `v1.9.2` built from source; `@tanstack/ai@0.53.0` stays in the reasoning path only.
 
-**Spec:** `docs/specs/2026-09-04-live-transcription-pipeline-design.md` (review round 1 applied). Read it first; every task below cites the section it implements. Companion: `docs/adr/0012-local-runtime-binaries.md` (must be **accepted** before Task 7 onward is merged — the plan can be executed on a branch before that, but not merged).
+**Spec:** `docs/specs/2026-09-04-live-transcription-pipeline-design.md` (review round 1 applied). Read it first; every task below cites the section it implements. Companion: `docs/adr/0012-local-runtime-binaries.md` (accepted 2026-09-05).
 
 ## Global Constraints
 
@@ -4130,4 +4130,4 @@ Plan complete and saved to `docs/superpowers/plans/2026-09-05-live-transcription
 1. **Subagent-Driven (recommended)** — a fresh subagent per task, review between tasks, fast iteration (`superpowers:subagent-driven-development`).
 2. **Inline Execution** — execute tasks in this session with `superpowers:executing-plans`, batch execution with checkpoints.
 
-Before either: create the feature branch/worktree (`superpowers:using-git-worktrees`), and confirm ADR-0012's acceptance — Tasks 0–6 can proceed on the branch regardless; Task 7 onward should not merge until it is accepted.
+Before either: create the feature branch/worktree (`superpowers:using-git-worktrees`). ADR-0012 was accepted on 2026-09-05, so no task is gated on it.

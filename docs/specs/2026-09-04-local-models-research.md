@@ -229,9 +229,11 @@ read directly rather than assumed:
 | **B — In-process native module**                                  | e.g. `node-llama-cpp` for the LLM (ships prebuilt binaries, documented Electron support).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Would be this app's first native module (asar unpacking, code-signing implications) and covers only the LLM half — no equivalently mature in-process package was found for Whisper, so option A or C would still be needed for transcription. Two different techniques for two engines.                                                                                                                                                                                                                                               |
 | **C — Ollama for the LLM only**                                   | `brew install ollama` / the Ollama app; the app talks to `http://127.0.0.1:11434`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Comfortable for the LLM, has an official `@tanstack/ai-ollama` adapter, but is an always-resident third-party daemon and does not transcribe — Whisper still needs option A regardless.                                                                                                                                                                                                                                                                                                                                               |
 
-**This decision is still open.** The user has not yet chosen between A and
-Ollama-for-the-LLM-plus-A-for-Whisper; that choice determines the shape of
-the local-reasoning sub-project's implementation plan.
+**Closed on 2026-09-05 by ADR-0012** (`docs/adr/0012-local-runtime-binaries.md`):
+option A in two stages — own-built binaries from pinned upstream tags for
+local development now, own-channel distribution with checksums and signing
+before any external release. Ollama stays a possible backend for the
+local-reasoning sub-project (Plan 4) without reopening this decision.
 
 ## What was deliberately not read
 

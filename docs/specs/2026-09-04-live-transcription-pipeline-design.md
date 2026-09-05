@@ -12,17 +12,17 @@
 > during a session; VAD in the renderer — yes for v1, to be tested with a
 > minimized window, tab navigation and stereo system audio; own-built
 > binaries — yes as the local development path, with user-facing
-> distribution and verification explicitly a later stage (ADR-0012 must say
-> so); TanStack in the transcription path — only if it preserves Whisper's
+> distribution and verification explicitly a later stage (ADR-0012 says so;
+> accepted 2026-09-05); TanStack in the transcription path — only if it preserves Whisper's
 > data without overloading `confidence`. Verified against the installed
 > package: it cannot, so v1 uses a direct call behind our port (see §3).
 >
-> **Assumption stated up front:** open decision O1 closes as ADR-0012:
-> runtime binaries built by us from pinned upstream tags via a repository
-> script, placed in a fixed folder the app reads, for local development.
-> Distribution to other users (hosting, download, checksum verification,
-> signing) is a separate, later stage that the ADR names explicitly. If O1
-> closes differently, only the _runtime locator_ section changes.
+> **O1 is closed — ADR-0012, accepted 2026-09-05:** runtime binaries built
+> by us from pinned upstream tags via a repository script, placed in a fixed
+> folder the app reads, for local development. Distribution to other users
+> (hosting, download, checksum verification, signing) is a separate, later
+> stage that the ADR names explicitly. The _runtime locator_ section is the
+> one place that decision touches.
 >
 > **Every number in this document that is not a code constant is an
 > estimate until the benchmark measures it** — startup time, resident
@@ -680,8 +680,9 @@ session close or app quit.
 5. Open speech is visible separately from queued transcription. Provisional
    subtitles remain in the post-release roadmap.
 
-These refinements do not close O1 or mark the entire specification approved.
-ADR-0012 remains the prerequisite recorded at the top of this document.
+The design direction was approved by the product owner on 2026-09-05, and
+ADR-0012 was accepted the same day, closing O1. Implementation follows
+`docs/superpowers/plans/2026-09-05-live-transcription-pipeline.md`.
 
 ### Additional acceptance cases from this review
 

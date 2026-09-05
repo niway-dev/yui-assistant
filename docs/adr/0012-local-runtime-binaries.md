@@ -1,6 +1,6 @@
 # ADR 0012 — Local model runtime binaries: built from pinned upstream sources, distributed later
 
-- **Status:** proposed (awaiting product-owner acceptance)
+- **Status:** accepted (2026-09-05, product owner)
 - **Date:** 2026-09-05
 - **Closes:** open decision O1 in `docs/execution-plan.md` §8 ("Native binary
   hosting"), which blocks Phase 11.
