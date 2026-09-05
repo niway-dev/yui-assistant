@@ -321,7 +321,7 @@ export class TranscriptionService {
         resolve,
         signal,
         timer: setTimeout(() => {
-          this.waiters.delete(waiter);
+          this.releaseWaiter(waiter);
           resolve({
             settled: false,
             pending: this.run ? this.pendingFor(this.run, barrier) : 0,
@@ -331,8 +331,7 @@ export class TranscriptionService {
       };
       if (signal) {
         waiter.onAbort = () => {
-          clearTimeout(waiter.timer);
-          this.waiters.delete(waiter);
+          this.releaseWaiter(waiter);
           resolve({
             settled: false,
             pending: this.run ? this.pendingFor(this.run, barrier) : 0,
@@ -355,17 +354,31 @@ export class TranscriptionService {
     return count;
   }
 
+  /**
+   * Every settle re-checks every waiter, so most calls find barriers still
+   * short of clear. Those waiters must leave here untouched: cancelling their
+   * deadline — as clearing the timer up front would — turns spec §7's bounded
+   * wait into an unbounded one, and the stall the deadline exists for (one
+   * sequence settles, the next hangs) would never return. Cleanup therefore
+   * belongs only on the branches that actually resolve.
+   */
   private resolveWaiters(cancelled: boolean): void {
     for (const waiter of this.waiters) {
-      clearTimeout(waiter.timer);
-      if (waiter.onAbort && waiter.signal)
-        waiter.signal.removeEventListener("abort", waiter.onAbort);
       const pending = this.run && !cancelled ? this.pendingFor(this.run, waiter.barrier) : 0;
       if (cancelled) waiter.resolve({ settled: false, pending, cancelled: true });
       else if (pending === 0) waiter.resolve({ settled: true, pending: 0, cancelled: false });
       else continue;
-      this.waiters.delete(waiter);
+      this.releaseWaiter(waiter);
     }
+  }
+
+  /** Drops a waiter and everything holding it alive: the deadline and the abort listener. */
+  private releaseWaiter(waiter: Waiter): void {
+    clearTimeout(waiter.timer);
+    if (waiter.onAbort && waiter.signal) {
+      waiter.signal.removeEventListener("abort", waiter.onAbort);
+    }
+    this.waiters.delete(waiter);
   }
 
   /**

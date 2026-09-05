@@ -437,6 +437,41 @@ describe("TranscriptionService.waitForSettled (spec §7)", () => {
     await expect(wait).resolves.toEqual({ settled: false, pending: 2, cancelled: false });
   });
 
+  it("still times out when only part of the barrier has settled", async () => {
+    vi.useFakeTimers();
+    const c = controlledPort();
+    const s = service({}, c.port);
+    const run = s.start("s1").engineRunId;
+    await vi.advanceTimersByTimeAsync(1);
+    s.submit(segment({ engineRunId: run, sequence: 0 }));
+    s.submit(segment({ engineRunId: run, sequence: 1 }));
+    expect(c.calls()).toBe(1);
+    const wait = s.waitForSettled({ mic: null, system: 1 }, 3_000);
+    // seq 0 settles, seq 1 stalls: the partial settle must not void the deadline.
+    c.resolveNext("first");
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(wait).resolves.toEqual({ settled: false, pending: 1, cancelled: false });
+  });
+
+  it("still honours the caller's abort signal when only part of the barrier has settled", async () => {
+    const c = controlledPort();
+    const s = service({}, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run, sequence: 0 }));
+    s.submit(segment({ engineRunId: run, sequence: 1 }));
+    await flush();
+    const controller = new AbortController();
+    const wait = s.waitForSettled({ mic: null, system: 1 }, 10_000, controller.signal);
+    c.resolveNext("first");
+    await flush();
+    await flush();
+    controller.abort();
+    await expect(wait).resolves.toEqual({ settled: false, pending: 1, cancelled: true });
+  });
+
   it("resolves cancelled on stop()", async () => {
     const c = controlledPort();
     const s = service({}, c.port);
