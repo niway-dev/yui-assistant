@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import type { CurrentSession, SessionDigestFinishedPayload } from "@shared/types";
 
 export interface DigestStatusEvent {
@@ -19,14 +20,23 @@ export interface UseSessionResult {
   error: string | null;
 }
 
+const SessionContext = createContext<UseSessionResult | null>(null);
+
 /**
- * The session lifecycle hook (`docs/execution-plan.md` Phase 9): the
- * renderer's own live view of `window.api.session`. `start`/`close` are this
- * build's explicit session trigger — see `SessionControls`, the one
- * component that calls them, and `docs/progress.md`'s Phase 9 entry for the
- * full scope note (there is still no live-capture-driven lifecycle).
+ * The session lifecycle (`docs/execution-plan.md` Phase 9), owned once for the
+ * whole window.
+ *
+ * There is exactly one current session, so the renderer keeps exactly one copy
+ * of it. Per-component state here would be a real defect, not just duplication:
+ * `SessionControls`, `LiveThreadPanel` and `CapturePanel` all read this, and
+ * with a copy each, starting a session from the controls would leave the
+ * capture card offering its own Start/Stop and Ask disabled until something
+ * remounted them (spec §8's "cannot stop the session's capture or start a
+ * second one"). Main stays the source of truth — nothing here is simulated;
+ * `start`/`close` are IPC round trips and the digest status arrives on main's
+ * own broadcasts.
  */
-export function useSession(): UseSessionResult {
+export function SessionProvider({ children }: { children: ReactNode }) {
   const [currentSession, setCurrentSession] = useState<CurrentSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastDigestStatus, setLastDigestStatus] = useState<DigestStatusEvent | null>(null);
@@ -81,5 +91,22 @@ export function useSession(): UseSessionResult {
     }
   }, []);
 
-  return { currentSession, loading, lastDigestStatus, start, close, error };
+  const value = useMemo(
+    () => ({ currentSession, loading, lastDigestStatus, start, close, error }),
+    [currentSession, loading, lastDigestStatus, start, close, error],
+  );
+
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+/**
+ * The renderer's live view of `window.api.session` — the same shape every
+ * consumer has always seen, now backed by the one `SessionProvider` above
+ * rather than by per-component state. `SessionControls` is still the only
+ * component that calls `start`/`close`.
+ */
+export function useSession(): UseSessionResult {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error("useSession must be used within <SessionProvider>");
+  return ctx;
 }

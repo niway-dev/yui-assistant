@@ -7,7 +7,7 @@ import { useTranscriptionState } from "@renderer/features/transcription/use-tran
 import { Button } from "@renderer/ui/button";
 import { Select } from "@renderer/ui/select";
 import styles from "./session-controls.module.css";
-import { useSession } from "./use-session";
+import { useSession } from "./session-context";
 
 /**
  * This build's explicit "start/close a session" trigger

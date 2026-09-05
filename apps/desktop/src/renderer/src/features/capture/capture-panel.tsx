@@ -1,5 +1,5 @@
 import { useTranslations } from "@invisible-assistant/i18n";
-import { useSession } from "@renderer/features/session/use-session";
+import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { Meter } from "./meter";

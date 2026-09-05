@@ -5,6 +5,7 @@ import { ClickThroughProvider } from "@renderer/app/click-through-context";
 import { I18nRoot } from "@renderer/app/i18n-root";
 import { SettingsProvider } from "@renderer/app/settings-context";
 import { ShortcutsProvider } from "@renderer/app/shortcuts-context";
+import { SessionProvider } from "@renderer/features/session/session-context";
 import {
   SHORTCUT_DEFINITIONS,
   type AppSettings,
@@ -53,7 +54,7 @@ export function renderWithProviders(
         <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
           <ClickThroughProvider initialClickThrough={clickThrough}>
             <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
-              {ui}
+              <SessionProvider>{ui}</SessionProvider>
             </ShortcutsProvider>
           </ClickThroughProvider>
         </CaptureVisibilityProvider>

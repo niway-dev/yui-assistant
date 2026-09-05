@@ -9,6 +9,7 @@ import { I18nRoot } from "./app/i18n-root";
 import { SettingsProvider } from "./app/settings-context";
 import { ShortcutsProvider } from "./app/shortcuts-context";
 import { ThemeEffect } from "./app/theme";
+import { SessionProvider } from "./features/session/session-context";
 
 /**
  * Settings, the capture-visibility override, click-through, and the
@@ -37,7 +38,11 @@ async function bootstrap(): Promise<void> {
           <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
             <ClickThroughProvider initialClickThrough={clickThrough}>
               <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
-                <App />
+                {/* One current session, one copy of it: every panel that reads
+                    `useSession()` must see the same one the moment it changes. */}
+                <SessionProvider>
+                  <App />
+                </SessionProvider>
               </ShortcutsProvider>
             </ClickThroughProvider>
           </CaptureVisibilityProvider>

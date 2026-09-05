@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { AskPanel } from "@renderer/features/ask/ask-panel";
 import { SessionControls } from "@renderer/features/session/session-controls";
-import { useSession } from "@renderer/features/session/use-session";
+import { useSession } from "@renderer/features/session/session-context";
 import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
 import { Button } from "@renderer/ui/button";
 import { ThreadView, type ThreadViewHandle } from "./thread-view";
