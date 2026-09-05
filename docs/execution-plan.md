@@ -424,7 +424,7 @@ risk. **Phase 10 is unblocked.**
 
 **Goal:** transcription and reasoning can run entirely on the machine, as two independent capabilities.
 
-**Blocked by:** the binary hosting decision (§8, open decision O1). Do not start until it is closed.
+**Blocked by:** the binary hosting decision (§8, open decision O1). Do not start until it is closed. — **Closed by ADR-0012, accepted 2026-09-05.** Design for the first slice (audio → local Whisper → `ME`/`THEM` bubbles): `docs/specs/2026-09-04-live-transcription-pipeline-design.md`.
 
 **Deliverables**
 
@@ -432,6 +432,11 @@ risk. **Phase 10 is unblocked.**
 - [ ] Download with SHA-256 verification and resumable transfers.
 - [ ] Port allocation, process lifecycle, readiness waiting.
 - [ ] Two independent controls — transcription model, reasoning model — each showing selection, disk state, progress, startup error, and whether it will be used next session.
+- [ ] Guided transcription setup: capture the user’s primary meeting language and accuracy-versus-resource preference, resolve them to a compatible catalog model, and keep an advanced per-session override.
+
+  Product direction, proposed form, integration points and acceptance criteria:
+  [guided transcription setup roadmap](specs/2026-09-04-guided-transcription-setup-roadmap.md).
+
 - [ ] Entitlement review: the JIT and library-validation relaxations these runtimes force.
 
 **Read:** `09` §9.
@@ -477,15 +482,15 @@ Not yet measured anywhere, and needing a budget: memory and CPU with the overlay
 
 Each one blocks specific phases. Close it as an ADR in the new repository before that phase starts.
 
-| #   | Decision                                                                                                                                                              | Blocks           | Status                                                                                                                              |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| O1  | **Native binary hosting** — own release channel, vendored in the installer, or user-supplied path. The new app cannot point at the upstream project's release assets. | Phase 11         | Open — decide before Phase 11                                                                                                       |
-| O2  | **Data import** — migrate profiles and sessions from the old app's config directory, or start clean with an export path offered from the old app first.               | Phase 6, Phase 9 | **Closed 2026-09-03 — ADR-0006: start clean, no import.**                                                                           |
-| O3  | **Translate semantics** — provider or local model, when it runs, whether translations persist.                                                                        | Phase 12         | Open — decide before Phase 12                                                                                                       |
-| O4  | **Privacy and retention** — retention windows, whether a transport log ships, telemetry scope, emergency-erase policy.                                                | Phase 10         | Open — decide before Phase 10                                                                                                       |
-| O5  | **Locale** — English-only or i18n from the start. Retrofitting is expensive.                                                                                          | Phase 1          | **Closed 2026-09-03 — ADR-0004: i18n from the start, reusing `@invisible-assistant/i18n`.**                                         |
-| O6  | **Prompt caching** — never confirmed working end to end in the old app, so the cost model behind the latency budget is unverified.                                    | Phase 8          | **Closed 2026-09-03 — ADR-0007: verify explicitly in Phase 8, do not assume.**                                                      |
-| O7  | **Kaipu reuse approval** — Kaipu is MIT and reusable under its own terms with its notices, but clean-room rule 5 requires explicit approval per package.              | Phase 1, Phase 4 | **Closed 2026-09-03 — ADR-0005: approved for the permission subsystem and global-shortcut subsystem, scoped to exactly those two.** |
+| #   | Decision                                                                                                                                                              | Blocks           | Status                                                                                                                                                                                                                                               |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O1  | **Native binary hosting** — own release channel, vendored in the installer, or user-supplied path. The new app cannot point at the upstream project's release assets. | Phase 11         | **Closed 2026-09-05 — ADR-0012:** built from pinned upstream tags by a repo script into a fixed `userData` layout for development; own-channel distribution with checksums and signing is a named second stage required before any external release. |
+| O2  | **Data import** — migrate profiles and sessions from the old app's config directory, or start clean with an export path offered from the old app first.               | Phase 6, Phase 9 | **Closed 2026-09-03 — ADR-0006: start clean, no import.**                                                                                                                                                                                            |
+| O3  | **Translate semantics** — provider or local model, when it runs, whether translations persist.                                                                        | Phase 12         | Open — decide before Phase 12                                                                                                                                                                                                                        |
+| O4  | **Privacy and retention** — retention windows, whether a transport log ships, telemetry scope, emergency-erase policy.                                                | Phase 10         | Open — decide before Phase 10                                                                                                                                                                                                                        |
+| O5  | **Locale** — English-only or i18n from the start. Retrofitting is expensive.                                                                                          | Phase 1          | **Closed 2026-09-03 — ADR-0004: i18n from the start, reusing `@invisible-assistant/i18n`.**                                                                                                                                                          |
+| O6  | **Prompt caching** — never confirmed working end to end in the old app, so the cost model behind the latency budget is unverified.                                    | Phase 8          | **Closed 2026-09-03 — ADR-0007: verify explicitly in Phase 8, do not assume.**                                                                                                                                                                       |
+| O7  | **Kaipu reuse approval** — Kaipu is MIT and reusable under its own terms with its notices, but clean-room rule 5 requires explicit approval per package.              | Phase 1, Phase 4 | **Closed 2026-09-03 — ADR-0005: approved for the permission subsystem and global-shortcut subsystem, scoped to exactly those two.**                                                                                                                  |
 
 ## 9. Provenance ledger
 
