@@ -238,7 +238,12 @@
     "asking": "Preguntando…",
     "refused": "No enviado: {reason}",
     "error": "{message}",
-    "toolCallNotice": "Buscando en tus notas…"
+    "toolCallNotice": "Buscando en tus notas…",
+    "contextIncomplete": "Aún se está procesando lo último que se dijo ({count} pendientes). {reason}",
+    "keepWaiting": "Seguir esperando",
+    "answerNow": "Responder con lo disponible",
+    "cancel": "Cancelar",
+    "cancelled": "Cancelado."
   },
   "session": {
     "activeLabel": "Sesión activa — {profileSlug}",

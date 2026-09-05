@@ -1,18 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AskStreamEvent } from "@shared/types";
+import type { AskPendingDecision, AskStreamEvent } from "@shared/types";
+import { captureEngine } from "@renderer/features/capture/capture-engine";
 
-export type AskStatus = "idle" | "streaming" | "done" | "error" | "refused";
+export type AskStatus =
+  | "idle"
+  | "streaming"
+  | "context-incomplete"
+  | "done"
+  | "error"
+  | "refused"
+  | "cancelled";
 
 export interface AskState {
   status: AskStatus;
   /** Accumulated display text — grows live during `streaming`, holds the final answer at `done`. */
   text: string;
-  /** Set on `error`/`refused`; `null` otherwise. */
+  /** Set on `error`/`refused`/`context-incomplete`; `null` otherwise. */
   message: string | null;
   toolCalls: { toolCallId: string; toolName: string }[];
+  /** How many capture segments are still processing — set by `context-incomplete`, `0` otherwise. */
+  pendingSegments: number;
 }
 
-const IDLE_STATE: AskState = { status: "idle", text: "", message: null, toolCalls: [] };
+const IDLE_STATE: AskState = {
+  status: "idle",
+  text: "",
+  message: null,
+  toolCalls: [],
+  pendingSegments: 0,
+};
 
 function applyAskEvent(previous: AskState, event: AskStreamEvent): AskState {
   switch (event.type) {
@@ -34,6 +50,15 @@ function applyAskEvent(previous: AskState, event: AskStreamEvent): AskState {
       return { ...previous, status: "error", message: event.message };
     case "refused":
       return { ...previous, status: "refused", message: event.reason };
+    case "context-incomplete":
+      return {
+        ...previous,
+        status: "context-incomplete",
+        pendingSegments: event.pendingSegments,
+        message: event.reason,
+      };
+    case "cancelled":
+      return { ...previous, status: "cancelled" };
     default:
       return previous;
   }
@@ -60,6 +85,7 @@ function applyAskEvent(previous: AskState, event: AskStreamEvent): AskState {
 export function useAsk(): {
   state: AskState;
   ask: (profileSlug: string, question: string, imageRef?: string | null) => void;
+  resolvePending: (decision: AskPendingDecision) => void;
 } {
   const [state, setState] = useState<AskState>(IDLE_STATE);
   // Which in-flight `askId` this hook's own broadcasts should apply to — an
@@ -83,13 +109,29 @@ export function useAsk(): {
 
   const ask = useCallback(
     (profileSlug: string, question: string, imageRef?: string | null): void => {
-      setState({ status: "streaming", text: "", message: null, toolCalls: [] });
-      void window.api.ask.ask({ profileSlug, question, imageRef }).then(({ askId }) => {
-        activeAskId.current = askId;
-      });
+      setState({ status: "streaming", text: "", message: null, toolCalls: [], pendingSegments: 0 });
+      // Ask refers to conversation captured up to its activation (spec §7):
+      // the cutoff is frozen right now, from the capture owner's clock, never
+      // from a later one — `null` when no capture is running, so main waits
+      // on nothing.
+      const captureCutoff = captureEngine.getSnapshot().isRunning
+        ? captureEngine.markCutoff()
+        : null;
+      void window.api.ask
+        .ask({ profileSlug, question, imageRef, captureCutoff })
+        .then(({ askId }) => {
+          activeAskId.current = askId;
+        });
     },
     [],
   );
 
-  return { state, ask };
+  const resolvePending = useCallback((decision: AskPendingDecision): void => {
+    const askId = activeAskId.current;
+    if (!askId) return;
+    setState((previous) => ({ ...previous, status: "streaming", message: null }));
+    void window.api.ask.resolvePending(askId, decision);
+  }, []);
+
+  return { state, ask, resolvePending };
 }

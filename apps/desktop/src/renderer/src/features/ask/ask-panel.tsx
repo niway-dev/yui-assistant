@@ -25,12 +25,12 @@ export interface AskPanelProps {
 export function AskPanel({ disabled = false }: AskPanelProps = {}) {
   const t = useTranslations();
   const { profiles } = useProfiles();
-  const { state, ask } = useAsk();
+  const { state, ask, resolvePending } = useAsk();
   const [profileSlug, setProfileSlug] = useState<string>("");
   const [question, setQuestion] = useState("");
 
   const effectiveSlug = profileSlug || profiles[0]?.slug || "";
-  const isAsking = state.status === "streaming";
+  const isAsking = state.status === "streaming" || state.status === "context-incomplete";
 
   const submit = (): void => {
     if (disabled || !effectiveSlug || question.trim().length === 0 || isAsking) return;
@@ -90,6 +90,26 @@ export function AskPanel({ disabled = false }: AskPanelProps = {}) {
       {state.status === "error" && state.message && (
         <p className={styles.error}>{t("ask.error", { message: state.message })}</p>
       )}
+      {state.status === "context-incomplete" && (
+        <div className={styles.notice} role="alert">
+          <p>
+            {t("ask.contextIncomplete", {
+              count: state.pendingSegments,
+              reason: state.message ?? "",
+            })}
+          </p>
+          <Button type="button" variant="secondary" onClick={() => resolvePending("wait")}>
+            {t("ask.keepWaiting")}
+          </Button>
+          <Button type="button" variant="primary" onClick={() => resolvePending("proceed")}>
+            {t("ask.answerNow")}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => resolvePending("cancel")}>
+            {t("ask.cancel")}
+          </Button>
+        </div>
+      )}
+      {state.status === "cancelled" && <p className={styles.notice}>{t("ask.cancelled")}</p>}
     </section>
   );
 }

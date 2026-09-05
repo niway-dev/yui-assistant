@@ -238,7 +238,12 @@
     "asking": "Asking…",
     "refused": "Not sent: {reason}",
     "error": "{message}",
-    "toolCallNotice": "Searching your notes…"
+    "toolCallNotice": "Searching your notes…",
+    "contextIncomplete": "Recent speech is still processing ({count} pending). {reason}",
+    "keepWaiting": "Keep waiting",
+    "answerNow": "Answer with available context",
+    "cancel": "Cancel",
+    "cancelled": "Cancelled."
   },
   "session": {
     "activeLabel": "Session active — {profileSlug}",
