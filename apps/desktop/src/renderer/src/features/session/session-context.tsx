@@ -83,14 +83,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (profileSlug: string, settings?: SessionSettings): Promise<void> => {
       setError(null);
       try {
+        // No re-read here: `start()` only returns the new `sessionId`, and
+        // main is the one place that knows `startedAt` and the resolved
+        // `settings` (spec "Per-session settings versus defaults") — but
+        // main also broadcasts `session:changed` right after this IPC call
+        // resolves, and the `onChanged` subscription above is what sets
+        // `currentSession`. A second re-fetch here would just be a race with
+        // that broadcast for no benefit.
         await window.api.session.start(profileSlug, settings);
-        // Re-read rather than assembled locally: `start()` only returns the
-        // new `sessionId`, and main is the one place that knows `startedAt`
-        // and the resolved `settings` (spec "Per-session settings versus
-        // defaults"). The `session:changed` broadcast above may already have
-        // delivered this, but re-reading here keeps `start()`'s own caller
-        // guaranteed up to date regardless of broadcast timing.
-        setCurrentSession(await window.api.session.getCurrent());
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : String(caught));
       }

@@ -99,10 +99,11 @@ describe("registerSessionIpc", () => {
     expect(result.sessionId).toBeTypeOf("string");
 
     const current = await invoke<CurrentSession | null>("session:get-current");
-    // `startedAt` is a real timestamp (`SessionManager.getCurrentStartedAt()`),
+    // `startedAt` is a real timestamp (`SessionManager.getCurrentSession()`),
     // so it can only be checked by type, not by exact value; `settings` is
-    // still the fallback default until per-session settings are threaded
-    // through (spec "Per-session settings versus defaults" — a later task).
+    // resolved to the injected `defaultSettings()` since this call started
+    // the session without its own settings (spec "Per-session settings
+    // versus defaults").
     expect(current).toMatchObject({ sessionId: result.sessionId, profileSlug: "interview" });
     expect(current?.startedAt).toBeTypeOf("number");
     expect(current?.settings).toEqual({
@@ -124,6 +125,16 @@ describe("registerSessionIpc", () => {
   it("session:close is null when no session is active", async () => {
     registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
     await expect(invoke("session:close")).resolves.toBeNull();
+  });
+
+  it("session:close on an already-idle session broadcasts nothing and never fires onClosed", async () => {
+    const onClosed = vi.fn();
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager(), onClosed });
+
+    await expect(invoke(IPC_CHANNELS.sessionClose)).resolves.toBeNull();
+
+    expect(sentTo).toEqual([]);
+    expect(onClosed).not.toHaveBeenCalled();
   });
 
   it("session:list-history lists real stored sessions", async () => {
@@ -255,10 +266,8 @@ describe("registerSessionIpc", () => {
 
   it("session:start rejects malformed settings", async () => {
     registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
-    // Case-insensitive: the mandated exact message is "...a SessionSettings
-    // object or nothing" — "Settings" only ever appears capitalized there.
     await expect(invoke(IPC_CHANNELS.sessionStart, "p", { audioMode: "loud" })).rejects.toThrow(
-      /settings/i,
+      /SessionSettings object or nothing/,
     );
   });
 });

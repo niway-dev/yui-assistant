@@ -45,9 +45,10 @@ export interface RegisterSessionIpcOptions {
  *
  * `session:changed` (spec "Data flow") is broadcast to every window right
  * after a successful start (once `onStarted` has run) and right after a
- * close (with `null`, before `onClosed` runs) — the second window's own
- * `SessionProvider` (a later task) follows the current session without a
- * remount purely off this broadcast.
+ * close that actually closed something (with `null`, before `onClosed`
+ * runs) — never for a `close` on an already-idle session, since nothing
+ * changed. The second window's own `SessionProvider` (a later task) follows
+ * the current session without a remount purely off this broadcast.
  */
 export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
   const { sessionsRoot, sessionManager } = options;
@@ -84,8 +85,13 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
     const current = sessionManager.getCurrentSessionId();
     if (current) await options.onClosing?.(current);
     const result = await sessionManager.closeSession();
-    broadcast(IPC_CHANNELS.sessionChanged, null);
-    if (result) options.onClosed?.(result.sessionId);
+    // Skip the broadcast (and `onClosed`) when there was nothing to close —
+    // mirrors `onClosing`'s own "skip when idle" guard above; nothing
+    // actually changed, so nothing should be announced as changed.
+    if (result) {
+      broadcast(IPC_CHANNELS.sessionChanged, null);
+      options.onClosed?.(result.sessionId);
+    }
     return result;
   });
 
