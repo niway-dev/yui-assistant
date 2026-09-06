@@ -362,7 +362,13 @@ async function runRealtime(options: BenchOptions): Promise<void> {
       JSON.stringify({
         mode: "realtime",
         model: options.modelId,
+        // `silenceMs` is what was *asked for*; the VAD counts whole 20 ms
+        // frames, so 350 ms becomes 18 frames (360 ms) and 750 ms becomes 38
+        // (760 ms). Both are recorded so a published table cannot attribute a
+        // result to a threshold that was never in effect.
         silenceMs: options.silenceMs,
+        silenceFramesToEndSegment: config.silenceFramesToEndSegment,
+        effectiveSilenceMs: config.silenceFramesToEndSegment * config.frameDurationMs,
         maxSeconds: options.maxSeconds,
         audioMs: Math.max(
           inputs.mic ? audioMsOf(inputs.mic) : 0,

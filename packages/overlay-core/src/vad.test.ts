@@ -203,6 +203,47 @@ describe("vadStep — D22 length-based cut", () => {
     expect(segment.frames.length + secondSegment.frames.length).toBe(100);
   });
 
+  it("a max-length cut whose quietest frame is the last one, then silence, emits no second segment", () => {
+    // Regression for the zero-frame segment the Phase 11 STT benchmark surfaced
+    // (docs: task-18 report §10). The cut below lands on the last frame, so the
+    // remainder is empty and the next segment opens with no content; the run of
+    // silence that follows then trims away everything there is. Before the fix
+    // that produced a segment with no frames, stamped at frame 0 by
+    // `buildSegment`'s fallbacks, which the transcription service refused for
+    // empty PCM and counted as a dropped segment.
+    const config: VadConfig = {
+      ...DEFAULT_VAD_CONFIG,
+      onsetRmsThreshold: 0.1,
+      offsetRmsThreshold: 0.05,
+      silenceFramesToEndSegment: 3,
+      preRollMs: 40, // 2 frames, so onset opens the segment with exactly the ring
+      maxSegmentSeconds: 0.4, // 20 frames @ 20 ms
+    };
+    const channel = createVadChannel("mic", config);
+    const loud = () => new Float32Array(8).fill(0.2);
+    const silent = () => new Float32Array(8);
+
+    // 19 loud frames: onset confirms on frame 1, so the open segment holds 19
+    // frames — one short of the 20-frame cap.
+    for (let i = 0; i < 19; i += 1) expect(channel.pushFrame(loud())).toBeNull();
+
+    // The 20th frame is silent. It does not end the segment (1 < 3 silent
+    // frames) but it does reach the cap, and it is the quietest frame in the
+    // window — so the cut takes every frame and leaves an empty remainder.
+    const cut = channel.pushFrame(silent());
+    expect(cut).not.toBeNull();
+    expect(cut!.endReason).toBe("max-length");
+    expect(cut!.frames).toHaveLength(20);
+    expect(channel.isSpeaking()).toBe(true); // continues with an empty segment
+
+    // Two more silent frames reach the silence threshold on the third. There is
+    // nothing to emit, and the channel must simply go idle.
+    expect(channel.pushFrame(silent())).toBeNull();
+    expect(channel.pushFrame(silent())).toBeNull();
+    expect(channel.pushFrame(silent())).toBeNull();
+    expect(channel.isSpeaking()).toBe(false);
+  });
+
   it("only a voice frame can trip the cap — a segment that reaches silence-end first never force-cuts", () => {
     const config: VadConfig = { ...DEFAULT_VAD_CONFIG, maxSegmentSeconds: 1 }; // 50 frames
     let state = createInitialVadState();

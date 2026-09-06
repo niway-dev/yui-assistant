@@ -256,19 +256,35 @@ function handleSpeechFrame(
     // segment reflects where speech actually stopped, not the hangover used
     // to confirm it.
     const emitted = allFrames.slice(0, allFrames.length - consecutiveSilenceFrames);
-    const completedSegment = buildSegment(emitted, "silence", config.frameDurationMs);
+    const idle: VadState = { mode: "idle", ring, consecutiveSilenceFrames: 0, segment: null };
+    // The trim can take *every* frame, and then there is no segment to emit —
+    // only a state transition. It happens when a `max-length` cut has just left
+    // an empty remainder (its quietest frame was the last one) and the frames
+    // that follow are all silence: the open segment never accumulated any
+    // content, so the whole of `allFrames` is the trailing silence run. Emitting
+    // here would hand the caller a segment with no audio, stamped by
+    // `buildSegment`'s `?? 0` fallbacks at frame 0 — the start of the session.
+    // Downstream that is submitted, refused for empty PCM and counted as a
+    // dropped segment, so the app reports "transcription is falling behind" for
+    // audio that never existed. The silence still ends the segment; it just ends
+    // it with nothing to say. (`vadFlush` already returns null on an empty emit.)
+    if (emitted.length === 0) return { state: idle, completedSegment: null };
     return {
-      state: { mode: "idle", ring, consecutiveSilenceFrames: 0, segment: null },
-      completedSegment,
+      state: idle,
+      completedSegment: buildSegment(emitted, "silence", config.frameDurationMs),
     };
   }
 
   const durationMs = allFrames.length * config.frameDurationMs;
   if (durationMs >= config.maxSegmentSeconds * 1000) {
-    // D22: force a cut at the quietest frame within the last second. Only a
-    // voice frame can trip this cap (we only reach here because the
-    // consecutive-silence check above did not already end the segment), so
-    // the cut never lands on pure silence.
+    // D22: force a cut at the quietest frame within the last second.
+    //
+    // The cut *can* land on a silent frame: reaching here only means the
+    // consecutive-silence run is still short of `silenceFramesToEndSegment`,
+    // not that this frame is voice. When the quietest frame is the last one,
+    // the remainder below is empty and the next segment opens with no frames —
+    // which is the case the silence branch above must not turn into an empty
+    // emitted segment.
     const windowSize = framesInOneSecond(config);
     const windowStart = Math.max(0, allFrames.length - windowSize);
     let quietestIndex = windowStart;
