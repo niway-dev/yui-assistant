@@ -3507,3 +3507,783 @@ clean of anything unintended: every modified/untracked file is a deliberate, lis
 own deliverables; no `docs/briefings/`, `docs/design/`, or `docs/specs/*-design.md` files were created.
 
 ---
+
+## Phase 11 — Plan 1 spike findings (2026-09-05)
+
+A throwaway spike (Plan 1, Task 0 of `docs/superpowers/plans/2026-09-05-live-transcription-pipeline.md`),
+run _before_ any of the pipeline's real code was written, to test the renderer assumptions that plan makes
+and that nothing in the repository had yet exercised: a 16 kHz `AudioContext`, a Vite-bundled
+`AudioWorklet` under the renderer's `script-src 'self'` CSP, 320-sample mono frames out of both a mono
+microphone and a stereo desktop stream, and whether frames survive a minimize. **Nothing from this spike
+ships**: the worklet file, the tap instrumentation in `use-capture.ts`, the temporary `downmixToMono`
+export in `overlay-core/src/audio-math.ts` and the driver script were all reverted; this section is the
+only artifact.
+
+### What was actually run
+
+Built app, not the dev server: `cd apps/desktop && bun run build`, then the real `out/main/index.js`
+launched through Playwright's Electron driver (`_electron.launch`, throwaway `--user-data-dir`), the same
+pattern `e2e/capture.spec.ts` uses. There is no human at a DevTools console in this environment, so the
+renderer's console was collected over CDP with `page.on("console", …)` and `page.on("pageerror", …)`
+instead — every line quoted below is verbatim renderer output, timestamped relative to launch. The driver
+clicked "Skip for now", clicked "Start capture", let the microphone run alone for ~6 s, then played a
+generated **stereo** WAV (440 Hz left / 660 Hz right, 0.6 amplitude, 48 kHz 16-bit) through the default
+output device with `afplay` (`say` is mono, so it would not have tested the downmix), minimized the window
+for 30 s, restored it, and finally clicked the Settings tab. Real microphone, no fake-device flags.
+
+Environment: macOS 26.5.1 (build 25F80), Electron 44.1.1, Node v22.23.2, worktree at `883ad92`.
+`systemPreferences.getMediaAccessStatus` reported `{"microphone":"granted","screen":"granted"}` for the
+responsible process, so nothing below is a permission-blocked non-observation.
+
+The instrumentation: `new AudioContext({ sampleRate: 16000 })`, `context.audioWorklet.addModule(url)` with
+`import pcmTapWorkletUrl from "./pcm-tap.worklet?worker&url"`, and one
+`new AudioWorkletNode(context, "pcm-tap", { numberOfInputs: 1, numberOfOutputs: 0 })` per channel fed by
+`context.createMediaStreamSource(stream)`. The worklet itself was the plan's own Task 13 source, verbatim.
+`rmsPeak` is an extra field the spike added on top of the planned log line — the peak per-frame RMS since
+the previous line — so that "frames arrived" could be told apart from "frames of silence arrived".
+
+### The five observations
+
+- **(a) A 16 kHz `AudioContext` is accepted and the microphone produces 320-sample frames at that rate —
+  confirmed.** The context reported the rate it was asked for, and the worklet delivered exactly
+  320-sample buffers, one line per 50 frames arriving once per second — i.e. 50 frames/s, one 20 ms frame
+  every 20 ms:
+
+  ```
+  [spike] context rate=16000 state=running
+  [spike] MIC track channelCount=1 trackRate=48000
+  [spike] MIC frames=50 len=320 rate=16000 rmsPeak=0.0011
+  [spike] MIC frames=100 len=320 rate=16000 rmsPeak=0.0019
+  [spike] MIC frames=150 len=320 rate=16000 rmsPeak=0.0019
+  ```
+
+  Note `trackRate=48000` against `rate=16000`: the device really is running at 48 kHz and Web Audio is
+  resampling into the context, which is exactly the arrangement the plan depends on and had not been
+  tested here before.
+
+- **(b) A stereo desktop stream is downmixed to the same 320-sample mono frames — confirmed, and the
+  downmix is measurably a downmix.** The system-audio track arrives with two channels (macOS's
+  `desktop-capturer-legacy` path, `src/main/capture/system-audio-strategy.ts`), and the frames leaving the
+  worklet are still `len=320`. Silence before `afplay`, then the tone:
+
+  ```
+  [spike] SYS track channelCount=2 trackRate=48000
+  [spike] SYS frames=250 len=320 rate=16000 rmsPeak=0.0000
+  MARK afplay-stereo-start          (driver-side marker, not renderer console output)
+  [spike] SYS frames=300 len=320 rate=16000 rmsPeak=0.3105
+  [spike] SYS frames=350 len=320 rate=16000 rmsPeak=0.3105
+  [spike] SYS frames=400 len=320 rate=16000 rmsPeak=0.3105
+  ```
+
+  0.3105 is the arithmetic check that the two channels were averaged rather than one being passed through:
+  averaging two uncorrelated 0.6-amplitude sines gives an expected RMS of `sqrt(2·(0.3²/2)) = 0.300`,
+  whereas taking a single channel would have read `0.6/√2 = 0.424`. The measured value is within 4% of the
+  downmixed figure and 27% below the single-channel one, so the averaging really happened.
+
+- **(c) Frames keep arriving with the window minimized — PASS.** `BrowserWindow.minimize()` on this
+  frameless/transparent window returns `isMinimized() === false` if read synchronously, so the state was
+  re-read after settling and confirmed as `{"minimized":true,"visible":false}`. Across the 30 s the window
+  was minimized, both channels produced exactly 30 log lines each — the same 50 frames/s as when visible,
+  with no gap and no drop — and `SYS` stayed at `rmsPeak=0.3105` throughout, so the frames carried real
+  audio rather than silence. The counter ran continuously from `frames=700` (at minimize) to `frames=2150`
+  (at restore) with no discontinuity. This is the assumption the "background behaviour" requirement rests
+  on, and it holds.
+
+- **(d) Switching to the Settings tab stops capture — CONFIRMED as a defect, exactly as the plan predicts.**
+  `app.tsx` renders one tab at a time, so leaving the Overlay tab unmounts `CapturePanel`, which unmounts
+  `useCapture`, whose unmount effect calls `stop()` and closes the `AudioContext`. Measured: the last
+  `[spike]` line was 0.56 s before the Settings tab click, and **zero** `[spike]` lines were emitted in the
+  6 s after it, on either channel. This is the known defect the plan's Task 14 fixes by moving the capture
+  engine out of the component tree; recorded here as reproduced, not assumed.
+
+- **(e) No CSP violation — PASS.** `addModule` resolved, and the URL it resolved is a plain sibling asset
+  of the built renderer:
+
+  ```
+  [spike] addModule OK url=file:///…/apps/desktop/out/renderer/assets/pcm-tap.worklet-uo7X08Uy.js
+  ```
+
+  Across both runs, every renderer console line (94 per run) was one of the spike's own `log` lines: zero
+  `error`, zero `warning`, zero `pageerror`, and no line matching `csp` / `content security` / `refused` /
+  `violat` — and a blocked worklet would have surfaced as exactly such a console error plus a rejected
+  `addModule`. So `src/renderer/index.html`'s `script-src 'self'` needs **no** relaxation — in particular
+  no `blob:`, which is what a `Blob`-URL-based worklet loader would have forced. Vite's `?worker&url`
+  emits a self-contained IIFE chunk into `out/renderer/assets/`, loaded same-origin.
+
+### Two mechanics worth keeping, beyond the five questions
+
+- `numberOfOutputs: 0` **is** pulled. The tap node is connected to nothing downstream and never reaches
+  `context.destination`, and it still received frames continuously for ~45 s (2250 frames × 20 ms), across
+  a minimize and a restore, until the tab switch tore the context down. The plan's node shape needs
+  no dummy `connect(context.destination)` or zero-gain sink.
+- The worklet's `typeof registerProcessor === "function"` guard survives the production build unchanged —
+  the emitted chunk keeps the guard and the `registerProcessor("pcm-tap", …)` call inside it, so the same
+  module is importable by vitest outside an `AudioWorkletGlobalScope` (what Task 13's accumulator test
+  relies on) without a second build target.
+
+### Not observed in this environment
+
+- **The dev-server renderer.** Only the built app was exercised, where the renderer is loaded over
+  `file://`. Whether `electron-vite dev`'s `http://localhost` origin loads the same worklet under the same
+  CSP was not tested; it is a different origin and a different (unbundled) module graph.
+- **Windows and Linux.** No hardware here, as every phase since Phase 0 has recorded. `(b)` in particular
+  is the macOS `desktop-capturer-legacy` path only; the Windows `display-media-loopback` path was not run.
+- **Long-running stability.** The longest continuous capture measured was ~45 s. Nothing here says
+  anything about drift, buffer growth or device changes over a meeting-length session.
+- **A real speech source.** The stereo source was a synthetic two-tone WAV, chosen because its expected
+  downmixed RMS is computable and therefore checkable. It says nothing about VAD behaviour on speech.
+
+### Clean-room confirmation
+
+`cheating-daddy-cris/` was not opened, listed, grepped or searched at any point during this spike — no path
+under it at all, not even documentation. The worklet code was the plan's own Task 13 block, and
+`downmixToMono` the plan's own Task 1 block, both already authored in this repository's planning documents.
+The only files read outside `docs/` and `.superpowers/` were this app's own
+`src/renderer/src/features/capture/*`, `src/main/capture/system-audio-strategy.ts`, `src/main/overlay/overlay-window.ts`,
+`src/renderer/index.html`, `src/renderer/src/app/app.tsx` and the existing `e2e/*.spec.ts`.
+
+### Reverted before commit
+
+`git checkout -- apps/desktop/src/renderer/src/features/capture/use-capture.ts packages/overlay-core/src/audio-math.ts`,
+plus deletion of `apps/desktop/src/renderer/src/features/capture/pcm-tap.worklet.ts` (Task 13 recreates it,
+with its test) and of the throwaway driver script. `apps/desktop`'s `bun run test` was re-run after the
+revert and `git status` showed only this file modified.
+
+---
+
+## Phase 11 — Plan 1: live transcription pipeline
+
+**Date:** 2026-09-06
+**Status:** built and demonstrated end to end on macOS/arm64 against a real, locally built
+`whisper-server`. Audio captured in the renderer becomes `ME`/`THEM` bubbles in the live thread,
+keeps arriving across a tab switch and a 30 s minimize, and leaves no child process behind on close
+or on quit. Four of the six exit criteria are demonstrated outright; criterion 1 is demonstrated
+except for its echo half, and criterion 5's benchmark is complete but was measured on **synthesised
+speech, never on human recordings**. Two findings this phase's own verification produced are
+recorded honestly rather than smoothed over: **the D23 echo notice never fired in three attempts**
+(measured reason below), and **the Ask panel cannot reach the main process at all** because
+Phase 8's `ask:ask` validator rejects the exact request shape the panel sends. Neither was fixed
+in the commit this entry first described; both were fixed immediately afterwards, in `4eece8a`, and
+re-observed against a freshly built app — see "Follow-up: the two defects, fixed" below. A
+whole-branch review then corrected that first clock fix and two other defects it found; see
+"Follow-up: the whole-branch review".
+
+The Task 0 spike that preceded all of this (16 kHz `AudioContext`, Vite-bundled `AudioWorklet`
+under the renderer CSP, stereo downmix, frames during a minimize, and the tab-switch defect
+reproduced) is recorded above in "Phase 11 — Plan 1 spike findings (2026-09-05)" and is not
+repeated here.
+
+### The architecture, in a paragraph
+
+Capture stays in the renderer and transcription stays in main. An `AudioWorklet`
+(`pcm-tap.worklet.ts`) turns each channel's stream into 320-sample (20 ms) mono frames at 16 kHz;
+`capture-engine.ts` — a module singleton deliberately outside React, so unmounting the thread
+cannot stop it — feeds those frames to one `overlay-core` VAD channel per source, and every closed
+segment crosses a single typed IPC call (`transcription:submit-segment`) as 16-bit PCM plus its
+channel, sequence, sample rate and audio-time bounds. In main, `TranscriptionService` validates
+each segment, queues it FIFO behind one in-flight request, re-checks that the session and engine
+run it arrived for are still the current ones, and calls `whisper-server`'s `/inference` through
+the pure `TranscriptionPort`; `speechFromTranscription` turns the response into at most one durable
+`speech` event (D25 hallucination filter, D6 channel labelling, D23 echo flag for the microphone
+only), which is appended to the session's event log and broadcast exactly like every other event,
+so `<ThreadView>` needs no new rendering path. The engine itself is a child process started per
+session by `whisper-process.ts` on an ephemeral port, declared ready only when `/health` answers
+200, recorded in `runtimes/whisper-server.json` with enough identity (pid, spawn time, owner pid,
+engine run id) that a crash-recovered cleanup refuses to kill a process it cannot positively
+identify, and reaped both on Close and on a deferred `will-quit`. An Ask freezes a capture cutoff
+in the renderer, main asks the capture owner to flush open audio through exactly that frame index,
+waits on a per-channel settle barrier for at most 3 s, and then either proceeds or hands the person
+the wait/answer/cancel decision — and the payload's transcript is filtered by the cutoff's epoch
+time, so a segment whose audio began after the Ask is dropped even when it finishes transcribing
+early. That filter only means what it says because audio timestamps are anchored on the shared
+`AudioContext` (the review fix below); with the earlier anchor they ran early and post-cutoff speech
+could pass. It is a segment-level test, not an exact one: each segment is judged by its onset alone
+and the flush cuts open audio at a 20 ms frame boundary, so a segment straddling the cutoff is kept
+whole, and the remainder that reopens at that boundary starts up to one frame _before_ the cutoff —
+it would pass the filter if it were transcribed and appended before the payload is assembled, which
+means surviving the VAD's 560 ms silence confirmation and a transcription round trip while the Ask
+reads events as soon as the barrier clears.
+
+### Where things live — what was built
+
+**`packages/overlay-core`** (pure, no Electron; the existing `no-electron-dependency.test.ts` scan
+covers every new file): `wav.ts` (16 kHz mono WAV encoder), `audio-math.ts` (+ `floatTo16BitPcm`,
+`downmixToMono`), `transcription-port.ts` (the product-owned port and its response shape),
+`speech-from-transcription.ts` (transcribed segment → at most one `speech` event), `wer.ts` (word
+error rate for the benchmark), `durationMs` on `SpeechEvent` with the `endedAt` change in
+`thread-view`, and `vadFlush` — closing a segment through a chosen frame boundary, which is what
+makes the Ask cutoff exact rather than approximate.
+
+**`apps/desktop`, main:** `transcription/runtime-locator.ts` (the fixed `userData` layout of
+ADR-0012 Stage 1; the app never reads `PATH`), `transcription/whisper-process.ts` (spawn, `/health`
+readiness, identity-checked orphan cleanup, coordinated shutdown),
+`transcription/whisper-server-transcription.ts` (the port over `/inference`),
+`transcription/transcription-service.ts` (validation, FIFO queue, session/run re-check, settle
+barrier, engine state broadcasts), `transcription/replay-fixtures.ts` (test-only, env-gated),
+`ipc/transcription.ipc.ts`, the Ask cutoff protocol in `ipc/ask.ipc.ts`, and in `index.ts` the
+single-instance lock, the session start/close hooks and the deferred `will-quit`.
+
+**`apps/desktop`, renderer:** `features/capture/pcm-tap.worklet.ts`,
+`features/capture/capture-engine.ts` (the singleton `useCapture` now binds to with
+`useSyncExternalStore`), `features/transcription/use-transcription-state.ts`, the engine status line
+in `live-thread-panel.tsx`, session-driven capture and the pending count on Close in
+`session-controls.tsx`, the shared session source in `features/session/session-context.tsx`, the
+context-incomplete decision UI in `ask-panel.tsx`, and `en`/`es` keys for all of it.
+
+**Tooling:** `scripts/setup-local-runtimes.sh` (builds `whisper-server` from whisper.cpp `v1.9.2`,
+verifies each model against a pinned SHA-256, installs into the ADR-0012 layout),
+`scripts/bench-stt.ts` (four modes over the real pipeline), `e2e/transcription-replay.spec.ts` and
+its committed 4.8 s fixture.
+
+38 commits, 96 files, +8396/−515 against `883ad92`, counted at `eff4b47` — the branch's last code
+commit. Only this file changes after it.
+
+### What the runtime actually is
+
+Built on this machine on 2026-09-05 by `bun run runtimes:setup` from `ggml-org/whisper.cpp` tag
+`v1.9.2` (commit `306c88f4d1286aec1bf96e544632897886af5501`), with
+`-DWHISPER_BUILD_SERVER=ON -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_EXAMPLES=ON` — the third flag is
+load-bearing because the `whisper-server` target lives under `examples/server/`, which ADR-0012's
+quoted flag list omitted; the ADR now carries a one-line amendment saying so. Metal and Accelerate
+were both configured in. Installed at
+`~/Library/Application Support/desktop/runtimes/whisper-server/v1.9.2/whisper-server` (3.5 MB) with
+`ggml-large-v3-turbo.bin` (1.62 GB) and `ggml-small.en.bin` (487 MB) under `models/whisper/`; both
+model files passed their pinned SHA-256. Launched from `$HOME` — neither a source nor a build
+directory, with the build tree already deleted — the statically linked binary answered
+`{"status":"ok"}` on `/health` after **8 seconds**, of which the server's own log attributes 6.8 s
+to `ggml_metal_library_init` plus the 1.6 GB model load. That 8 s is the number the readiness
+design exists for: nothing may assume the child is usable shortly after spawn.
+
+### Measured: the benchmark
+
+> **Every accuracy and latency figure below was measured against speech synthesised locally with
+> macOS `say`, not against human recordings**, on one Apple M4 Pro (darwin/arm64), whisper-server
+> v1.9.2, 4 threads. Synthesised speech has no room tone, no microphone colouring, no accents, no
+> overlapping talk and unnaturally clean pause boundaries, so the accuracy figures are an upper
+> bound on a very easy input and are **not** this product's real-world accuracy. **Word error rate
+> on the live segmented path was never measured** — `accuracy` mode transcribes a whole file; the
+> live transcripts were read, not diffed. Fixtures (80.2 s "them", 28.2 s "me", both verified 16 kHz
+> mono 16-bit by `afinfo` and `ffprobe`) are gitignored and were not committed.
+
+26 real runs against the installed runtime: 2 `throughput`, 4 `accuracy`, 2 `realtime` and 18
+`sweep` cells (the full nine-cell matrix on both models), of which 20 were paced at 1× wall clock.
+
+| question                                              | `large-v3-turbo`                      | `small.en`                      |
+| ----------------------------------------------------- | ------------------------------------- | ------------------------------- |
+| whole-file real-time ratio (80 s fixture)             | 19.6×                                 | 51.2×                           |
+| whole-file WER, "them" / "me"                         | 3.69 % / 0.00 %                       | 2.76 % / 0.00 %                 |
+| meaning-changing errors, whole file                   | 2 (the name "Priya", twice)           | 0                               |
+| meaning-changing errors, live path                    | 3 ("Kriya" ×2, "reed replica")        | 1 ("encryption address change") |
+| live latency, default VAD (median / p95)              | 1 597 ms / 2 102 ms                   | 294 ms / 358 ms                 |
+| live latency across the 9-cell sweep                  | 1 594–1 785 ms median, p95 ≤ 3 198 ms | 268–323 ms median, p95 ≤ 409 ms |
+| peak queue depth (of 20)                              | 2                                     | 1                               |
+| dropped segments                                      | 0                                     | 0                               |
+| resident memory after model load / after transcribing | 1 632–1 654 MB / 1 644–1 700 MB       | 584–600 MB / 587–669 MB         |
+| start to `/health` 200, model in page cache           | 760–1 280 ms                          | 259–512 ms                      |
+
+"Latency" is wall time from the VAD closing a segment to the event being appended; it excludes the
+silence hangover that precedes the close, so what a person perceives is roughly
+`effectiveSilenceMs + latency` (~2.2 s for `large-v3-turbo`, ~0.85 s for `small.en` at the default
+560 ms).
+
+The §10 sweep, `large-v3-turbo`, median / p95 ms · segments · peak queue · dropped:
+
+| silence ↓ / max → | 4 s                            | 6 s                            | 12 s                           |
+| ----------------- | ------------------------------ | ------------------------------ | ------------------------------ |
+| **350 ms** (360)  | 1594 / 3019 · 35 seg · q2 · d0 | 1595 / 2714 · 24 seg · q2 · d0 | 1602 / 2117 · 16 seg · q1 · d0 |
+| **560 ms**        | 1696 / 3054 · 35 seg · q2 · d0 | 1609 / 2656 · 24 seg · q2 · d0 | 1606 / 2117 · 16 seg · q1 · d0 |
+| **750 ms** (760)  | 1785 / 3198 · 34 seg · q2 · d0 | 1599 / 1913 · 22 seg · q1 · d0 | 1603 / 2076 · 15 seg · q1 · d0 |
+
+`small.en` is ~5.5× faster across the whole matrix (268–323 ms median, p95 within 40 ms of the
+median everywhere, queue depth never above 1). Three things the matrix settles and one it does not:
+
+1. **Both models keep up in real time on this machine**, with room to spare — peak queue 2 of 20,
+   zero drops, `settled: true` in all 20 paced runs.
+2. **Maximum segment length, not silence-to-close, is the knob that moves latency — and it moves
+   the p95 upward as segments get shorter.** Cutting at 4 s to "see text sooner" is a pessimisation
+   on `large-v3-turbo` (p95 3 019 ms versus 2 117 ms at 12 s). The spec's working hypothesis of
+   560 ms × 6 s is therefore **not adopted**: nothing measured here justifies moving off the
+   shipped 560 ms × 12 s, and the case for 6 s would have to be made on segmentation quality
+   against real speech, which this benchmark cannot judge.
+3. `Math.round(silenceMs / 20)` means the swept 350 ms and 750 ms were really **360 ms** and
+   **760 ms**; the JSON lines now carry `effectiveSilenceMs` so a published table cannot attribute
+   a result to a threshold that was never in effect.
+4. **The silence axis is under-tested.** macOS `say` adds its own sentence-boundary pause on top of
+   the requested one, so most pauses in these fixtures clear all three thresholds; the axis moved
+   segmentation only slightly (16 → 15 segments at a 12 s cap). Real thinking-pauses would exercise
+   it far harder.
+
+**A latent defect the benchmark found and this phase fixed.** Feeding real fixtures through the
+real VAD at nine settings surfaced `vad.ts` emitting a **zero-frame segment**: after a max-length
+cut whose quietest cut point is the last frame, the next segment starts empty, and if the following
+frames are all silence the silence branch emits a segment with no frames — which `buildSegment`
+then stamps `startFrameIndex: 0`, i.e. the beginning of the session. The service rejected it on the
+empty-PCM check, so the only user-visible symptom was a spurious "1 segment dropped", but the bogus
+frame-0 timestamp was the dangerous half. Fixed in `d12cb54` with a regression test that was
+verified to fail without the fix (its failure payload is literally `startFrameIndex: +0`), and all
+eight affected sweep cells were re-run: `submitted` fell by exactly one, `segments` was unchanged,
+`dropped` is now 0 in all 18 cells.
+
+### The replay end-to-end test
+
+`apps/desktop/e2e/transcription-replay.spec.ts` drives the **built** app with a throwaway profile
+and the installed runtime symlinked in, and everything below `getUserMedia` is production code: the
+real VAD, the real submit IPC, the real `TranscriptionService`, a real `whisper-server` child and
+the real thread rendering. It asserts the fixture's actual words in a `them` bubble
+(`/brown fox jumps over the lazy dog/i`, not "some bubble appeared"), that the engine run id main
+minted is **identical** before and after two Settings→Overlay round trips — the assertion that
+tells "never interrupted" apart from "stopped and restarted", since a restart would replay the
+fixture from frame 0 and look the same — that the bubble count really drops to 0 while unmounted,
+and that the child pid named in this run's own record file is gone after Close.
+
+```
+$ cd apps/desktop && bun run test:e2e:transcription
+  ✓  1 e2e/transcription-replay.spec.ts:52:5 › replayed system audio becomes THEM bubbles, survives a tab switch, and leaves no child behind (6.7s)
+  1 passed (6.9s)
+```
+
+Whole run ~7 s including spawning the child and loading the 1.6 GB model. Three consecutive runs
+(`--repeat-each=3`) passed at 6.6 s each. The fixture is synthesised speech and only the system
+channel is replayed, so this test covers `THEM` only and never exercises the echo filter.
+
+### The manual session
+
+There is no human at this keyboard, so the session was driven through the app's own UI with
+Playwright's Electron driver from a throwaway script (deleted before the commit; `git status` at
+commit time shows only documentation files). Everything else was real: the built app
+(`out/main/index.js`), the built-in microphone, the macOS system-audio capture path, the real
+`whisper-server` child with `large-v3-turbo`, and real sound in the room — an 80 s file of
+synthesised speech played out of the MacBook's own speakers with `afplay`, with no headphones, so
+the system-audio channel and the microphone heard the same thing. Microphone and Screen Recording
+were both already granted. Output volume was raised for the runs and restored afterwards.
+
+**A caveat that shaped two of the eight items:** the room was not quiet. An unrelated conversation
+in Spanish was audible throughout and the microphone transcribed it; that speech belongs to
+bystanders and is not reproduced here, but it is why several `ME` bubbles below carry text that has
+nothing to do with the fixture. This is itself an honest observation about the product — a live
+microphone in a shared room captures the room.
+
+| #   | item                                                    | result                                                       |
+| --- | ------------------------------------------------------- | ------------------------------------------------------------ |
+| 1   | Start → "Preparing transcription…" then "Listening"     | **observed**                                                 |
+| 2   | speakers → `THEM` bubbles; microphone → `ME` bubbles    | **observed**                                                 |
+| 3   | the echoed `ME` bubble carries the echo notice          | **observed after two fixes** — see the follow-up below       |
+| 4   | Settings mid-session, then a 30 s minimize              | **observed**, engine run id unchanged throughout             |
+| 5   | Ask mid-sentence excludes later words                   | **observed**; the defect it depended on is now fixed (below) |
+| 6   | Close shows "(N processing)"; no `whisper-server` after | **observed**                                                 |
+| 7   | quit mid-session leaves no `whisper-server`             | **observed**                                                 |
+| 8   | a second launch exits immediately                       | **observed**                                                 |
+
+**1 — the status line.** Polled every 40 ms from before the click. Verbatim transitions, relative
+to the poll's start:
+
+```
+  +2ms    "Transcription off"
+  +524ms  "Preparing transcription…"
+  +1072ms "Preparing transcription… · Speech in progress"
+  +9026ms "Listening · Speech in progress"
+```
+
+`transcription.getState()` right after: `{"status":"ready","engineRunId":"b304897bdcb4cbac",
+"modelId":"large-v3-turbo","detail":null,"queueDepth":0,"inFlight":false,
+"speakingChannels":["mic"],"droppedCount":0}` — **8.6 s from click to ready**, the cold-model
+figure. "Speech in progress" joining the line at +1072 ms is the microphone's own VAD opening on
+room noise, which is the status line doing exactly what §7 asks: open audio is reported separately
+from queued work.
+
+**2 — both channels, from real sound in the room.** With the file playing out of the speakers:
+
+```
+[t+5.3s] first THEM bubble: "The migration audit finished on Tuesday afternoon."
+[t+6.9s] first ME bubble:   "The migration audit finished on Tuesday afternoon."
+```
+
+The `THEM` bubble is the system-audio channel (what `afplay` played); the `ME` bubble is the
+built-in microphone hearing the same sound out of the speakers, transcribed independently and
+character-identical. Later `THEM` bubbles tracked the file sentence by sentence
+("We are not ready to ship on the 14th.", "The billing tables and the audit log are the blockers.",
+"Marcus estimated 11 days for the billing side.", …). Channel labelling was correct in every bubble
+in every run: no fixture sentence ever appeared as `ME` alone, and no room speech ever appeared as
+`THEM`.
+
+**3 — the echo notice never fired, and the reason is measurable.** Three attempts across three app
+launches: the 80 s file (run 1); a purpose-built 18 s file of three sentences separated by 3 s of
+silence (run 2, which produced no candidate pair at all — the microphone was busy with the room and
+never transcribed a fixture sentence); and the same 18 s file played twice in a launch of its own
+(run 3). In every candidate pair that did occur — a microphone turn and a system turn carrying the
+same words — the microphone event's audio timestamp `t` landed **before** the system event's:
+
+| pair  | `them` t      | `me` t        | delta         | mic text vs system text                    |
+| ----- | ------------- | ------------- | ------------- | ------------------------------------------ |
+| run 1 | 1788678778117 | 1788678769850 | **−8 267 ms** | identical                                  |
+| run 1 | 1788678782217 | 1788678781490 | **−727 ms**   | identical                                  |
+| run 3 | 1788679660212 | 1788679659897 | **−315 ms**   | differs (room speech mixed in)             |
+| run 3 | 1788679666072 | 1788679666037 | **−35 ms**    | fixture sentence plus trailing room speech |
+
+`detectEcho` looks **backward only** — `delta < 0 → continue` — because D23 asks for "a microphone
+turn that matches something the system channel transcribed _recently_". A negative delta therefore
+disqualifies the pair before similarity is even computed, and the two pairs whose text was
+character-identical (Dice similarity 1.0, far above the 0.85 threshold) were rejected purely on
+time. Two mechanisms produce the negative delta, and both are real: a microphone segment that
+opened earlier on room noise and only later ran through the played sentence carries a much earlier
+onset (the −8 267 ms row); and, independently of that, the two channels' timelines are offset from
+each other — each rig's `clockOriginMs` is taken when the rig is built, not when its first frame
+arrives, so the two devices' different start-up latencies shift one channel's whole timeline
+relative to the other's (the −727 ms and −35 ms rows, where each channel segmented the same single
+sentence on its own). **The echo filter itself is not implicated — it was never given an input it
+could accept.** See "Follow-up: the two defects, fixed" below for what was changed and what was
+observed afterwards.
+
+**4 — Settings, then a 30 s minimize.** Bubble counts and the engine run id, all during playback:
+
+```
+tab switch at t+12.5s:  bubbles 2 -> 4;  runId b304897bdcb4cbac -> b304897bdcb4cbac
+minimize   at t+14.0s:  {"minimized":true,"visible":false}, bubbles before: 4
+after 30 s minimized:   bubbles 4 -> 14 (read while still minimized) -> 14 (after restore)
+                        runId b304897bdcb4cbac throughout
+```
+
+Ten bubbles arrived while the window was minimized and invisible, and the run id main minted at
+Start was unchanged across both the tab switch and the minimize — capture was never stopped and
+restarted behind an identical-looking UI. (`isMinimized()` was read after letting the state settle;
+read synchronously it returns `false` on this frameless window, as the Task 0 spike already
+recorded.)
+
+**5 — the Ask cutoff, and the defect that blocks it.** Pressing Ask in the panel does nothing
+useful today: main rejects the request and the button stays on "Asking…" forever. Isolated with
+four probes through the same preload API the panel uses:
+
+```
+{profileSlug, question, imageRef: undefined}                    -> REJECTED
+{profileSlug, question, imageRef: undefined, captureCutoff:null} -> REJECTED
+{profileSlug, question, imageRef: null}                          -> accepted
+{profileSlug, question}                                          -> accepted
+main: Error occurred in handler for 'ask:ask': Error: ask:ask expects
+      { profileSlug: string, question: string, imageRef?: string | null, captureCutoff?: CaptureCutoff | null }
+```
+
+`useAsk`'s `ask(profileSlug, question)` sends `{ profileSlug, question, imageRef, captureCutoff }`
+with `imageRef === undefined`; Electron's structured clone preserves an `undefined`-valued key, so
+`isValidAskRequest`'s `"imageRef" in candidate && typeof candidate["imageRef"] !== "string"` is
+true and the handler throws. **This is a Phase 8 defect, not a Phase 11 regression** — the
+`imageRef` clause is unchanged since `62f251e`, and nothing in Plan 1 touched either side; it was
+never caught because Phase 8's Ask was proven by unit tests on both sides of the boundary and never
+by a real renderer-to-main round trip. The renderer compounds it: `use-ask.ts` has no `.catch` on
+the `invoke`, so the rejection is swallowed and the panel is stuck. The one-line fix is
+`imageRef: imageRef ?? null` in `use-ask.ts` (or dropping the `in` check for an `undefined` value in
+`ask.ipc.ts`); it is **not applied here**, because this commit is documentation only.
+
+With that one line applied temporarily — and reverted before the commit, along with a temporary
+`console.log` in `ask-session.ts` that printed the cutoff and the transcript the payload would
+carry — the whole protocol was observed through the real UI. Ask pressed mid-sentence at t+20.1 s:
+
+```
+cutoff frozen: {"atEpochMs":1788679515448,"lastFrameIndexByChannel":{"mic":1043,"system":1029}}
+panel:         "Recent speech is still processing (1 pending). 1 segment(s) of recent speech still
+                transcribing" + [Keep waiting] [Answer with available context] [Cancel]
+(clicked "Keep waiting")
+transcript the request would carry, 8 lines ending:
+  ... them: Marcus estimated 11 days for the billing side.
+      them: The replication lag spiked to 400 milliseconds last Thursday.
+      me:   <two words of bystander speech, redacted>
+```
+
+Cross-checked against the session's durable `events.jsonl`:
+
+- the last line of that transcript is the **flushed fragment**:
+  `{"t":1788679515146,"speaker":"me","durationMs":240}` — the microphone's open utterance, cut at
+  frame 1043 because the Ask asked for it, submitted, waited for by the barrier (the "1 pending"
+  above), transcribed, and included. `515146 + 240 = 515386`, so the cut landed 62 ms before the
+  cutoff's own wall-clock stamp (`515448`): the frame index `markCutoff` freezes is the last frame
+  the VAD has already processed, which trails `Date.now()` by the audio pipeline's buffering.
+- the remainder of that same utterance continues as a **separate event**,
+  `{"t":1788679515386,"durationMs":3860}`, and is **not** in the transcript — it was still open
+  audio when the Ask read the log, and closed 3.9 s later. Worth flagging for a future reader: its
+  `t` is those same 62 ms _before_ the cutoff stamp, so had the person kept the Ask waiting past its
+  close, `buildTranscript`'s `t <= cutoffEpochMs` filter would have admitted it. That ~60 ms seam
+  between the frame-accurate cut and the epoch filter is small, real, and nothing observed here
+  depends on it.
+- **every event whose onset is after the cutoff is absent** — 15 of them by the end of the run,
+  starting with `{"t":1788679516401,"speaker":"them","text":"We never saw that problem in staging at
+all."}` — even though several of them finished transcribing while the Ask was still waiting.
+
+The Ask then ended with "No Gemini API key is configured yet — add one in Settings before asking." —
+the expected refusal in this environment, the same constraint Phases 8 and 9 recorded. So the
+cutoff, the flush, the barrier, the decision UI and the payload filter were all exercised for real;
+only the model call was not.
+
+**6 — Close.** The button carries the count while work is outstanding, and the warning is next to
+it:
+
+```
+"Close session (1 processing)"   +   "Unfinished transcription will be discarded."
+status line: "1 segments processing · Speech in progress"
+record: {"pid":42490,"port":62449,"engineRunId":"688c5d8bb5a3c37a","ownerPid":42446, ...}
+$ ps aux | grep whisper-server | grep -v grep
+cristiansotomayor 42490 ... /private/var/folders/.../runtimes/whisper-server/v1.9.2/whisper-server
+    -m .../models/whisper/ggml-large-v3-turbo.bin --host 127.0.0.1 --port 62449 -t 4
+(clicked Close while it still read "(1 processing)")
+child pid alive after close: false
+$ ps aux | grep whisper-server | grep -v grep
+(empty)
+```
+
+**7 — quit mid-session.** Session live, a `THEM` bubble already rendered, child pid 69927 alive in
+`ps`, status line "Listening · Speech in progress". `app.quit()` was issued through the running
+app; the process was gone **0.2 s** later, the child pid was dead, and `ps aux | grep whisper-server`
+was empty. The deferred `will-quit` did its job: the coordinated stop reaped the child before the
+app process went away.
+
+**8 — a second launch.** With the first instance running on a given `--user-data-dir`, launching the
+same built entry point again with the same directory: **exit code 0 after 0.1 s**, no window, no
+output. The first instance kept its single window.
+
+### Exit criteria, one by one
+
+1. **`ME` and `THEM` bubbles from real audio, labelled by channel, with echo flagged when
+   headphones are off** — **bubbles and labelling: demonstrated** (manual item 2: `THEM` at t+5.3 s
+   and `ME` at t+6.9 s from sound played into the room, correctly labelled in every bubble of every
+   run). **Echo flagging: demonstrated through the pipeline, not through a real microphone** — see
+   "Follow-up: the two defects, fixed": once both channels shared one clock origin, a `ME` turn
+   landing 80 ms after an identical `THEM` turn was flagged by the real D23 filter, with every stage
+   after the device boundary being production code. The acoustic half — a real microphone picking up
+   real loudspeaker output — was attempted in a room with people talking and did not produce a
+   candidate pair; it is listed under "not yet exercised".
+2. **Opening another tab or minimizing mid-session does not stop capture or transcription** —
+   demonstrated twice: manual item 4 (10 bubbles arrived during a 30 s minimize, run id unchanged)
+   and `e2e/transcription-replay.spec.ts`, which pins the run id across two tab switches
+   automatically on every run.
+3. **Closing the session or quitting leaves no `whisper-server` alive; the pending count was
+   visible before closing** — demonstrated by manual items 6 and 7 (the `ps` output above, empty in
+   both cases) and by the replay e2e's pid poll after Close.
+4. **A segment from a closed session never lands in a later one (unit-proven)** — `cd apps/desktop
+&& bunx vitest run src/main/transcription/transcription-service.test.ts -t "no longer current"`
+   → `✓ discards a result whose session is no longer current, and counts it` (1 passed, 18 skipped).
+   The service re-checks the session id and engine run id _after_ the model call returns, not only
+   before it.
+5. **The benchmark produces throughput, paced real-time latency and queue behaviour, WER with a
+   meaning-changing-error table, and resident memory for both models, plus the §10 sweep, recorded
+   in `docs/progress.md`** — demonstrated, and recorded above. With the standing qualification: all
+   of it on synthesised speech, and no live-path WER.
+6. **`bun run verify` and the existing Playwright suites stay green** — demonstrated; see Gates.
+
+### Judgment calls made this phase
+
+- **The capture engine left React outright**, rather than papering over the tab-switch defect with
+  a keep-alive. The Task 0 spike had reproduced the defect exactly (zero frames in the 6 s after a
+  Settings click), and a pipeline built on a hook that stops capture when the user opens Settings
+  mid-meeting is not worth building. `useCapture` became a `useSyncExternalStore` binding with the
+  same return shape, so `CapturePanel` and its tests kept working unchanged.
+- **`vad.ts` was fixed inside this plan** (the zero-frame segment), even though the VAD is Phase 5's
+  module, because the benchmark found it here and leaving a latent frame-0 timestamp for a later
+  reader to discover was the worse option. The fix is one guard plus a regression test, and the
+  `max-length` comment that asserted the false invariant was corrected with it.
+- **The spec's working hypothesis (560 ms × 6 s) was not adopted.** The sweep says shorter segments
+  raise the p95 rather than lowering perceived latency, so the shipped 560 ms × 12 s stands until
+  real-speech fixtures say otherwise.
+- **The Ask defect was reported first, then fixed.** It is a real, user-visible break in a Phase 8
+  surface. The documentation pass deliberately reported it rather than smuggling a code fix into a
+  docs commit; it was then fixed on its own, with its own tests, in `4eece8a` — see the follow-up
+  section above.
+- **The manual session used a throwaway Playwright driver, not a new spec file.** Nothing in it was
+  worth keeping: it depends on real speakers, a real microphone, a quiet room and the developer's
+  installed runtime. The parts that _are_ worth keeping already run in CI-shaped form in
+  `transcription-replay.spec.ts`.
+
+### What remains unproven
+
+- **Real human voices.** Every accuracy figure in this entry is macOS `say` output. The one thing
+  approaching human input — the room conversation the microphone picked up — produced fluent-looking
+  Spanish and Portuguese text whose accuracy nothing here can judge, because a room has no reference
+  transcript. It is still a useful reminder that a live microphone in a shared room is a different
+  problem from a clean fixture. The benchmark harness is ready for the owner's own recordings; only
+  the fixtures are stand-ins.
+- **Word error rate on the live segmented path.** `accuracy` mode is whole-file only. The
+  meaning-changing errors counted for the live path were found by reading transcripts, and the
+  whole-file WER they would be compared against is itself inflated by whisper-server's fixed-width
+  line wrapping. "Segmentation costs accuracy" is **not** established by anything here.
+- **Windows and Linux.** No hardware, as every phase since Phase 0 has recorded. The runtime script
+  is macOS arm64 only by its own guard, `rssMb` in the benchmark shells out to `ps`, and the
+  system-audio path exercised here is macOS `desktop-capturer-legacy`.
+- **The setup script's download path.** Both models were copied from a local directory
+  (`--from-old-config`) and verified against their pinned digests; `curl` never ran, so the pinned
+  Hugging Face revision is unverified and a wrong one would surface as a 404 or a digest mismatch
+  on someone else's first run. The build path itself is now exercised (it produced the binary in
+  use), on cmake 4.4.3, with no policy-version workaround needed.
+- **`me`-channel and echo coverage in the committed suite.** A two-fixture replay run (the fixture
+  on the system channel, the same words 300 ms later on the microphone channel) is what demonstrated
+  the echo flag in the follow-up above, but it was run from a throwaway driver, not committed:
+  `transcription-replay.spec.ts` still replays the system channel only. Promoting that two-fixture
+  run into the suite — it needs a second committed fixture — is the obvious next test, and it is
+  what would keep the clock-origin fix from silently regressing.
+- **The acoustic half of echo detection.** A real microphone picking up real loudspeaker output was
+  attempted in a room with other people talking; the microphone transcribed their conversation
+  rather than the played sentence, so no candidate pair was produced. A quiet room would settle it.
+- **A long session.** The longest continuous run here was ~90 s. Nothing says anything about drift,
+  buffer growth, device changes or memory over a meeting-length session.
+- **The Ask's live model round trip.** Still no `GEMINI_API_KEY` in this environment; the Ask was
+  refused at the provider gate exactly as in Phases 8 and 9.
+
+### Gates
+
+| gate                                                | result                                                                                                          |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `bun run lint` (oxlint `--deny-warnings`)           | 0 warnings, 0 errors                                                                                            |
+| `bunx oxfmt --check .`                              | all matched files use the correct format                                                                        |
+| `cd apps/desktop && bun run check-types`            | exit 0 (both `tsconfig.node.json` and `tsconfig.web.json`)                                                      |
+| `bun run verify` (repo root)                        | exit 0 — build `11 successful, 11 total`; test `7 successful, 7 total`                                          |
+| overlay-core suite inside `verify`                  | `Test Files 31 passed (31)` / `Tests 406 passed (406)`                                                          |
+| desktop suite inside `verify`                       | `Test Files 62 passed, 1 skipped (63)` / `Tests 463 passed, 2 skipped (465)`                                    |
+| `cd apps/desktop && bun run test:e2e`               | 1 passed                                                                                                        |
+| `cd apps/desktop && bun run test:e2e:overlay`       | 4 passed, 2 skipped — the suite's own documented environmental self-skip for steps 2/3, unchanged since Phase 2 |
+| `cd apps/desktop && bun run test:e2e:transcription` | 1 passed (6.9 s)                                                                                                |
+| `pgrep -fl whisper-server`                          | empty (exit 1) after every run and at the end                                                                   |
+
+### Follow-up: the two defects, fixed (2026-09-06)
+
+The manual pass above ended with two items unresolved. Both were fixed after it, in commit
+`4eece8a`, and both were then re-observed against a freshly built app.
+
+**The Ask request shape (a Phase 8 defect this plan found).** `isValidAskRequest` rejected
+`imageRef: undefined` — the exact shape `useAsk` sends, since Electron's structured clone keeps an
+`undefined`-valued key — while the same function's `captureCutoff` branch already tolerated
+`undefined`. The panel then hung on "Asking…" forever because the hook had no rejection handler.
+Both are fixed: the validator accepts an absent `imageRef`, and `use-ask.ts` surfaces an IPC
+refusal as its `error` status. The defect predates this plan (the `imageRef` clause is unchanged
+since `62f251e`); Plan 1 found it because it was the first work to press the button end to end.
+Re-observed in the built app afterwards: the Ask leaves the "Asking…" state instead of hanging.
+A full answer is still not reachable here — this environment has no provider credentials, the same
+constraint Phases 8 and 9 recorded — so what is demonstrated is that the request is accepted and
+the ask reaches its provider step, not that a model replied.
+
+**One clock origin per run, shared by both channels.** Each rig took `clockOriginMs` when it was
+built rather than when the run started, so the two channels' timelines were offset by their
+different device start-up latencies and no cross-channel comparison was valid. That is what
+disqualified the echo pairs above before similarity was ever computed. The fix read the origin once
+in the capture engine's `start()`, before any device is opened, and threaded it into every rig of
+that run on both the device and replay paths, with a unit test pinning "two rigs of one run stamp
+the same frame index with the same time".
+
+**Superseded by the review below.** That fix was half right — and its test pinned the wrong
+property. The same frame index is not the same instant on both channels: the microphone tap starts
+delivering as soon as its source is connected, the system tap only after `getScreenSource` and
+`getDisplayMedia` resolve, so each channel's frame 0 happens at its own wall time. One shared origin
+therefore still stamped the same acoustic instant differently on the two channels — by the
+system-acquisition time instead of by the previous per-rig gap — and stamped both early in absolute
+terms by the whole acquisition path. The anchor is now the shared `AudioContext`; see below.
+
+**The echo notice, observed.** With both channels driven through the replay path — the fixture on
+the system channel, the same sentence 300 ms later on the microphone channel, the delay standing in
+for the acoustic hop from loudspeaker to microphone — the pipeline produced exactly one turn per
+channel with identical text, and the `ME` turn carried the echo flag:
+
+```
+them  t=1788715760272  durationMs=3100  echo=false  "The quick brown fox jumps over the lazy dog near the river."
+me    t=1788715760352  durationMs=3320  echo=true   "The quick brown fox jumps over the lazy dog near the river."
+delta = +80 ms
+```
+
+Everything after the device boundary is production code: the real VAD, the real
+`transcription:submit-segment` IPC, the real service, a real `whisper-server` child, the real D23
+filter. No change was made to `echo-filter.ts` — the measurements did not justify widening its
+window, and a tolerance added on this evidence would have been guesswork. What remains unproven is
+the acoustic half: that a real microphone picks up real loudspeaker output well enough to transcribe
+the same words. A same-room attempt with speakers and the built-in microphone did not produce a
+candidate pair at all — the microphone captured the conversation of people in the room instead of
+the played sentence (their speech is deliberately not reproduced here) — so that half needs a quiet
+room, and it is listed under "not yet exercised" rather than claimed.
+
+### Follow-up: the whole-branch review (2026-09-06)
+
+A review of the whole branch, before offering it for merge, found four important defects. Three were
+in the code and are fixed in `eff4b47`, each with a test that fails against the code it replaces;
+the fourth was this record itself — it overclaimed and carried stale counts — and is corrected in
+`816e858`, which is why it has no test.
+
+**The capture clock is anchored on the audio context.** Both channels already share one
+`AudioContext`; its clock is now the anchor. The wall-clock epoch of `currentTime === 0` is sampled
+once per run (`now() - currentTime * 1000`, read next to the constructor), the worklet posts each
+frame's own `currentTime` alongside its samples, and each rig sets `clockOriginMs` when its _first_
+frame arrives — `contextEpochMs + firstFrameContextTime`. `startedAt = clockOriginMs + startSample /
+16` is unchanged; only its source is. Timestamps are now comparable across channels _and_ absolute,
+which is what D23's backward-looking echo window, the Ask's epoch filter and ordering against
+`Date.now()`-stamped `screen`/`ask` events all need. The replay path keeps its single run origin and
+now says why in a comment: it has no `AudioContext`, and its rigs are built and paced together, so
+their frame 0 really is the same instant. The old unit test is replaced by one that pins the
+property that matters — two rigs whose taps start 700 ms apart stamp the same acoustic instant with
+the same wall time — and it fails against the previous code with `expected 100880 to be 100180`,
+exactly the injected acquisition gap.
+
+**A cancelled preparation no longer runs a full model call.** `TranscriptionService.waitForSettled`
+reports a cancelled wait as `{ pending: 0, cancelled: true }`, so `prepare`'s cancelled reason was
+discarded and an Ask whose session closed mid-preparation went on to read the profile, build a
+transcript and call the provider — after emitting a stray `context-incomplete`. `runAsk` now checks
+`signal.aborted` after `prepare` returns and yields `cancelled` there (spec §7, "Session close
+cancels preparation").
+
+**Quitting during model load no longer orphans the child.** `run.handle` is only assigned after
+`startWhisperServer` resolves — about 8 s cold on this machine, per the readiness measurement above.
+A quit inside that window found no handle, so `stop({ awaitChild: true })` returned immediately and
+the app exited over a child that was still loading. The run now holds its in-flight `prepare`
+promise, `stop({ awaitChild: true })` awaits it (bounded, because `startWhisperServer` already
+applies its own readiness timeout), and `prepare`'s invalidation branch awaits `handle.stop()`
+instead of firing it and forgetting. The trade is a slower quit, and the number should be known
+rather than discovered: a quit during a normal cold start waits the ~8 s the readiness measurement
+above recorded, and the worst case is the readiness timeout itself (60 s) plus the 3 s kill grace,
+if the child never answers `/health` at all. That is the cost of never leaving one behind.
+
+Four smaller ones went with them: the worklet and the engine now share one `FRAME_SAMPLES` constant
+(`frame-size.ts`) instead of the worklet hard-coding 320; `.engineStatus` gets
+`white-space: pre-line`, so the three-line runtime-missing message — the user's only recovery path —
+is readable; `use-transcription-state.ts` no longer lets a late `getState()` seed overwrite a
+broadcast that arrived while it was in flight; and the queue-overflow notice counts queue drops
+specifically rather than quoting `droppedCount`, which also carries refused submissions and failed
+transcriptions.
+
+Gates after the fixes are the table above, re-measured: `bun run lint` 0 warnings / 0 errors,
+`oxfmt --check .` clean, `check-types` exit 0, `bun run verify` `7 successful, 7 total` with the
+desktop suite at 463 passed / 2 skipped and overlay-core unchanged at 406, `test:e2e` 1 passed,
+`test:e2e:overlay` 4 passed / 2 skipped, `test:e2e:transcription` 1 passed, and
+`pgrep -fl whisper-server` empty afterwards. The overlay suite failed step 4b once on the first
+attempt and passed on a re-run; that step depends on a freshly launched window obtaining real OS
+focus, which the suite itself probes and which nothing here touches.
+
+### Clean-room confirmation
+
+`cheating-daddy-cris/` was not opened, listed, grepped or searched at any point in this plan — no
+path under it at all. The only thing read from the prior app's footprint was its _config_
+directory's two model files, to copy and digest-verify third-party MIT weights into the ADR-0012
+layout; that is explicitly permitted by ADR-0012 Stage 1 §3 and touches no prior-app code. Every
+module named above is freshly authored TypeScript composing this repository's own primitives, and
+the two parameter sets carried from documented decisions (D23's echo thresholds, D25's
+hallucination filter) came from this project's own decision record, per ADR-0002 rule 2. `git
+status` immediately before committing showed only the five documentation files this entry
+describes; the throwaway manual-session driver and both temporary code edits (the `console.log` in
+`ask-session.ts`, the one-line `imageRef` workaround in `use-ask.ts`) were reverted first, and
+`bun run verify` was re-run on the reverted tree. The follow-up above used its own throwaway
+Playwright driver for the two re-observations; it was deleted before its commit too, and the only
+code that survived from it is what `4eece8a` contains, each part with a test.
+
+### Open residual, left for the product owner to decide
+
+The Ask cutoff filter judges a turn by when it **started**, and two shapes of turn start before the
+cutoff while containing no audio from before it. The flush's remainder segment reopens at the frame
+after the cutoff, and its `startedAt` is exactly the wall time that frame began — which is at or
+before the cutoff's own `Date.now()`, by construction. Separately, the VAD's 250 ms pre-roll means a
+brand-new utterance whose speech begins up to about 260 ms **after** the Ask still opens its segment
+at a pre-roll frame from before it. Either passes `event.t <= cutoff.atEpochMs` in
+`ask-session.ts`'s transcript filter; what actually keeps them out of the payload today is the race
+against the event-log read, not the filter. Spec §7's acceptance case — "later words from either
+channel are excluded even if they finish transcription before payload creation" — is therefore
+narrower in practice than in the design.
+
+The smallest correct change is one line in `buildTranscript`: judge by the turn's end, narrowing to
+speech events first so `durationMs` is available, `event.t + (event.durationMs ?? 0) <=
+cutoffEpochMs`. The data already exists (`SpeechEvent.durationMs`, added by this plan) and
+`thread-view.ts` already uses the same idiom. It costs nothing on a channel that flushed, because
+the flush already split at the cutoff frame and nothing straddles it. It is left unapplied
+deliberately: it changes what an answer is allowed to see, and that is the product owner's call, not
+a reviewer's. `ask-session.ts`'s own doc comment still states the stronger guarantee and should be
+corrected in the same change.
+
+---

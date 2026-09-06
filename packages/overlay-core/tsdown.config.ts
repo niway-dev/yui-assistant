@@ -6,6 +6,7 @@ export default defineConfig({
     "session-context": "src/session-context.ts",
     "thread-view": "src/thread-view.ts",
     "audio-math": "src/audio-math.ts",
+    wav: "src/wav.ts",
     vad: "src/vad.ts",
     "level-meter": "src/level-meter.ts",
     "echo-filter": "src/echo-filter.ts",
@@ -27,6 +28,9 @@ export default defineConfig({
     "session-store": "src/session-store.ts",
     "transcript-md": "src/transcript-md.ts",
     digest: "src/digest.ts",
+    "transcription-port": "src/transcription-port.ts",
+    "speech-from-transcription": "src/speech-from-transcription.ts",
+    wer: "src/wer.ts",
   },
 
   // NOTE: exports are managed by hand in package.json (not `exports: devExports`)

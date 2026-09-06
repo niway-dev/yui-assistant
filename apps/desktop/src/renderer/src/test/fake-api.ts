@@ -2,13 +2,17 @@ import { deriveProfileSlug } from "@invisible-assistant/overlay-core/profile";
 import {
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
   type CaptureDisplayOption,
+  type CaptureStateReport,
   type CreateProfileInput,
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
   type DesktopApi,
+  type FlushComplete,
+  type FlushRequest,
   type PermissionStatus,
   type ProfileDocumentDto,
   type ProfileEditorSnapshotDto,
@@ -17,13 +21,16 @@ import {
   type ProfileSummaryDto,
   type CurrentSession,
   type DigestRunOutcome,
+  type ReplayFixture,
   type SessionDigestFinishedPayload,
   type SessionEvent,
   type SessionSummary,
   type ShortcutAction,
   type ShortcutSettings,
+  type SubmittedSegment,
   type SystemAudioStrategy,
   type ThreadNavigateAction,
+  type TranscriptionEngineState,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
   type UpdateProfileNoteInput,
@@ -96,6 +103,10 @@ export function installFakeApi(
     sessionEventsBySessionId?: Record<string, SessionEvent[]>;
     /** What `session.close()` auto-delivers via `onDigestStarted`/`onDigestFinished`, matching real "detached, reports back later" timing. Defaults to a `complete` outcome. */
     digestOutcome?: DigestRunOutcome;
+    /** Seeds `transcription.getState()`/`onStateChanged`, merged over the default idle state. */
+    transcriptionState?: Partial<TranscriptionEngineState>;
+    /** Seeds `transcription.getReplayFixtures()`. Defaults to none, matching the real "empty unless the replay env vars are set" contract. */
+    replayFixtures?: ReplayFixture[];
   } = {},
 ): {
   settings: AppSettings;
@@ -138,6 +149,20 @@ export function installFakeApi(
   emitDigestStarted: (sessionId: string) => void;
   /** Publishes a `session:digest-finished`-shaped event to every subscriber. */
   emitDigestFinished: (payload: SessionDigestFinishedPayload) => void;
+  /** Every segment `transcription.submitSegment()` received, in order — pins what the renderer actually submitted. */
+  submittedSegments: SubmittedSegment[];
+  /** Every reply `transcription.flushComplete()` received, in order. */
+  flushCompletes: FlushComplete[];
+  /** Every report `transcription.reportCaptureState()` received, in order. */
+  captureStateReports: CaptureStateReport[];
+  /** Every `ask.resolvePending()` call, in order — pins the renderer's "recent speech still processing" decision. */
+  resolvePendingCalls: { askId: string; decision: AskPendingDecision }[];
+  /** The engine state `transcription.getState()`/`onStateChanged` reflect — mutate directly, or call `emitTranscriptionState` to simulate a broadcast. */
+  transcriptionState: TranscriptionEngineState;
+  /** Publishes a `transcription:state-changed`-shaped event to every subscriber, and updates `transcriptionState` too. */
+  emitTranscriptionState: (state: TranscriptionEngineState) => void;
+  /** Publishes a `transcription:flush-request`-shaped event to every subscriber — the fake's stand-in for main asking the capture owner to flush open audio through a cutoff. */
+  emitFlushRequest: (request: FlushRequest) => void;
 } {
   const state = {
     settings: {
@@ -171,12 +196,27 @@ export function installFakeApi(
     sessionCloseCalls: 0,
     generateDigestCalls: [] as string[],
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
+    submittedSegments: [] as SubmittedSegment[],
+    flushCompletes: [] as FlushComplete[],
+    captureStateReports: [] as CaptureStateReport[],
+    resolvePendingCalls: [] as { askId: string; decision: AskPendingDecision }[],
+    transcriptionState: {
+      status: "stopped",
+      engineRunId: null,
+      modelId: "large-v3-turbo",
+      detail: null,
+      queueDepth: 0,
+      inFlight: false,
+      speakingChannels: [],
+      droppedCount: 0,
+      ...initial.transcriptionState,
+    } as TranscriptionEngineState,
     // Referencing `threadEventListeners`/`threadNavigateListeners`/`askChunkListeners`/
-    // `digestStartedListeners`/`digestFinishedListeners` (declared further
-    // down, alongside every other `*Listeners` set) is safe here: these
-    // functions are only ever *called* later, well after those declarations
-    // have run — a standard self-referential-closure pattern, not a real
-    // temporal-dead-zone hazard.
+    // `digestStartedListeners`/`digestFinishedListeners`/`transcriptionStateListeners`/
+    // `flushRequestListeners` (declared further down, alongside every other
+    // `*Listeners` set) is safe here: these functions are only ever *called*
+    // later, well after those declarations have run — a standard
+    // self-referential-closure pattern, not a real temporal-dead-zone hazard.
     emitThreadEvent: (event: SessionEvent): void => {
       state.threadEvents = [...state.threadEvents, event];
       for (const listener of threadEventListeners) listener(event);
@@ -192,6 +232,13 @@ export function installFakeApi(
     },
     emitDigestFinished: (payload: SessionDigestFinishedPayload): void => {
       for (const listener of digestFinishedListeners) listener(payload);
+    },
+    emitTranscriptionState: (nextState: TranscriptionEngineState): void => {
+      state.transcriptionState = nextState;
+      for (const listener of transcriptionStateListeners) listener(nextState);
+    },
+    emitFlushRequest: (request: FlushRequest): void => {
+      for (const listener of flushRequestListeners) listener(request);
     },
   };
 
@@ -227,6 +274,8 @@ export function installFakeApi(
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
+  const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
+  const flushRequestListeners = new Set<(request: FlushRequest) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -512,6 +561,31 @@ export function installFakeApi(
         askChunkListeners.add(listener);
         return () => askChunkListeners.delete(listener);
       },
+      resolvePending: async (askId, decision) => {
+        state.resolvePendingCalls = [...state.resolvePendingCalls, { askId, decision }];
+      },
+    },
+    transcription: {
+      submitSegment: async (segment) => {
+        state.submittedSegments = [...state.submittedSegments, segment];
+        return { accepted: true };
+      },
+      getState: async () => state.transcriptionState,
+      onStateChanged: (listener) => {
+        transcriptionStateListeners.add(listener);
+        return () => transcriptionStateListeners.delete(listener);
+      },
+      onFlushRequest: (listener) => {
+        flushRequestListeners.add(listener);
+        return () => flushRequestListeners.delete(listener);
+      },
+      flushComplete: async (reply) => {
+        state.flushCompletes = [...state.flushCompletes, reply];
+      },
+      reportCaptureState: async (report) => {
+        state.captureStateReports = [...state.captureStateReports, report];
+      },
+      getReplayFixtures: async () => initial.replayFixtures ?? [],
     },
     credentials: {
       geminiHasKey: async () => state.geminiHasKey,

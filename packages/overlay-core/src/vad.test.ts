@@ -4,6 +4,7 @@ import {
   chunkIntoFrames,
   createInitialVadState,
   createVadChannel,
+  vadFlush,
   vadStep,
   type VadConfig,
   type VadSegment,
@@ -202,6 +203,47 @@ describe("vadStep — D22 length-based cut", () => {
     expect(segment.frames.length + secondSegment.frames.length).toBe(100);
   });
 
+  it("a max-length cut whose quietest frame is the last one, then silence, emits no second segment", () => {
+    // Regression for the zero-frame segment the Phase 11 STT benchmark surfaced
+    // (docs: task-18 report §10). The cut below lands on the last frame, so the
+    // remainder is empty and the next segment opens with no content; the run of
+    // silence that follows then trims away everything there is. Before the fix
+    // that produced a segment with no frames, stamped at frame 0 by
+    // `buildSegment`'s fallbacks, which the transcription service refused for
+    // empty PCM and counted as a dropped segment.
+    const config: VadConfig = {
+      ...DEFAULT_VAD_CONFIG,
+      onsetRmsThreshold: 0.1,
+      offsetRmsThreshold: 0.05,
+      silenceFramesToEndSegment: 3,
+      preRollMs: 40, // 2 frames, so onset opens the segment with exactly the ring
+      maxSegmentSeconds: 0.4, // 20 frames @ 20 ms
+    };
+    const channel = createVadChannel("mic", config);
+    const loud = () => new Float32Array(8).fill(0.2);
+    const silent = () => new Float32Array(8);
+
+    // 19 loud frames: onset confirms on frame 1, so the open segment holds 19
+    // frames — one short of the 20-frame cap.
+    for (let i = 0; i < 19; i += 1) expect(channel.pushFrame(loud())).toBeNull();
+
+    // The 20th frame is silent. It does not end the segment (1 < 3 silent
+    // frames) but it does reach the cap, and it is the quietest frame in the
+    // window — so the cut takes every frame and leaves an empty remainder.
+    const cut = channel.pushFrame(silent());
+    expect(cut).not.toBeNull();
+    expect(cut!.endReason).toBe("max-length");
+    expect(cut!.frames).toHaveLength(20);
+    expect(channel.isSpeaking()).toBe(true); // continues with an empty segment
+
+    // Two more silent frames reach the silence threshold on the third. There is
+    // nothing to emit, and the channel must simply go idle.
+    expect(channel.pushFrame(silent())).toBeNull();
+    expect(channel.pushFrame(silent())).toBeNull();
+    expect(channel.pushFrame(silent())).toBeNull();
+    expect(channel.isSpeaking()).toBe(false);
+  });
+
   it("only a voice frame can trip the cap — a segment that reaches silence-end first never force-cuts", () => {
     const config: VadConfig = { ...DEFAULT_VAD_CONFIG, maxSegmentSeconds: 1 }; // 50 frames
     let state = createInitialVadState();
@@ -277,6 +319,46 @@ describe("createVadChannel", () => {
     expect(completed!.frames).toHaveLength(4);
     expect(completed!.startFrameIndex).toBe(0);
   });
+
+  it("isSpeaking() reports the state machine's own mode, through every way a segment can open and close", () => {
+    const loud = () => new Float32Array(8).fill(DEFAULT_VAD_CONFIG.onsetRmsThreshold * 2);
+    const silent = () => new Float32Array(8).fill(0);
+    const channel = createVadChannel("mic");
+
+    expect(channel.isSpeaking()).toBe(false);
+
+    // One loud frame is not speech yet: onset needs `onsetConfirmFrames` in a
+    // row, so anything latching on a single frame would already disagree.
+    channel.pushFrame(loud());
+    expect(channel.isSpeaking()).toBe(false);
+
+    channel.pushFrame(loud());
+    expect(channel.isSpeaking()).toBe(true);
+
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment; i += 1) {
+      channel.pushFrame(silent());
+    }
+    expect(channel.isSpeaking()).toBe(false);
+
+    // A max-length cut is a length cut, not a pause: the remainder continues
+    // as an open segment, so the channel is still speaking straight through it.
+    const capped = createVadChannel("mic", { ...DEFAULT_VAD_CONFIG, maxSegmentSeconds: 0.2 });
+    let cut: LabeledSegment = null;
+    for (let i = 0; i < 20; i += 1) {
+      const segment = capped.pushFrame(loud());
+      if (segment) cut = segment;
+    }
+    expect(cut?.endReason).toBe("max-length");
+    expect(capped.isSpeaking()).toBe(true);
+
+    // A flush that consumes the whole open segment leaves nothing open.
+    const flushed = createVadChannel("mic");
+    flushed.pushFrame(loud());
+    flushed.pushFrame(loud());
+    expect(flushed.isSpeaking()).toBe(true);
+    expect(flushed.flush(flushed.lastFrameIndex())?.endReason).toBe("flush");
+    expect(flushed.isSpeaking()).toBe(false);
+  });
 });
 
 describe("chunkIntoFrames", () => {
@@ -304,5 +386,53 @@ describe("chunkIntoFrames", () => {
     expect(frames[1]).toHaveLength(frameSize);
     expect(frames[1]!.slice(0, 10).every((v) => v === 0.5)).toBe(true);
     expect(frames[1]!.slice(10).every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe("flush through a frame boundary (spec §1/§7)", () => {
+  const loud = DEFAULT_VAD_CONFIG.onsetRmsThreshold * 2;
+
+  it("emits the open segment up to and including the cutoff frame, keeps the rest open", () => {
+    // Frames 0..9 are voice; onset confirms at frame 1 (2-frame confirm).
+    const { state } = feed(createInitialVadState(), range(0, 9), loud);
+    const result = vadFlush(state, 5);
+    expect(result.completedSegment?.endReason).toBe("flush");
+    expect(result.completedSegment?.endFrameIndex).toBe(5);
+    expect(result.state.mode).toBe("speech");
+    expect(result.state.segment?.startIndex).toBe(6);
+    expect(result.state.segment?.frames.map((f) => f.index)).toEqual([6, 7, 8, 9]);
+  });
+
+  it("emits everything and returns to idle when the cutoff is at or past the last frame", () => {
+    const { state } = feed(createInitialVadState(), range(0, 9), loud);
+    const result = vadFlush(state, 9);
+    expect(result.completedSegment?.endFrameIndex).toBe(9);
+    expect(result.state.mode).toBe("idle");
+    expect(result.state.segment).toBeNull();
+  });
+
+  it("returns null and leaves state untouched when idle", () => {
+    const state = createInitialVadState();
+    const result = vadFlush(state, 100);
+    expect(result.completedSegment).toBeNull();
+    expect(result.state).toBe(state);
+  });
+
+  it("returns null when the cutoff precedes the open segment entirely, keeping it open", () => {
+    const { state } = feed(createInitialVadState(), range(0, 9), loud);
+    const result = vadFlush(state, -1);
+    expect(result.completedSegment).toBeNull();
+    expect(result.state.mode).toBe("speech");
+  });
+
+  it("VadChannel.flush labels the segment and lastFrameIndex tracks pushes", () => {
+    const channel = createVadChannel("mic");
+    expect(channel.lastFrameIndex()).toBe(-1);
+    for (let i = 0; i < 10; i += 1) channel.pushFrame(new Float32Array(8).fill(loud));
+    expect(channel.lastFrameIndex()).toBe(9);
+    const flushed = channel.flush(9);
+    expect(flushed?.channel).toBe("mic");
+    expect(flushed?.endReason).toBe("flush");
+    expect(channel.flush(9)).toBeNull();
   });
 });

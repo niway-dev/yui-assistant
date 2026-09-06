@@ -147,4 +147,55 @@ describe("registerSessionIpc", () => {
 
     expect(runDigest).toHaveBeenCalledWith(handle.sessionId, expect.anything());
   });
+
+  it("onStarted is called with the new session id after session:start", async () => {
+    const onStarted = vi.fn();
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager(), onStarted });
+
+    const { sessionId } = await invoke<{ sessionId: string }>("session:start", "interview");
+
+    expect(onStarted).toHaveBeenCalledWith(sessionId);
+  });
+
+  it("onStarted never fires for a rejected session:start", async () => {
+    const onStarted = vi.fn();
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager(), onStarted });
+
+    await expect(invoke("session:start", "")).rejects.toThrow(/expects a non-empty profile slug/);
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+
+  it("onClosing is awaited before the durable close runs", async () => {
+    const calls: string[] = [];
+    const sessionManager = makeManager();
+    const closeSession = sessionManager.closeSession.bind(sessionManager);
+    vi.spyOn(sessionManager, "closeSession").mockImplementation(() => {
+      calls.push("closeSession");
+      return closeSession();
+    });
+
+    registerSessionIpc({
+      sessionsRoot,
+      sessionManager,
+      onClosing: async () => {
+        // A tick before recording: an un-awaited hook would let `closeSession`
+        // record first, which is exactly what this asserts against.
+        await Promise.resolve();
+        calls.push("onClosing");
+      },
+    });
+
+    const { sessionId } = await invoke<{ sessionId: string }>("session:start", "interview");
+    await expect(invoke("session:close")).resolves.toEqual({ sessionId });
+
+    expect(calls).toEqual(["onClosing", "closeSession"]);
+  });
+
+  it("onClosing is skipped when no session is active", async () => {
+    const onClosing = vi.fn(async () => {});
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager(), onClosing });
+
+    await expect(invoke("session:close")).resolves.toBeNull();
+    expect(onClosing).not.toHaveBeenCalled();
+  });
 });

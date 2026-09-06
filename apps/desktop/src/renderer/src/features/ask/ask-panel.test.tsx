@@ -79,4 +79,30 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     await user.click(screen.getByRole("button", { name: "Ask" }));
     expect(screen.getByRole("button", { name: "Asking…" })).toBeDisabled();
   });
+
+  it("offers wait / answer / cancel while recent speech is still processing, and cancel forwards that decision", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      profiles: [{ name: "Interview" }],
+      askEvents: [{ type: "context-incomplete", pendingSegments: 2, reason: "2 pending" }],
+    });
+    renderWithProviders(<AskPanel />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
+    );
+
+    await user.type(screen.getByPlaceholderText(/ask something/i), "What did we agree?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(await screen.findByRole("button", { name: "Keep waiting" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Answer with available context" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(state.resolvePendingCalls).toEqual([{ askId: "fake-ask-1", decision: "cancel" }]);
+  });
 });

@@ -125,9 +125,13 @@ describe("App click-through banner", () => {
   it("never renders the same text as the capture-visible banner, even when both are active", () => {
     renderWithProviders(<App />, undefined, true, true);
 
-    const statuses = screen.getAllByRole("status");
-    expect(statuses).toHaveLength(2);
-    expect(statuses[0]?.textContent).not.toBe(statuses[1]?.textContent);
+    // The shell tab's transcription status line (spec §8) is a live region
+    // too; this test is about the two banners specifically.
+    const banners = screen
+      .getAllByRole("status")
+      .filter((status) => status.dataset.testid !== "engine-status");
+    expect(banners).toHaveLength(2);
+    expect(banners[0]?.textContent).not.toBe(banners[1]?.textContent);
   });
 });
 

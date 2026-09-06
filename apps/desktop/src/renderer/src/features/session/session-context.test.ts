@@ -1,12 +1,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
-import { useSession } from "./use-session";
+import { SessionProvider, useSession } from "./session-context";
 
 describe("useSession", () => {
   it("seeds from window.api.session.getCurrent() on mount", async () => {
     installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
-    const { result } = renderHook(() => useSession());
+    const { result } = renderHook(() => useSession(), { wrapper: SessionProvider });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.currentSession).toEqual({ sessionId: "s1", profileSlug: "interview" });
@@ -14,7 +14,7 @@ describe("useSession", () => {
 
   it("start() calls window.api.session.start and updates currentSession", async () => {
     const state = installFakeApi();
-    const { result } = renderHook(() => useSession());
+    const { result } = renderHook(() => useSession(), { wrapper: SessionProvider });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -27,7 +27,7 @@ describe("useSession", () => {
 
   it("close() calls window.api.session.close and clears currentSession", async () => {
     const state = installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
-    const { result } = renderHook(() => useSession());
+    const { result } = renderHook(() => useSession(), { wrapper: SessionProvider });
     await waitFor(() => expect(result.current.currentSession).not.toBeNull());
 
     await act(async () => {
@@ -40,7 +40,7 @@ describe("useSession", () => {
 
   it("tracks digest-started then digest-finished as lastDigestStatus", async () => {
     const state = installFakeApi();
-    const { result } = renderHook(() => useSession());
+    const { result } = renderHook(() => useSession(), { wrapper: SessionProvider });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => state.emitDigestStarted("s1"));

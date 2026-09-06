@@ -11,16 +11,13 @@
  * one fixture implementation.
  */
 
+import { floatTo16BitPcm } from "../audio-math";
+import { encodeWav16 } from "../wav";
+
 export interface WavAudio {
   sampleRate: number;
   /** Mono samples in the Web-Audio float range `[-1, 1]`. */
   samples: Float32Array;
-}
-
-function writeAsciiString(view: DataView, offset: number, text: string): void {
-  for (let i = 0; i < text.length; i += 1) {
-    view.setUint8(offset + i, text.charCodeAt(i));
-  }
 }
 
 function readAsciiString(view: DataView, offset: number, length: number): string {
@@ -31,40 +28,9 @@ function readAsciiString(view: DataView, offset: number, length: number): string
   return text;
 }
 
-/** Encodes mono 16-bit PCM WAV — the simplest container that round-trips exactly what this package's frames need. */
+/** Encodes mono 16-bit PCM WAV — delegates to `wav.ts`, the package's single header writer. */
 export function encodeWav(audio: WavAudio): Uint8Array {
-  const { sampleRate, samples } = audio;
-  const numChannels = 1;
-  const bitsPerSample = 16;
-  const blockAlign = (numChannels * bitsPerSample) / 8;
-  const byteRate = sampleRate * blockAlign;
-  const dataSize = samples.length * 2;
-
-  const buffer = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buffer);
-
-  writeAsciiString(view, 0, "RIFF");
-  view.setUint32(4, 36 + dataSize, true);
-  writeAsciiString(view, 8, "WAVE");
-  writeAsciiString(view, 12, "fmt ");
-  view.setUint32(16, 16, true); // PCM fmt chunk size
-  view.setUint16(20, 1, true); // audio format: 1 = PCM
-  view.setUint16(22, numChannels, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, byteRate, true);
-  view.setUint16(32, blockAlign, true);
-  view.setUint16(34, bitsPerSample, true);
-  writeAsciiString(view, 36, "data");
-  view.setUint32(40, dataSize, true);
-
-  let offset = 44;
-  for (let i = 0; i < samples.length; i += 1) {
-    const clamped = Math.max(-1, Math.min(1, samples[i]!));
-    view.setInt16(offset, Math.round(clamped * 32767), true);
-    offset += 2;
-  }
-
-  return new Uint8Array(buffer);
+  return encodeWav16(floatTo16BitPcm(audio.samples), audio.sampleRate);
 }
 
 /** Decodes mono 16-bit PCM WAV (a generic RIFF chunk scan — tolerates chunks other than the canonical 44-byte header {@link encodeWav} produces). */

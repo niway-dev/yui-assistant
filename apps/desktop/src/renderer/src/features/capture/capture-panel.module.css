@@ -13,3 +13,9 @@
 .controls {
   margin-top: 0.875rem;
 }
+
+.hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}

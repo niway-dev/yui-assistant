@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeRms, rmsToDbfs } from "./audio-math";
+import { computeRms, downmixToMono, floatTo16BitPcm, rmsToDbfs } from "./audio-math";
 
 describe("computeRms", () => {
   it("returns 0 for an empty buffer", () => {
@@ -59,5 +59,33 @@ describe("rmsToDbfs", () => {
   it("is monotonically increasing with rms", () => {
     expect(rmsToDbfs(0.01)).toBeLessThan(rmsToDbfs(0.1));
     expect(rmsToDbfs(0.1)).toBeLessThan(rmsToDbfs(1));
+  });
+});
+
+describe("floatTo16BitPcm", () => {
+  it("encodes little-endian int16, rounding and clamping", () => {
+    const bytes = floatTo16BitPcm(new Float32Array([0, 1, -1, 0.5, 2, -2]));
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect(bytes.byteLength).toBe(12);
+    expect(view.getInt16(0, true)).toBe(0);
+    expect(view.getInt16(2, true)).toBe(32767);
+    expect(view.getInt16(4, true)).toBe(-32767);
+    expect(view.getInt16(6, true)).toBe(16384);
+    expect(view.getInt16(8, true)).toBe(32767); // clamped
+    expect(view.getInt16(10, true)).toBe(-32767); // clamped
+  });
+});
+
+describe("downmixToMono", () => {
+  it("averages channels sample by sample", () => {
+    const mono = downmixToMono([new Float32Array([1, 0.5]), new Float32Array([0, 0.5])]);
+    expect(Array.from(mono)).toEqual([0.5, 0.5]);
+  });
+  it("returns the single channel unchanged for mono input", () => {
+    const input = new Float32Array([0.1, 0.2]);
+    expect(downmixToMono([input])).toBe(input);
+  });
+  it("returns an empty buffer for no channels", () => {
+    expect(downmixToMono([]).length).toBe(0);
   });
 });

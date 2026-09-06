@@ -3,18 +3,24 @@ import { electronAPI } from "@electron-toolkit/preload";
 import {
   IPC_CHANNELS,
   type AppSettings,
+  type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
+  type CaptureStateReport,
   type CreateProfileInput,
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
   type DesktopApi,
+  type FlushComplete,
+  type FlushRequest,
   type PermissionKind,
   type SessionDigestFinishedPayload,
   type SessionEvent,
   type ShortcutAction,
   type ShortcutSettings,
+  type SubmittedSegment,
   type ThreadNavigateAction,
+  type TranscriptionEngineState,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
   type UpdateProfileNoteInput,
@@ -126,6 +132,28 @@ const api: DesktopApi = {
       ipcRenderer.on(IPC_CHANNELS.askChunk, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.askChunk, handler);
     },
+    resolvePending: (askId: string, decision: AskPendingDecision) =>
+      ipcRenderer.invoke(IPC_CHANNELS.askResolvePending, { askId, decision }),
+  },
+  transcription: {
+    submitSegment: (segment: SubmittedSegment) =>
+      ipcRenderer.invoke(IPC_CHANNELS.transcriptionSubmitSegment, segment),
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionGetState),
+    onStateChanged: (listener: (state: TranscriptionEngineState) => void) => {
+      const handler = (_event: unknown, state: TranscriptionEngineState): void => listener(state);
+      ipcRenderer.on(IPC_CHANNELS.transcriptionStateChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.transcriptionStateChanged, handler);
+    },
+    onFlushRequest: (listener: (request: FlushRequest) => void) => {
+      const handler = (_event: unknown, request: FlushRequest): void => listener(request);
+      ipcRenderer.on(IPC_CHANNELS.transcriptionFlushRequest, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.transcriptionFlushRequest, handler);
+    },
+    flushComplete: (reply: FlushComplete) =>
+      ipcRenderer.invoke(IPC_CHANNELS.transcriptionFlushComplete, reply),
+    reportCaptureState: (report: CaptureStateReport) =>
+      ipcRenderer.invoke(IPC_CHANNELS.transcriptionReportCaptureState, report),
+    getReplayFixtures: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionGetReplayFixtures),
   },
   credentials: {
     geminiHasKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiHasKey),

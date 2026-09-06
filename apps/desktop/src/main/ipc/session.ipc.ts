@@ -7,6 +7,10 @@ import type { SessionManager } from "../session/session-manager";
 export interface RegisterSessionIpcOptions {
   sessionsRoot: string;
   sessionManager: SessionManager;
+  /** Fired after the session folder exists — `bootstrap()` starts the transcription engine here. */
+  onStarted?: (sessionId: string) => void;
+  /** Awaited before the durable close — `bootstrap()` invalidates the transcription run here. Must be fast (spec §7). */
+  onClosing?: (sessionId: string) => Promise<void>;
 }
 
 /**
@@ -16,6 +20,12 @@ export interface RegisterSessionIpcOptions {
  * `SessionManager.closeSession()` returns, which is already instant
  * regardless of digest latency (D24), so this handler needs no extra
  * unawaited-work plumbing of its own.
+ *
+ * The optional `onStarted`/`onClosing` hooks are the one seam another
+ * subsystem hangs off the session lifecycle (Phase 11's transcription engine —
+ * see `bootstrap()`). They are deliberately *not* a second `SessionManager`
+ * responsibility: starting/stopping a Whisper child is an app-composition
+ * concern, and keeping it here leaves `SessionManager` free of it.
  *
  * The `digest-started`/`digest-finished` *broadcast* channels are
  * deliberately **not** wired here: `SessionManager`'s `onDigestStarted`/
@@ -36,18 +46,21 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
 
   ipcMain.handle(
     IPC_CHANNELS.sessionStart,
-    (_event, rawProfileSlug: unknown): Promise<{ sessionId: string }> => {
+    async (_event, rawProfileSlug: unknown): Promise<{ sessionId: string }> => {
       if (typeof rawProfileSlug !== "string" || rawProfileSlug.length === 0) {
         throw new Error("session:start expects a non-empty profile slug");
       }
-      return sessionManager.startSession(rawProfileSlug);
+      const result = await sessionManager.startSession(rawProfileSlug);
+      options.onStarted?.(result.sessionId);
+      return result;
     },
   );
 
-  ipcMain.handle(
-    IPC_CHANNELS.sessionClose,
-    (): Promise<{ sessionId: string } | null> => sessionManager.closeSession(),
-  );
+  ipcMain.handle(IPC_CHANNELS.sessionClose, async (): Promise<{ sessionId: string } | null> => {
+    const current = sessionManager.getCurrentSessionId();
+    if (current) await options.onClosing?.(current);
+    return sessionManager.closeSession();
+  });
 
   ipcMain.handle(
     IPC_CHANNELS.sessionListHistory,

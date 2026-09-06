@@ -221,6 +221,38 @@ describe("projectThread — checklist rows", () => {
   });
 });
 
+describe("speech duration (spec §6)", () => {
+  it("two consecutive max-length cuts merge into one turn when durationMs closes the gap", () => {
+    const first: SpeechEvent = {
+      t: 0,
+      kind: "speech",
+      speaker: "them",
+      text: "one",
+      durationMs: 12_000,
+    };
+    const second: SpeechEvent = {
+      t: 12_000,
+      kind: "speech",
+      speaker: "them",
+      text: "two",
+      durationMs: 3_000,
+    };
+    const rows = projectThread([first, second]) as SpeechThreadRow[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.text).toBe("one two");
+    expect(rows[0]!.startedAt).toBe(0);
+    expect(rows[0]!.endedAt).toBe(15_000);
+  });
+
+  it("without durationMs, endedAt is t and 12 s apart does not merge (backward compatibility)", () => {
+    const rows = projectThread([
+      { t: 0, kind: "speech", speaker: "them", text: "one" },
+      { t: 12_000, kind: "speech", speaker: "them", text: "two" },
+    ]);
+    expect(rows).toHaveLength(2);
+  });
+});
+
 describe("projectThread — mixed realistic sequence", () => {
   it("produces the expected row shape for a small realistic session slice", () => {
     const events: SessionEvent[] = [

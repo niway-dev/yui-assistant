@@ -255,3 +255,15 @@ describe("createEventLogWriter / readEventLog", () => {
     });
   });
 });
+
+describe("durationMs validation", () => {
+  it("accepts an optional finite durationMs on speech and rejects a non-numeric one", () => {
+    expect(
+      isValidSessionEvent({ t: 1, kind: "speech", speaker: "me", text: "hi", durationMs: 250 }),
+    ).toBe(true);
+    expect(isValidSessionEvent({ t: 1, kind: "speech", speaker: "me", text: "hi" })).toBe(true);
+    expect(
+      isValidSessionEvent({ t: 1, kind: "speech", speaker: "me", text: "hi", durationMs: "x" }),
+    ).toBe(false);
+  });
+});

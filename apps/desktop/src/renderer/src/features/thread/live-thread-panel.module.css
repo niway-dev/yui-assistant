@@ -10,6 +10,19 @@
   gap: 0.625rem;
 }
 
+.engineStatus {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  /*
+   * The runtime-missing detail is a multi-line string — what is missing, where
+   * it was expected, and the setup command that installs it — and it is the
+   * only recovery path the user is given. Collapsing it into one run-on line
+   * hides the instruction at the end of it.
+   */
+  white-space: pre-line;
+}
+
 .error {
   margin: 0;
   font-size: 0.75rem;

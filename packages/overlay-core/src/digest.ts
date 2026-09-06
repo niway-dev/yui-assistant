@@ -62,7 +62,8 @@ Do not invent or infer anything the transcript does not say. Keep the whole summ
 
 /** Speech-only, echo-excluded — the model's own input for the digest. Deliberately separate from `transcript-md.ts`'s full, human-facing rendering (which includes screenshots/asks/checklist entries the digest prompt has no use for). */
 export function buildDigestTranscript(events: readonly SessionEvent[]): string {
-  const lines = events
+  const lines = [...events]
+    .sort((a, b) => a.t - b.t)
     .filter(isSpeechEvent)
     .filter((event) => !event.echo)
     .map((event) => `${event.speaker}: ${event.text}`);

@@ -36,11 +36,34 @@ import {
   type SessionEvent,
 } from "@invisible-assistant/overlay-core/session-context";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
-import type { AskRequest, AskStreamEvent } from "@shared/types/ask";
+import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
+import type { CaptureCutoff } from "@shared/types/transcription";
+
+/**
+ * Spec §7: "Three seconds is the provisional automatic preparation limit, not
+ * a mandatory delay and not the language-model answer timeout." Provisional
+ * until the benchmark measures it — nothing here has been timed yet.
+ */
+export const ASK_PREPARATION_LIMIT_MS = 3_000;
 
 export interface AskSessionEventLog {
   append(event: SessionEvent): Promise<void>;
   readAll(): Promise<SessionEvent[]>;
+}
+
+/**
+ * The capture-owner side of the cutoff protocol, injected because it needs the
+ * transcription IPC surface and the engine — neither of which this module may
+ * know about. `ask.ipc.ts` implements it.
+ */
+export interface AskContextPreparation {
+  /** Runs the flush protocol and waits for the barrier; resolves with what is still pending. */
+  prepare(
+    cutoff: CaptureCutoff | null,
+    signal: AbortSignal,
+  ): Promise<{ pending: number; reason: string | null }>;
+  /** Blocks until the renderer answers a `context-incomplete` event for this ask. */
+  awaitDecision(askId: string, signal: AbortSignal): Promise<AskPendingDecision>;
 }
 
 export interface AskProfileForProvider {
@@ -56,6 +79,8 @@ export interface AskSessionDeps {
   resolveProvider: (profile: AskProfileForProvider) => Promise<ReasoningSessionResult>;
   /** Reads a screenshot's bytes back as a `data:` URL — `screenshot-store.ts`'s own function, scoped to this build's screenshots root. `null` when unreadable. */
   readScreenshotAsDataUrl: (imageRef: string) => Promise<string | null>;
+  /** Absent in tests that do not exercise the cutoff; absent at runtime only if no transcription subsystem is wired. */
+  prepareContext?: AskContextPreparation;
 }
 
 const DATA_URL_PATTERN = /^data:([^;]+);base64,(.+)$/;
@@ -68,8 +93,16 @@ function parseDataUrl(dataUrl: string): ProviderContentPart | null {
   return { type: "image", mimeType, base64Data };
 }
 
-function buildTranscript(events: SessionEvent[]): string {
-  const lines = events
+/**
+ * Spec §7: the transcript is the conversation captured up to the ask's own
+ * activation. The filter is what makes that true of the *payload* and not only
+ * of the barrier — a transcription that lands early for speech after the
+ * cutoff is still speech after the cutoff, and never reaches the model.
+ */
+function buildTranscript(events: SessionEvent[], cutoffEpochMs: number | null): string {
+  const lines = [...events]
+    .sort((a, b) => a.t - b.t)
+    .filter((event) => cutoffEpochMs === null || event.t <= cutoffEpochMs)
     .filter(isSpeechEvent)
     .filter((event) => !event.echo)
     .map((event) => `${event.speaker}: ${event.text}`);
@@ -79,12 +112,54 @@ function buildTranscript(events: SessionEvent[]): string {
 /**
  * Runs one Ask end to end, yielding `AskStreamEvent`s as they occur. The
  * caller (`ask.ipc.ts`) is responsible for broadcasting each yielded event
- * over IPC — this generator itself never touches Electron.
+ * over IPC — this generator itself never touches Electron. `askId` identifies
+ * this run to the renderer's pending-decision reply; `signal` is aborted when
+ * the session closes (spec §7: "Session close cancels preparation").
  */
 export async function* runAsk(
   request: AskRequest,
   deps: AskSessionDeps,
+  askId: string,
+  signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
+  // Spec §7: a fixed barrier, a bounded wait, then the person decides. The
+  // cutoff was frozen by the renderer at activation and travels through here
+  // unchanged — later speech never extends the barrier, and a renewed wait
+  // keeps the original cutoff rather than taking a fresh one.
+  const cutoff = request.captureCutoff ?? null;
+  if (cutoff && deps.prepareContext) {
+    for (;;) {
+      if (signal.aborted) {
+        yield { type: "cancelled" };
+        return;
+      }
+      const outcome = await deps.prepareContext.prepare(cutoff, signal);
+      // Spec §7: "Session close cancels preparation." A close during the wait
+      // comes back as `pending: 0` — `waitForSettled` reports a cancelled wait
+      // as nothing pending, because the barrier was abandoned rather than met
+      // — so the count alone cannot tell "the audio is all in" from "there is
+      // no longer a session to answer for". Without this check a closed
+      // session still read its profile, built a transcript and called the
+      // provider, and the ask emitted a stray `context-incomplete` first.
+      if (signal.aborted) {
+        yield { type: "cancelled" };
+        return;
+      }
+      if (outcome.pending === 0) break;
+      yield {
+        type: "context-incomplete",
+        pendingSegments: outcome.pending,
+        reason: outcome.reason ?? "Recent speech is still processing",
+      };
+      const decision = await deps.prepareContext.awaitDecision(askId, signal);
+      if (decision === "cancel" || signal.aborted) {
+        yield { type: "cancelled" };
+        return;
+      }
+      if (decision === "proceed") break;
+    }
+  }
+
   const profileDoc = await readProfileDocument(deps.profilesRoot, request.profileSlug);
   if (!profileDoc) {
     yield { type: "error", message: `No profile found at slug "${request.profileSlug}".` };
@@ -121,7 +196,7 @@ export async function* runAsk(
   };
 
   const volatile: PayloadVolatileInput = {
-    transcript: buildTranscript(events),
+    transcript: buildTranscript(events, cutoff?.atEpochMs ?? null),
     image: request.imageRef ? { ref: request.imageRef } : null,
     question: request.question,
   };
@@ -150,7 +225,9 @@ export async function* runAsk(
     if (event.type === "error") sawError = true;
   }
 
-  if (!sawError && finalText !== null) {
+  // An ask the session close aborted mid-stream is a cancelled ask: step 4's
+  // "no `ask` event is ever written" covers it exactly like a provider error.
+  if (!sawError && finalText !== null && !signal.aborted) {
     await deps.eventLog.append({
       t: Date.now(),
       kind: "ask",

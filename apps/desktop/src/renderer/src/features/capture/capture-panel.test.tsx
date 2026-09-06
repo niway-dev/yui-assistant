@@ -3,11 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { captureEngine } from "./capture-engine";
 import { CapturePanel } from "./capture-panel";
+
+// The engine loads the PCM tap worklet by URL; Vite emits a separate bundle
+// for it in a real build, and there is no worklet scope under jsdom.
+vi.mock("./pcm-tap.worklet?worker&url", () => ({ default: "worklet.js" }));
 
 /**
  * jsdom implements neither `navigator.mediaDevices` nor the Web Audio API —
- * both real browser capabilities `use-capture.ts` calls directly. Minimal,
+ * both real browser capabilities `capture-engine.ts` calls directly. Minimal,
  * deliberately dumb fakes stand in for them here, exactly the way this
  * codebase already mocks `electron` for main-process files that must call a
  * live API (`global-shortcuts.test.ts`, `permissions.test.ts`) — same
@@ -36,6 +41,7 @@ class FakeAnalyserNode {
 }
 
 class FakeAudioContext {
+  audioWorklet = { addModule: async (): Promise<void> => {} };
   createAnalyser(): AnalyserNode {
     return new FakeAnalyserNode() as unknown as AnalyserNode;
   }
@@ -47,15 +53,26 @@ class FakeAudioContext {
   }
 }
 
+class FakeAudioWorkletNode {
+  port = { onmessage: null };
+  disconnect(): void {}
+}
+
 describe("CapturePanel", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     vi.stubGlobal("AudioContext", FakeAudioContext);
+    vi.stubGlobal("AudioWorkletNode", FakeAudioWorkletNode);
     vi.stubGlobal("navigator", {
       ...navigator,
       mediaDevices: { getUserMedia: vi.fn().mockResolvedValue(fakeStream()) },
     });
   });
+
+  // The capture pipeline is a module singleton now (spec §9) — it deliberately
+  // outlives the component that started it, so each test must release it
+  // rather than relying on unmount to do so.
+  afterEach(() => captureEngine.stop());
 
   afterEach(() => {
     vi.useRealTimers();
@@ -252,6 +269,18 @@ describe("CapturePanel", () => {
     await waitFor(() => expect(screen.getByText("Stop capture")).toBeInTheDocument());
     expect(screen.queryByText("Denied")).not.toBeInTheDocument();
     expect(document.querySelectorAll('[data-state="active"]')).toHaveLength(2);
+  });
+
+  // Spec §8: the card keeps its standalone Start/Stop for testing meters
+  // without a session, but while a session is active it can neither stop that
+  // session's capture nor start a second one.
+  it("while a session is active the card is managed by it, with no standalone Start/Stop", async () => {
+    installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
+    renderWithProviders(<CapturePanel />);
+
+    expect(await screen.findByText("Managed by the session")).toBeInTheDocument();
+    expect(screen.queryByText("Start capture")).not.toBeInTheDocument();
+    expect(screen.queryByText("Stop capture")).not.toBeInTheDocument();
   });
 
   it("surfaces a real acquisition error per channel without crashing or falsely showing either channel as active", async () => {

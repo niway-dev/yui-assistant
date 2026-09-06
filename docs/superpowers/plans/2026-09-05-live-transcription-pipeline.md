@@ -77,9 +77,9 @@ Spec §1 "Background behaviour", §7 "Ask cutoff", delivery step 1. This answers
 - Temporarily modify: `apps/desktop/src/renderer/src/features/capture/use-capture.ts`, create `apps/desktop/src/renderer/src/features/capture/pcm-tap.worklet.ts` (the real worklet from Task 13 may be reused verbatim)
 - Commit only: `docs/progress.md` (new section "Phase 11 — Plan 1 spike findings")
 
-- [ ] **Step 1: Write the worklet exactly as Task 13 specifies** (copy the code block from Task 13 Step 3 into `pcm-tap.worklet.ts`).
+- [x] **Step 1: Write the worklet exactly as Task 13 specifies** (copy the code block from Task 13 Step 3 into `pcm-tap.worklet.ts`).
 
-- [ ] **Step 2: Wire a throwaway tap into `use-capture.ts`'s `start()`**
+- [x] **Step 2: Wire a throwaway tap into `use-capture.ts`'s `start()`**
 
 Inside `start()`, after `const context = new AudioContext();`, replace that line and add a tap for each rig:
 
@@ -96,16 +96,16 @@ tap.port.onmessage = (event: MessageEvent<Float32Array>) => {
 };
 ```
 
-- [ ] **Step 3: Build and run the real app, record what you observe**
+- [x] **Step 3: Build and run the real app, record what you observe**
 
 Run: `cd apps/desktop && bun run build && ./node_modules/.bin/electron out/main/index.js`
 Check in DevTools console (F12): (a) `rate=16000` and `len=320` for MIC; (b) start system audio (play a video) and confirm `len=320` for SYS with a stereo source; (c) minimize the window for 30 s — frames keep counting; (d) switch to the Settings tab — capture stops (this is the known defect Task 14 fixes; record it); (e) no CSP violation in the console.
 
-- [ ] **Step 4: Record findings, revert the throwaway code**
+- [x] **Step 4: Record findings, revert the throwaway code**
 
 Append to `docs/progress.md` a section `## Phase 11 — Plan 1 spike findings (YYYY-MM-DD)` with the five observations as a bullet list (what was tried, exact console output for a and b, pass/fail for c–e). Then `git checkout -- apps/desktop/src/renderer/src/features/capture/use-capture.ts` and delete the worklet file (Task 13 recreates it).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/progress.md
@@ -132,7 +132,7 @@ Spec §1 (VAD → 16-bit PCM), §6 (`encodeWav16`), file table (`wav.ts`).
 
 - Produces: `floatTo16BitPcm(samples: Float32Array): Uint8Array` (little-endian int16, clamped, rounded), `downmixToMono(channels: readonly Float32Array[]): Float32Array`, `encodeWav16(pcm16: Uint8Array, sampleRate: number): Uint8Array`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `packages/overlay-core/src/audio-math.test.ts` (append to the existing file, keep existing tests):
 
@@ -208,12 +208,12 @@ describe("encodeWav16", () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `cd packages/overlay-core && bun run test -- audio-math wav`
 Expected: FAIL — `floatTo16BitPcm`, `downmixToMono`, `encodeWav16` are not exported.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Append to `packages/overlay-core/src/audio-math.ts`:
 
@@ -312,12 +312,12 @@ Delete the now-unused `writeAsciiString` only if nothing else in the file uses i
 
 Add to `packages/overlay-core/package.json` `exports`: `"./wav": "./src/wav.ts"`; to `publishConfig.exports`: `"./wav": "./dist/wav.mjs"`; to `tsdown.config.ts` `entry`: `wav: "src/wav.ts"`.
 
-- [ ] **Step 4: Run the package tests**
+- [x] **Step 4: Run the package tests**
 
 Run: `cd packages/overlay-core && bun run test`
 Expected: PASS, including the existing `vad.test.ts`/bench fixtures that use `encodeWav`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/overlay-core
@@ -341,7 +341,7 @@ Spec §6 "Time semantics, decided" items 1–3.
 
 - Produces: `SpeechEvent.durationMs?: number` (additive, optional).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append to `packages/overlay-core/src/thread-view.test.ts`:
 
@@ -397,12 +397,12 @@ describe("buildDigestTranscript ordering (spec §6)", () => {
 
 Append to `apps/desktop/src/main/ai/ask-session.test.ts` a case that seeds the fake event log with `[{t:2000,…"second"}, {t:1000,…"first"}]` and asserts the provider received a system/user payload whose transcript contains `"them: first\nme: second"` (follow the file's existing fake-provider pattern; capture `providerRequest.messages[0].content[0].text`).
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `cd packages/overlay-core && bun run test -- thread-view event-log digest` and `cd apps/desktop && bun run test -- ask-session`
 Expected: FAIL on the merge case (rows length 2), the `durationMs: "x"` case (currently `true`), and both ordering cases.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `session-context.ts` — change the `t` comment and add the field:
 
@@ -473,12 +473,12 @@ export interface SpeechEvent extends BaseSessionEvent {
 
 `apps/desktop/src/main/ai/ask-session.ts` `buildTranscript` — same `[...events].sort((a, b) => a.t - b.t)` before the filters.
 
-- [ ] **Step 4: Run all tests**
+- [x] **Step 4: Run all tests**
 
 Run: `cd packages/overlay-core && bun run test` then `cd apps/desktop && bun run test`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/overlay-core apps/desktop/src/main/ai/ask-session.ts apps/desktop/src/main/ai/ask-session.test.ts
@@ -500,7 +500,7 @@ Spec §1 "Flush", §2 `endReason: "flush"`, §7 "Ask cutoff and completeness".
 
 - Produces: `VadSegmentEndReason = "silence" | "max-length" | "flush"`; `vadFlush(state, cutoffFrameIndexInclusive, config): VadStepResult` (pure); `VadChannel.flush(cutoffFrameIndexInclusive: number): (VadSegment & { channel }) | null`; `VadChannel.lastFrameIndex(): number` (−1 before any frame).
 
-- [ ] **Step 1: Write the failing tests** (append to `vad.test.ts`, reusing its `frame`/`feed`/`range` helpers)
+- [x] **Step 1: Write the failing tests** (append to `vad.test.ts`, reusing its `frame`/`feed`/`range` helpers)
 
 ```ts
 import { vadFlush } from "./vad";
@@ -554,12 +554,12 @@ describe("flush through a frame boundary (spec §1/§7)", () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `cd packages/overlay-core && bun run test -- vad`
 Expected: FAIL — `vadFlush` not exported, `flush`/`lastFrameIndex` missing.
 
-- [ ] **Step 3: Implement** in `vad.ts`
+- [x] **Step 3: Implement** in `vad.ts`
 
 Change the end-reason type and add the reducer after `handleSpeechFrame`:
 
@@ -647,9 +647,9 @@ export function createVadChannel(channel: string, config: VadConfig = DEFAULT_VA
 }
 ```
 
-- [ ] **Step 4: Run tests** — `cd packages/overlay-core && bun run test` → PASS (also `bun run bench` still runs).
+- [x] **Step 4: Run tests** — `cd packages/overlay-core && bun run test` → PASS (also `bun run bench` still runs).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/overlay-core/src/vad.ts packages/overlay-core/src/vad.test.ts
@@ -694,7 +694,7 @@ export function speechFromTranscription(
 ): SpeechEvent | null
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -770,9 +770,9 @@ describe("speechFromTranscription", () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify they fail** — `cd packages/overlay-core && bun run test -- speech-from-transcription` → FAIL (module not found).
+- [x] **Step 2: Run to verify they fail** — `cd packages/overlay-core && bun run test -- speech-from-transcription` → FAIL (module not found).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `transcription-port.ts`:
 
@@ -858,9 +858,9 @@ export function speechFromTranscription(
 
 Check `flagEcho`'s signature in `echo-filter.ts:112` (`flagEcho(event: SpeechEvent, result: EchoDetectionResult): SpeechEvent`) — it returns a copy with `echo: true`; `detectEcho` already applies `windowMs` relative to the candidate's `t`. Register both new subpaths in `package.json` (`exports` and `publishConfig.exports`) and `tsdown.config.ts`.
 
-- [ ] **Step 4: Run tests** — `cd packages/overlay-core && bun run test` → PASS (`no-electron-dependency.test.ts` included).
+- [x] **Step 4: Run tests** — `cd packages/overlay-core && bun run test` → PASS (`no-electron-dependency.test.ts` included).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/overlay-core
@@ -884,7 +884,7 @@ Spec "Benchmark harness" (`accuracy` mode).
 
 - Produces: `tokenizeForWer(text: string): string[]`, `wordErrorRate(reference: string, hypothesis: string): { wer: number; substitutions: number; deletions: number; insertions: number; referenceWords: number }`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -908,9 +908,9 @@ describe("wordErrorRate", () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify failure** — `bun run test -- wer` → FAIL.
+- [x] **Step 2: Run to verify failure** — `bun run test -- wer` → FAIL.
 
-- [ ] **Step 3: Implement** `wer.ts`
+- [x] **Step 3: Implement** `wer.ts`
 
 ```ts
 /** Word error rate via word-level Levenshtein alignment — the benchmark's accuracy metric (spec "Benchmark harness"). Pure. */
@@ -961,7 +961,7 @@ export function wordErrorRate(reference: string, hypothesis: string): WerResult 
 }
 ```
 
-- [ ] **Step 4: Run tests** → PASS. **Step 5: Commit** `feat(overlay-core): word error rate helper for the transcription benchmark`.
+- [x] **Step 4: Run tests** → PASS. **Step 5: Commit** `feat(overlay-core): word error rate helper for the transcription benchmark`.
 
 ---
 
@@ -1134,7 +1134,7 @@ export type AskStreamEvent =
   };
 ```
 
-- [ ] **Step 1: Write the failing guard test** `src/shared/types/transcription.test.ts`
+- [x] **Step 1: Write the failing guard test** `src/shared/types/transcription.test.ts`
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -1149,9 +1149,9 @@ describe("transcription contracts", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd apps/desktop && bun run test -- transcription` → FAIL (module not found).
+- [x] **Step 2: Run** `cd apps/desktop && bun run test -- transcription` → FAIL (module not found).
 
-- [ ] **Step 3: Implement** the files above; re-export from `index.ts`:
+- [x] **Step 3: Implement** the files above; re-export from `index.ts`:
 
 ```ts
 export { SEGMENT_END_REASONS, SEGMENT_SAMPLE_RATE, TRANSCRIPTION_ENGINE_STATUSES, isSegmentEndReason } from "./transcription";
@@ -1206,9 +1206,9 @@ Fake API (`src/renderer/src/test/fake-api.ts`) — add to `initial`: `transcript
 
 with `state.transcriptionState` defaulting to `{ status: "stopped", engineRunId: null, modelId: "large-v3-turbo", detail: null, queueDepth: 0, inFlight: false, speakingChannels: [], droppedCount: 0, ...initial.transcriptionState }`, and `ask.resolvePending: async (askId, decision) => { state.resolvePendingCalls = [...state.resolvePendingCalls, { askId, decision }]; }`.
 
-- [ ] **Step 4: Type-check and test** — `cd apps/desktop && bun run check-types && bun run test` → PASS (existing renderer tests still compile against the extended `DesktopApi`).
+- [x] **Step 4: Type-check and test** — `cd apps/desktop && bun run check-types && bun run test` → PASS (existing renderer tests still compile against the extended `DesktopApi`).
 
-- [ ] **Step 5: Commit** `feat(desktop): transcription IPC contracts, preload namespace and fake API`.
+- [x] **Step 5: Commit** `feat(desktop): transcription IPC contracts, preload namespace and fake API`.
 
 ---
 
@@ -1237,7 +1237,7 @@ export function setupInstructions(userData: string, modelId: string): string;
 export async function resolveWhisperRuntime(userData: string, modelId: string): Promise<RuntimeResolution>;
 ```
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -1277,9 +1277,9 @@ describe("resolveWhisperRuntime", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `bun run test -- runtime-locator` → FAIL.
+- [x] **Step 2: Run** `bun run test -- runtime-locator` → FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 ```ts
 import { access } from "node:fs/promises";
@@ -1332,7 +1332,7 @@ export async function resolveWhisperRuntime(userData: string, modelId: string): 
 }
 ```
 
-- [ ] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): whisper runtime locator with fixed userData layout`.
+- [x] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): whisper runtime locator with fixed userData layout`.
 
 ---
 
@@ -1374,7 +1374,7 @@ export async function cleanupOrphanedWhisperServer(userData: string, deps?: Orph
 export async function findFreePort(): Promise<number>;
 ```
 
-- [ ] **Step 1: Create the fake executable** `__fixtures__/fake-whisper-server.cjs`
+- [x] **Step 1: Create the fake executable** `__fixtures__/fake-whisper-server.cjs`
 
 ```js
 // A stand-in for whisper-server used only by tests: same flags we pass the
@@ -1415,7 +1415,7 @@ server.listen(port, host);
 process.on("SIGTERM", () => { server.close(); process.exit(0); });
 ```
 
-- [ ] **Step 2: Write the failing tests** `whisper-process.test.ts`
+- [x] **Step 2: Write the failing tests** `whisper-process.test.ts`
 
 ```ts
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -1510,9 +1510,9 @@ describe("cleanupOrphanedWhisperServer", () => {
 });
 ```
 
-- [ ] **Step 3: Run** `bun run test -- whisper-process` → FAIL (module not found).
+- [x] **Step 3: Run** `bun run test -- whisper-process` → FAIL (module not found).
 
-- [ ] **Step 4: Implement** `whisper-process.ts`
+- [x] **Step 4: Implement** `whisper-process.ts`
 
 ```ts
 import { execFile, spawn } from "node:child_process";
@@ -1685,9 +1685,9 @@ export async function cleanupOrphanedWhisperServer(userData: string, deps: Orpha
 }
 ```
 
-- [ ] **Step 5: Run** `bun run test -- whisper-process` → PASS (fake server on random ports; `lsof`/`ps` are only hit by the default deps, which the tests override).
+- [x] **Step 5: Run** `bun run test -- whisper-process` → PASS (fake server on random ports; `lsof`/`ps` are only hit by the default deps, which the tests override).
 
-- [ ] **Step 6: Commit** `feat(desktop): whisper-server process lifecycle with /health readiness and identity-checked orphan cleanup`.
+- [x] **Step 6: Commit** `feat(desktop): whisper-server process lifecycle with /health readiness and identity-checked orphan cleanup`.
 
 ---
 
@@ -1704,7 +1704,7 @@ Spec §3.
 
 - Produces: `createWhisperServerTranscription(baseUrl: string, fetchImpl?: typeof fetch): TranscriptionPort`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 import { createServer, type Server } from "node:http";
@@ -1767,7 +1767,7 @@ describe("createWhisperServerTranscription", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement**
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement**
 
 ```ts
 import type { TranscriptionPort, TranscriptionResponse } from "@invisible-assistant/overlay-core/transcription-port";
@@ -1815,7 +1815,7 @@ function toResponse(raw: unknown): TranscriptionResponse {
 }
 ```
 
-- [ ] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): TranscriptionPort implementation over whisper-server /inference`.
+- [x] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): TranscriptionPort implementation over whisper-server /inference`.
 
 ---
 
@@ -1866,7 +1866,7 @@ export class TranscriptionService {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -2090,9 +2090,9 @@ describe("TranscriptionService.waitForSettled (spec §7)", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `bun run test -- transcription-service` → FAIL (module not found).
+- [x] **Step 2: Run** `bun run test -- transcription-service` → FAIL (module not found).
 
-- [ ] **Step 3: Implement** `transcription-service.ts`
+- [x] **Step 3: Implement** `transcription-service.ts`
 
 ```ts
 import { randomBytes } from "node:crypto";
@@ -2395,9 +2395,9 @@ export function validateSegment(candidate: unknown, maxBytes: number): Validatio
 }
 ```
 
-- [ ] **Step 4: Run** `bun run test -- transcription-service` → PASS. If the "times out with the pending count" case hangs under fake timers, make `prepare()`'s awaits resolve with `await vi.advanceTimersByTimeAsync(1)` twice as in the test (already written), or switch that test to real timers with `deadlineMs: 50`.
+- [x] **Step 4: Run** `bun run test -- transcription-service` → PASS. If the "times out with the pending count" case hangs under fake timers, make `prepare()`'s awaits resolve with `await vi.advanceTimersByTimeAsync(1)` twice as in the test (already written), or switch that test to real timers with `deadlineMs: 50`.
 
-- [ ] **Step 5: Commit** `feat(desktop): transcription service with validated FIFO queue, session re-check and settle barrier`.
+- [x] **Step 5: Commit** `feat(desktop): transcription service with validated FIFO queue, session re-check and settle barrier`.
 
 ---
 
@@ -2433,7 +2433,7 @@ export const REPLAY_ENV = { mic: "OVERLAY_REPLAY_WAV_MIC", system: "OVERLAY_REPL
 export async function loadReplayFixtures(env: NodeJS.ProcessEnv, readFileImpl?: typeof readFile): Promise<ReplayFixture[]>;
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `replay-fixtures.test.ts`:
 
@@ -2510,9 +2510,9 @@ describe("registerTranscriptionIpc", () => {
 
 Extend `thread.ipc.test.ts`: `appendAndBroadcast(event)` appends to the event log and sends exactly one `thread:event-appended` with that event. Extend `session.ipc.test.ts`: `onStarted` is called with the new session id after `session:start`; `onClosing` is awaited **before** `closeSession` runs (assert order with a recorded call list).
 
-- [ ] **Step 2: Run** the three suites → FAIL.
+- [x] **Step 2: Run** the three suites → FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `replay-fixtures.ts`:
 
@@ -2700,9 +2700,9 @@ and change the earlier `registerSessionIpc({ sessionsRoot, sessionManager })` ca
 
 `stop()` resolves once the run is invalid and the child's `stop()` has been _started_; to actually await the child's exit within the 3 s grace, make `TranscriptionService.stop()` return after `handle.stop()` when called with `{ awaitChild: true }` — add that optional parameter in Task 10's `stop(options?: { awaitChild?: boolean })` and use it here: `transcriptionService.stop({ awaitChild: true })`.
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS. Then `bun run build && ./node_modules/.bin/electron out/main/index.js`: start a session in the Overlay tab with no runtime installed → the app keeps running, `transcription:get-state` (DevTools: `await window.api.transcription.getState()`) reads `status: "error"` with the setup instructions in `detail`. Launch a second instance while the first runs → it exits at once.
+- [x] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS. Then `bun run build && ./node_modules/.bin/electron out/main/index.js`: start a session in the Overlay tab with no runtime installed → the app keeps running, `transcription:get-state` (DevTools: `await window.api.transcription.getState()`) reads `status: "error"` with the setup instructions in `detail`. Launch a second instance while the first runs → it exits at once.
 
-- [ ] **Step 5: Commit** `feat(desktop): transcription IPC, session hooks, single-instance lock and coordinated quit`.
+- [x] **Step 5: Commit** `feat(desktop): transcription IPC, session hooks, single-instance lock and coordinated quit`.
 
 ---
 
@@ -2735,7 +2735,7 @@ export async function* runAsk(request: AskRequest, deps: AskSessionDeps, askId: 
 export interface RegisterAskIpcOptions { askSessionDeps: AskSessionDeps; transcription?: { ipc: TranscriptionIpc; service: TranscriptionService; getCurrentSessionId: () => string | null } }
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append to `ask-session.test.ts` (follow the file's existing fake provider that records the `ProviderRequest`):
 
@@ -2814,9 +2814,9 @@ describe("ask.ipc flush protocol", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL (signature changes).
+- [x] **Step 2: Run** → FAIL (signature changes).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `ask-session.ts` — new exports and the preparation loop at the top of `runAsk`, before profile reading:
 
@@ -2934,7 +2934,7 @@ Extend `isValidAskRequest` to accept `captureCutoff` as `null`/absent or `{ atEp
 
 In `bootstrap()`: `registerAskIpc({ askSessionDeps: {...}, transcription: { ipc: transcriptionIpc, service: transcriptionService, getCurrentSessionId: () => sessionManager.getCurrentSessionId() } })`.
 
-- [ ] **Step 4: Run** `bun run test` in `apps/desktop` → PASS. **Step 5: Commit** `feat(desktop): Ask freezes a capture cutoff, flushes, waits a bounded time and asks before answering incomplete`.
+- [x] **Step 4: Run** `bun run test` in `apps/desktop` → PASS. **Step 5: Commit** `feat(desktop): Ask freezes a capture cutoff, flushes, waits a bounded time and asks before answering incomplete`.
 
 ---
 
@@ -2951,7 +2951,7 @@ Spec §1 "PCM tap worklet". A worklet cannot import from the renderer's React co
 
 - Produces: `createFrameAccumulator(frameSize: number, post: (frame: Float32Array) => void): { push(inputChannels: readonly Float32Array[]): void }` (pure, testable); the worklet registers `"pcm-tap"` and posts 320-sample mono `Float32Array` frames with the buffer transferred.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -2976,9 +2976,9 @@ describe("createFrameAccumulator", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd apps/desktop && bun run test -- pcm-tap` → FAIL.
+- [x] **Step 2: Run** `cd apps/desktop && bun run test -- pcm-tap` → FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 ```ts
 import { downmixToMono } from "@invisible-assistant/overlay-core/audio-math";
@@ -3029,7 +3029,7 @@ if (typeof registerProcessor === "function") {
 
 The `typeof registerProcessor` guard is what lets vitest import the module for the accumulator test outside an `AudioWorkletGlobalScope`.
 
-- [ ] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): pcm-tap AudioWorklet producing 20 ms mono frames`.
+- [x] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): pcm-tap AudioWorklet producing 20 ms mono frames`.
 
 ---
 
@@ -3074,7 +3074,7 @@ export const captureEngine: CaptureEngine;                                      
 
 with `CaptureEngineDeps = { api: DesktopApi; createAudioContext: () => AudioContext; loadWorklet: (ctx: AudioContext) => Promise<void>; createTap: (ctx: AudioContext, stream: MediaStream, onFrame: (f: Float32Array) => void) => { disconnect(): void }; acquireMic; acquireSystem; now: () => number; meterIntervalMs: number }`.
 
-- [ ] **Step 1: Write the failing tests** `capture-engine.test.ts`
+- [x] **Step 1: Write the failing tests** `capture-engine.test.ts`
 
 ```ts
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -3179,9 +3179,9 @@ describe("captureEngine", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL (module not found).
+- [x] **Step 2: Run** → FAIL (module not found).
 
-- [ ] **Step 3: Implement** `capture-engine.ts`
+- [x] **Step 3: Implement** `capture-engine.ts`
 
 ```ts
 import { floatTo16BitPcm } from "@invisible-assistant/overlay-core/audio-math";
@@ -3468,11 +3468,11 @@ export function useCapture(): UseCaptureResult {
 
 The unmount effect that stopped capture is gone on purpose — that is the defect §9 fixes.
 
-- [ ] **Step 4: Keep `capture-panel.test.tsx` green**
+- [x] **Step 4: Keep `capture-panel.test.tsx` green**
 
 Its `FakeAudioContext` needs `audioWorklet: { addModule: async () => {} }`, and the test needs `vi.stubGlobal("AudioWorkletNode", class { port = { onmessage: null }; disconnect() {} })` plus `vi.mock("./pcm-tap.worklet?worker&url", () => ({ default: "worklet.js" }))`. Because the singleton now survives between tests, add `afterEach(() => captureEngine.stop())`.
 
-- [ ] **Step 5: Run** `cd apps/desktop && bun run test` → PASS (both projects). **Step 6: Commit** `feat(desktop): capture engine singleton with VAD, segment submission, cutoff and flush`.
+- [x] **Step 5: Run** `cd apps/desktop && bun run test` → PASS (both projects). **Step 6: Commit** `feat(desktop): capture engine singleton with VAD, segment submission, cutoff and flush`.
 
 ---
 
@@ -3491,7 +3491,7 @@ Spec §7 (start/close rows, "What closing loses"), §8.
 - Consumes: `captureEngine` (Task 14), `window.api.transcription.getState/onStateChanged` (Task 6).
 - Produces: `useTranscriptionState(): TranscriptionEngineState` (seeded from `getState()`, updated by broadcasts).
 
-- [ ] **Step 1: Add the i18n keys** (both files; `es.json` values in Spanish)
+- [x] **Step 1: Add the i18n keys** (both files; `es.json` values in Spanish)
 
 `en.json`, inside `session`: `"startingTranscription": "Preparing transcription…"`, `"closePending": "Close session ({count} processing)"`, `"closeWarning": "Unfinished transcription will be discarded."`. Inside `capture`: `"managedBySession": "Managed by the session"`. New namespace `transcription`:
 
@@ -3508,7 +3508,7 @@ Spec §7 (start/close rows, "What closing loses"), §8.
 
 `es.json` equivalents: `"Preparando transcripción…"`, `"Finalizar sesión ({count} en proceso)"`, `"La transcripción pendiente se descartará."`, `"Gestionado por la sesión"`, and `transcription`: `"Preparando transcripción…"`, `"Escuchando"`, `"{count} segmentos en proceso"`, `"Hablando"`, `"Transcripción apagada"`, `"Transcripción no disponible: {detail}"`.
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 `use-transcription-state.test.ts`:
 
@@ -3535,7 +3535,7 @@ describe("useTranscriptionState", () => {
 
 `live-thread-panel.test.tsx` additions: renders "Preparing transcription…" for `status: "preparing"`, "Listening" for `ready` with an empty queue, "2 segments processing" for `queueDepth: 2`, "Speech in progress" when `speakingChannels: ["mic"]` even with `queueDepth: 0`, and the `detail` text for `error`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `use-transcription-state.ts`:
 
@@ -3608,7 +3608,7 @@ function EngineStatusLine() {
 
 Add `.engineStatus` to `live-thread-panel.module.css` (small, muted text). Settings: in `packages/i18n/messages/en.json` change `"transcriptionModeLocalWhisper": "Local Whisper (not built yet)"` to `"Local Whisper"` (and the Spanish equivalent).
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run test` and `cd packages/i18n && bun run test` (the i18n package has a key-parity test) → PASS. **Step 5: Commit** `feat(desktop): session start/close drive capture; engine status line; inert capture card during a session`.
+- [x] **Step 4: Run** `cd apps/desktop && bun run test` and `cd packages/i18n && bun run test` (the i18n package has a key-parity test) → PASS. **Step 5: Commit** `feat(desktop): session start/close drive capture; engine status line; inert capture card during a session`.
 
 ---
 
@@ -3626,9 +3626,9 @@ Spec §7 "Ask", "Review refinements" 1.
 - Consumes: `captureEngine.markCutoff()` (Task 14), `window.api.ask.resolvePending` (Task 6).
 - Produces: `AskStatus` gains `"context-incomplete" | "cancelled"`; `AskState` gains `pendingSegments: number`; `useAsk()` returns `resolvePending(decision)`.
 
-- [ ] **Step 1: i18n keys** under `ask`: `"contextIncomplete": "Recent speech is still processing ({count} pending). {reason}"`, `"keepWaiting": "Keep waiting"`, `"answerNow": "Answer with available context"`, `"cancel": "Cancel"`, `"cancelled": "Cancelled."` (Spanish: `"Aún se está procesando lo último que se dijo ({count} pendientes). {reason}"`, `"Seguir esperando"`, `"Responder con lo disponible"`, `"Cancelar"`, `"Cancelado."`).
+- [x] **Step 1: i18n keys** under `ask`: `"contextIncomplete": "Recent speech is still processing ({count} pending). {reason}"`, `"keepWaiting": "Keep waiting"`, `"answerNow": "Answer with available context"`, `"cancel": "Cancel"`, `"cancelled": "Cancelled."` (Spanish: `"Aún se está procesando lo último que se dijo ({count} pendientes). {reason}"`, `"Seguir esperando"`, `"Responder con lo disponible"`, `"Cancelar"`, `"Cancelado."`).
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 `use-ask.test.ts` additions:
 
@@ -3654,7 +3654,7 @@ Spec §7 "Ask", "Review refinements" 1.
 
 `ask-panel.test.tsx` addition: with `askEvents: [{ type: "context-incomplete", … }]`, after asking, three buttons "Keep waiting" / "Answer with available context" / "Cancel" are visible; clicking "Cancel" calls `resolvePending` with `cancel`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `use-ask.ts`:
 
@@ -3695,7 +3695,7 @@ export interface AskState { status: AskStatus; text: string; message: string | n
 
 and `isAsking = state.status === "streaming" || state.status === "context-incomplete"`.
 
-- [ ] **Step 4: Run** `bun run test` → PASS. **Step 5: Commit** `feat(desktop): Ask sends the capture cutoff and offers wait / answer / cancel when recent speech is pending`.
+- [x] **Step 4: Run** `bun run test` → PASS. **Step 5: Commit** `feat(desktop): Ask sends the capture cutoff and offers wait / answer / cancel when recent speech is pending`.
 
 ---
 
@@ -3709,7 +3709,7 @@ Spec "Setup script (owner-only, until Plan 2)"; ADR-0012 Stage 1.
 - Modify: `apps/desktop/package.json` (script `runtimes:setup`), `docs/provenance-ledger.md`
 - Test: manual run on this machine (recorded in Task 20's progress entry); `bash -n` syntax check in the pre-commit hook is enough for CI.
 
-- [ ] **Step 1: Write the script**
+- [x] **Step 1: Write the script**
 
 ```bash
 #!/usr/bin/env bash
@@ -3779,7 +3779,7 @@ Replace every `__PIN_AT_IMPLEMENTATION__` with the real values _when implementin
 
 Add to `apps/desktop/package.json` `scripts`: `"runtimes:setup": "bash scripts/setup-local-runtimes.sh"`.
 
-- [ ] **Step 2: Run it on this machine**
+- [x] **Step 2: Run it on this machine**
 
 ```bash
 cd apps/desktop && bun run runtimes:setup -- --user-data "$HOME/Library/Application Support/desktop" --model large-v3-turbo --model small.en --from-old-config "$HOME/Library/Application Support/cheating-daddy-config"
@@ -3787,14 +3787,14 @@ cd apps/desktop && bun run runtimes:setup -- --user-data "$HOME/Library/Applicat
 
 Expected: the build takes a few minutes; two `model:` lines and one `whisper-server:` line print; `ls -la "$HOME/Library/Application Support/desktop/runtimes/whisper-server/v1.9.2"` shows the binary. Then prove the "installed runtime is launched from outside its build directory" acceptance case: `"$HOME/Library/Application Support/desktop/runtimes/whisper-server/v1.9.2/whisper-server" -m "$HOME/Library/Application Support/desktop/models/whisper/ggml-large-v3-turbo.bin" --port 8099 &` then `curl -s localhost:8099/health` → `{"status":"ok"}`; kill it.
 
-- [ ] **Step 3: Provenance ledger rows** (`docs/provenance-ledger.md` table):
+- [x] **Step 3: Provenance ledger rows** (`docs/provenance-ledger.md` table):
 
 | `whisper-server` (built from `ggml-org/whisper.cpp` `v1.9.2`) | github.com/ggml-org/whisper.cpp | MIT | Built from source at a pinned tag by `apps/desktop/scripts/setup-local-runtimes.sh`; not redistributed yet (ADR-0012 Stage 1) | — | Phase 11 |
 | Whisper GGML weights `large-v3-turbo`, `small.en` | huggingface.co/ggerganov/whisper.cpp (revision pinned in the script) | MIT (whisper.cpp conversion of OpenAI's MIT Whisper) | Downloaded/verified by SHA-256, never bundled | — | Phase 11 |
 
 Also change the existing `TanStack AI (exact version TBD)` row to `@tanstack/ai@0.53.0` (it is pinned now).
 
-- [ ] **Step 4: Commit** `chore(desktop): local runtime setup script for whisper-server and models; ledger rows`.
+- [x] **Step 4: Commit** `chore(desktop): local runtime setup script for whisper-server and models; ledger rows`.
 
 ---
 
@@ -3821,7 +3821,7 @@ bun scripts/bench-stt.ts accuracy   --user-data <dir> --model small.en --wav fix
 bun scripts/bench-stt.ts sweep      --user-data <dir> --model large-v3-turbo --mic ... --system ...   # silence 350/560/750 × max 4/6/12
 ```
 
-- [ ] **Step 1: Write the failing tests** for the pure parts
+- [x] **Step 1: Write the failing tests** for the pure parts
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -3847,9 +3847,9 @@ describe("bench-stt helpers", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd apps/desktop && bun run test -- bench-stt` → FAIL. (Add `scripts/**/*.test.ts` to `vitest.config.ts`'s `main` project `include` and to `tsconfig.node.json`'s `include`.)
+- [x] **Step 2: Run** `cd apps/desktop && bun run test -- bench-stt` → FAIL. (Add `scripts/**/*.test.ts` to `vitest.config.ts`'s `main` project `include` and to `tsconfig.node.json`'s `include`.)
 
-- [ ] **Step 3: Implement** `bench-stt.ts` (pure helpers exported; the CLI runs only when `import.meta.main`)
+- [x] **Step 3: Implement** `bench-stt.ts` (pure helpers exported; the CLI runs only when `import.meta.main`)
 
 ```ts
 import { readFile } from "node:fs/promises";
@@ -3980,7 +3980,7 @@ if (import.meta.main) {
 
 Fixtures live in `apps/desktop/bench-fixtures/` (gitignored): the owner's own recordings, resampled to 16 kHz mono with `ffmpeg -i in.m4a -ac 1 -ar 16000 out.wav`, plus a hand-written `*.txt` reference per file.
 
-- [ ] **Step 4: Run** the unit tests → PASS; then a real `throughput` run against the installed runtime → one JSON line prints. **Step 5: Commit** `feat(desktop): STT benchmark harness with throughput, paced real-time, accuracy and VAD sweep modes`.
+- [x] **Step 4: Run** the unit tests → PASS; then a real `throughput` run against the installed runtime → one JSON line prints. **Step 5: Commit** `feat(desktop): STT benchmark harness with throughput, paced real-time, accuracy and VAD sweep modes`.
 
 ---
 
@@ -3998,7 +3998,7 @@ Spec "Testing" (End to end), exit criteria 1–3. Feeds fixture audio through th
 
 - Consumes: `window.api.transcription.getReplayFixtures()` (Task 6/11).
 
-- [ ] **Step 1: Replay path in the engine** — at the top of `start()`, after `publish({ isStarting: true, … })`:
+- [x] **Step 1: Replay path in the engine** — at the top of `start()`, after `publish({ isStarting: true, … })`:
 
 ```ts
       const fixtures = await api().transcription.getReplayFixtures();
@@ -4032,11 +4032,11 @@ with, inside `createCaptureEngine`:
 
 (`replayTimers: ReturnType<typeof setInterval>[]`, cleared in `stop()`; `chunkIntoFrames` imported from `overlay-core/vad`.) Add the `capture-engine.test.ts` case: with `installFakeApi({ replayFixtures: [{ channel: "system", sampleRate: 16000, pcm16: floatTo16BitPcm(loudOneSecondThenSilence) }] })`, `start(...)` submits one `system` segment without `acquireMic`/`acquireSystem` ever being called.
 
-- [ ] **Step 2: Generate and commit the fixture**
+- [x] **Step 2: Generate and commit the fixture**
 
 `bun -e 'import { encodeWav, generateBurstFixture } from "@invisible-assistant/overlay-core/testing"; import { writeFileSync } from "node:fs"; const f = generateBurstFixture({ sampleRate: 16000, bursts: [{ startMs: 200, durationMs: 1200 }, { startMs: 1900, durationMs: 800 }], totalMs: 3200 }); writeFileSync("e2e/fixtures/replay-them.wav", encodeWav({ sampleRate: 16000, samples: f.samples }));'` — adapt the option names to `GenerateBurstFixtureOptions` in `testing/audio-fixtures.ts:145`.
 
-- [ ] **Step 3: Write the e2e** `e2e/transcription-replay.spec.ts` (same launch pattern as `capture.spec.ts`)
+- [x] **Step 3: Write the e2e** `e2e/transcription-replay.spec.ts` (same launch pattern as `capture.spec.ts`)
 
 ```ts
 import { execFileSync } from "node:child_process";
@@ -4089,7 +4089,7 @@ Remove the unused `pid` line when implementing; the record file is the identity 
 
 Add `"test:e2e:transcription": "bun run build && playwright test e2e/transcription-replay.spec.ts"` to `apps/desktop/package.json`.
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run test:e2e:transcription` → PASS on this machine (skips with the diagnostic elsewhere). **Step 5: Commit** `test(desktop): replay-mode end-to-end transcription test against the built app`.
+- [x] **Step 4: Run** `cd apps/desktop && bun run test:e2e:transcription` → PASS on this machine (skips with the diagnostic elsewhere). **Step 5: Commit** `test(desktop): replay-mode end-to-end transcription test against the built app`.
 
 ---
 
@@ -4101,17 +4101,17 @@ Spec "Testing" (Manual), "Exit criteria", delivery step 8.
 
 - Modify: `docs/progress.md` (new `## Phase 11 — Plan 1: live transcription pipeline` entry), `docs/execution-plan.md` (Phase 11 checkboxes: "Port allocation, process lifecycle, readiness waiting" → checked; the others stay open with a note pointing at Plans 2–4), `docs/specs/2026-09-04-live-transcription-pipeline-design.md` (replace each estimate with the measured number and a pointer to the progress entry), `docs/adr/0012-local-runtime-binaries.md` (status → accepted, if the product owner has accepted it)
 
-- [ ] **Step 1: Manual session, recorded with evidence**
+- [x] **Step 1: Manual session, recorded with evidence**
 
 Run the built app (`bun run build && ./node_modules/.bin/electron out/main/index.js`) with the runtime installed. Record, in order, with screenshots or console excerpts: (1) Start session → status "Preparing transcription…" then "Listening"; (2) play a meeting/video → `THEM` bubbles; speak → `ME` bubbles; (3) without headphones, repeat the video's sentence → the `ME` bubble carries the echo notice; (4) open Settings mid-session, come back → bubbles kept arriving; minimize 30 s → same; (5) press Ask mid-sentence → the words so far appear in the answer's transcript (check the ask payload via a temporary `console.log` in `ask-session.ts`, removed before commit); (6) Close → the Close button showed "(N processing)" if anything was pending; `ps aux | grep whisper-server` → nothing; (7) quit mid-session → same; (8) launch twice → the second exits.
 
-- [ ] **Step 2: Benchmark runs**
+- [x] **Step 2: Benchmark runs**
 
 `bun run bench:stt throughput`, `accuracy` and `sweep` for `large-v3-turbo` and `small.en` with the owner's fixtures. Paste the JSON lines into the progress entry, plus the hand-counted meaning-changing-error table.
 
-- [ ] **Step 3: Write the progress entry** following the existing entries' shape (date, status, what was built, what was measured, what was deliberately not done, exact commands and outputs). Replace the spec's estimates (`1–2 s`, `2–3 GB`, `3 s` provisional) with the measured values or an explicit "measured: X" note beside them. Mark Phase 11's first deliverable line checked in the execution plan.
+- [x] **Step 3: Write the progress entry** following the existing entries' shape (date, status, what was built, what was measured, what was deliberately not done, exact commands and outputs). Replace the spec's estimates (`1–2 s`, `2–3 GB`, `3 s` provisional) with the measured values or an explicit "measured: X" note beside them. Mark Phase 11's first deliverable line checked in the execution plan.
 
-- [ ] **Step 4: `bun run verify` at the root and both e2e suites green; commit** `docs: Phase 11 Plan 1 progress entry with measurements; execution plan and spec updated`.
+- [x] **Step 4: `bun run verify` at the root and both e2e suites green; commit** `docs: Phase 11 Plan 1 progress entry with measurements; execution plan and spec updated`.
 
 ---
 

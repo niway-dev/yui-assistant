@@ -138,6 +138,21 @@ export const IPC_CHANNELS = {
   sessionGetEvents: "session:get-events",
   /** D24's own "Generate summary" manual retry — any stored session, terminal or not. */
   sessionGenerateDigest: "session:generate-digest",
+  /** Live transcription (docs/specs/2026-09-04-live-transcription-pipeline-design.md §2). */
+  transcriptionSubmitSegment: "transcription:submit-segment",
+  transcriptionGetState: "transcription:get-state",
+  /** main -> all windows, broadcast on every engine state change. */
+  transcriptionStateChanged: "transcription:state-changed",
+  /** main -> capture owner: flush open audio through a cutoff (Ask). */
+  transcriptionFlushRequest: "transcription:flush-request",
+  /** capture owner -> main: the flush's last submitted sequence per channel. */
+  transcriptionFlushComplete: "transcription:flush-complete",
+  /** capture owner -> main: which channels currently have open audio, and real capture errors. */
+  transcriptionReportCaptureState: "transcription:report-capture-state",
+  /** Test/benchmark only — empty unless the replay env vars are set. */
+  transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
+  /** Ask's "recent speech still processing" decision: wait / proceed / cancel. */
+  askResolvePending: "ask:resolve-pending",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

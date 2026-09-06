@@ -1,4 +1,15 @@
 {
   "files": [],
-  "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.web.json" }]
+  "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.web.json" }],
+  // Type-checking happens in the two referenced projects, which carry their own
+  // copy of this alias; this block exists for the runtimes that read only the
+  // directory's root tsconfig. `bun scripts/bench-stt.ts` is the one such
+  // caller today: the benchmark imports `transcription-service.ts`, which
+  // imports `@shared/types`, and without this Bun cannot resolve it.
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@shared/*": ["src/shared/*"]
+    }
+  }
 }

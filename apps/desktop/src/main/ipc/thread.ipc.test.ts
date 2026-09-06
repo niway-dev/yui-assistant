@@ -193,4 +193,18 @@ describe("registerThreadIpc", () => {
 
     await expect(invoke("thread:get-screenshot", "screenshots/x.png")).resolves.toBeNull();
   });
+
+  it("appendAndBroadcast() appends the event and broadcasts exactly one thread:event-appended (the seam the transcription engine appends speech through)", async () => {
+    const ipc = registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => screenshotsRoot,
+      getCaptureDisplayId: () => null,
+    });
+    const event: SessionEvent = { t: 42, kind: "speech", speaker: "them", text: "hello" };
+
+    await ipc.appendAndBroadcast(event);
+
+    await expect(eventLog.readAll()).resolves.toEqual([event]);
+    expect(sentTo).toEqual([{ channel: "thread:event-appended", payload: event }]);
+  });
 });

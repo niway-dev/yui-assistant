@@ -121,6 +121,7 @@ export function projectThread(
         break;
       }
       case "speech": {
+        const eventEndedAt = event.t + (event.durationMs ?? 0);
         const lastSpeech =
           lastSpeechIndex >= 0 ? (rows[lastSpeechIndex] as SpeechThreadRow) : undefined;
         const sameSpeaker = lastSpeech?.speaker === event.speaker;
@@ -132,7 +133,7 @@ export function projectThread(
           rows[lastSpeechIndex] = {
             ...lastSpeech,
             text: `${lastSpeech.text} ${event.text}`.trim(),
-            endedAt: event.t,
+            endedAt: Math.max(lastSpeech.endedAt, eventEndedAt),
           };
         } else {
           rows.push({
@@ -140,7 +141,7 @@ export function projectThread(
             speaker: event.speaker,
             text: event.text,
             startedAt: event.t,
-            endedAt: event.t,
+            endedAt: eventEndedAt,
             echo: event.echo,
           });
           lastSpeechIndex = rows.length - 1;

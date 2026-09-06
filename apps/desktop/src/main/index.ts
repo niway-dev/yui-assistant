@@ -25,12 +25,16 @@ import { registerSessionIpc } from "./ipc/session.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
+import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
 import { SessionManager } from "./session/session-manager";
 import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
+import { loadReplayFixtures } from "./transcription/replay-fixtures";
+import { DEFAULT_WHISPER_MODEL_ID } from "./transcription/runtime-locator";
+import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 
 /** main -> every window, for the two subsystems (Phase 9's digest events) that broadcast without owning their own `register*Ipc` broadcast helper — see `SessionManager`'s construction below for why. */
@@ -59,6 +63,19 @@ const disableFeatures = mergeDisableFeaturesSwitch(
   resolveDisabledChromiumFeatures(process.platform),
 );
 if (disableFeatures !== null) app.commandLine.appendSwitch("disable-features", disableFeatures);
+
+// Spec §4 "Single instance": one capture owner, one runtime child. A second
+// launch exits immediately; the first brings its window forward without
+// touching the session. The lock is keyed on `userData`, which every Playwright
+// suite overrides with its own `--user-data-dir`, so e2e runs never collide.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+} else {
+  app.on("second-instance", () => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (window) window.showInactive();
+  });
+}
 
 /**
  * How the overlay window gets its content. Normally the real renderer (dev
@@ -190,7 +207,10 @@ async function bootstrap(): Promise<void> {
       broadcastToAllWindows(IPC_CHANNELS.sessionDigestFinished, { sessionId, outcome });
     },
   });
-  registerSessionIpc({ sessionsRoot, sessionManager });
+  // `registerSessionIpc` is deliberately *not* called here: its `onStarted`/
+  // `onClosing` hooks need the transcription service (which in turn needs
+  // `threadIpc`) and the Ask subsystem's `abortAll`. See its call below, after
+  // all three exist.
 
   // Resume on next launch (Phase 9's own testable startup behaviour): any
   // session left `pending` below the attempt cap (D24) — e.g. the app was
@@ -213,7 +233,34 @@ async function bootstrap(): Promise<void> {
     getCaptureDisplayId: () => settings.get().captureDisplayId,
   });
 
-  registerAskIpc({
+  // docs/specs/2026-09-04-live-transcription-pipeline-design.md: the live
+  // transcription engine. It owns no window and no session of its own — it
+  // reads the current session id from `sessionManager`, appends the speech
+  // events it produces through the thread's existing broadcast seam
+  // (`appendAndBroadcast`, so speech reaches the renderer on
+  // `thread:event-appended` like every other event), and reports its own state
+  // through the IPC surface constructed right after it. Referencing
+  // `transcriptionIpc` from `onStateChanged` before its declaration is safe:
+  // the callback only ever runs later, once `start()` has been called.
+  const transcriptionService = new TranscriptionService({
+    userData,
+    modelId: DEFAULT_WHISPER_MODEL_ID,
+    getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
+    appendAndBroadcast: (event) => threadIpc.appendAndBroadcast(event),
+    onStateChanged: (state) => transcriptionIpc.broadcastState(state),
+  });
+  const transcriptionIpc = registerTranscriptionIpc({
+    service: transcriptionService,
+    getReplayFixtures: () => loadReplayFixtures(process.env),
+  });
+
+  // Ask, now also the owner of the cutoff protocol (spec §7): it broadcasts
+  // the flush the renderer's frozen cutoff asks for, waits a bounded time for
+  // the engine's barrier, and asks the person what to do when the context is
+  // still incomplete. Registered before `registerSessionIpc` below because
+  // that subsystem's `onClosing` needs `abortAll` — session close cancels
+  // preparation and any in-flight ask.
+  const askIpc = registerAskIpc({
     askSessionDeps: {
       profilesRoot,
       eventLog: sessionManager.eventLog,
@@ -224,6 +271,28 @@ async function bootstrap(): Promise<void> {
           ? readScreenshotAsDataUrl(screenshotsRoot, imageRef)
           : Promise.resolve(null);
       },
+    },
+    transcription: {
+      ipc: transcriptionIpc,
+      service: transcriptionService,
+      getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
+    },
+  });
+
+  // Session lifecycle (Phase 9), now also the engine's start/stop trigger
+  // (spec §7): starting a session starts the engine without waiting for
+  // Whisper, and closing one aborts every in-flight ask and then invalidates
+  // the run before the durable close, so no in-flight result can land in a
+  // session that is already closed.
+  registerSessionIpc({
+    sessionsRoot,
+    sessionManager,
+    onStarted: (sessionId) => {
+      transcriptionService.start(sessionId);
+    },
+    onClosing: () => {
+      askIpc.abortAll();
+      return transcriptionService.stop();
     },
   });
 
@@ -296,7 +365,28 @@ async function bootstrap(): Promise<void> {
   // is idempotent and cheap, so this needs no separate code path from the
   // editor's own explicit suspend/resume.
   overlay.window.on("closed", () => shortcuts.apply());
-  app.on("will-quit", () => shortcuts.unregisterAll());
+  // Spec §4 "App quit is coordinated": the Whisper child must be reaped before
+  // the app process goes away, or it survives as an orphan holding its port.
+  // The first `will-quit` is therefore deferred — `stop({ awaitChild: true })`
+  // waits for the child's exit within its own grace — and the guard flag lets
+  // the second `will-quit` through unchanged.
+  //
+  // `setImmediate` is load-bearing, not decoration: with no run to stop, the
+  // promise settles in a microtask, still inside the `will-quit` dispatch that
+  // just called `preventDefault()`, and Electron ignores an `app.quit()` issued
+  // there — the app then hangs half-quit, windowless and unquittable (caught by
+  // `e2e/app.spec.ts`, whose teardown quits the app). Re-quitting on the next
+  // event-loop turn, once the cancelled shutdown has unwound, always fires.
+  let quitCoordinated = false;
+  app.on("will-quit", (event) => {
+    shortcuts.unregisterAll();
+    if (quitCoordinated) return;
+    event.preventDefault();
+    quitCoordinated = true;
+    void transcriptionService
+      .stop({ awaitChild: true })
+      .finally(() => setImmediate(() => app.quit()));
+  });
 
   tray = createTray({
     window: overlay.window,

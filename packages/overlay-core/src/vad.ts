@@ -108,7 +108,7 @@ export const DEFAULT_VAD_CONFIG: VadConfig = {
   maxSegmentSeconds: 12,
 };
 
-export type VadSegmentEndReason = "silence" | "max-length";
+export type VadSegmentEndReason = "silence" | "max-length" | "flush";
 
 export interface VadSegment {
   /** Index (0-based, in frame units) of the segment's first frame, including pre-roll. */
@@ -256,19 +256,35 @@ function handleSpeechFrame(
     // segment reflects where speech actually stopped, not the hangover used
     // to confirm it.
     const emitted = allFrames.slice(0, allFrames.length - consecutiveSilenceFrames);
-    const completedSegment = buildSegment(emitted, "silence", config.frameDurationMs);
+    const idle: VadState = { mode: "idle", ring, consecutiveSilenceFrames: 0, segment: null };
+    // The trim can take *every* frame, and then there is no segment to emit —
+    // only a state transition. It happens when a `max-length` cut has just left
+    // an empty remainder (its quietest frame was the last one) and the frames
+    // that follow are all silence: the open segment never accumulated any
+    // content, so the whole of `allFrames` is the trailing silence run. Emitting
+    // here would hand the caller a segment with no audio, stamped by
+    // `buildSegment`'s `?? 0` fallbacks at frame 0 — the start of the session.
+    // Downstream that is submitted, refused for empty PCM and counted as a
+    // dropped segment, so the app reports "transcription is falling behind" for
+    // audio that never existed. The silence still ends the segment; it just ends
+    // it with nothing to say. (`vadFlush` already returns null on an empty emit.)
+    if (emitted.length === 0) return { state: idle, completedSegment: null };
     return {
-      state: { mode: "idle", ring, consecutiveSilenceFrames: 0, segment: null },
-      completedSegment,
+      state: idle,
+      completedSegment: buildSegment(emitted, "silence", config.frameDurationMs),
     };
   }
 
   const durationMs = allFrames.length * config.frameDurationMs;
   if (durationMs >= config.maxSegmentSeconds * 1000) {
-    // D22: force a cut at the quietest frame within the last second. Only a
-    // voice frame can trip this cap (we only reach here because the
-    // consecutive-silence check above did not already end the segment), so
-    // the cut never lands on pure silence.
+    // D22: force a cut at the quietest frame within the last second.
+    //
+    // The cut *can* land on a silent frame: reaching here only means the
+    // consecutive-silence run is still short of `silenceFramesToEndSegment`,
+    // not that this frame is voice. When the quietest frame is the last one,
+    // the remainder below is empty and the next segment opens with no frames —
+    // which is the case the silence branch above must not turn into an empty
+    // emitted segment.
     const windowSize = framesInOneSecond(config);
     const windowStart = Math.max(0, allFrames.length - windowSize);
     let quietestIndex = windowStart;
@@ -310,6 +326,46 @@ function handleSpeechFrame(
   };
 }
 
+/**
+ * Pure flush: closes the open segment through `cutoffFrameIndexInclusive`
+ * (spec §7's "explicit sample-position boundary", expressed in frames — a
+ * frame is the VAD's unit; 20 ms at the shipped config). Frames after the
+ * cutoff stay open as a new segment so audio after an Ask is never lost or
+ * attributed to the wrong side of the boundary. Idle state, or a cutoff
+ * before the segment started, flushes nothing.
+ */
+export function vadFlush(
+  state: VadState,
+  cutoffFrameIndexInclusive: number,
+  config: VadConfig = DEFAULT_VAD_CONFIG,
+): VadStepResult {
+  if (state.mode !== "speech" || !state.segment) {
+    return { state, completedSegment: null };
+  }
+  const frames = state.segment.frames;
+  const emitted = frames.filter((entry) => entry.index <= cutoffFrameIndexInclusive);
+  if (emitted.length === 0) {
+    return { state, completedSegment: null };
+  }
+  const remainder = frames.filter((entry) => entry.index > cutoffFrameIndexInclusive);
+  const completedSegment = buildSegment(emitted, "flush", config.frameDurationMs);
+  if (remainder.length === 0) {
+    return {
+      state: { mode: "idle", ring: state.ring, consecutiveSilenceFrames: 0, segment: null },
+      completedSegment,
+    };
+  }
+  return {
+    state: {
+      mode: "speech",
+      ring: state.ring,
+      consecutiveSilenceFrames: countTrailingSilence(remainder, config.offsetRmsThreshold),
+      segment: { startIndex: remainder[0]!.index, frames: remainder },
+    },
+    completedSegment,
+  };
+}
+
 function countTrailingSilence(entries: RingEntry[], offsetRmsThreshold: number): number {
   let count = 0;
   for (let i = entries.length - 1; i >= 0; i -= 1) {
@@ -323,6 +379,22 @@ export interface VadChannel {
   readonly channel: string;
   /** Feeds one frame of audio; returns a completed, channel-labelled segment when one just closed. */
   pushFrame(samples: Float32Array): (VadSegment & { channel: string }) | null;
+  /** Closes the open segment through this frame index (inclusive) — spec §7's Ask cutoff. `null` when nothing is open at or before it. */
+  flush(cutoffFrameIndexInclusive: number): (VadSegment & { channel: string }) | null;
+  /** Index of the most recently pushed frame, −1 before the first push — the renderer records this at Ask activation as the cutoff. */
+  lastFrameIndex(): number;
+  /**
+   * Whether a segment is open right now — spec §7's "open audio", the single
+   * honest source for the capture owner's `speakingChannels`.
+   *
+   * This is the state machine's own mode, not a re-derivation from the last
+   * frame's RMS: a lone loud frame that has not yet met
+   * {@link VadConfig.onsetConfirmFrames} is not speech, a `max-length` cut
+   * that leaves a remainder is still speech, and a flush that consumes the
+   * whole segment is not. Any caller tracking this itself would disagree with
+   * the VAD in exactly those three cases.
+   */
+  isSpeaking(): boolean;
   reset(): void;
 }
 
@@ -345,6 +417,21 @@ export function createVadChannel(
       state = nextState;
       nextIndex += 1;
       return completedSegment ? { ...completedSegment, channel } : null;
+    },
+    flush(cutoffFrameIndexInclusive: number) {
+      const { state: nextState, completedSegment } = vadFlush(
+        state,
+        cutoffFrameIndexInclusive,
+        config,
+      );
+      state = nextState;
+      return completedSegment ? { ...completedSegment, channel } : null;
+    },
+    lastFrameIndex() {
+      return nextIndex - 1;
+    },
+    isSpeaking() {
+      return state.mode === "speech";
     },
     reset() {
       state = createInitialVadState();

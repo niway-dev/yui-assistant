@@ -25,7 +25,7 @@ export default defineConfig({
         test: {
           name: "main",
           environment: "node",
-          include: ["src/{main,preload,shared}/**/*.{test,spec}.ts"],
+          include: ["src/{main,preload,shared}/**/*.{test,spec}.ts", "scripts/**/*.test.ts"],
         },
       },
       {

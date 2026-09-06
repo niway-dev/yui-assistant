@@ -65,3 +65,22 @@ export type {
   SessionDigestState,
   SessionSummary,
 } from "./session";
+export {
+  SEGMENT_END_REASONS,
+  SEGMENT_SAMPLE_RATE,
+  TRANSCRIPTION_ENGINE_STATUSES,
+  isSegmentEndReason,
+} from "./transcription";
+export type {
+  CaptureCutoff,
+  CaptureStateReport,
+  FlushComplete,
+  FlushRequest,
+  ReplayFixture,
+  SegmentEndReason,
+  SubmitSegmentResult,
+  SubmittedSegment,
+  TranscriptionEngineState,
+  TranscriptionEngineStatus,
+} from "./transcription";
+export type { AskPendingDecision } from "./ask";
