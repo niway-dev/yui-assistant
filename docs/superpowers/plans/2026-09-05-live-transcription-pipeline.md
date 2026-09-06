@@ -3709,7 +3709,7 @@ Spec "Setup script (owner-only, until Plan 2)"; ADR-0012 Stage 1.
 - Modify: `apps/desktop/package.json` (script `runtimes:setup`), `docs/provenance-ledger.md`
 - Test: manual run on this machine (recorded in Task 20's progress entry); `bash -n` syntax check in the pre-commit hook is enough for CI.
 
-- [ ] **Step 1: Write the script**
+- [x] **Step 1: Write the script**
 
 ```bash
 #!/usr/bin/env bash
@@ -3779,7 +3779,7 @@ Replace every `__PIN_AT_IMPLEMENTATION__` with the real values _when implementin
 
 Add to `apps/desktop/package.json` `scripts`: `"runtimes:setup": "bash scripts/setup-local-runtimes.sh"`.
 
-- [ ] **Step 2: Run it on this machine**
+- [x] **Step 2: Run it on this machine**
 
 ```bash
 cd apps/desktop && bun run runtimes:setup -- --user-data "$HOME/Library/Application Support/desktop" --model large-v3-turbo --model small.en --from-old-config "$HOME/Library/Application Support/cheating-daddy-config"
@@ -3787,14 +3787,14 @@ cd apps/desktop && bun run runtimes:setup -- --user-data "$HOME/Library/Applicat
 
 Expected: the build takes a few minutes; two `model:` lines and one `whisper-server:` line print; `ls -la "$HOME/Library/Application Support/desktop/runtimes/whisper-server/v1.9.2"` shows the binary. Then prove the "installed runtime is launched from outside its build directory" acceptance case: `"$HOME/Library/Application Support/desktop/runtimes/whisper-server/v1.9.2/whisper-server" -m "$HOME/Library/Application Support/desktop/models/whisper/ggml-large-v3-turbo.bin" --port 8099 &` then `curl -s localhost:8099/health` → `{"status":"ok"}`; kill it.
 
-- [ ] **Step 3: Provenance ledger rows** (`docs/provenance-ledger.md` table):
+- [x] **Step 3: Provenance ledger rows** (`docs/provenance-ledger.md` table):
 
 | `whisper-server` (built from `ggml-org/whisper.cpp` `v1.9.2`) | github.com/ggml-org/whisper.cpp | MIT | Built from source at a pinned tag by `apps/desktop/scripts/setup-local-runtimes.sh`; not redistributed yet (ADR-0012 Stage 1) | — | Phase 11 |
 | Whisper GGML weights `large-v3-turbo`, `small.en` | huggingface.co/ggerganov/whisper.cpp (revision pinned in the script) | MIT (whisper.cpp conversion of OpenAI's MIT Whisper) | Downloaded/verified by SHA-256, never bundled | — | Phase 11 |
 
 Also change the existing `TanStack AI (exact version TBD)` row to `@tanstack/ai@0.53.0` (it is pinned now).
 
-- [ ] **Step 4: Commit** `chore(desktop): local runtime setup script for whisper-server and models; ledger rows`.
+- [x] **Step 4: Commit** `chore(desktop): local runtime setup script for whisper-server and models; ledger rows`.
 
 ---
 
@@ -3821,7 +3821,7 @@ bun scripts/bench-stt.ts accuracy   --user-data <dir> --model small.en --wav fix
 bun scripts/bench-stt.ts sweep      --user-data <dir> --model large-v3-turbo --mic ... --system ...   # silence 350/560/750 × max 4/6/12
 ```
 
-- [ ] **Step 1: Write the failing tests** for the pure parts
+- [x] **Step 1: Write the failing tests** for the pure parts
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -3847,9 +3847,9 @@ describe("bench-stt helpers", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd apps/desktop && bun run test -- bench-stt` → FAIL. (Add `scripts/**/*.test.ts` to `vitest.config.ts`'s `main` project `include` and to `tsconfig.node.json`'s `include`.)
+- [x] **Step 2: Run** `cd apps/desktop && bun run test -- bench-stt` → FAIL. (Add `scripts/**/*.test.ts` to `vitest.config.ts`'s `main` project `include` and to `tsconfig.node.json`'s `include`.)
 
-- [ ] **Step 3: Implement** `bench-stt.ts` (pure helpers exported; the CLI runs only when `import.meta.main`)
+- [x] **Step 3: Implement** `bench-stt.ts` (pure helpers exported; the CLI runs only when `import.meta.main`)
 
 ```ts
 import { readFile } from "node:fs/promises";
@@ -3980,7 +3980,7 @@ if (import.meta.main) {
 
 Fixtures live in `apps/desktop/bench-fixtures/` (gitignored): the owner's own recordings, resampled to 16 kHz mono with `ffmpeg -i in.m4a -ac 1 -ar 16000 out.wav`, plus a hand-written `*.txt` reference per file.
 
-- [ ] **Step 4: Run** the unit tests → PASS; then a real `throughput` run against the installed runtime → one JSON line prints. **Step 5: Commit** `feat(desktop): STT benchmark harness with throughput, paced real-time, accuracy and VAD sweep modes`.
+- [x] **Step 4: Run** the unit tests → PASS; then a real `throughput` run against the installed runtime → one JSON line prints. **Step 5: Commit** `feat(desktop): STT benchmark harness with throughput, paced real-time, accuracy and VAD sweep modes`.
 
 ---
 
@@ -3998,7 +3998,7 @@ Spec "Testing" (End to end), exit criteria 1–3. Feeds fixture audio through th
 
 - Consumes: `window.api.transcription.getReplayFixtures()` (Task 6/11).
 
-- [ ] **Step 1: Replay path in the engine** — at the top of `start()`, after `publish({ isStarting: true, … })`:
+- [x] **Step 1: Replay path in the engine** — at the top of `start()`, after `publish({ isStarting: true, … })`:
 
 ```ts
       const fixtures = await api().transcription.getReplayFixtures();
@@ -4032,11 +4032,11 @@ with, inside `createCaptureEngine`:
 
 (`replayTimers: ReturnType<typeof setInterval>[]`, cleared in `stop()`; `chunkIntoFrames` imported from `overlay-core/vad`.) Add the `capture-engine.test.ts` case: with `installFakeApi({ replayFixtures: [{ channel: "system", sampleRate: 16000, pcm16: floatTo16BitPcm(loudOneSecondThenSilence) }] })`, `start(...)` submits one `system` segment without `acquireMic`/`acquireSystem` ever being called.
 
-- [ ] **Step 2: Generate and commit the fixture**
+- [x] **Step 2: Generate and commit the fixture**
 
 `bun -e 'import { encodeWav, generateBurstFixture } from "@invisible-assistant/overlay-core/testing"; import { writeFileSync } from "node:fs"; const f = generateBurstFixture({ sampleRate: 16000, bursts: [{ startMs: 200, durationMs: 1200 }, { startMs: 1900, durationMs: 800 }], totalMs: 3200 }); writeFileSync("e2e/fixtures/replay-them.wav", encodeWav({ sampleRate: 16000, samples: f.samples }));'` — adapt the option names to `GenerateBurstFixtureOptions` in `testing/audio-fixtures.ts:145`.
 
-- [ ] **Step 3: Write the e2e** `e2e/transcription-replay.spec.ts` (same launch pattern as `capture.spec.ts`)
+- [x] **Step 3: Write the e2e** `e2e/transcription-replay.spec.ts` (same launch pattern as `capture.spec.ts`)
 
 ```ts
 import { execFileSync } from "node:child_process";
@@ -4089,7 +4089,7 @@ Remove the unused `pid` line when implementing; the record file is the identity 
 
 Add `"test:e2e:transcription": "bun run build && playwright test e2e/transcription-replay.spec.ts"` to `apps/desktop/package.json`.
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run test:e2e:transcription` → PASS on this machine (skips with the diagnostic elsewhere). **Step 5: Commit** `test(desktop): replay-mode end-to-end transcription test against the built app`.
+- [x] **Step 4: Run** `cd apps/desktop && bun run test:e2e:transcription` → PASS on this machine (skips with the diagnostic elsewhere). **Step 5: Commit** `test(desktop): replay-mode end-to-end transcription test against the built app`.
 
 ---
 
@@ -4101,17 +4101,17 @@ Spec "Testing" (Manual), "Exit criteria", delivery step 8.
 
 - Modify: `docs/progress.md` (new `## Phase 11 — Plan 1: live transcription pipeline` entry), `docs/execution-plan.md` (Phase 11 checkboxes: "Port allocation, process lifecycle, readiness waiting" → checked; the others stay open with a note pointing at Plans 2–4), `docs/specs/2026-09-04-live-transcription-pipeline-design.md` (replace each estimate with the measured number and a pointer to the progress entry), `docs/adr/0012-local-runtime-binaries.md` (status → accepted, if the product owner has accepted it)
 
-- [ ] **Step 1: Manual session, recorded with evidence**
+- [x] **Step 1: Manual session, recorded with evidence**
 
 Run the built app (`bun run build && ./node_modules/.bin/electron out/main/index.js`) with the runtime installed. Record, in order, with screenshots or console excerpts: (1) Start session → status "Preparing transcription…" then "Listening"; (2) play a meeting/video → `THEM` bubbles; speak → `ME` bubbles; (3) without headphones, repeat the video's sentence → the `ME` bubble carries the echo notice; (4) open Settings mid-session, come back → bubbles kept arriving; minimize 30 s → same; (5) press Ask mid-sentence → the words so far appear in the answer's transcript (check the ask payload via a temporary `console.log` in `ask-session.ts`, removed before commit); (6) Close → the Close button showed "(N processing)" if anything was pending; `ps aux | grep whisper-server` → nothing; (7) quit mid-session → same; (8) launch twice → the second exits.
 
-- [ ] **Step 2: Benchmark runs**
+- [x] **Step 2: Benchmark runs**
 
 `bun run bench:stt throughput`, `accuracy` and `sweep` for `large-v3-turbo` and `small.en` with the owner's fixtures. Paste the JSON lines into the progress entry, plus the hand-counted meaning-changing-error table.
 
-- [ ] **Step 3: Write the progress entry** following the existing entries' shape (date, status, what was built, what was measured, what was deliberately not done, exact commands and outputs). Replace the spec's estimates (`1–2 s`, `2–3 GB`, `3 s` provisional) with the measured values or an explicit "measured: X" note beside them. Mark Phase 11's first deliverable line checked in the execution plan.
+- [x] **Step 3: Write the progress entry** following the existing entries' shape (date, status, what was built, what was measured, what was deliberately not done, exact commands and outputs). Replace the spec's estimates (`1–2 s`, `2–3 GB`, `3 s` provisional) with the measured values or an explicit "measured: X" note beside them. Mark Phase 11's first deliverable line checked in the execution plan.
 
-- [ ] **Step 4: `bun run verify` at the root and both e2e suites green; commit** `docs: Phase 11 Plan 1 progress entry with measurements; execution plan and spec updated`.
+- [x] **Step 4: `bun run verify` at the root and both e2e suites green; commit** `docs: Phase 11 Plan 1 progress entry with measurements; execution plan and spec updated`.
 
 ---
 

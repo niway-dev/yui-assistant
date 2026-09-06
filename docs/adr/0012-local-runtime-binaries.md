@@ -84,6 +84,19 @@ Stage 2 is a separate ADR amendment or successor ADR when it is designed; this
 ADR only commits that it exists and that Stage 1 must not make it harder
 (hence the versioned layout and the single locator seam).
 
+## Amendments
+
+- **2026-09-06 (Plan 1, Task 17/20) — the build also needs
+  `-DWHISPER_BUILD_EXAMPLES=ON`.** Stage 1 above quotes only
+  `-DWHISPER_BUILD_SERVER=ON -DBUILD_SHARED_LIBS=OFF`. In whisper.cpp `v1.9.2`
+  the `whisper-server` target lives under `examples/server/`, so with examples
+  off the target does not exist and the script's `cp build/bin/whisper-server`
+  fails; `apps/desktop/scripts/setup-local-runtimes.sh` therefore passes
+  `-DWHISPER_BUILD_EXAMPLES=ON` as well, and the real build on 2026-09-05
+  confirmed it (`[100%] Built target whisper-server`). This records the flag so
+  a future maintainer does not "clean up" the script to match the flag list
+  above. The decision itself is unchanged.
+
 ## Alternatives rejected
 
 - **Homebrew as the runtime source.** Solves `llama-server` only; no

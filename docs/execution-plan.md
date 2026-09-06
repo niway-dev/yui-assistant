@@ -428,16 +428,16 @@ risk. **Phase 10 is unblocked.**
 
 **Deliverables**
 
-- [ ] Own release channel for the runner binaries, with checksums generated as part of that release.
-- [ ] Download with SHA-256 verification and resumable transfers.
-- [ ] Port allocation, process lifecycle, readiness waiting.
-- [ ] Two independent controls — transcription model, reasoning model — each showing selection, disk state, progress, startup error, and whether it will be used next session.
-- [ ] Guided transcription setup: capture the user’s primary meeting language and accuracy-versus-resource preference, resolve them to a compatible catalog model, and keep an advanced per-session override.
+- [ ] Own release channel for the runner binaries, with checksums generated as part of that release. — Plan 1 stops at ADR-0012 Stage 1 (built locally by `apps/desktop/scripts/setup-local-runtimes.sh`); the release channel is Stage 2, scheduled with Plan 2.
+- [ ] Download with SHA-256 verification and resumable transfers. — the setup script already verifies a pinned SHA-256 per model and resumes with `curl -C -`, but **the download path itself is unexercised** (both models were copied from a local directory on this machine); the in-app downloader is Plan 2.
+- [x] Port allocation, process lifecycle, readiness waiting. — `apps/desktop/src/main/transcription/`: `runtime-locator.ts` (fixed `userData` layout, ADR-0012 Stage 1), `whisper-process.ts` (ephemeral port, `/health` polling, identity-checked orphan cleanup, coordinated quit) and `transcription-service.ts` (validated FIFO queue, session re-check, settle barrier). Demonstrated end to end against the real child in `e2e/transcription-replay.spec.ts` and in the manual session recorded in `docs/progress.md` (Phase 11 — Plan 1).
+- [ ] Two independent controls — transcription model, reasoning model — each showing selection, disk state, progress, startup error, and whether it will be used next session. — Plan 1 ships one honest status line and a hardcoded model; the two controls are Plan 2 (transcription) and Plan 4 (reasoning).
+- [ ] Guided transcription setup: capture the user’s primary meeting language and accuracy-versus-resource preference, resolve them to a compatible catalog model, and keep an advanced per-session override. — Plan 3.
 
   Product direction, proposed form, integration points and acceptance criteria:
   [guided transcription setup roadmap](specs/2026-09-04-guided-transcription-setup-roadmap.md).
 
-- [ ] Entitlement review: the JIT and library-validation relaxations these runtimes force.
+- [ ] Entitlement review: the JIT and library-validation relaxations these runtimes force. — untouched by Plan 1, which runs an unsigned locally built binary outside the app bundle; it belongs with ADR-0012 Stage 2.
 
 **Read:** `09` §9.
 

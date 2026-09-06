@@ -4,8 +4,11 @@
 > the piece neither `2026-09-04-local-models-research.md` (runtime
 > investigation) nor `2026-09-04-guided-transcription-setup-roadmap.md`
 > (setup form) covers: the path from captured audio to `ME`/`THEM` bubbles.
-> It is Plan 1 of the four proposed in the research document. Nothing here
-> is implemented.
+> It is Plan 1 of the four proposed in the research document. **Implemented
+> on branch `feat/phase-11-live-transcription-pipeline` (2026-09-06); what
+> was built, what was measured and what was not demonstrated are in
+> `docs/progress.md`'s "Phase 11 — Plan 1: live transcription pipeline"
+> entry.**
 >
 > **Reviewer answers recorded (round 1):** engine per session — yes; one
 > Start/Close — yes, with the test card unable to stop or duplicate capture
@@ -24,9 +27,16 @@
 > stage that the ADR names explicitly. The _runtime locator_ section is the
 > one place that decision touches.
 >
-> **Every number in this document that is not a code constant is an
-> estimate until the benchmark measures it** — startup time, resident
-> memory, and the latency examples in §10.
+> **Measured, 2026-09-06.** The three estimates this document carried —
+> engine startup, resident memory (§7) and the latency examples (§10) — have
+> been replaced below with figures from the benchmark harness
+> (`apps/desktop/scripts/bench-stt.ts`) and from the manual session, both
+> recorded in full in `docs/progress.md`'s "Phase 11 — Plan 1: live
+> transcription pipeline" entry. Every accuracy and latency figure was
+> measured on **speech synthesised with macOS `say` on one Apple M4 Pro**,
+> never on human recordings; the conditions travel with each number below and
+> must travel with it anywhere else it is quoted. Word error rate on the live
+> segmented path was never measured at all.
 
 ## Problem
 
@@ -469,10 +479,23 @@ model residency exceeds the resource budget, serialize engine preparation and
 show "Preparing transcription" rather than claiming it is ready. A future local
 digest engine may likewise need scheduling with live transcription.
 
-The engine starts **per session, not at app launch**: an estimated 1–2 s of
-startup on each Start against an estimated 2–3 GB resident while idle,
-both to be measured by the benchmark. The header makes the startup visible
-so it never looks frozen.
+The engine starts **per session, not at app launch**. Measured on 2026-09-06,
+`large-v3-turbo` on one Apple M4 Pro (macOS, Metal, whisper-server v1.9.2,
+4 threads) — see `docs/progress.md`, "Phase 11 — Plan 1":
+
+- **Startup: ~8 s cold, 0.8–1.3 s warm.** In the manual session the status
+  line went from "Preparing transcription…" to "Listening" **8.6 s** after
+  Start, on a launch with the 1.6 GB model cold on disk — matching the 8 s
+  measured separately by polling `/health` directly. The benchmark's
+  back-to-back runs, with the model already in the OS page cache, reached
+  `/health` in **0.76–1.28 s** (`small.en`: 0.26–0.52 s). So the 1–2 s
+  estimate held for a warm start and was roughly 4× optimistic for a cold
+  one — which is exactly why the header has to make the startup visible.
+- **Resident memory: 1.63–1.70 GB, not 2–3 GB** (`large-v3-turbo`, `ps -o
+rss=` on the child; `small.en` 0.58–0.67 GB). This is the child alone; the
+  Electron processes are on top of it.
+
+The header makes the startup visible so it never looks frozen.
 
 ### 8. Renderer UI (deliberately minimal)
 
@@ -510,15 +533,28 @@ the person kept saying before a cut. With the shipped VAD constants
 (`vad.ts`: 20 ms frames, 40 ms onset confirmation, 560 ms silence to close,
 12 s maximum), the shape is:
 
-| What the person does                            | When audio is sent  | When text can appear (illustrative, assuming a 0.5 s model call and an empty queue) |
-| ----------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------- |
-| Three words in 1 s, then a pause                | at 1.56 s           | ≈ 2.1 s after starting, ≈ 1.1 s after stopping                                      |
-| Four sentences over 10 s with only short pauses | at 10.56 s          | ≈ 11.1 s — nothing visible until then                                               |
-| Talks 20 s without stopping                     | first cut near 12 s | first block ≈ 12.5 s, while still talking                                           |
+The 0.5 s model call this table originally assumed has been **measured**
+(2026-09-06, `docs/progress.md` "Phase 11 — Plan 1"): on synthesised speech
+paced at 1× wall clock through the real service on one Apple M4 Pro, the wall
+time from the VAD closing a segment to the event being appended was a median
+of **1.60 s** (p95 2.10 s) for `large-v3-turbo` and **0.29 s** (p95 0.36 s)
+for `small.en`, at the default 560 ms × 12 s setting. The rows below use those
+medians instead of the 0.5 s guess. They exclude nothing else: the queue never
+went deeper than 2 of 20 in any of the 18 sweep cells, so "an empty queue" is
+the ordinary case rather than an assumption.
+
+| What the person does                            | When audio is sent  | Text appears, `large-v3-turbo` (measured 1.60 s median) | Text appears, `small.en` (measured 0.29 s median) |
+| ----------------------------------------------- | ------------------- | ------------------------------------------------------- | ------------------------------------------------- |
+| Three words in 1 s, then a pause                | at 1.56 s           | ≈ 3.2 s after starting, ≈ 2.2 s after stopping          | ≈ 1.9 s after starting, ≈ 0.9 s after stopping    |
+| Four sentences over 10 s with only short pauses | at 10.56 s          | ≈ 12.2 s — nothing visible until then                   | ≈ 10.9 s — nothing visible until then             |
+| Talks 20 s without stopping                     | first cut near 12 s | first block ≈ 13.6 s, while still talking               | first block ≈ 12.3 s, while still talking         |
 
 The 560 ms hangover is reasonable; waiting up to 12 s for anything to appear
 during a monologue is the part that can feel slow. They are two different
-knobs and the benchmark sweeps both:
+knobs and the benchmark swept both — the results are in the progress entry,
+and the short version is that **maximum segment length, not silence-to-close,
+is the knob that moves latency, and it moves the p95 upward when segments get
+shorter** (`large-v3-turbo` p95 3.02 s at a 4 s cap versus 2.12 s at 12 s):
 
 | Sweep                  | Values                 |
 | ---------------------- | ---------------------- |
