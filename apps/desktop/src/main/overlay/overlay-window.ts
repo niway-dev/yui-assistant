@@ -234,14 +234,19 @@ function applyPlatformActions(
  * write-then-rename on every tick would be wasteful, so the last one in a
  * burst wins.
  *
+ * Shared by both window kinds this app opens — the overlay/session window
+ * (via `registerOverlayWindow`, below) and the base app window
+ * (`registerMainWindow` in `../windows/main-window.ts`) — rather than each
+ * duplicating the same timer/getSize/getPosition/store.update block.
+ *
  * `shouldPersistSize`, when given, gates whether a resize is durable: when it
  * returns `false` (e.g. the session window's widget/panel size, which is
  * transient), only `{ x, y }` is persisted, merged onto the store's current
- * size rather than overwriting it with the transient one. `undefined`
- * behaves exactly like a function that always returns `true`, so every
- * existing call site keeps persisting full bounds.
+ * size rather than overwriting it with the transient one. Omitting it (as
+ * `registerMainWindow` does) means the full bounds are always persisted —
+ * the same as passing a predicate that always returns `true`.
  */
-function persistBoundsOnChange(
+export function persistBoundsOnChange(
   window: BrowserWindow,
   store: OverlayWindowStateStore,
   shouldPersistSize?: () => boolean,

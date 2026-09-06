@@ -2,6 +2,7 @@ import { app, BrowserWindow } from "electron";
 import { resolveContentProtection } from "../overlay/capture-visibility";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
+import { persistBoundsOnChange } from "../overlay/overlay-window";
 
 export const MAIN_WINDOW_MIN_SIZE = { width: 720, height: 520 } as const;
 
@@ -54,17 +55,7 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
   });
   window.setContentProtection(contentProtectionEnabled);
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const persist = (): void => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      const [width, height] = window.getSize();
-      const [x, y] = window.getPosition();
-      options.store.update({ width, height, x, y });
-    }, 300);
-  };
-  window.on("resize", persist);
-  window.on("move", persist);
+  persistBoundsOnChange(window, options.store);
   window.on("close", (event) => {
     if (options.isQuitting()) return;
     event.preventDefault();
