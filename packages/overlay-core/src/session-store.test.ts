@@ -256,11 +256,11 @@ describe("session settings (two-surface flow)", () => {
       profileSlug: "p",
       settings: { audioMode: "both", captureDisplayId: null },
     });
-    expect((await readSessionMetadata(sessionsRoot, withSettings.sessionId)).settings).toEqual({
+    expect((await readSessionMetadata(sessionsRoot, withSettings.sessionId))?.settings).toEqual({
       audioMode: "both",
       captureDisplayId: null,
     });
     const without = await createSession(sessionsRoot, { profileSlug: "p" });
-    expect((await readSessionMetadata(sessionsRoot, without.sessionId)).settings).toBeUndefined();
+    expect((await readSessionMetadata(sessionsRoot, without.sessionId))?.settings).toBeUndefined();
   });
 });
