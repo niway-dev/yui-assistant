@@ -32,7 +32,10 @@ export interface OverlayWindowBounds {
 export class OverlayWindowStateStore {
   private cache: OverlayWindowBounds;
 
-  constructor(private readonly filePath: string) {
+  constructor(
+    private readonly filePath: string,
+    private readonly defaults: OverlayWindowBounds = DEFAULT_BOUNDS,
+  ) {
     this.cache = this.read();
   }
 
@@ -41,19 +44,19 @@ export class OverlayWindowStateStore {
   }
 
   update(bounds: OverlayWindowBounds): OverlayWindowBounds {
-    this.cache = sanitize(bounds);
+    this.cache = sanitize(bounds, this.defaults);
     this.write(this.cache);
     return this.get();
   }
 
   private read(): OverlayWindowBounds {
-    if (!existsSync(this.filePath)) return { ...DEFAULT_BOUNDS };
+    if (!existsSync(this.filePath)) return { ...this.defaults };
     try {
-      return sanitize(JSON.parse(readFileSync(this.filePath, "utf8")));
+      return sanitize(JSON.parse(readFileSync(this.filePath, "utf8")), this.defaults);
     } catch {
       // A corrupt or hand-edited file must not stop the app from launching;
       // fall back to defaults and let the next write heal it.
-      return { ...DEFAULT_BOUNDS };
+      return { ...this.defaults };
     }
   }
 
@@ -68,10 +71,10 @@ export class OverlayWindowStateStore {
 }
 
 /** Coerce unknown persisted data into valid bounds, enforcing the MIN_WINDOW_SIZE floor field by field. */
-function sanitize(raw: unknown): OverlayWindowBounds {
+function sanitize(raw: unknown, defaults: OverlayWindowBounds): OverlayWindowBounds {
   const value = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const width = Math.max(numberOr(value.width, DEFAULT_BOUNDS.width), MIN_WINDOW_SIZE.width);
-  const height = Math.max(numberOr(value.height, DEFAULT_BOUNDS.height), MIN_WINDOW_SIZE.height);
+  const width = Math.max(numberOr(value.width, defaults.width), MIN_WINDOW_SIZE.width);
+  const height = Math.max(numberOr(value.height, defaults.height), MIN_WINDOW_SIZE.height);
   const x = finiteNumberOrUndefined(value.x);
   const y = finiteNumberOrUndefined(value.y);
   return { width, height, ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}) };
