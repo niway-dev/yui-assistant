@@ -1,5 +1,7 @@
+import { floatTo16BitPcm } from "@invisible-assistant/overlay-core/audio-math";
 import { DEFAULT_VAD_CONFIG } from "@invisible-assistant/overlay-core/vad";
 import { installFakeApi } from "@renderer/test/fake-api";
+import { SEGMENT_SAMPLE_RATE, type ReplayFixture } from "@shared/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCaptureEngine, type CaptureEngine, type CaptureEngineDeps } from "./capture-engine";
 
@@ -44,8 +46,11 @@ function fakeAudioContext(onClose: () => void): AudioContext {
  * `Date.now()`) run ahead of the wall clock, so `emittedAt >= closedAt`
  * could never hold no matter how the engine behaved.
  */
-function harness(overrides: Partial<CaptureEngineDeps> = {}) {
-  const state = installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
+function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: ReplayFixture[]) {
+  const state = installFakeApi({
+    currentSession: { sessionId: "s1", profileSlug: "interview" },
+    ...(replayFixtures ? { replayFixtures } : {}),
+  });
   const taps: Record<string, (frame: Float32Array) => void> = {};
   const closed = { contexts: 0 };
   let tapCount = 0;
@@ -404,5 +409,79 @@ describe("captureEngine", () => {
       requestId: "r2",
       lastSequenceByChannel: { mic: null, system: null },
     });
+  });
+
+  // Replay mode is what `e2e/transcription-replay.spec.ts` drives the built
+  // app with: main hands the renderer decoded fixture audio (env-gated,
+  // `OVERLAY_REPLAY_WAV_*`) and the engine feeds it to the very same VAD and
+  // submission path a live channel uses. The point pinned here is that the
+  // *devices* are the only thing it replaces.
+  it("replays fixture audio through the VAD and never opens a device", async () => {
+    vi.useFakeTimers();
+    try {
+      const speechSeconds = 1;
+      const silenceFrames = DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 5;
+      const samples = new Float32Array(
+        SEGMENT_SAMPLE_RATE * speechSeconds +
+          (silenceFrames * SEGMENT_SAMPLE_RATE * DEFAULT_VAD_CONFIG.frameDurationMs) / 1000,
+      );
+      samples.fill(
+        DEFAULT_VAD_CONFIG.onsetRmsThreshold * 2,
+        0,
+        SEGMENT_SAMPLE_RATE * speechSeconds,
+      );
+
+      let acquisitions = 0;
+      const h = harness(
+        {
+          acquireMic: async () => {
+            acquisitions += 1;
+            return fakeStream();
+          },
+          acquireSystem: async () => {
+            acquisitions += 1;
+            return fakeStream();
+          },
+        },
+        [{ channel: "system", sampleRate: SEGMENT_SAMPLE_RATE, pcm16: floatTo16BitPcm(samples) }],
+      );
+      engine = h.engine;
+
+      await engine.start(RUN);
+      expect(engine.getSnapshot().isRunning).toBe(true);
+
+      // Paced at the real frame duration, exactly as a live tap delivers.
+      await vi.advanceTimersByTimeAsync(
+        (samples.length / SEGMENT_SAMPLE_RATE) * 1000 + DEFAULT_VAD_CONFIG.frameDurationMs,
+      );
+
+      expect(h.state.submittedSegments).toHaveLength(1);
+      expect(h.state.submittedSegments[0]).toMatchObject({
+        sessionId: "s1",
+        engineRunId: "run",
+        channel: "system",
+        sequence: 0,
+        sampleRate: SEGMENT_SAMPLE_RATE,
+        endReason: "silence",
+      });
+      expect(acquisitions).toBe(0);
+      expect(engine.getSnapshot().speakingChannels).toEqual([]);
+
+      // A replayed run is a committed run like any other: main blocks an Ask
+      // on this reply and cannot tell which kind of run is answering.
+      h.state.emitFlushRequest({
+        requestId: "r1",
+        sessionId: "s1",
+        engineRunId: "run",
+        cutoff: null,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.state.flushCompletes[0]).toMatchObject({
+        requestId: "r1",
+        lastSequenceByChannel: { mic: null, system: 0 },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

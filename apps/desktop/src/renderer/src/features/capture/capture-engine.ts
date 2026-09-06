@@ -1,5 +1,6 @@
 import { floatTo16BitPcm } from "@invisible-assistant/overlay-core/audio-math";
 import {
+  chunkIntoFrames,
   createVadChannel,
   DEFAULT_VAD_CONFIG,
   type VadChannel,
@@ -16,6 +17,7 @@ import {
   type DesktopApi,
   type FlushRequest,
   type PermissionStatus,
+  type ReplayFixture,
   type SubmittedSegment,
   type SystemAudioStrategy,
 } from "@shared/types";
@@ -32,6 +34,20 @@ import { acquireSystemAudioStream } from "./system-audio-capture";
 /** 320 samples — 20 ms at 16 kHz, the frame the worklet emits and the VAD consumes. */
 const FRAME_SAMPLES = Math.round((SEGMENT_SAMPLE_RATE * DEFAULT_VAD_CONFIG.frameDurationMs) / 1000);
 const ANALYSER_FFT_SIZE = 1024;
+
+/**
+ * Little-endian signed 16-bit PCM bytes → Web-Audio floats, the inverse of
+ * `floatTo16BitPcm` for the one place this renderer receives PCM rather than
+ * producing it (replay fixtures). Divides by 32768, the same convention
+ * `overlay-core`'s own WAV decoder uses, so the full negative range maps
+ * inside `[-1, 1]`.
+ */
+function pcm16ToFloat(pcm16: Uint8Array): Float32Array {
+  const view = new DataView(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength);
+  const samples = new Float32Array(Math.floor(pcm16.byteLength / 2));
+  for (let i = 0; i < samples.length; i += 1) samples[i] = view.getInt16(i * 2, true) / 32768;
+  return samples;
+}
 
 export interface CaptureErrors {
   mic: string | null;
@@ -186,6 +202,8 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
   let context: AudioContext | null = null;
   const rigs: Partial<Record<CaptureChannel, ChannelRig>> = {};
   let meterTimer: ReturnType<typeof setInterval> | null = null;
+  /** One pacing timer per replayed fixture (test/benchmark only) — released by `stop()` like every other run-owned resource. */
+  let replayTimers: ReturnType<typeof setInterval>[] = [];
   // "The attempt is the truth" (ADR-0011): a real `NotAllowedError` from the
   // last acquisition marks that channel denied in the meter, whatever the OS
   // pre-check said. Re-tested, never remembered: cleared by the next `start()`.
@@ -345,6 +363,121 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     rig.analyser.disconnect();
   };
 
+  // ------------------------------------------------------------------ flush
+
+  /**
+   * Answers main's flush requests for the run that is committing now. Returns
+   * the unsubscribe `stop()` releases. Every committed run subscribes — a
+   * replayed one included, since main blocks an Ask on this reply and has no
+   * way to know which kind of run is on the other end.
+   */
+  const subscribeToFlushRequests = (): (() => void) =>
+    resolveApi().transcription.onFlushRequest((request: FlushRequest) => {
+      const current = snapshot.session;
+      // Another window's run, or a stale request from a previous one: only
+      // the owner of that exact run can answer for its audio.
+      if (
+        !current ||
+        request.engineRunId !== current.engineRunId ||
+        request.sessionId !== current.sessionId
+      ) {
+        return;
+      }
+      const reply = (lastSequenceByChannel: Record<CaptureChannel, number | null>): Promise<void> =>
+        resolveApi().transcription.flushComplete({
+          requestId: request.requestId,
+          sessionId: current.sessionId,
+          engineRunId: current.engineRunId,
+          lastSequenceByChannel,
+        });
+      // Main is blocked on this `requestId`. A submission that fails is a
+      // reason to report the last sequences actually acknowledged — never a
+      // reason to leave the request unanswered.
+      void engine
+        .flush(request.cutoff)
+        .then(reply, () =>
+          reply({
+            mic: rigs.mic?.lastSubmitted ?? null,
+            system: rigs.system?.lastSubmitted ?? null,
+          }),
+        )
+        .catch(() => {});
+    });
+
+  // ------------------------------------------------------------------ replay
+
+  /**
+   * A rig with no device behind it: the same VAD, sequence and audio-clock
+   * bookkeeping `buildRig` sets up, but the stream, analyser and tap a live
+   * channel owns are inert stubs. Replay opens nothing, so there is nothing
+   * to meter (the level readings stay at 0) and nothing to release —
+   * `teardownRig` still runs over it unchanged.
+   */
+  const buildReplayRig = (channel: CaptureChannel): ChannelRig => ({
+    channel,
+    stream: { getTracks: () => [] } as unknown as MediaStream,
+    analyser: {
+      disconnect: () => {},
+      getFloatTimeDomainData: () => {},
+    } as unknown as AnalyserNode,
+    buffer: new Float32Array(ANALYSER_FFT_SIZE),
+    tap: { disconnect: () => {} },
+    vad: createVadChannel(channel),
+    sequence: 0,
+    lastSubmitted: null,
+    pending: new Set(),
+    clockOriginMs: deps.now(),
+  });
+
+  /**
+   * Replay mode — test and benchmark only, and reachable only when main is
+   * running with `OVERLAY_REPLAY_WAV_MIC`/`OVERLAY_REPLAY_WAV_SYSTEM` set
+   * (`src/main/transcription/replay-fixtures.ts`; without them
+   * `getReplayFixtures()` returns `[]` and this is never entered).
+   *
+   * The fixture stands in for `getUserMedia` and for nothing else: the frames
+   * go through the same VAD, the same `submitTracked`, the same IPC and the
+   * same engine a live channel uses, and the speaking state is derived from
+   * the VAD exactly as the live tap derives it. They are paced at the real
+   * frame duration rather than pushed in a loop, so the pipeline downstream
+   * sees a live channel's arrival pattern instead of a burst.
+   */
+  const startReplay = (fixtures: ReplayFixture[]): void => {
+    refused = { mic: false, system: false };
+    wanted = { mic: false, system: false };
+
+    for (const fixture of fixtures) {
+      const rig = buildReplayRig(fixture.channel);
+      const frames = chunkIntoFrames(
+        pcm16ToFloat(fixture.pcm16),
+        SEGMENT_SAMPLE_RATE,
+        DEFAULT_VAD_CONFIG.frameDurationMs,
+      );
+      let index = 0;
+      const timer = setInterval(() => {
+        const frame = frames[index];
+        index += 1;
+        // The fixture is finite: the channel simply goes quiet at its end. It
+        // is `stop()` that ends the run, exactly as with a live channel.
+        if (!frame) {
+          clearInterval(timer);
+          return;
+        }
+        const closed = rig.vad.pushFrame(frame);
+        setSpeaking(rig.channel, rig.vad.isSpeaking());
+        if (closed) void submitTracked(rig, closed).catch(() => {});
+      }, DEFAULT_VAD_CONFIG.frameDurationMs);
+      replayTimers.push(timer);
+      rigs[fixture.channel] = rig;
+      wanted[fixture.channel] = true;
+    }
+
+    unsubscribeFlush = subscribeToFlushRequests();
+    publish({ isStarting: false, isRunning: true, errors: { mic: null, system: null } });
+    recompute();
+    reportCaptureState();
+  };
+
   // ------------------------------------------------------------ the engine
 
   const engine: CaptureEngine = {
@@ -395,6 +528,40 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         teardownRig(ownRigs.system);
         if (ownContext) void ownContext.close();
       };
+      /**
+       * Reports a failure that reached neither channel. Both are blamed
+       * because neither was attempted, and naming one would be a fabrication.
+       */
+      const failShared = (error: unknown): void => {
+        const message = describeAcquisitionError(error);
+        publish({
+          isStarting: false,
+          isRunning: false,
+          errors: { mic: message, system: message },
+        });
+        recompute();
+        reportCaptureState();
+      };
+
+      // Replay mode, before any device is touched: `[]` in normal use, so
+      // this is one IPC round trip and nothing else changes. See
+      // `startReplay` for what it does when a fixture is configured.
+      let fixtures: ReplayFixture[];
+      try {
+        fixtures = await api.transcription.getReplayFixtures();
+      } catch (error) {
+        // A misconfigured fixture (unreadable file, wrong sample rate) is a
+        // real failure to report — never a silent fall-through to the
+        // microphone, which would make a replay run quietly capture the room.
+        if (superseded()) return;
+        failShared(error);
+        return;
+      }
+      if (superseded()) return;
+      if (fixtures.length > 0) {
+        startReplay(fixtures);
+        return;
+      }
 
       // Shared setup, before either channel is attempted: a failure here (no
       // audio context available, a worklet module that will not load) is not
@@ -407,18 +574,9 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         ownContext = deps.createAudioContext();
         await deps.loadWorklet(ownContext);
       } catch (error) {
-        const message = describeAcquisitionError(error);
         abandon();
         if (superseded()) return;
-        // Both channels report it: neither was reached, and blaming one would
-        // be a fabrication.
-        publish({
-          isStarting: false,
-          isRunning: false,
-          errors: { mic: message, system: message },
-        });
-        recompute();
-        reportCaptureState();
+        failShared(error);
         return;
       }
       if (superseded()) return abandon();
@@ -489,39 +647,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         publish({ micLevel: read(rigs.mic), systemLevel: read(rigs.system) });
       }, deps.meterIntervalMs);
 
-      unsubscribeFlush = api.transcription.onFlushRequest((request: FlushRequest) => {
-        const current = snapshot.session;
-        // Another window's run, or a stale request from a previous one: only
-        // the owner of that exact run can answer for its audio.
-        if (
-          !current ||
-          request.engineRunId !== current.engineRunId ||
-          request.sessionId !== current.sessionId
-        ) {
-          return;
-        }
-        const reply = (
-          lastSequenceByChannel: Record<CaptureChannel, number | null>,
-        ): Promise<void> =>
-          resolveApi().transcription.flushComplete({
-            requestId: request.requestId,
-            sessionId: current.sessionId,
-            engineRunId: current.engineRunId,
-            lastSequenceByChannel,
-          });
-        // Main is blocked on this `requestId`. A submission that fails is a
-        // reason to report the last sequences actually acknowledged — never a
-        // reason to leave the request unanswered.
-        void engine
-          .flush(request.cutoff)
-          .then(reply, () =>
-            reply({
-              mic: rigs.mic?.lastSubmitted ?? null,
-              system: rigs.system?.lastSubmitted ?? null,
-            }),
-          )
-          .catch(() => {});
-      });
+      unsubscribeFlush = subscribeToFlushRequests();
 
       publish({ isStarting: false, isRunning: true });
       recompute();
@@ -536,6 +662,8 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         clearInterval(meterTimer);
         meterTimer = null;
       }
+      for (const timer of replayTimers) clearInterval(timer);
+      replayTimers = [];
       unsubscribeFlush?.();
       unsubscribeFlush = null;
       teardownRig(rigs.mic);
