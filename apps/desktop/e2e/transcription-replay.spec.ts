@@ -1,7 +1,13 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect, test, type Page } from "@playwright/test";
+import {
+  DEFAULT_WHISPER_MODEL_ID,
+  WHISPER_SERVER_VERSION,
+  whisperBinaryPath,
+  whisperModelPath,
+} from "../src/main/transcription/runtime-locator";
 import type { DesktopApi } from "../src/shared/types";
 
 /**
@@ -45,11 +51,14 @@ const RUNTIME_USER_DATA =
 
 test("replayed system audio becomes THEM bubbles, survives a tab switch, and leaves no child behind", async () => {
   test.skip(process.platform !== "darwin", "the local runtime is macOS-only in this plan");
-  const binary = join(RUNTIME_USER_DATA, "runtimes", "whisper-server", "v1.9.2", "whisper-server");
-  const model = join(RUNTIME_USER_DATA, "models", "whisper", "ggml-large-v3-turbo.bin");
+  // The version and model id come from `runtime-locator.ts` itself, so a
+  // runtime bump makes this test fail loudly instead of self-skipping forever
+  // against a path the app no longer uses.
+  const binary = whisperBinaryPath(RUNTIME_USER_DATA);
+  const model = whisperModelPath(RUNTIME_USER_DATA, DEFAULT_WHISPER_MODEL_ID);
   test.skip(
     !existsSync(binary) || !existsSync(model),
-    `whisper-server or its model is not installed under ${RUNTIME_USER_DATA} — run \`bun run runtimes:setup\` first`,
+    `whisper-server ${WHISPER_SERVER_VERSION} or model ${DEFAULT_WHISPER_MODEL_ID} is not installed under ${RUNTIME_USER_DATA} — run \`bun run runtimes:setup\` first`,
   );
   // Spawning the child, loading a 1.6 GB model and transcribing for real is far
   // past the suite's default 30 s.
@@ -60,7 +69,17 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
   // this run, but the runtime layout has to be visible under it — symlinked,
   // never copied (the model alone is 1.6 GB). `rm -r` over the temp directory
   // unlinks these, it does not follow them.
-  symlinkSync(join(RUNTIME_USER_DATA, "runtimes"), join(userDataDir, "runtimes"));
+  //
+  // Deliberately the *leaves*, not the whole `runtimes` directory: this run's
+  // `whisper-server.json` record must land inside the temp profile. Symlinking
+  // `runtimes` itself would write it into the developer's real profile, where
+  // it would clobber a live instance's record and leave this run's cleanup
+  // deleting someone else's file.
+  mkdirSync(join(userDataDir, "runtimes"), { recursive: true });
+  symlinkSync(
+    join(RUNTIME_USER_DATA, "runtimes", "whisper-server"),
+    join(userDataDir, "runtimes", "whisper-server"),
+  );
   symlinkSync(join(RUNTIME_USER_DATA, "models"), join(userDataDir, "models"));
 
   const args = [APP_ENTRY, `--user-data-dir=${userDataDir}`];
@@ -90,6 +109,14 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // the capture engine the session, which is where replay takes over.
     await page.getByRole("button", { name: "Start session" }).click();
 
+    // The run id main assigned, taken before anything is unmounted. Main mints
+    // a fresh one on every `TranscriptionService.start`, so this is what tells
+    // "capture was never interrupted" apart from "the engine stopped and
+    // restarted on remount" — a restart would replay the fixture from frame 0
+    // and produce an identical-looking bubble.
+    await expect.poll(() => readEngineRunId(page), { timeout: 30_000 }).not.toBeNull();
+    const engineRunId = await readEngineRunId(page);
+
     // Exit criterion 2, first half: leave the tab immediately, while the
     // fixture is still playing. The capture pipeline lives outside React (spec
     // §9), so unmounting the whole thread must not interrupt it — the audio
@@ -107,16 +134,13 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     await expect(them.first()).toBeVisible({ timeout: 120_000 });
     await expect(them.first()).toHaveText(EXPECTED_TEXT);
 
-    // The pid to watch, taken from the run's own record file rather than from
-    // any process listing — and checked against the engine run that wrote it,
-    // so a stale record from an earlier run could never stand in for this one.
+    // The pid to watch, taken from the run's own record file — written inside
+    // this temp profile, not the developer's — rather than from any process
+    // listing, and checked against the engine run that wrote it, so a stale
+    // record could never stand in for this one.
     const record = JSON.parse(
       readFileSync(join(userDataDir, "runtimes", "whisper-server.json"), "utf8"),
     ) as { pid: number; engineRunId: string };
-    const engineRunId = await page.evaluate(async () => {
-      const api = (window as unknown as { api: DesktopApi }).api;
-      return (await api.transcription.getState()).engineRunId;
-    });
     expect(record.engineRunId).toBe(engineRunId);
     expect(isAlive(record.pid)).toBe(true);
 
@@ -128,6 +152,9 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     await expect(them.first()).toBeVisible();
     await expect(them.first()).toHaveText(EXPECTED_TEXT);
     await expect(status).toHaveAttribute("data-status", "ready");
+    // Still the same run, across both switches: capture was never stopped and
+    // restarted behind the identical-looking UI.
+    expect(await readEngineRunId(page)).toBe(engineRunId);
 
     // Exit criterion 3: closing the session reaps the child.
     await page.getByRole("button", { name: /^Close session/ }).click();
@@ -137,6 +164,18 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+/**
+ * The engine run id main currently holds — `null` before it has started one,
+ * and a brand-new value after any restart (`TranscriptionService.start` mints
+ * it with `randomBytes`).
+ */
+function readEngineRunId(page: Page): Promise<string | null> {
+  return page.evaluate(async () => {
+    const api = (window as unknown as { api: DesktopApi }).api;
+    return (await api.transcription.getState()).engineRunId;
+  });
+}
 
 /** Signal 0 asks the kernel whether the pid exists, without touching it. */
 function isAlive(pid: number): boolean {
