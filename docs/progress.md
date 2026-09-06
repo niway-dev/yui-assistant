@@ -3662,8 +3662,11 @@ except for its echo half, and criterion 5's benchmark is complete but was measur
 speech, never on human recordings**. Two findings this phase's own verification produced are
 recorded honestly rather than smoothed over: **the D23 echo notice never fired in three attempts**
 (measured reason below), and **the Ask panel cannot reach the main process at all** because
-Phase 8's `ask:ask` validator rejects the exact request shape the panel sends. Neither is fixed
-here — this entry's commit is documentation only.
+Phase 8's `ask:ask` validator rejects the exact request shape the panel sends. Neither was fixed
+in the commit this entry first described; both were fixed immediately afterwards, in `4eece8a`, and
+re-observed against a freshly built app — see "Follow-up: the two defects, fixed" below. A
+whole-branch review then corrected that first clock fix and two other defects it found; see
+"Follow-up: the whole-branch review".
 
 The Task 0 spike that preceded all of this (16 kHz `AudioContext`, Vite-bundled `AudioWorklet`
 under the renderer CSP, stereo downmix, frames during a minimize, and the tab-switch defect
@@ -3691,8 +3694,15 @@ identify, and reaped both on Close and on a deferred `will-quit`. An Ask freezes
 in the renderer, main asks the capture owner to flush open audio through exactly that frame index,
 waits on a per-channel settle barrier for at most 3 s, and then either proceeds or hands the person
 the wait/answer/cancel decision — and the payload's transcript is filtered by the cutoff's epoch
-time, so speech that finishes transcribing early but was spoken after the Ask can never reach the
-model.
+time, so a segment whose audio began after the Ask is dropped even when it finishes transcribing
+early. That filter only means what it says because audio timestamps are anchored on the shared
+`AudioContext` (the review fix below); with the earlier anchor they ran early and post-cutoff speech
+could pass. It is a segment-level test, not an exact one: each segment is judged by its onset alone
+and the flush cuts open audio at a 20 ms frame boundary, so a segment straddling the cutoff is kept
+whole, and the remainder that reopens at that boundary starts up to one frame _before_ the cutoff —
+it would pass the filter if it were transcribed and appended before the payload is assembled, which
+means surviving the VAD's 560 ms silence confirmation and a transcription round trip while the Ask
+reads events as soon as the barrier clears.
 
 ### Where things live — what was built
 
@@ -3725,7 +3735,8 @@ verifies each model against a pinned SHA-256, installs into the ADR-0012 layout)
 `scripts/bench-stt.ts` (four modes over the real pipeline), `e2e/transcription-replay.spec.ts` and
 its committed 4.8 s fixture.
 
-34 commits, 92 files, +7207/−478 against `883ad92`.
+38 commits, 96 files, +8396/−515 against `883ad92`, counted at `eff4b47` — the branch's last code
+commit. Only this file changes after it.
 
 ### What the runtime actually is
 
@@ -4122,7 +4133,7 @@ output. The first instance kept its single window.
 | `cd apps/desktop && bun run check-types`            | exit 0 (both `tsconfig.node.json` and `tsconfig.web.json`)                                                      |
 | `bun run verify` (repo root)                        | exit 0 — build `11 successful, 11 total`; test `7 successful, 7 total`                                          |
 | overlay-core suite inside `verify`                  | `Test Files 31 passed (31)` / `Tests 406 passed (406)`                                                          |
-| desktop suite inside `verify`                       | `Test Files 62 passed, 1 skipped (63)` / `Tests 453 passed, 2 skipped (455)`                                    |
+| desktop suite inside `verify`                       | `Test Files 62 passed, 1 skipped (63)` / `Tests 463 passed, 2 skipped (465)`                                    |
 | `cd apps/desktop && bun run test:e2e`               | 1 passed                                                                                                        |
 | `cd apps/desktop && bun run test:e2e:overlay`       | 4 passed, 2 skipped — the suite's own documented environmental self-skip for steps 2/3, unchanged since Phase 2 |
 | `cd apps/desktop && bun run test:e2e:transcription` | 1 passed (6.9 s)                                                                                                |
@@ -4148,14 +4159,18 @@ the ask reaches its provider step, not that a model replied.
 **One clock origin per run, shared by both channels.** Each rig took `clockOriginMs` when it was
 built rather than when the run started, so the two channels' timelines were offset by their
 different device start-up latencies and no cross-channel comparison was valid. That is what
-disqualified the echo pairs above before similarity was ever computed. The origin is now read once
-in the capture engine's `start()`, before any device is opened, and threaded into every rig of that
-run on both the device and replay paths. A unit test pins it: two rigs of one run stamp the same
-frame index with the same time (it fails against the old code with `expected 100000 to be 100700`,
-the injected acquisition gap). The trade is deliberate and worth naming: the origin now precedes
-each channel's first frame by the acquisition latency, identically on both channels, so timestamps
-are comparable across channels but are no longer an absolute wall-clock estimate of the first
-frame.
+disqualified the echo pairs above before similarity was ever computed. The fix read the origin once
+in the capture engine's `start()`, before any device is opened, and threaded it into every rig of
+that run on both the device and replay paths, with a unit test pinning "two rigs of one run stamp
+the same frame index with the same time".
+
+**Superseded by the review below.** That fix was half right — and its test pinned the wrong
+property. The same frame index is not the same instant on both channels: the microphone tap starts
+delivering as soon as its source is connected, the system tap only after `getScreenSource` and
+`getDisplayMedia` resolve, so each channel's frame 0 happens at its own wall time. One shared origin
+therefore still stamped the same acoustic instant differently on the two channels — by the
+system-acquisition time instead of by the previous per-rig gap — and stamped both early in absolute
+terms by the whole acquisition path. The anchor is now the shared `AudioContext`; see below.
 
 **The echo notice, observed.** With both channels driven through the replay path — the fixture on
 the system channel, the same sentence 300 ms later on the microphone channel, the delay standing in
@@ -4177,6 +4192,56 @@ the same words. A same-room attempt with speakers and the built-in microphone di
 candidate pair at all — the microphone captured the conversation of people in the room instead of
 the played sentence (their speech is deliberately not reproduced here) — so that half needs a quiet
 room, and it is listed under "not yet exercised" rather than claimed.
+
+### Follow-up: the whole-branch review (2026-09-06)
+
+A review of the whole branch, before offering it for merge, found four important defects. All four
+are fixed in `eff4b47`, each with a test that fails against the code it replaces.
+
+**The capture clock is anchored on the audio context.** Both channels already share one
+`AudioContext`; its clock is now the anchor. The wall-clock epoch of `currentTime === 0` is sampled
+once per run (`now() - currentTime * 1000`, read next to the constructor), the worklet posts each
+frame's own `currentTime` alongside its samples, and each rig sets `clockOriginMs` when its _first_
+frame arrives — `contextEpochMs + firstFrameContextTime`. `startedAt = clockOriginMs + startSample /
+16` is unchanged; only its source is. Timestamps are now comparable across channels _and_ absolute,
+which is what D23's backward-looking echo window, the Ask's epoch filter and ordering against
+`Date.now()`-stamped `screen`/`ask` events all need. The replay path keeps its single run origin and
+now says why in a comment: it has no `AudioContext`, and its rigs are built and paced together, so
+their frame 0 really is the same instant. The old unit test is replaced by one that pins the
+property that matters — two rigs whose taps start 700 ms apart stamp the same acoustic instant with
+the same wall time — and it fails against the previous code with `expected 100880 to be 100180`,
+exactly the injected acquisition gap.
+
+**A cancelled preparation no longer runs a full model call.** `TranscriptionService.waitForSettled`
+reports a cancelled wait as `{ pending: 0, cancelled: true }`, so `prepare`'s cancelled reason was
+discarded and an Ask whose session closed mid-preparation went on to read the profile, build a
+transcript and call the provider — after emitting a stray `context-incomplete`. `runAsk` now checks
+`signal.aborted` after `prepare` returns and yields `cancelled` there (spec §7, "Session close
+cancels preparation").
+
+**Quitting during model load no longer orphans the child.** `run.handle` is only assigned after
+`startWhisperServer` resolves — about 8 s cold on this machine, per the readiness measurement above.
+A quit inside that window found no handle, so `stop({ awaitChild: true })` returned immediately and
+the app exited over a child that was still loading. The run now holds its in-flight `prepare`
+promise, `stop({ awaitChild: true })` awaits it (bounded, because `startWhisperServer` already
+applies its own readiness timeout), and `prepare`'s invalidation branch awaits `handle.stop()`
+instead of firing it and forgetting.
+
+Four smaller ones went with them: the worklet and the engine now share one `FRAME_SAMPLES` constant
+(`frame-size.ts`) instead of the worklet hard-coding 320; `.engineStatus` gets
+`white-space: pre-line`, so the three-line runtime-missing message — the user's only recovery path —
+is readable; `use-transcription-state.ts` no longer lets a late `getState()` seed overwrite a
+broadcast that arrived while it was in flight; and the queue-overflow notice counts queue drops
+specifically rather than quoting `droppedCount`, which also carries refused submissions and failed
+transcriptions.
+
+Gates after the fixes are the table above, re-measured: `bun run lint` 0 warnings / 0 errors,
+`oxfmt --check .` clean, `check-types` exit 0, `bun run verify` `7 successful, 7 total` with the
+desktop suite at 463 passed / 2 skipped and overlay-core unchanged at 406, `test:e2e` 1 passed,
+`test:e2e:overlay` 4 passed / 2 skipped, `test:e2e:transcription` 1 passed, and
+`pgrep -fl whisper-server` empty afterwards. The overlay suite failed step 4b once on the first
+attempt and passed on a re-run; that step depends on a freshly launched window obtaining real OS
+focus, which the suite itself probes and which nothing here touches.
 
 ### Clean-room confirmation
 
