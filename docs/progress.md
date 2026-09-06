@@ -4195,8 +4195,10 @@ room, and it is listed under "not yet exercised" rather than claimed.
 
 ### Follow-up: the whole-branch review (2026-09-06)
 
-A review of the whole branch, before offering it for merge, found four important defects. All four
-are fixed in `eff4b47`, each with a test that fails against the code it replaces.
+A review of the whole branch, before offering it for merge, found four important defects. Three were
+in the code and are fixed in `eff4b47`, each with a test that fails against the code it replaces;
+the fourth was this record itself — it overclaimed and carried stale counts — and is corrected in
+`816e858`, which is why it has no test.
 
 **The capture clock is anchored on the audio context.** Both channels already share one
 `AudioContext`; its clock is now the anchor. The wall-clock epoch of `currentTime === 0` is sampled
@@ -4225,7 +4227,10 @@ A quit inside that window found no handle, so `stop({ awaitChild: true })` retur
 the app exited over a child that was still loading. The run now holds its in-flight `prepare`
 promise, `stop({ awaitChild: true })` awaits it (bounded, because `startWhisperServer` already
 applies its own readiness timeout), and `prepare`'s invalidation branch awaits `handle.stop()`
-instead of firing it and forgetting.
+instead of firing it and forgetting. The trade is a slower quit, and the number should be known
+rather than discovered: a quit during a normal cold start waits the ~8 s the readiness measurement
+above recorded, and the worst case is the readiness timeout itself (60 s) plus the 3 s kill grace,
+if the child never answers `/health` at all. That is the cost of never leaving one behind.
 
 Four smaller ones went with them: the worklet and the engine now share one `FRAME_SAMPLES` constant
 (`frame-size.ts`) instead of the worklet hard-coding 320; `.engineStatus` gets
@@ -4258,5 +4263,27 @@ describes; the throwaway manual-session driver and both temporary code edits (th
 `bun run verify` was re-run on the reverted tree. The follow-up above used its own throwaway
 Playwright driver for the two re-observations; it was deleted before its commit too, and the only
 code that survived from it is what `4eece8a` contains, each part with a test.
+
+### Open residual, left for the product owner to decide
+
+The Ask cutoff filter judges a turn by when it **started**, and two shapes of turn start before the
+cutoff while containing no audio from before it. The flush's remainder segment reopens at the frame
+after the cutoff, and its `startedAt` is exactly the wall time that frame began — which is at or
+before the cutoff's own `Date.now()`, by construction. Separately, the VAD's 250 ms pre-roll means a
+brand-new utterance whose speech begins up to about 260 ms **after** the Ask still opens its segment
+at a pre-roll frame from before it. Either passes `event.t <= cutoff.atEpochMs` in
+`ask-session.ts`'s transcript filter; what actually keeps them out of the payload today is the race
+against the event-log read, not the filter. Spec §7's acceptance case — "later words from either
+channel are excluded even if they finish transcription before payload creation" — is therefore
+narrower in practice than in the design.
+
+The smallest correct change is one line in `buildTranscript`: judge by the turn's end, narrowing to
+speech events first so `durationMs` is available, `event.t + (event.durationMs ?? 0) <=
+cutoffEpochMs`. The data already exists (`SpeechEvent.durationMs`, added by this plan) and
+`thread-view.ts` already uses the same idiom. It costs nothing on a channel that flushed, because
+the flush already split at the cutoff frame and nothing straddles it. It is left unapplied
+deliberately: it changes what an answer is allowed to see, and that is the product owner's call, not
+a reviewer's. `ask-session.ts`'s own doc comment still states the stronger guarantee and should be
+corrected in the same change.
 
 ---
