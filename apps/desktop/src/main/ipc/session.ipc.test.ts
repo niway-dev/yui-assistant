@@ -7,6 +7,7 @@ import {
 } from "@invisible-assistant/overlay-core/session-store";
 import { ipcMain } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CurrentSession } from "@shared/types";
 import { SessionManager } from "../session/session-manager";
 import { registerSessionIpc } from "./session.ipc";
 
@@ -76,9 +77,18 @@ describe("registerSessionIpc", () => {
     const result = await invoke<{ sessionId: string }>("session:start", "interview");
     expect(result.sessionId).toBeTypeOf("string");
 
-    await expect(invoke("session:get-current")).resolves.toEqual({
-      sessionId: result.sessionId,
-      profileSlug: "interview",
+    const current = await invoke<CurrentSession | null>("session:get-current");
+    // `startedAt` is a real timestamp (`SessionManager.getCurrentStartedAt()`),
+    // so it can only be checked by type, not by exact value; `settings` is
+    // still the fallback default until per-session settings are threaded
+    // through (spec "Per-session settings versus defaults" — a later task).
+    expect(current).toMatchObject({ sessionId: result.sessionId, profileSlug: "interview" });
+    expect(current?.startedAt).toBeTypeOf("number");
+    expect(current?.settings).toEqual({
+      audioMode: "both",
+      captureDisplayId: null,
+      transcriptionMode: "local-whisper",
+      reasoningMode: "gemini",
     });
   });
 

@@ -8,6 +8,7 @@ import {
   type AskStreamEvent,
   type CaptureStateReport,
   type CreateProfileInput,
+  type CurrentSession,
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
   type DesktopApi,
@@ -16,6 +17,8 @@ import {
   type PermissionKind,
   type SessionDigestFinishedPayload,
   type SessionEvent,
+  type SessionSettings,
+  type SessionWindowLayout,
   type ShortcutAction,
   type ShortcutSettings,
   type SubmittedSegment,
@@ -38,6 +41,7 @@ import {
 const api: DesktopApi = {
   app: {
     getVersion: () => ipcRenderer.invoke(IPC_CHANNELS.appGetVersion),
+    showBase: () => ipcRenderer.invoke(IPC_CHANNELS.appShowBase),
   },
   settings: {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGet),
@@ -163,7 +167,8 @@ const api: DesktopApi = {
   },
   session: {
     getCurrent: () => ipcRenderer.invoke(IPC_CHANNELS.sessionGetCurrent),
-    start: (profileSlug: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionStart, profileSlug),
+    start: (profileSlug: string, settings?: SessionSettings) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionStart, profileSlug, settings),
     close: () => ipcRenderer.invoke(IPC_CHANNELS.sessionClose),
     onDigestStarted: (listener: (sessionId: string) => void) => {
       const handler = (_event: unknown, sessionId: string): void => listener(sessionId);
@@ -180,6 +185,20 @@ const api: DesktopApi = {
     getEvents: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionGetEvents, sessionId),
     generateDigest: (sessionId: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionGenerateDigest, sessionId),
+    onChanged: (listener: (session: CurrentSession | null) => void) => {
+      const handler = (_event: unknown, session: CurrentSession | null): void => listener(session);
+      ipcRenderer.on(IPC_CHANNELS.sessionChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionChanged, handler);
+    },
+  },
+  sessionWindow: {
+    setLayout: (layout: SessionWindowLayout) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionWindowSetLayout, layout),
+    onTogglePanel: (listener: () => void) => {
+      const handler = (): void => listener();
+      ipcRenderer.on(IPC_CHANNELS.sessionWindowTogglePanel, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionWindowTogglePanel, handler);
+    },
   },
 };
 

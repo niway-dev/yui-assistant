@@ -20,7 +20,13 @@ import type {
   UpdateProfileNoteInput,
 } from "./profiles";
 import type { AppSettings } from "./settings";
-import type { CurrentSession, SessionDigestFinishedPayload, SessionSummary } from "./session";
+import type {
+  CurrentSession,
+  SessionDigestFinishedPayload,
+  SessionSettings,
+  SessionSummary,
+} from "./session";
+import type { SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent, ThreadNavigateAction } from "./thread";
 import type {
@@ -42,6 +48,8 @@ import type {
 export interface DesktopApi {
   app: {
     getVersion(): Promise<string>;
+    /** Shows the main window during a session without ending it (spec "Window lifecycle"). */
+    showBase(): Promise<void>;
   };
   settings: {
     get(): Promise<AppSettings>;
@@ -201,7 +209,8 @@ export interface DesktopApi {
   session: {
     /** `null` when no session is currently active. */
     getCurrent(): Promise<CurrentSession | null>;
-    start(profileSlug: string): Promise<{ sessionId: string }>;
+    /** `settings` omitted → main uses the global defaults (older callers and tests). */
+    start(profileSlug: string, settings?: SessionSettings): Promise<{ sessionId: string }>;
     /** `null` when no session was active to close. */
     close(): Promise<{ sessionId: string } | null>;
     onDigestStarted(listener: (sessionId: string) => void): () => void;
@@ -216,5 +225,16 @@ export interface DesktopApi {
     getEvents(sessionId: string): Promise<SessionEvent[]>;
     /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. */
     generateDigest(sessionId: string): Promise<void>;
+    /** main -> all windows: the current session changed (started or closed) — the session window's provider follows it without a remount. */
+    onChanged(listener: (session: CurrentSession | null) => void): () => void;
+  };
+  /**
+   * The session window's own layout state (spec "Sizing"). `setLayout` is
+   * one-way — main sizes the OS window from it but never reports the size
+   * back; `onTogglePanel` is main relaying the `togglePanel` global shortcut.
+   */
+  sessionWindow: {
+    setLayout(layout: SessionWindowLayout): Promise<void>;
+    onTogglePanel(listener: () => void): () => void;
   };
 }

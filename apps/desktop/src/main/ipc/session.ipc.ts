@@ -1,8 +1,31 @@
 import { listSessions, readSessionEvents } from "@invisible-assistant/overlay-core/session-store";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { ipcMain } from "electron";
-import { IPC_CHANNELS, type CurrentSession, type SessionSummary } from "@shared/types";
+import {
+  DEFAULT_REASONING_MODE,
+  DEFAULT_TRANSCRIPTION_MODE,
+  IPC_CHANNELS,
+  type CurrentSession,
+  type SessionSettings,
+  type SessionSummary,
+} from "@shared/types";
 import type { SessionManager } from "../session/session-manager";
+
+/**
+ * Stopgap until per-session settings are threaded through
+ * `SessionManager`/`SessionMetadata` (spec "Per-session settings versus
+ * defaults" — a later task's job, not this contracts-only widening of
+ * `CurrentSession`): matches `SettingsStore`'s own global defaults
+ * (`src/main/infrastructure/settings-store.ts`) exactly, so a session
+ * started before that wiring lands reports the same values the app already
+ * treats as "no preference set" everywhere else.
+ */
+const FALLBACK_SESSION_SETTINGS: SessionSettings = {
+  audioMode: "both",
+  captureDisplayId: null,
+  transcriptionMode: DEFAULT_TRANSCRIPTION_MODE,
+  reasoningMode: DEFAULT_REASONING_MODE,
+};
 
 export interface RegisterSessionIpcOptions {
   sessionsRoot: string;
@@ -41,7 +64,10 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
   ipcMain.handle(IPC_CHANNELS.sessionGetCurrent, (): CurrentSession | null => {
     const sessionId = sessionManager.getCurrentSessionId();
     const profileSlug = sessionManager.getCurrentProfileSlug();
-    return sessionId && profileSlug ? { sessionId, profileSlug } : null;
+    const startedAt = sessionManager.getCurrentStartedAt();
+    return sessionId && profileSlug && startedAt !== null
+      ? { sessionId, profileSlug, startedAt, settings: FALLBACK_SESSION_SETTINGS }
+      : null;
   });
 
   ipcMain.handle(

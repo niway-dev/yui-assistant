@@ -57,14 +57,20 @@ export {
 } from "./ai";
 export type { ReasoningMode, TranscriptionMode } from "./ai";
 export type { AskRequest, AskStartResult, AskStreamEvent, ProviderStreamEvent } from "./ask";
+export { isSessionSettings } from "./session";
 export type {
   CurrentSession,
   DigestRunOutcome,
   DigestStatus,
   SessionDigestFinishedPayload,
   SessionDigestState,
+  SessionSettings,
   SessionSummary,
 } from "./session";
+export { WIDGET_STATES, isSessionWindowLayout } from "./session-window";
+export type { SessionWindowLayout, WidgetState } from "./session-window";
+export { APP_SURFACES, resolveSurface } from "./surface";
+export type { AppSurface } from "./surface";
 export {
   SEGMENT_END_REASONS,
   SEGMENT_SAMPLE_RATE,

@@ -74,8 +74,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const start = useCallback(async (profileSlug: string): Promise<void> => {
     setError(null);
     try {
-      const { sessionId } = await window.api.session.start(profileSlug);
-      setCurrentSession({ sessionId, profileSlug });
+      await window.api.session.start(profileSlug);
+      // Re-read rather than assembled locally: `start()` only returns the
+      // new `sessionId`, and main is the one place that knows `startedAt`
+      // and the resolved `settings` (spec "Per-session settings versus
+      // defaults").
+      setCurrentSession(await window.api.session.getCurrent());
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     }

@@ -72,6 +72,11 @@ export class SessionManager {
     return this.current?.profileSlug ?? null;
   }
 
+  /** Epoch ms the current session started, for `CurrentSession.startedAt` (`session.ipc.ts`) — already tracked in `SessionMetadata`, just not exposed until now. */
+  getCurrentStartedAt(): number | null {
+    return this.current?.startedAt ?? null;
+  }
+
   isSessionActive(): boolean {
     return this.current !== null;
   }

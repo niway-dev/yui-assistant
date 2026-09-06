@@ -9,7 +9,17 @@ describe("useSession", () => {
     const { result } = renderHook(() => useSession(), { wrapper: SessionProvider });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.currentSession).toEqual({ sessionId: "s1", profileSlug: "interview" });
+    expect(result.current.currentSession).toEqual({
+      sessionId: "s1",
+      profileSlug: "interview",
+      startedAt: 1_700_000_000_000,
+      settings: {
+        audioMode: "both",
+        captureDisplayId: null,
+        transcriptionMode: "local-whisper",
+        reasoningMode: "gemini",
+      },
+    });
   });
 
   it("start() calls window.api.session.start and updates currentSession", async () => {
