@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProfile } from "@invisible-assistant/overlay-core/profile";
+import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { BrowserWindow, ipcMain } from "electron";
 import { IPC_CHANNELS, type FlushRequest } from "@shared/types";
@@ -126,6 +127,46 @@ describe("registerAskIpc", () => {
     await expect(invoke("ask:ask", { question: "hi" })).rejects.toThrow(/ask:ask expects/);
     await expect(invoke("ask:ask", null)).rejects.toThrow(/ask:ask expects/);
     expect(resolveProvider).not.toHaveBeenCalled();
+  });
+
+  /**
+   * The exact object `use-ask.ts` sends when the Ask panel is used without a
+   * screenshot: `imageRef` is present as a key with the value `undefined`, and
+   * Electron's structured clone preserves it rather than dropping it. Found by
+   * Phase 11's manual session — the panel's own request was refused here and
+   * the panel hung on "Asking…" forever.
+   */
+  it("accepts the renderer's own request shape, where imageRef is present but undefined", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    // The request only has to get *past validation* — reaching `resolveProvider`
+    // at all is the proof. What that provider then answers is another test's
+    // subject, so this one refuses in the cheapest valid way.
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: false,
+        reason: "no key",
+        reasoningMode: "gemini",
+      }),
+    );
+    registerAskIpc({
+      askSessionDeps: {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider,
+        readScreenshotAsDataUrl: async () => null,
+      },
+    });
+
+    const result = await invoke<{ askId: string }>("ask:ask", {
+      profileSlug: profile.slug,
+      question: "hi",
+      imageRef: undefined,
+      captureCutoff: null,
+    });
+    expect(result.askId).toEqual(expect.any(String));
+    await vi.waitFor(() => {
+      expect(resolveProvider).toHaveBeenCalled();
+    });
   });
 });
 

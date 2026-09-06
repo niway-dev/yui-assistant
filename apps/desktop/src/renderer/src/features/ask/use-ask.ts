@@ -121,6 +121,20 @@ export function useAsk(): {
         .ask({ profileSlug, question, imageRef, captureCutoff })
         .then(({ askId }) => {
           activeAskId.current = askId;
+        })
+        // `ask:ask` can reject before it streams anything — a request main
+        // refuses, or a handler that throws. Without this the hook would sit
+        // on `streaming` for good and the panel would read "Asking…" forever
+        // with no way back (found by Phase 11's manual session).
+        .catch((error: unknown) => {
+          activeAskId.current = null;
+          setState({
+            status: "error",
+            text: "",
+            message: error instanceof Error ? error.message : String(error),
+            toolCalls: [],
+            pendingSegments: 0,
+          });
         });
     },
     [],

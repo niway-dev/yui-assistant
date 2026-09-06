@@ -59,6 +59,23 @@ describe("useAsk", () => {
     expect(result.current.state.message).toBe("provider unavailable");
   });
 
+  /**
+   * `ask:ask` can reject outright — a malformed request, or main throwing
+   * before it ever streams. Without a rejection handler the hook stays on
+   * `streaming` for good and the panel reads "Asking…" forever, which is
+   * exactly what Phase 11's manual session hit.
+   */
+  it("ends in error when the ask:ask invoke itself rejects, instead of hanging on 'streaming'", async () => {
+    installFakeApi({ askEvents: [] });
+    vi.spyOn(window.api.ask, "ask").mockRejectedValue(new Error("ask:ask expects a valid request"));
+    const { result } = renderHook(() => useAsk());
+
+    act(() => result.current.ask("interview", "?"));
+
+    await waitFor(() => expect(result.current.state.status).toBe("error"));
+    expect(result.current.state.message).toContain("ask:ask expects");
+  });
+
   it("records tool-call events so the UI can show a 'searching notes' notice", async () => {
     installFakeApi({
       askEvents: [

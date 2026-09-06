@@ -52,6 +52,8 @@ function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: Re
     ...(replayFixtures ? { replayFixtures } : {}),
   });
   const taps: Record<string, (frame: Float32Array) => void> = {};
+  /** The raw callbacks, so `tick` can hand both channels a frame at the same instant. */
+  const rawTaps: Record<string, (frame: Float32Array) => void> = {};
   const closed = { contexts: 0 };
   let tapCount = 0;
   let nowMs = 100_000;
@@ -64,6 +66,7 @@ function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: Re
     loadWorklet: async () => {},
     createTap: (_ctx, _stream, onFrame) => {
       const channel = tapCount === 0 ? "mic" : "system";
+      rawTaps[channel] = onFrame;
       taps[channel] = (frame) => {
         nowMs += DEFAULT_VAD_CONFIG.frameDurationMs;
         onFrame(frame);
@@ -74,6 +77,7 @@ function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: Re
       return {
         disconnect: () => {
           delete taps[channel];
+          delete rawTaps[channel];
         },
       };
     },
@@ -83,7 +87,28 @@ function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: Re
     meterIntervalMs: 100,
     ...overrides,
   });
-  return { state, engine, taps, closed };
+  return {
+    state,
+    engine,
+    taps,
+    closed,
+    /** Moves the fake wall clock without delivering a frame — a device that took a while to open. */
+    clock: {
+      advance: (ms: number) => {
+        nowMs += ms;
+      },
+    },
+    /**
+     * One 20 ms instant of wall clock, delivered to both channels at once —
+     * the only way to express "the same acoustic moment reached both taps",
+     * which per-channel `taps[...]` calls cannot (each one advances the clock).
+     */
+    tick: (mic: Float32Array | null, system: Float32Array | null) => {
+      nowMs += DEFAULT_VAD_CONFIG.frameDurationMs;
+      if (mic) rawTaps["mic"]?.(mic);
+      if (system) rawTaps["system"]?.(system);
+    },
+  };
 }
 
 const flushMicrotasks = () => new Promise((r) => setTimeout(r, 0));
@@ -131,6 +156,47 @@ describe("captureEngine", () => {
     expect(s.endSample - s.startSample).toBe(s.pcm16.byteLength / 2);
     expect(s.closedAt - s.startedAt).toBeCloseTo(((s.endSample - s.startSample) / 16000) * 1000, 0);
     expect(s.emittedAt).toBeGreaterThanOrEqual(s.closedAt);
+  });
+
+  /**
+   * The two channels only become comparable if the same frame index means the
+   * same instant on both. Anchoring each channel's clock when its *rig* is
+   * built does not achieve that: the system stream is acquired after the
+   * microphone's, so the two anchors are taken hundreds of milliseconds apart
+   * and every cross-channel comparison inherits that offset — which is what
+   * silently disabled D23's backward-only echo window in Phase 11's manual
+   * session (a microphone turn stamped 727 ms *before* the identical system
+   * turn). The anchor is one origin per engine run instead, read in `start()`
+   * before anything is acquired and shared by every rig of that run.
+   */
+  it("stamps the same frame index with the same time on both channels, however far apart their devices opened", async () => {
+    let advance = (_ms: number): void => {};
+    const h = harness({
+      acquireSystem: async () => {
+        advance(700); // a system stream that took 700 ms to open
+        return fakeStream();
+      },
+    });
+    advance = h.clock.advance;
+    engine = h.engine;
+    await engine.start(RUN);
+
+    // One acoustic timeline, both channels: every tick is one 20 ms instant
+    // that reaches both taps.
+    for (let i = 0; i < 50; i += 1) h.tick(loud, loud);
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1)
+      h.tick(quiet, quiet);
+    await flushMicrotasks();
+
+    const mic = h.state.submittedSegments.find((s) => s.channel === "mic");
+    const system = h.state.submittedSegments.find((s) => s.channel === "system");
+    expect(mic).toBeDefined();
+    expect(system).toBeDefined();
+    // Same audio, same frames — so the same sample window and the same times.
+    expect(mic!.startSample).toBe(system!.startSample);
+    expect(mic!.endSample).toBe(system!.endSample);
+    expect(mic!.startedAt).toBe(system!.startedAt);
+    expect(mic!.closedAt).toBe(system!.closedAt);
   });
 
   it("reports speaking channels while a segment is open and clears them when it closes", async () => {

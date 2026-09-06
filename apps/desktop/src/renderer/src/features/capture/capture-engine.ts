@@ -128,7 +128,14 @@ interface ChannelRig {
    * channel" while it is mid-IPC would be a lie.
    */
   pending: Set<Promise<void>>;
-  /** Epoch ms at which frame index 0 started — audio time is sample positions from here. */
+  /**
+   * Epoch ms at which frame index 0 started — audio time is sample positions
+   * from here. One value per engine run, taken before any device is opened and
+   * shared by every channel of that run: the two channels' timestamps are only
+   * comparable if the same frame index means the same instant on both, and a
+   * per-rig origin would bake each device's acquisition latency into its
+   * channel (`start()`).
+   */
   clockOriginMs: number;
 }
 
@@ -325,6 +332,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     ctx: AudioContext,
     channel: CaptureChannel,
     stream: MediaStream,
+    clockOriginMs: number,
   ): Promise<ChannelRig> => {
     const analyser = ctx.createAnalyser();
     analyser.fftSize = ANALYSER_FFT_SIZE;
@@ -340,7 +348,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       sequence: 0,
       lastSubmitted: null,
       pending: new Set(),
-      clockOriginMs: deps.now(),
+      clockOriginMs,
     };
 
     rig.tap = deps.createTap(ctx, stream, (frame) => {
@@ -413,7 +421,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
    * to meter (the level readings stay at 0) and nothing to release —
    * `teardownRig` still runs over it unchanged.
    */
-  const buildReplayRig = (channel: CaptureChannel): ChannelRig => ({
+  const buildReplayRig = (channel: CaptureChannel, clockOriginMs: number): ChannelRig => ({
     channel,
     stream: { getTracks: () => [] } as unknown as MediaStream,
     analyser: {
@@ -426,7 +434,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     sequence: 0,
     lastSubmitted: null,
     pending: new Set(),
-    clockOriginMs: deps.now(),
+    clockOriginMs,
   });
 
   /**
@@ -442,12 +450,12 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
    * frame duration rather than pushed in a loop, so the pipeline downstream
    * sees a live channel's arrival pattern instead of a burst.
    */
-  const startReplay = (fixtures: ReplayFixture[]): void => {
+  const startReplay = (fixtures: ReplayFixture[], clockOriginMs: number): void => {
     refused = { mic: false, system: false };
     wanted = { mic: false, system: false };
 
     for (const fixture of fixtures) {
-      const rig = buildReplayRig(fixture.channel);
+      const rig = buildReplayRig(fixture.channel, clockOriginMs);
       const frames = chunkIntoFrames(
         pcm16ToFloat(fixture.pcm16),
         SEGMENT_SAMPLE_RATE,
@@ -522,6 +530,17 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       // newer run's context or steal its slot in `rigs`.
       const ownRigs: Partial<Record<CaptureChannel, ChannelRig>> = {};
       let ownContext: AudioContext | null = null;
+      /**
+       * This run's audio clock, read once here — before a fixture is fetched
+       * or a device is opened — and handed to every rig the run builds, on the
+       * device path and the replay path alike. Reading it per rig instead
+       * anchored each channel at the moment *its own* stream came back, so the
+       * system channel (acquired after the microphone) carried its whole
+       * acquisition latency as a constant offset and the same acoustic instant
+       * was stamped hundreds of ms apart on the two channels. Being a local of
+       * the run being staged, it commits and is discarded with `ownRigs`.
+       */
+      const clockOriginMs = deps.now();
       /** Releases what this run acquired, touching no shared state. */
       const abandon = (): void => {
         teardownRig(ownRigs.mic);
@@ -559,7 +578,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       }
       if (superseded()) return;
       if (fixtures.length > 0) {
-        startReplay(fixtures);
+        startReplay(fixtures, clockOriginMs);
         return;
       }
 
@@ -590,7 +609,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
       if (wanted.mic) {
         try {
-          ownRigs.mic = await buildRig(ownContext, "mic", await deps.acquireMic());
+          ownRigs.mic = await buildRig(ownContext, "mic", await deps.acquireMic(), clockOriginMs);
         } catch (error) {
           errors.mic = describeAcquisitionError(error);
           refused.mic = isPermissionRefusal(error);
@@ -608,6 +627,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
             ownContext,
             "system",
             await deps.acquireSystem(strategy, sourceId),
+            clockOriginMs,
           );
         } catch (error) {
           errors.system = describeAcquisitionError(error);

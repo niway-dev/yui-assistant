@@ -50,9 +50,17 @@ function isValidAskRequest(value: unknown): value is AskRequest {
     return false;
   if (typeof candidate["question"] !== "string" || candidate["question"].trim().length === 0)
     return false;
+  // `undefined` is as absent as a missing key: `AskRequest.imageRef` is
+  // optional, and Electron's structured clone *preserves* a key whose value is
+  // `undefined` rather than dropping it — so `{ imageRef: undefined }`, which
+  // is exactly what `use-ask.ts` sends for an Ask without a screenshot, arrives
+  // here with the key present. Without this clause every panel Ask was refused
+  // (found by Phase 11's manual session; the `captureCutoff` branch below
+  // already had it).
   if (
     "imageRef" in candidate &&
     candidate["imageRef"] !== null &&
+    candidate["imageRef"] !== undefined &&
     typeof candidate["imageRef"] !== "string"
   ) {
     return false;
