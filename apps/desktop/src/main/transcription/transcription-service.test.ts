@@ -191,6 +191,40 @@ describe("TranscriptionService lifecycle", () => {
     expect(s.submit(segment({ engineRunId: run })).accepted).toBe(false);
   });
 
+  /**
+   * The quit path's whole point. `prepare()` only assigns `run.handle` once
+   * `startWhisperServer` has resolved — which, cold, is the seconds
+   * `whisper-server` spends loading the model before `/health` answers. A
+   * quit inside that window finds no handle to reap: without waiting for the
+   * preparation itself, `stop({ awaitChild: true })` returns instantly, the
+   * app exits, and the child is left loading with nobody to kill it.
+   */
+  it("stop({ awaitChild: true }) waits for a child that is still starting up", async () => {
+    let release!: (h: WhisperProcessHandle) => void;
+    const s = service({
+      startProcess: () =>
+        new Promise<WhisperProcessHandle>((resolve) => {
+          release = resolve;
+        }),
+    });
+    s.start("s1");
+    await flush();
+    expect(s.getState().status).toBe("preparing");
+
+    let settled = false;
+    const stopping = s.stop({ awaitChild: true }).then(() => {
+      settled = true;
+    });
+    await flush();
+    expect(settled).toBe(false); // the child is still loading its model
+    expect(handle.stopped).toBe(false);
+
+    release(handle);
+    await stopping;
+    expect(handle.stopped).toBe(true);
+    expect(s.getState().status).toBe("stopped");
+  });
+
   it("ignores the child exit that stop() itself caused", async () => {
     const s = service();
     s.start("s1");
@@ -307,14 +341,17 @@ describe("TranscriptionService queue and events", () => {
     const run = s.start("s1").engineRunId;
     await flush();
     await flush();
+    // A refused submission is a drop too, but it is not the queue falling
+    // behind — so it must not inflate the sentence that says the queue is.
+    expect(s.submit({ nonsense: true }).accepted).toBe(false);
     for (let i = 0; i < 4; i += 1) s.submit(segment({ engineRunId: run, sequence: i }));
     await flush();
     // seq 0 in flight; 1,2 queued; 3 pushed 1 out.
     expect(s.getState()).toMatchObject({
       inFlight: true,
       queueDepth: 2,
-      droppedCount: 1,
-      detail: expect.stringContaining("falling behind"),
+      droppedCount: 2,
+      detail: "Transcription is falling behind; 1 segment(s) dropped from the queue",
     });
   });
 

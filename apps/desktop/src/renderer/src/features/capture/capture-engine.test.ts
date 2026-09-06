@@ -23,9 +23,18 @@ function fakeStream(): MediaStream {
   } as unknown as MediaStream;
 }
 
-function fakeAudioContext(onClose: () => void): AudioContext {
+/**
+ * `currentTime` is a real context's own monotonic clock, running from its
+ * creation — here driven by the fake wall clock, so `now() - currentTime *
+ * 1000` is the stable epoch the engine anchors channels on, exactly as in a
+ * browser.
+ */
+function fakeAudioContext(onClose: () => void, elapsedMs: () => number): AudioContext {
   return {
     sampleRate: 16000,
+    get currentTime() {
+      return elapsedMs() / 1000;
+    },
     close: async () => onClose(),
     createAnalyser: () => ({
       fftSize: 1024,
@@ -45,6 +54,11 @@ function fakeAudioContext(onClose: () => void): AudioContext {
  * positions counted forward from the clock origin, never from a late
  * `Date.now()`) run ahead of the wall clock, so `emittedAt >= closedAt`
  * could never hold no matter how the engine behaved.
+ *
+ * A delivered frame covers `[t, t + 20 ms)` of the audio context's clock and
+ * is handed over once it is complete — so the callback runs at the end of the
+ * instant it carries, and carries that instant's *start* as its context time,
+ * which is what the real worklet posts alongside the samples.
  */
 function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: ReplayFixture[]) {
   const state = installFakeApi({
@@ -53,24 +67,36 @@ function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: Re
   });
   const taps: Record<string, (frame: Float32Array) => void> = {};
   /** The raw callbacks, so `tick` can hand both channels a frame at the same instant. */
-  const rawTaps: Record<string, (frame: Float32Array) => void> = {};
+  const rawTaps: Record<string, (frame: Float32Array, contextTime?: number) => void> = {};
   const closed = { contexts: 0 };
   let tapCount = 0;
   let nowMs = 100_000;
+  /** Set when the run creates its context; the context clock counts from here. */
+  let contextCreatedAtMs = nowMs;
+  const contextTimeSec = (): number => (nowMs - contextCreatedAtMs) / 1000;
+  /** One 20 ms instant on the audio clock, handed to whichever taps are listening. */
+  const deliver = (frames: Partial<Record<"mic" | "system", Float32Array>>): void => {
+    const contextTime = contextTimeSec();
+    nowMs += DEFAULT_VAD_CONFIG.frameDurationMs;
+    if (frames.mic) rawTaps["mic"]?.(frames.mic, contextTime);
+    if (frames.system) rawTaps["system"]?.(frames.system, contextTime);
+  };
   const engine = createCaptureEngine({
     api: window.api,
-    createAudioContext: () =>
-      fakeAudioContext(() => {
-        closed.contexts += 1;
-      }),
+    createAudioContext: () => {
+      contextCreatedAtMs = nowMs;
+      return fakeAudioContext(
+        () => {
+          closed.contexts += 1;
+        },
+        () => nowMs - contextCreatedAtMs,
+      );
+    },
     loadWorklet: async () => {},
     createTap: (_ctx, _stream, onFrame) => {
       const channel = tapCount === 0 ? "mic" : "system";
       rawTaps[channel] = onFrame;
-      taps[channel] = (frame) => {
-        nowMs += DEFAULT_VAD_CONFIG.frameDurationMs;
-        onFrame(frame);
-      };
+      taps[channel] = (frame) => deliver(channel === "mic" ? { mic: frame } : { system: frame });
       tapCount += 1;
       // Disconnecting really does take the callback out of service, so a test
       // can tell a released tap from a live one.
@@ -92,21 +118,15 @@ function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: Re
     engine,
     taps,
     closed,
-    /** Moves the fake wall clock without delivering a frame — a device that took a while to open. */
-    clock: {
-      advance: (ms: number) => {
-        nowMs += ms;
-      },
-    },
+    /** The fake wall clock, for a test that needs the instant a frame belongs to. */
+    now: () => nowMs,
     /**
      * One 20 ms instant of wall clock, delivered to both channels at once —
      * the only way to express "the same acoustic moment reached both taps",
      * which per-channel `taps[...]` calls cannot (each one advances the clock).
      */
     tick: (mic: Float32Array | null, system: Float32Array | null) => {
-      nowMs += DEFAULT_VAD_CONFIG.frameDurationMs;
-      if (mic) rawTaps["mic"]?.(mic);
-      if (system) rawTaps["system"]?.(system);
+      deliver({ ...(mic ? { mic } : {}), ...(system ? { system } : {}) });
     },
   };
 }
@@ -159,30 +179,48 @@ describe("captureEngine", () => {
   });
 
   /**
-   * The two channels only become comparable if the same frame index means the
-   * same instant on both. Anchoring each channel's clock when its *rig* is
-   * built does not achieve that: the system stream is acquired after the
-   * microphone's, so the two anchors are taken hundreds of milliseconds apart
-   * and every cross-channel comparison inherits that offset — which is what
-   * silently disabled D23's backward-only echo window in Phase 11's manual
-   * session (a microphone turn stamped 727 ms *before* the identical system
-   * turn). The anchor is one origin per engine run instead, read in `start()`
-   * before anything is acquired and shared by every rig of that run.
+   * The property that matters is "the same acoustic instant gets the same wall
+   * time on both channels" — not "the same frame index does", which is a
+   * different and weaker claim. Each channel's frame 0 happens at its own wall
+   * time: the microphone tap starts delivering as soon as its source is
+   * connected, while the system tap only starts after `getScreenSource` and
+   * `getDisplayMedia` have resolved. Anchoring both channels on one origin
+   * read in `start()` therefore stamps the same instant differently by exactly
+   * the system-acquisition time, and stamps both early in absolute terms by
+   * the whole acquisition path — which is what silently disabled D23's
+   * backward-only echo window in Phase 11's manual session (a microphone turn
+   * stamped 727 ms *before* the identical system turn), and what let speech
+   * spoken after an Ask past the epoch filter in `ask-session.ts`.
+   *
+   * The anchor is the shared `AudioContext` instead: one epoch for the
+   * context's `currentTime === 0`, plus the context time each rig's own first
+   * frame carries.
    */
-  it("stamps the same frame index with the same time on both channels, however far apart their devices opened", async () => {
-    let advance = (_ms: number): void => {};
+  it("stamps the same acoustic instant with the same wall time on both channels, however far apart their taps started", async () => {
+    // 700 ms of system acquisition, expressed as what the microphone tap is
+    // doing meanwhile: 35 frames of room tone that the system channel will
+    // never have. Its frame 0 is the microphone's frame 35.
+    const framesBeforeSystem = 35;
+    let feedMicOnly = (): void => {};
     const h = harness({
       acquireSystem: async () => {
-        advance(700); // a system stream that took 700 ms to open
+        feedMicOnly();
         return fakeStream();
       },
     });
-    advance = h.clock.advance;
+    feedMicOnly = () => {
+      for (let i = 0; i < framesBeforeSystem; i += 1) h.tick(quiet, null);
+    };
     engine = h.engine;
     await engine.start(RUN);
 
-    // One acoustic timeline, both channels: every tick is one 20 ms instant
-    // that reaches both taps.
+    // One acoustic timeline from here on: every tick is one 20 ms instant that
+    // reaches both taps. It opens with shared room tone so both channels have
+    // a full pre-roll behind the onset — otherwise the younger channel's
+    // segment is clamped at its own frame 0 and the two cover different audio,
+    // which says nothing about their clocks.
+    for (let i = 0; i < 20; i += 1) h.tick(quiet, quiet);
+    const speechBeganAtMs = h.now();
     for (let i = 0; i < 50; i += 1) h.tick(loud, loud);
     for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1)
       h.tick(quiet, quiet);
@@ -192,11 +230,53 @@ describe("captureEngine", () => {
     const system = h.state.submittedSegments.find((s) => s.channel === "system");
     expect(mic).toBeDefined();
     expect(system).toBeDefined();
-    // Same audio, same frames — so the same sample window and the same times.
-    expect(mic!.startSample).toBe(system!.startSample);
-    expect(mic!.endSample).toBe(system!.endSample);
+    // The same audio at different frame indices — this is precisely what the
+    // "same frame index" property could not express.
+    expect(mic!.startSample - system!.startSample).toBe(framesBeforeSystem * 320);
     expect(mic!.startedAt).toBe(system!.startedAt);
     expect(mic!.closedAt).toBe(system!.closedAt);
+
+    // And absolute, not merely consistent: the stamps have to be comparable
+    // with the `Date.now()` the Ask cutoff and the `screen`/`ask` events use.
+    // The segment opens one pre-roll before the speech the VAD confirmed.
+    for (const segment of [mic!, system!]) {
+      expect(segment.startedAt).toBeLessThanOrEqual(speechBeganAtMs);
+      expect(segment.startedAt).toBeGreaterThanOrEqual(
+        speechBeganAtMs - DEFAULT_VAD_CONFIG.preRollMs - DEFAULT_VAD_CONFIG.frameDurationMs,
+      );
+    }
+  });
+
+  /**
+   * The context time rides on the message from the worklet; if it ever fails
+   * to (an older worklet bundle left behind by a stale build, a tap under
+   * test), the origin falls back to the context clock read on receipt — late
+   * by the trip through the port, but still on the same clock and still
+   * absolute, rather than NaN.
+   */
+  it("anchors on the context clock read on receipt when a frame carries no context time", async () => {
+    let untimedTap = (_frame: Float32Array): void => {};
+    const h = harness({
+      createTap: (_ctx, _stream, onFrame) => {
+        untimedTap = (frame) => onFrame(frame);
+        return { disconnect: () => {} };
+      },
+    });
+    engine = h.engine;
+    await engine.start({ audioMode: "microphone", captureDisplayId: null, session: SESSION });
+
+    // This tap never moves the clock, so the context time read on receipt is
+    // the instant the first frame arrived — the origin the segment's own
+    // sample positions are then counted from.
+    const firstFrameAtMs = h.now();
+    for (let i = 0; i < 20; i += 1) untimedTap(loud);
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1) {
+      untimedTap(quiet);
+    }
+    await flushMicrotasks();
+
+    const segment = h.state.submittedSegments[0]!;
+    expect(segment.startedAt).toBe(firstFrameAtMs + Math.round(segment.startSample / 16));
   });
 
   it("reports speaking channels while a segment is open and clears them when it closes", async () => {
@@ -546,6 +626,45 @@ describe("captureEngine", () => {
         requestId: "r1",
         lastSequenceByChannel: { mic: null, system: 0 },
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /**
+   * Replay has no `AudioContext` to anchor on, and needs none: both replay
+   * rigs are built and paced together in `startReplay`, so their frame 0 is
+   * the same instant and one origin for the run is exactly right there.
+   */
+  it("replays both channels from one origin, so one fixture instant is stamped the same on each", async () => {
+    vi.useFakeTimers();
+    try {
+      const silenceFrames = DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 5;
+      const samples = new Float32Array(
+        SEGMENT_SAMPLE_RATE +
+          (silenceFrames * SEGMENT_SAMPLE_RATE * DEFAULT_VAD_CONFIG.frameDurationMs) / 1000,
+      );
+      samples.fill(DEFAULT_VAD_CONFIG.onsetRmsThreshold * 2, 0, SEGMENT_SAMPLE_RATE);
+      const pcm16 = floatTo16BitPcm(samples);
+
+      const h = harness({}, [
+        { channel: "mic", sampleRate: SEGMENT_SAMPLE_RATE, pcm16 },
+        { channel: "system", sampleRate: SEGMENT_SAMPLE_RATE, pcm16 },
+      ]);
+      engine = h.engine;
+
+      await engine.start(RUN);
+      await vi.advanceTimersByTimeAsync(
+        (samples.length / SEGMENT_SAMPLE_RATE) * 1000 + DEFAULT_VAD_CONFIG.frameDurationMs,
+      );
+
+      const mic = h.state.submittedSegments.find((s) => s.channel === "mic");
+      const system = h.state.submittedSegments.find((s) => s.channel === "system");
+      expect(mic).toBeDefined();
+      expect(system).toBeDefined();
+      expect(mic!.startSample).toBe(system!.startSample);
+      expect(mic!.startedAt).toBe(system!.startedAt);
+      expect(mic!.closedAt).toBe(system!.closedAt);
     } finally {
       vi.useRealTimers();
     }

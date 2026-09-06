@@ -26,13 +26,15 @@ import {
   describeAcquisitionError,
   isPermissionRefusal,
 } from "./capture-state";
+// 320 samples — 20 ms at 16 kHz, the frame the worklet emits and the VAD
+// consumes. Shared with the worklet itself, which builds frames of exactly
+// this size (`frame-size.ts`).
+import { FRAME_SAMPLES } from "./frame-size";
 import { computeMeterLevel } from "./level-meter";
 import { acquireMicStream } from "./mic-capture";
 import pcmTapWorkletUrl from "./pcm-tap.worklet?worker&url";
 import { acquireSystemAudioStream } from "./system-audio-capture";
 
-/** 320 samples — 20 ms at 16 kHz, the frame the worklet emits and the VAD consumes. */
-const FRAME_SAMPLES = Math.round((SEGMENT_SAMPLE_RATE * DEFAULT_VAD_CONFIG.frameDurationMs) / 1000);
 const ANALYSER_FFT_SIZE = 1024;
 
 /**
@@ -88,7 +90,8 @@ export interface CaptureEngineDeps {
   createTap: (
     context: AudioContext,
     stream: MediaStream,
-    onFrame: (frame: Float32Array) => void,
+    /** `contextTime` is the `AudioContext` clock the worklet stamped the frame with (seconds); absent only if a tap cannot supply one. */
+    onFrame: (frame: Float32Array, contextTime?: number) => void,
   ) => { disconnect(): void };
   acquireMic: () => Promise<MediaStream>;
   acquireSystem: (strategy: SystemAudioStrategy, sourceId: string | null) => Promise<MediaStream>;
@@ -129,14 +132,25 @@ interface ChannelRig {
    */
   pending: Set<Promise<void>>;
   /**
-   * Epoch ms at which frame index 0 started — audio time is sample positions
-   * from here. One value per engine run, taken before any device is opened and
-   * shared by every channel of that run: the two channels' timestamps are only
-   * comparable if the same frame index means the same instant on both, and a
-   * per-rig origin would bake each device's acquisition latency into its
-   * channel (`start()`).
+   * Epoch ms at which *this channel's* frame index 0 started — audio time is
+   * sample positions counted forward from here.
+   *
+   * `null` until the channel's first frame arrives, because that frame is what
+   * anchors it: on the shared `AudioContext` epoch (the wall clock of the
+   * context's `currentTime === 0`) plus the context time the frame itself
+   * carries. Each channel's frame 0 happens at a different wall time — the
+   * microphone tap delivers as soon as its source is connected, the system tap
+   * only after `getScreenSource`/`getDisplayMedia` resolve — so a single
+   * per-run origin shared by both stamps the same acoustic instant differently
+   * on each, by the system-acquisition time, and stamps both early by the
+   * whole acquisition path. Anchoring per channel on one monotonic context
+   * clock makes the two comparable *and* absolute: comparable enough for D23's
+   * backward-looking echo window, absolute enough for the Ask's epoch cutoff
+   * and for ordering against `screen`/`ask` events stamped with `Date.now()`.
+   *
+   * The replay path has no `AudioContext` and needs none — see `startReplay`.
    */
-  clockOriginMs: number;
+  clockOriginMs: number | null;
 }
 
 const DEFAULT_DEPS: CaptureEngineDeps = {
@@ -152,7 +166,8 @@ const DEFAULT_DEPS: CaptureEngineDeps = {
       numberOfOutputs: 0,
     });
     context.createMediaStreamSource(stream).connect(node);
-    node.port.onmessage = (event: MessageEvent<Float32Array>) => onFrame(event.data);
+    node.port.onmessage = (event: MessageEvent<{ samples: Float32Array; contextTime: number }>) =>
+      onFrame(event.data.samples, event.data.contextTime);
     return {
       disconnect: () => {
         node.port.onmessage = null;
@@ -285,11 +300,15 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     const samples = new Float32Array(segment.frames.length * FRAME_SAMPLES);
     segment.frames.forEach((frame, i) => samples.set(frame, i * FRAME_SAMPLES));
 
-    // Audio times come from sample positions counted forward from this run's
-    // clock origin — never from a `Date.now()` taken when the segment was
-    // *detected*, which is always late by the silence-confirmation window.
-    const startedAt = Math.round(rig.clockOriginMs + (startSample / SEGMENT_SAMPLE_RATE) * 1000);
-    const closedAt = Math.round(rig.clockOriginMs + (endSample / SEGMENT_SAMPLE_RATE) * 1000);
+    // Audio times come from sample positions counted forward from this
+    // channel's clock origin — never from a `Date.now()` taken when the
+    // segment was *detected*, which is always late by the silence-confirmation
+    // window. The origin was anchored by this rig's first frame, and a segment
+    // exists only because frames arrived, so it is a number by the time any
+    // submission happens; the fallback only keeps the arithmetic total.
+    const clockOriginMs = rig.clockOriginMs ?? deps.now();
+    const startedAt = Math.round(clockOriginMs + (startSample / SEGMENT_SAMPLE_RATE) * 1000);
+    const closedAt = Math.round(clockOriginMs + (endSample / SEGMENT_SAMPLE_RATE) * 1000);
 
     const sequence = rig.sequence;
     rig.sequence += 1;
@@ -332,7 +351,8 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     ctx: AudioContext,
     channel: CaptureChannel,
     stream: MediaStream,
-    clockOriginMs: number,
+    /** Wall clock of this run's `AudioContext` at `currentTime === 0` (`start()`). */
+    contextEpochMs: number,
   ): Promise<ChannelRig> => {
     const analyser = ctx.createAnalyser();
     analyser.fftSize = ANALYSER_FFT_SIZE;
@@ -348,10 +368,17 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       sequence: 0,
       lastSubmitted: null,
       pending: new Set(),
-      clockOriginMs,
+      clockOriginMs: null,
     };
 
-    rig.tap = deps.createTap(ctx, stream, (frame) => {
+    rig.tap = deps.createTap(ctx, stream, (frame, contextTime) => {
+      // Anchored by this channel's *first* frame, at the context time that
+      // frame carries: `startedAt = clockOriginMs + startSample / 16` then
+      // holds for every later frame of this channel. A tap that could not
+      // stamp its frame falls back to the context clock read here, on receipt
+      // — late by the trip through the message port, but still the same
+      // monotonic clock the other channel is anchored on.
+      rig.clockOriginMs ??= contextEpochMs + (contextTime ?? ctx.currentTime) * 1000;
       const closed = rig.vad.pushFrame(frame);
       // Spec §7's "open audio" is the VAD's own segment state — asked for, not
       // re-derived here, so the two can never disagree about an unconfirmed
@@ -420,6 +447,12 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
    * channel owns are inert stubs. Replay opens nothing, so there is nothing
    * to meter (the level readings stay at 0) and nothing to release —
    * `teardownRig` still runs over it unchanged.
+   *
+   * Its clock origin is the run's, handed over here rather than anchored on a
+   * first frame: replay has no `AudioContext` to measure against and needs
+   * none, because `startReplay` builds and paces every replay rig together —
+   * their frame 0 really is the same instant, which is exactly the thing a
+   * live run cannot assume.
    */
   const buildReplayRig = (channel: CaptureChannel, clockOriginMs: number): ChannelRig => ({
     channel,
@@ -450,9 +483,11 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
    * frame duration rather than pushed in a loop, so the pipeline downstream
    * sees a live channel's arrival pattern instead of a burst.
    */
-  const startReplay = (fixtures: ReplayFixture[], clockOriginMs: number): void => {
+  const startReplay = (fixtures: ReplayFixture[]): void => {
     refused = { mic: false, system: false };
     wanted = { mic: false, system: false };
+    /** One origin for every replayed channel: they all start pacing right here. */
+    const clockOriginMs = deps.now();
 
     for (const fixture of fixtures) {
       const rig = buildReplayRig(fixture.channel, clockOriginMs);
@@ -531,16 +566,14 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       const ownRigs: Partial<Record<CaptureChannel, ChannelRig>> = {};
       let ownContext: AudioContext | null = null;
       /**
-       * This run's audio clock, read once here — before a fixture is fetched
-       * or a device is opened — and handed to every rig the run builds, on the
-       * device path and the replay path alike. Reading it per rig instead
-       * anchored each channel at the moment *its own* stream came back, so the
-       * system channel (acquired after the microphone) carried its whole
-       * acquisition latency as a constant offset and the same acoustic instant
-       * was stamped hundreds of ms apart on the two channels. Being a local of
-       * the run being staged, it commits and is discarded with `ownRigs`.
+       * Wall clock of this run's `AudioContext` at `currentTime === 0`, read
+       * once as soon as the context exists. Every rig of the run anchors on it
+       * plus the context time of its own first frame, which is what makes the
+       * two channels' audio timestamps both comparable with each other and
+       * absolute — see `ChannelRig.clockOriginMs`. Being a local of the run
+       * being staged, it commits and is discarded with `ownRigs`.
        */
-      const clockOriginMs = deps.now();
+      let contextEpochMs = 0;
       /** Releases what this run acquired, touching no shared state. */
       const abandon = (): void => {
         teardownRig(ownRigs.mic);
@@ -578,7 +611,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       }
       if (superseded()) return;
       if (fixtures.length > 0) {
-        startReplay(fixtures, clockOriginMs);
+        startReplay(fixtures);
         return;
       }
 
@@ -591,6 +624,10 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       try {
         strategy = await api.capture.getSystemAudioStrategy();
         ownContext = deps.createAudioContext();
+        // Read here, next to the constructor: `currentTime` is ~0 at this
+        // point, so the subtraction is the wall clock of the context's own
+        // zero — the fixed point every frame's context time is relative to.
+        contextEpochMs = deps.now() - ownContext.currentTime * 1000;
         await deps.loadWorklet(ownContext);
       } catch (error) {
         abandon();
@@ -609,7 +646,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
       if (wanted.mic) {
         try {
-          ownRigs.mic = await buildRig(ownContext, "mic", await deps.acquireMic(), clockOriginMs);
+          ownRigs.mic = await buildRig(ownContext, "mic", await deps.acquireMic(), contextEpochMs);
         } catch (error) {
           errors.mic = describeAcquisitionError(error);
           refused.mic = isPermissionRefusal(error);
@@ -627,7 +664,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
             ownContext,
             "system",
             await deps.acquireSystem(strategy, sourceId),
-            clockOriginMs,
+            contextEpochMs,
           );
         } catch (error) {
           errors.system = describeAcquisitionError(error);

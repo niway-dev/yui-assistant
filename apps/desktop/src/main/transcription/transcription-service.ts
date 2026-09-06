@@ -61,6 +61,13 @@ interface Run {
   id: string;
   sessionId: string;
   handle: WhisperProcessHandle | null;
+  /**
+   * The in-flight `prepare()`, held only so `stop({ awaitChild: true })` can
+   * wait for it. Between the spawn and `/health` answering there is a child
+   * but no `handle` yet, and it is `prepare`'s own invalidation branch that
+   * reaps it — so during that window this promise is the only handle on it.
+   */
+  preparing: Promise<void> | null;
   port: TranscriptionPort | null;
   queue: SubmittedSegment[];
   inFlight: { segment: SubmittedSegment; abort: AbortController } | null;
@@ -69,6 +76,13 @@ interface Run {
   seen: Record<CaptureChannel, Set<number>>;
   recentThem: EchoCandidateTurn[];
   consecutiveFailures: number;
+  /**
+   * Segments this run lost to queue overflow specifically. Distinct from
+   * `droppedCount`, which is every drop there is — refused submissions and
+   * failed transcriptions included — and so cannot stand in a sentence about
+   * transcription falling behind.
+   */
+  queueOverflowDrops: number;
   invalidated: boolean;
 }
 
@@ -139,6 +153,7 @@ export class TranscriptionService {
       id: randomBytes(8).toString("hex"),
       sessionId,
       handle: null,
+      preparing: null,
       port: null,
       queue: [],
       inFlight: null,
@@ -146,6 +161,7 @@ export class TranscriptionService {
       seen: emptyChannels(() => new Set<number>()),
       recentThem: [],
       consecutiveFailures: 0,
+      queueOverflowDrops: 0,
       invalidated: false,
     };
     this.run = run;
@@ -153,7 +169,7 @@ export class TranscriptionService {
     this.detail = null;
     this.speakingChannels = [];
     this.setStatus("preparing");
-    void this.prepare(run);
+    run.preparing = this.prepare(run);
     return { engineRunId: run.id };
   }
 
@@ -179,7 +195,11 @@ export class TranscriptionService {
         engineRunId: run.id,
       });
       if (run.invalidated) {
-        void handle.stop();
+        // Awaited, not fired and forgotten: a quit that landed while this
+        // child was still loading is waiting on this very promise
+        // (`stop({ awaitChild: true })`), and returning before the child is
+        // actually reaped would let the app exit out from under it.
+        await handle.stop();
         return;
       }
       run.handle = handle;
@@ -235,15 +255,28 @@ export class TranscriptionService {
     run.queue = [];
     run.inFlight = null;
     const handle = run.handle;
+    const preparing = run.preparing;
     run.handle = null;
     this.run = null;
     this.speakingChannels = [];
     this.detail = null;
     this.setStatus("stopped");
     this.resolveWaiters(true);
-    if (!handle) return;
-    if (options?.awaitChild) await handle.stop();
-    else void handle.stop(); // reaped asynchronously (spec §7 Close)
+    if (!options?.awaitChild) {
+      if (handle) void handle.stop(); // reaped asynchronously (spec §7 Close)
+      return;
+    }
+    if (handle) await handle.stop();
+    // A quit that lands while `prepare()` is still running has no handle to
+    // reap: the child may already be spawned and loading its model, with
+    // `run.handle` not assigned until `/health` answers (about 8 s cold on
+    // this machine). `prepare`'s invalidation branch is what stops it, so
+    // waiting for the preparation is what makes `awaitChild` mean anything in
+    // that window. Bounded, not indefinite: `startWhisperServer` applies its
+    // own readiness timeout, so this promise always settles. A preparation
+    // that failed reported itself through `fail()`; a quit must not reject on
+    // it as well.
+    if (preparing) await preparing.catch(() => {});
   }
 
   submit(candidate: unknown): SubmitSegmentResult {
@@ -281,7 +314,11 @@ export class TranscriptionService {
     if (run.queue.length > this.maxQueueDepth) {
       const dropped = run.queue.shift()!;
       this.settle(run, dropped, true);
-      this.detail = `Transcription is falling behind; ${this.droppedCount} segment(s) dropped`;
+      run.queueOverflowDrops += 1;
+      // The count has to mean what the sentence says: `droppedCount` also
+      // carries refused submissions and failed transcriptions, neither of
+      // which is the queue falling behind.
+      this.detail = `Transcription is falling behind; ${run.queueOverflowDrops} segment(s) dropped from the queue`;
     }
     this.emit();
     if (this.status === "ready") void this.pump(run);

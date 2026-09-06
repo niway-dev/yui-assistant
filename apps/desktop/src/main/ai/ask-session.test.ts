@@ -469,6 +469,43 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
     expect(resolveProvider).not.toHaveBeenCalled();
   });
 
+  it("cancels an ask whose session closed during preparation, instead of asking the model anyway", async () => {
+    const controller = new AbortController();
+    const eventLog = fakeEventLog();
+    const resolveProvider = vi.fn();
+
+    const events = await drain(
+      runAsk(
+        // A slug with no profile behind it: reading the profile — which spec
+        // §7's "session close cancels preparation" forbids reaching at all —
+        // would surface here as an `error` event rather than `cancelled`.
+        { profileSlug: "no-such-profile", question: "q", captureCutoff: cutoff },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider,
+          readScreenshotAsDataUrl: vi.fn(),
+          prepareContext: {
+            // What a close during preparation actually looks like:
+            // `waitForSettled` reports a cancelled wait as `pending: 0`,
+            // because the barrier was abandoned, not because it was met.
+            prepare: async () => {
+              controller.abort();
+              return { pending: 0, reason: "The session closed while preparing" };
+            },
+            awaitDecision: async () => "cancel",
+          },
+        },
+        ASK_ID,
+        controller.signal,
+      ),
+    );
+
+    expect(events).toEqual([{ type: "cancelled" }]);
+    expect(resolveProvider).not.toHaveBeenCalled();
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
   it("without a cutoff there is no capture owner to wait for, so preparation never runs", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const prepare = vi.fn();

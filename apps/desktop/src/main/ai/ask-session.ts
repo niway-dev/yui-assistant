@@ -134,6 +134,17 @@ export async function* runAsk(
         return;
       }
       const outcome = await deps.prepareContext.prepare(cutoff, signal);
+      // Spec §7: "Session close cancels preparation." A close during the wait
+      // comes back as `pending: 0` — `waitForSettled` reports a cancelled wait
+      // as nothing pending, because the barrier was abandoned rather than met
+      // — so the count alone cannot tell "the audio is all in" from "there is
+      // no longer a session to answer for". Without this check a closed
+      // session still read its profile, built a transcript and called the
+      // provider, and the ask emitted a stray `context-incomplete` first.
+      if (signal.aborted) {
+        yield { type: "cancelled" };
+        return;
+      }
       if (outcome.pending === 0) break;
       yield {
         type: "context-incomplete",

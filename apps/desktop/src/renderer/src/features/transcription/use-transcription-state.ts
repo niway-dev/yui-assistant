@@ -28,10 +28,20 @@ export function useTranscriptionState(): TranscriptionEngineState {
 
   useEffect(() => {
     let cancelled = false;
+    /**
+     * A broadcast that arrived while `getState()` was still in flight is newer
+     * than its answer — main had already moved on when it replied. Seeding
+     * over it would show a state main has left, with nothing to correct it
+     * until the next change.
+     */
+    let broadcast = false;
     void window.api.transcription.getState().then((seeded) => {
-      if (!cancelled) setState(seeded);
+      if (!cancelled && !broadcast) setState(seeded);
     });
-    const unsubscribe = window.api.transcription.onStateChanged(setState);
+    const unsubscribe = window.api.transcription.onStateChanged((next) => {
+      broadcast = true;
+      setState(next);
+    });
     return () => {
       cancelled = true;
       unsubscribe();
