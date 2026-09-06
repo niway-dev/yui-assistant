@@ -66,6 +66,8 @@ export interface SessionMetadata {
   startedAt: number;
   /** `null` while the session is still open. */
   endedAt: number | null;
+  /** Opaque per-session settings; the app validates them on read. Absent on sessions written before this field existed. */
+  settings?: Record<string, unknown>;
   digest: SessionDigestState;
 }
 
@@ -119,6 +121,8 @@ export interface CreateSessionInput {
   startedAt?: number;
   /** Injectable for deterministic tests; a real caller always omits this and gets a fresh {@link generateSessionId}. */
   sessionId?: string;
+  /** Opaque per-session settings; the app validates them on read. Absent on sessions written before this field existed. */
+  settings?: Record<string, unknown>;
 }
 
 export interface SessionHandle {
@@ -138,6 +142,7 @@ export async function createSession(
     profileSlug: input.profileSlug,
     startedAt,
     endedAt: null,
+    ...(input.settings ? { settings: input.settings } : {}),
     digest: initialDigestState(),
   };
 
