@@ -84,13 +84,17 @@ describe("window router", () => {
     r.showBase();
     expect(main.visible).toBe(false);
 
+    session.hide();
     r.activate();
     expect(main.visible).toBe(false);
+    expect(session.visible).toBe(true);
 
     r.toggleVisibility();
     expect(main.visible).toBe(false);
+    expect(session.visible).toBe(false);
     r.toggleVisibility();
     expect(main.visible).toBe(false);
+    expect(session.visible).toBe(true);
 
     r.onSessionClosed();
     expect(main.visible).toBe(false);
