@@ -3856,9 +3856,9 @@ microphone in a shared room captures the room.
 | --- | ------------------------------------------------------- | ------------------------------------------------------------ |
 | 1   | Start → "Preparing transcription…" then "Listening"     | **observed**                                                 |
 | 2   | speakers → `THEM` bubbles; microphone → `ME` bubbles    | **observed**                                                 |
-| 3   | the echoed `ME` bubble carries the echo notice          | **not observed** — 3 attempts, measured reason below         |
+| 3   | the echoed `ME` bubble carries the echo notice          | **observed after two fixes** — see the follow-up below       |
 | 4   | Settings mid-session, then a 30 s minimize              | **observed**, engine run id unchanged throughout             |
-| 5   | Ask mid-sentence excludes later words                   | **observed**, but only after working around a defect (below) |
+| 5   | Ask mid-sentence excludes later words                   | **observed**; the defect it depended on is now fixed (below) |
 | 6   | Close shows "(N processing)"; no `whisper-server` after | **observed**                                                 |
 | 7   | quit mid-session leaves no `whisper-server`             | **observed**                                                 |
 | 8   | a second launch exits immediately                       | **observed**                                                 |
@@ -3920,9 +3920,8 @@ each other — each rig's `clockOriginMs` is taken when the rig is built, not wh
 arrives, so the two devices' different start-up latencies shift one channel's whole timeline
 relative to the other's (the −727 ms and −35 ms rows, where each channel segmented the same single
 sentence on its own). **The echo filter itself is not implicated — it was never given an input it
-could accept.** This is a real gap in exit criterion 1 and is
-recorded as one; the fix (a common clock origin, or a small symmetric tolerance in the echo window)
-is a design decision for the controller, not something this documentation task should invent.
+could accept.** See "Follow-up: the two defects, fixed" below for what was changed and what was
+observed afterwards.
 
 **4 — Settings, then a 30 s minimize.** Bubble counts and the engine run id, all during playback:
 
@@ -4033,10 +4032,12 @@ output. The first instance kept its single window.
 1. **`ME` and `THEM` bubbles from real audio, labelled by channel, with echo flagged when
    headphones are off** — **bubbles and labelling: demonstrated** (manual item 2: `THEM` at t+5.3 s
    and `ME` at t+6.9 s from sound played into the room, correctly labelled in every bubble of every
-   run). **Echo flagging: not demonstrated** (manual item 3, with the measured per-channel clock
-   skew that prevents it). The filter's own logic is unit-tested in
-   `packages/overlay-core/src/echo-filter.test.ts`; what is missing is a live observation, and the
-   reason it is missing is a product finding, not a test gap.
+   run). **Echo flagging: demonstrated through the pipeline, not through a real microphone** — see
+   "Follow-up: the two defects, fixed": once both channels shared one clock origin, a `ME` turn
+   landing 80 ms after an identical `THEM` turn was flagged by the real D23 filter, with every stage
+   after the device boundary being production code. The acoustic half — a real microphone picking up
+   real loudspeaker output — was attempted in a room with people talking and did not produce a
+   candidate pair; it is listed under "not yet exercised".
 2. **Opening another tab or minimizing mid-session does not stop capture or transcription** —
    demonstrated twice: manual item 4 (10 bubbles arrived during a 30 s minimize, run id unchanged)
    and `e2e/transcription-replay.spec.ts`, which pins the run id across two tab switches
@@ -4069,9 +4070,10 @@ output. The first instance kept its single window.
 - **The spec's working hypothesis (560 ms × 6 s) was not adopted.** The sweep says shorter segments
   raise the p95 rather than lowering perceived latency, so the shipped 560 ms × 12 s stands until
   real-speech fixtures say otherwise.
-- **The Ask defect was reported, not fixed.** It is a real, user-visible break in a Phase 8 surface,
-  and the fix is one line — but this task's commit is documentation, and a code fix here would have
-  gone in without its own test or review.
+- **The Ask defect was reported first, then fixed.** It is a real, user-visible break in a Phase 8
+  surface. The documentation pass deliberately reported it rather than smuggling a code fix into a
+  docs commit; it was then fixed on its own, with its own tests, in `4eece8a` — see the follow-up
+  section above.
 - **The manual session used a throwaway Playwright driver, not a new spec file.** Nothing in it was
   worth keeping: it depends on real speakers, a real microphone, a quiet room and the developer's
   installed runtime. The parts that _are_ worth keeping already run in CI-shaped form in
@@ -4097,10 +4099,15 @@ output. The first instance kept its single window.
   Hugging Face revision is unverified and a wrong one would surface as a 404 or a digest mismatch
   on someone else's first run. The build path itself is now exercised (it produced the binary in
   use), on cmake 4.4.3, with no policy-version workaround needed.
-- **`me`-channel and echo coverage in automation.** `transcription-replay.spec.ts` replays the
-  system channel only, so nothing automated produces a `ME` bubble or touches the echo filter. A
-  two-fixture replay run is the obvious next test, and after the clock-skew finding above it is
-  the test that would pin the fix.
+- **`me`-channel and echo coverage in the committed suite.** A two-fixture replay run (the fixture
+  on the system channel, the same words 300 ms later on the microphone channel) is what demonstrated
+  the echo flag in the follow-up above, but it was run from a throwaway driver, not committed:
+  `transcription-replay.spec.ts` still replays the system channel only. Promoting that two-fixture
+  run into the suite — it needs a second committed fixture — is the obvious next test, and it is
+  what would keep the clock-origin fix from silently regressing.
+- **The acoustic half of echo detection.** A real microphone picking up real loudspeaker output was
+  attempted in a room with other people talking; the microphone transcribed their conversation
+  rather than the played sentence, so no candidate pair was produced. A quiet room would settle it.
 - **A long session.** The longest continuous run here was ~90 s. Nothing says anything about drift,
   buffer growth, device changes or memory over a meeting-length session.
 - **The Ask's live model round trip.** Still no `GEMINI_API_KEY` in this environment; the Ask was
@@ -4121,6 +4128,56 @@ output. The first instance kept its single window.
 | `cd apps/desktop && bun run test:e2e:transcription` | 1 passed (6.9 s)                                                                                                |
 | `pgrep -fl whisper-server`                          | empty (exit 1) after every run and at the end                                                                   |
 
+### Follow-up: the two defects, fixed (2026-09-06)
+
+The manual pass above ended with two items unresolved. Both were fixed after it, in commit
+`4eece8a`, and both were then re-observed against a freshly built app.
+
+**The Ask request shape (a Phase 8 defect this plan found).** `isValidAskRequest` rejected
+`imageRef: undefined` — the exact shape `useAsk` sends, since Electron's structured clone keeps an
+`undefined`-valued key — while the same function's `captureCutoff` branch already tolerated
+`undefined`. The panel then hung on "Asking…" forever because the hook had no rejection handler.
+Both are fixed: the validator accepts an absent `imageRef`, and `use-ask.ts` surfaces an IPC
+refusal as its `error` status. The defect predates this plan (the `imageRef` clause is unchanged
+since `62f251e`); Plan 1 found it because it was the first work to press the button end to end.
+Re-observed in the built app afterwards: the Ask leaves the "Asking…" state instead of hanging.
+A full answer is still not reachable here — this environment has no provider credentials, the same
+constraint Phases 8 and 9 recorded — so what is demonstrated is that the request is accepted and
+the ask reaches its provider step, not that a model replied.
+
+**One clock origin per run, shared by both channels.** Each rig took `clockOriginMs` when it was
+built rather than when the run started, so the two channels' timelines were offset by their
+different device start-up latencies and no cross-channel comparison was valid. That is what
+disqualified the echo pairs above before similarity was ever computed. The origin is now read once
+in the capture engine's `start()`, before any device is opened, and threaded into every rig of that
+run on both the device and replay paths. A unit test pins it: two rigs of one run stamp the same
+frame index with the same time (it fails against the old code with `expected 100000 to be 100700`,
+the injected acquisition gap). The trade is deliberate and worth naming: the origin now precedes
+each channel's first frame by the acquisition latency, identically on both channels, so timestamps
+are comparable across channels but are no longer an absolute wall-clock estimate of the first
+frame.
+
+**The echo notice, observed.** With both channels driven through the replay path — the fixture on
+the system channel, the same sentence 300 ms later on the microphone channel, the delay standing in
+for the acoustic hop from loudspeaker to microphone — the pipeline produced exactly one turn per
+channel with identical text, and the `ME` turn carried the echo flag:
+
+```
+them  t=1788715760272  durationMs=3100  echo=false  "The quick brown fox jumps over the lazy dog near the river."
+me    t=1788715760352  durationMs=3320  echo=true   "The quick brown fox jumps over the lazy dog near the river."
+delta = +80 ms
+```
+
+Everything after the device boundary is production code: the real VAD, the real
+`transcription:submit-segment` IPC, the real service, a real `whisper-server` child, the real D23
+filter. No change was made to `echo-filter.ts` — the measurements did not justify widening its
+window, and a tolerance added on this evidence would have been guesswork. What remains unproven is
+the acoustic half: that a real microphone picks up real loudspeaker output well enough to transcribe
+the same words. A same-room attempt with speakers and the built-in microphone did not produce a
+candidate pair at all — the microphone captured the conversation of people in the room instead of
+the played sentence (their speech is deliberately not reproduced here) — so that half needs a quiet
+room, and it is listed under "not yet exercised" rather than claimed.
+
 ### Clean-room confirmation
 
 `cheating-daddy-cris/` was not opened, listed, grepped or searched at any point in this plan — no
@@ -4133,6 +4190,8 @@ hallucination filter) came from this project's own decision record, per ADR-0002
 status` immediately before committing showed only the five documentation files this entry
 describes; the throwaway manual-session driver and both temporary code edits (the `console.log` in
 `ask-session.ts`, the one-line `imageRef` workaround in `use-ask.ts`) were reverted first, and
-`bun run verify` was re-run on the reverted tree.
+`bun run verify` was re-run on the reverted tree. The follow-up above used its own throwaway
+Playwright driver for the two re-observations; it was deleted before its commit too, and the only
+code that survived from it is what `4eece8a` contains, each part with a test.
 
 ---
