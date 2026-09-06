@@ -28,7 +28,7 @@ import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
-import { SessionManager } from "./session/session-manager";
+import { SessionManager, sessionSettingsFrom } from "./session/session-manager";
 import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
@@ -200,6 +200,7 @@ async function bootstrap(): Promise<void> {
     sessionsRoot,
     profilesRoot,
     resolveProvider,
+    defaultSettings: () => sessionSettingsFrom(settings.get()),
     onDigestStarted: (sessionId) => {
       broadcastToAllWindows(IPC_CHANNELS.sessionDigestStarted, sessionId);
     },

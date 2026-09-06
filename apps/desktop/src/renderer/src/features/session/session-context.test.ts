@@ -48,6 +48,40 @@ describe("useSession", () => {
     expect(result.current.currentSession).toBeNull();
   });
 
+  it("follows session:changed broadcasts from main without a remount", async () => {
+    const state = installFakeApi();
+    const { result } = renderHook(() => useSession(), { wrapper: SessionProvider });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() =>
+      state.emitSessionChanged({
+        sessionId: "s2",
+        profileSlug: "p",
+        startedAt: 1,
+        settings: state.defaultSessionSettings,
+      }),
+    );
+    expect(result.current.currentSession?.sessionId).toBe("s2");
+
+    act(() => state.emitSessionChanged(null));
+    expect(result.current.currentSession).toBeNull();
+  });
+
+  it("start passes the session settings through", async () => {
+    const state = installFakeApi();
+    const { result } = renderHook(() => useSession(), { wrapper: SessionProvider });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(() =>
+      result.current.start("p", { ...state.defaultSessionSettings, audioMode: "system" }),
+    );
+
+    expect(state.sessionStarts.at(-1)).toMatchObject({
+      profileSlug: "p",
+      settings: { audioMode: "system" },
+    });
+  });
+
   it("tracks digest-started then digest-finished as lastDigestStatus", async () => {
     const state = installFakeApi();
     const { result } = renderHook(() => useSession(), { wrapper: SessionProvider });

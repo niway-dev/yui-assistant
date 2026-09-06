@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { CurrentSession, SessionDigestFinishedPayload } from "@shared/types";
+import type { CurrentSession, SessionDigestFinishedPayload, SessionSettings } from "@shared/types";
 
 export interface DigestStatusEvent {
   sessionId: string;
@@ -14,7 +14,8 @@ export interface UseSessionResult {
   loading: boolean;
   /** The most recent digest status seen this window's lifetime, if any — a lightweight, honest "what just happened" indicator, not a durable history (the History view is that). */
   lastDigestStatus: DigestStatusEvent | null;
-  start: (profileSlug: string) => Promise<void>;
+  /** `settings` omitted → main uses the global defaults (spec "Per-session settings versus defaults"). */
+  start: (profileSlug: string, settings?: SessionSettings) => Promise<void>;
   /** Resolves the instant the close IPC round-trips (real, not simulated) — the digest itself continues in the background; `lastDigestStatus` reports its progress. */
   close: () => Promise<void>;
   error: string | null;
@@ -35,6 +36,11 @@ const SessionContext = createContext<UseSessionResult | null>(null);
  * second one"). Main stays the source of truth — nothing here is simulated;
  * `start`/`close` are IPC round trips and the digest status arrives on main's
  * own broadcasts.
+ *
+ * `currentSession` also follows `window.api.session.onChanged` directly —
+ * main broadcasts `session:changed` on every start/close (`session.ipc.ts`),
+ * so a second window whose provider stays mounted while hidden (a later
+ * task) picks up the session without a remount, purely off that broadcast.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [currentSession, setCurrentSession] = useState<CurrentSession | null>(null);
@@ -55,6 +61,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => window.api.session.onChanged(setCurrentSession), []);
+
   useEffect(
     () =>
       window.api.session.onDigestStarted((sessionId) => {
@@ -71,19 +79,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const start = useCallback(async (profileSlug: string): Promise<void> => {
-    setError(null);
-    try {
-      await window.api.session.start(profileSlug);
-      // Re-read rather than assembled locally: `start()` only returns the
-      // new `sessionId`, and main is the one place that knows `startedAt`
-      // and the resolved `settings` (spec "Per-session settings versus
-      // defaults").
-      setCurrentSession(await window.api.session.getCurrent());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    }
-  }, []);
+  const start = useCallback(
+    async (profileSlug: string, settings?: SessionSettings): Promise<void> => {
+      setError(null);
+      try {
+        await window.api.session.start(profileSlug, settings);
+        // Re-read rather than assembled locally: `start()` only returns the
+        // new `sessionId`, and main is the one place that knows `startedAt`
+        // and the resolved `settings` (spec "Per-session settings versus
+        // defaults"). The `session:changed` broadcast above may already have
+        // delivered this, but re-reading here keeps `start()`'s own caller
+        // guaranteed up to date regardless of broadcast timing.
+        setCurrentSession(await window.api.session.getCurrent());
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : String(caught));
+      }
+    },
+    [],
+  );
 
   const close = useCallback(async (): Promise<void> => {
     setError(null);
