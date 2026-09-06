@@ -75,4 +75,26 @@ describe("window router", () => {
     r.activate();
     expect(session.visible).toBe(true);
   });
+  it("sessionOnly keeps main hidden through showBase, activate, toggleVisibility, and onSessionClosed", () => {
+    const main = fakeWindow(),
+      session = fakeWindow();
+    const r = createWindowRouter({ main, session, sessionOnly: true });
+    r.start();
+
+    r.showBase();
+    expect(main.visible).toBe(false);
+
+    r.activate();
+    expect(main.visible).toBe(false);
+
+    r.toggleVisibility();
+    expect(main.visible).toBe(false);
+    r.toggleVisibility();
+    expect(main.visible).toBe(false);
+
+    r.onSessionClosed();
+    expect(main.visible).toBe(false);
+
+    expect(r.sessionTarget()).toBe(session);
+  });
 });

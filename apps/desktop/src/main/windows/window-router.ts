@@ -29,12 +29,19 @@ export interface WindowRouter {
   toggleVisibility(): void;
   /** Dock/tray "bring it forward": the window for the current state, always shown. */
   activate(): void;
-  /** Which window keyboard moves / click-through act on right now — `null` when there is no session. */
+  /** Which window keyboard moves / click-through act on right now — `null` unless a session is active or `sessionOnly` is set. */
   sessionTarget(): RoutedWindow | null;
 }
 
 /**
- * Which surface is visible follows the session lifecycle, and nothing else.
+ * Which surface is visible follows the session lifecycle, and nothing else —
+ * except `sessionOnly`, which is a hard invariant, not a branch in one
+ * method: while it is set, the main window is never shown and the session
+ * window is always the current surface, in every path (`start`, `showBase`,
+ * `onSessionClosed`, `toggleVisibility`, `activate`, `sessionTarget`), not
+ * only at launch. `isSessionActive()` is unaffected — it reports the real
+ * session lifecycle, not which window `sessionOnly` pins.
+ *
  * A closure over `sessionActive` and the two windows — no Electron import,
  * no side effects beyond `show`/`hide` on the windows it was given. The
  * composer in `src/main/index.ts` wires the real windows and their session
@@ -44,13 +51,23 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
   const { main, session, sessionOnly } = options;
   let sessionActive = false;
 
+  // The session window is the current surface whenever a session is
+  // running, or always, in harness mode — the one predicate every method
+  // below defers to instead of reading `sessionActive` directly.
+  const isSessionSurface = (): boolean => sessionOnly === true || sessionActive;
+  // The only way any method reveals `main` — a no-op in harness mode, so
+  // `sessionOnly` cannot be defeated by a path that forgot to check it.
+  const showMain = (): void => {
+    if (!sessionOnly) main.show();
+  };
+
   return {
     isSessionActive: () => sessionActive,
     start: () => {
-      if (sessionOnly) {
+      if (isSessionSurface()) {
         session.show();
       } else {
-        main.show();
+        showMain();
       }
     },
     onSessionStarted: () => {
@@ -61,13 +78,13 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
     onSessionClosed: () => {
       sessionActive = false;
       session.hide();
-      main.show();
+      showMain();
     },
     showBase: () => {
-      main.show();
+      showMain();
     },
     toggleVisibility: () => {
-      const target = sessionActive ? session : main;
+      const target = isSessionSurface() ? session : main;
       if (target.isVisible()) {
         target.hide();
       } else {
@@ -75,8 +92,8 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
       }
     },
     activate: () => {
-      (sessionActive ? session : main).show();
+      (isSessionSurface() ? session : main).show();
     },
-    sessionTarget: () => (sessionActive ? session : null),
+    sessionTarget: () => (isSessionSurface() ? session : null),
   };
 }
