@@ -17,6 +17,13 @@ playwright/.cache
 # `bun run test:e2e:overlay`, so never committed.
 e2e/overlay-acceptance/output/
 
+# The STT benchmark's audio fixtures and their reference transcripts
+# (scripts/bench-stt.ts). Recordings of real conversations, or speech
+# synthesised locally to stand in for them — either way private to the machine
+# that made them, and never source. Regenerate or re-record locally; see the
+# Phase 11 benchmark report for what each run used.
+bench-fixtures/
+
 # electron-builder's buildResources (icons + entitlements) are SOURCE inputs, not
 # build output. The root .gitignore "build" rule would drop them, so re-include.
 !build/
