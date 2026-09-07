@@ -82,7 +82,7 @@ interface ProfileSummary {
 export function HomePage() {
   const t = useTranslations();
   const { profiles } = useProfiles();
-  const { start } = useSession();
+  const { start, error } = useSession();
   const draft = useSessionDraft();
 
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
@@ -281,6 +281,12 @@ export function HomePage() {
           {starting ? t("home.starting") : t("home.start")}
         </Button>
         {!draft.profileSlug && <p className={styles.needProfile}>{t("home.needProfile")}</p>}
+        {/* `useSession().start` swallows a failed `session:start` into
+            `error` (session-context.tsx) — without this the button would
+            simply re-enable itself and say nothing, which is the worst
+            possible answer on the app's primary action. No message key: the
+            text is whatever main actually reported, never copy invented here. */}
+        {error && <p className={styles.error}>{error}</p>}
       </div>
     </div>
   );

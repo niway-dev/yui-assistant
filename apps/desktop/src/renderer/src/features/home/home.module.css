@@ -104,6 +104,14 @@
   font-size: 0.8125rem;
 }
 
+/* A failed start, next to the button that failed — deliberately not muted
+   like `.needProfile`: that one is guidance, this one is a fault. */
+.error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 0.8125rem;
+}
+
 .startRow {
   display: flex;
   align-items: center;

@@ -71,8 +71,8 @@ export interface SessionManagerDeps {
  * live-capture-driven session lifecycle (that is Phase 4/5/8/11 territory,
  * genuinely out of this phase's scope — see `docs/progress.md`'s Phase 9
  * entry) — `startSession`/`closeSession` are the explicit, honest triggers
- * this build has today: a UI action in the Overlay tab, exactly the shape
- * the task's own scope notes describe. Everything downstream (event
+ * this build has today: a UI action (Home's Start button, the session
+ * widget's Stop). Everything downstream (event
  * appends, screenshot storage, the digest loop) is wired through *this*
  * object precisely so a future phase that adds a real capture-driven
  * lifecycle only has to change what calls `startSession`/`closeSession`,

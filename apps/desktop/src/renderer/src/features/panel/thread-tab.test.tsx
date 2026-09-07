@@ -6,10 +6,11 @@ import { installFakeApi } from "@renderer/test/fake-api";
 import { ThreadTab } from "./thread-tab";
 
 /**
- * The Thread tab is the old shell's thread, moved onto the session surface:
- * the same `<ThreadView>` rows, the same engine status line, plus the
- * "session started" divider the panel adds above them. These tests pin that
- * it is the same rendering — not a second, parallel thread renderer.
+ * The Thread tab is where the live thread lives on the session surface: the
+ * `<ThreadView>` rows the History detail view also renders, the engine status
+ * line, and the "session started" divider the panel adds above them. These
+ * tests pin that it is that same rendering — not a second, parallel thread
+ * renderer.
  */
 
 /** Session start, as `CurrentSession.startedAt` carries it: a plain epoch millisecond. */
@@ -93,7 +94,7 @@ describe("ThreadTab", () => {
     expect(screen.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
   });
 
-  it("scrolls the thread from a navigation broadcast, with the same wiring the old shell uses", async () => {
+  it("scrolls the thread from a navigation broadcast, since main has no DOM to scroll itself", async () => {
     const events: SessionEvent[] = Array.from({ length: 10 }, (_, i) => ({
       t: i,
       kind: "checklist" as const,

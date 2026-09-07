@@ -6,12 +6,12 @@ import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { App } from "./app";
 
-// `<App>` mounts `<CapturePanel>` (docs/execution-plan.md Phase 4), whose
-// `useCapture()` hook fetches permission status/system-audio strategy on
-// mount. None of the assertions below depend on that fetch, but letting it
-// resolve after a test has already finished trips React's "update not
-// wrapped in act()" warning — flushed here, once, for every test in this
-// file, rather than repeating an unrelated `waitFor` in each one.
+// `<App>` mounts surfaces that read from main on mount (the sidebar's
+// permission/version fetch, the session surface's capture state). None of the
+// assertions below depend on those reads, but letting one resolve after a test
+// has already finished trips React's "update not wrapped in act()" warning —
+// flushed here, once, for every test in this file, rather than repeating an
+// unrelated `waitFor` in each one.
 afterEach(async () => {
   await act(async () => {});
 });
@@ -28,7 +28,7 @@ const SHORTCUTS: AppSettings["shortcuts"] = {
   nextAnswer: "CommandOrControl+]",
   scrollThreadUp: "CommandOrControl+Shift+Up",
   scrollThreadDown: "CommandOrControl+Shift+Down",
-  togglePanel: "CommandOrControl+\\",
+  togglePanel: "CommandOrControl+Shift+\\",
   showBaseApp: "CommandOrControl+Shift+H",
 };
 
@@ -127,11 +127,7 @@ describe("App click-through banner", () => {
   it("never renders the same text as the capture-visible banner, even when both are active", () => {
     renderWithProviders(<App surface="main" />, undefined, true, true);
 
-    // The shell tab's transcription status line (spec §8) is a live region
-    // too; this test is about the two banners specifically.
-    const banners = screen
-      .getAllByRole("status")
-      .filter((status) => status.dataset.testid !== "engine-status");
+    const banners = screen.getAllByRole("status");
     expect(banners).toHaveLength(2);
     expect(banners[0]?.textContent).not.toBe(banners[1]?.textContent);
   });

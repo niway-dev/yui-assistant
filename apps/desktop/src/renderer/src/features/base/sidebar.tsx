@@ -11,7 +11,6 @@ const NAV_LABEL_KEY: Record<BasePage, MessageKey> = {
   history: "nav.history",
   settings: "settings.title",
   shortcuts: "nav.shortcuts",
-  overlay: "nav.shell",
 };
 
 const PAGES = Object.keys(NAV_LABEL_KEY) as BasePage[];

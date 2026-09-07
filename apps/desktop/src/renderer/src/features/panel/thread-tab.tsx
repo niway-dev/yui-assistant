@@ -24,10 +24,10 @@ function formatStartTime(locale: string, startedAt: number): string {
  * The panel's Thread tab: what was said, what was asked and what the
  * checklist noticed, as it happens (spec "The panel — Thread").
  *
- * The rows are `<ThreadView>`'s, unchanged — the same component the base
- * app's Overlay tab and the History detail view render, so a stored session
- * and this live one still go through one renderer (`thread-view.tsx`'s own
- * doc comment, and `thread-view.equivalence.test.tsx`). What this tab adds is
+ * The rows are `<ThreadView>`'s, unchanged — the same component the History
+ * detail view renders, so a stored session and this live one still go
+ * through one renderer (`thread-view.tsx`'s own doc comment, and
+ * `thread-view.equivalence.test.tsx`). What this tab adds is
  * the two things that only make sense while a call is running: where the
  * session began, and what the engine is doing right now.
  *
@@ -35,11 +35,10 @@ function formatStartTime(locale: string, startedAt: number): string {
  * a person who wonders whether any of this is working looks here first (spec
  * "The panel"). The divider belongs to the thread beneath it.
  *
- * The `thread:navigate` subscription is a copy of `LiveThreadPanel`'s, not a
- * move: main broadcasts which action fired (it has no DOM to scroll), and
- * whichever thread is mounted answers it. The two never co-mount — `app.tsx`
- * renders one surface per window — and `LiveThreadPanel` is deleted with the
- * rest of the old shell in the next block, which is when the copy goes away.
+ * The `thread:navigate` subscription lives here because main broadcasts only
+ * which action fired (it has no DOM to scroll), and the mounted thread is
+ * what answers it. This is the app's one subscriber now that the old shell's
+ * live thread is gone.
  */
 export function ThreadTab({
   events,

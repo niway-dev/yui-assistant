@@ -11,7 +11,6 @@
   },
   "nav": {
     "home": "Inicio",
-    "shell": "Superposición",
     "profiles": "Perfiles",
     "signIn": "Iniciar sesión",
     "signOut": "Cerrar sesión",
@@ -30,11 +29,6 @@
     "signUp": "Crear cuenta",
     "signInTitle": "Bienvenido de nuevo",
     "signUpTitle": "Crea tu cuenta"
-  },
-  "shell": {
-    "title": "Invisible Assistant",
-    "description": "El shell del overlay arranca. Las superficies de overlay, captura y razonamiento en vivo llegan en fases posteriores.",
-    "version": "Versión de la app: {version}"
   },
   "language": {
     "label": "Idioma",
@@ -183,12 +177,8 @@
     "statusOff": "Apagado",
     "statusDenied": "Denegado",
     "statusUnavailable": "No disponible",
-    "start": "Iniciar captura",
-    "starting": "Iniciando…",
-    "stop": "Detener captura",
     "micError": "Micrófono: {error}",
-    "systemError": "Audio del sistema: {error}",
-    "managedBySession": "Gestionado por la sesión"
+    "systemError": "Audio del sistema: {error}"
   },
   "profiles": {
     "title": "Perfiles",
@@ -260,13 +250,7 @@
     "cancelled": "Cancelado."
   },
   "session": {
-    "activeLabel": "Sesión activa — {profileSlug}",
     "profileLabel": "Perfil",
-    "startButton": "Iniciar sesión",
-    "startingTranscription": "Preparando transcripción…",
-    "closeButton": "Finalizar sesión",
-    "closePending": "Finalizar sesión ({count} en proceso)",
-    "closeWarning": "La transcripción pendiente se descartará.",
     "digestStarted": "Resumiendo la sesión…",
     "digestComplete": "Resumen guardado en el historial de este perfil.",
     "digestRefused": "Resumen omitido — este perfil es confidencial y todavía no hay razonamiento local disponible.",
@@ -284,7 +268,7 @@
     "title": "Historial",
     "description": "Cada sesión guardada, y lo que el asistente recuerda de cada una.",
     "loading": "Cargando…",
-    "empty": "Todavía no hay sesiones — cierra una sesión desde la pestaña Superposición para verla aquí.",
+    "empty": "Todavía no hay sesiones — inicia una desde Inicio y pulsa Detener para verla aquí.",
     "digestNotStarted": "Sin resumen",
     "digestPending": "Resumiendo…",
     "digestComplete": "Resumido",

@@ -1,9 +1,20 @@
 # Two-surface session flow — design
 
-> **Status: proposed** (2026-09-06). Written from the product owner's screens and the
-> flow he described: _base app → the call starts → widget + panel_. Builds on Plan 1 of
-> Phase 11 (`docs/specs/2026-09-04-live-transcription-pipeline-design.md`, PR #14), which
-> made the pipeline work but left the interface as it was. Nothing here is implemented.
+> **Status: implemented** (proposed 2026-09-06, implemented 2026-09-07). Written from the
+> product owner's screens and the flow he described: _base app → the call starts → widget +
+> panel_. Builds on Plan 1 of Phase 11
+> (`docs/specs/2026-09-04-live-transcription-pipeline-design.md`, PR #14), which made the
+> pipeline work but left the interface as it was.
+>
+> Shipped as five stacked pull requests, in the order of the Delivery table below: **#15**
+> (two protected windows and the lifecycle), **#17** (the base app: sidebar and Home),
+> **#18** (the widget), **#19** (the panel and the two new shortcuts), and the removal and
+> records pull request that follows #19. **#16** was a one-commit CI fix belonging with #15.
+> The plan is `docs/superpowers/plans/2026-09-06-two-surface-session-flow.md`; what was and
+> was not verified — including the two acceptance steps for content protection that still
+> self-skip on the development machine, and the sizing gap when the widget is expanded with
+> the panel open — is recorded in `docs/progress.md` under "Phase 11 — Two-surface session
+> flow". The non-goals below are still non-goals: none of them was built.
 
 ## Problem
 
@@ -127,7 +138,9 @@ state:
 | `previousAnswer` / `nextAnswer`      | no-op                             | the panel's thread, as today |
 
 Two new actions, both rebindable like the others: `togglePanel` (shown in the widget as
-"Hide the panel", default `⌘\`) shows or hides the panel inside the session window;
+"Hide the panel", default `⌘⇧\` — this section first said `⌘\`, which `toggleVisibility` has held
+since Phase 3, and two actions cannot share one accelerator) shows or hides the panel inside the
+session window;
 `showBaseApp` brings the main window forward during a session without ending it, which is
 also what the widget's profile chevron does.
 

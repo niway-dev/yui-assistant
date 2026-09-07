@@ -1012,10 +1012,10 @@ Spec "What is reused and what is removed", "Testing", "Delivery".
 - Delete: `apps/desktop/src/renderer/src/features/shell/` (all), `features/capture/capture-panel.tsx`, `capture-panel.module.css`, `capture-panel.test.tsx`, `features/thread/live-thread-panel.tsx`, `live-thread-panel.module.css`, `live-thread-panel.test.tsx`, `features/session/session-controls.tsx`, `session-controls.module.css`, `session-controls.test.tsx`, `session-shared-state.test.tsx`
 - Modify: `apps/desktop/src/renderer/src/features/base/base-app.tsx` (drop `"overlay"` from `BASE_PAGES`), `apps/desktop/src/renderer/src/app/app.tsx`, `app.test.tsx`, `packages/i18n/messages/en.json`, `es.json` (remove `nav.shell`, `shell.*`, `capture.start/starting/stop/managedBySession`, `session.startButton/closeButton/closePending/closeWarning/activeLabel/startingTranscription` where no longer referenced — grep before deleting each), `apps/desktop/e2e/capture.spec.ts`, `apps/desktop/e2e/transcription-replay.spec.ts`, `apps/desktop/e2e/app.spec.ts`
 
-- [ ] **Step 1: Delete** the files and fix every import (`bun run check-types` lists them). `use-capture.ts` stays (the widget's meters use it). The `session-shared-state` guarantee moves to a new `features/session-surface/session-surface.test.tsx` case: starting from Home (base app render) and the session surface render both read the same `session:changed` broadcast.
-- [ ] **Step 2: `capture.spec.ts`** — rewritten as "the meters go live in the widget": onboarding → create a profile → Start session → in the session window, expand the widget → both meters show `data-state="active"`; Stop → back to the base app. `transcription-replay.spec.ts`: the tab-switch case now switches the **panel's** tabs (Answers → Thread) instead of the base app's, and the "capture survives" proof stays on the run id. `app.spec.ts`: unchanged assertions on the main window.
-- [ ] **Step 3: Run** `bun run verify` and the four e2e suites → green; `pgrep -fl whisper-server` empty.
-- [ ] **Step 4: Commit** `refactor(desktop): remove the tabbed overlay shell and the capture card; e2e follows the two-surface flow`.
+- [x] **Step 1: Delete** the files and fix every import (`bun run check-types` lists them). `use-capture.ts` stays (the widget's meters use it). The `session-shared-state` guarantee moves to a new `features/session-surface/session-surface.test.tsx` case: starting from Home (base app render) and the session surface render both read the same `session:changed` broadcast.
+- [x] **Step 2: `capture.spec.ts`** — rewritten as "the meters go live in the widget": onboarding → create a profile → Start session → in the session window, expand the widget → both meters show `data-state="active"`; Stop → back to the base app. `transcription-replay.spec.ts`: the tab-switch case now switches the **panel's** tabs (Answers → Thread) instead of the base app's, and the "capture survives" proof stays on the run id. `app.spec.ts`: unchanged assertions on the main window.
+- [x] **Step 3: Run** `bun run verify` and the four e2e suites → green; `pgrep -fl whisper-server` empty.
+- [x] **Step 4: Commit** `refactor(desktop): remove the tabbed overlay shell and the capture card; e2e follows the two-surface flow`.
 
 ---
 
@@ -1025,8 +1025,8 @@ Spec "What is reused and what is removed", "Testing", "Delivery".
 
 - Modify: `docs/progress.md` (new entry `## Phase 11 — Two-surface session flow`), `docs/execution-plan.md` (note under Phase 11 that the interface moved to two surfaces), `docs/superpowers/specs/2026-09-06-two-surface-session-flow-design.md` (status → implemented, with the PR numbers), this plan's checkboxes
 
-- [ ] **Step 1: Write the progress entry** in the existing entries' shape: the flow, the two windows and why the overlay module became the session window, what was reused/moved/removed, the per-session settings, every gate's command and output, the manual pass (Start from Home → widget → panel → Ask → Stop; second launch; quit mid-session; both windows invisible to a screen recording — record how it was checked), and what is deliberately not done (Answers/Checklist bodies, the richer History, cloud engines, language choice).
-- [ ] **Step 2: Run** `bun run verify` → PASS. **Step 3: Commit** `docs: two-surface session flow — progress entry, spec marked implemented`.
+- [x] **Step 1: Write the progress entry** in the existing entries' shape: the flow, the two windows and why the overlay module became the session window, what was reused/moved/removed, the per-session settings, every gate's command and output, the manual pass (Start from Home → widget → panel → Ask → Stop; second launch; quit mid-session; both windows invisible to a screen recording — record how it was checked), and what is deliberately not done (Answers/Checklist bodies, the richer History, cloud engines, language choice).
+- [x] **Step 2: Run** `bun run verify` → PASS. **Step 3: Commit** `docs: two-surface session flow — progress entry, spec marked implemented`.
 
 **Block 5 ends:** push, open PR 5 targeting PR 4's branch.
 

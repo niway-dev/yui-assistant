@@ -186,8 +186,15 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
   },
   {
     action: "togglePanel",
-    macAccelerator: "CommandOrControl+\\",
-    otherAccelerator: "CommandOrControl+\\",
+    // NOT the spec's own `CommandOrControl+\`: `toggleVisibility` has held
+    // that accelerator since Phase 3, and two actions cannot share one —
+    // `globalShortcut.register` gives it to whichever registers first and
+    // fails the other, which left this action silently dead on defaults.
+    // Shift keeps the mnemonic (the panel is the visibility toggle's
+    // neighbour) and matches how `scrollThread*` already vary an existing
+    // binding. `defaults-are-unique` below is what stops this recurring.
+    macAccelerator: "CommandOrControl+Shift+\\",
+    otherAccelerator: "CommandOrControl+Shift+\\",
     label: "shortcuts.togglePanel.label",
     description: "shortcuts.togglePanel.description",
   },

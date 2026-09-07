@@ -5,20 +5,12 @@ import { HomePage } from "@renderer/features/home/home-page";
 import { ProfilesPage } from "@renderer/features/profiles/profiles-page";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { SettingsPage } from "@renderer/features/settings/settings-page";
-import { ShellPage } from "@renderer/features/shell/shell-page";
 import { ShortcutsPage } from "@renderer/features/shortcuts/shortcuts-page";
 import { Sidebar } from "./sidebar";
 import styles from "./base.module.css";
 
-/** "overlay" is removed once the Overlay page itself goes away (spec Block 5) — until then it stays reachable from the sidebar, unchanged. */
-export const BASE_PAGES = [
-  "home",
-  "profiles",
-  "history",
-  "settings",
-  "shortcuts",
-  "overlay",
-] as const;
+/** Every page the sidebar offers, in the order it lists them. */
+export const BASE_PAGES = ["home", "profiles", "history", "settings", "shortcuts"] as const;
 export type BasePage = (typeof BASE_PAGES)[number];
 
 export interface BaseAppProps {
@@ -59,10 +51,8 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
             <HistoryPage />
           ) : page === "settings" ? (
             <SettingsPage onReplayOnboarding={onReplayOnboarding} />
-          ) : page === "shortcuts" ? (
-            <ShortcutsPage />
           ) : (
-            <ShellPage />
+            <ShortcutsPage />
           )}
         </div>
       </main>

@@ -193,8 +193,8 @@ async function bootstrap(): Promise<void> {
   // event log and screenshots directory — every session now gets its own
   // real, closeable folder under `sessionsRoot`; see `docs/progress.md`'s
   // Phase 9 entry for the full account of what "close a session" means in
-  // this build (an explicit Overlay-tab action — there is still no real
-  // live-capture-driven lifecycle).
+  // this build (an explicit UI action — Home starts a session, the session
+  // widget's Stop closes it).
   //
   // `onDigestStarted`/`onDigestFinished` broadcast to every window directly
   // here (not inside `session.ipc.ts`) because they must be supplied at
@@ -442,9 +442,9 @@ async function bootstrap(): Promise<void> {
     // Cmd/Ctrl+Enter is documented as dual-purpose — "starts a session from
     // the home screen, or captures a manual screenshot during a session."
     // Phase 9 adds a real session-start trigger, but deliberately as an
-    // explicit UI action in the Overlay tab (`SessionControls`,
-    // alongside the manual-screenshot button) rather than by branching this
-    // global shortcut — see docs/progress.md's Phase 9 entry for the full
+    // explicit UI action (today Home's own Start button) rather than by
+    // branching this global shortcut — see docs/progress.md's Phase 9 entry
+    // for the full
     // reasoning (a keyboard shortcut with no profile picker cannot express
     // "start a session for which profile"). This action stays scoped to
     // screenshot-capture only; a future phase wiring a real live pipeline

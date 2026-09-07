@@ -29,11 +29,10 @@ const SessionContext = createContext<UseSessionResult | null>(null);
  *
  * There is exactly one current session, so the renderer keeps exactly one copy
  * of it. Per-component state here would be a real defect, not just duplication:
- * `SessionControls`, `LiveThreadPanel` and `CapturePanel` all read this, and
- * with a copy each, starting a session from the controls would leave the
- * capture card offering its own Start/Stop and Ask disabled until something
- * remounted them (spec §8's "cannot stop the session's capture or start a
- * second one"). Main stays the source of truth — nothing here is simulated;
+ * within one window `HomePage`, `SessionSurface`, `Widget` and
+ * `useSessionCapture` all read this, and with a copy each, starting a session
+ * would leave some of them believing none is running until something remounted
+ * them. Main stays the source of truth — nothing here is simulated;
  * `start`/`close` are IPC round trips and the digest status arrives on main's
  * own broadcasts.
  *
@@ -118,9 +117,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
 /**
  * The renderer's live view of `window.api.session` — the same shape every
- * consumer has always seen, now backed by the one `SessionProvider` above
- * rather than by per-component state. `SessionControls` is still the only
- * component that calls `start`/`close`.
+ * consumer has always seen, backed by the one `SessionProvider` above rather
+ * than by per-component state. `HomePage` is the only caller of `start`, and
+ * `useSessionCapture` (behind the widget's Stop) the only caller of `close`.
  */
 export function useSession(): UseSessionResult {
   const ctx = useContext(SessionContext);

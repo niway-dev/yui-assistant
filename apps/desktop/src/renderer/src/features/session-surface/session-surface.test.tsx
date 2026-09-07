@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
+import { BaseApp } from "@renderer/features/base/base-app";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -154,12 +155,57 @@ describe("SessionSurface", () => {
     expect(screen.getByText(t.stopWarning)).toBeInTheDocument();
   });
 
-  it("shows the togglePanel accelerator the spec documents", async () => {
+  it("shows the bound togglePanel accelerator, not a hardcoded one", async () => {
     const user = userEvent.setup();
     await renderSurface();
 
     await user.click(widgetButton(t.expand));
 
-    expect(screen.getByText("Ctrl/⌘ + \\")).toBeInTheDocument();
+    // Cmd+Shift+backslash, not the spec's original Cmd+backslash:
+    // `toggleVisibility` has held that one since Phase 3 and two actions
+    // cannot share an accelerator (see shortcuts.test.ts's collision guard).
+    expect(screen.getByText("Ctrl/⌘ + ⇧ + \\")).toBeInTheDocument();
+  });
+});
+
+/**
+ * There is one current session and two windows that read it, so both have to
+ * read the same one — the guarantee `session-shared-state.test.tsx` held while
+ * the base app still had a Start button of its own. Deleting the old shell did
+ * not retire that guarantee; it moved it onto a real window boundary.
+ *
+ * Two `renderWithProviders` calls, deliberately: each gets its own
+ * `SessionProvider`, exactly as the two windows do. Nothing is shared between
+ * them but `window.api`'s `session:changed` broadcast — the channel
+ * `session.ipc.ts` publishes on — so this fails the moment the session surface
+ * learns about a session through anything else.
+ */
+describe("a session started from the base app", () => {
+  it("reaches the session surface through the session:changed broadcast", async () => {
+    const engineStart = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    const state = installFakeApi({ profiles: [{ name: "Acme" }] });
+
+    const base = renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
+    const surface = renderWithProviders(<SessionSurface />);
+
+    // The session window is already up — it is created at boot and stays
+    // mounted — with nothing to report yet: no session, so no start time.
+    await waitFor(() =>
+      expect(within(surface.container).queryByTestId("panel-session-started")).toBeNull(),
+    );
+
+    const startButton = await within(base.container).findByRole("button", {
+      name: messages.en.home.start,
+    });
+    await waitFor(() => expect(startButton).not.toBeDisabled());
+    await user.click(startButton);
+
+    // Home is what started it…
+    await waitFor(() => expect(state.sessionStartCalls).toEqual(["acme"]));
+    // …and the session surface, from its own provider, both renders that
+    // session's own start time and takes ownership of capture for it.
+    expect(await within(surface.container).findByTestId("panel-session-started")).toBeVisible();
+    await waitFor(() => expect(engineStart).toHaveBeenCalled());
   });
 });
