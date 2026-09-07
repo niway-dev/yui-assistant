@@ -4551,13 +4551,20 @@ Each of these is a real thing a maintainer would otherwise discover the hard way
   Capture duplicate the composer sitting directly beneath them. That is the owner's product
   decision, not a defect that was missed; the controls are reachable by scrolling, so nothing is
   unusable today.
-- **`togglePanel` and `toggleVisibility` share a default accelerator.** Both are registered as
-  `CommandOrControl+\`. This is the spec's own default (§Shortcuts names `⌘\` for the panel toggle)
-  colliding with the binding `toggleVisibility` has held since Phase 3, and `SHORTCUT_ACTIONS`
-  registers `togglePanel` last, so it is the later registration that decides the outcome. Nothing in
-  the codebase asserts that the default accelerators are distinct. Both are rebindable, so a user
-  can resolve it; the default should not need resolving. **This was not touched here** — it is a
-  behaviour change that belongs in a code commit with a test, not in a records commit.
+- **`togglePanel` shipped dead against `toggleVisibility`, and was fixed after this entry was first
+  written.** Both defaulted to `CommandOrControl+\` — the spec's own default for the panel toggle
+  colliding with the binding `toggleVisibility` has held since Phase 3. `globalShortcut.register`
+  binds one accelerator to one callback: `toggleVisibility` registers first and keeps it, the second
+  registration fails, and the shortcuts editor still shows the panel toggle as bound. So the action
+  added in Block 4 never fired on default settings, and neither its own tests nor its review caught
+  it, because every one of them asserted the value the spec named rather than asking whether any two
+  actions shared one. `togglePanel` now defaults to `CommandOrControl+Shift+\`: the new action moved
+  rather than the shipped one, Shift keeps the mnemonic tie to the visibility toggle, and it matches
+  how `scrollThread*` already vary an existing binding. The spec was corrected to match the code.
+  The real fix is the guard — `shortcuts.test.ts`'s "never gives two actions the same default
+  accelerator, on either platform", checked per platform column because the columns differ for the
+  move actions and a collision can hide in one alone. Verified red against the collision before it
+  was removed.
 - **`useSession().lastDigestStatus` has no renderer.** It is tracked and unit-tested, but the
   component that displayed it — `SessionControls` — was deleted. The four `session.digest*` message
   keys are kept, unused, for the surface that will show it.

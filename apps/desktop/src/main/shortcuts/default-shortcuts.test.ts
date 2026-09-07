@@ -16,7 +16,7 @@ describe("resolveDefaultShortcuts", () => {
       nextAnswer: "CommandOrControl+]",
       scrollThreadUp: "CommandOrControl+Shift+Up",
       scrollThreadDown: "CommandOrControl+Shift+Down",
-      togglePanel: "CommandOrControl+\\",
+      togglePanel: "CommandOrControl+Shift+\\",
       showBaseApp: "CommandOrControl+Shift+H",
     });
   });
@@ -34,7 +34,7 @@ describe("resolveDefaultShortcuts", () => {
       nextAnswer: "CommandOrControl+]",
       scrollThreadUp: "CommandOrControl+Shift+Up",
       scrollThreadDown: "CommandOrControl+Shift+Down",
-      togglePanel: "CommandOrControl+\\",
+      togglePanel: "CommandOrControl+Shift+\\",
       showBaseApp: "CommandOrControl+Shift+H",
     });
   });

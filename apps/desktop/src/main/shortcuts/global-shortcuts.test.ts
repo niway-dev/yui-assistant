@@ -37,7 +37,7 @@ const SETTINGS: ShortcutSettings = {
   nextAnswer: "CommandOrControl+]",
   scrollThreadUp: "CommandOrControl+Shift+Up",
   scrollThreadDown: "CommandOrControl+Shift+Down",
-  togglePanel: "CommandOrControl+\\",
+  togglePanel: "CommandOrControl+Shift+\\",
   showBaseApp: "CommandOrControl+Shift+H",
 };
 
@@ -73,7 +73,7 @@ describe("registerGlobalShortcuts", () => {
     expect(mockRegister).toHaveBeenCalledTimes(13);
     expect(mockRegister).toHaveBeenCalledWith("Alt+Up", h.moveOverlayUp);
     expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+M", h.toggleClickThrough);
-    expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+\\", h.togglePanel);
+    expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+Shift+\\", h.togglePanel);
     expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+Shift+H", h.showBaseApp);
   });
 

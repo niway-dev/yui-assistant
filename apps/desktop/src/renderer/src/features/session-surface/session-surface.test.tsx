@@ -155,13 +155,16 @@ describe("SessionSurface", () => {
     expect(screen.getByText(t.stopWarning)).toBeInTheDocument();
   });
 
-  it("shows the togglePanel accelerator the spec documents", async () => {
+  it("shows the bound togglePanel accelerator, not a hardcoded one", async () => {
     const user = userEvent.setup();
     await renderSurface();
 
     await user.click(widgetButton(t.expand));
 
-    expect(screen.getByText("Ctrl/⌘ + \\")).toBeInTheDocument();
+    // Cmd+Shift+backslash, not the spec's original Cmd+backslash:
+    // `toggleVisibility` has held that one since Phase 3 and two actions
+    // cannot share an accelerator (see shortcuts.test.ts's collision guard).
+    expect(screen.getByText("Ctrl/⌘ + ⇧ + \\")).toBeInTheDocument();
   });
 });
 

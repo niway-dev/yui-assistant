@@ -138,7 +138,9 @@ state:
 | `previousAnswer` / `nextAnswer`      | no-op                             | the panel's thread, as today |
 
 Two new actions, both rebindable like the others: `togglePanel` (shown in the widget as
-"Hide the panel", default `⌘\`) shows or hides the panel inside the session window;
+"Hide the panel", default `⌘⇧\` — this section first said `⌘\`, which `toggleVisibility` has held
+since Phase 3, and two actions cannot share one accelerator) shows or hides the panel inside the
+session window;
 `showBaseApp` brings the main window forward during a session without ending it, which is
 also what the widget's profile chevron does.
 
