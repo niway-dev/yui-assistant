@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -23,6 +23,8 @@ const DISPLAY = {
 /** `deriveProfileSlug("Acme — renewal call")` — the fake seeds profiles by name only, so this
  * is the real slug `session.start` receives, not a hand-picked one. */
 const ACME_SLUG = "acme-renewal-call";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("HomePage", () => {
   it("renders the eyebrow, title and description", () => {
@@ -182,5 +184,28 @@ describe("HomePage", () => {
         },
       }),
     );
+  });
+
+  /**
+   * `SessionProvider.start` catches a failed `session:start` into
+   * `useSession().error` rather than throwing (session-context.tsx). Home is
+   * the only surface that presses Start, so Home is the only place that
+   * message can appear — without this the person presses Start, the button
+   * comes back enabled, and nothing anywhere says why nothing happened.
+   */
+  it("shows main's own reason when starting a session fails, and leaves Start usable", async () => {
+    installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+    vi.spyOn(window.api.session, "start").mockRejectedValue(
+      new Error("profile folder is not readable"),
+    );
+    renderWithProviders(<HomePage />);
+
+    const startButton = await screen.findByRole("button", { name: "Start session" });
+    await waitFor(() => expect(startButton).toBeEnabled());
+    fireEvent.click(startButton);
+
+    // Verbatim from main — this text is never assembled from a message key.
+    expect(await screen.findByText("profile folder is not readable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled();
   });
 });
