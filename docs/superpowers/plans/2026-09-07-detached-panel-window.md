@@ -66,7 +66,7 @@ export function isPlatform(value: unknown): value is Platform;
 getPlatform(): Promise<Platform>;
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // surface.test.ts
@@ -89,13 +89,13 @@ it("accepts exactly the three platforms and nothing else", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd apps/desktop && bunx vitest run src/shared/types --project main` → FAIL on the missing module and the retired `"session"` case.
+- [x] **Step 2: Run** `cd apps/desktop && bunx vitest run src/shared/types --project main` → FAIL on the missing module and the retired `"session"` case.
 
-- [ ] **Step 3: Implement.** `resolveSurface` reads the parameter and returns it when it is in `APP_SURFACES` and is not `"main"`, else `"main"`. Add `IPC_CHANNELS.appGetPlatform = "app:get-platform"`, the `getPlatform` entry on `DesktopApi.app`, and the preload binding beside `getVersion`. Main's handler goes in Task 2's `registerAppIpc` edit — this task only defines the contract, so `check-types` will still pass with the handler absent (the channel is a string constant, not a compile-time link).
+- [x] **Step 3: Implement.** `resolveSurface` reads the parameter and returns it when it is in `APP_SURFACES` and is not `"main"`, else `"main"`. Add `IPC_CHANNELS.appGetPlatform = "app:get-platform"`, the `getPlatform` entry on `DesktopApi.app`, and the preload binding beside `getVersion`. Main's handler goes in Task 2's `registerAppIpc` edit — this task only defines the contract, so `check-types` will still pass with the handler absent (the channel is a string constant, not a compile-time link).
 
-- [ ] **Step 4: Run** the same command → PASS, and `bun run check-types` clean.
+- [x] **Step 4: Run** the same command → PASS, and `bun run check-types` clean.
 
-- [ ] **Step 5: Commit** `feat(desktop): three surfaces and a platform on the desktop API`.
+- [x] **Step 5: Commit** `feat(desktop): three surfaces and a platform on the desktop API`.
 
 ---
 
@@ -132,7 +132,7 @@ export const PANEL_MIN_SIZE = { width: 360, height: 320 } as const;
 
 **Interfaces consumed:** `OverlayWindowStateStore` and `persistBoundsOnChange` from `src/main/overlay/overlay-window-state.ts` / `overlay-window.ts` — both already exported.
 
-- [ ] **Step 1: Write the failing test** — `panel-window.test.ts` mirrors the conventions of `session-window-layout.test.ts` (pure assertions, no live Electron). Test only what is pure: `PANEL_DEFAULT_SIZE` and `PANEL_MIN_SIZE` are the values above, and a `firstPanelPosition(widget, workArea, size)` helper places the panel to the right of the widget, clamped into the work area:
+- [x] **Step 1: Write the failing test** — `panel-window.test.ts` mirrors the conventions of `session-window-layout.test.ts` (pure assertions, no live Electron). Test only what is pure: `PANEL_DEFAULT_SIZE` and `PANEL_MIN_SIZE` are the values above, and a `firstPanelPosition(widget, workArea, size)` helper places the panel to the right of the widget, clamped into the work area:
 
 ```ts
 it("opens the panel to the right of the widget", () => {
@@ -152,17 +152,17 @@ it("never places it above the work area's own origin", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL, module not found.
+- [x] **Step 2: Run** → FAIL, module not found.
 
-- [ ] **Step 3: Implement.** `registerPanelWindow` constructs a `BrowserWindow` with `frame: false`, `transparent: true`, `hasShadow: false`, `fullscreenable: false`, `resizable: true`, `show: false`, `minWidth/minHeight` from `PANEL_MIN_SIZE`, the same `webPreferences` as the other two windows, and `alwaysOnTop` applied through the existing `platformOverlayActions()` so the panel floats over full-screen apps exactly as the widget does. Immediately after construction — before anything else touches the window — `window.setContentProtection(resolveContentProtection({ baseProtectionEnabled, debugCaptureVisible: false }))`. `persistBoundsOnChange(window, store)` with no `shouldPersistSize`, so the panel persists both size and position. `close` hides unless quitting. `show()` is `showInactive()`.
+- [x] **Step 3: Implement.** `registerPanelWindow` constructs a `BrowserWindow` with `frame: false`, `transparent: true`, `hasShadow: false`, `fullscreenable: false`, `resizable: true`, `show: false`, `minWidth/minHeight` from `PANEL_MIN_SIZE`, the same `webPreferences` as the other two windows, and `alwaysOnTop` applied through the existing `platformOverlayActions()` so the panel floats over full-screen apps exactly as the widget does. Immediately after construction — before anything else touches the window — `window.setContentProtection(resolveContentProtection({ baseProtectionEnabled, debugCaptureVisible: false }))`. `persistBoundsOnChange(window, store)` with no `shouldPersistSize`, so the panel persists both size and position. `close` hides unless quitting. `show()` is `showInactive()`.
 
   In `index.ts`: build the panel store (`join(userData, "panel-window.json")`), construct the panel after the widget, and pass `protectedWindows: [mainWindow, widget, panel]` to `registerOverlayIpc`. Add the `app:get-platform` handler to `registerAppIpc`, returning `"mac" | "windows" | "linux"` from `process.platform`.
 
   In `load-renderer.ts`: the acceptance-marker branch keys off `surface === "widget"` rather than `"session"`.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS. Then `cd apps/desktop && bun run build` and confirm the app still launches with the base app visible and no session.
+- [x] **Step 4: Run** `bun run verify` → PASS. Then `cd apps/desktop && bun run build` and confirm the app still launches with the base app visible and no session.
 
-- [ ] **Step 5: Commit** `feat(desktop): the panel is its own protected window`.
+- [x] **Step 5: Commit** `feat(desktop): the panel is its own protected window`.
 
 ---
 
@@ -202,7 +202,7 @@ export interface WindowRouter {
 
 `toggleVisibility()` and `sessionTarget()` are gone: nothing hides the widget any more, and the only window those two ever acted on was the widget.
 
-- [ ] **Step 1: Write the failing tests** — extend `window-router.test.ts`:
+- [x] **Step 1: Write the failing tests** — extend `window-router.test.ts`:
 
 ```ts
 it("shows the widget and the panel when a session starts, and hides both when it ends", () => {
@@ -243,15 +243,15 @@ it("keeps the widget the only window under widgetOnly, in every path", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `bunx vitest run src/main/windows/window-router.test.ts --project main` → FAIL.
+- [x] **Step 2: Run** `bunx vitest run src/main/windows/window-router.test.ts --project main` → FAIL.
 
-- [ ] **Step 3: Implement.** Rename `session` to `widget` throughout, add `panel`, and hold `panelVisible` beside `sessionActive`. `onSessionStarted` shows both and resets `panelVisible` to true. `onSessionClosed` hides both. `togglePanel` returns early unless `sessionActive`. Under `widgetOnly` the panel is never shown, exactly as `main` is not.
+- [x] **Step 3: Implement.** Rename `session` to `widget` throughout, add `panel`, and hold `panelVisible` beside `sessionActive`. `onSessionStarted` shows both and resets `panelVisible` to true. `onSessionClosed` hides both. `togglePanel` returns early unless `sessionActive`. Under `widgetOnly` the panel is never shown, exactly as `main` is not.
 
   In `index.ts`: wire `panel: { show: () => panel.show(), hide: () => panel.hide(), isVisible: () => panel.window.isVisible() }`, and point the `togglePanel` shortcut handler at `router.togglePanel()` instead of the IPC broadcast. `registerSessionWindowIpc` loses `broadcastTogglePanel` — the panel's visibility is now an OS window state, not a renderer state — and keeps `onLayout`, which now only reports the widget's own state.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS.
+- [x] **Step 4: Run** `bun run verify` → PASS.
 
-- [ ] **Step 5: Commit** `feat(desktop): the router shows, hides and toggles the panel window`.
+- [x] **Step 5: Commit** `feat(desktop): the router shows, hides and toggles the panel window`.
 
 ---
 
@@ -283,7 +283,7 @@ export interface PanelProps {
 export function PanelSurface(): JSX.Element;
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `panel-surface.test.tsx`: renders the panel with the current session's events and checklist counts; **contains no capture** — assert `captureEngine.start` is never called and that no meter renders:
 
@@ -311,17 +311,44 @@ it("has no Ask button in either state — the composer's Ask is the only one", a
 
 `app.test.tsx`: `<App surface="panel" />` renders the panel surface and not the widget; `<App surface="widget" />` the reverse.
 
-- [ ] **Step 2: Run** `cd apps/desktop && bun run test` → FAIL.
+- [x] **Step 2: Run** `cd apps/desktop && bun run test` → FAIL.
 
-- [ ] **Step 3: Implement.** `app.tsx` branches on three surfaces; `panel` renders `<PanelSurface />` inside the same banner shell. `PanelSurface` composes `useSession()`, `useThreadEvents(currentSession?.sessionId ?? null)`, `useProfileSummary` for the checklist counts, and local `tab` state; `onCollapse` calls `window.api.sessionWindow.setLayout`-free — it asks main to hide the window through a new `panel:collapse` channel added in this task (`IPC_CHANNELS.panelCollapse`, handled by `router.togglePanel()`).
+- [x] **Step 3: Implement.** `app.tsx` branches on three surfaces; `panel` renders `<PanelSurface />` inside the same banner shell. `PanelSurface` composes `useSession()`, `useThreadEvents(currentSession?.sessionId ?? null)`, `useProfileSummary` for the checklist counts, and local `tab` state; `onCollapse` calls `window.api.sessionWindow.setLayout`-free — it asks main to hide the window through a new `panel:collapse` channel added in this task (`IPC_CHANNELS.panelCollapse`, handled by `router.togglePanel()`).
 
   `Widget` drops the Ask button, `onAsk` from its props and `widget.ask` from the catalogs. `Panel` drops `focusComposerToken` and the focus effect; `AskPanel` keeps `placeholder` and loses `composerRef`, and `TextField` keeps `ComponentPropsWithRef` (it is correct regardless).
 
   Delete `widget-surface.tsx`'s `panel-slot` div and everything that sized the panel inside the widget's window: the surface now renders only `<Widget …>`.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS, and `bun run build` then launch: start a session, drag the widget and the panel to different corners, quit, relaunch, start again — both come back where they were left.
+- [x] **Step 4: Run** `bun run verify` → PASS, and `bun run build` then launch: start a session, drag the widget and the panel to different corners, quit, relaunch, start again — both come back where they were left.
 
-- [ ] **Step 5: Commit** `feat(desktop): the panel renders in its own window; the widget drops Ask`.
+- [x] **Step 5: Commit** `feat(desktop): the panel renders in its own window; the widget drops Ask`.
+
+### Task 4b: Ask gets its cutoff from the window that owns capture (added during execution)
+
+Not in the original plan. Task 4's review found that moving the composer into
+the panel's window silently broke Ask's capture cutoff: `use-ask.ts` freezes it
+from `captureEngine.getSnapshot()`, and `markCutoff()` reads the live VAD frame
+index off the capture rigs, which exist only in the window that owns capture.
+The panel is a separate renderer whose engine never runs, so every Ask sent
+`captureCutoff: null` and `ask-session.ts`'s `if (cutoff && …)` skipped the
+whole barrier — Ask stopped waiting for queued and in-flight segments and could
+never emit `context-incomplete`, which the spec says stays intact.
+
+The unit suite could not see it: `use-ask.test.ts` mocks `getSnapshot()` to
+`isRunning: true`. That is why it passed three gates.
+
+- [x] Main brokers the cutoff from the widget window at activation; the panel
+      asks main and passes the answer into `ask()` unchanged, so `use-ask`'s
+      freeze-then-ask shape and the barrier are untouched.
+- [x] The widget answers for its whole life, replying `null` when it holds no
+      run, so a paused or failed capture is answered rather than timed out. The
+      500 ms limit now covers only a window that is gone or wedged.
+- [x] The regression test that would have caught it: with a session running,
+      the cutoff reaching `window.api.ask.ask` is not `null`. Plus the replay
+      e2e, which never exercised Ask before, now asserts a non-null brokered
+      cutoff mid-session — negative-controlled at 239 live VAD frames.
+
+---
 
 **Block 1 ends:** push, open the PR, and detach the worktree so the branch can be checked out locally.
 
