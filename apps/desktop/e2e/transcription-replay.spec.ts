@@ -116,9 +116,9 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     await page.getByPlaceholder("New profile name").fill("Replay");
     await page.getByRole("button", { name: "New profile", exact: true }).click();
     await expect(page.getByRole("button", { name: "Replay", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Overlay", exact: true }).click();
+    await page.getByRole("button", { name: "Home", exact: true }).click();
 
-    // Start session is the one trigger: it starts the engine in main and hands
+    // Home's Start is the one trigger: it starts the engine in main and hands
     // the capture engine the session, which is where replay takes over. It
     // also hands the screen to the session window (`window-router.ts`) — the
     // base app window (`page`) survives, hidden.
@@ -126,11 +126,9 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
 
     // Two windows, both protected (spec "Two windows"): confirm the session
     // window actually came up, by its own URL, rather than trust the router
-    // silently. The session window shows the real widget now, but the
-    // transcript thread and the engine-status line belong to the panel
-    // beneath it, which does not exist yet — so every thread assertion below
-    // keeps reading from the base app's own "Overlay" tab (`ShellPage` →
-    // `LiveThreadPanel`), and moves onto `sessionPage` when the panel lands.
+    // silently. Everything the thread proves is read from `sessionPage` from
+    // here on — the widget and, under it, the panel whose Thread tab holds
+    // both the transcript bubbles and the engine status line.
     //
     // Not a bare `app.waitForEvent("window", …)` here: both windows are
     // created eagerly at boot (`src/main/index.ts`, "Created first so
@@ -176,23 +174,28 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     await expect.poll(() => readEngineRunId(page), { timeout: 30_000 }).not.toBeNull();
     const engineRunId = await readEngineRunId(page);
 
+    // The panel's own tabs, which is what a tab switch means now that the base
+    // app has no Overlay tab: only the selected tab's body is rendered
+    // (`features/panel/panel.tsx`), so leaving Thread unmounts the whole
+    // thread and the engine status line with it. The Answers tab carries a
+    // count badge, so its accessible name is "Answers 0" — match the prefix.
+    const answersTab = sessionPage.getByRole("tab", { name: /^Answers/ });
+    const threadTab = sessionPage.getByRole("tab", { name: "Thread" });
+
     // Exit criterion 2, first half: leave the tab immediately, while the
     // fixture is still playing. The capture pipeline lives outside React (spec
     // §9), so unmounting the whole thread must not interrupt it — the audio
-    // spoken *while the Overlay tab was not mounted* has to end up in the
-    // thread all the same. Driving these tabs on `page` is unaffected by the
-    // base app window being OS-hidden for the length of the session
-    // (`window-router.ts`'s `onSessionStarted`) — Playwright talks to the
-    // renderer directly, regardless of what is on screen.
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("button", { name: "Overlay", exact: true }).click();
+    // spoken *while the Thread tab was not mounted* has to end up in the
+    // thread all the same.
+    await answersTab.click();
+    await threadTab.click();
 
-    const status = page.getByTestId("engine-status");
+    const status = sessionPage.getByTestId("engine-status");
     await expect(status).toHaveAttribute("data-status", "ready", { timeout: 120_000 });
 
     // Exit criterion 1: the fixture's words, in a `them` bubble, transcribed by
     // the real child process.
-    const them = page.locator('[data-speaker="them"]');
+    const them = sessionPage.locator('[data-speaker="them"]');
     await expect(them.first()).toBeVisible({ timeout: 120_000 });
     await expect(them.first()).toHaveText(EXPECTED_TEXT);
 
@@ -208,9 +211,9 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
 
     // Exit criterion 2, second half: an already-rendered bubble survives the
     // same round trip, and so does the engine's own state.
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await answersTab.click();
     await expect(them).toHaveCount(0); // the thread really was unmounted
-    await page.getByRole("button", { name: "Overlay", exact: true }).click();
+    await threadTab.click();
     await expect(them.first()).toBeVisible();
     await expect(them.first()).toHaveText(EXPECTED_TEXT);
     await expect(status).toHaveAttribute("data-status", "ready");
@@ -218,8 +221,10 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // restarted behind the identical-looking UI.
     expect(await readEngineRunId(page)).toBe(engineRunId);
 
-    // Exit criterion 3: closing the session reaps the child.
-    await page.getByRole("button", { name: /^Close session/ }).click();
+    // Exit criterion 3: closing the session reaps the child. The widget's Stop
+    // is the one control that closes a session now — scoped to the widget
+    // because the panel below it repeats other control names.
+    await sessionPage.getByTestId("widget").getByRole("button", { name: /^Stop/ }).click();
     await expect.poll(() => isAlive(record.pid), { timeout: 30_000 }).toBe(false);
   } finally {
     await app.close();

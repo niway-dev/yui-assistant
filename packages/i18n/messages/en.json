@@ -11,7 +11,6 @@
   },
   "nav": {
     "home": "Home",
-    "shell": "Overlay",
     "profiles": "Profiles",
     "signIn": "Sign in",
     "signOut": "Sign out",
@@ -30,11 +29,6 @@
     "signUp": "Sign up",
     "signInTitle": "Welcome back",
     "signUpTitle": "Create your account"
-  },
-  "shell": {
-    "title": "Invisible Assistant",
-    "description": "The overlay shell boots. The live overlay, capture and reasoning surfaces arrive in later phases.",
-    "version": "App version: {version}"
   },
   "language": {
     "label": "Language",
@@ -183,12 +177,8 @@
     "statusOff": "Off",
     "statusDenied": "Denied",
     "statusUnavailable": "Unavailable",
-    "start": "Start capture",
-    "starting": "Starting…",
-    "stop": "Stop capture",
     "micError": "Microphone: {error}",
-    "systemError": "System audio: {error}",
-    "managedBySession": "Managed by the session"
+    "systemError": "System audio: {error}"
   },
   "profiles": {
     "title": "Profiles",
@@ -260,13 +250,7 @@
     "cancelled": "Cancelled."
   },
   "session": {
-    "activeLabel": "Session active — {profileSlug}",
     "profileLabel": "Profile",
-    "startButton": "Start session",
-    "startingTranscription": "Preparing transcription…",
-    "closeButton": "Close session",
-    "closePending": "Close session ({count} processing)",
-    "closeWarning": "Unfinished transcription will be discarded.",
     "digestStarted": "Summarizing the session…",
     "digestComplete": "Summary saved to this profile's history.",
     "digestRefused": "Summary skipped — this profile is confidential and no local reasoning is available yet.",

@@ -14,7 +14,7 @@ export type { SessionEvent };
 
 /**
  * What a shortcut-driven thread-navigation action means to the renderer
- * (`src/renderer/src/features/thread/live-thread-panel.tsx`). The main
+ * (`src/renderer/src/features/panel/thread-tab.tsx`). The main
  * process only ever broadcasts one of these tokens — it has no DOM to
  * scroll or bubble to focus itself; see `src/main/index.ts`'s
  * `shortcutHandlers`.

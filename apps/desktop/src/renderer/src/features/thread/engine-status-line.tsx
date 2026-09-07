@@ -11,13 +11,13 @@ import styles from "./engine-status-line.module.css";
  * visible at a processing count of zero — an empty queue is never a claim that
  * every captured word is saved.
  *
- * Its own module now, rather than a private function inside
- * `live-thread-panel.tsx`: the session window's panel shows the same line
- * (`features/panel/thread-tab.tsx`) and the base app's Overlay tab still
- * shows it too. `data-testid="engine-status"` and `data-status` are the
- * handles the e2e replay suite reads — a second `role="status"` now lives in
- * the same window (the widget's Stop warning), so every selector for either
- * goes through the test id, never through the role.
+ * Its own module rather than a private function inside the panel that shows
+ * it: the session window's Thread tab (`features/panel/thread-tab.tsx`) is
+ * its one mount point today, and it was extracted here while the old shell
+ * still had a second one. `data-testid="engine-status"` and `data-status`
+ * are the handles the e2e replay suite reads — a second `role="status"`
+ * lives in the same window (the widget's Stop warning), so every selector
+ * for either goes through the test id, never through the role.
  */
 export function EngineStatusLine() {
   const t = useTranslations();

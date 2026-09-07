@@ -22,10 +22,10 @@ export interface UseCaptureResult {
 /**
  * A thin `useSyncExternalStore` binding over the capture engine singleton
  * (spec §9). The pipeline — streams, worklet taps, VAD, segment submission —
- * lives in `capture-engine.ts`, outside React, so switching tabs or
+ * lives in `capture-engine.ts`, outside React, so hiding a surface or
  * remounting a panel no longer tears capture down mid-conversation. The
- * return shape is unchanged, so `CapturePanel` renders from it exactly as
- * before.
+ * widget's two meters are what render from it today
+ * (`features/widget/widget.tsx`).
  *
  * Deliberately no unmount effect that stops capture: releasing the devices
  * when the component that happened to start them goes away is precisely the

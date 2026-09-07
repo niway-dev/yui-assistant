@@ -120,9 +120,9 @@ export const IPC_CHANNELS = {
    * (`docs/execution-plan.md` Phase 9; D17/D24/D26). Replaces Phase 7's
    * single, fixed placeholder event log with a real, closeable per-session
    * folder — `session:start`/`session:close` are this build's own honest
-   * "start/close a session" trigger (an explicit Overlay-tab action; see
-   * `docs/progress.md`'s Phase 9 entry for why, given there is still no
-   * real live-capture-driven session lifecycle).
+   * "start/close a session" trigger (an explicit UI action: Home's Start
+   * button and the session widget's Stop; see `docs/progress.md`'s Phase 9
+   * entry for the reasoning).
    */
   sessionGetCurrent: "session:get-current",
   sessionStart: "session:start",
