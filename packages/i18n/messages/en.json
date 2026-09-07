@@ -15,7 +15,13 @@
     "profiles": "Profiles",
     "signIn": "Sign in",
     "signOut": "Sign out",
-    "history": "History"
+    "history": "History",
+    "shortcuts": "Shortcuts"
+  },
+  "base": {
+    "permissionsGranted": "Mic and screen granted",
+    "permissionsMissing": "Permissions missing",
+    "versionLine": "{version} · {platform}"
   },
   "auth": {
     "email": "Email",
@@ -278,5 +284,8 @@
     "digestFailed": "Summary failed",
     "detailTitle": "{profileSlug} session",
     "generateDigestButton": "Generate summary"
+  },
+  "home": {
+    "title": "Home"
   }
 }

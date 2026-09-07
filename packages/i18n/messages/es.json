@@ -15,7 +15,13 @@
     "profiles": "Perfiles",
     "signIn": "Iniciar sesión",
     "signOut": "Cerrar sesión",
-    "history": "Historial"
+    "history": "Historial",
+    "shortcuts": "Atajos"
+  },
+  "base": {
+    "permissionsGranted": "Micrófono y pantalla concedidos",
+    "permissionsMissing": "Faltan permisos",
+    "versionLine": "{version} · {platform}"
   },
   "auth": {
     "email": "Correo",
@@ -278,5 +284,8 @@
     "digestFailed": "Resumen fallido",
     "detailTitle": "Sesión de {profileSlug}",
     "generateDigestButton": "Generar resumen"
+  },
+  "home": {
+    "title": "Inicio"
   }
 }
