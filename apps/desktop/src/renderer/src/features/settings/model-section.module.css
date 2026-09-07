@@ -1,0 +1,44 @@
+.nextSession {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.label {
+  font-weight: 500;
+}
+
+.meta {
+  margin: 0.125rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.status {
+  margin: 0.125rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.warning {
+  margin: 0.25rem 0 0;
+  color: #b45309;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.actions {
+  flex-shrink: 0;
+}

@@ -14,8 +14,11 @@ import {
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
   type DesktopApi,
+  type DownloadOutcome,
+  type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type ModelState,
   type PermissionStatus,
   type Platform,
   type ProfileDocumentDto,
@@ -152,6 +155,10 @@ export function installFakeApi(
      * `null` is "no capture owner answered", which is what skips the barrier.
      */
     captureCutoff?: CaptureCutoff | null;
+    /** Seeds `models.list()` — one entry per catalog model the test cares about. Defaults to none. */
+    models?: ModelState[];
+    /** What `models.download()` resolves with, per model id. Defaults to `{ status: "done" }` for every model. */
+    modelDownloadOutcomes?: Record<string, DownloadOutcome>;
   } = {},
 ): {
   settings: AppSettings;
@@ -228,6 +235,16 @@ export function installFakeApi(
   emitTranscriptionState: (state: TranscriptionEngineState) => void;
   /** Publishes a `transcription:flush-request`-shaped event to every subscriber — the fake's stand-in for main asking the capture owner to flush open audio through a cutoff. */
   emitFlushRequest: (request: FlushRequest) => void;
+  /** What `models.list()` currently reflects — mutate directly, or drive it through `models.download()`/`cancel()`/`remove()`/`emitModelProgress` like the real subsystem would. */
+  models: ModelState[];
+  /** Every model id `models.download()` was called with, in order. */
+  modelDownloadCalls: string[];
+  /** Every model id `models.cancel()` was called with, in order. */
+  modelCancelCalls: string[];
+  /** Every model id `models.remove()` was called with, in order. */
+  modelRemoveCalls: string[];
+  /** Publishes a `models:progress`-shaped event to every subscriber, and updates the matching entry in `models` too — the fake's stand-in for main's own download broadcasts. */
+  emitModelProgress: (progress: DownloadProgress) => void;
 } {
   const state = {
     settings: {
@@ -289,6 +306,10 @@ export function installFakeApi(
       droppedCount: 0,
       ...initial.transcriptionState,
     } as TranscriptionEngineState,
+    models: [...(initial.models ?? [])] as ModelState[],
+    modelDownloadCalls: [] as string[],
+    modelCancelCalls: [] as string[],
+    modelRemoveCalls: [] as string[],
     // Referencing `threadEventListeners`/`threadNavigateListeners`/`askChunkListeners`/
     // `digestStartedListeners`/`digestFinishedListeners`/`transcriptionStateListeners`/
     // `flushRequestListeners` (declared further down, alongside every other
@@ -329,6 +350,12 @@ export function installFakeApi(
     emitFlushRequest: (request: FlushRequest): void => {
       for (const listener of flushRequestListeners) listener(request);
     },
+    emitModelProgress: (progress: DownloadProgress): void => {
+      state.models = state.models.map((model) =>
+        model.entry.id === progress.modelId ? { ...model, progress } : model,
+      );
+      for (const listener of modelsProgressListeners) listener(progress);
+    },
   };
 
   let revisionCounter = 0;
@@ -368,6 +395,7 @@ export function installFakeApi(
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
+  const modelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -781,15 +809,37 @@ export function installFakeApi(
         return () => panelVisibilityListeners.delete(listener);
       },
     },
-    // Task 3 (`.superpowers/sdd/2026-09-07-in-app-model-download`) wires the
-    // main-process subsystem only; the renderer control that would give this
-    // fake real state is a later task, so this stays inert until then.
     models: {
-      list: async () => [],
-      download: async () => ({ status: "cancelled" }),
-      cancel: async () => {},
-      remove: async () => {},
-      onProgress: () => () => {},
+      list: async () => state.models.map((model) => ({ ...model })),
+      download: async (modelId: string): Promise<DownloadOutcome> => {
+        state.modelDownloadCalls = [...state.modelDownloadCalls, modelId];
+        const outcome = initial.modelDownloadOutcomes?.[modelId] ?? {
+          status: "done",
+          path: `/fake/models/${modelId}`,
+        };
+        state.models = state.models.map((model) =>
+          model.entry.id === modelId
+            ? { ...model, onDisk: outcome.status === "done" ? true : model.onDisk, progress: null }
+            : model,
+        );
+        return outcome;
+      },
+      cancel: async (modelId: string): Promise<void> => {
+        state.modelCancelCalls = [...state.modelCancelCalls, modelId];
+        state.models = state.models.map((model) =>
+          model.entry.id === modelId ? { ...model, progress: null } : model,
+        );
+      },
+      remove: async (modelId: string): Promise<void> => {
+        state.modelRemoveCalls = [...state.modelRemoveCalls, modelId];
+        state.models = state.models.map((model) =>
+          model.entry.id === modelId ? { ...model, onDisk: false } : model,
+        );
+      },
+      onProgress: (listener: (progress: DownloadProgress) => void) => {
+        modelsProgressListeners.add(listener);
+        return () => modelsProgressListeners.delete(listener);
+      },
     },
   };
 
