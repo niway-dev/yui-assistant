@@ -28,6 +28,8 @@ const SHORTCUTS: AppSettings["shortcuts"] = {
   nextAnswer: "CommandOrControl+]",
   scrollThreadUp: "CommandOrControl+Shift+Up",
   scrollThreadDown: "CommandOrControl+Shift+Down",
+  togglePanel: "CommandOrControl+\\",
+  showBaseApp: "CommandOrControl+Shift+H",
 };
 
 function settingsWith(patch: Partial<AppSettings>): AppSettings {

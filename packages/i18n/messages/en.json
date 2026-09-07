@@ -138,6 +138,14 @@
     "scrollThreadDown": {
       "label": "Scroll thread down",
       "description": "Scrolls the meeting thread down."
+    },
+    "togglePanel": {
+      "label": "Show or hide the panel",
+      "description": "During a session, toggles the panel under the widget."
+    },
+    "showBaseApp": {
+      "label": "Show the base app",
+      "description": "Brings the main window forward without ending the session."
     }
   },
   "tray": {

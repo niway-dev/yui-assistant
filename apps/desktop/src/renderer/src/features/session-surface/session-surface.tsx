@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Panel, type PanelTab } from "@renderer/features/panel/panel";
+import { useShortcuts } from "@renderer/app/shortcuts-context";
 import { formatAccelerator } from "@renderer/features/settings/shortcut-accelerator";
 import { useSession } from "@renderer/features/session/session-context";
 import { useThreadEvents } from "@renderer/features/thread/use-thread-events";
@@ -10,18 +11,6 @@ import styles from "./session-surface.module.css";
 import { useElapsed } from "./use-elapsed";
 import { useSessionCapture } from "./use-session-capture";
 import { useWindowLayout } from "./use-window-layout";
-
-/**
- * The `togglePanel` accelerator, as the widget shows it.
- *
- * A literal, not a lookup: `togglePanel` is not in `SHORTCUT_ACTIONS` yet —
- * the two new actions the spec names (`togglePanel`, `showBaseApp`) are added,
- * with the rest of the shortcut registry work, in Block 5's own task. This is
- * that action's documented default (spec "Shortcuts": `⌘\`), so the widget
- * shows the binding the app will actually register, and this constant is
- * deleted the moment `useShortcuts()` can answer for it.
- */
-const PANEL_SHORTCUT = formatAccelerator("CommandOrControl+\\");
 
 /**
  * What the session window renders (spec "The session surface"): the widget
@@ -39,6 +28,7 @@ export function SessionSurface() {
   const capture = useSessionCapture();
   const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
   const { layout, toggleWidget, setPanel, togglePanel } = useWindowLayout();
+  const { shortcuts } = useShortcuts();
   const engine = useTranscriptionState();
   const events = useThreadEvents(currentSession?.sessionId ?? null);
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
@@ -63,7 +53,7 @@ export function SessionSurface() {
         processing={processing}
         panelVisible={layout.panel}
         onTogglePanel={togglePanel}
-        panelShortcut={PANEL_SHORTCUT}
+        panelShortcut={formatAccelerator(shortcuts.togglePanel)}
         // Ask needs somewhere to type: the panel is where the composer lives,
         // so asking shows the panel first and then puts the caret in it. Both
         // in one commit, so the composer is on screen by the time the panel's

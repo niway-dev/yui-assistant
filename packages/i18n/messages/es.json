@@ -138,6 +138,14 @@
     "scrollThreadDown": {
       "label": "Desplazar hilo hacia abajo",
       "description": "Desplaza el hilo de la reunión hacia abajo."
+    },
+    "togglePanel": {
+      "label": "Mostrar u ocultar el panel",
+      "description": "Durante una sesión, muestra u oculta el panel bajo el widget."
+    },
+    "showBaseApp": {
+      "label": "Mostrar la app base",
+      "description": "Trae la ventana principal al frente sin terminar la sesión."
     }
   },
   "tray": {

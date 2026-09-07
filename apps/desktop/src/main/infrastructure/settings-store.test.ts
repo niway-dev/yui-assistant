@@ -17,6 +17,8 @@ const DEFAULT_SHORTCUTS: ShortcutSettings = {
   nextAnswer: "CommandOrControl+]",
   scrollThreadUp: "CommandOrControl+Shift+Up",
   scrollThreadDown: "CommandOrControl+Shift+Down",
+  togglePanel: "CommandOrControl+\\",
+  showBaseApp: "CommandOrControl+Shift+H",
 };
 
 describe("SettingsStore", () => {
