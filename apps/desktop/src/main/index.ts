@@ -4,7 +4,7 @@ import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 import { app, safeStorage, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
-import { IPC_CHANNELS } from "@shared/types";
+import { IPC_CHANNELS, type AppSurface, type SessionWindowLayout } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
 import { resolveReasoningProvider } from "./ai/reasoning-provider";
@@ -22,13 +22,15 @@ import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
+import { registerSessionWindowIpc } from "./ipc/session-window.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
+import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
-import { SessionManager } from "./session/session-manager";
+import { SessionManager, sessionSettingsFrom } from "./session/session-manager";
 import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
@@ -36,6 +38,9 @@ import { loadReplayFixtures } from "./transcription/replay-fixtures";
 import { DEFAULT_WHISPER_MODEL_ID } from "./transcription/runtime-locator";
 import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
+import { loadRenderer } from "./windows/load-renderer";
+import { registerMainWindow } from "./windows/main-window";
+import { createWindowRouter } from "./windows/window-router";
 
 /** main -> every window, for the two subsystems (Phase 9's digest events) that broadcast without owning their own `register*Ipc` broadcast helper — see `SessionManager`'s construction below for why. */
 function broadcastToAllWindows(channel: string, payload: unknown): void {
@@ -52,6 +57,13 @@ const APP_ID = "com.invisibleassistant.desktop";
 
 let tray: AppTray | null = null;
 let quitting = false;
+/**
+ * Set by `bootstrap()` once the window router exists — the same shape as
+ * `tray` above, and for the same reason: `second-instance` has to be
+ * subscribed at module load (before the app is ready), but what it does is the
+ * router's decision, which only exists later.
+ */
+let activateApp: (() => void) | null = null;
 
 // ADR-0011: keep macOS system audio under the Screen Recording permission by
 // opting out of Chromium's CoreAudio Tap loopback. Chromium features are fixed
@@ -72,42 +84,23 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 } else {
   app.on("second-instance", () => {
-    const window = BrowserWindow.getAllWindows()[0];
-    if (window) window.showInactive();
+    // Through the router, exactly like the Dock/tray path: a second launch
+    // brings *the current surface* forward. Reaching for a window directly
+    // here would reveal the base app during a session — the one thing the
+    // router exists to prevent.
+    activateApp?.();
   });
 }
 
 /**
- * How the overlay window gets its content. Normally the real renderer (dev
- * server URL or the built `index.html`, exactly as Phase 1 loaded it) — with
- * one test-only branch for the Phase 2 acceptance harness
- * (`e2e/overlay-acceptance/`), gated on an env var that is never set in any
- * normal run, dev or packaged: `OVERLAY_ACCEPTANCE_MARKER_COLOR` paints the
- * window edge-to-edge with a single solid, caller-chosen colour instead of
- * the app UI, so a separate-process `desktopCapturer` capture has an
- * unambiguous, deterministic thing to look for. This is a test fixture, not
- * a feature — it never reads real app state and never appears unless that
- * exact env var is present.
+ * Resolves once a window has painted enough to be shown. The window router
+ * decides *which* window is visible, but it may only decide once both windows
+ * can actually be shown — showing one before its first paint is the white
+ * flash Electron's own `show: false` + `ready-to-show` pattern exists to
+ * avoid.
  */
-function loadOverlayRenderer(window: BrowserWindow): void {
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    // Never open an external URL inside the app's own window.
-    void shell.openExternal(url);
-    return { action: "deny" };
-  });
-
-  const acceptanceMarkerColor = process.env["OVERLAY_ACCEPTANCE_MARKER_COLOR"];
-  if (acceptanceMarkerColor) {
-    const html = `<body style="margin:0;width:100vw;height:100vh;background:${encodeURIComponent(acceptanceMarkerColor)}"></body>`;
-    void window.loadURL(`data:text/html,${html}`);
-    return;
-  }
-
-  if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
-    void window.loadURL(process.env["ELECTRON_RENDERER_URL"]);
-  } else {
-    void window.loadFile(join(__dirname, "../renderer/index.html"));
-  }
+function whenReadyToShow(window: BrowserWindow): Promise<void> {
+  return new Promise((resolve) => window.once("ready-to-show", () => resolve()));
 }
 
 /**
@@ -129,8 +122,19 @@ async function bootstrap(): Promise<void> {
 
   const settings = new SettingsStore(join(userData, "settings.json"), defaultShortcuts);
   const overlayWindowState = new OverlayWindowStateStore(join(userData, "overlay-window.json"));
+  // Its own file, its own defaults: the base app is an ordinary desktop
+  // window, so it opens at a desktop-app size rather than the session
+  // window's floating-widget one.
+  const mainWindowState = new OverlayWindowStateStore(join(userData, "main-window.json"), {
+    width: 1100,
+    height: 760,
+  });
 
-  registerAppIpc();
+  // `router` is declared further down (it needs both windows, which in turn
+  // need everything registered between here and there). Referencing it from
+  // this callback is safe for the same reason `transcriptionIpc` below is:
+  // the callback only ever runs later, when the renderer invokes the channel.
+  registerAppIpc({ showBase: () => router.showBase() });
   // Any settings change — from the renderer or from the tray itself — redraws
   // the native menu, so the two can never show different languages.
   const { apply } = registerSettingsIpc(settings, { onChanged: () => tray?.refresh() });
@@ -200,6 +204,7 @@ async function bootstrap(): Promise<void> {
     sessionsRoot,
     profilesRoot,
     resolveProvider,
+    defaultSettings: () => sessionSettingsFrom(settings.get()),
     onDigestStarted: (sessionId) => {
       broadcastToAllWindows(IPC_CHANNELS.sessionDigestStarted, sessionId);
     },
@@ -279,21 +284,121 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  // Spec "Two windows", "One renderer bundle", "Window lifecycle": this app
+  // opens exactly two windows — the base app (configure the call) and the
+  // session window (the widget floating over it) — both invisible to screen
+  // capture, both served by the same renderer bundle, each told which surface
+  // it is through its own URL.
+  const preloadPath = join(__dirname, "../preload/index.js");
+  // The Phase 2 acceptance harness (`e2e/overlay-acceptance/`), gated on an
+  // env var that is never set in any normal run, dev or packaged. See
+  // `windows/load-renderer.ts` for what it paints and why.
+  const acceptanceMarkerColor = process.env["OVERLAY_ACCEPTANCE_MARKER_COLOR"];
+  const loadFor =
+    (surface: AppSurface) =>
+    (window: BrowserWindow): void => {
+      window.webContents.setWindowOpenHandler(({ url }) => {
+        // Never open an external URL inside the app's own window.
+        void shell.openExternal(url);
+        return { action: "deny" };
+      });
+      loadRenderer(window, {
+        surface,
+        isDev: is.dev,
+        devServerUrl: process.env["ELECTRON_RENDERER_URL"],
+        rendererIndexPath: join(__dirname, "../renderer/index.html"),
+        acceptanceMarkerColor,
+      });
+    };
+
+  // What the session window is currently showing (spec "Sizing"), reported by
+  // its own renderer. Declared before the window because the window reads it:
+  // the widget's collapsed size is transient and must never overwrite the
+  // size the person chose for the panel.
+  let sessionLayout: SessionWindowLayout = { widget: "collapsed", panel: true };
+
+  // Created first so Playwright's `firstWindow()` — and `e2e/app.spec.ts` —
+  // keep meaning the base app.
+  const mainWindow = registerMainWindow({
+    preloadPath,
+    store: mainWindowState,
+    ...(process.platform === "linux" ? { icon } : {}),
+    loadRenderer: loadFor("main"),
+    isQuitting: () => quitting,
+  });
+  const overlay: OverlayWindow = registerOverlayWindow({
+    preloadPath,
+    store: overlayWindowState,
+    ...(process.platform === "linux" ? { icon } : {}),
+    loadRenderer: loadFor("session"),
+    isQuitting: () => quitting,
+    minSize: { width: 320, height: 56 },
+    shouldPersistSize: () => sessionLayout.panel,
+  });
+
+  // Which surface is visible follows the session lifecycle and nothing else —
+  // the decision itself is pure (`windows/window-router.ts`); this is the only
+  // place the real windows are wired to it.
+  const router = createWindowRouter({
+    main: {
+      show: () => mainWindow.show(),
+      hide: () => mainWindow.hide(),
+      isVisible: () => mainWindow.window.isVisible(),
+    },
+    session: {
+      // `restore()`, never `show()`: the session window never steals focus.
+      show: () => overlay.restore(),
+      hide: () => overlay.hide(),
+      isVisible: () => overlay.window.isVisible(),
+    },
+    sessionOnly: Boolean(acceptanceMarkerColor),
+  });
+  // Every "bring the app forward" trigger goes through the router: the Dock/
+  // taskbar (`app.on("activate")` below), the tray's Show item, and a second
+  // launch (`second-instance`, subscribed at module load).
+  activateApp = () => router.activate();
+
+  // Both windows, deliberately: the debug/demo capture-visibility override is
+  // app-wide, so it must never leave one window exposed and the other not.
+  const overlayIpc = registerOverlayIpc({
+    session: overlay,
+    protectedWindows: [mainWindow, overlay],
+  });
+  registerSessionWindowIpc({
+    // Sizing the OS window to the reported layout lands with the widget
+    // itself; what this already does is keep the persistence rule above
+    // honest for whatever the session window is showing.
+    onLayout: (layout) => {
+      sessionLayout = layout;
+    },
+    getSessionWindow: () => overlay.window,
+  });
+
+  // Nothing is on screen until both windows can be shown without a white
+  // flash (Electron's own `show: false` + `ready-to-show` pattern); the router
+  // then decides which one it actually is.
+  void Promise.all([whenReadyToShow(mainWindow.window), whenReadyToShow(overlay.window)]).then(() =>
+    router.start(),
+  );
+
   // Session lifecycle (Phase 9), now also the engine's start/stop trigger
-  // (spec §7): starting a session starts the engine without waiting for
-  // Whisper, and closing one aborts every in-flight ask and then invalidates
-  // the run before the durable close, so no in-flight result can land in a
-  // session that is already closed.
+  // (spec §7) and what moves the app between its two surfaces: starting a
+  // session starts the engine without waiting for Whisper and hands the
+  // screen to the session window, and closing one aborts every in-flight ask
+  // and then invalidates the run before the durable close, so no in-flight
+  // result can land in a session that is already closed.
   registerSessionIpc({
     sessionsRoot,
     sessionManager,
     onStarted: (sessionId) => {
       transcriptionService.start(sessionId);
+      router.onSessionStarted();
     },
     onClosing: () => {
       askIpc.abortAll();
       return transcriptionService.stop();
     },
+    onClosed: () => router.onSessionClosed(),
   });
 
   // Windows-only real system-audio path (`capture/system-audio-strategy.ts`):
@@ -305,32 +410,28 @@ async function bootstrap(): Promise<void> {
     registerDisplayMediaHandler(() => settings.get().captureDisplayId);
   }
 
-  // docs/execution-plan.md Phase 2: the protected overlay is now this app's
-  // primary window, not a second window alongside the Phase 1 shell — see
-  // docs/progress.md's Phase 2 entry for the reasoning.
-  const overlay: OverlayWindow = registerOverlayWindow({
-    preloadPath: join(__dirname, "../preload/index.js"),
-    store: overlayWindowState,
-    ...(process.platform === "linux" ? { icon } : {}),
-    loadRenderer: loadOverlayRenderer,
-    isQuitting: () => quitting,
-  });
-  const overlayIpc = registerOverlayIpc(overlay);
-
-  // docs/execution-plan.md Phase 3: the global shortcut subsystem. Move
-  // actions and toggle-visibility call straight into the live OverlayWindow;
-  // toggle-click-through goes through `overlayIpc.setClickThrough` rather
-  // than `overlay.setClickThrough` directly so a shortcut-driven toggle
+  // docs/execution-plan.md Phase 3: the global shortcut subsystem. The move
+  // and click-through actions belong to the session window and to no other:
+  // `router.sessionTarget()` is `null` unless a session is actually running,
+  // and these are then deliberate no-ops rather than silently moving the base
+  // app around. Toggle-click-through goes through `overlayIpc.setClickThrough`
+  // rather than `overlay.setClickThrough` directly so a shortcut-driven toggle
   // broadcasts to every window's indicator exactly like an IPC-driven one
   // does — one call site for "change it and tell the renderer," reused by
   // both triggers.
+  const moveSession = (direction: MoveDirection): void => {
+    if (router.sessionTarget()) overlay.moveBy(direction);
+  };
   const shortcutHandlers: ShortcutHandlers = {
-    moveOverlayUp: () => overlay.moveBy("up"),
-    moveOverlayDown: () => overlay.moveBy("down"),
-    moveOverlayLeft: () => overlay.moveBy("left"),
-    moveOverlayRight: () => overlay.moveBy("right"),
-    toggleVisibility: () => (overlay.window.isVisible() ? overlay.hide() : overlay.restore()),
+    moveOverlayUp: () => moveSession("up"),
+    moveOverlayDown: () => moveSession("down"),
+    moveOverlayLeft: () => moveSession("left"),
+    moveOverlayRight: () => moveSession("right"),
+    // Whichever surface is current — the session window during a session, the
+    // base app otherwise.
+    toggleVisibility: () => router.toggleVisibility(),
     toggleClickThrough: () => {
+      if (!router.sessionTarget()) return;
       overlayIpc.setClickThrough(!overlay.clickThroughEnabled);
     },
     // docs/execution-plan.md Phase 7 / `09-reimplementation-reference.md` §8:
@@ -389,7 +490,9 @@ async function bootstrap(): Promise<void> {
   });
 
   tray = createTray({
-    window: overlay.window,
+    // "Show" means the base app: the tray is how someone gets back to it
+    // while a session runs, without ending the session.
+    showApp: () => router.showBase(),
     getSettings: () => settings.get(),
     onLocaleChange: (locale: Locale) => apply({ locale }),
     onQuit: () => app.quit(),
@@ -397,11 +500,10 @@ async function bootstrap(): Promise<void> {
 
   app.on("activate", () => {
     // Clicking the Dock/taskbar icon is a deliberate request to bring the app
-    // forward (same as the tray's own "Show" item) — unlike the overlay's own
-    // hide()/restore() (used during a live session), stealing focus here is
-    // exactly what the user asked for.
+    // forward — the router answers with whichever surface is current, so
+    // during a session that is the session window and not the hidden base app.
     if (BrowserWindow.getAllWindows().length === 0) void bootstrap();
-    else overlay.window.show();
+    else router.activate();
   });
 
   app.on("before-quit", () => {

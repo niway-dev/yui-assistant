@@ -5,13 +5,16 @@ import {
   createSession,
   updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
-import { ipcMain } from "electron";
+import { BrowserWindow, ipcMain } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IPC_CHANNELS, type CurrentSession, type SessionSettings } from "@shared/types";
 import { SessionManager } from "../session/session-manager";
 import { registerSessionIpc } from "./session.ipc";
 
+/** Same pattern as `transcription.ipc.test.ts`: unit-test a module that calls live Electron APIs (`ipcMain.handle`, `BrowserWindow.getAllWindows`) without a live Electron process. */
 vi.mock("electron", () => ({
   ipcMain: { handle: vi.fn() },
+  BrowserWindow: { getAllWindows: vi.fn() },
 }));
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
@@ -30,13 +33,31 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   return handler({}, ...args) as Promise<T>;
 }
 
+const DEFAULTS: SessionSettings = {
+  audioMode: "both",
+  captureDisplayId: null,
+  transcriptionMode: "local-whisper",
+  reasoningMode: "gemini",
+};
+
 let sessionsRoot: string;
 let profilesRoot: string;
+let sentTo: { channel: string; payload: unknown }[];
 
 beforeEach(async () => {
   sessionsRoot = await mkdtemp(join(tmpdir(), "overlay-desktop-session-ipc-sessions-"));
   profilesRoot = await mkdtemp(join(tmpdir(), "overlay-desktop-session-ipc-profiles-"));
   vi.mocked(ipcMain.handle).mockClear();
+
+  sentTo = [];
+  vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([
+    {
+      webContents: {
+        send: (channel: string, payload: unknown) => sentTo.push({ channel, payload }),
+      },
+      // only the one member above is ever touched by this module
+    } as unknown as InstanceType<typeof BrowserWindow>,
+  ]);
 });
 
 afterEach(async () => {
@@ -55,6 +76,7 @@ function makeManager(): SessionManager {
       reasoningMode: "gemini",
     }),
     runDigest: async () => ({ kind: "complete", summary: "x" }),
+    defaultSettings: () => DEFAULTS,
   });
 }
 
@@ -76,9 +98,19 @@ describe("registerSessionIpc", () => {
     const result = await invoke<{ sessionId: string }>("session:start", "interview");
     expect(result.sessionId).toBeTypeOf("string");
 
-    await expect(invoke("session:get-current")).resolves.toEqual({
-      sessionId: result.sessionId,
-      profileSlug: "interview",
+    const current = await invoke<CurrentSession | null>("session:get-current");
+    // `startedAt` is a real timestamp (`SessionManager.getCurrentSession()`),
+    // so it can only be checked by type, not by exact value; `settings` is
+    // resolved to the injected `defaultSettings()` since this call started
+    // the session without its own settings (spec "Per-session settings
+    // versus defaults").
+    expect(current).toMatchObject({ sessionId: result.sessionId, profileSlug: "interview" });
+    expect(current?.startedAt).toBeTypeOf("number");
+    expect(current?.settings).toEqual({
+      audioMode: "both",
+      captureDisplayId: null,
+      transcriptionMode: "local-whisper",
+      reasoningMode: "gemini",
     });
   });
 
@@ -93,6 +125,16 @@ describe("registerSessionIpc", () => {
   it("session:close is null when no session is active", async () => {
     registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
     await expect(invoke("session:close")).resolves.toBeNull();
+  });
+
+  it("session:close on an already-idle session broadcasts nothing and never fires onClosed", async () => {
+    const onClosed = vi.fn();
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager(), onClosed });
+
+    await expect(invoke(IPC_CHANNELS.sessionClose)).resolves.toBeNull();
+
+    expect(sentTo).toEqual([]);
+    expect(onClosed).not.toHaveBeenCalled();
   });
 
   it("session:list-history lists real stored sessions", async () => {
@@ -138,6 +180,7 @@ describe("registerSessionIpc", () => {
         reasoningMode: "gemini",
       }),
       runDigest,
+      defaultSettings: () => DEFAULTS,
     });
     registerSessionIpc({ sessionsRoot, sessionManager: manager });
 
@@ -197,5 +240,34 @@ describe("registerSessionIpc", () => {
 
     await expect(invoke("session:close")).resolves.toBeNull();
     expect(onClosing).not.toHaveBeenCalled();
+  });
+
+  it("session:start forwards settings and broadcasts session:changed; close broadcasts null and fires onClosed after the close", async () => {
+    const calls: string[] = [];
+    const sessionManager = makeManager();
+    registerSessionIpc({
+      sessionsRoot,
+      sessionManager,
+      onClosed: (id) => calls.push(`closed:${id}`),
+    });
+    const { sessionId } = await invoke<{ sessionId: string }>(IPC_CHANNELS.sessionStart, "p", {
+      ...DEFAULTS,
+      audioMode: "system",
+    });
+    expect(sessionManager.getCurrentSession()?.settings.audioMode).toBe("system");
+    expect(sentTo).toContainEqual({
+      channel: IPC_CHANNELS.sessionChanged,
+      payload: expect.objectContaining({ sessionId }),
+    });
+    await invoke(IPC_CHANNELS.sessionClose);
+    expect(sentTo).toContainEqual({ channel: IPC_CHANNELS.sessionChanged, payload: null });
+    expect(calls).toEqual([`closed:${sessionId}`]);
+  });
+
+  it("session:start rejects malformed settings", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await expect(invoke(IPC_CHANNELS.sessionStart, "p", { audioMode: "loud" })).rejects.toThrow(
+      /SessionSettings object or nothing/,
+    );
   });
 });

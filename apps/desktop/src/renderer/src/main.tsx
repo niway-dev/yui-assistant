@@ -2,6 +2,7 @@ import "./assets/base.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { resolveSurface } from "@shared/types";
 import { App } from "./app/app";
 import { CaptureVisibilityProvider } from "./app/capture-visibility-context";
 import { ClickThroughProvider } from "./app/click-through-context";
@@ -22,6 +23,11 @@ import { SessionProvider } from "./features/session/session-context";
  * action while its first fetch is in flight.
  */
 async function bootstrap(): Promise<void> {
+  // Which of the app's two windows this bundle is running in — main puts it
+  // in the URL it loads (`src/main/windows/load-renderer.ts`), and this is
+  // the only place the renderer reads it.
+  const surface = resolveSurface(window.location.search);
+
   const [settings, captureVisible, clickThrough, shortcuts, shortcutStatus] = await Promise.all([
     window.api.settings.get(),
     window.api.overlay.getCaptureVisible(),
@@ -41,7 +47,7 @@ async function bootstrap(): Promise<void> {
                 {/* One current session, one copy of it: every panel that reads
                     `useSession()` must see the same one the moment it changes. */}
                 <SessionProvider>
-                  <App />
+                  <App surface={surface} />
                 </SessionProvider>
               </ShortcutsProvider>
             </ClickThroughProvider>

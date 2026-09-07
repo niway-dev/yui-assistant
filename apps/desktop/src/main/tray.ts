@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { Menu, Tray, nativeImage, type BrowserWindow } from "electron";
+import { Menu, Tray, nativeImage } from "electron";
 import { createAppTranslator } from "@invisible-assistant/i18n/core";
 import { SUPPORTED_LOCALES, type Locale } from "@invisible-assistant/i18n";
 import type { AppSettings } from "@shared/types";
@@ -22,12 +22,13 @@ export interface AppTray {
  * catalog the renderer uses, without pulling in React.
  */
 export function createTray(params: {
-  window: BrowserWindow;
+  /** "Show" brings the app forward — which window that means is the window router's decision, never the tray's (spec "Window lifecycle"). */
+  showApp: () => void;
   getSettings: () => AppSettings;
   onLocaleChange: (locale: Locale) => void;
   onQuit: () => void;
 }): AppTray {
-  const { window, getSettings, onLocaleChange, onQuit } = params;
+  const { showApp, getSettings, onLocaleChange, onQuit } = params;
 
   // electron-builder unpacks `resources/` next to the built main bundle, so
   // resolve against __dirname rather than the process cwd.
@@ -40,13 +41,7 @@ export function createTray(params: {
     tray.setToolTip(t("common.appName"));
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        {
-          label: t("tray.show"),
-          click: () => {
-            window.show();
-            window.focus();
-          },
-        },
+        { label: t("tray.show"), click: showApp },
         { type: "separator" },
         {
           label: t("language.label"),

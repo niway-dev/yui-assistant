@@ -24,7 +24,9 @@ import {
   type ReplayFixture,
   type SessionDigestFinishedPayload,
   type SessionEvent,
+  type SessionSettings,
   type SessionSummary,
+  type SessionWindowLayout,
   type ShortcutAction,
   type ShortcutSettings,
   type SubmittedSegment,
@@ -56,6 +58,17 @@ const DEFAULT_PERMISSION_STATUS: PermissionStatus = { microphone: "granted", scr
 const DEFAULT_DISPLAYS: CaptureDisplayOption[] = [
   { id: "1", label: "Display 1 (1920×1080)", isPrimary: true, width: 1920, height: 1080 },
 ];
+
+/** What `installFakeApi` completes a seeded `currentSession` with, and what `session.start()` uses when no `settings` argument is passed — mirrors `AppSettings`' own defaults above. */
+const DEFAULT_SESSION_SETTINGS: SessionSettings = {
+  audioMode: "both",
+  captureDisplayId: null,
+  transcriptionMode: "local-whisper",
+  reasoningMode: "gemini",
+};
+
+/** `CurrentSession.startedAt` for every seeded/started fake session — fixed and arbitrary, just far enough in the past to read as "real" in a widget timer. */
+const DEFAULT_SESSION_STARTED_AT = 1_700_000_000_000;
 
 interface FakeProfileRecord {
   document: ProfileDocumentDto;
@@ -95,8 +108,13 @@ export function installFakeApi(
     /** Auto-delivered (asynchronously, matching real IPC timing) after every `ask.ask()` call, tagged with that call's askId. Defaults to a single `done` event with a fake answer. Set `[]` and drive `emitAskChunk` manually for finer control. */
     askEvents?: AskStreamEvent[];
     geminiHasKey?: boolean;
-    /** Seeds `session.getCurrent()` — `null` (default) means no session is active yet. */
-    currentSession?: CurrentSession | null;
+    /**
+     * Seeds `session.getCurrent()` — omitted (default) means no session is
+     * active yet. `startedAt`/`settings` are optional here: most tests only
+     * care about `sessionId`/`profileSlug`, so any field left out is
+     * completed with `DEFAULT_SESSION_STARTED_AT`/`DEFAULT_SESSION_SETTINGS`.
+     */
+    currentSession?: Partial<CurrentSession> & { sessionId: string; profileSlug: string };
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
     /** Seeds `session.getEvents(sessionId)` per session id — the History detail view's own events. */
@@ -139,8 +157,12 @@ export function installFakeApi(
   geminiHasKey: boolean;
   /** `null` when no session is active — mutate directly, or use `session.start()`/`session.close()` through the fake API itself. */
   currentSession: CurrentSession | null;
+  /** The settings `session.start()` uses whenever its caller omits `settings` — the same defaults a seeded `currentSession` is completed with. */
+  defaultSessionSettings: SessionSettings;
   /** Every profile slug `session.start()` was called with, in order. */
   sessionStartCalls: string[];
+  /** Every `(profileSlug, settings)` pair `session.start()` was called with, in order — `settings` is `undefined` for a call that omitted it. */
+  sessionStarts: Array<{ profileSlug: string; settings?: SessionSettings }>;
   sessionCloseCalls: number;
   /** Every session id `session.generateDigest()` was called with, in order. */
   generateDigestCalls: string[];
@@ -149,6 +171,14 @@ export function installFakeApi(
   emitDigestStarted: (sessionId: string) => void;
   /** Publishes a `session:digest-finished`-shaped event to every subscriber. */
   emitDigestFinished: (payload: SessionDigestFinishedPayload) => void;
+  /** Publishes a `session:changed`-shaped event to every `session.onChanged` subscriber, and updates `currentSession` too — the fake's manual-control counterpart to `session.start()`/`close()`'s own broadcasts. */
+  emitSessionChanged: (session: CurrentSession | null) => void;
+  /** Every layout `sessionWindow.setLayout()` received, in order. */
+  layouts: SessionWindowLayout[];
+  /** Publishes a `session-window:toggle-panel`-shaped event to every `sessionWindow.onTogglePanel` subscriber. */
+  emitTogglePanel: () => void;
+  /** How many times `app.showBase()` was called. */
+  showBaseCalls: number;
   /** Every segment `transcription.submitSegment()` received, in order — pins what the renderer actually submitted. */
   submittedSegments: SubmittedSegment[];
   /** Every reply `transcription.flushComplete()` received, in order. */
@@ -191,9 +221,19 @@ export function installFakeApi(
     captureScreenshotCalls: 0,
     askCalls: [] as AskRequest[],
     geminiHasKey: initial.geminiHasKey ?? false,
-    currentSession: initial.currentSession ?? null,
+    defaultSessionSettings: DEFAULT_SESSION_SETTINGS,
+    currentSession: initial.currentSession
+      ? ({
+          startedAt: DEFAULT_SESSION_STARTED_AT,
+          settings: DEFAULT_SESSION_SETTINGS,
+          ...initial.currentSession,
+        } satisfies CurrentSession)
+      : null,
     sessionStartCalls: [] as string[],
+    sessionStarts: [] as Array<{ profileSlug: string; settings?: SessionSettings }>,
     sessionCloseCalls: 0,
+    layouts: [] as SessionWindowLayout[],
+    showBaseCalls: 0,
     generateDigestCalls: [] as string[],
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
     submittedSegments: [] as SubmittedSegment[],
@@ -232,6 +272,13 @@ export function installFakeApi(
     },
     emitDigestFinished: (payload: SessionDigestFinishedPayload): void => {
       for (const listener of digestFinishedListeners) listener(payload);
+    },
+    emitSessionChanged: (session: CurrentSession | null): void => {
+      state.currentSession = session;
+      for (const listener of sessionChangedListeners) listener(session);
+    },
+    emitTogglePanel: (): void => {
+      for (const listener of togglePanelListeners) listener();
     },
     emitTranscriptionState: (nextState: TranscriptionEngineState): void => {
       state.transcriptionState = nextState;
@@ -274,12 +321,17 @@ export function installFakeApi(
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
+  const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
+  const togglePanelListeners = new Set<() => void>();
 
   const api: DesktopApi = {
     app: {
       getVersion: async () => initial.version ?? "0.1.0",
+      showBase: async () => {
+        state.showBaseCalls += 1;
+      },
     },
     settings: {
       get: async () => state.settings,
@@ -598,16 +650,25 @@ export function installFakeApi(
     },
     session: {
       getCurrent: async () => state.currentSession,
-      start: async (profileSlug: string) => {
+      start: async (profileSlug: string, settings?: SessionSettings) => {
         state.sessionStartCalls = [...state.sessionStartCalls, profileSlug];
+        state.sessionStarts = [...state.sessionStarts, { profileSlug, settings }];
         const sessionId = `fake-session-${state.sessionStartCalls.length}`;
-        state.currentSession = { sessionId, profileSlug };
+        const session: CurrentSession = {
+          sessionId,
+          profileSlug,
+          startedAt: DEFAULT_SESSION_STARTED_AT,
+          settings: settings ?? state.defaultSessionSettings,
+        };
+        state.currentSession = session;
+        for (const listener of sessionChangedListeners) listener(session);
         return { sessionId };
       },
       close: async () => {
         state.sessionCloseCalls += 1;
         const closed = state.currentSession;
         state.currentSession = null;
+        for (const listener of sessionChangedListeners) listener(null);
         if (!closed) return null;
         // Auto-delivered on a macrotask, matching `ask.ask()`'s own
         // "detached, reports back later" timing — never awaited by this
@@ -637,6 +698,19 @@ export function installFakeApi(
       getEvents: async (sessionId: string) => initial.sessionEventsBySessionId?.[sessionId] ?? [],
       generateDigest: async (sessionId: string) => {
         state.generateDigestCalls = [...state.generateDigestCalls, sessionId];
+      },
+      onChanged: (listener) => {
+        sessionChangedListeners.add(listener);
+        return () => sessionChangedListeners.delete(listener);
+      },
+    },
+    sessionWindow: {
+      setLayout: async (layout: SessionWindowLayout) => {
+        state.layouts = [...state.layouts, layout];
+      },
+      onTogglePanel: (listener) => {
+        togglePanelListeners.add(listener);
+        return () => togglePanelListeners.delete(listener);
       },
     },
   };

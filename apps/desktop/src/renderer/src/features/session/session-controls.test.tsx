@@ -104,10 +104,15 @@ describe("SessionControls (docs/execution-plan.md Phase 9's own explicit session
     );
   });
 
-  it("starting a session also starts capture, with the session id and the engine run id main assigned", async () => {
+  // Capture moved to the session window (spec "Data flow"): these controls
+  // live in the base app, which is hidden while a session runs, so driving the
+  // engine from here would leave capture owned by the wrong window.
+  // `useSessionCapture` owns it now — see
+  // `features/session-surface/use-session-capture.test.ts`.
+  it("starting a session no longer touches the capture engine", async () => {
     const user = userEvent.setup();
     const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
-    installFakeApi({
+    const state = installFakeApi({
       profiles: [{ name: "Interview" }],
       transcriptionState: { status: "preparing", engineRunId: "run-1" },
     });
@@ -118,101 +123,23 @@ describe("SessionControls (docs/execution-plan.md Phase 9's own explicit session
     );
     await user.click(screen.getByRole("button", { name: "Start session" }));
 
-    await waitFor(() =>
-      expect(start).toHaveBeenCalledWith({
-        audioMode: "both",
-        captureDisplayId: null,
-        session: { sessionId: "fake-session-1", engineRunId: "run-1" },
-      }),
-    );
+    await waitFor(() => expect(state.sessionStartCalls).toEqual(["interview"]));
+    expect(start).not.toHaveBeenCalled();
   });
 
-  // `captureEngine.start()` returns early while a run is live, so a standalone
-  // run started from the Capture card would keep running with `session: null`
-  // and silently drop every segment — while the card reads "Managed by the
-  // session" and the header reads "Listening". Restart it instead.
-  it("restarts a standalone capture run for the session instead of leaving it unbound", async () => {
+  it("closing a session no longer touches the capture engine either", async () => {
     const user = userEvent.setup();
-    const order: string[] = [];
-    const idle = captureEngine.getSnapshot();
-    vi.spyOn(captureEngine, "getSnapshot").mockReturnValue({ ...idle, isRunning: true });
-    vi.spyOn(captureEngine, "stop").mockImplementation(() => {
-      order.push("engine.stop");
-    });
-    const start = vi.spyOn(captureEngine, "start").mockImplementation(async () => {
-      order.push("engine.start");
-    });
-    installFakeApi({
-      profiles: [{ name: "Interview" }],
-      transcriptionState: { status: "preparing", engineRunId: "run-1" },
-    });
-    renderWithProviders(<SessionControls />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
-    );
-    await user.click(screen.getByRole("button", { name: "Start session" }));
-
-    await waitFor(() => expect(order).toEqual(["engine.stop", "engine.start"]));
-    expect(start).toHaveBeenCalledWith({
-      audioMode: "both",
-      captureDisplayId: null,
-      session: { sessionId: "fake-session-1", engineRunId: "run-1" },
-    });
-  });
-
-  // Spec §7, "Runtime missing / start failure": the session stays open and
-  // capture keeps running with honest meters — no text arrives. The engine's
-  // start is synchronous in main, so a null run id here means it already
-  // failed, not that it is still starting.
-  it("still captures, unbound, when the engine has already failed", async () => {
-    const user = userEvent.setup();
-    const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
-    installFakeApi({
-      profiles: [{ name: "Interview" }],
-      transcriptionState: {
-        status: "error",
-        engineRunId: null,
-        detail: "whisper-cli not found — run the setup script",
-      },
-    });
-    renderWithProviders(<SessionControls />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
-    );
-    await user.click(screen.getByRole("button", { name: "Start session" }));
-
-    await waitFor(() =>
-      expect(start).toHaveBeenCalledWith({
-        audioMode: "both",
-        captureDisplayId: null,
-        session: null,
-      }),
-    );
-    expect(await screen.findByRole("button", { name: "Close session" })).toBeInTheDocument();
-  });
-
-  it("closing a session stops capture first — before the close IPC is even called", async () => {
-    const user = userEvent.setup();
-    const order: string[] = [];
-    installFakeApi({
+    const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
       profiles: [{ name: "Interview" }],
     });
-    vi.spyOn(captureEngine, "stop").mockImplementation(() => {
-      order.push("engine.stop");
-    });
-    const close = window.api.session.close;
-    vi.spyOn(window.api.session, "close").mockImplementation(async () => {
-      order.push("session.close");
-      return close();
-    });
+    const stop = vi.spyOn(captureEngine, "stop");
     renderWithProviders(<SessionControls />);
 
     await user.click(await screen.findByRole("button", { name: "Close session" }));
 
-    await waitFor(() => expect(order).toEqual(["engine.stop", "session.close"]));
+    await waitFor(() => expect(state.sessionCloseCalls).toBe(1));
+    expect(stop).not.toHaveBeenCalled();
   });
 
   it("Close shows how much transcription is still processing, and that closing discards it", async () => {

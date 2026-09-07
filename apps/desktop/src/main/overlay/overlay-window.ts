@@ -53,6 +53,13 @@ export interface OverlayWindow {
    * `OverlayWindowStateStore.update` call.
    */
   moveBy(direction: MoveDirection): void;
+  /**
+   * Resizes the window and sets whether it can be resized afterwards — the
+   * session window's widget/panel size transitions (spec "Two windows, both
+   * protected") use this instead of touching `BrowserWindow` directly, so
+   * there is exactly one call site for the underlying Electron calls.
+   */
+  setSize(size: { width: number; height: number }, resizable: boolean): void;
 }
 
 export interface RegisterOverlayWindowOptions {
@@ -68,6 +75,15 @@ export interface RegisterOverlayWindowOptions {
    * construction now lives in its own module.
    */
   isQuitting: () => boolean;
+  /** Floor for `minWidth`/`minHeight` — defaults to `MIN_WINDOW_SIZE` so every existing call site keeps today's behavior. */
+  minSize?: { width: number; height: number };
+  /**
+   * Whether a resize/move should persist full bounds (the default, `undefined`
+   * behaves as always-true) or only position — the session window's widget
+   * size is transient (spec "Two windows, both protected"), so it persists
+   * `{ x, y }` merged onto the store's current size instead of overwriting it.
+   */
+  shouldPersistSize?: () => boolean;
 }
 
 /**
@@ -84,11 +100,12 @@ export interface RegisterOverlayWindowOptions {
  */
 export function registerOverlayWindow(options: RegisterOverlayWindowOptions): OverlayWindow {
   const bounds = options.store.get();
+  const minSize = options.minSize ?? MIN_WINDOW_SIZE;
 
   const window = new BrowserWindow({
     ...bounds,
-    minWidth: MIN_WINDOW_SIZE.width,
-    minHeight: MIN_WINDOW_SIZE.height,
+    minWidth: minSize.width,
+    minHeight: minSize.height,
     show: false,
     // The four properties the spec calls out by name (§1): frameless,
     // transparent, no shadow, and never fullscreen-able itself — this window
@@ -137,14 +154,16 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
 
   applyPlatformActions(window, platformOverlayActions(process.platform));
 
-  persistBoundsOnChange(window, options.store);
+  persistBoundsOnChange(window, options.store, options.shouldPersistSize);
 
-  // Never `show()` here either — the initial presentation follows the same
-  // "never steal focus" rule as restore (see `restore()` below). A window
-  // that grabs focus the instant a live session starts would be exactly the
-  // kind of interruption N3 (reactive, never proactive) rules out.
-  window.on("ready-to-show", () => window.showInactive());
-
+  // This window is never shown from here. Which surface is visible follows
+  // the session lifecycle now (spec "Window lifecycle"), and that decision
+  // belongs to the window router — `src/main/index.ts` waits for both windows
+  // to be ready to show and then calls `router.start()`. Whenever the router
+  // does show this one it goes through `restore()`, so the "never steal
+  // focus" rule (see `restore()` below) still holds: a window that grabbed
+  // focus the instant a live session started would be exactly the kind of
+  // interruption N3 (reactive, never proactive) rules out.
   window.on("close", (event) => {
     if (options.isQuitting()) return;
     event.preventDefault();
@@ -183,6 +202,10 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
       const next = computeOverlayMove(direction, { x, y }, workAreaSize);
       window.setPosition(next.x, next.y);
     },
+    setSize: (size: { width: number; height: number }, resizable: boolean): void => {
+      window.setResizable(resizable);
+      window.setSize(size.width, size.height, false);
+    },
   };
 }
 
@@ -212,14 +235,34 @@ function applyPlatformActions(
  * `resize`/`move` fire many times a second during a drag; a synchronous
  * write-then-rename on every tick would be wasteful, so the last one in a
  * burst wins.
+ *
+ * Shared by both window kinds this app opens — the overlay/session window
+ * (via `registerOverlayWindow`, below) and the base app window
+ * (`registerMainWindow` in `../windows/main-window.ts`) — rather than each
+ * duplicating the same timer/getSize/getPosition/store.update block.
+ *
+ * `shouldPersistSize`, when given, gates whether a resize is durable: when it
+ * returns `false` (e.g. the session window's widget/panel size, which is
+ * transient), only `{ x, y }` is persisted, merged onto the store's current
+ * size rather than overwriting it with the transient one. Omitting it (as
+ * `registerMainWindow` does) means the full bounds are always persisted —
+ * the same as passing a predicate that always returns `true`.
  */
-function persistBoundsOnChange(window: BrowserWindow, store: OverlayWindowStateStore): void {
+export function persistBoundsOnChange(
+  window: BrowserWindow,
+  store: OverlayWindowStateStore,
+  shouldPersistSize?: () => boolean,
+): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedulePersist = (): void => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      const [width, height] = window.getSize();
       const [x, y] = window.getPosition();
+      if (shouldPersistSize && !shouldPersistSize()) {
+        store.update({ ...store.get(), x, y });
+        return;
+      }
+      const [width, height] = window.getSize();
       store.update({ width, height, x, y });
     }, 300);
   };

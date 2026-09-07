@@ -1,7 +1,12 @@
 import { listSessions, readSessionEvents } from "@invisible-assistant/overlay-core/session-store";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
-import { ipcMain } from "electron";
-import { IPC_CHANNELS, type CurrentSession, type SessionSummary } from "@shared/types";
+import { BrowserWindow, ipcMain } from "electron";
+import {
+  IPC_CHANNELS,
+  isSessionSettings,
+  type CurrentSession,
+  type SessionSummary,
+} from "@shared/types";
 import type { SessionManager } from "../session/session-manager";
 
 export interface RegisterSessionIpcOptions {
@@ -11,6 +16,8 @@ export interface RegisterSessionIpcOptions {
   onStarted?: (sessionId: string) => void;
   /** Awaited before the durable close — `bootstrap()` invalidates the transcription run here. Must be fast (spec §7). */
   onClosing?: (sessionId: string) => Promise<void>;
+  /** Fired after the durable close and the `session:changed` broadcast — `bootstrap()` stops the transcription engine here. */
+  onClosed?: (sessionId: string) => void;
 }
 
 /**
@@ -21,11 +28,12 @@ export interface RegisterSessionIpcOptions {
  * regardless of digest latency (D24), so this handler needs no extra
  * unawaited-work plumbing of its own.
  *
- * The optional `onStarted`/`onClosing` hooks are the one seam another
- * subsystem hangs off the session lifecycle (Phase 11's transcription engine —
- * see `bootstrap()`). They are deliberately *not* a second `SessionManager`
- * responsibility: starting/stopping a Whisper child is an app-composition
- * concern, and keeping it here leaves `SessionManager` free of it.
+ * The optional `onStarted`/`onClosing`/`onClosed` hooks are the one seam
+ * another subsystem hangs off the session lifecycle (Phase 11's
+ * transcription engine — see `bootstrap()`). They are deliberately *not* a
+ * second `SessionManager` responsibility: starting/stopping a Whisper child
+ * is an app-composition concern, and keeping it here leaves `SessionManager`
+ * free of it.
  *
  * The `digest-started`/`digest-finished` *broadcast* channels are
  * deliberately **not** wired here: `SessionManager`'s `onDigestStarted`/
@@ -34,24 +42,41 @@ export interface RegisterSessionIpcOptions {
  * see that file's own comment for why the ordering makes that the simpler,
  * correct place for it, mirroring `registerOverlayWindow`'s own inline
  * `isQuitting`/`loadRenderer` callbacks in the same file.
+ *
+ * `session:changed` (spec "Data flow") is broadcast to every window right
+ * after a successful start (once `onStarted` has run) and right after a
+ * close that actually closed something (with `null`, before `onClosed`
+ * runs) — never for a `close` on an already-idle session, since nothing
+ * changed. The second window's own `SessionProvider` (a later task) follows
+ * the current session without a remount purely off this broadcast.
  */
 export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
   const { sessionsRoot, sessionManager } = options;
 
-  ipcMain.handle(IPC_CHANNELS.sessionGetCurrent, (): CurrentSession | null => {
-    const sessionId = sessionManager.getCurrentSessionId();
-    const profileSlug = sessionManager.getCurrentProfileSlug();
-    return sessionId && profileSlug ? { sessionId, profileSlug } : null;
-  });
+  const broadcast = (channel: string, payload: unknown): void => {
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, payload);
+  };
+
+  ipcMain.handle(IPC_CHANNELS.sessionGetCurrent, (): CurrentSession | null =>
+    sessionManager.getCurrentSession(),
+  );
 
   ipcMain.handle(
     IPC_CHANNELS.sessionStart,
-    async (_event, rawProfileSlug: unknown): Promise<{ sessionId: string }> => {
+    async (
+      _event,
+      rawProfileSlug: unknown,
+      rawSettings: unknown,
+    ): Promise<{ sessionId: string }> => {
       if (typeof rawProfileSlug !== "string" || rawProfileSlug.length === 0) {
         throw new Error("session:start expects a non-empty profile slug");
       }
-      const result = await sessionManager.startSession(rawProfileSlug);
+      if (rawSettings !== undefined && !isSessionSettings(rawSettings)) {
+        throw new Error("session:start expects a SessionSettings object or nothing");
+      }
+      const result = await sessionManager.startSession(rawProfileSlug, rawSettings);
       options.onStarted?.(result.sessionId);
+      broadcast(IPC_CHANNELS.sessionChanged, sessionManager.getCurrentSession());
       return result;
     },
   );
@@ -59,7 +84,15 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
   ipcMain.handle(IPC_CHANNELS.sessionClose, async (): Promise<{ sessionId: string } | null> => {
     const current = sessionManager.getCurrentSessionId();
     if (current) await options.onClosing?.(current);
-    return sessionManager.closeSession();
+    const result = await sessionManager.closeSession();
+    // Skip the broadcast (and `onClosed`) when there was nothing to close —
+    // mirrors `onClosing`'s own "skip when idle" guard above; nothing
+    // actually changed, so nothing should be announced as changed.
+    if (result) {
+      broadcast(IPC_CHANNELS.sessionChanged, null);
+      options.onClosed?.(result.sessionId);
+    }
+    return result;
   });
 
   ipcMain.handle(

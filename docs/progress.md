@@ -4287,3 +4287,25 @@ a reviewer's. `ask-session.ts`'s own doc comment still states the stronger guara
 corrected in the same change.
 
 ---
+
+## Phase 11 — Two-surface session flow (in progress, Block 1 of 5)
+
+The interface is being reshaped into two surfaces: a base app where a call is configured, and a
+session window — a widget with its panel — that floats over the call once one starts. The design is
+`docs/superpowers/specs/2026-09-06-two-surface-session-flow-design.md`; the plan that implements it
+is `docs/superpowers/plans/2026-09-06-two-surface-session-flow.md`, split into five blocks, one pull
+request each.
+
+**Block 1 landed the windows and the lifecycle.** The app now opens a base window
+(`?surface=main`) alongside the session window (`?surface=session`, the former overlay), both
+invisible to screen capture through the same gate, both served by one renderer bundle that reads its
+surface from its own URL. A window router hides the base app and reveals the session window when a
+session starts, and reverses it on close; every "bring the app forward" path — dock, tray, a second
+launch — goes through it. Sessions now carry the settings they started with, stored on `session.json`
+and broadcast to both windows as `session:changed`, and capture belongs to the session window rather
+than to the base app's controls.
+
+What Block 1 deliberately does not do: the base app still shows the old tab shell rather than the
+sidebar and Home (Block 2), and the session window's body is a placeholder — the widget is Block 3,
+the panel Block 4, and the removal of the old shell plus this entry's full rewrite are Block 5's
+Task 14 and Task 15.

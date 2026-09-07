@@ -249,3 +249,18 @@ describe("deleteSession", () => {
     expect(await readSessionMetadata(sessionsRoot, handle.sessionId)).toBeNull();
   });
 });
+
+describe("session settings (two-surface flow)", () => {
+  it("stores the settings object on session.json and reads it back; absent when not given", async () => {
+    const withSettings = await createSession(sessionsRoot, {
+      profileSlug: "p",
+      settings: { audioMode: "both", captureDisplayId: null },
+    });
+    expect((await readSessionMetadata(sessionsRoot, withSettings.sessionId))?.settings).toEqual({
+      audioMode: "both",
+      captureDisplayId: null,
+    });
+    const without = await createSession(sessionsRoot, { profileSlug: "p" });
+    expect((await readSessionMetadata(sessionsRoot, without.sessionId))?.settings).toBeUndefined();
+  });
+});

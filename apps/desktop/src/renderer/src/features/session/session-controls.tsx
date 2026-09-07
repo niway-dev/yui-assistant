@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { useSettings } from "@renderer/app/settings-context";
-import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
 import { Button } from "@renderer/ui/button";
@@ -13,15 +11,17 @@ import { useSession } from "./session-context";
  * This build's explicit "start/close a session" trigger
  * (`docs/execution-plan.md` Phase 9) — an ordinary UI action, alongside the
  * existing capture controls, exactly the shape the task's own scope notes
- * describe. Since Phase 11 it is also what drives capture (spec §7): Start
- * runs the session IPC and then hands the capture engine the session id plus
- * the engine run id main assigned for it, and Close stops capture *before*
- * closing, so no audio is submitted against a run main has already
- * invalidated.
+ * describe.
+ *
+ * It does *not* drive capture. These controls live in the base app, which the
+ * window router hides for the length of a session (spec "Window lifecycle"),
+ * so the engine would be owned by a window that is not even on screen. The
+ * session window owns capture instead — `features/session-surface/
+ * use-session-capture.ts`, which starts it the moment a session becomes
+ * current, whichever window started it.
  */
 export function SessionControls() {
   const t = useTranslations();
-  const { settings } = useSettings();
   const { profiles } = useProfiles();
   const { currentSession, loading, lastDigestStatus, start, close, error } = useSession();
   const engine = useTranscriptionState();
@@ -37,32 +37,6 @@ export function SessionControls() {
     setBusy(true);
     try {
       await start(effectiveSlug);
-      // Both re-read from main rather than assumed: `start` swallows a failed
-      // session start into its own error state, and the engine run id is
-      // main's to assign.
-      const current = await window.api.session.getCurrent();
-      const engineState = await window.api.transcription.getState();
-      if (!current) return;
-
-      // A standalone run (the Capture card's own Start) already owns the
-      // engine, and `start()` returns early while one is live — it would go on
-      // running with `session: null`, dropping every segment while the card
-      // reads "Managed by the session". Restart it: a fresh run also means
-      // fresh VAD state and sequences for this session.
-      const snapshot = captureEngine.getSnapshot();
-      if (snapshot.isRunning || snapshot.isStarting) captureEngine.stop();
-
-      await captureEngine.start({
-        audioMode: settings.audioMode,
-        captureDisplayId: settings.captureDisplayId,
-        // Main assigns the run id synchronously, so a null one here means the
-        // engine already failed (runtime missing, spawn failure) — spec §7's
-        // "Runtime missing" row: the session stays open and capture keeps
-        // running with honest meters, it simply submits nothing.
-        session: engineState.engineRunId
-          ? { sessionId: current.sessionId, engineRunId: engineState.engineRunId }
-          : null,
-      });
     } finally {
       setBusy(false);
     }
@@ -72,7 +46,6 @@ export function SessionControls() {
     if (busy) return;
     setBusy(true);
     try {
-      captureEngine.stop();
       await close();
     } finally {
       setBusy(false);

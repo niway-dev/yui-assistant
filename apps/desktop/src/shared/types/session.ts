@@ -13,10 +13,39 @@ export type {
 export type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
+import { isAudioMode, type AudioMode } from "./capture";
+import {
+  isReasoningMode,
+  isTranscriptionMode,
+  type ReasoningMode,
+  type TranscriptionMode,
+} from "./ai";
+
+/** This session's own copy of the capture and engine choices (spec "Per-session settings versus defaults"). Seeded from `AppSettings` on Home, never written back. */
+export interface SessionSettings {
+  audioMode: AudioMode;
+  captureDisplayId: string | null;
+  transcriptionMode: TranscriptionMode;
+  reasoningMode: ReasoningMode;
+}
+
+export function isSessionSettings(value: unknown): value is SessionSettings {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    isAudioMode(v["audioMode"]) &&
+    (v["captureDisplayId"] === null || typeof v["captureDisplayId"] === "string") &&
+    isTranscriptionMode(v["transcriptionMode"]) &&
+    isReasoningMode(v["reasoningMode"])
+  );
+}
 
 export interface CurrentSession {
   sessionId: string;
   profileSlug: string;
+  /** Epoch ms; the widget's timer counts from here. */
+  startedAt: number;
+  settings: SessionSettings;
 }
 
 /** main -> renderer, broadcast on `session:digest-finished` — see `session.ipc.ts`. */

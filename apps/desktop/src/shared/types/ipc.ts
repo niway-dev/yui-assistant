@@ -153,6 +153,14 @@ export const IPC_CHANNELS = {
   transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
   /** Ask's "recent speech still processing" decision: wait / proceed / cancel. */
   askResolvePending: "ask:resolve-pending",
+  /** main -> all windows: the current session changed (started or closed) — the session window's provider follows it without a remount. */
+  sessionChanged: "session:changed",
+  /** renderer (session window) -> main: what the session window is showing, so main can size it (spec "Sizing"). */
+  sessionWindowSetLayout: "session-window:set-layout",
+  /** main -> session window: the `togglePanel` shortcut fired. */
+  sessionWindowTogglePanel: "session-window:toggle-panel",
+  /** renderer -> main: bring the base app forward without ending the session. */
+  appShowBase: "app:show-base",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

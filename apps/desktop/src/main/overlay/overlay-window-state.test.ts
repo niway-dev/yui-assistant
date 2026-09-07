@@ -69,4 +69,19 @@ describe("OverlayWindowStateStore", () => {
 
     expect(JSON.parse(readFileSync(filePath, "utf8"))).toEqual({ width: 480, height: 600 });
   });
+
+  it("uses the given defaults when no file exists", () => {
+    const store = new OverlayWindowStateStore(filePath, { width: 1100, height: 760 });
+
+    expect(store.get()).toEqual({ width: 1100, height: 760 });
+  });
+
+  it("still enforces MIN_WINDOW_SIZE with custom defaults", () => {
+    const store = new OverlayWindowStateStore(filePath, { width: 1100, height: 760 });
+
+    expect(store.update({ width: 10, height: 10 })).toEqual({
+      width: MIN_WINDOW_SIZE.width,
+      height: MIN_WINDOW_SIZE.height,
+    });
+  });
 });

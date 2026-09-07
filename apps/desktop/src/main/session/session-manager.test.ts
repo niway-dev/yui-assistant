@@ -9,7 +9,15 @@ import {
 } from "@invisible-assistant/overlay-core/session-store";
 import { createSession } from "@invisible-assistant/overlay-core/session-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionSettings } from "@shared/types";
 import { SessionManager } from "./session-manager";
+
+const DEFAULTS: SessionSettings = {
+  audioMode: "both",
+  captureDisplayId: null,
+  transcriptionMode: "local-whisper",
+  reasoningMode: "gemini",
+};
 
 let sessionsRoot: string;
 let profilesRoot: string;
@@ -37,6 +45,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
     });
     expect(manager.isSessionActive()).toBe(false);
     expect(manager.getCurrentSessionId()).toBeNull();
@@ -48,6 +57,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
     });
 
     const { sessionId } = await manager.startSession("interview");
@@ -67,6 +77,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
     });
     await manager.startSession("interview");
     await expect(manager.startSession("meeting")).rejects.toThrow(/already active/);
@@ -77,6 +88,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
     });
     await manager.startSession("interview");
 
@@ -91,6 +103,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
     });
     await expect(
       manager.eventLog.append({ t: 1, kind: "speech", speaker: "them", text: "x" }),
@@ -102,6 +115,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
     });
     await expect(manager.eventLog.readAll()).resolves.toEqual([]);
   });
@@ -111,6 +125,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
     });
     await expect(manager.closeSession()).resolves.toBeNull();
   });
@@ -120,6 +135,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       runDigest: async () => ({ kind: "complete", summary: "x" }) satisfies DigestRunOutcome,
     });
     const { sessionId } = await manager.startSession("interview");
@@ -134,6 +150,37 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const metadata = await readSessionMetadata(sessionsRoot, sessionId);
     expect(metadata?.endedAt).toBeTypeOf("number");
   });
+
+  it("startSession stores the given settings and getCurrentSession returns them with startedAt", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
+    });
+    const { sessionId } = await manager.startSession("p", { ...DEFAULTS, audioMode: "microphone" });
+    const current = manager.getCurrentSession();
+    expect(current).toMatchObject({
+      sessionId,
+      profileSlug: "p",
+      settings: { audioMode: "microphone" },
+    });
+    expect(typeof current?.startedAt).toBe("number");
+    expect((await readSessionMetadata(sessionsRoot, sessionId))?.settings).toMatchObject({
+      audioMode: "microphone",
+    });
+  });
+
+  it("falls back to the defaults when a session was started without settings", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
+    });
+    await manager.startSession("p");
+    expect(manager.getCurrentSession()?.settings).toEqual(DEFAULTS);
+  });
 });
 
 describe("SessionManager — close is instant regardless of digest latency (D24 / this phase's own exit criterion)", () => {
@@ -143,6 +190,7 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       // Deliberately never resolves. If SessionManager.closeSession ever
       // awaited this (directly or indirectly), the test below would hang
       // until Vitest's own timeout — that failure mode IS the proof, not a
@@ -168,6 +216,7 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       onDigestStarted: (sessionId) => started.push(sessionId),
       runDigest: () => new Promise<DigestRunOutcome>(() => {}),
     });
@@ -195,6 +244,7 @@ describe("SessionManager — the digest actually completes and reports back (not
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       onDigestFinished: (sessionId, outcome) => finished.push({ sessionId, outcome }),
       runDigest: () => digestPromise,
     });
@@ -227,6 +277,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       runDigest,
     });
 
@@ -264,6 +315,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       runDigest,
     });
 
@@ -300,6 +352,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       runDigest,
       onDigestFinished: () => firstDigestFinished(),
     });
@@ -313,6 +366,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       runDigest,
     });
     await secondLaunchManager.resumePendingDigests();
@@ -336,6 +390,7 @@ describe("SessionManager — generateDigest (D24's own manual 'Generate summary'
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       runDigest,
     });
 
@@ -352,6 +407,7 @@ describe("SessionManager — generateDigest (D24's own manual 'Generate summary'
       sessionsRoot,
       profilesRoot,
       resolveProvider: async () => OK_RESULT,
+      defaultSettings: () => DEFAULTS,
       runDigest,
     });
     await manager.generateDigest("does-not-exist");

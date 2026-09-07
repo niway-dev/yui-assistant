@@ -18,6 +18,24 @@ import {
   sessionDir,
   type SessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
+import { isSessionSettings, type CurrentSession, type SessionSettings } from "@shared/types";
+import type { AppSettings } from "@shared/types/settings";
+
+/**
+ * `AppSettings` -> `SessionSettings`: the four capture/engine fields a
+ * session freezes at start time (spec "Per-session settings versus
+ * defaults"). Exported so `index.ts`'s `defaultSettings` dep and Home
+ * (Block 2 — seeding the start dialog) share one definition of "which
+ * global settings a session cares about."
+ */
+export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
+  return {
+    audioMode: settings.audioMode,
+    captureDisplayId: settings.captureDisplayId,
+    transcriptionMode: settings.transcriptionMode,
+    reasoningMode: settings.reasoningMode,
+  };
+}
 
 export interface SessionEventLog {
   append(event: SessionEvent): Promise<void>;
@@ -43,6 +61,8 @@ export interface SessionManagerDeps {
   onDigestFinished?: (sessionId: string, outcome: DigestRunOutcome) => void;
   /** Injectable so tests can control digest timing without a real provider call — defaults to the real `runSessionDigest`. This is exactly what makes "close is instant regardless of digest latency" independently, isolatedly testable: inject a never-resolving promise and prove `closeSession()`'s own returned promise still resolves. */
   runDigest?: RunDigestFn;
+  /** The current global settings, projected to `SessionSettings` — `getCurrentSession()`'s fallback for a session started without its own settings (an older caller, or one that omitted them). */
+  defaultSettings: () => SessionSettings;
 }
 
 /**
@@ -72,17 +92,45 @@ export class SessionManager {
     return this.current?.profileSlug ?? null;
   }
 
+  /**
+   * The full current session for the renderer — settings resolved: the
+   * session's own (validated with `isSessionSettings`, in case an older
+   * stored session's opaque `settings` field doesn't parse) or, absent
+   * that, the injected defaults. `null` when no session is active.
+   */
+  getCurrentSession(): CurrentSession | null {
+    if (!this.current) return null;
+    return {
+      sessionId: this.current.sessionId,
+      profileSlug: this.current.profileSlug,
+      startedAt: this.current.startedAt,
+      settings: isSessionSettings(this.current.settings)
+        ? this.current.settings
+        : this.deps.defaultSettings(),
+    };
+  }
+
   isSessionActive(): boolean {
     return this.current !== null;
   }
 
-  async startSession(profileSlug: string): Promise<{ sessionId: string }> {
+  async startSession(
+    profileSlug: string,
+    settings?: SessionSettings,
+  ): Promise<{ sessionId: string }> {
     if (this.current) {
       throw new Error(
         "session-manager: a session is already active; close it before starting another.",
       );
     }
-    const handle = await createSession(this.deps.sessionsRoot, { profileSlug });
+    const handle = await createSession(this.deps.sessionsRoot, {
+      profileSlug,
+      // `{ ...settings }`, not `settings` itself: `CreateSessionInput.settings`
+      // is deliberately opaque (`Record<string, unknown>`, no index signature
+      // on `SessionSettings`) — spreading into a fresh literal here is what
+      // makes this assignable without an unsafe cast.
+      ...(settings ? { settings: { ...settings } } : {}),
+    });
     this.current = handle.metadata;
     return { sessionId: handle.sessionId };
   }
