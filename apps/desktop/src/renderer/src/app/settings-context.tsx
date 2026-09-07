@@ -25,6 +25,7 @@ interface SettingsContextValue {
   setHasCompletedOnboarding: (hasCompletedOnboarding: boolean) => Promise<void>;
   setTranscriptionMode: (transcriptionMode: TranscriptionMode) => Promise<void>;
   setReasoningMode: (reasoningMode: ReasoningMode) => Promise<void>;
+  setTranscriptionModelId: (transcriptionModelId: string) => Promise<void>;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -75,6 +76,10 @@ export function SettingsProvider({
     setSettings(await window.api.settings.update({ reasoningMode }));
   }, []);
 
+  const setTranscriptionModelId = useCallback(async (transcriptionModelId: string) => {
+    setSettings(await window.api.settings.update({ transcriptionModelId }));
+  }, []);
+
   const value = useMemo(
     () => ({
       settings,
@@ -85,6 +90,7 @@ export function SettingsProvider({
       setHasCompletedOnboarding,
       setTranscriptionMode,
       setReasoningMode,
+      setTranscriptionModelId,
     }),
     [
       settings,
@@ -95,6 +101,7 @@ export function SettingsProvider({
       setHasCompletedOnboarding,
       setTranscriptionMode,
       setReasoningMode,
+      setTranscriptionModelId,
     ],
   );
 

@@ -14,6 +14,8 @@ import {
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
   type DesktopApi,
+  type DownloadOutcome,
+  type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
   type PermissionKind,
@@ -213,6 +215,18 @@ const api: DesktopApi = {
       const handler = (_event: unknown, visible: boolean): void => listener(visible);
       ipcRenderer.on(IPC_CHANNELS.panelVisibilityChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.panelVisibilityChanged, handler);
+    },
+  },
+  models: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.modelsList),
+    download: (modelId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.modelsDownload, modelId) as Promise<DownloadOutcome>,
+    cancel: (modelId: string) => ipcRenderer.invoke(IPC_CHANNELS.modelsCancel, modelId),
+    remove: (modelId: string) => ipcRenderer.invoke(IPC_CHANNELS.modelsRemove, modelId),
+    onProgress: (listener: (progress: DownloadProgress) => void) => {
+      const handler = (_event: unknown, progress: DownloadProgress): void => listener(progress);
+      ipcRenderer.on(IPC_CHANNELS.modelsProgressChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.modelsProgressChanged, handler);
     },
   },
 };

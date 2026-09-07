@@ -48,6 +48,9 @@ export type {
 } from "./profiles";
 export { THREAD_NAVIGATE_ACTIONS } from "./thread";
 export type { SessionEvent, ThreadNavigateAction } from "./thread";
+export { catalogEntry, modelDownloadUrl, WHISPER_CATALOG } from "../models/catalog";
+export type { WhisperCatalog, WhisperModelEntry } from "../models/catalog";
+export type { DownloadOutcome, DownloadProgress, ModelState } from "./models";
 export {
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_REASONING_MODE,

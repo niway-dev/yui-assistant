@@ -82,6 +82,22 @@
     "geminiApiKeyClear": "Quitar",
     "geminiApiKeyNotSet": "Sin configurar"
   },
+  "models": {
+    "title": "Modelo de transcripción",
+    "hint": "Se descarga una vez y se queda en esta máquina.",
+    "nextSession": "La próxima sesión usa: {model}",
+    "select": "Usar {model} en la próxima sesión",
+    "download": "Descargar",
+    "cancel": "Cancelar",
+    "remove": "Borrar",
+    "onDisk": "En esta máquina",
+    "notDownloaded": "Sin descargar",
+    "downloading": "{received} de {total}",
+    "checksumFailed": "La descarga no coincidió con su suma de verificación y se descartó.",
+    "blockedBySession": "Las descargas esperan mientras hay una sesión activa.",
+    "multilingual": "Todos los idiomas",
+    "englishOnly": "Solo inglés"
+  },
   "overlay": {
     "captureVisibleBanner": "⚠ Visible en capturas de pantalla — no protegido en este momento",
     "clickThroughBanner": "◇ Clic a través activo — los clics pasan a la app de detrás"

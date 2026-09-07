@@ -82,6 +82,22 @@
     "geminiApiKeyClear": "Remove",
     "geminiApiKeyNotSet": "Not set"
   },
+  "models": {
+    "title": "Transcription model",
+    "hint": "Downloaded once and kept on this machine.",
+    "nextSession": "Next session uses: {model}",
+    "select": "Use {model} next session",
+    "download": "Download",
+    "cancel": "Cancel",
+    "remove": "Delete",
+    "onDisk": "On this machine",
+    "notDownloaded": "Not downloaded",
+    "downloading": "{received} of {total}",
+    "checksumFailed": "The download did not match its checksum and was discarded.",
+    "blockedBySession": "Downloads pause while a session is running.",
+    "multilingual": "All languages",
+    "englishOnly": "English only"
+  },
   "overlay": {
     "captureVisibleBanner": "⚠ Visible in screen captures — not protected right now",
     "clickThroughBanner": "◇ Click-through is on — clicks pass through to the app behind it"

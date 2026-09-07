@@ -82,7 +82,7 @@ export function catalogEntry(id: string): WhisperModelEntry | null;
 export function modelDownloadUrl(entry: WhisperModelEntry): string;
 ```
 
-- [ ] **Step 1: Write the failing tests** — `catalog.test.ts`:
+- [x] **Step 1: Write the failing tests** — `catalog.test.ts`:
 
 ```ts
 it("carries every field each entry needs, with no placeholder values", () => {
@@ -125,9 +125,9 @@ it("is the only place a model checksum is written down", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd apps/desktop && bunx vitest run src/shared/models --project main` → FAIL, module missing.
+- [x] **Step 2: Run** `cd apps/desktop && bunx vitest run src/shared/models --project main` → FAIL, module missing.
 
-- [ ] **Step 3: Implement.** Write the JSON with the values from the table above, `revision: 1`, `sourceRevision: "5359861c739e955e79d9a303bcbc70fb988958b1"`, `runtime: "v1.9.2"`, `license: "MIT"` for both, `benchmark: null`. `languages` is `["en"]` for `small.en` and `["*"]` for `large-v3-turbo`. `catalog.ts` imports the JSON (`resolveJsonModule` is already on), validates its shape once at module load and throws on a malformed catalog — a broken catalog must fail loudly at startup, not silently offer nothing.
+- [x] **Step 3: Implement.** Write the JSON with the values from the table above, `revision: 1`, `sourceRevision: "5359861c739e955e79d9a303bcbc70fb988958b1"`, `runtime: "v1.9.2"`, `license: "MIT"` for both, `benchmark: null`. `languages` is `["en"]` for `small.en` and `["*"]` for `large-v3-turbo`. `catalog.ts` imports the JSON (`resolveJsonModule` is already on), validates its shape once at module load and throws on a malformed catalog — a broken catalog must fail loudly at startup, not silently offer nothing.
 
   In the script: delete `model_sha256()` and read the catalog with `bun`, which the repo already requires:
 
@@ -141,9 +141,9 @@ model_field() {
 
 Then `EXPECTED="$(model_field "$MODEL" sha256)"` and the URL from `sourceRevision` and `file`. Keep the script's existing "no pinned checksum → exit 1" behaviour for an unknown model.
 
-- [ ] **Step 4: Run** the tests → PASS, then run the script's own path once with an already-present model to confirm it still short-circuits rather than re-downloading.
+- [x] **Step 4: Run** the tests → PASS, then run the script's own path once with an already-present model to confirm it still short-circuits rather than re-downloading.
 
-- [ ] **Step 5: Commit** `feat(desktop): one model catalog, read by both the app and the setup script`.
+- [x] **Step 5: Commit** `feat(desktop): one model catalog, read by both the app and the setup script`.
 
 ---
 
@@ -174,7 +174,7 @@ export interface DownloadModelOptions {
 export function downloadModel(options: DownloadModelOptions): Promise<DownloadOutcome>;
 ```
 
-- [ ] **Step 1: Write the failing tests** against a `node:http` server, the way `whisper-server-transcription.test.ts` already does — never Hugging Face. Four cases:
+- [x] **Step 1: Write the failing tests** against a `node:http` server, the way `whisper-server-transcription.test.ts` already does — never Hugging Face. Four cases:
 
 ```ts
 it("downloads, verifies and renames into place", async () => {
@@ -208,13 +208,13 @@ it("keeps the partial when cancelled, so cancelling is not discarding", async ()
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL.
+- [x] **Step 2: Run** → FAIL.
 
-- [ ] **Step 3: Implement.** Stat the `.partial` if present and send `Range: bytes=<size>-`; a `206` continues, a `200` means the server ignored the range so the partial is truncated and started again. Append each chunk, call `onProgress` with the running total (existing partial size included, so the fraction is of the whole file). On completion hash the whole `.partial`, compare, then `renameSync` onto the real path — the same write-then-rename shape `overlay-window-state.ts` uses. On a checksum failure delete the partial: a body that hashed wrong is not a resumption point. On abort, leave it.
+- [x] **Step 3: Implement.** Stat the `.partial` if present and send `Range: bytes=<size>-`; a `206` continues, a `200` means the server ignored the range so the partial is truncated and started again. Append each chunk, call `onProgress` with the running total (existing partial size included, so the fraction is of the whole file). On completion hash the whole `.partial`, compare, then `renameSync` onto the real path — the same write-then-rename shape `overlay-window-state.ts` uses. On a checksum failure delete the partial: a body that hashed wrong is not a resumption point. On abort, leave it.
 
-- [ ] **Step 4: Run** → PASS.
+- [x] **Step 4: Run** → PASS.
 
-- [ ] **Step 5: Commit** `feat(desktop): a resumable, checksum-verified model download`.
+- [x] **Step 5: Commit** `feat(desktop): a resumable, checksum-verified model download`.
 
 ---
 
@@ -242,7 +242,7 @@ remove(modelId: string): Promise<void>;
 onProgress(listener: (progress: DownloadProgress) => void): () => void;
 ```
 
-- [ ] **Step 1: Write the failing tests** — `models.ipc.test.ts` with a fake `downloadModel` and a temp directory:
+- [x] **Step 1: Write the failing tests** — `models.ipc.test.ts` with a fake `downloadModel` and a temp directory:
 
 ```ts
 it("reports what is on disk and what is not", async () => { /* one file present, one absent */ });
@@ -258,15 +258,15 @@ it("refuses an unknown model id rather than building a path from it", async () =
 it("deletes a model that is on disk, and is a no-op for one that is not", async () => {});
 ```
 
-- [ ] **Step 2: Run** → FAIL.
+- [x] **Step 2: Run** → FAIL.
 
-- [ ] **Step 3: Implement.** `registerModelsIpc({ modelsDirectory, isSessionActive, broadcast, download = downloadModel })`. Every id is resolved through `catalogEntry` before it becomes a path — the traversal test above is why. One `AbortController` at a time, held in a module-scoped map keyed by model id. `cancel` aborts it. `remove` unlinks the real file and leaves any partial alone.
+- [x] **Step 3: Implement.** `registerModelsIpc({ modelsDirectory, isSessionActive, broadcast, download = downloadModel })`. Every id is resolved through `catalogEntry` before it becomes a path — the traversal test above is why. One `AbortController` at a time, held in a module-scoped map keyed by model id. `cancel` aborts it. `remove` unlinks the real file and leaves any partial alone.
 
   In `index.ts`: register it with `isSessionActive: () => router.isSessionActive()` and the existing `broadcastToAllWindows`.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS.
+- [x] **Step 4: Run** `bun run verify` → PASS.
 
-- [ ] **Step 5: Commit** `feat(desktop): the models IPC subsystem`.
+- [x] **Step 5: Commit** `feat(desktop): the models IPC subsystem`.
 
 ---
 
@@ -279,7 +279,7 @@ it("deletes a model that is on disk, and is a no-op for one that is not", async 
 
 i18n `models` (EN / ES): `title` "Transcription model"/"Modelo de transcripción", `hint` "Downloaded once and kept on this machine."/"Se descarga una vez y se queda en esta máquina.", `nextSession` "Next session uses: {model}"/"La próxima sesión usa: {model}", `download` "Download"/"Descargar", `cancel` "Cancel"/"Cancelar", `remove` "Delete"/"Borrar", `onDisk` "On this machine"/"En esta máquina", `notDownloaded` "Not downloaded"/"Sin descargar", `downloading` "{received} of {total}"/"{received} de {total}", `checksumFailed` "The download did not match its checksum and was discarded."/"La descarga no coincidió con su suma de verificación y se descartó.", `blockedBySession` "Downloads pause while a session is running."/"Las descargas esperan mientras hay una sesión activa.", `multilingual` "All languages"/"Todos los idiomas", `englishOnly` "English only"/"Solo inglés".
 
-- [ ] **Step 1: Write the failing tests** — `model-section.test.tsx`: each entry renders its size and its language scope; an entry on disk offers Delete and one that is not offers Download; a downloading entry shows a progress figure and offers Cancel; the "next session uses" line names the selected model; with a session running every action is disabled and `models.blockedBySession` is shown. And the rule that outlives this task:
+- [x] **Step 1: Write the failing tests** — `model-section.test.tsx`: each entry renders its size and its language scope; an entry on disk offers Delete and one that is not offers Download; a downloading entry shows a progress figure and offers Cancel; the "next session uses" line names the selected model; with a session running every action is disabled and `models.blockedBySession` is shown. And the rule that outlives this task:
 
 ```ts
 it("never says one model is better than another", () => {
@@ -291,13 +291,13 @@ it("never says one model is better than another", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL.
+- [x] **Step 2: Run** → FAIL.
 
-- [ ] **Step 3: Implement.** `ModelSection` reads `window.api.models.list()` on mount, subscribes to `onProgress`, and re-lists after any action settles. Sizes are formatted from the catalog's byte count. Mount it in `settings-page.tsx` beside the existing transcription-mode control.
+- [x] **Step 3: Implement.** `ModelSection` reads `window.api.models.list()` on mount, subscribes to `onProgress`, and re-lists after any action settles. Sizes are formatted from the catalog's byte count. Mount it in `settings-page.tsx` beside the existing transcription-mode control.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS. Then build and look: Settings shows both models, the one on disk reads "On this machine", the other offers Download.
+- [x] **Step 4: Run** `bun run verify` → PASS. Then build and look: Settings shows both models, the one on disk reads "On this machine", the other offers Download.
 
-- [ ] **Step 5: Commit** `feat(desktop): the transcription model control`.
+- [x] **Step 5: Commit** `feat(desktop): the transcription model control`.
 
 ---
 
@@ -307,13 +307,13 @@ it("never says one model is better than another", () => {
 
 - Modify: `apps/desktop/src/main/transcription/runtime-locator.ts`, its test, `packages/i18n/messages/en.json`, `es.json`, `docs/progress.md`, `docs/execution-plan.md`, the spec, this plan's checkboxes
 
-- [ ] **Step 1: Point the instruction at the app.** `setupInstructions` currently prints one shell command for both the binary and the model. Split it: a missing **model** says to open Settings and download it; a missing **binary** still prints the script, because that is still true. A missing pair says both. Update the test that pins the message.
+- [x] **Step 1: Point the instruction at the app.** `setupInstructions` currently prints one shell command for both the binary and the model. Split it: a missing **model** says to open Settings and download it; a missing **binary** still prints the script, because that is still true. A missing pair says both. Update the test that pins the message.
 
-- [ ] **Step 2: Run** `bun run verify` and every e2e suite → green; report the real numbers, and report a skip as a skip.
+- [x] **Step 2: Run** `bun run verify` and every e2e suite → green; report the real numbers, and report a skip as a skip.
 
-- [ ] **Step 3: Write the records** — a `docs/progress.md` entry in the shape of the existing ones: what the catalog is and why one file feeds both readers, how the download resumes and verifies, what the control shows, what is still missing (the binary, and why that is Stage 2 rather than an oversight), every gate with its real output, and what was not verified. Tick Phase 11's "download with SHA-256 verification and resumable transfers" deliverable in `docs/execution-plan.md`, and note that the transcription half of the two-controls deliverable is done while the reasoning half is not. Mark the spec implemented with this PR's number.
+- [x] **Step 3: Write the records** — a `docs/progress.md` entry in the shape of the existing ones: what the catalog is and why one file feeds both readers, how the download resumes and verifies, what the control shows, what is still missing (the binary, and why that is Stage 2 rather than an oversight), every gate with its real output, and what was not verified. Tick Phase 11's "download with SHA-256 verification and resumable transfers" deliverable in `docs/execution-plan.md`, and note that the transcription half of the two-controls deliverable is done while the reasoning half is not. Mark the spec implemented with this PR's number.
 
-- [ ] **Step 4: Commit** `docs: in-app model download — progress entry, spec marked implemented`.
+- [x] **Step 4: Commit** `docs: in-app model download — progress entry, spec marked implemented`.
 
 **Block ends:** push, open the PR, detach the worktree.
 

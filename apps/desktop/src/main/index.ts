@@ -19,6 +19,7 @@ import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
+import { registerModelsIpc } from "./ipc/models.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
@@ -37,7 +38,7 @@ import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
 import { loadReplayFixtures } from "./transcription/replay-fixtures";
-import { DEFAULT_WHISPER_MODEL_ID } from "./transcription/runtime-locator";
+import { whisperModelsDirectory } from "./transcription/runtime-locator";
 import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { gatherLayout, isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
@@ -246,6 +247,18 @@ async function bootstrap(): Promise<void> {
   // the Phase 8 placeholder that always reported unlocked.
   registerProfilesIpc({ profilesRoot, isSessionActive: () => sessionManager.isSessionActive() });
 
+  // The models subsystem (`.superpowers/sdd/2026-09-07-in-app-model-download`):
+  // the seam between the renderer and the catalog/downloader that already
+  // existed but that nothing called. Reuses `sessionManager.isSessionActive`
+  // for the same reason `registerProfilesIpc` does just above — a 1.5 GB
+  // transfer competes with a live session for the same network, so a
+  // download is refused outright rather than queued for later.
+  registerModelsIpc({
+    modelsDirectory: whisperModelsDirectory(userData),
+    isSessionActive: () => sessionManager.isSessionActive(),
+    broadcast: broadcastToAllWindows,
+  });
+
   // docs/execution-plan.md Phase 7: the live session thread — now backed by
   // the current session's own real event log/screenshots folder (via
   // `sessionManager`) instead of Phase 7's single fixed placeholder file.
@@ -266,7 +279,10 @@ async function bootstrap(): Promise<void> {
   // the callback only ever runs later, once `start()` has been called.
   const transcriptionService = new TranscriptionService({
     userData,
-    modelId: DEFAULT_WHISPER_MODEL_ID,
+    // Read at every `start()`, not fixed here at construction: this is what
+    // makes "Next session uses: …" in Settings (`ModelSection`) true of the
+    // next session rather than of the launch the app happened to boot with.
+    getModelId: () => settings.get().transcriptionModelId,
     getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
     appendAndBroadcast: (event) => threadIpc.appendAndBroadcast(event),
     onStateChanged: (state) => transcriptionIpc.broadcastState(state),

@@ -5060,3 +5060,331 @@ The one module in scope with prior-app ancestry is `src/main/shortcuts/global-sh
 registry entry, renamed four and added one, and changed nothing about their structure. The throwaway
 Playwright scripts used for the visual and `gatherWindows` passes were written outside `e2e/` and
 deleted before their commits.
+
+## Phase 11 — In-app model download
+
+**Date:** 2026-09-07
+**Status:** implemented. The app fetches, verifies and manages its own Whisper model weights instead
+of handing the person a shell command, shipped as **one pull request** — the one this commit is part
+of — carrying six code commits and these records. The design is
+`docs/superpowers/specs/2026-09-07-in-app-model-download-design.md` and the plan is
+`docs/superpowers/plans/2026-09-07-in-app-model-download.md`; both arrived on the
+`docs/in-app-model-download` branch, which this pull request targets, so the owner merges the open
+stack in order. The code half is 35 files, +1678/−32 against `fd1e04d` — the commit that carried the
+spec and the plan — every one of them under `apps/` and `packages/`; this commit adds the
+documentation on top. The plan's execution ledger is
+**not** in the repository (`.superpowers/sdd/` is gitignored), so everything from it a future reader
+needs — every gate number, every ruling, every gap left open — is written out here rather than
+referenced.
+
+Nothing in the two previous entries is superseded, and **every gap they list as not done is still not
+done** — this plan closes none of them. What it does close is the sentence the execution plan itself
+wrote under Phase 11: "Plan 1 ships one honest status line and a hardcoded model."
+
+### What changed, in a paragraph
+
+```text
+before:  model missing ──▶ "run this shell command"
+after:   model missing ──▶ Settings ▸ Transcription model ▸ Download   (the app fetches it)
+         engine missing ─▶ "run this shell command"                    (still true — ADR-0012 Stage 2)
+```
+
+`src/shared/models/whisper-catalog.json` is now the one list of which model weights this app offers,
+what they must hash to, and which Hugging Face revision their URLs pin. `model-download.ts` fetches
+one, resuming an interrupted transfer and verifying it by SHA-256 before it is ever visible at the
+path the locator resolves. `models.ipc.ts` is the main-process subsystem behind
+`window.api.models` — list, download, cancel, remove. `ModelSection` in Settings shows both entries,
+what is on disk, live progress, and a radio per row that decides which model the next session
+transcribes with. `setupInstructions` no longer prints one command for both halves.
+
+### One catalog, two readers
+
+The catalog is a curated compatibility list rather than a directory listing: two entries, `small.en`
+(`ggml-small.en.bin`, 487 614 201 bytes, English only) and `large-v3-turbo`
+(`ggml-large-v3-turbo.bin`, 1 624 555 275 bytes, all languages), both MIT, both pinned to whisper.cpp
+`v1.9.2` and to Hugging Face revision `5359861c739e955e79d9a303bcbc70fb988958b1`. Each entry carries
+`benchmark: null`, and the shape validator refuses any other value — the field exists so the
+benchmark the roadmap requires has somewhere to land, and until it runs the app has nothing to claim.
+`medium.en` is deliberately not a third entry, for the same reason.
+
+**Why one file feeds both readers.** Before this, `setup-local-runtimes.sh` held its own
+`model_sha256()` `case` block and its own `HF_REVISION`, and the app held its own idea of which
+models exist. Those were two lists that agreed by luck. A digest updated in one and not the other is
+not a loud failure: it is a download that runs to completion and then fails verification, with
+nothing on either side to read that explains why. The script now reads the same JSON through
+`bun -e` (`model_field` for per-entry values, `catalog_field` for the catalog-level
+`sourceRevision`), so there is exactly one place a checksum is written down — and
+`catalog.test.ts` asserts it: it reads the script, proves the file is non-empty and contains
+`WHISPER_TAG` first, then asserts the script matches no `model_sha256` and contains none of the
+catalog's digests. Asserting the absence of something is how a test passes against a file it failed
+to find, so the guard on the file's own content is the load-bearing half of that test.
+
+`catalog.ts` validates the JSON once at module load and throws on a malformed catalog — a broken
+catalog fails at startup rather than silently offering nothing to download. `catalogEntry(id)` is
+the only id-to-entry resolver in the codebase, which is what makes the traversal safety below real
+rather than a second check to keep in sync.
+
+### The download
+
+`downloadModel` (`src/main/transcription/model-download.ts`) streams into `<file>.partial` and only
+a SHA-256 match against the catalog earns a `renameSync` onto the real path — the same
+write-then-rename shape `overlay-window-state.ts` uses, for the same reason: a crash mid-write must
+never leave something that looks finished. **A file at the real path is always a verified file.**
+
+- **Resume.** An existing `.partial` is stat'd and its size sent as `Range: bytes=<n>-`. A `206`
+  appends; **anything else — typically a `200` from a host that ignored the range — truncates and
+  starts over**, because appending a whole body onto an existing partial produces a corrupt file
+  roughly twice the size. That case was added to the plan at dispatch time; it is a real thing hosts
+  do, and it is tested.
+- **Verify.** The completed `.partial` is hashed in one streaming pass over the file rather than
+  alongside the write loop, because a resumed transfer has to hash the bytes that were already there
+  too. Nothing buffers 1.6 GB in memory at any point.
+- **Failure.** A checksum mismatch unlinks the partial before returning: a body that already hashed
+  wrong is not a resumption point, and resuming it would fail forever. A **transport error** —
+  the connection going away, which over a 1.6 GB transfer is the failure most likely to actually
+  happen — returns `failed` with a readable message and **leaves the partial in place to resume
+  from**. That test did not exist in the first implementation; it was the one untested path in the
+  function, and it was folded into a fix round rather than deferred.
+- **Cancel.** Leaves the partial exactly where it is, so cancelling now and resuming later costs
+  nothing.
+- **Progress** is bytes received against the catalog's exact byte count — including the bytes already
+  on disk at the start, so the fraction is of the whole file rather than of this attempt. A wrong
+  `bytes` value in the catalog would be a lying progress bar, which is why the two sizes above are
+  measured values and are asserted by name in `catalog.test.ts`.
+
+### The models subsystem
+
+`registerModelsIpc({ modelsDirectory, isSessionActive, broadcast, download })` is composed in
+`index.ts` inside `app.whenReady()` like every other subsystem, takes `whisperModelsDirectory(userData)`
+for its layout and `sessionManager.isSessionActive` for its gate, and never imports `BrowserWindow` —
+broadcasting is injected.
+
+**Every model id arriving over IPC is untrusted input, and it is resolved through `catalogEntry`
+before it ever becomes a path.** An id like `"../../etc/passwd"` is simply an unknown model, rejected
+without being joined onto anything; there is no separate traversal check that could drift from the
+catalog, because a path is never built from a raw id at all — only from the entry the catalog itself
+returned. Its test asserts the rejection _message_, not merely that something threw, so a typo in the
+test's own setup cannot pass it.
+
+Two refusals, both deliberate and both plain rejections rather than silent queues: **a download while
+a session is running** (a 1.5 GB transfer competes with the call for the same network, and the person
+is on a call), and **a second concurrent download** (single-flight is global, not per-id, which is
+what "one at a time" meant). `remove` unlinks only the verified final file and is a no-op when it is
+absent; any `.partial` is deliberately left alone.
+
+`whisperModelsDirectory` was extracted during the same fix round so the `<userData>/models/whisper`
+layout has exactly one definition, with `whisperModelPath` building on it rather than repeating the
+segments.
+
+### The control, and what it may not say
+
+`ModelSection` (`src/renderer/src/features/settings/model-section.tsx`) sits in Settings beside the
+transcription mode. It lists both catalog entries **in catalog order, never re-sorted**, each showing
+its size (`465 MB`, `1.5 GB`, formatted from the catalog's byte count in binary units — never a
+number copied out of documentation), its language scope, and the one action that applies: Download,
+Cancel while a transfer is live with a `received of total` figure, or Delete when it is on disk.
+Deleting is offered because these are gigabyte files and an app that can only accumulate them is an
+app that fills a disk. During a session every action is disabled and `models.blockedBySession` says
+why. A `checksum-failed` outcome is surfaced as its own message rather than as a generic error.
+
+The line above the rows — `Next session uses: <model>` — reads `AppSettings.transcriptionModelId`,
+the persisted choice, not the live engine's `modelId`. So it stays true of the next session while one
+is already running, and it survives a restart.
+
+**What it may not claim.** The interface states download size (a catalog fact) and what is on disk (a
+filesystem fact). It never describes one model as more accurate, better, faster or recommended, and
+it does not order the list in a way that implies it — the recommendation is gated on a benchmark
+nobody has run, and Plan 3 adds it with the words that go with it. A test outlives the task to hold
+that line, and it is not vacuous: it waits for a real model id to appear in the rendered text before
+asserting which words are absent, so an empty render fails it rather than passing it.
+
+### The gap this plan found in itself
+
+The control shipped able to download a model nobody could select.
+
+`index.ts` constructed `TranscriptionService` with `modelId: DEFAULT_WHISPER_MODEL_ID` — a constant
+fixed for the app's lifetime. "Next session uses: large-v3-turbo" was therefore true only because it
+could never say anything else, and a downloaded `small.en` was a 465 MB file the app would never
+open. This was **the spec's omission, not the implementer's**: its control section lists the name,
+the size, what is on disk, the action, progress and the next-session line, and leaves _selection_
+implicit — while the execution plan's own deliverable names it first ("selection, disk state,
+progress, startup error, and whether it will be used next session").
+
+It was closed inside the block rather than recorded for later, because a control that downloads
+models nobody can choose is half a feature and the fix was contained. `AppSettings` gained
+`transcriptionModelId`, validated through `catalogEntry` both in `settings.ipc.ts` and in the store's
+`sanitize()`, falling back rather than ever reaching a bad path. `TranscriptionService` takes
+`getModelId()` instead of a construction-time value and **reads it once per `start()`, capturing the
+answer on the run** — so a session already running keeps the model it started with while the next one
+picks up the current selection. That is the half that makes the line honest rather than merely true
+today, and both halves have their own test: one changes the getter's answer between two starts and
+asserts each run used its own value (a test that only checked the first start would pass against the
+old code too), the other changes it mid-run and asserts the running session does not move.
+
+Verified in a real launch and a real relaunch by the implementer: the line followed the selection
+live with **zero** download calls, and the choice survived a full quit against the same `userData`
+directory.
+
+### The instruction, split
+
+`setupInstructions` printed one shell command covering both halves. That stopped being true the
+moment the app could fetch a model itself, so it now composes per missing piece:
+
+- **model missing** → "Open Settings, find "Transcription model", and download it there." No script.
+- **engine missing** → the script, unchanged, plus the sentence that it cannot be downloaded.
+- **both** → both, with the script line noting it also places the model file.
+
+Two new tests pin the split, and both were confirmed to fail against the old always-print-everything
+behaviour before being kept. The strings stay literals in the main process rather than becoming i18n
+keys: this text is a diagnostic detail main hands the renderer, which frames it with the translated
+`transcription.error`, and the main process builds a translator only for native chrome (the tray).
+`packages/i18n` gained the `models` namespace for the control itself, in both `en.json` and `es.json`.
+
+What did **not** change is what happens when the model is missing: the session still starts, capture
+still runs, and the status says the engine cannot start. A session that records audio and takes
+screenshots is worth more than a refusal.
+
+### Why the binary is still a shell script
+
+This is ADR-0012's own split, not an omission this plan overlooked.
+
+Model weights are public artifacts on someone else's host, and fetching one needs a URL, an exact
+size and a checksum — all three of which the catalog now carries. An **executable this app runs**
+needs its own release channel, code signing under the app's identity, notarisation, and an
+entitlement review of the JIT and library-validation relaxations these runtimes force. The ADR puts
+that in Stage 2, before the first external binary, and says in as many words that runtime executables
+have their own distribution and verification, and that **downloading model weights does not install a
+working engine**.
+
+So after this change the app downloads its own model and still needs
+`apps/desktop/scripts/setup-local-runtimes.sh` for `whisper-server`. That is a smaller gap than the
+one before it, and it is the gap the ADR planned for.
+
+### Gates
+
+Every number below was produced on this machine on 2026-09-07, at `e1e0d06` with this task's
+`runtime-locator` change and its two new tests in the working tree and nothing else uncommitted. The
+`verify` run used `TURBO_FORCE=true`, so no figure is a replayed cache log. Nothing after this table
+changes a file under `apps/` or `packages/`, and `verify` was run again, cache-free, after these
+documentation files were written: exit 0, every figure identical.
+
+| gate                                                | result                                                                       |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `bun run verify` (repo root)                        | exit 0                                                                       |
+| `bun run lint` (oxlint `--deny-warnings`)           | `Found 0 warnings and 0 errors.`                                             |
+| `oxfmt --check .`                                   | `All matched files use the correct format.`                                  |
+| `turbo run check-types`                             | `Tasks: 11 successful, 11 total` · `Cached: 0 cached, 11 total`              |
+| `turbo run test`                                    | `Tasks: 7 successful, 7 total` · `Cached: 0 cached, 7 total`                 |
+| overlay-core suite inside `verify`                  | `Test Files 31 passed (31)` / `Tests 407 passed (407)`                       |
+| desktop suite inside `verify`                       | `Test Files 89 passed, 1 skipped (90)` / `Tests 647 passed, 2 skipped (649)` |
+| `cd apps/desktop && bun run test:e2e`               | 1 passed (1.5 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:transcription` | 1 passed (7.2 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:capture`       | 1 passed (5.9 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:overlay`       | **4 passed, 2 skipped** (9.2 s) — see the flake below                        |
+| `cd apps/desktop && bun run test:e2e:credentials`   | 2 passed (1.3 s)                                                             |
+| `pgrep -fl whisper-server`                          | empty (exit 1) after the replay run, and again after every suite             |
+
+The desktop suite's skip is one file, `src/main/ai/prompt-caching-verification.test.ts` (2 tests, 2
+skipped) — the pre-existing skip, unchanged by this plan. The overlay suite's two skips are the
+pixel-level capture steps, **skips and not passes**, self-skipped by the suite's own preflight for
+the environment reason the Phase 2 entry documents: a plain, unprotected, full-area window is also
+absent from a real screen capture on this machine, so an absent marker would prove nothing. Not made
+worse by this plan and not fixed by it.
+
+**The overlay suite's step 4b flaked once and is recorded rather than hidden.** Its first run here
+failed at `expect((await standInState(standIn)).isFocused).toBe(true)` — the assertion that hide,
+restore and a separate-process capture never move real OS focus away from the other app. Two
+immediately subsequent runs of the same suite passed it (4 passed / 2 skipped, 9.2 s and 8.9 s). That
+test asks the operating system a question about real window focus while other processes on this
+machine are free to answer it differently; nothing in this plan touches windows, focus or the
+overlay. It is called out because a reader who hits it should know it has been seen before rather
+than treat it as a new regression, and because "it passed on the second try" is the whole truth here.
+
+`verify` is green and still noisy: the cache-free run emits **171** stderr lines reading "An update
+to `SessionProvider` inside a test was not wrapped in `act(...)`", the same cause the two previous
+entries recorded. No assertion depends on them and nothing in this plan addressed them.
+
+For scale against the branch point: the previous plan ended at **613** desktop tests and 407
+overlay-core. This plan ends at **647** desktop and 407 overlay-core — a net **+34 desktop tests**.
+The intermediate gates, from the ledger, were green at every commit, and they are also where the +34
+comes from: **617** after the catalog (+4), **623** after the downloader (+6), **629** after the
+models subsystem (+6), **636** after the control (+1 for the fix round's transport-error test and +6
+for the control itself), **645** after the selection fix (+9, across the validated setting, the
+per-session getter and the radio rows), and **647** now (+2 for the split instruction).
+
+### What was not verified, and known gaps
+
+Each with the reason it is still open.
+
+- **No download has ever run against Hugging Face from this machine.** Both models were already on
+  disk here, so the real network path — HF's redirect to its CDN, whether that CDN answers `206` for
+  a ranged request on these URLs, and what a resume across it actually does — has never been
+  exercised. Every download test runs against a local `node:http` server that this repository
+  controls, which is what makes the resume, truncate, checksum-failure, cancel and transport-error
+  cases deterministic; it is also exactly why they cannot speak for the real host. **This is the
+  largest gap in the plan.**
+- **No e2e suite downloads a real model, on purpose.** 1.6 GB is not a test. The end-to-end proof
+  that a downloaded model actually runs is the existing replay suite, which starts the real
+  `whisper-server` against a real model already on disk and asserts real transcript bubbles — it
+  passed here in 7.2 s and left no child behind.
+- **`settings.ipc.ts` still has no test file of its own.** A pre-existing gap rather than a
+  regression, but the new `transcriptionModelId` validation lives in it and is therefore exercised
+  only indirectly — through the store's `sanitize()` test and through the renderer's fake API.
+  `models.ipc.test.ts` is the pattern for whoever closes it.
+- **The models directory is no longer known in two places** (closed in the fix round), but
+  `catalog.ts`'s header still names no specific ADR file, referring to "docs/adr" generally. The
+  implementer flagged it rather than guessing a number, which was the right instinct; it is left for
+  whoever writes the ADR that governs the catalog.
+- **Nobody has watched a real download in the interface**, for the same reason as the first gap: this
+  machine has both models, so the not-downloaded state was exercised through a scratch `userData`
+  profile and the progress states through tests, not through a live 1.6 GB transfer.
+- **Everything the two previous entries list as not done is still not done**, and this plan closes
+  none of it. `lastDigestStatus` still has no renderer, per-channel capture error text still has no
+  renderer, a failed manual screenshot still fails silently, Home and Settings still word the four
+  engines differently, `router.start()` still waits on `ready-to-show` with no timeout, the
+  `display-removed` recovery is still unit-tested only, the renamed move actions still describe
+  themselves as "the overlay window", and the rest of both lists stands as written.
+
+### Deliberately out of scope
+
+Named so their absence is not read as an oversight — all of them are the spec's own non-goals:
+
+- **The runtime binary**, for the reasons under "Why the binary is still a shell script": its release
+  channel, signing, notarisation and entitlement review are ADR-0012 Stage 2, scheduled with Phase 10.
+- **The guided transcription setup** — asking for a meeting language and an accuracy-versus-resource
+  preference and resolving them to a model — is Plan 3, and it is what unlocks the recommendation
+  this control is forbidden to make.
+- **The reasoning model's own control** is Plan 4. The transcription half of Phase 11's "two
+  independent controls" deliverable is done; the reasoning half is not, and the deliverable stays
+  unticked for that reason.
+- **A per-session model override.** `SessionSettings` is where one would land; today the choice is a
+  persisted setting read at the start of each session, which is what "next session uses" means.
+- **`medium.en` as a third catalog entry**, and any benchmark provenance: the roadmap adds a model
+  only when a benchmark earns it a distinct user-facing recommendation.
+- **A catalog update that migrates anything.** The catalog carries a `revision` so a stored selection
+  can be reviewed against the catalog it was made from; a catalog change never downloads or
+  substitutes anything on its own.
+
+### Judgment calls made this plan end
+
+- **The selection gap was closed inside the block, not filed.** Shipping a mergeable pull request
+  whose new control could download a model the app would never load would have put a known-half-built
+  feature in front of a reviewer with a note attached. The cost was one extra task at the end of the
+  block.
+- **The transport-error test was added after the review rather than dispatched separately**, because
+  it belonged to code that was already written and reviewed, and because two implementers on this
+  branch stage with `git add -A` — folding it into a controller fix round kept the commits honest.
+- **The setup instruction's strings stayed literals.** Moving them into `packages/i18n` would have
+  meant giving the main process a translator it needs for exactly one string, on a path that already
+  crosses into a translated frame in the renderer.
+- **A person who already ran the script needs no migration**, and none was written. The script and
+  the app agree on `<userData>/models/whisper/ggml-<id>.bin`, so an existing model simply reads as
+  already downloaded and the control offers Delete. Nobody re-downloads what they have.
+
+### Clean-room confirmation
+
+No path under `cheating-daddy-cris/` was opened, listed, grepped or searched while these records were
+written. Every module this plan adds — the catalog and its validator, the downloader, the models IPC
+subsystem and the Settings control — is freshly authored TypeScript composing this repository's own
+primitives; none of it falls under ADR-0005's two approved Kaipu subsystems, and no code was copied
+from either prior repository.
