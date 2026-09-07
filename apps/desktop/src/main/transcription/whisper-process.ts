@@ -232,6 +232,11 @@ export async function startWhisperServer(
       const response = await fetchImpl(`${baseUrl}/health`, {
         signal: AbortSignal.timeout(perRequestMs),
       });
+      // Only the status matters here, but an unread body keeps undici's stream
+      // open: when the socket later dies — the child is killed, the pool is
+      // reclaimed — a chunk lands on a closed stream and throws
+      // `ERR_INVALID_STATE` with nobody to catch it. Release it either way.
+      await releaseBody(response);
       if (response.status === 200) return { pid, port, baseUrl, exited, stop };
     } catch {
       /* not listening yet, or this probe outlived its budget */
@@ -240,6 +245,19 @@ export async function startWhisperServer(
   }
   await stop();
   throw failure(`not ready after ${readinessTimeoutMs} ms`);
+}
+
+/**
+ * Discard a response body we never read. `cancel()` rejects if the body is
+ * already disturbed or locked, which is not a failure worth propagating — the
+ * point is only that nothing is left holding an open stream.
+ */
+async function releaseBody(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    /* already consumed, locked, or torn down — nothing left to release */
+  }
 }
 
 export interface OrphanCleanupDeps {
