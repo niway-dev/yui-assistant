@@ -1,39 +1,73 @@
-import { useTranslations } from "@invisible-assistant/i18n";
+import { formatAccelerator } from "@renderer/features/settings/shortcut-accelerator";
 import { useSession } from "@renderer/features/session/session-context";
-import { Button } from "@renderer/ui/button";
+import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
+import { Widget } from "@renderer/features/widget/widget";
 import styles from "./session-surface.module.css";
+import { useElapsed } from "./use-elapsed";
 import { useSessionCapture } from "./use-session-capture";
+import { useWindowLayout } from "./use-window-layout";
 
 /**
- * What the session window renders (spec "Two windows"). A placeholder body on
- * purpose: this task is about the two windows and the routing between them,
- * so the surface shows only what it can honestly show — whether a session is
- * current, and a Close that really ends it. The widget and its panel replace
- * this body in a later task.
+ * The `togglePanel` accelerator, as the widget shows it.
  *
- * The one thing that is already real here is capture: mounting this component
- * is what gives the session window the microphone (`useSessionCapture`).
+ * A literal, not a lookup: `togglePanel` is not in `SHORTCUT_ACTIONS` yet —
+ * the two new actions the spec names (`togglePanel`, `showBaseApp`) are added,
+ * with the rest of the shortcut registry work, in Block 5's own task. This is
+ * that action's documented default (spec "Shortcuts": `⌘\`), so the widget
+ * shows the binding the app will actually register, and this constant is
+ * deleted the moment `useShortcuts()` can answer for it.
+ */
+const PANEL_SHORTCUT = formatAccelerator("CommandOrControl+\\");
+
+/**
+ * What the session window renders (spec "The session surface"): the widget
+ * over the call, and — from Block 4 — the panel under it.
+ *
+ * This is the wiring layer and nothing else. It owns capture for this window
+ * (`useSessionCapture`), the layout main sizes the window from
+ * (`useWindowLayout`), the timer (`useElapsed`) and the engine's pending
+ * count; the widget itself renders them and calls back. Keeping them here is
+ * what makes the widget a component a test can drive with plain props, and
+ * what keeps exactly one owner for each of those four things in the window.
  */
 export function SessionSurface() {
-  const t = useTranslations();
   const { currentSession } = useSession();
   const capture = useSessionCapture();
+  const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
+  const { layout, toggleWidget, setPanel, togglePanel } = useWindowLayout();
+  const engine = useTranscriptionState();
+
+  /** Queued plus the one being transcribed — every segment Stop would discard (spec §7). */
+  const processing = engine.queueDepth + (engine.inFlight ? 1 : 0);
 
   return (
     <section data-testid="session-surface" className={styles.surface}>
-      <p role="status" className={styles.status}>
-        {currentSession
-          ? t("session.activeLabel", { profileSlug: currentSession.profileSlug })
-          : t("transcription.stopped")}
-      </p>
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={!currentSession}
-        onClick={() => void capture.stop()}
-      >
-        {t("session.closeButton")}
-      </Button>
+      <Widget
+        state={layout.widget}
+        onToggleState={toggleWidget}
+        paused={capture.paused}
+        onPause={capture.pause}
+        onResume={() => void capture.resume()}
+        onStop={() => void capture.stop()}
+        elapsed={elapsed}
+        processing={processing}
+        panelVisible={layout.panel}
+        onTogglePanel={togglePanel}
+        panelShortcut={PANEL_SHORTCUT}
+        // Ask needs somewhere to type: the panel is where the composer lives,
+        // so asking with it hidden shows it first. Focusing the composer is
+        // Block 4's, once there is one.
+        onAsk={() => setPanel(true)}
+        onCapture={() => void window.api.thread.captureScreenshot()}
+        // Opens the profile in the main window without ending the session
+        // (spec "Shortcuts": the same thing `showBaseApp` does).
+        onOpenProfile={() => void window.api.app.showBase()}
+      />
+      {/* The panel's place in the window, already following the layout main
+          sizes from — Block 4 fills it with the real panel. Empty rather than
+          a fake tab bar: this task can honestly claim the space, not the
+          contents. */}
+      <div data-testid="panel-slot" className={styles.panelSlot} hidden={!layout.panel} />
     </section>
   );
 }

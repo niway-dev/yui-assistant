@@ -314,5 +314,29 @@
     "start": "Iniciar sesión",
     "starting": "Preparando…",
     "needProfile": "Elige un perfil para empezar"
+  },
+  "widget": {
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "stop": "Detener",
+    "stopPending": "Detener ({count} en proceso)",
+    "stopWarning": "La transcripción pendiente se descartará.",
+    "ask": "Preguntar",
+    "capture": "Capturar",
+    "expand": "Expandir",
+    "collapse": "Contraer",
+    "showPanel": "Mostrar el panel",
+    "hidePanel": "Ocultar el panel",
+    "profile": "Perfil",
+    "profileSummary": "{documents} documentos · {items} elementos",
+    "openProfile": "Abrir perfil",
+    "channelsBoth": "Ambos canales",
+    "channelsMic": "Micrófono",
+    "channelsSystem": "Sistema",
+    "display": "Pantalla",
+    "primaryDisplay": "Pantalla principal",
+    "me": "ME",
+    "call": "CALL",
+    "paused": "En pausa"
   }
 }
