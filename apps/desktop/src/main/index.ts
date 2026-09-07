@@ -365,7 +365,7 @@ async function bootstrap(): Promise<void> {
     session: overlay,
     protectedWindows: [mainWindow, overlay],
   });
-  registerSessionWindowIpc({
+  const sessionWindowIpc = registerSessionWindowIpc({
     // Sizes the OS window to whatever the widget/panel state now is
     // (`windows/session-window-layout.ts`), and keeps the persistence rule
     // above (`shouldPersistSize`) honest for whatever the session window is
@@ -456,6 +456,16 @@ async function bootstrap(): Promise<void> {
     nextAnswer: () => threadIpc.navigate("next-answer"),
     scrollThreadUp: () => threadIpc.navigate("scroll-up"),
     scrollThreadDown: () => threadIpc.navigate("scroll-down"),
+    // The panel only exists inside the session window, so this is a no-op
+    // with no session running rather than a dangling broadcast to a window
+    // that isn't showing it.
+    togglePanel: () => {
+      if (router.isSessionActive()) sessionWindowIpc.broadcastTogglePanel();
+    },
+    // Keyboard equivalent of the widget's profile chevron: brings the base
+    // app forward without touching the session lifecycle, so it goes
+    // through `router.showBase()` rather than `mainWindow.show()` directly.
+    showBaseApp: () => router.showBase(),
   };
   const shortcuts = registerGlobalShortcuts({
     getShortcuts: () => settings.get().shortcuts,

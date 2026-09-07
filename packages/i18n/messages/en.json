@@ -138,6 +138,14 @@
     "scrollThreadDown": {
       "label": "Scroll thread down",
       "description": "Scrolls the meeting thread down."
+    },
+    "togglePanel": {
+      "label": "Show or hide the panel",
+      "description": "During a session, toggles the panel under the widget."
+    },
+    "showBaseApp": {
+      "label": "Show the base app",
+      "description": "Brings the main window forward without ending the session."
     }
   },
   "tray": {
@@ -338,5 +346,15 @@
     "me": "ME",
     "call": "CALL",
     "paused": "Paused"
+  },
+  "panel": {
+    "answers": "Answers",
+    "thread": "Thread",
+    "checklist": "Checklist",
+    "collapse": "Hide the panel",
+    "sessionStarted": "{time} · session started",
+    "comingSoon": "This tab is coming in the next update.",
+    "composerPlaceholder": "Ask about the call, your notes, or the screen",
+    "capture": "Capture"
   }
 }

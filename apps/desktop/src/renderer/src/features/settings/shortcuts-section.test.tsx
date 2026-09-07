@@ -95,6 +95,8 @@ describe("ShortcutsSection recording flow", () => {
       nextAnswer: true,
       scrollThreadUp: true,
       scrollThreadDown: true,
+      togglePanel: true,
+      showBaseApp: true,
     });
 
     expect(screen.getByRole("alert")).toBeInTheDocument();

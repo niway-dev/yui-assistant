@@ -177,6 +177,8 @@ describe("CapturePanel", () => {
         nextAnswer: "CommandOrControl+]",
         scrollThreadUp: "CommandOrControl+Shift+Up",
         scrollThreadDown: "CommandOrControl+Shift+Down",
+        togglePanel: "CommandOrControl+\\",
+        showBaseApp: "CommandOrControl+Shift+H",
       },
       audioMode: "microphone",
       captureDisplayId: null,

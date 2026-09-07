@@ -26,6 +26,13 @@ import type { MessageKey } from "@invisible-assistant/i18n";
  *   mirroring `moveOverlay*`'s "one action per direction" shape below (a
  *   global shortcut binds one accelerator to one callback; there is no
  *   single "scroll" primitive).
+ *
+ * Task 13 (spec "Shortcuts") adds the two-surface session flow's remaining
+ * pair: `togglePanel` — shows or hides the panel under the session window's
+ * widget, a no-op with no session active, since the panel only exists inside
+ * the session window — and `showBaseApp` — brings the base app forward
+ * during a session without ending it, the keyboard equivalent of the
+ * widget's profile chevron.
  */
 export const SHORTCUT_ACTIONS = [
   "moveOverlayUp",
@@ -39,6 +46,8 @@ export const SHORTCUT_ACTIONS = [
   "nextAnswer",
   "scrollThreadUp",
   "scrollThreadDown",
+  "togglePanel",
+  "showBaseApp",
 ] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
@@ -174,5 +183,19 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     otherAccelerator: "CommandOrControl+Shift+Down",
     label: "shortcuts.scrollThreadDown.label",
     description: "shortcuts.scrollThreadDown.description",
+  },
+  {
+    action: "togglePanel",
+    macAccelerator: "CommandOrControl+\\",
+    otherAccelerator: "CommandOrControl+\\",
+    label: "shortcuts.togglePanel.label",
+    description: "shortcuts.togglePanel.description",
+  },
+  {
+    action: "showBaseApp",
+    macAccelerator: "CommandOrControl+Shift+H",
+    otherAccelerator: "CommandOrControl+Shift+H",
+    label: "shortcuts.showBaseApp.label",
+    description: "shortcuts.showBaseApp.description",
   },
 ];

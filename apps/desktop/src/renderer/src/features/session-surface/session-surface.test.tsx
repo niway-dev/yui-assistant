@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
@@ -36,23 +36,38 @@ async function renderSurface(
 }
 
 /**
+ * The widget's own control, by name.
+ *
+ * The panel below it deliberately repeats three of the widget's names — its
+ * collapse button is "Hide the panel", its composer's submit is "Ask" and its
+ * footer carries a "Capture" — so an unscoped `getByRole` in this window is
+ * ambiguous by design. Each of these tests is about the widget's copy of the
+ * control, so each one says so.
+ */
+function widgetButton(name: string): HTMLElement {
+  return within(screen.getByTestId("widget")).getByRole("button", { name });
+}
+
+/**
  * The session surface is wiring, so these are wiring tests: each control has
  * to reach the one real thing behind it (spec "The session surface"). The
  * widget's own rendering is covered in `features/widget/widget.test.tsx`.
  */
 describe("SessionSurface", () => {
-  it("renders the widget over a placeholder for the panel", async () => {
+  it("renders the widget over the panel", async () => {
     await renderSurface();
 
     expect(screen.getByTestId("widget")).toHaveAttribute("data-state", "collapsed");
-    expect(screen.getByTestId("panel-slot")).not.toHaveAttribute("hidden");
+    const slot = screen.getByTestId("panel-slot");
+    expect(slot).not.toHaveAttribute("hidden");
+    expect(within(slot).getByTestId("panel")).toBeInTheDocument();
   });
 
   it("reports the widget state to main when the widget is expanded", async () => {
     const user = userEvent.setup();
     const state = await renderSurface();
 
-    await user.click(screen.getByRole("button", { name: t.expand }));
+    await user.click(widgetButton(t.expand));
 
     expect(screen.getByTestId("widget")).toHaveAttribute("data-state", "expanded");
     await waitFor(() => expect(state.layouts.at(-1)).toEqual({ widget: "expanded", panel: true }));
@@ -62,7 +77,7 @@ describe("SessionSurface", () => {
     const user = userEvent.setup();
     const state = await renderSurface();
 
-    await user.click(screen.getByRole("button", { name: t.hidePanel }));
+    await user.click(widgetButton(t.hidePanel));
 
     expect(screen.getByTestId("panel-slot")).toHaveAttribute("hidden");
     await waitFor(() =>
@@ -70,21 +85,43 @@ describe("SessionSurface", () => {
     );
   });
 
-  it("brings the panel back when Ask is pressed with the panel hidden", async () => {
+  it("brings the panel back, and puts the caret in its composer, when Ask is pressed", async () => {
     const user = userEvent.setup();
     await renderSurface();
 
-    await user.click(screen.getByRole("button", { name: t.hidePanel }));
-    await user.click(screen.getByRole("button", { name: t.ask }));
+    await user.click(widgetButton(t.hidePanel));
+    await user.click(widgetButton(t.ask));
 
     expect(screen.getByTestId("panel-slot")).not.toHaveAttribute("hidden");
+    expect(screen.getByPlaceholderText(messages.en.panel.composerPlaceholder)).toHaveFocus();
+  });
+
+  it("hides the panel from the panel's own collapse button", async () => {
+    const user = userEvent.setup();
+    const state = await renderSurface();
+
+    await user.click(
+      within(screen.getByTestId("panel")).getByRole("button", { name: messages.en.panel.collapse }),
+    );
+
+    expect(screen.getByTestId("panel-slot")).toHaveAttribute("hidden");
+    await waitFor(() =>
+      expect(state.layouts.at(-1)).toEqual({ widget: "collapsed", panel: false }),
+    );
+  });
+
+  it("feeds the panel the session's own start time and checklist counts", async () => {
+    await renderSurface({ profiles: [{ name: "Acme", checklistText: "- one\n- two\n- three\n" }] });
+
+    expect(screen.getByTestId("panel-session-started")).toBeInTheDocument();
+    expect(await screen.findByTestId("panel-badge-checklist")).toHaveTextContent("0/3");
   });
 
   it("captures a screenshot from the widget's Capture", async () => {
     const user = userEvent.setup();
     const state = await renderSurface();
 
-    await user.click(screen.getByRole("button", { name: t.capture }));
+    await user.click(widgetButton(t.capture));
 
     await waitFor(() => expect(state.captureScreenshotCalls).toBe(1));
   });
@@ -93,8 +130,9 @@ describe("SessionSurface", () => {
     const user = userEvent.setup();
     const state = await renderSurface();
 
-    await user.click(screen.getByRole("button", { name: t.expand }));
-    await user.click(await screen.findByRole("button", { name: t.openProfile }));
+    await user.click(widgetButton(t.expand));
+    await waitFor(() => expect(widgetButton(t.openProfile)).toBeInTheDocument());
+    await user.click(widgetButton(t.openProfile));
 
     await waitFor(() => expect(state.showBaseCalls).toBe(1));
     expect(state.sessionCloseCalls).toBe(0);
@@ -104,7 +142,7 @@ describe("SessionSurface", () => {
     const user = userEvent.setup();
     const state = await renderSurface();
 
-    await user.click(screen.getByRole("button", { name: t.stop }));
+    await user.click(widgetButton(t.stop));
 
     await waitFor(() => expect(state.sessionCloseCalls).toBe(1));
   });
@@ -112,7 +150,7 @@ describe("SessionSurface", () => {
   it("counts queued plus in-flight segments as the work Stop would discard", async () => {
     await renderSurface({ transcriptionState: { queueDepth: 2, inFlight: true } });
 
-    expect(screen.getByRole("button", { name: "Stop (3 processing)" })).toBeInTheDocument();
+    expect(widgetButton("Stop (3 processing)")).toBeInTheDocument();
     expect(screen.getByText(t.stopWarning)).toBeInTheDocument();
   });
 
@@ -120,7 +158,7 @@ describe("SessionSurface", () => {
     const user = userEvent.setup();
     await renderSurface();
 
-    await user.click(screen.getByRole("button", { name: t.expand }));
+    await user.click(widgetButton(t.expand));
 
     expect(screen.getByText("Ctrl/⌘ + \\")).toBeInTheDocument();
   });

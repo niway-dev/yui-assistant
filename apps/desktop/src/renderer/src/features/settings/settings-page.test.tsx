@@ -139,6 +139,8 @@ describe("SettingsPage", () => {
         nextAnswer: true,
         scrollThreadUp: true,
         scrollThreadDown: true,
+        togglePanel: true,
+        showBaseApp: true,
       },
     );
 
