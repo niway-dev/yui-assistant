@@ -4633,3 +4633,430 @@ primitives. The one module in scope with prior-app ancestry is
 plan added two registry entries to it and changed nothing about its structure. `git status`
 immediately before this commit showed documentation files only; the throwaway Playwright screenshot
 scripts used for the visual pass were deleted before their commits.
+
+## Phase 11 — Detached panel window
+
+**Date:** 2026-09-07
+**Status:** implemented. The session surface is no longer one window with two glued regions: the
+widget and the panel are two independently placed, independently remembered windows, shipped as two
+stacked pull requests — **#22** (three surfaces, the panel's own protected window, the router, the
+renderer split, and the Ask-cutoff broker) and the pull request this commit is part of (the shortcut
+set, the accelerator adapter, display recovery, the e2e follow-through and these records). The spec
+and the plan arrived in **#21**. 16 commits, 92 files, +3563/−1130 against `c68d42f` — the commit
+that carried the plan — of which 89 files and +3056/−1088 are under `apps/` and `packages/`. The
+design is `docs/superpowers/specs/2026-09-07-detached-panel-window-design.md`; the plan is
+`docs/superpowers/plans/2026-09-07-detached-panel-window.md`. The plan's execution ledger is **not**
+in the repository (`.superpowers/sdd/` is gitignored), so everything from it a future reader needs —
+every gate number, every ruling, every gap left open — is written out here rather than referenced.
+
+This entry supersedes the "The session surface" and "Shortcuts" halves of the previous section,
+"Phase 11 — Two-surface session flow". Everything else in that entry still stands, **including every
+gap it lists as not done**; the two it named that this plan closed are called out under "Known gaps"
+below, and the rest are still open.
+
+### The three windows, in a paragraph
+
+```text
+base app ──(Start a session)──▶ widget  +  panel ──(Stop)──▶ base app
+                                  │         │
+                          never hides    ⌘\ shows / hides it
+```
+
+`main` is unchanged: a normal window with the sidebar. The session surface splits in two.
+The **widget** (`?surface=widget`, the old session window renamed) is the bar or the card —
+always on top, frameless, transparent, content-protected, sized from its own state
+(`SESSION_WINDOW_SIZES`: collapsed 640×72, expanded 400×560) and never resizable. The **panel**
+(`?surface=panel`, new — `src/main/windows/panel-window.ts`) carries the tabs, the thread and the
+composer: always on top, frameless, content-protected, resizable, with its own minimum of 360×320
+and a default of 680×760. One renderer bundle still serves all three; `loadRenderer` appends the
+surface and `app.tsx` branches on it. `createWindowRouter` gained `panel` beside `main` and
+`widget`: `onSessionStarted` shows both session windows and resets the panel to visible,
+`onSessionClosed` hides both and brings the base app back, and `togglePanel` flips the panel and is
+a no-op with no session. The harness flag the acceptance suite sets — now `widgetOnly` — is still a
+hard invariant rather than a start-time hint: under it, neither `main` nor `panel` is ever shown, in
+every path, through the two private funnels `showMain()` and `showPanel()` that are the only places
+either window is revealed.
+
+### Why two windows, and why the widget never hides
+
+The two-surface plan put both regions in one window, "always together". Running it showed they want
+different parts of the screen: the widget belongs where your eyes already are, small, over the call;
+the panel is where you read a transcript and type, and that wants a different corner entirely. One
+window cannot give them that — move one and the other follows, size one and the other is squeezed.
+That squeeze was a shipped defect, recorded as the first known gap of the previous entry: the window
+took the panel's stored size whatever the widget was doing, so the expanded card's bottom row fell
+below the fold. Splitting the windows dissolves it rather than patching it. `resolveSessionWindowSize`
+lost its "panel shown → the stored panel size" branch, `SessionWindowLayout` narrowed to
+`{ widget }`, and each window is now the size its own content asks for.
+
+**Nothing hides the widget.** That is a decision, not an omission, and `window-router.ts` says so in
+its own comment. The widget is the status light: the elapsed time and the two `ME`/`CALL` meters are
+the only reference a person has that the app is still listening. The app is invisible to screen
+capture by construction — the person on the other end of the call never sees it — so hiding it
+protects nobody and costs the one thing it is there for. `toggleVisibility` was therefore **retired**
+rather than repointed at some other window, and `togglePanel` took the `⌘\` it freed: the frequent
+action deserves the short chord, which is the whole point of the swap. The panel does hide, because
+a transcript covering a third of the screen genuinely gets in the way.
+
+The widget also **lost its Ask button**. It promised something the app does not do — there is no
+answer without a typed question — so its real meaning was "open the panel and let me type", which is
+what the panel toggle beside it already says honestly. Removing it also removed the only path that
+pressed a button in one window expecting a caret to land in another, which across two windows would
+have needed a main-process relay and a focus decision on every press. The focus rule the spec writes
+down — a click moves focus because the click did it, a global shortcut never does, an arriving
+answer never does — needed no new machinery to hold, because after that removal there was no
+cross-window focus path left to govern.
+
+### The regression this plan found in itself
+
+This is the most important thing in this entry, and it is written out in full because three review
+gates passed the defect before the fourth caught it.
+
+**What broke.** Moving the composer into the panel's own window silently broke Ask's capture cutoff.
+`use-ask.ts` freezes a cutoff at the moment you press Ask, and `markCutoff()` reads the live VAD
+frame index off the capture rigs — which exist **only in the window that owns capture**. `AskPanel`
+now renders in the panel window, a separate renderer whose capture engine never runs, so
+`captureEngine.getSnapshot().isRunning` was always `false` and the frozen cutoff was always `null`.
+Main's `ask-session.ts` guards its whole settle barrier on `if (cutoff && …)`, so with `null` the
+barrier was skipped for every Ask of every session: Ask stopped waiting for speech that was still
+being transcribed, and could never emit `context-incomplete`. The spec for this change says that
+behaviour stays intact. It did not.
+
+**Why the tests could not see it.** `use-ask.test.ts` mocks `captureEngine.getSnapshot()` to return
+`isRunning: true`. Every unit test of the Ask path therefore ran in a world where the engine was
+running in the same renderer as the composer — the exact condition the split had just removed. The
+mock was not wrong when it was written; it stopped describing reality the moment the composer moved,
+and nothing in the suite was positioned to notice. It took a reviewer reading the two windows
+against each other to find it, not a red test.
+
+**What was done about it.** Fixed inside the same block rather than deferred, as Task 4b. Main now
+brokers the cutoff: the panel asks main (`ask:cutoff-request` / `ask:cutoff-reply`,
+`src/main/ipc/ask-cutoff.ipc.ts`), main asks the widget's `webContents`, and the answer is passed
+into `ask()` unchanged — so `use-ask`'s freeze-then-ask shape and `ask-session.ts`'s barrier were
+never touched. No session, no widget window, or no answer within `ASK_CUTOFF_LIMIT_MS` (500 ms) all
+degrade to `null`, which is exactly the value the old code produced when capture legitimately was
+not running. A follow-up fix moved the widget's listener out of the capture engine's run lifecycle
+into `use-cutoff-requests`, mounted by `WidgetSurface` for the window's whole life, so a **paused**
+or failed capture is _answered_ — with `null` — rather than left to time out; pausing is a
+first-class control, and half a second of nothing on that path would have been a stall dressed up as
+a safeguard.
+
+**The evidence the original defect never had.** The replay e2e now exercises the round trip for
+real: mid-session, from the panel's page, it asserts the brokered cutoff is **not** null and that
+`lastFrameIndexByChannel.system` is greater than zero, and after Stop that it is null again. It is
+negative-controlled — flipping the mid-session assertion fails while showing **239 live VAD frames**
+crossing widget → main → panel. The unit side added 7 broker cases, 2 engine cases, 4 `use-ask`
+cases, the `ask-panel` regression case and a `broadcastSeen` race case, all confirmed red first; the
+regression case failed with literally `expected null not to be null`. The timing test for the paused
+path watches the request through a sentinel and never advances the fake clock, so a settled value
+can only be a real reply, and it was mutation-checked both ways.
+
+### Shortcuts: one retired, four renamed, one added
+
+Thirteen actions ship (`SHORTCUT_ACTIONS`), the same count as before: `toggleVisibility` left and
+`gatherWindows` arrived, so the registration counts in the fixtures did not move — which is what an
+honest fixture edit looks like.
+
+| Action                                | macOS         | Windows / Linux | Change                              |
+| ------------------------------------- | ------------- | --------------- | ----------------------------------- |
+| `togglePanel`                         | `⌘\`          | `Ctrl+\`        | took the retired chord              |
+| `showBaseApp`                         | `⌘⇧H`         | `Ctrl+Shift+H`  | unchanged                           |
+| `moveWidgetUp/Down/Left/Right`        | `⌥↑ ⌥↓ ⌥← ⌥→` | `Ctrl+↑ …`      | renamed from `moveOverlay*`         |
+| `gatherWindows`                       | `⌥⇧G`         | `Ctrl+Shift+G`  | new                                 |
+| `toggleClickThrough`                  | `⌘M`          | `Ctrl+M`        | widget only; the panel stays usable |
+| `captureScreenshot`                   | `⌘↩`          | `Ctrl+Enter`    | unchanged                           |
+| `previousAnswer` / `nextAnswer`       | `⌘[` / `⌘]`   | same            | act on the panel's thread now       |
+| `scrollThreadUp` / `scrollThreadDown` | `⌘⇧↑` / `⌘⇧↓` | same            | as above                            |
+
+`toggleVisibility` is gone from `SHORTCUT_ACTIONS`, from `ShortcutHandlers`, and from both message
+catalogs. `moveOverlay*` became `moveWidget*` because with two session windows "overlay" no longer
+names one of them. The collision guard added in the previous plan — "never gives two actions the
+same default accelerator, on either platform" — stays, is byte-identical, and still passes: all
+thirteen accelerators are unique per platform column and `CommandOrControl+\` appears exactly once.
+
+**Migration cost, stated plainly.** `sanitizeShortcuts` iterates the action list, so a stored
+`settings.json` simply drops the retired and renamed keys and takes the new defaults. **Anyone who
+had rebound `toggleVisibility` or any `moveOverlay*` loses that rebinding silently** — no notice, no
+migration, no carry-over of the old accelerator onto the new key. It is small, it was accepted
+deliberately rather than overlooked, and it is written here because the person it happens to will
+otherwise have no way to find out what happened.
+
+### Accelerators are written in the running platform's own alphabet
+
+The app used to render `Ctrl/⌘ + ⇧ + \` and `Alt + ↑` — two systems' notation in one string, and on
+a Mac a key called Alt that the keyboard calls ⌥. `formatAccelerator(accelerator, platform)`
+(`features/settings/shortcut-accelerator.ts`) now maps each token through one of two label tables and
+joins them the platform's own way: macOS with no separator (`⌘⇧\`, `⌥↑`), Windows and Linux with `+`
+(`Ctrl+Shift+\`, `Alt+Up`). `CommandOrControl` → `⌘`/`Ctrl`, `Alt` → `⌥`/`Alt`, `Shift` → `⇧`/
+`Shift`, `Control` → `⌃`/`Ctrl`, `Return` → `↩`/`Enter`, and the four arrow key names → `↑↓←→` on
+macOS only. `Meta`/`Super` read `⌘` on a Mac and `Win` on a PC rather than being folded into Ctrl,
+because on a PC they are a real, different key.
+
+**The stored accelerator strings did not change, and this is the point of the whole task.** `Alt+Up`
+is exactly what `globalShortcut.register` expects, and Electron already maps it onto Option at
+registration time on macOS. Renaming the token would break registration. Only the _display_ moved.
+A reviewer confirmed it the only way it can be confirmed: `git diff` on `src/shared/types` across
+the task's range is empty.
+
+The platform itself comes from a new adapter rather than from a guess: `app.getPlatform()` on
+`DesktopApi` resolves `"mac" | "windows" | "linux"` in main from `process.platform`
+(`platformFromNodePlatform` in `shared/types/platform.ts`), and a `PlatformProvider` seeds it inside
+`bootstrap()`'s `Promise.all` so no component renders before it is known. That adapter also replaces
+the deprecated `navigator.platform` in the sidebar footer — a "smaller item parked" in the previous
+entry, now closed — and the footer reads `macOS`/`Windows`/`Linux` through the message catalog
+rather than the internal token, because a person reading a footer expects the name their OS calls
+itself, not `mac`.
+
+The test that exists to protect this had a real hole and it was found in review. As first written it
+only asserted that no rendered macOS accelerator contains "Alt" or "Ctrl" — so a future action bound
+to Tab, Space, Home or Delete would have rendered that English word on a Mac and the test would have
+passed, which is the exact defect one key name over. It now asserts the real invariant: **no part of
+a rendered macOS accelerator is a multi-letter ASCII word, function keys excepted.** Verified red by
+removing the `Up` glyph, which fails naming the action and the string — `moveWidgetUp renders as
+"⌥Up"`.
+
+### When a display disappears, and bringing the windows back
+
+A panel dragged onto a second monitor is stranded when that monitor is unplugged: its saved bounds
+point at a screen that no longer exists, and no shortcut a person has to remember is an acceptable
+answer to a window they cannot reach. `src/main/windows/display-recovery.ts` is a pure module with
+no Electron import — `isReachable(bounds, workAreas, minVisible = 80)` is true only when some work
+area overlaps the bounds by at least 80 px on both axes, so a sliver peeking onto a surviving
+display does not count as reachable; `rehomeBounds(bounds, fallback)` centres the window's own size
+on the fallback work area, flooring both axes. `index.ts` subscribes to Electron's `display-removed`
+and, for the widget and the panel independently, rehomes any window that is no longer reachable onto
+`screen.getPrimaryDisplay().workArea`, persisting through each window's own store — the widget only
+ever persisting `{x, y}`, since its size is derived and never stored, and the panel persisting the
+full rectangle.
+
+`gatherWindows` (`⌥⇧G` / `Ctrl+Shift+G`) is the manual half, for windows that are merely inconvenient
+rather than lost: both move to the work area of the display under the cursor. It took **two fix
+rounds after the implementation**, and both are worth recording because the same mistake caused
+them. The first version centred each window independently, which put a 640×72 widget on top of a
+680×760 panel — "bring them here" handing back a stack. The second centred the widget and then placed
+the panel beside it through `firstPanelPosition`: better, and still an overlap, caught by a reviewer
+doing the arithmetic by hand for an ordinary laptop — on a 1440-wide work area the widget lands at
+x=400, the panel wants x=1052, and the clamp pulls it back to 760, on top of the widget across its
+whole height. Placing them one at a time was the error. `gatherLayout(workArea, widget, panel)`
+decides for the **pair**: side by side with the widget on the left and the pair centred whenever
+640 + 12 + 680 fits across the work area, and stacked when it does not, because a row that cannot fit
+cannot be laid out as a row and a stack at least keeps both reachable. Its tests assert what actually
+matters rather than only the coordinates — that the two rectangles do not intersect — on a laptop, on
+an external display, and on a work area too narrow for a row.
+
+### What was built, moved and removed
+
+**New in main:** `windows/panel-window.ts` (the panel's window, its size constants and the pure
+`firstPanelPosition` helper), `windows/display-recovery.ts`, `ipc/panel.ipc.ts` (the panel's collapse
+request plus two read-only visibility channels — a `panel:is-visible` query and a
+`panel:visibility-changed` broadcast driven by the window's own `show`/`hide` events, so it cannot
+go stale; the only writer is the collapse request, which goes through `router.togglePanel()`),
+`ipc/ask-cutoff.ipc.ts` (the broker), the
+`app:get-platform` handler in `ipc/app.ipc.ts`, a second bounds store on `panel-window.json`, and the
+`display-removed` subscription.
+
+**New in the renderer:** `features/panel-surface/` (the panel window's composition), `app/platform-context.tsx`,
+`features/widget-surface/use-cutoff-requests.ts` and `use-panel-visibility.ts`.
+
+**Moved:** `features/session-surface/` became `features/widget-surface/` in full — the surface, its
+capture hook, the elapsed timer and the window-layout hook, with their tests.
+
+**Removed:** the widget's Ask button and its `widget.ask` message key in both catalogs;
+`toggleVisibility` and the four `shortcuts.moveOverlay*` key pairs; `resolveSessionWindowSize`'s
+panel branch and the `panel` half of `SessionWindowLayout`; the e2e layout measurement described
+below.
+
+**Shared:** `AppSurface` is now `"main" | "widget" | "panel"` with a validating `resolveSurface`
+fallback (a stored or hand-typed `"session"` falls back to `main`), and `Platform` plus
+`platformFromNodePlatform` live in `shared/types/platform.ts`. `applyPlatformActions` — which the
+panel needed and the overlay window already had — was consolidated into
+`overlay/platform-overlay-actions.ts` rather than transcribed a second time; that file's only
+Electron import is `import type { BrowserWindow }`, so it stays runtime-Electron-free and its pure
+test keeps passing.
+
+### The e2e suites
+
+The suites followed the windows in two steps rather than one, deliberately. The mechanical half —
+every `surface=session` lookup becoming `surface=widget` — landed with the rename itself, because
+leaving a merged block's suites red was not acceptable. Two regressions the block introduced were
+found by running the suites rather than by reading them: the acceptance harness could no longer find
+the widget (in marker mode it loads a `data:` page with no `?surface=`, so all four lookups fell
+through to `getAllWindows()[0]`, which with three windows is the base app that harness keeps hidden,
+and every wait timed out), and the replay suite was still reading the panel's tabs, thread and engine
+status from the widget's page. Both were fixed there.
+
+The replay suite now resolves a third window by `surface=panel` and reads the Thread tab, the
+`engine-status` line and the `[data-speaker="them"]` bubbles from the panel's own page, switches the
+panel's own tabs, and asserts the brokered cutoff described above. **The layout measurement was
+deleted rather than repaired.** It proved the widget did not swallow the panel's slot inside one
+shared window — a real defect that shipped once. There is no shared window and no slot any more:
+each surface owns a window the other cannot take space from, so what it guarded is structurally
+impossible rather than merely absent, and a comment where it stood says exactly that.
+
+`capture.spec.ts` was the one suite still describing the old world when this task started, in a way
+that read as green: its `visibleWindows` helper looked up `surface=session`, a surface that no longer
+exists, so the lookup resolved to `undefined`, `undefined` read as "hidden", and the post-Stop
+assertion passed without ever observing the window it named. It now reads all three surfaces by
+their real names and asserts that Stop leaves `{ main: true, widget: false, panel: false }` — the
+panel included, because a panel still floating over the base app after Stop is exactly the failure
+two windows make possible. It was negative-controlled rather than assumed: flipping the panel's
+expectation to `true` fails after the full 15 s poll, reporting the real value read back from the
+running app, so the assertion observes a window rather than a name that resolves to nothing. Its
+meter assertions were already correct and were left alone. Three stale comments across the suites
+that still said "two windows created in the same tick" were corrected to three.
+
+### Gates
+
+Every number below was produced on this machine on 2026-09-07, at `05b3aaa` with this commit's own
+e2e edits in the working tree and nothing else uncommitted. The `verify` run was repeated with
+`TURBO_FORCE=true` so no figure is a replayed cache log. Nothing after this table changes a file
+under `apps/` or `packages/`, so none of these numbers can have moved since.
+
+| gate                                                | result                                                                       |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `bun run verify` (repo root)                        | exit 0                                                                       |
+| `bun run lint` (oxlint `--deny-warnings`)           | `Found 0 warnings and 0 errors.`                                             |
+| `oxfmt --check .`                                   | `All matched files use the correct format.`                                  |
+| `turbo run check-types`                             | `Tasks: 11 successful, 11 total` · `Cached: 0 cached, 11 total`              |
+| `turbo run test`                                    | `Tasks: 7 successful, 7 total` · `Cached: 0 cached, 7 total`                 |
+| overlay-core suite inside `verify`                  | `Test Files 31 passed (31)` / `Tests 407 passed (407)`                       |
+| desktop suite inside `verify`                       | `Test Files 85 passed, 1 skipped (86)` / `Tests 613 passed, 2 skipped (615)` |
+| `cd apps/desktop && bun run test:e2e`               | 1 passed (1.3 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:transcription` | 1 passed (7.1 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:capture`       | 1 passed (3.6 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:overlay`       | **4 passed, 2 skipped** (8.8 s) — the two skips are the pixel-level steps    |
+| `cd apps/desktop && bun run test:e2e:credentials`   | 2 passed (1.3 s)                                                             |
+| `pgrep -fl whisper-server`                          | empty (exit 1) after the replay run                                          |
+
+The overlay suite's two skips are **skips, not passes**, and are the same pre-existing environment
+limitation described under "Content protection" below. Every other suite ran every test it has.
+
+For scale against the branch point: the previous plan ended at 562 desktop and 407 overlay-core
+tests. This plan ends at **613 desktop** and 407 overlay-core — a net **+51 desktop tests**, across
+the panel window's placement helper, the router's panel paths, the platform mapping, the accelerator
+adapter, the cutoff broker on both sides, the panel surface, and display recovery.
+
+`verify` is green but still noisy: the cache-free run emits **170** stderr lines reading "An update
+to `SessionProvider` inside a test was not wrapped in `act(...)`", the same count and the same cause
+the previous entry recorded. No assertion depends on them and nothing in this plan addressed them.
+
+### The manual pass — exactly what was driven, and what was not
+
+There is no human at this keyboard; every "manual" check below was a throwaway Playwright script
+against the **built** app, written outside `e2e/` and deleted before committing.
+
+**What was driven and observed.**
+
+- Two separate windows on screen, with no panel node in the widget's DOM and no widget node in the
+  panel's, two meters in the widget and zero in the panel, and no Ask button in the widget.
+- Both windows dragged to different corners, the app quit and relaunched, a session started again —
+  each came back where it was left, from its own store.
+- The Shortcuts page read with a real launched build and a screenshot: every row shows macOS symbols
+  only, and the sidebar footer reads `macOS`.
+- `gatherWindows` end to end through the **real OS-level** shortcut — `osascript` driving System
+  Events, not a simulated call into the handler — with both windows read back afterwards and their
+  new positions checked against the centring arithmetic.
+
+**What was not driven.** The `display-removed` recovery path has **never been exercised against real
+hardware**: this machine has exactly one built-in display, confirmed with `system_profiler`. It is
+unit-tested only. Nobody performed the plan's full manual sequence by hand either — Start → widget →
+panel → Ask → Stop as one continuous flow, a second launch while the app runs, or a quit mid-session
+— exactly as the previous entry recorded; the window routing around them has unit coverage and no
+human observation.
+
+### Content protection — what is proven and what is not
+
+**Proven.** All three windows go through the same pair of decisions, `shouldEnableContentProtection`
+and `resolveContentProtection`, and each calls `setContentProtection` immediately after construction
+— for the panel, a reviewer read the file rather than trusting the comment and confirmed there are
+only three declarations and no window method between `new BrowserWindow` and the protection call.
+The dev-only "capture visible" debug override is applied to all three windows together
+(`registerOverlayIpc`'s `protectedWindows`), so it cannot leave one exposed and another protected;
+that list growing from two entries to three is the whole change on that side.
+
+**Not proven, and why.** The pixel-level acceptance steps — an entire-display capture from a separate
+process must exclude the protected window, and its negative control on an unprotected build — still
+**self-skip on this machine**, and the third window inherits that gap unchanged. The suite's own
+preflight finds that a plain, unprotected, full-area window is _also_ absent from a real screen
+capture, meaning this session's windows never reach the actively-captured display; an absent marker
+would therefore prove nothing, and the suite refuses that false positive by design. This is the
+pre-existing environment limitation documented in the Phase 2 entry. **It is not made worse by this
+plan and it is not fixed by it.** Closing it needs either a machine whose preflight passes or an
+Electron mock harness, and the first is worth trying before the second.
+
+### Known gaps, deliberately left
+
+Each with the reason it is still open.
+
+- **The `display-removed` recovery is unit-tested only.** Four pure cases cover `isReachable` and
+  `rehomeBounds`; nothing has ever unplugged a monitor and watched a window come home, because this
+  machine has one display. This is the gap most likely to hide a wiring mistake, since the pure half
+  is proven and the Electron half is not.
+- **The paused-widget cutoff path is unit-tested but not end to end.** The replay suite's post-close
+  `null` comes from main's `isSessionActive()` short-circuit, not from the widget's new `null` reply,
+  so the "ask while paused" path has unit coverage only. Driving Pause plus an Ask through a real
+  replay run is more e2e surface than this change warranted.
+- **`firstPanelPosition` clamps position and not size.** Its signature returns `{x, y}`, so a panel
+  whose stored size is larger than the work area is placed inside it but not shrunk to fit. Inherent
+  to the helper's shape; noted rather than fixed.
+- **`OverlayWindowStateStore`'s minimum is below `PANEL_MIN_SIZE`.** No user-visible effect —
+  Electron's own `minWidth`/`minHeight` enforce the real floor on the panel — so the two floors were
+  left disagreeing rather than one being moved for tidiness.
+- **The renamed move actions still describe themselves as "the overlay window".** The keys became
+  `shortcuts.moveWidget*`; their label and description copy was carried over verbatim and still says
+  "Move overlay up" / "Moves the overlay window…" in both catalogs. The rename was scoped to
+  identifiers on purpose; the copy is a product-wording decision, not a mechanical one.
+- **`Meta`/`Super` in the accelerator label tables are dead against today's shipped set.** They are
+  kept deliberately for `recordedHotkeyToAccelerator`'s `Mod` pass-through, so a person who records
+  such a combo gets a correct label.
+- **Everything the previous entry lists as not done is still not done**, with two exceptions this
+  plan closed: the expanded card's bottom row falling below the fold (dissolved by splitting the
+  windows) and the sidebar footer's deprecated `navigator.platform` (replaced by the platform
+  adapter). `lastDigestStatus` still has no renderer, per-channel capture error text still has no
+  renderer, a failed manual screenshot still fails silently, Home and Settings still word the four
+  engines differently, `router.start()` still waits on `ready-to-show` with no timeout, and the rest
+  of that list stands as written, including the 170 unwrapped-`act` warnings noted in the gates
+  above.
+
+### Deliberately out of scope
+
+Named so nobody reads their absence as an oversight — all of them are the spec's own non-goals:
+
+- **Ask without a typed question.** Answering from the call's recent speech, and a shortcut to
+  trigger it, is a reasoning capability rather than a window change; mixing them would have put two
+  unrelated failure modes in one branch. When it lands its answers appear in the Answers tab like any
+  other, so there is no surface here to redo.
+- **A focus-taking "let me type a question" shortcut.** The focus rule reserves the exception; no
+  binding uses it today. The rule is written now so adding it later changes nothing else.
+- **The Answers and Checklist tab bodies**, the richer History, cloud transcription and local
+  reasoning, and the spoken-language choice — all still out of scope, exactly as the previous entry
+  records.
+
+### Judgment calls made this plan
+
+- **The cutoff regression was fixed inside its own block, not deferred.** It was found by a review
+  at the end of Task 4, and shipping a block whose Ask silently skipped its barrier — with the fix
+  filed for later — would have put a known-broken behaviour in a mergeable pull request. The cost is
+  an IPC round trip on the Ask path, collapsible later if main ever tracks frame indices itself.
+- **`gatherWindows` shipped as an empty handler for the length of one task.** An action cannot be
+  bound before it exists in the registry, and splitting the registry change from the behaviour kept
+  that task mechanical. Both briefs named the other, so a reviewer seeing an empty handler was seeing
+  the plan rather than an oversight.
+- **The e2e rename crossed a block boundary.** Renaming the surface broke every `surface=session`
+  lookup, and the task that owned the e2e rewrite was in the next block. Rather than end a mergeable
+  block with red suites, the four-line lookup rename travelled with the rename that caused it.
+- **The panel window has no unit test of its own construction**, only of its pure placement helper.
+  This repository has no Electron mock harness, and building one at the end of a plan, with no
+  failing test demanding it, is how a plan stops ending — the same call the previous entry recorded.
+- **Two floors and one duplication were left alone**, listed above, because moving them would have
+  been tidying rather than fixing.
+
+### Clean-room confirmation
+
+No path under `cheating-daddy-cris/` was opened, listed, grepped or searched in this plan. Every
+module named in this entry is freshly authored TypeScript composing this repository's own primitives.
+The one module in scope with prior-app ancestry is `src/main/shortcuts/global-shortcuts.ts` and the
+`SHORTCUT_*` types beside it, adapted from Kaipu under ADR-0005 in Phase 3; this plan retired one
+registry entry, renamed four and added one, and changed nothing about their structure. The throwaway
+Playwright scripts used for the visual and `gatherWindows` passes were written outside `e2e/` and
+deleted before their commits.

@@ -1,8 +1,19 @@
 # Detached panel window — design
 
-> **Status: proposed** (2026-09-07). Supersedes the "The session surface" and "Shortcuts"
-> sections of `2026-09-06-two-surface-session-flow-design.md`, which shipped as PRs #15,
-> #17, #18, #19 and #20. Everything else in that document still stands.
+> **Status: implemented** (proposed 2026-09-07, implemented 2026-09-07). Supersedes the
+> "The session surface" and "Shortcuts" sections of
+> `2026-09-06-two-surface-session-flow-design.md`, which shipped as PRs #15, #17, #18, #19
+> and #20. Everything else in that document still stands.
+>
+> This document and its plan arrived in **#21**. The work shipped as two stacked pull
+> requests: **#22** (three surfaces, the panel's own protected window, the router, the
+> renderer split, and the Ask-cutoff broker) and the pull request that follows it (the
+> shortcut set, the accelerator adapter, display recovery, the e2e follow-through and the
+> records). What was built, every gate's real numbers, and every gap left open are in
+> `docs/progress.md`, "Phase 11 — Detached panel window" — including the two things this
+> spec asked for that are **not** proven on this machine: the pixel-level
+> content-protection steps still self-skip, and the display-disconnect recovery is
+> unit-tested only, never exercised against real hardware.
 
 ## Why this exists
 
