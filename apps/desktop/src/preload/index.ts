@@ -195,10 +195,14 @@ const api: DesktopApi = {
   sessionWindow: {
     setLayout: (layout: SessionWindowLayout) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionWindowSetLayout, layout),
-    onTogglePanel: (listener: () => void) => {
-      const handler = (): void => listener();
-      ipcRenderer.on(IPC_CHANNELS.sessionWindowTogglePanel, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionWindowTogglePanel, handler);
+  },
+  panel: {
+    collapse: () => ipcRenderer.invoke(IPC_CHANNELS.panelCollapse),
+    isVisible: () => ipcRenderer.invoke(IPC_CHANNELS.panelIsVisible),
+    onVisibilityChanged: (listener: (visible: boolean) => void) => {
+      const handler = (_event: unknown, visible: boolean): void => listener(visible);
+      ipcRenderer.on(IPC_CHANNELS.panelVisibilityChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.panelVisibilityChanged, handler);
     },
   },
 };

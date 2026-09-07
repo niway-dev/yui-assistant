@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
@@ -36,7 +36,6 @@ function widgetProps(overrides: Partial<WidgetProps> = {}): WidgetProps {
     panelVisible: true,
     onTogglePanel: vi.fn(),
     panelShortcut: "Ctrl/⌘ + \\",
-    onAsk: vi.fn(),
     onCapture: vi.fn(),
     onOpenProfile: vi.fn(),
     ...overrides,
@@ -98,7 +97,6 @@ describe("Widget — collapsed", () => {
     expect(screen.getByRole("button", { name: t.pause })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.stop })).toBeInTheDocument();
     expect(screen.getByTestId("widget-timer")).toHaveTextContent("10:04");
-    expect(screen.getByRole("button", { name: t.ask })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.capture })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.hidePanel })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.expand })).toBeInTheDocument();
@@ -157,11 +155,10 @@ describe("Widget — expanded", () => {
     expect(await screen.findByText(DISPLAY.label)).toBeInTheDocument();
   });
 
-  it("shows Ask, Capture and the hide-panel button with its shortcut", async () => {
+  it("shows Capture and the hide-panel button with its shortcut", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ state: "expanded" }));
 
-    expect(screen.getByRole("button", { name: t.ask })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.capture })).toBeInTheDocument();
 
     const panelToggle = screen.getByRole("button", { name: t.hidePanel });
@@ -174,6 +171,26 @@ describe("Widget — expanded", () => {
 
     expect(screen.getByRole("button", { name: t.showPanel })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t.hidePanel })).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * Ask left the widget together with the panel: the composer lives in the
+ * panel's own window now, and a button here could neither reach it nor focus
+ * it across an OS window boundary (spec "Widget — collapsed", "Widget —
+ * expanded").
+ */
+describe("Widget — Ask is gone", () => {
+  it("has no Ask button in either state — the composer's Ask is the only one", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed" }));
+
+    expect(screen.queryByRole("button", { name: "Ask" })).not.toBeInTheDocument();
+
+    cleanup();
+    await renderWidget(widgetProps({ state: "expanded" }));
+
+    expect(screen.queryByRole("button", { name: "Ask" })).not.toBeInTheDocument();
   });
 });
 
@@ -235,13 +252,11 @@ describe("Widget — callbacks", () => {
     await renderWidget(props);
 
     await user.click(screen.getByRole("button", { name: t.stop }));
-    await user.click(screen.getByRole("button", { name: t.ask }));
     await user.click(screen.getByRole("button", { name: t.capture }));
     await user.click(screen.getByRole("button", { name: t.hidePanel }));
     await user.click(screen.getByRole("button", { name: t.expand }));
 
     expect(props.onStop).toHaveBeenCalledTimes(1);
-    expect(props.onAsk).toHaveBeenCalledTimes(1);
     expect(props.onCapture).toHaveBeenCalledTimes(1);
     expect(props.onTogglePanel).toHaveBeenCalledTimes(1);
     expect(props.onToggleState).toHaveBeenCalledTimes(1);
@@ -256,7 +271,6 @@ describe("Widget — callbacks", () => {
     await user.click(screen.getByRole("button", { name: t.pause }));
     await user.click(screen.getByRole("button", { name: t.stop }));
     await user.click(await screen.findByRole("button", { name: t.openProfile }));
-    await user.click(screen.getByRole("button", { name: t.ask }));
     await user.click(screen.getByRole("button", { name: t.capture }));
     await user.click(screen.getByRole("button", { name: t.hidePanel }));
     await user.click(screen.getByRole("button", { name: t.collapse }));
@@ -264,7 +278,6 @@ describe("Widget — callbacks", () => {
     expect(props.onPause).toHaveBeenCalledTimes(1);
     expect(props.onStop).toHaveBeenCalledTimes(1);
     expect(props.onOpenProfile).toHaveBeenCalledTimes(1);
-    expect(props.onAsk).toHaveBeenCalledTimes(1);
     expect(props.onCapture).toHaveBeenCalledTimes(1);
     expect(props.onTogglePanel).toHaveBeenCalledTimes(1);
     expect(props.onToggleState).toHaveBeenCalledTimes(1);

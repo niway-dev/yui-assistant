@@ -232,12 +232,24 @@ export interface DesktopApi {
     onChanged(listener: (session: CurrentSession | null) => void): () => void;
   };
   /**
-   * The session window's own layout state (spec "Sizing"). `setLayout` is
-   * one-way — main sizes the OS window from it but never reports the size
-   * back; `onTogglePanel` is main relaying the `togglePanel` global shortcut.
+   * The widget window's own layout state (spec "Position, size and
+   * persistence"). `setLayout` is one-way — main sizes the OS window from it
+   * but never reports the size back.
    */
   sessionWindow: {
     setLayout(layout: SessionWindowLayout): Promise<void>;
-    onTogglePanel(listener: () => void): () => void;
+  };
+  /**
+   * The panel window (spec "Two windows, both protected"). `collapse()` asks
+   * main to hide it — the panel never hides itself, because which window is
+   * on screen is the router's single decision
+   * (`src/main/windows/window-router.ts`). `isVisible`/`onVisibilityChanged`
+   * are how the *widget's* window learns what its panel toggle should say,
+   * now that the thing it toggles is a different window.
+   */
+  panel: {
+    collapse(): Promise<void>;
+    isVisible(): Promise<boolean>;
+    onVisibilityChanged(listener: (visible: boolean) => void): () => void;
   };
 }

@@ -155,12 +155,22 @@ export const IPC_CHANNELS = {
   transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
   /** Ask's "recent speech still processing" decision: wait / proceed / cancel. */
   askResolvePending: "ask:resolve-pending",
-  /** main -> all windows: the current session changed (started or closed) — the session window's provider follows it without a remount. */
+  /** main -> all windows: the current session changed (started or closed) — both session windows' providers follow it without a remount. */
   sessionChanged: "session:changed",
-  /** renderer (session window) -> main: what the session window is showing, so main can size it (spec "Sizing"). */
+  /** renderer (widget window) -> main: which state the widget is in, so main can size its window to it (spec "Position, size and persistence"). */
   sessionWindowSetLayout: "session-window:set-layout",
-  /** main -> session window: the `togglePanel` shortcut fired. */
-  sessionWindowTogglePanel: "session-window:toggle-panel",
+  /**
+   * renderer (panel window) -> main: the panel's own collapse button was
+   * pressed. The panel is an OS window now, so hiding it is `window-router.ts`'s
+   * decision and this is how the panel asks for it — the router is the only
+   * thing that decides what is on screen, and it is the same call the
+   * `togglePanel` shortcut makes.
+   */
+  panelCollapse: "panel:collapse",
+  /** Whether the panel window is on screen right now — the widget lives in a different window from the panel it toggles. */
+  panelIsVisible: "panel:is-visible",
+  /** main -> all windows, broadcast from the panel window's own `show`/`hide`, whatever caused them. */
+  panelVisibilityChanged: "panel:visibility-changed",
   /** renderer -> main: bring the base app forward without ending the session. */
   appShowBase: "app:show-base",
 } as const;

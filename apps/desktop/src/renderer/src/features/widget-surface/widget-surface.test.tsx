@@ -6,7 +6,7 @@ import { BaseApp } from "@renderer/features/base/base-app";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
-import { SessionSurface } from "./session-surface";
+import { WidgetSurface } from "./widget-surface";
 
 const t = messages.en.widget;
 
@@ -27,41 +27,31 @@ async function renderSurface(
   const state = installFakeApi({
     currentSession: { sessionId: "s1", profileSlug: "acme" },
     profiles: [{ name: "Acme" }],
+    panelVisible: true,
     ...overrides,
   });
-  renderWithProviders(<SessionSurface />);
+  renderWithProviders(<WidgetSurface />);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   return state;
 }
 
-/**
- * The widget's own control, by name.
- *
- * The panel below it deliberately repeats three of the widget's names — its
- * collapse button is "Hide the panel", its composer's submit is "Ask" and its
- * footer carries a "Capture" — so an unscoped `getByRole` in this window is
- * ambiguous by design. Each of these tests is about the widget's copy of the
- * control, so each one says so.
- */
 function widgetButton(name: string): HTMLElement {
   return within(screen.getByTestId("widget")).getByRole("button", { name });
 }
 
 /**
- * The session surface is wiring, so these are wiring tests: each control has
- * to reach the one real thing behind it (spec "The session surface"). The
+ * The widget surface is wiring, so these are wiring tests: each control has
+ * to reach the one real thing behind it (spec "The widget's controls"). The
  * widget's own rendering is covered in `features/widget/widget.test.tsx`.
  */
-describe("SessionSurface", () => {
-  it("renders the widget over the panel", async () => {
+describe("WidgetSurface", () => {
+  it("renders the widget, and nothing else — the panel is its own window", async () => {
     await renderSurface();
 
     expect(screen.getByTestId("widget")).toHaveAttribute("data-state", "collapsed");
-    const slot = screen.getByTestId("panel-slot");
-    expect(slot).not.toHaveAttribute("hidden");
-    expect(within(slot).getByTestId("panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("panel")).not.toBeInTheDocument();
   });
 
   it("reports the widget state to main when the widget is expanded", async () => {
@@ -71,51 +61,36 @@ describe("SessionSurface", () => {
     await user.click(widgetButton(t.expand));
 
     expect(screen.getByTestId("widget")).toHaveAttribute("data-state", "expanded");
-    await waitFor(() => expect(state.layouts.at(-1)).toEqual({ widget: "expanded", panel: true }));
+    await waitFor(() => expect(state.layouts.at(-1)).toEqual({ widget: "expanded" }));
   });
 
-  it("hides the panel slot, and tells main, when the panel toggle is pressed", async () => {
+  /**
+   * The panel is an OS window now, so the toggle does not change anything in
+   * this window: it asks main, which answers through the one thing that
+   * decides what is on screen.
+   */
+  it("asks main to toggle the panel window, reporting no layout change of its own", async () => {
     const user = userEvent.setup();
     const state = await renderSurface();
+    const layoutsBefore = state.layouts.length;
 
     await user.click(widgetButton(t.hidePanel));
 
-    expect(screen.getByTestId("panel-slot")).toHaveAttribute("hidden");
-    await waitFor(() =>
-      expect(state.layouts.at(-1)).toEqual({ widget: "collapsed", panel: false }),
-    );
+    await waitFor(() => expect(state.panelCollapseCalls).toBe(1));
+    expect(state.layouts).toHaveLength(layoutsBefore);
   });
 
-  it("brings the panel back, and puts the caret in its composer, when Ask is pressed", async () => {
-    const user = userEvent.setup();
-    await renderSurface();
-
-    await user.click(widgetButton(t.hidePanel));
-    await user.click(widgetButton(t.ask));
-
-    expect(screen.getByTestId("panel-slot")).not.toHaveAttribute("hidden");
-    expect(screen.getByPlaceholderText(messages.en.panel.composerPlaceholder)).toHaveFocus();
-  });
-
-  it("hides the panel from the panel's own collapse button", async () => {
-    const user = userEvent.setup();
+  it("names what the toggle will do, following main rather than its own belief", async () => {
     const state = await renderSurface();
 
-    await user.click(
-      within(screen.getByTestId("panel")).getByRole("button", { name: messages.en.panel.collapse }),
+    expect(widgetButton(t.hidePanel)).toBeInTheDocument();
+
+    act(() => state.emitPanelVisibility(false));
+
+    expect(widgetButton(t.showPanel)).toBeInTheDocument();
+    expect(within(screen.getByTestId("widget")).queryByRole("button", { name: t.hidePanel })).toBe(
+      null,
     );
-
-    expect(screen.getByTestId("panel-slot")).toHaveAttribute("hidden");
-    await waitFor(() =>
-      expect(state.layouts.at(-1)).toEqual({ widget: "collapsed", panel: false }),
-    );
-  });
-
-  it("feeds the panel the session's own start time and checklist counts", async () => {
-    await renderSurface({ profiles: [{ name: "Acme", checklistText: "- one\n- two\n- three\n" }] });
-
-    expect(screen.getByTestId("panel-session-started")).toBeInTheDocument();
-    expect(await screen.findByTestId("panel-badge-checklist")).toHaveTextContent("0/3");
   });
 
   it("captures a screenshot from the widget's Capture", async () => {
@@ -169,30 +144,31 @@ describe("SessionSurface", () => {
 });
 
 /**
- * There is one current session and two windows that read it, so both have to
- * read the same one — the guarantee `session-shared-state.test.tsx` held while
- * the base app still had a Start button of its own. Deleting the old shell did
- * not retire that guarantee; it moved it onto a real window boundary.
+ * There is one current session and three windows that read it, so all of them
+ * have to read the same one — the guarantee `session-shared-state.test.tsx`
+ * held while the base app still had a Start button of its own. Deleting the
+ * old shell did not retire that guarantee; it moved it onto a real window
+ * boundary.
  *
  * Two `renderWithProviders` calls, deliberately: each gets its own
- * `SessionProvider`, exactly as the two windows do. Nothing is shared between
+ * `SessionProvider`, exactly as two windows do. Nothing is shared between
  * them but `window.api`'s `session:changed` broadcast — the channel
- * `session.ipc.ts` publishes on — so this fails the moment the session surface
+ * `session.ipc.ts` publishes on — so this fails the moment the widget surface
  * learns about a session through anything else.
  */
 describe("a session started from the base app", () => {
-  it("reaches the session surface through the session:changed broadcast", async () => {
+  it("reaches the widget surface through the session:changed broadcast", async () => {
     const engineStart = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
     const user = userEvent.setup();
     const state = installFakeApi({ profiles: [{ name: "Acme" }] });
 
     const base = renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
-    const surface = renderWithProviders(<SessionSurface />);
+    const surface = renderWithProviders(<WidgetSurface />);
 
-    // The session window is already up — it is created at boot and stays
-    // mounted — with nothing to report yet: no session, so no start time.
+    // The widget window is already up — it is created at boot and stays
+    // mounted — with nothing to report yet: no session, so a timer at zero.
     await waitFor(() =>
-      expect(within(surface.container).queryByTestId("panel-session-started")).toBeNull(),
+      expect(within(surface.container).getByTestId("widget-timer")).toHaveTextContent("00:00"),
     );
 
     const startButton = await within(base.container).findByRole("button", {
@@ -203,9 +179,8 @@ describe("a session started from the base app", () => {
 
     // Home is what started it…
     await waitFor(() => expect(state.sessionStartCalls).toEqual(["acme"]));
-    // …and the session surface, from its own provider, both renders that
-    // session's own start time and takes ownership of capture for it.
-    expect(await within(surface.container).findByTestId("panel-session-started")).toBeVisible();
+    // …and the widget surface, from its own provider, takes ownership of
+    // capture for that session.
     await waitFor(() => expect(engineStart).toHaveBeenCalled());
   });
 });

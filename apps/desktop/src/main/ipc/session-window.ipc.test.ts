@@ -31,9 +31,9 @@ describe("session window IPC", () => {
     const layouts: SessionWindowLayout[] = [];
     registerSessionWindowIpc({ onLayout: (layout) => layouts.push(layout) });
 
-    await invoke(IPC_CHANNELS.sessionWindowSetLayout, { widget: "expanded", panel: false });
+    await invoke(IPC_CHANNELS.sessionWindowSetLayout, { widget: "expanded" });
 
-    expect(layouts).toEqual([{ widget: "expanded", panel: false }]);
+    expect(layouts).toEqual([{ widget: "expanded" }]);
   });
 
   it("rejects a payload that is not a layout, without calling onLayout", async () => {
@@ -41,7 +41,7 @@ describe("session window IPC", () => {
     registerSessionWindowIpc({ onLayout: (layout) => layouts.push(layout) });
 
     await expect(
-      invoke(IPC_CHANNELS.sessionWindowSetLayout, { widget: "enormous", panel: false }),
+      invoke(IPC_CHANNELS.sessionWindowSetLayout, { widget: "enormous" }),
     ).rejects.toThrow(/layout/);
     expect(layouts).toEqual([]);
   });

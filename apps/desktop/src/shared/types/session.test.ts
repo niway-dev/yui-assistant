@@ -25,9 +25,16 @@ describe("isSessionSettings", () => {
 });
 
 describe("isSessionWindowLayout", () => {
-  it("accepts the two widget states with a boolean panel", () => {
+  it("accepts the two widget states and nothing else", () => {
+    expect(isSessionWindowLayout({ widget: "collapsed" })).toBe(true);
+    expect(isSessionWindowLayout({ widget: "expanded" })).toBe(true);
+    expect(isSessionWindowLayout({ widget: "wide" })).toBe(false);
+    expect(isSessionWindowLayout({})).toBe(false);
+    expect(isSessionWindowLayout(null)).toBe(false);
+  });
+
+  /** The panel is its own window now — a widget window reporting one is a stale sender, and its widget state is still the only thing main sizes from. */
+  it("ignores a panel field a stale renderer still sends", () => {
     expect(isSessionWindowLayout({ widget: "collapsed", panel: true })).toBe(true);
-    expect(isSessionWindowLayout({ widget: "wide", panel: true })).toBe(false);
-    expect(isSessionWindowLayout({ widget: "expanded" })).toBe(false);
   });
 });

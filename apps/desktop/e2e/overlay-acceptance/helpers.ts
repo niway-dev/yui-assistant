@@ -179,7 +179,7 @@ export async function overlayWindowState(
     // is visible) is what actually resolves it there.
     const window =
       BrowserWindow.getAllWindows().find((w) =>
-        w.webContents.getURL().includes("surface=session"),
+        w.webContents.getURL().includes("surface=widget"),
       ) ?? BrowserWindow.getAllWindows()[0];
     return {
       isVisible: window ? window.isVisible() : false,
@@ -201,7 +201,7 @@ export async function standInState(app: ElectronApplication): Promise<StandInLiv
     // window, so the fallback is what resolves it here.
     const window =
       BrowserWindow.getAllWindows().find((w) =>
-        w.webContents.getURL().includes("surface=session"),
+        w.webContents.getURL().includes("surface=widget"),
       ) ?? BrowserWindow.getAllWindows()[0];
     return {
       isVisible: window ? window.isVisible() : false,
@@ -220,7 +220,7 @@ export async function hideOverlay(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ BrowserWindow }) => {
     const window =
       BrowserWindow.getAllWindows().find((w) =>
-        w.webContents.getURL().includes("surface=session"),
+        w.webContents.getURL().includes("surface=widget"),
       ) ?? BrowserWindow.getAllWindows()[0];
     window?.hide();
   });
@@ -238,7 +238,7 @@ export async function restoreOverlay(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ BrowserWindow }) => {
     const window =
       BrowserWindow.getAllWindows().find((w) =>
-        w.webContents.getURL().includes("surface=session"),
+        w.webContents.getURL().includes("surface=widget"),
       ) ?? BrowserWindow.getAllWindows()[0];
     window?.showInactive();
   });

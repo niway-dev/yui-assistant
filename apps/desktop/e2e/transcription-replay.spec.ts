@@ -140,8 +140,8 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // it among the app's current windows; the `waitForEvent` stays only as a
     // defensive fallback for an ordering this test does not rely on.
     const sessionPage =
-      app.windows().find((p) => p.url().includes("surface=session")) ??
-      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=session") }));
+      app.windows().find((p) => p.url().includes("surface=widget")) ??
+      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=widget") }));
     await sessionPage.waitForLoadState("domcontentloaded");
     // The widget replaced the placeholder status line: the collapsed bar and
     // its running timer are what prove the session surface actually came up.

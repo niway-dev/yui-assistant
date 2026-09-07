@@ -128,6 +128,8 @@ export function installFakeApi(
     transcriptionState?: Partial<TranscriptionEngineState>;
     /** Seeds `transcription.getReplayFixtures()`. Defaults to none, matching the real "empty unless the replay env vars are set" contract. */
     replayFixtures?: ReplayFixture[];
+    /** Seeds `panel.isVisible()` — whether the panel *window* is on screen. Defaults to hidden, which is what it is before a session starts. */
+    panelVisible?: boolean;
   } = {},
 ): {
   settings: AppSettings;
@@ -178,8 +180,12 @@ export function installFakeApi(
   emitSessionChanged: (session: CurrentSession | null) => void;
   /** Every layout `sessionWindow.setLayout()` received, in order. */
   layouts: SessionWindowLayout[];
-  /** Publishes a `session-window:toggle-panel`-shaped event to every `sessionWindow.onTogglePanel` subscriber. */
-  emitTogglePanel: () => void;
+  /** How many times `panel.collapse()` was called — the panel window asking main to take it off screen. */
+  panelCollapseCalls: number;
+  /** Whether `panel.isVisible()` currently answers true. */
+  panelVisible: boolean;
+  /** Publishes a `panel:visibility-changed`-shaped event to every subscriber, and updates `panelVisible` too — the fake's stand-in for the panel window's own `show`/`hide`. */
+  emitPanelVisibility: (visible: boolean) => void;
   /** How many times `app.showBase()` was called. */
   showBaseCalls: number;
   /** Every segment `transcription.submitSegment()` received, in order — pins what the renderer actually submitted. */
@@ -236,6 +242,8 @@ export function installFakeApi(
     sessionStarts: [] as Array<{ profileSlug: string; settings?: SessionSettings }>,
     sessionCloseCalls: 0,
     layouts: [] as SessionWindowLayout[],
+    panelCollapseCalls: 0,
+    panelVisible: initial.panelVisible ?? false,
     showBaseCalls: 0,
     generateDigestCalls: [] as string[],
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
@@ -280,8 +288,9 @@ export function installFakeApi(
       state.currentSession = session;
       for (const listener of sessionChangedListeners) listener(session);
     },
-    emitTogglePanel: (): void => {
-      for (const listener of togglePanelListeners) listener();
+    emitPanelVisibility: (visible: boolean): void => {
+      state.panelVisible = visible;
+      for (const listener of panelVisibilityListeners) listener(visible);
     },
     emitTranscriptionState: (nextState: TranscriptionEngineState): void => {
       state.transcriptionState = nextState;
@@ -327,7 +336,7 @@ export function installFakeApi(
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
-  const togglePanelListeners = new Set<() => void>();
+  const panelVisibilityListeners = new Set<(visible: boolean) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -712,9 +721,15 @@ export function installFakeApi(
       setLayout: async (layout: SessionWindowLayout) => {
         state.layouts = [...state.layouts, layout];
       },
-      onTogglePanel: (listener) => {
-        togglePanelListeners.add(listener);
-        return () => togglePanelListeners.delete(listener);
+    },
+    panel: {
+      collapse: async () => {
+        state.panelCollapseCalls += 1;
+      },
+      isVisible: async () => state.panelVisible,
+      onVisibilityChanged: (listener) => {
+        panelVisibilityListeners.add(listener);
+        return () => panelVisibilityListeners.delete(listener);
       },
     },
   };

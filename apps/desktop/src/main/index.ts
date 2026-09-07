@@ -4,7 +4,7 @@ import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 import { app, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
-import { IPC_CHANNELS, type AppSurface, type SessionWindowLayout } from "@shared/types";
+import { IPC_CHANNELS, type AppSurface } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
 import { resolveReasoningProvider } from "./ai/reasoning-provider";
@@ -19,6 +19,7 @@ import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
+import { registerPanelIpc } from "./ipc/panel.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
@@ -298,11 +299,11 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  // Spec "Two windows", "One renderer bundle", "Window lifecycle": this app
-  // opens exactly two windows — the base app (configure the call) and the
-  // session window (the widget floating over it) — both invisible to screen
-  // capture, both served by the same renderer bundle, each told which surface
-  // it is through its own URL.
+  // Spec "Two windows, both protected", "One renderer bundle", "Window
+  // lifecycle": this app opens exactly three windows — the base app
+  // (configure the call), the widget (floating over it) and the panel (beside
+  // it) — all invisible to screen capture, all served by the same renderer
+  // bundle, each told which surface it is through its own URL.
   const preloadPath = join(__dirname, "../preload/index.js");
   // The Phase 2 acceptance harness (`e2e/overlay-acceptance/`), gated on an
   // env var that is never set in any normal run, dev or packaged. See
@@ -325,12 +326,6 @@ async function bootstrap(): Promise<void> {
       });
     };
 
-  // What the session window is currently showing (spec "Sizing"), reported by
-  // its own renderer. Declared before the window because the window reads it:
-  // the widget's collapsed size is transient and must never overwrite the
-  // size the person chose for the panel.
-  let sessionLayout: SessionWindowLayout = { widget: "collapsed", panel: true };
-
   // Created first so Playwright's `firstWindow()` — and `e2e/app.spec.ts` —
   // keep meaning the base app.
   const mainWindow = registerMainWindow({
@@ -347,7 +342,12 @@ async function bootstrap(): Promise<void> {
     loadRenderer: loadFor("widget"),
     isQuitting: () => quitting,
     minSize: { width: 320, height: 56 },
-    shouldPersistSize: () => sessionLayout.panel,
+    // Never: the widget's size is derived from its state, every time, and the
+    // person cannot resize it (spec "Position, size and persistence"). Only
+    // its position is theirs, so only `{ x, y }` is persisted — otherwise the
+    // 640×72 collapsed bar main itself just set would be written back as if
+    // they had chosen it.
+    shouldPersistSize: () => false,
   });
   // The panel window (spec "Two windows, both protected"): its own
   // protected window, shown and hidden by the router below alongside the
@@ -402,17 +402,32 @@ async function bootstrap(): Promise<void> {
     protectedWindows: [mainWindow, overlay, panel],
   });
   registerSessionWindowIpc({
-    // Sizes the OS window to whatever the widget's own state now is
-    // (`windows/session-window-layout.ts`), and keeps the persistence rule
-    // above (`shouldPersistSize`) honest for whatever the widget window is
-    // showing. The panel is a window of its own now, owned by the router,
-    // not this layout report.
+    // Sizes the widget's window to whatever state its renderer now reports
+    // (`windows/session-window-layout.ts`). No stored size is consulted: the
+    // panel is a window of its own, with its own bounds record, so nothing
+    // this report says can affect it any more.
     onLayout: (layout) => {
-      sessionLayout = layout;
-      const size = resolveSessionWindowSize(layout, overlayWindowState.get());
+      const size = resolveSessionWindowSize(layout);
       overlay.setSize(size, size.resizable);
     },
   });
+  // The panel's own collapse button, answered by the one thing that decides
+  // what is on screen — the same call the `togglePanel` shortcut makes — and
+  // the read side the widget's toggle needs, since the panel it names is a
+  // different window now.
+  const panelIpc = registerPanelIpc({
+    collapse: () => router.togglePanel(),
+    isVisible: () => router.isPanelVisible(),
+    broadcast: broadcastToAllWindows,
+  });
+  // Subscribed to the window's own events rather than to the three callers
+  // that change it: this reports what actually happened, so the shortcut, the
+  // panel's collapse button and the session lifecycle all reach the widget's
+  // label through exactly one path.
+  const broadcastPanelVisibility = (): void =>
+    panelIpc.broadcastVisibility(panel.window.isVisible());
+  panel.window.on("show", broadcastPanelVisibility);
+  panel.window.on("hide", broadcastPanelVisibility);
 
   // Nothing is on screen until both windows can be shown without a white
   // flash (Electron's own `show: false` + `ready-to-show` pattern); the router

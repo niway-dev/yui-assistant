@@ -1,4 +1,4 @@
-import { useState, type Ref } from "react";
+import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { Button } from "@renderer/ui/button";
@@ -22,11 +22,9 @@ export interface AskPanelProps {
   disabled?: boolean;
   /** Already-translated prompt for the question field — the session panel names the surface it asks about; the base app's own wording is the default. */
   placeholder?: string;
-  /** The question field itself, for an owner that focuses it — the session panel does, when the widget's Ask is pressed. */
-  composerRef?: Ref<HTMLInputElement>;
 }
 
-export function AskPanel({ disabled = false, placeholder, composerRef }: AskPanelProps = {}) {
+export function AskPanel({ disabled = false, placeholder }: AskPanelProps = {}) {
   const t = useTranslations();
   const { profiles } = useProfiles();
   const { state, ask, resolvePending } = useAsk();
@@ -59,7 +57,6 @@ export function AskPanel({ disabled = false, placeholder, composerRef }: AskPane
           ))}
         </Select>
         <TextField
-          ref={composerRef}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {

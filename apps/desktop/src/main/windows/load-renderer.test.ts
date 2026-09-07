@@ -27,7 +27,7 @@ describe("loadRenderer", () => {
     });
     expect(t.loadFile).toHaveBeenCalledWith("/out/index.html", { query: { surface: "main" } });
   });
-  it("paints the acceptance marker only on the session surface", () => {
+  it("paints the acceptance marker only on the widget surface", () => {
     const s = target();
     loadRenderer(s, {
       surface: "widget",

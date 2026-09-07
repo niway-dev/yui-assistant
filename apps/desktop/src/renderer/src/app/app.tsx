@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { BaseApp } from "@renderer/features/base/base-app";
 import { OnboardingFlow } from "@renderer/features/onboarding/onboarding-flow";
-import { SessionSurface } from "@renderer/features/session-surface/session-surface";
+import { PanelSurface } from "@renderer/features/panel-surface/panel-surface";
+import { WidgetSurface } from "@renderer/features/widget-surface/widget-surface";
 import type { AppSurface } from "@shared/types";
 import { useCaptureVisibility } from "./capture-visibility-context";
 import { useClickThrough } from "./click-through-context";
@@ -10,10 +11,10 @@ import { useSettings } from "./settings-context";
 import styles from "./app.module.css";
 
 /**
- * One renderer bundle, two surfaces (spec "One renderer bundle"): each window
- * passes the surface it read from its own URL (`main.tsx`), and this is where
- * that choice is made — the base app's sidebar frame (`BaseApp`), or the
- * session window's floating surface.
+ * One renderer bundle, three surfaces (spec "One renderer bundle"): each
+ * window passes the surface it read from its own URL (`main.tsx`), and this
+ * is where that choice is made — the base app's sidebar frame (`BaseApp`),
+ * the widget floating over the call, or the panel beside it.
  */
 export function App({ surface }: { surface: AppSurface }) {
   const t = useTranslations();
@@ -32,9 +33,9 @@ export function App({ surface }: { surface: AppSurface }) {
     setReplayOnboarding(false);
   };
 
-  // Both surfaces show these: content protection and click-through are
-  // properties of a *window*, and the session window is exactly the one whose
-  // exposure matters most during a call.
+  // Every surface shows these: content protection and click-through are
+  // properties of a *window*, and the two session windows are exactly the
+  // ones whose exposure matters most during a call.
   const banners = (
     <>
       {/* Deliberately part of the app UI, not a separate OS-level indicator:
@@ -59,14 +60,24 @@ export function App({ surface }: { surface: AppSurface }) {
     </>
   );
 
-  // The session window: the surface that floats over the call. No header, no
-  // tabs, nothing to navigate to — and no onboarding either, which is the
-  // base app's own first-run flow and would be an interruption here.
+  // The two session windows: the widget that floats over the call, and the
+  // panel beside it. No header, no navigation — and no onboarding either,
+  // which is the base app's own first-run flow and would be an interruption
+  // in either of them.
   if (surface === "widget") {
     return (
       <div className={styles.shell}>
         {banners}
-        <SessionSurface />
+        <WidgetSurface />
+      </div>
+    );
+  }
+
+  if (surface === "panel") {
+    return (
+      <div className={styles.shell}>
+        {banners}
+        <PanelSurface />
       </div>
     );
   }

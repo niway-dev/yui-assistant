@@ -94,8 +94,8 @@ test("a session brings both of the widget's meters live, and Stop returns to the
     await page.getByRole("button", { name: "Start session" }).click();
 
     const sessionPage =
-      app.windows().find((p) => p.url().includes("surface=session")) ??
-      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=session") }));
+      app.windows().find((p) => p.url().includes("surface=widget")) ??
+      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=widget") }));
     await sessionPage.waitForLoadState("domcontentloaded");
 
     // The meters are drawn in the expanded widget only — the collapsed bar is
