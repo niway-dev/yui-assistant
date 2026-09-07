@@ -48,8 +48,11 @@ test("the built app opens a window whose renderer cannot reach Node", async () =
       (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=main") }));
     await page.waitForLoadState("domcontentloaded");
 
-    // The window exists and is really this app's shell, not a blank page.
-    await expect(page.locator("h1")).toHaveText("Invisible Assistant");
+    // The window exists and is really this app's shell, not a blank page. The
+    // app's identity is the sidebar's brand, not an `h1`: the heading belongs
+    // to whichever page is open, and the base app opens on Home, whose title
+    // is product copy free to change (it reads "Start a session." today).
+    await expect(page.getByRole("navigation", { name: "Invisible Assistant" })).toBeVisible();
 
     // Exit criterion (docs/execution-plan.md Phase 1): the renderer cannot
     // reach Node. `contextIsolation: true` + `nodeIntegration: false`

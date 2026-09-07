@@ -110,7 +110,9 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
 
     // A session needs a profile, and there are none in a fresh profile
     // directory. Created through the app's own UI, like every other step here.
-    await page.getByRole("button", { name: "Profiles", exact: true }).click();
+    // The sidebar's nav items carry a count badge, so this button's accessible
+    // name is "Profiles 0", not "Profiles" — match on the prefix instead.
+    await page.getByRole("button", { name: /^Profiles/ }).click();
     await page.getByPlaceholder("New profile name").fill("Replay");
     await page.getByRole("button", { name: "New profile", exact: true }).click();
     await expect(page.getByRole("button", { name: "Replay", exact: true })).toBeVisible();
