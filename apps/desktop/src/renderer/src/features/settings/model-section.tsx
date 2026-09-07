@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { ModelState } from "@shared/types";
+import { useSettings } from "@renderer/app/settings-context";
 import { useSession } from "@renderer/features/session/session-context";
-import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import styles from "./model-section.module.css";
@@ -38,11 +38,19 @@ type DownloadIssue = "checksum-failed" | null;
  * (`src/shared/models/catalog.ts`'s `benchmark: null`). The list is rendered
  * in catalog order, never re-sorted by any property that would imply a
  * ranking.
+ *
+ * Each row is selectable. The selection is `AppSettings.transcriptionModelId`
+ * — not the live engine's `TranscriptionEngineState.modelId` — so "Next
+ * session uses: …" names the persisted choice regardless of what a currently
+ * running session started with, and survives a restart. Selecting a model
+ * that is not on disk is allowed: it is a statement of intent, and the
+ * "model missing" path at session start already tells the person what to do
+ * about it — selecting one never triggers a download by itself.
  */
 export function ModelSection() {
   const t = useTranslations();
   const { currentSession } = useSession();
-  const nextSessionEngine = useTranscriptionState();
+  const { settings, setTranscriptionModelId } = useSettings();
   const [models, setModels] = useState<ModelState[]>([]);
   const [issues, setIssues] = useState<Record<string, DownloadIssue>>({});
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
@@ -100,28 +108,36 @@ export function ModelSection() {
     void runAction(modelId, () => window.api.models.remove(modelId));
   };
 
+  const select = (modelId: string): void => {
+    void setTranscriptionModelId(modelId);
+  };
+
   return (
     <Card title={t("models.title")} description={t("models.hint")}>
       <div data-testid="model-section">
         <p className={styles.nextSession}>
-          {t("models.nextSession", { model: nextSessionEngine.modelId })}
+          {t("models.nextSession", { model: settings.transcriptionModelId })}
         </p>
         {blockedBySession && (
           <p className={styles.warning} role="alert">
             {t("models.blockedBySession")}
           </p>
         )}
-        {models.map((model) => (
-          <ModelRow
-            key={model.entry.id}
-            model={model}
-            disabled={blockedBySession || pendingIds.has(model.entry.id)}
-            issue={issues[model.entry.id] ?? null}
-            onDownload={() => download(model.entry.id)}
-            onCancel={() => cancel(model.entry.id)}
-            onRemove={() => remove(model.entry.id)}
-          />
-        ))}
+        <div role="radiogroup" aria-label={t("models.title")}>
+          {models.map((model) => (
+            <ModelRow
+              key={model.entry.id}
+              model={model}
+              selected={settings.transcriptionModelId === model.entry.id}
+              disabled={blockedBySession || pendingIds.has(model.entry.id)}
+              issue={issues[model.entry.id] ?? null}
+              onSelect={() => select(model.entry.id)}
+              onDownload={() => download(model.entry.id)}
+              onCancel={() => cancel(model.entry.id)}
+              onRemove={() => remove(model.entry.id)}
+            />
+          ))}
+        </div>
       </div>
     </Card>
   );
@@ -129,41 +145,63 @@ export function ModelSection() {
 
 interface ModelRowProps {
   model: ModelState;
+  selected: boolean;
   disabled: boolean;
   issue: DownloadIssue;
+  onSelect: () => void;
   onDownload: () => void;
   onCancel: () => void;
   onRemove: () => void;
 }
 
-function ModelRow({ model, disabled, issue, onDownload, onCancel, onRemove }: ModelRowProps) {
+function ModelRow({
+  model,
+  selected,
+  disabled,
+  issue,
+  onSelect,
+  onDownload,
+  onCancel,
+  onRemove,
+}: ModelRowProps) {
   const t = useTranslations();
   const { entry, onDisk, progress } = model;
   const multilingual = entry.languages.includes("*");
 
   return (
     <div className={styles.row}>
-      <div>
-        <div className={styles.label}>{entry.id}</div>
-        <p className={styles.meta}>{formatModelSize(entry.bytes)}</p>
-        <p className={styles.meta}>
-          {t(multilingual ? "models.multilingual" : "models.englishOnly")}
-        </p>
-        <p className={styles.status}>
-          {progress
-            ? t("models.downloading", {
-                received: formatModelSize(progress.receivedBytes),
-                total: formatModelSize(progress.totalBytes),
-              })
-            : onDisk
-              ? t("models.onDisk")
-              : t("models.notDownloaded")}
-        </p>
-        {issue === "checksum-failed" && (
-          <p className={styles.warning} role="alert">
-            {t("models.checksumFailed")}
+      <div className={styles.content}>
+        <input
+          type="radio"
+          name="transcription-model"
+          className={styles.select}
+          checked={selected}
+          disabled={disabled}
+          onChange={onSelect}
+          aria-label={t("models.select", { model: entry.id })}
+        />
+        <div>
+          <div className={styles.label}>{entry.id}</div>
+          <p className={styles.meta}>{formatModelSize(entry.bytes)}</p>
+          <p className={styles.meta}>
+            {t(multilingual ? "models.multilingual" : "models.englishOnly")}
           </p>
-        )}
+          <p className={styles.status}>
+            {progress
+              ? t("models.downloading", {
+                  received: formatModelSize(progress.receivedBytes),
+                  total: formatModelSize(progress.totalBytes),
+                })
+              : onDisk
+                ? t("models.onDisk")
+                : t("models.notDownloaded")}
+          </p>
+          {issue === "checksum-failed" && (
+            <p className={styles.warning} role="alert">
+              {t("models.checksumFailed")}
+            </p>
+          )}
+        </div>
       </div>
       <div className={styles.actions}>
         {onDisk ? (

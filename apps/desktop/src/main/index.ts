@@ -38,7 +38,7 @@ import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
 import { loadReplayFixtures } from "./transcription/replay-fixtures";
-import { whisperModelsDirectory, DEFAULT_WHISPER_MODEL_ID } from "./transcription/runtime-locator";
+import { whisperModelsDirectory } from "./transcription/runtime-locator";
 import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { gatherLayout, isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
@@ -279,7 +279,10 @@ async function bootstrap(): Promise<void> {
   // the callback only ever runs later, once `start()` has been called.
   const transcriptionService = new TranscriptionService({
     userData,
-    modelId: DEFAULT_WHISPER_MODEL_ID,
+    // Read at every `start()`, not fixed here at construction: this is what
+    // makes "Next session uses: …" in Settings (`ModelSection`) true of the
+    // next session rather than of the launch the app happened to boot with.
+    getModelId: () => settings.get().transcriptionModelId,
     getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
     appendAndBroadcast: (event) => threadIpc.appendAndBroadcast(event),
     onStateChanged: (state) => transcriptionIpc.broadcastState(state),

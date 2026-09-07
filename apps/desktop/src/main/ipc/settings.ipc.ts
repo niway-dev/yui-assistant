@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain, nativeTheme } from "electron";
 import { isLocale } from "@invisible-assistant/i18n";
 import {
+  catalogEntry,
   IPC_CHANNELS,
   isAudioMode,
   isReasoningMode,
@@ -68,6 +69,7 @@ function validate(patch: unknown): Partial<AppSettings> {
     hasCompletedOnboarding,
     transcriptionMode,
     reasoningMode,
+    transcriptionModelId,
   } = patch as Record<string, unknown>;
   const result: Partial<AppSettings> = {};
   if (locale !== undefined) {
@@ -105,6 +107,12 @@ function validate(patch: unknown): Partial<AppSettings> {
       throw new Error(`Unsupported reasoning mode: ${String(reasoningMode)}`);
     }
     result.reasoningMode = reasoningMode;
+  }
+  if (transcriptionModelId !== undefined) {
+    if (typeof transcriptionModelId !== "string" || catalogEntry(transcriptionModelId) === null) {
+      throw new Error(`Unknown transcription model id: ${String(transcriptionModelId)}`);
+    }
+    result.transcriptionModelId = transcriptionModelId;
   }
   return result;
 }

@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { catalogEntry, type ModelState, type WhisperModelEntry } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
@@ -69,17 +70,50 @@ describe("ModelSection", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 
+  // The persisted selection, not the (possibly stale, possibly never-started)
+  // engine state — this is what makes the sentence true of the *next*
+  // session regardless of what a currently-running one started with.
   it("names the model the next session uses", async () => {
     installFakeApi({
       models: seedModels(),
-      transcriptionState: { modelId: "large-v3-turbo" },
+      settings: { transcriptionModelId: "large-v3-turbo" },
     });
     renderWithProviders(<ModelSection />);
 
     expect(await screen.findByText("Next session uses: large-v3-turbo")).toBeInTheDocument();
   });
 
-  it("disables every action while a session is running, explaining why", async () => {
+  it("selecting a row updates what the next session uses line names, and persists the choice", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      models: seedModels(),
+      settings: { transcriptionModelId: "large-v3-turbo" },
+    });
+    renderWithProviders(<ModelSection />);
+
+    expect(await screen.findByText("Next session uses: large-v3-turbo")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: /small\.en/i }));
+
+    expect(await screen.findByText("Next session uses: small.en")).toBeInTheDocument();
+    expect(state.settings.transcriptionModelId).toBe("small.en");
+  });
+
+  it("allows selecting a model that is not downloaded, without starting a download", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      models: seedModels(),
+      settings: { transcriptionModelId: "large-v3-turbo" },
+    });
+    renderWithProviders(<ModelSection />);
+
+    await user.click(await screen.findByRole("radio", { name: /small\.en/i }));
+
+    expect(await screen.findByText("Next session uses: small.en")).toBeInTheDocument();
+    expect(state.modelDownloadCalls).toEqual([]);
+  });
+
+  it("disables every action, selection included, while a session is running, explaining why", async () => {
     installFakeApi({
       models: seedModels(),
       currentSession: { sessionId: "s1", profileSlug: "acme" },
@@ -88,9 +122,11 @@ describe("ModelSection", () => {
 
     const deleteButton = await screen.findByRole("button", { name: "Delete" });
     const downloadButton = screen.getByRole("button", { name: "Download" });
+    const radios = screen.getAllByRole("radio");
 
     expect(deleteButton).toBeDisabled();
     expect(downloadButton).toBeDisabled();
+    for (const radio of radios) expect(radio).toBeDisabled();
     expect(screen.getByText("Downloads pause while a session is running.")).toBeInTheDocument();
   });
 

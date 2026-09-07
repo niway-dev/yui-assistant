@@ -42,6 +42,7 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     hasCompletedOnboarding: true,
     transcriptionMode: "local-whisper",
     reasoningMode: "gemini",
+    transcriptionModelId: "large-v3-turbo",
     ...patch,
   };
 }

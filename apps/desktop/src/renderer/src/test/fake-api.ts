@@ -256,6 +256,11 @@ export function installFakeApi(
       hasCompletedOnboarding: true,
       transcriptionMode: "local-whisper",
       reasoningMode: "gemini",
+      // Mirrors `DEFAULT_WHISPER_MODEL_ID` (`src/main/transcription/runtime-locator.ts`) —
+      // hardcoded rather than imported, like every other default on this
+      // object: that module is main-only and `tsconfig.web.json` never
+      // includes `src/main`.
+      transcriptionModelId: "large-v3-turbo",
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,

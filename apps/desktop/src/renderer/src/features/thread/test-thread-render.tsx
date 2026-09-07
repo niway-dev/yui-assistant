@@ -40,6 +40,7 @@ export const TEST_SETTINGS: AppSettings = {
   hasCompletedOnboarding: true,
   transcriptionMode: "local-whisper",
   reasoningMode: "gemini",
+  transcriptionModelId: "large-v3-turbo",
 };
 
 export function ThreadTestProviders({ children }: { children: ReactNode }) {

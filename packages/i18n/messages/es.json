@@ -86,6 +86,7 @@
     "title": "Modelo de transcripción",
     "hint": "Se descarga una vez y se queda en esta máquina.",
     "nextSession": "La próxima sesión usa: {model}",
+    "select": "Usar {model} en la próxima sesión",
     "download": "Descargar",
     "cancel": "Cancelar",
     "remove": "Borrar",

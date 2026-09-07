@@ -17,6 +17,17 @@
   border-bottom: none;
 }
 
+.content {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+}
+
+.select {
+  margin-top: 0.1875rem;
+  flex-shrink: 0;
+}
+
 .label {
   font-weight: 500;
 }

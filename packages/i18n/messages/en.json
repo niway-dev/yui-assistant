@@ -86,6 +86,7 @@
     "title": "Transcription model",
     "hint": "Downloaded once and kept on this machine.",
     "nextSession": "Next session uses: {model}",
+    "select": "Use {model} next session",
     "download": "Download",
     "cancel": "Cancel",
     "remove": "Delete",
