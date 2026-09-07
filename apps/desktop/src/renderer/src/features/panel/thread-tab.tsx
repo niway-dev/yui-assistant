@@ -31,9 +31,15 @@ function formatStartTime(locale: string, startedAt: number): string {
  * the two things that only make sense while a call is running: where the
  * session began, and what the engine is doing right now.
  *
- * The `thread:navigate` subscription is lifted from `LiveThreadPanel` rather
- * than duplicated: main broadcasts which action fired (it has no DOM to
- * scroll), and whichever thread is mounted answers it.
+ * The engine status line sits above the divider, at the very top of the tab:
+ * a person who wonders whether any of this is working looks here first (spec
+ * "The panel"). The divider belongs to the thread beneath it.
+ *
+ * The `thread:navigate` subscription is a copy of `LiveThreadPanel`'s, not a
+ * move: main broadcasts which action fired (it has no DOM to scroll), and
+ * whichever thread is mounted answers it. The two never co-mount — `app.tsx`
+ * renders one surface per window — and `LiveThreadPanel` is deleted with the
+ * rest of the old shell in the next block, which is when the copy goes away.
  */
 export function ThreadTab({
   events,
@@ -70,12 +76,12 @@ export function ThreadTab({
 
   return (
     <div className={styles.threadTab}>
+      <EngineStatusLine />
       {sessionStartedAt !== null && (
         <p className={styles.startedDivider} data-testid="panel-session-started">
           {t("panel.sessionStarted", { time: formatStartTime(locale, sessionStartedAt) })}
         </p>
       )}
-      <EngineStatusLine />
       <ThreadView ref={threadRef} events={events} />
     </div>
   );

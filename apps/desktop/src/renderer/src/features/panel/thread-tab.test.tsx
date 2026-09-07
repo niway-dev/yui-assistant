@@ -50,12 +50,17 @@ describe("ThreadTab", () => {
     );
   });
 
-  it("shows the divider before the thread's own rows", () => {
+  // Spec "The panel": the engine status line "sits at the top of this tab,
+  // because a person who wonders whether it is working looks here", and the
+  // divider is an addition to the thread beneath it.
+  it("stacks the engine status line, then the divider, then the thread's own rows", () => {
     installFakeApi();
     renderThreadTab(EVENTS, STARTED_AT);
 
+    const status = screen.getByTestId("engine-status");
     const divider = screen.getByTestId("panel-session-started");
     const thread = screen.getByTestId("thread-view");
+    expect(status.compareDocumentPosition(divider)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(divider.compareDocumentPosition(thread)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
@@ -88,7 +93,7 @@ describe("ThreadTab", () => {
     expect(screen.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
   });
 
-  it("scrolls the thread from a navigation broadcast, with the wiring lifted from the old shell", async () => {
+  it("scrolls the thread from a navigation broadcast, with the same wiring the old shell uses", async () => {
     const events: SessionEvent[] = Array.from({ length: 10 }, (_, i) => ({
       t: i,
       kind: "checklist" as const,
