@@ -3,28 +3,14 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { SettingsProvider } from "@renderer/app/settings-context";
 import { installFakeApi } from "@renderer/test/fake-api";
-import { SHORTCUT_DEFINITIONS, type AppSettings, type ShortcutSettings } from "@shared/types";
+import { DEFAULT_SETTINGS } from "@renderer/test/render";
 import { useSessionDraft } from "./use-session-draft";
 
-const SHORTCUTS: ShortcutSettings = Object.fromEntries(
-  SHORTCUT_DEFINITIONS.map((definition) => [definition.action, definition.macAccelerator]),
-) as ShortcutSettings;
-
-const SETTINGS: AppSettings = {
-  locale: "en",
-  theme: "system",
-  shortcuts: SHORTCUTS,
-  audioMode: "both",
-  captureDisplayId: null,
-  hasCompletedOnboarding: true,
-  transcriptionMode: "local-whisper",
-  reasoningMode: "gemini",
-};
-
 /** `renderHook`'s `wrapper` is called with only `{ children }` — `SettingsProvider` also needs
- * `initialSettings`, so this closes over the fixed `SETTINGS` above rather than passing it directly. */
+ * `initialSettings`, so this closes over `DEFAULT_SETTINGS` (the same seed `renderWithProviders`
+ * uses) rather than passing it directly. */
 function wrapper({ children }: { children: ReactNode }) {
-  return createElement(SettingsProvider, { initialSettings: SETTINGS, children });
+  return createElement(SettingsProvider, { initialSettings: DEFAULT_SETTINGS, children });
 }
 
 describe("useSessionDraft", () => {

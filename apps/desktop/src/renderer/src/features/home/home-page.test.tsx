@@ -1,9 +1,16 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { messages } from "@invisible-assistant/i18n";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { HomePage } from "./home-page";
+
+/** `renderWithProviders` always renders in `en` — read the engine-option
+ * labels through the same catalog the component does, rather than
+ * hardcoding English copy a second time, so a future wording change cannot
+ * silently pass a stale test. */
+const t = messages.en.home;
 
 const DISPLAY = {
   id: "7",
@@ -48,26 +55,32 @@ describe("HomePage", () => {
     installFakeApi();
     renderWithProviders(<HomePage />);
 
-    const select = screen.getByLabelText("Transcript model") as HTMLSelectElement;
-    const localWhisper = within(select).getByText("Local Whisper") as HTMLOptionElement;
-    const geminiLive = within(select).getByText(/Gemini Live · streaming/) as HTMLOptionElement;
+    const select = screen.getByLabelText(t.transcriptModel) as HTMLSelectElement;
+    const localWhisper = within(select).getByText(t.transcriptLocalWhisper) as HTMLOptionElement;
+    const geminiLive = within(select).getByText(
+      (_, element) => Boolean(element?.textContent?.includes(t.transcriptGeminiLive)),
+      { selector: "option" },
+    ) as HTMLOptionElement;
 
     expect(localWhisper.disabled).toBe(false);
     expect(geminiLive.disabled).toBe(true);
-    expect(geminiLive.textContent).toMatch(/Not built yet/);
+    expect(geminiLive.textContent).toMatch(t.notBuilt);
   });
 
   it("shows the Gemini option enabled and the local option disabled for the answer model", () => {
     installFakeApi();
     renderWithProviders(<HomePage />);
 
-    const select = screen.getByLabelText("Answer model") as HTMLSelectElement;
-    const gemini = within(select).getByText("Gemini") as HTMLOptionElement;
-    const local = within(select).getByText(/Local model/) as HTMLOptionElement;
+    const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
+    const gemini = within(select).getByText(t.answerGemini) as HTMLOptionElement;
+    const local = within(select).getByText(
+      (_, element) => Boolean(element?.textContent?.includes(t.answerLocalModel)),
+      { selector: "option" },
+    ) as HTMLOptionElement;
 
     expect(gemini.disabled).toBe(false);
     expect(local.disabled).toBe(true);
-    expect(local.textContent).toMatch(/Not built yet/);
+    expect(local.textContent).toMatch(t.notBuilt);
   });
 
   it("shows the profile select with its name and the summary counts from profiles.get", async () => {

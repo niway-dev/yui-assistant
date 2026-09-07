@@ -145,6 +145,10 @@ export function HomePage() {
           <Segmented
             ariaLabel={t("home.runsOn")}
             value="thisMac"
+            // No real setting backs this yet — Cloud is drawn disabled so the
+            // product's future shape stays visible, and "This Mac" is the
+            // only selectable (already-selected) option, so there is nothing
+            // for a real handler to do today.
             onChange={() => {}}
             options={[
               { value: "thisMac", label: t("home.thisMac") },
@@ -184,11 +188,16 @@ export function HomePage() {
           <Select
             aria-label={t("home.transcriptModel")}
             value={draft.settings.transcriptionMode}
+            // No setter for transcriptionMode exists yet (see useSessionDraft):
+            // Gemini Live is drawn disabled, so Local Whisper is the only
+            // selectable option and there is nothing for a real handler to do.
             onChange={() => {}}
           >
-            <option value={"local-whisper" satisfies TranscriptionMode}>Local Whisper</option>
+            <option value={"local-whisper" satisfies TranscriptionMode}>
+              {t("home.transcriptLocalWhisper")}
+            </option>
             <option value={"gemini-live" satisfies TranscriptionMode} disabled>
-              {`Gemini Live · streaming — ${t("home.notBuilt")}`}
+              {`${t("home.transcriptGeminiLive")} — ${t("home.notBuilt")}`}
             </option>
           </Select>
         </div>
@@ -201,11 +210,14 @@ export function HomePage() {
           <Select
             aria-label={t("home.answerModel")}
             value={draft.settings.reasoningMode}
+            // No setter for reasoningMode exists yet (see useSessionDraft):
+            // the local model is drawn disabled, so Gemini is the only
+            // selectable option and there is nothing for a real handler to do.
             onChange={() => {}}
           >
-            <option value={"gemini" satisfies ReasoningMode}>Gemini</option>
+            <option value={"gemini" satisfies ReasoningMode}>{t("home.answerGemini")}</option>
             <option value={"local-llama" satisfies ReasoningMode} disabled>
-              {`Local model — ${t("home.notBuilt")}`}
+              {`${t("home.answerLocalModel")} — ${t("home.notBuilt")}`}
             </option>
           </Select>
         </div>
