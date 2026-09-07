@@ -73,7 +73,7 @@ export async function downloadModel(options: DownloadModelOptions): Promise<Down
     return { status: "failed", message: describeError(error) };
   }
 
-  if (!response.ok && response.status !== 206) {
+  if (!response.ok) {
     await discardBody(response);
     return { status: "failed", message: `download returned ${response.status}` };
   }

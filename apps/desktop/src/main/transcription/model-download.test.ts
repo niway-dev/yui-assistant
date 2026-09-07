@@ -80,7 +80,7 @@ afterEach(async () => {
 });
 
 function opts(
-  overrides: Partial<Pick<DownloadModelOptions, "signal" | "onProgress">> & {
+  overrides: Partial<Pick<DownloadModelOptions, "signal" | "onProgress" | "fetchImpl">> & {
     body?: Buffer;
     stallAfter?: number;
   } = {},
@@ -95,7 +95,9 @@ function opts(
     // Ignores the catalog URL entirely and always hits the local mock
     // server — the download function must never be pointed at Hugging Face
     // in a test.
-    fetchImpl: ((_url: unknown, init?: RequestInit) => fetch(baseUrl, init)) as typeof fetch,
+    fetchImpl:
+      overrides.fetchImpl ??
+      (((_url: unknown, init?: RequestInit) => fetch(baseUrl, init)) as typeof fetch),
   };
 }
 
@@ -174,5 +176,27 @@ describe("downloadModel", () => {
     );
     expect(seen[0]).toEqual({ receivedBytes: 10, totalBytes: body.length });
     expect(seen[seen.length - 1]).toEqual({ receivedBytes: body.length, totalBytes: body.length });
+  });
+
+  /**
+   * The likeliest real failure of all: 1.6 GB over a real network, and the
+   * connection goes away. It was the one path in this function with no test.
+   * A transport error is not a checksum failure and not a cancellation — it
+   * must come back as `failed` with something to read, and it must not touch
+   * a partial the person can still resume from.
+   */
+  it("reports a transport error as a failure, keeping any partial to resume from", async () => {
+    writeFileSync(join(dir, `${entry.file}.partial`), body.subarray(0, 10));
+    const outcome = await downloadModel(
+      opts({
+        fetchImpl: (() =>
+          Promise.reject(new Error("connect ECONNREFUSED"))) as unknown as typeof fetch,
+      }),
+    );
+
+    expect(outcome.status).toBe("failed");
+    expect(outcome).toHaveProperty("message", expect.stringContaining("ECONNREFUSED"));
+    expect(existsSync(join(dir, entry.file))).toBe(false);
+    expect(existsSync(join(dir, `${entry.file}.partial`))).toBe(true);
   });
 });

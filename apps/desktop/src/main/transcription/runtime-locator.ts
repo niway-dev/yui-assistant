@@ -24,8 +24,18 @@ export function whisperBinaryPath(userData: string): string {
   return join(userData, "runtimes", "whisper-server", WHISPER_SERVER_VERSION, "whisper-server");
 }
 
+/**
+ * Where every Whisper weight file lives. Exported because two subsystems need
+ * the directory itself — the locator, to find a model, and the download
+ * subsystem, to put one there — and a layout written down twice is a layout
+ * that drifts.
+ */
+export function whisperModelsDirectory(userData: string): string {
+  return join(userData, "models", "whisper");
+}
+
 export function whisperModelPath(userData: string, modelId: string): string {
-  return join(userData, "models", "whisper", `ggml-${modelId}.bin`);
+  return join(whisperModelsDirectory(userData), `ggml-${modelId}.bin`);
 }
 
 export function setupInstructions(userData: string, modelId: string): string {

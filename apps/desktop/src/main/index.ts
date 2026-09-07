@@ -38,7 +38,7 @@ import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
 import { loadReplayFixtures } from "./transcription/replay-fixtures";
-import { DEFAULT_WHISPER_MODEL_ID } from "./transcription/runtime-locator";
+import { whisperModelsDirectory, DEFAULT_WHISPER_MODEL_ID } from "./transcription/runtime-locator";
 import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { gatherLayout, isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
@@ -254,7 +254,7 @@ async function bootstrap(): Promise<void> {
   // transfer competes with a live session for the same network, so a
   // download is refused outright rather than queued for later.
   registerModelsIpc({
-    modelsDirectory: join(userData, "models", "whisper"),
+    modelsDirectory: whisperModelsDirectory(userData),
     isSessionActive: () => sessionManager.isSessionActive(),
     broadcast: broadcastToAllWindows,
   });
