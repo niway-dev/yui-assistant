@@ -40,6 +40,7 @@ import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { loadRenderer } from "./windows/load-renderer";
 import { registerMainWindow } from "./windows/main-window";
+import { resolveSessionWindowSize } from "./windows/session-window-layout";
 import { createWindowRouter } from "./windows/window-router";
 
 /** main -> every window, for the two subsystems (Phase 9's digest events) that broadcast without owning their own `register*Ipc` broadcast helper — see `SessionManager`'s construction below for why. */
@@ -365,11 +366,14 @@ async function bootstrap(): Promise<void> {
     protectedWindows: [mainWindow, overlay],
   });
   registerSessionWindowIpc({
-    // Sizing the OS window to the reported layout lands with the widget
-    // itself; what this already does is keep the persistence rule above
-    // honest for whatever the session window is showing.
+    // Sizes the OS window to whatever the widget/panel state now is
+    // (`windows/session-window-layout.ts`), and keeps the persistence rule
+    // above (`shouldPersistSize`) honest for whatever the session window is
+    // showing.
     onLayout: (layout) => {
       sessionLayout = layout;
+      const size = resolveSessionWindowSize(layout, overlayWindowState.get());
+      overlay.setSize(size, size.resizable);
     },
     getSessionWindow: () => overlay.window,
   });
