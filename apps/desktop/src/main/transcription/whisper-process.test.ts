@@ -34,6 +34,9 @@ describe("startWhisperServer", () => {
     try {
       const health = await fetch(`${handle.baseUrl}/health`);
       expect(health.status).toBe(200);
+      // Read it rather than walking away: `handle.stop()` below kills the
+      // child, and an unread body would be reclaimed mid-flight.
+      await health.text();
       const record = JSON.parse(await readFile(whisperRecordPath(userData), "utf8"));
       expect(record).toMatchObject({
         pid: handle.pid,
@@ -44,6 +47,40 @@ describe("startWhisperServer", () => {
       });
       // `ps -o lstart=` does not exist on Windows, where the start time is null.
       if (process.platform !== "win32") expect(typeof record.childStartTime).toBe("string");
+    } finally {
+      await handle.stop();
+    }
+  });
+
+  // Regression (CI, 2026-09-07): an unhandled `ERR_INVALID_STATE` surfaced
+  // eleven seconds after the last test finished, as sockets were torn down. A
+  // response body this loop never reads stays open in undici, so a chunk
+  // arriving after the stream is reclaimed throws with no owner to catch it.
+  // Every probe must release its body, whatever the status says.
+  it("releases each readiness response body, on the 503 probes and on the 200", async () => {
+    const released: boolean[] = [];
+    const trackedResponse = (status: number): Response => {
+      const index = released.push(false) - 1;
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"status":"x"}'));
+          },
+          cancel() {
+            released[index] = true;
+          },
+        }),
+        { status },
+      );
+    };
+    let call = 0;
+    const fetchImpl = (async () =>
+      trackedResponse(++call < 3 ? 503 : 200)) as unknown as typeof fetch;
+
+    const handle = await startWhisperServer({ ...base(), pollIntervalMs: 20, fetchImpl });
+    try {
+      expect(call).toBe(3);
+      expect(released).toEqual([true, true, true]);
     } finally {
       await handle.stop();
     }

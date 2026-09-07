@@ -66,6 +66,29 @@ describe("createWhisperServerTranscription", () => {
     await expect(createWhisperServerTranscription(baseUrl).transcribe(wav)).rejects.toThrow(/JSON/);
   });
 
+  // Regression (CI, 2026-09-07): the error path threw on the status without
+  // touching the body, leaving undici holding an open stream that raised
+  // `ERR_INVALID_STATE` at socket teardown, outside any test.
+  it("releases the response body when it rejects on a non-200 status", async () => {
+    let released = false;
+    const response = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"error":"boom"}'));
+        },
+        cancel() {
+          released = true;
+        },
+      }),
+      { status: 500 },
+    );
+    const fetchImpl = (async () => response) as unknown as typeof fetch;
+    await expect(
+      createWhisperServerTranscription(baseUrl, fetchImpl).transcribe(wav),
+    ).rejects.toThrow(/500/);
+    expect(released).toBe(true);
+  });
+
   it("honours an aborted signal", async () => {
     const controller = new AbortController();
     controller.abort();

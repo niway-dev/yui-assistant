@@ -30,8 +30,17 @@ export function createWhisperServerTranscription(
         body: form,
         signal,
       });
-      if (response.status !== 200)
+      if (response.status !== 200) {
+        // Drop the body before throwing: an unread stream stays open in undici
+        // and raises `ERR_INVALID_STATE` when the socket is later torn down,
+        // as an unhandled rejection far from this call.
+        try {
+          await response.body?.cancel();
+        } catch {
+          /* already consumed, locked, or torn down */
+        }
         throw new Error(`whisper-server /inference returned ${response.status}`);
+      }
       let parsed: unknown;
       try {
         parsed = await response.json();
