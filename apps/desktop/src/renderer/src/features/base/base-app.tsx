@@ -1,14 +1,12 @@
 import { useState } from "react";
-import { useTranslations } from "@invisible-assistant/i18n";
 import { HistoryPage } from "@renderer/features/history/history-page";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
+import { HomePage } from "@renderer/features/home/home-page";
 import { ProfilesPage } from "@renderer/features/profiles/profiles-page";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { SettingsPage } from "@renderer/features/settings/settings-page";
 import { ShellPage } from "@renderer/features/shell/shell-page";
 import { ShortcutsPage } from "@renderer/features/shortcuts/shortcuts-page";
-import { Button } from "@renderer/ui/button";
-import { Card } from "@renderer/ui/card";
 import { Sidebar } from "./sidebar";
 import styles from "./base.module.css";
 
@@ -69,15 +67,5 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
         </div>
       </main>
     </div>
-  );
-}
-
-/** Placeholder until Task 9 builds the real Home dashboard — just enough to prove the frame routes here by default. */
-function HomePage() {
-  const t = useTranslations();
-  return (
-    <Card title={t("home.title")}>
-      <Button disabled>{t("session.startButton")}</Button>
-    </Card>
   );
 }

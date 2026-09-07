@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AudioMode, SessionSettings } from "@shared/types";
+import { useSettings } from "@renderer/app/settings-context";
+import { useProfiles } from "@renderer/features/profiles/use-profiles";
+
+/** The per-session copy of the defaults, edited in place and never written back (spec "Per-session settings versus defaults"). */
+export interface SessionDraft {
+  settings: SessionSettings;
+  profileSlug: string;
+  setProfileSlug(slug: string): void;
+  setAudioMode(mode: AudioMode): void;
+  setCaptureDisplayId(id: string | null): void;
+}
+
+/**
+ * Home's own local copy of the four capture/engine settings a session
+ * cares about — seeded once from `useSettings().settings` through the same
+ * shape main's own `sessionSettingsFrom` (`src/main/session/session-manager.ts`)
+ * copies. That function is not imported here: the renderer never imports
+ * main-process code, so this is the same four fields, copied rather than
+ * shared.
+ *
+ * Every edit stays in this hook's own `useState` and is never routed back
+ * through `useSettings()`'s setters — a session's settings are a snapshot,
+ * not a live mirror of the global defaults (spec "Per-session settings
+ * versus defaults"): changing them here must never change what the next
+ * session starts with.
+ *
+ * `profileSlug` defaults to the first profile `useProfiles()` resolves
+ * (profiles load asynchronously, so this follows the list until the person
+ * picks one explicitly — tracked by `touchedRef` so a later profile-list
+ * refresh never silently overrides their choice).
+ */
+export function useSessionDraft(): SessionDraft {
+  const { settings } = useSettings();
+  const { profiles } = useProfiles();
+
+  const [draft, setDraft] = useState<SessionSettings>(() => ({
+    audioMode: settings.audioMode,
+    captureDisplayId: settings.captureDisplayId,
+    transcriptionMode: settings.transcriptionMode,
+    reasoningMode: settings.reasoningMode,
+  }));
+
+  const [profileSlug, setProfileSlugState] = useState("");
+  const touchedRef = useRef(false);
+
+  useEffect(() => {
+    if (!touchedRef.current && profileSlug === "" && profiles.length > 0) {
+      setProfileSlugState(profiles[0]?.slug ?? "");
+    }
+  }, [profiles, profileSlug]);
+
+  const setProfileSlug = useCallback((slug: string) => {
+    touchedRef.current = true;
+    setProfileSlugState(slug);
+  }, []);
+
+  const setAudioMode = useCallback((mode: AudioMode) => {
+    setDraft((previous) => ({ ...previous, audioMode: mode }));
+  }, []);
+
+  const setCaptureDisplayId = useCallback((id: string | null) => {
+    setDraft((previous) => ({ ...previous, captureDisplayId: id }));
+  }, []);
+
+  return { settings: draft, profileSlug, setProfileSlug, setAudioMode, setCaptureDisplayId };
+}
