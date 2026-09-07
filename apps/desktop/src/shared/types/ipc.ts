@@ -7,6 +7,8 @@
  */
 export const IPC_CHANNELS = {
   appGetVersion: "app:get-version",
+  /** Which OS the app is running on, for renderer-side display (e.g. shortcut labels) that must not sniff `navigator.platform`. */
+  appGetPlatform: "app:get-platform",
   settingsGet: "settings:get",
   settingsUpdate: "settings:update",
   /** main -> renderer, broadcast whenever settings change (e.g. from the tray). */
@@ -107,6 +109,19 @@ export const IPC_CHANNELS = {
   /** main -> renderer, broadcast for every event `runAsk` yields, tagged with the `askId` `ask:ask` returned. */
   askChunk: "ask:chunk",
   /**
+   * The Ask cutoff, brokered (spec §7). The composer window owns no capture
+   * rigs, so it cannot freeze a cutoff itself: it asks main here, main relays
+   * `ask:cutoff-request` to the window that does own capture, and that window
+   * answers on `ask:cutoff-reply`. `null` comes back whenever there is
+   * honestly nothing to freeze — no session, no capture owner, a capture owner
+   * that is not capturing, or no answer within the bounded wait.
+   */
+  askRequestCutoff: "ask:request-cutoff",
+  /** main -> capture owner: mark a cutoff now. Correlated by `requestId`, because `webContents.send` has no return value. */
+  askCutoffRequest: "ask:cutoff-request",
+  /** capture owner -> main: the cutoff it just froze, or `null` if it holds no run, for that `requestId`. */
+  askCutoffReply: "ask:cutoff-reply",
+  /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6: "the new
    * application should use Electron `safeStorage`... for the key material").
    * `set`/`clear` never return the key itself — only whether one is
@@ -153,12 +168,22 @@ export const IPC_CHANNELS = {
   transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
   /** Ask's "recent speech still processing" decision: wait / proceed / cancel. */
   askResolvePending: "ask:resolve-pending",
-  /** main -> all windows: the current session changed (started or closed) — the session window's provider follows it without a remount. */
+  /** main -> all windows: the current session changed (started or closed) — both session windows' providers follow it without a remount. */
   sessionChanged: "session:changed",
-  /** renderer (session window) -> main: what the session window is showing, so main can size it (spec "Sizing"). */
+  /** renderer (widget window) -> main: which state the widget is in, so main can size its window to it (spec "Position, size and persistence"). */
   sessionWindowSetLayout: "session-window:set-layout",
-  /** main -> session window: the `togglePanel` shortcut fired. */
-  sessionWindowTogglePanel: "session-window:toggle-panel",
+  /**
+   * renderer (panel window) -> main: the panel's own collapse button was
+   * pressed. The panel is an OS window now, so hiding it is `window-router.ts`'s
+   * decision and this is how the panel asks for it — the router is the only
+   * thing that decides what is on screen, and it is the same call the
+   * `togglePanel` shortcut makes.
+   */
+  panelCollapse: "panel:collapse",
+  /** Whether the panel window is on screen right now — the widget lives in a different window from the panel it toggles. */
+  panelIsVisible: "panel:is-visible",
+  /** main -> all windows, broadcast from the panel window's own `show`/`hide`, whatever caused them. */
+  panelVisibilityChanged: "panel:visibility-changed",
   /** renderer -> main: bring the base app forward without ending the session. */
   appShowBase: "app:show-base",
 } as const;

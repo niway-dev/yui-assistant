@@ -33,7 +33,7 @@ export function loadRenderer(target: RendererTarget, options: LoadRendererOption
   // instead of the app UI, so a separate-process `desktopCapturer` capture has
   // an unambiguous, deterministic thing to look for. Scoped to the session
   // surface — the one surface the acceptance harness actually captures.
-  if (options.surface === "session" && options.acceptanceMarkerColor) {
+  if (options.surface === "widget" && options.acceptanceMarkerColor) {
     const html = `<body style="margin:0;width:100vw;height:100vh;background:${encodeURIComponent(options.acceptanceMarkerColor)}"></body>`;
     void target.loadURL(`data:text/html,${html}`);
     return;

@@ -65,3 +65,31 @@ export function platformOverlayActions(
     { call: "setVisibleOnAllWorkspaces", args: [true, { visibleOnFullScreen: true }] },
   ];
 }
+
+/**
+ * Applies what {@link platformOverlayActions} decided, to a real window. The
+ * decision and its application are deliberately separate — the decision is
+ * pure and tested here without Electron, while this is the one place the
+ * calls actually happen, shared by every window that floats over the call.
+ */
+export function applyPlatformActions(
+  window: BrowserWindow,
+  actions: readonly PlatformOverlayAction[],
+): void {
+  for (const action of actions) {
+    switch (action.call) {
+      case "setAlwaysOnTop":
+        window.setAlwaysOnTop(...action.args);
+        break;
+      case "setVisibleOnAllWorkspaces":
+        window.setVisibleOnAllWorkspaces(...action.args);
+        break;
+      case "setSkipTaskbar":
+        window.setSkipTaskbar(...action.args);
+        break;
+      case "setHiddenInMissionControl":
+        window.setHiddenInMissionControl(...action.args);
+        break;
+    }
+  }
+}

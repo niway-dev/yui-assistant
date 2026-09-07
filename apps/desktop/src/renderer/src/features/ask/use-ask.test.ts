@@ -133,15 +133,15 @@ describe("useAsk", () => {
     expect(result.current.state.message).toBeNull();
   });
 
-  it("sends the capture cutoff frozen at activation with the request", async () => {
-    const state = installFakeApi();
-    vi.spyOn(captureEngine, "getSnapshot").mockReturnValue({
-      ...captureEngine.getSnapshot(),
-      isRunning: true,
-    });
-    vi.spyOn(captureEngine, "markCutoff").mockReturnValue({
-      atEpochMs: 5,
-      lastFrameIndexByChannel: { mic: 3, system: -1 },
+  /**
+   * This hook runs in the panel window, which owns no capture rigs at all —
+   * so the cutoff it sends can only be the one main brokered from the window
+   * that does. Freezing it locally is exactly the bug this replaced: the
+   * engine here is never running, so it always froze nothing.
+   */
+  it("sends the cutoff main brokered from the capture owner with the request", async () => {
+    const state = installFakeApi({
+      captureCutoff: { atEpochMs: 5, lastFrameIndexByChannel: { mic: 3, system: -1 } },
     });
     const { result } = renderHook(() => useAsk());
 
@@ -155,19 +155,51 @@ describe("useAsk", () => {
     );
   });
 
-  it("sends a null capture cutoff when capture is not running", async () => {
-    const state = installFakeApi();
+  it("sends a null capture cutoff when main has no capture owner to freeze one", async () => {
+    const state = installFakeApi({ captureCutoff: null });
     const markCutoff = vi.spyOn(captureEngine, "markCutoff");
-    vi.spyOn(captureEngine, "getSnapshot").mockReturnValue({
-      ...captureEngine.getSnapshot(),
-      isRunning: false,
+    const { result } = renderHook(() => useAsk());
+
+    act(() => result.current.ask("interview", "q"));
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]?.captureCutoff).toBeNull();
+    // Never from this window's own engine, running or not: only the capture
+    // owner may freeze a cutoff, and this window is not it.
+    expect(markCutoff).not.toHaveBeenCalled();
+  });
+
+  it("asks main for the cutoff before the request, so the freeze is at activation", async () => {
+    const state = installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
+    const order: string[] = [];
+    vi.spyOn(window.api.ask, "requestCaptureCutoff").mockImplementation(async () => {
+      order.push("cutoff");
+      return { atEpochMs: 5, lastFrameIndexByChannel: { mic: 3, system: -1 } };
+    });
+    const realAsk = window.api.ask.ask.bind(window.api.ask);
+    vi.spyOn(window.api.ask, "ask").mockImplementation(async (request) => {
+      order.push("ask");
+      return realAsk(request);
     });
     const { result } = renderHook(() => useAsk());
 
     act(() => result.current.ask("interview", "q"));
 
-    await waitFor(() => expect(state.askCalls[0]?.captureCutoff).toBeNull());
-    expect(markCutoff).not.toHaveBeenCalled();
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(order).toEqual(["cutoff", "ask"]);
+  });
+
+  it("ends in error, rather than hanging on 'streaming', when the cutoff broker itself rejects", async () => {
+    installFakeApi();
+    vi.spyOn(window.api.ask, "requestCaptureCutoff").mockRejectedValue(
+      new Error("ask:request-cutoff is not registered"),
+    );
+    const { result } = renderHook(() => useAsk());
+
+    act(() => result.current.ask("interview", "q"));
+
+    await waitFor(() => expect(result.current.state.status).toBe("error"));
+    expect(result.current.state.message).toContain("ask:request-cutoff");
   });
 
   it("enters context-incomplete on that event and resolvePending forwards the decision for the active ask", async () => {

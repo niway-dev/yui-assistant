@@ -1,8 +1,7 @@
 /*
- * The panel fills whatever the widget leaves of the session window
- * (`session-surface.module.css`'s `.panelSlot`), and only the body scrolls:
- * the tabs and the composer stay where the person last saw them, however long
- * the thread gets.
+ * The panel fills its own window (`panel-surface.module.css`), and only the
+ * body scrolls: the tabs and the composer stay where the person last saw them,
+ * however long the thread gets.
  */
 .panel {
   display: flex;

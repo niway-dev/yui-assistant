@@ -1,4 +1,11 @@
-import type { AskPendingDecision, AskRequest, AskStartResult, AskStreamEvent } from "./ask";
+import type {
+  AskCutoffReply,
+  AskCutoffRequest,
+  AskPendingDecision,
+  AskRequest,
+  AskStartResult,
+  AskStreamEvent,
+} from "./ask";
 import type {
   CaptureDisplayOption,
   PermissionKind,
@@ -19,6 +26,7 @@ import type {
   UpdateProfileDocumentInput,
   UpdateProfileNoteInput,
 } from "./profiles";
+import type { Platform } from "./platform";
 import type { AppSettings } from "./settings";
 import type {
   CurrentSession,
@@ -30,6 +38,7 @@ import type { SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent, ThreadNavigateAction } from "./thread";
 import type {
+  CaptureCutoff,
   CaptureStateReport,
   FlushComplete,
   FlushRequest,
@@ -50,6 +59,8 @@ export interface DesktopApi {
     getVersion(): Promise<string>;
     /** Shows the main window during a session without ending it (spec "Window lifecycle"). */
     showBase(): Promise<void>;
+    /** The real OS platform, from main — `navigator.platform` is deprecated and its values don't match this shape. */
+    getPlatform(): Promise<Platform>;
   };
   settings: {
     get(): Promise<AppSettings>;
@@ -174,6 +185,22 @@ export interface DesktopApi {
     onChunk(listener: (payload: { askId: string; event: AskStreamEvent }) => void): () => void;
     /** Answers a `context-incomplete` event for that ask. */
     resolvePending(askId: string, decision: AskPendingDecision): Promise<void>;
+    /**
+     * The cutoff for the Ask being activated right now (spec §7), brokered by
+     * main from the window that owns capture. The composer window holds no
+     * capture rigs of its own, so it can never freeze this itself — it asks,
+     * and passes whatever comes back straight into `ask()`. `null` whenever
+     * there is honestly nothing to freeze (no session, no capture owner, no
+     * answer in time): exactly the value that skips main's barrier.
+     */
+    requestCaptureCutoff(): Promise<CaptureCutoff | null>;
+    /**
+     * Capture owner only: main asking this window to freeze a cutoff from its
+     * own live rigs. Answer with {@link provideCutoff}, carrying the same
+     * `requestId`. A window that owns no run simply does not answer.
+     */
+    onCutoffRequest(listener: (request: AskCutoffRequest) => void): () => void;
+    provideCutoff(reply: AskCutoffReply): Promise<void>;
   };
   /**
    * Live transcription (spec §2). The renderer owns audio and submits closed
@@ -229,12 +256,24 @@ export interface DesktopApi {
     onChanged(listener: (session: CurrentSession | null) => void): () => void;
   };
   /**
-   * The session window's own layout state (spec "Sizing"). `setLayout` is
-   * one-way — main sizes the OS window from it but never reports the size
-   * back; `onTogglePanel` is main relaying the `togglePanel` global shortcut.
+   * The widget window's own layout state (spec "Position, size and
+   * persistence"). `setLayout` is one-way — main sizes the OS window from it
+   * but never reports the size back.
    */
   sessionWindow: {
     setLayout(layout: SessionWindowLayout): Promise<void>;
-    onTogglePanel(listener: () => void): () => void;
+  };
+  /**
+   * The panel window (spec "Two windows, both protected"). `collapse()` asks
+   * main to hide it — the panel never hides itself, because which window is
+   * on screen is the router's single decision
+   * (`src/main/windows/window-router.ts`). `isVisible`/`onVisibilityChanged`
+   * are how the *widget's* window learns what its panel toggle should say,
+   * now that the thing it toggles is a different window.
+   */
+  panel: {
+    collapse(): Promise<void>;
+    isVisible(): Promise<boolean>;
+    onVisibilityChanged(listener: (visible: boolean) => void): () => void;
   };
 }

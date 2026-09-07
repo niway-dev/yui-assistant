@@ -23,7 +23,7 @@ import { SessionProvider } from "./features/session/session-context";
  * action while its first fetch is in flight.
  */
 async function bootstrap(): Promise<void> {
-  // Which of the app's two windows this bundle is running in — main puts it
+  // Which of the app's three windows this bundle is running in — main puts it
   // in the URL it loads (`src/main/windows/load-renderer.ts`), and this is
   // the only place the renderer reads it.
   const surface = resolveSurface(window.location.search);

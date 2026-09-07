@@ -7,7 +7,7 @@ import { renderWithProviders } from "@renderer/test/render";
 import { App } from "./app";
 
 // `<App>` mounts surfaces that read from main on mount (the sidebar's
-// permission/version fetch, the session surface's capture state). None of the
+// permission/version fetch, the widget surface's capture state). None of the
 // assertions below depend on those reads, but letting one resolve after a test
 // has already finished trips React's "update not wrapped in act()" warning —
 // flushed here, once, for every test in this file, rather than repeating an
@@ -182,27 +182,37 @@ describe("App onboarding gating", () => {
 });
 
 /**
- * One renderer bundle, two surfaces (spec "One renderer bundle"): each window
- * reads `?surface=` from its own URL and `main.tsx` passes the result here.
- * The session window is the widget floating over the call — no tabs, no
- * onboarding, nothing to navigate to.
+ * One renderer bundle, three surfaces (spec "One renderer bundle"): each
+ * window reads `?surface=` from its own URL and `main.tsx` passes the result
+ * here. The widget floats over the call and the panel is its own window
+ * beside it — neither has tabs, onboarding or anything to navigate to.
  */
 describe("App surface", () => {
   beforeEach(() => {
     installFakeApi();
   });
 
-  it("renders the session surface, and no navigation, on the session surface", async () => {
-    renderWithProviders(<App surface="session" />);
+  it("renders the widget surface, and no navigation, on the widget surface", async () => {
+    renderWithProviders(<App surface="widget" />);
 
-    expect(await screen.findByTestId("session-surface")).toBeInTheDocument();
+    expect(await screen.findByTestId("widget-surface")).toBeInTheDocument();
+    expect(screen.queryByTestId("panel-surface")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 
-  it("renders the base app's navigation, and no session surface, on the main surface", () => {
+  it("renders the panel surface, and no widget, on the panel surface", async () => {
+    renderWithProviders(<App surface="panel" />);
+
+    expect(await screen.findByTestId("panel-surface")).toBeInTheDocument();
+    expect(screen.queryByTestId("widget")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("renders the base app's navigation, and neither session surface, on the main surface", () => {
     renderWithProviders(<App surface="main" />);
 
     expect(screen.getByRole("navigation")).toBeInTheDocument();
-    expect(screen.queryByTestId("session-surface")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("widget-surface")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("panel-surface")).not.toBeInTheDocument();
   });
 });

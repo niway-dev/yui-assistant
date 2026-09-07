@@ -313,7 +313,6 @@
     "stop": "Stop",
     "stopPending": "Stop ({count} processing)",
     "stopWarning": "Unfinished transcription will be discarded.",
-    "ask": "Ask",
     "capture": "Capture",
     "expand": "Expand",
     "collapse": "Collapse",

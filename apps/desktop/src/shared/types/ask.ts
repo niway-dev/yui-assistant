@@ -21,6 +21,30 @@ export interface AskRequest {
   captureCutoff?: CaptureCutoff | null;
 }
 
+/**
+ * main -> the capture owner: freeze a cutoff now, from your own live rigs
+ * (spec §7). `requestId` correlates the reply, because `webContents.send` has
+ * no return value — the same correlation the flush protocol already uses.
+ */
+export interface AskCutoffRequest {
+  requestId: string;
+}
+
+/**
+ * The capture owner -> main: the cutoff it just froze, or `null` because it
+ * has no run to freeze one from.
+ *
+ * Nullable on purpose. A mounted capture owner that is not capturing — paused,
+ * or an acquisition that failed — is an ordinary state with a definite answer,
+ * and it answers immediately. Only a window that is gone or wedged leaves the
+ * question genuinely unknown, and that is the one thing main's deadline is
+ * there to cover. Never an empty cutoff standing in for either.
+ */
+export interface AskCutoffReply {
+  requestId: string;
+  cutoff: CaptureCutoff | null;
+}
+
 export type AskPendingDecision = "wait" | "proceed" | "cancel";
 
 export type AskStreamEvent =

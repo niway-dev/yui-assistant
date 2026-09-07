@@ -1,10 +1,10 @@
 import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
-import { app, safeStorage, shell, BrowserWindow } from "electron";
+import { app, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
-import { IPC_CHANNELS, type AppSurface, type SessionWindowLayout } from "@shared/types";
+import { IPC_CHANNELS, type AppSurface } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
 import { resolveReasoningProvider } from "./ai/reasoning-provider";
@@ -16,9 +16,11 @@ import {
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerAskIpc } from "./ipc/ask.ipc";
+import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
+import { registerPanelIpc } from "./ipc/panel.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
@@ -40,6 +42,11 @@ import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { loadRenderer } from "./windows/load-renderer";
 import { registerMainWindow } from "./windows/main-window";
+import {
+  firstPanelPosition,
+  PANEL_DEFAULT_SIZE,
+  registerPanelWindow,
+} from "./windows/panel-window";
 import { resolveSessionWindowSize } from "./windows/session-window-layout";
 import { createWindowRouter } from "./windows/window-router";
 
@@ -130,6 +137,14 @@ async function bootstrap(): Promise<void> {
     width: 1100,
     height: 760,
   });
+  // Its own file, distinct from the widget's `overlay-window.json` — the
+  // panel is its own window with its own persisted bounds now (spec "Two
+  // windows, both protected"), so neither window's saved position is lost
+  // and there is no shared-file migration to write.
+  const panelWindowState = new OverlayWindowStateStore(
+    join(userData, "panel-window.json"),
+    PANEL_DEFAULT_SIZE,
+  );
 
   // `router` is declared further down (it needs both windows, which in turn
   // need everything registered between here and there). Referencing it from
@@ -285,11 +300,11 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  // Spec "Two windows", "One renderer bundle", "Window lifecycle": this app
-  // opens exactly two windows — the base app (configure the call) and the
-  // session window (the widget floating over it) — both invisible to screen
-  // capture, both served by the same renderer bundle, each told which surface
-  // it is through its own URL.
+  // Spec "Two windows, both protected", "One renderer bundle", "Window
+  // lifecycle": this app opens exactly three windows — the base app
+  // (configure the call), the widget (floating over it) and the panel (beside
+  // it) — all invisible to screen capture, all served by the same renderer
+  // bundle, each told which surface it is through its own URL.
   const preloadPath = join(__dirname, "../preload/index.js");
   // The Phase 2 acceptance harness (`e2e/overlay-acceptance/`), gated on an
   // env var that is never set in any normal run, dev or packaged. See
@@ -312,12 +327,6 @@ async function bootstrap(): Promise<void> {
       });
     };
 
-  // What the session window is currently showing (spec "Sizing"), reported by
-  // its own renderer. Declared before the window because the window reads it:
-  // the widget's collapsed size is transient and must never overwrite the
-  // size the person chose for the panel.
-  let sessionLayout: SessionWindowLayout = { widget: "collapsed", panel: true };
-
   // Created first so Playwright's `firstWindow()` — and `e2e/app.spec.ts` —
   // keep meaning the base app.
   const mainWindow = registerMainWindow({
@@ -331,10 +340,47 @@ async function bootstrap(): Promise<void> {
     preloadPath,
     store: overlayWindowState,
     ...(process.platform === "linux" ? { icon } : {}),
-    loadRenderer: loadFor("session"),
+    loadRenderer: loadFor("widget"),
     isQuitting: () => quitting,
     minSize: { width: 320, height: 56 },
-    shouldPersistSize: () => sessionLayout.panel,
+    // Never: the widget's size is derived from its state, every time, and the
+    // person cannot resize it (spec "Position, size and persistence"). Only
+    // its position is theirs, so only `{ x, y }` is persisted — otherwise the
+    // 640×72 collapsed bar main itself just set would be written back as if
+    // they had chosen it.
+    shouldPersistSize: () => false,
+  });
+  // The panel window (spec "Two windows, both protected"): its own
+  // protected window, shown and hidden by the router below alongside the
+  // widget. Its first-ever position is to the right of the widget's current
+  // bounds; every subsequent launch restores whatever was persisted instead.
+  const panel = registerPanelWindow({
+    preloadPath,
+    store: panelWindowState,
+    ...(process.platform === "linux" ? { icon } : {}),
+    loadRenderer: loadFor("panel"),
+    isQuitting: () => quitting,
+    initialBounds: () =>
+      firstPanelPosition(
+        overlay.window.getBounds(),
+        screen.getPrimaryDisplay().workArea,
+        PANEL_DEFAULT_SIZE,
+      ),
+  });
+
+  // The Ask cutoff, brokered (spec §7). The composer is in the panel window
+  // and `markCutoff()` reads the live VAD frame index off the capture rigs,
+  // which exist only in the widget's renderer — so the freeze is relayed to
+  // that one window and back. Registered here rather than beside
+  // `registerAskIpc` above because it is the first Ask concern that needs a
+  // live window: the widget's `webContents` is the capture owner, and it only
+  // exists from this point on.
+  registerAskCutoffIpc({
+    captureOwner: () => (overlay.window.isDestroyed() ? null : overlay.window.webContents),
+    // Never asks a window that cannot be capturing: with no session there is
+    // no run to freeze, and the Ask gets its honest `null` immediately rather
+    // than after a wait whose answer is already known.
+    isSessionActive: () => sessionManager.isSessionActive(),
   });
 
   // Which surface is visible follows the session lifecycle and nothing else —
@@ -346,37 +392,58 @@ async function bootstrap(): Promise<void> {
       hide: () => mainWindow.hide(),
       isVisible: () => mainWindow.window.isVisible(),
     },
-    session: {
-      // `restore()`, never `show()`: the session window never steals focus.
+    widget: {
+      // `restore()`, never `show()`: the widget never steals focus.
       show: () => overlay.restore(),
       hide: () => overlay.hide(),
       isVisible: () => overlay.window.isVisible(),
     },
-    sessionOnly: Boolean(acceptanceMarkerColor),
+    panel: {
+      show: () => panel.show(),
+      hide: () => panel.hide(),
+      isVisible: () => panel.window.isVisible(),
+    },
+    widgetOnly: Boolean(acceptanceMarkerColor),
   });
   // Every "bring the app forward" trigger goes through the router: the Dock/
   // taskbar (`app.on("activate")` below), the tray's Show item, and a second
   // launch (`second-instance`, subscribed at module load).
   activateApp = () => router.activate();
 
-  // Both windows, deliberately: the debug/demo capture-visibility override is
-  // app-wide, so it must never leave one window exposed and the other not.
+  // All three windows, deliberately: the debug/demo capture-visibility
+  // override is app-wide, so it must never leave one window exposed while
+  // the others stay protected.
   const overlayIpc = registerOverlayIpc({
     session: overlay,
-    protectedWindows: [mainWindow, overlay],
+    protectedWindows: [mainWindow, overlay, panel],
   });
-  const sessionWindowIpc = registerSessionWindowIpc({
-    // Sizes the OS window to whatever the widget/panel state now is
-    // (`windows/session-window-layout.ts`), and keeps the persistence rule
-    // above (`shouldPersistSize`) honest for whatever the session window is
-    // showing.
+  registerSessionWindowIpc({
+    // Sizes the widget's window to whatever state its renderer now reports
+    // (`windows/session-window-layout.ts`). No stored size is consulted: the
+    // panel is a window of its own, with its own bounds record, so nothing
+    // this report says can affect it any more.
     onLayout: (layout) => {
-      sessionLayout = layout;
-      const size = resolveSessionWindowSize(layout, overlayWindowState.get());
+      const size = resolveSessionWindowSize(layout);
       overlay.setSize(size, size.resizable);
     },
-    getSessionWindow: () => overlay.window,
   });
+  // The panel's own collapse button, answered by the one thing that decides
+  // what is on screen — the same call the `togglePanel` shortcut makes — and
+  // the read side the widget's toggle needs, since the panel it names is a
+  // different window now.
+  const panelIpc = registerPanelIpc({
+    collapse: () => router.togglePanel(),
+    isVisible: () => router.isPanelVisible(),
+    broadcast: broadcastToAllWindows,
+  });
+  // Subscribed to the window's own events rather than to the three callers
+  // that change it: this reports what actually happened, so the shortcut, the
+  // panel's collapse button and the session lifecycle all reach the widget's
+  // label through exactly one path.
+  const broadcastPanelVisibility = (): void =>
+    panelIpc.broadcastVisibility(panel.window.isVisible());
+  panel.window.on("show", broadcastPanelVisibility);
+  panel.window.on("hide", broadcastPanelVisibility);
 
   // Nothing is on screen until both windows can be shown without a white
   // flash (Electron's own `show: false` + `ready-to-show` pattern); the router
@@ -415,8 +482,8 @@ async function bootstrap(): Promise<void> {
   }
 
   // docs/execution-plan.md Phase 3: the global shortcut subsystem. The move
-  // and click-through actions belong to the session window and to no other:
-  // `router.sessionTarget()` is `null` unless a session is actually running,
+  // and click-through actions belong to the widget and to no other:
+  // `router.widgetTarget()` is `null` unless a session is actually running,
   // and these are then deliberate no-ops rather than silently moving the base
   // app around. Toggle-click-through goes through `overlayIpc.setClickThrough`
   // rather than `overlay.setClickThrough` directly so a shortcut-driven toggle
@@ -424,18 +491,28 @@ async function bootstrap(): Promise<void> {
   // does — one call site for "change it and tell the renderer," reused by
   // both triggers.
   const moveSession = (direction: MoveDirection): void => {
-    if (router.sessionTarget()) overlay.moveBy(direction);
+    if (router.widgetTarget()) overlay.moveBy(direction);
   };
   const shortcutHandlers: ShortcutHandlers = {
     moveOverlayUp: () => moveSession("up"),
     moveOverlayDown: () => moveSession("down"),
     moveOverlayLeft: () => moveSession("left"),
     moveOverlayRight: () => moveSession("right"),
-    // Whichever surface is current — the session window during a session, the
-    // base app otherwise.
-    toggleVisibility: () => router.toggleVisibility(),
+    // Nothing hides the widget any more — it is the session's status light,
+    // and the app is invisible to screen capture by construction, so hiding
+    // it protects nobody. `window-router.ts` therefore has no method left
+    // for this action to call; it stays a deliberate no-op here rather than
+    // acting on `main` (which would resurrect "hide the base app," a
+    // different action nobody asked for). Retiring the shortcut action
+    // itself is a later task's job, not this one's.
+    // Retired in the next block, when `SHORTCUT_ACTIONS` drops it. Until
+    // then it cannot simply be empty: it still holds `CommandOrControl+\\`,
+    // and a binding that does nothing is worse than one that does the thing
+    // it is about to become. That accelerator is going to `togglePanel`, so
+    // it does that now.
+    toggleVisibility: () => router.togglePanel(),
     toggleClickThrough: () => {
-      if (!router.sessionTarget()) return;
+      if (!router.widgetTarget()) return;
       overlayIpc.setClickThrough(!overlay.clickThroughEnabled);
     },
     // docs/execution-plan.md Phase 7 / `09-reimplementation-reference.md` §8:
@@ -456,12 +533,9 @@ async function bootstrap(): Promise<void> {
     nextAnswer: () => threadIpc.navigate("next-answer"),
     scrollThreadUp: () => threadIpc.navigate("scroll-up"),
     scrollThreadDown: () => threadIpc.navigate("scroll-down"),
-    // The panel only exists inside the session window, so this is a no-op
-    // with no session running rather than a dangling broadcast to a window
-    // that isn't showing it.
-    togglePanel: () => {
-      if (router.isSessionActive()) sessionWindowIpc.broadcastTogglePanel();
-    },
+    // The panel is its own window now; the router owns its visibility and
+    // is itself a no-op with no session running — there is no panel to show.
+    togglePanel: () => router.togglePanel(),
     // Keyboard equivalent of the widget's profile chevron: brings the base
     // app forward without touching the session lifecycle, so it goes
     // through `router.showBase()` rather than `mainWindow.show()` directly.

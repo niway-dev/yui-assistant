@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { BrowserWindow, ipcMain } from "electron";
-import { CAPTURE_CHANNELS, IPC_CHANNELS, type CaptureCutoff } from "@shared/types";
+import { IPC_CHANNELS, isCaptureCutoff } from "@shared/types";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import {
   runAsk,
@@ -27,21 +27,6 @@ export interface AskIpc {
 }
 
 const VALID_DECISIONS = new Set<string>(["wait", "proceed", "cancel"]);
-
-function isCaptureCutoff(value: unknown): value is CaptureCutoff {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Record<string, unknown>;
-  if (typeof candidate["atEpochMs"] !== "number" || !Number.isFinite(candidate["atEpochMs"])) {
-    return false;
-  }
-  const frames = candidate["lastFrameIndexByChannel"];
-  if (typeof frames !== "object" || frames === null) return false;
-  const map = frames as Record<string, unknown>;
-  return CAPTURE_CHANNELS.every(
-    (channel) =>
-      map[channel] === null || (typeof map[channel] === "number" && Number.isInteger(map[channel])),
-  );
-}
 
 function isValidAskRequest(value: unknown): value is AskRequest {
   if (typeof value !== "object" || value === null) return false;

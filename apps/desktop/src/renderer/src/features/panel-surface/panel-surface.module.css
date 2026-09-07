@@ -1,0 +1,18 @@
+/*
+ * The window is the panel: it fills whatever bounds the person left it at
+ * (`panel-window.ts` persists both size and position), and only the panel's
+ * own body scrolls. Nothing here sizes the panel — it used to share a window
+ * with the widget and take what was left of it, which is exactly the squeeze
+ * this window dissolved.
+ */
+.surface {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.surface > section {
+  flex: 1 1 auto;
+  min-height: 0;
+}

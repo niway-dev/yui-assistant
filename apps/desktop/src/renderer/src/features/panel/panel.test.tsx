@@ -21,34 +21,26 @@ const EVENTS: SessionEvent[] = [
 
 const STARTED_AT = Date.UTC(2026, 8, 6, 14, 32, 0);
 
-type HarnessProps = Partial<Omit<PanelProps, "tab" | "onSelectTab" | "focusComposerToken">> & {
+type HarnessProps = Partial<Omit<PanelProps, "tab" | "onSelectTab">> & {
   initialTab?: PanelTab;
 };
 
 /**
- * The panel is controlled — its owner holds the selected tab and the focus
- * token (`SessionSurface`) — so the tests drive it through a stand-in owner
- * rather than by re-rendering with hand-written props. "Focus the composer"
- * is what the widget's Ask does: bump the token.
+ * The panel is controlled — its owner holds the selected tab
+ * (`PanelSurface`) — so the tests drive it through a stand-in owner rather
+ * than by re-rendering with hand-written props.
  */
 function PanelHarness({ initialTab = "thread", ...overrides }: HarnessProps) {
   const [tab, setTab] = useState<PanelTab>(initialTab);
-  const [focusComposerToken, setFocusComposerToken] = useState(0);
   return (
-    <>
-      <button type="button" onClick={() => setFocusComposerToken((token) => token + 1)}>
-        bump the focus token
-      </button>
-      <Panel
-        tab={tab}
-        onSelectTab={setTab}
-        onCollapse={overrides.onCollapse ?? vi.fn()}
-        events={overrides.events ?? EVENTS}
-        sessionStartedAt={overrides.sessionStartedAt ?? STARTED_AT}
-        checklist={overrides.checklist === undefined ? { done: 0, total: 4 } : overrides.checklist}
-        focusComposerToken={focusComposerToken}
-      />
-    </>
+    <Panel
+      tab={tab}
+      onSelectTab={setTab}
+      onCollapse={overrides.onCollapse ?? vi.fn()}
+      events={overrides.events ?? EVENTS}
+      sessionStartedAt={overrides.sessionStartedAt ?? STARTED_AT}
+      checklist={overrides.checklist === undefined ? { done: 0, total: 4 } : overrides.checklist}
+    />
   );
 }
 
@@ -175,20 +167,15 @@ describe("Panel — composer", () => {
     await waitFor(() => expect(state.captureScreenshotCalls).toBe(1));
   });
 
+  /**
+   * The panel window is shown without focus (spec "Focus": the panel
+   * appearing never moves the keyboard away from the call), so its composer
+   * must not take it either — the person reaches it by clicking into it.
+   */
   it("does not steal focus when the panel first mounts", async () => {
     installPanelApi();
     await renderPanel();
 
     expect(screen.getByPlaceholderText(t.composerPlaceholder)).not.toHaveFocus();
-  });
-
-  it("focuses the composer when the focus token changes", async () => {
-    const user = userEvent.setup();
-    installPanelApi();
-    await renderPanel();
-
-    await user.click(screen.getByRole("button", { name: "bump the focus token" }));
-
-    expect(screen.getByPlaceholderText(t.composerPlaceholder)).toHaveFocus();
   });
 });

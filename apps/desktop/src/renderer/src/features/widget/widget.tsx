@@ -20,11 +20,11 @@ export interface WidgetProps {
   elapsed: string;
   /** Queued plus in-flight segments: what Stop would discard (spec "Pause and Stop"). */
   processing: number;
+  /** Whether the panel window is on screen — main's answer, not this window's belief (the panel is a different window now). */
   panelVisible: boolean;
   onTogglePanel(): void;
   /** Display form of the `togglePanel` accelerator, e.g. "Ctrl/⌘ + \". */
   panelShortcut: string;
-  onAsk(): void;
   onCapture(): void;
   onOpenProfile(): void;
 }
@@ -127,16 +127,6 @@ function StopControl({
   );
 }
 
-function AskControl({ onAsk }: { onAsk(): void }) {
-  const t = useTranslations();
-  const label = t("widget.ask");
-  return (
-    <Button variant="primary" className={styles.noDrag} aria-label={label} onClick={onAsk}>
-      {label}
-    </Button>
-  );
-}
-
 function CaptureControl({ onCapture, iconOnly }: { onCapture(): void; iconOnly: boolean }) {
   const t = useTranslations();
   const label = t("widget.capture");
@@ -217,6 +207,13 @@ function StateToggle({ collapsed, onToggleState }: { collapsed: boolean; onToggl
  * (`SESSION_WINDOW_SIZES`) and follow the layout this widget's owner reports,
  * so nothing here measures or positions the window itself.
  *
+ * There is no Ask button. It promised something the app does not do — there
+ * is no answer without a typed question — so its real meaning was "open the
+ * panel and let me type", which is what the panel toggle beside it already
+ * says honestly. The panel is a separate window now, so a press here could
+ * not have put a caret in it anyway. The composer's own Ask, inside the
+ * panel, is untouched (spec "The widget's controls").
+ *
  * Everything that is *state of the session* comes from hooks, not props —
  * profile, channel mode, display and the two live levels — while everything
  * that is *an action or a layout decision* is a prop, so the session surface
@@ -255,7 +252,6 @@ export function Widget(props: WidgetProps) {
           />
           <StopControl processing={props.processing} onStop={props.onStop} iconOnly />
           <Timer elapsed={props.elapsed} paused={props.paused} />
-          <AskControl onAsk={props.onAsk} />
           <CaptureControl onCapture={props.onCapture} iconOnly />
           <PanelToggle
             panelVisible={props.panelVisible}
@@ -326,7 +322,6 @@ export function Widget(props: WidgetProps) {
       </div>
 
       <div className={styles.actions}>
-        <AskControl onAsk={props.onAsk} />
         <CaptureControl onCapture={props.onCapture} iconOnly={false} />
       </div>
 

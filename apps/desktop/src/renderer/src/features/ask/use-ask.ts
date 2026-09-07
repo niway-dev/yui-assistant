@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AskPendingDecision, AskStreamEvent } from "@shared/types";
-import { captureEngine } from "@renderer/features/capture/capture-engine";
 
 export type AskStatus =
   | "idle"
@@ -111,18 +110,24 @@ export function useAsk(): {
     (profileSlug: string, question: string, imageRef?: string | null): void => {
       setState({ status: "streaming", text: "", message: null, toolCalls: [], pendingSegments: 0 });
       // Ask refers to conversation captured up to its activation (spec §7):
-      // the cutoff is frozen right now, from the capture owner's clock, never
-      // from a later one — `null` when no capture is running, so main waits
-      // on nothing.
-      const captureCutoff = captureEngine.getSnapshot().isRunning
-        ? captureEngine.markCutoff()
-        : null;
+      // the cutoff is frozen right now, never from a later moment — and it is
+      // frozen by the capture owner, which is a different window from this
+      // one. This hook renders in the panel window, which holds no capture
+      // rigs at all, so it asks main to broker the freeze from the window that
+      // does (`main/ipc/ask-cutoff.ipc.ts`) and passes back exactly what it
+      // gets. `null` means there was honestly nothing to freeze — no session,
+      // no capture owner, a capture owner that is not capturing, or no answer
+      // in time — and main then waits on nothing, the same as before this
+      // composer had a window of its own.
       void window.api.ask
-        .ask({ profileSlug, question, imageRef, captureCutoff })
+        .requestCaptureCutoff()
+        .then((captureCutoff) =>
+          window.api.ask.ask({ profileSlug, question, imageRef, captureCutoff }),
+        )
         .then(({ askId }) => {
           activeAskId.current = askId;
         })
-        // `ask:ask` can reject before it streams anything — a request main
+        // Either call can reject before anything streams — a request main
         // refuses, or a handler that throws. Without this the hook would sit
         // on `streaming` for good and the panel would read "Asking…" forever
         // with no way back (found by Phase 11's manual session).

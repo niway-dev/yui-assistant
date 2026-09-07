@@ -313,7 +313,6 @@
     "stop": "Detener",
     "stopPending": "Detener ({count} en proceso)",
     "stopWarning": "La transcripción pendiente se descartará.",
-    "ask": "Preguntar",
     "capture": "Capturar",
     "expand": "Expandir",
     "collapse": "Contraer",

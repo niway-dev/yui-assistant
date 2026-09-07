@@ -2,9 +2,12 @@ import { deriveProfileSlug } from "@invisible-assistant/overlay-core/profile";
 import {
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type AskCutoffReply,
+  type AskCutoffRequest,
   type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
+  type CaptureCutoff,
   type CaptureDisplayOption,
   type CaptureStateReport,
   type CreateProfileInput,
@@ -14,6 +17,7 @@ import {
   type FlushComplete,
   type FlushRequest,
   type PermissionStatus,
+  type Platform,
   type ProfileDocumentDto,
   type ProfileEditorSnapshotDto,
   type ProfileNoteDto,
@@ -70,6 +74,18 @@ const DEFAULT_SESSION_SETTINGS: SessionSettings = {
 /** `CurrentSession.startedAt` for every seeded/started fake session — fixed and arbitrary, just far enough in the past to read as "real" in a widget timer. */
 const DEFAULT_SESSION_STARTED_AT = 1_700_000_000_000;
 
+/**
+ * What `ask.requestCaptureCutoff()` brokers back while a session is running —
+ * a plausible mid-run freeze, the mic a few seconds in and system audio silent
+ * so far. The exact numbers are arbitrary; that it is *not null* is the point,
+ * because that is the whole difference between waiting for recent speech and
+ * skipping the barrier.
+ */
+const DEFAULT_CAPTURE_CUTOFF: CaptureCutoff = {
+  atEpochMs: DEFAULT_SESSION_STARTED_AT + 30_000,
+  lastFrameIndexByChannel: { mic: 1500, system: -1 },
+};
+
 interface FakeProfileRecord {
   document: ProfileDocumentDto;
   notes: ProfileNoteDto[];
@@ -90,6 +106,8 @@ export function installFakeApi(
   initial: {
     settings?: Partial<AppSettings>;
     version?: string;
+    /** Defaults to `"mac"`, matching the fake's default macOS-accelerator shortcut set above. */
+    platform?: Platform;
     captureVisible?: boolean;
     clickThrough?: boolean;
     shortcuts?: Partial<ShortcutSettings>;
@@ -125,6 +143,15 @@ export function installFakeApi(
     transcriptionState?: Partial<TranscriptionEngineState>;
     /** Seeds `transcription.getReplayFixtures()`. Defaults to none, matching the real "empty unless the replay env vars are set" contract. */
     replayFixtures?: ReplayFixture[];
+    /** Seeds `panel.isVisible()` — whether the panel *window* is on screen. Defaults to hidden, which is what it is before a session starts. */
+    panelVisible?: boolean;
+    /**
+     * What `ask.requestCaptureCutoff()` brokers back. Left out, the fake
+     * answers exactly as main's broker does: a real cutoff while a session is
+     * seeded, `null` when none is. Set it explicitly to pin either answer —
+     * `null` is "no capture owner answered", which is what skips the barrier.
+     */
+    captureCutoff?: CaptureCutoff | null;
   } = {},
 ): {
   settings: AppSettings;
@@ -154,6 +181,10 @@ export function installFakeApi(
   askCalls: AskRequest[];
   /** Publishes one `ask:chunk`-shaped event to every `ask.onChunk` subscriber, for a given askId — the fake's manual-control counterpart to the auto-delivered `askEvents` default. */
   emitAskChunk: (askId: string, event: AskStreamEvent) => void;
+  /** Every cutoff `ask.provideCutoff()` received, in order — pins what the capture owner actually froze. */
+  cutoffReplies: AskCutoffReply[];
+  /** Publishes an `ask:cutoff-request`-shaped event to every subscriber — the fake's stand-in for main asking the capture owner to freeze a cutoff. */
+  emitCutoffRequest: (request: AskCutoffRequest) => void;
   geminiHasKey: boolean;
   /** `null` when no session is active — mutate directly, or use `session.start()`/`session.close()` through the fake API itself. */
   currentSession: CurrentSession | null;
@@ -175,8 +206,12 @@ export function installFakeApi(
   emitSessionChanged: (session: CurrentSession | null) => void;
   /** Every layout `sessionWindow.setLayout()` received, in order. */
   layouts: SessionWindowLayout[];
-  /** Publishes a `session-window:toggle-panel`-shaped event to every `sessionWindow.onTogglePanel` subscriber. */
-  emitTogglePanel: () => void;
+  /** How many times `panel.collapse()` was called — the panel window asking main to take it off screen. */
+  panelCollapseCalls: number;
+  /** Whether `panel.isVisible()` currently answers true. */
+  panelVisible: boolean;
+  /** Publishes a `panel:visibility-changed`-shaped event to every subscriber, and updates `panelVisible` too — the fake's stand-in for the panel window's own `show`/`hide`. */
+  emitPanelVisibility: (visible: boolean) => void;
   /** How many times `app.showBase()` was called. */
   showBaseCalls: number;
   /** Every segment `transcription.submitSegment()` received, in order — pins what the renderer actually submitted. */
@@ -220,6 +255,7 @@ export function installFakeApi(
     threadEvents: [...(initial.threadEvents ?? [])] as SessionEvent[],
     captureScreenshotCalls: 0,
     askCalls: [] as AskRequest[],
+    cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
     defaultSessionSettings: DEFAULT_SESSION_SETTINGS,
     currentSession: initial.currentSession
@@ -233,6 +269,8 @@ export function installFakeApi(
     sessionStarts: [] as Array<{ profileSlug: string; settings?: SessionSettings }>,
     sessionCloseCalls: 0,
     layouts: [] as SessionWindowLayout[],
+    panelCollapseCalls: 0,
+    panelVisible: initial.panelVisible ?? false,
     showBaseCalls: 0,
     generateDigestCalls: [] as string[],
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
@@ -267,6 +305,9 @@ export function installFakeApi(
     emitAskChunk: (askId: string, event: AskStreamEvent): void => {
       for (const listener of askChunkListeners) listener({ askId, event });
     },
+    emitCutoffRequest: (request: AskCutoffRequest): void => {
+      for (const listener of cutoffRequestListeners) listener(request);
+    },
     emitDigestStarted: (sessionId: string): void => {
       for (const listener of digestStartedListeners) listener(sessionId);
     },
@@ -277,8 +318,9 @@ export function installFakeApi(
       state.currentSession = session;
       for (const listener of sessionChangedListeners) listener(session);
     },
-    emitTogglePanel: (): void => {
-      for (const listener of togglePanelListeners) listener();
+    emitPanelVisibility: (visible: boolean): void => {
+      state.panelVisible = visible;
+      for (const listener of panelVisibilityListeners) listener(visible);
     },
     emitTranscriptionState: (nextState: TranscriptionEngineState): void => {
       state.transcriptionState = nextState;
@@ -319,12 +361,13 @@ export function installFakeApi(
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
   const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
+  const cutoffRequestListeners = new Set<(request: AskCutoffRequest) => void>();
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
-  const togglePanelListeners = new Set<() => void>();
+  const panelVisibilityListeners = new Set<(visible: boolean) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -332,6 +375,7 @@ export function installFakeApi(
       showBase: async () => {
         state.showBaseCalls += 1;
       },
+      getPlatform: async () => initial.platform ?? "mac",
     },
     settings: {
       get: async () => state.settings,
@@ -616,6 +660,24 @@ export function installFakeApi(
       resolvePending: async (askId, decision) => {
         state.resolvePendingCalls = [...state.resolvePendingCalls, { askId, decision }];
       },
+      // Main's broker, faked at its own boundary: the composer window never
+      // sees the capture owner, only the answer main relayed back from it.
+      // Read at call time, not seeded once, so a session started or closed
+      // mid-test changes the answer exactly as the real broker's own
+      // `isSessionActive()` check does.
+      requestCaptureCutoff: async () =>
+        "captureCutoff" in initial
+          ? (initial.captureCutoff ?? null)
+          : state.currentSession
+            ? DEFAULT_CAPTURE_CUTOFF
+            : null,
+      onCutoffRequest: (listener) => {
+        cutoffRequestListeners.add(listener);
+        return () => cutoffRequestListeners.delete(listener);
+      },
+      provideCutoff: async (reply) => {
+        state.cutoffReplies = [...state.cutoffReplies, reply];
+      },
     },
     transcription: {
       submitSegment: async (segment) => {
@@ -708,9 +770,15 @@ export function installFakeApi(
       setLayout: async (layout: SessionWindowLayout) => {
         state.layouts = [...state.layouts, layout];
       },
-      onTogglePanel: (listener) => {
-        togglePanelListeners.add(listener);
-        return () => togglePanelListeners.delete(listener);
+    },
+    panel: {
+      collapse: async () => {
+        state.panelCollapseCalls += 1;
+      },
+      isVisible: async () => state.panelVisible,
+      onVisibilityChanged: (listener) => {
+        panelVisibilityListeners.add(listener);
+        return () => panelVisibilityListeners.delete(listener);
       },
     },
   };

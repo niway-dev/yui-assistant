@@ -3,7 +3,7 @@ import { resolveContentProtection } from "./capture-visibility";
 import { shouldEnableContentProtection } from "./content-protection-gate";
 import { computeOverlayMove, type MoveDirection } from "./overlay-move";
 import { MIN_WINDOW_SIZE, type OverlayWindowStateStore } from "./overlay-window-state";
-import { platformOverlayActions, type PlatformOverlayAction } from "./platform-overlay-actions";
+import { applyPlatformActions, platformOverlayActions } from "./platform-overlay-actions";
 
 export interface OverlayWindow {
   readonly window: BrowserWindow;
@@ -207,28 +207,6 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
       window.setSize(size.width, size.height, false);
     },
   };
-}
-
-function applyPlatformActions(
-  window: BrowserWindow,
-  actions: readonly PlatformOverlayAction[],
-): void {
-  for (const action of actions) {
-    switch (action.call) {
-      case "setAlwaysOnTop":
-        window.setAlwaysOnTop(...action.args);
-        break;
-      case "setVisibleOnAllWorkspaces":
-        window.setVisibleOnAllWorkspaces(...action.args);
-        break;
-      case "setSkipTaskbar":
-        window.setSkipTaskbar(...action.args);
-        break;
-      case "setHiddenInMissionControl":
-        window.setHiddenInMissionControl(...action.args);
-        break;
-    }
-  }
 }
 
 /**

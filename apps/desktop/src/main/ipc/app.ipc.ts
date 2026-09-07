@@ -1,5 +1,5 @@
 import { app, ipcMain } from "electron";
-import { IPC_CHANNELS } from "@shared/types";
+import { IPC_CHANNELS, platformFromNodePlatform } from "@shared/types";
 
 export interface RegisterAppIpcOptions {
   /** Brings the base app forward without ending the session (spec "Window lifecycle") — the window router's decision, not this subsystem's. */
@@ -15,4 +15,5 @@ export interface RegisterAppIpcOptions {
 export function registerAppIpc(options: RegisterAppIpcOptions): void {
   ipcMain.handle(IPC_CHANNELS.appGetVersion, () => app.getVersion());
   ipcMain.handle(IPC_CHANNELS.appShowBase, () => options.showBase());
+  ipcMain.handle(IPC_CHANNELS.appGetPlatform, () => platformFromNodePlatform(process.platform));
 }

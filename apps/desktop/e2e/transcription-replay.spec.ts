@@ -8,7 +8,7 @@ import {
   whisperBinaryPath,
   whisperModelPath,
 } from "../src/main/transcription/runtime-locator";
-import type { DesktopApi } from "../src/shared/types";
+import type { CaptureCutoff, DesktopApi } from "../src/shared/types";
 
 /**
  * The spec's end-to-end replay test (`docs/specs/2026-09-04-live-transcription-
@@ -124,11 +124,11 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // base app window (`page`) survives, hidden.
     await page.getByRole("button", { name: "Start session" }).click();
 
-    // Two windows, both protected (spec "Two windows"): confirm the session
-    // window actually came up, by its own URL, rather than trust the router
-    // silently. Everything the thread proves is read from `sessionPage` from
-    // here on — the widget and, under it, the panel whose Thread tab holds
-    // both the transcript bubbles and the engine status line.
+    // Three windows now, all protected: the base app, the widget, and the
+    // panel. Confirm the two session windows actually came up, by their own
+    // URLs, rather than trust the router silently. The widget proves the
+    // session is live (its timer); everything the thread proves is read from
+    // the panel's own page, which is where the Thread tab now lives.
     //
     // Not a bare `app.waitForEvent("window", …)` here: both windows are
     // created eagerly at boot (`src/main/index.ts`, "Created first so
@@ -140,31 +140,26 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // it among the app's current windows; the `waitForEvent` stays only as a
     // defensive fallback for an ordering this test does not rely on.
     const sessionPage =
-      app.windows().find((p) => p.url().includes("surface=session")) ??
-      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=session") }));
+      app.windows().find((p) => p.url().includes("surface=widget")) ??
+      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=widget") }));
     await sessionPage.waitForLoadState("domcontentloaded");
-    // The widget replaced the placeholder status line: the collapsed bar and
-    // its running timer are what prove the session surface actually came up.
+    // The collapsed bar and its running timer are what prove the widget
+    // window came up.
     await expect(sessionPage.getByTestId("widget")).toHaveAttribute("data-state", "collapsed");
     await expect(sessionPage.getByTestId("widget-timer")).toBeVisible();
 
-    // Measured, not eyeballed: the widget sits above the panel slot and must
-    // leave it the rest of the window. An earlier `height: 100%` on the
-    // widget's root resolved as its flex basis and took the whole surface —
-    // 640px of 640px when this ran, with the slot at zero. No jsdom test can
-    // see that; nothing lays anything out there. This is the only real window.
-    const layout = await sessionPage.evaluate(() => {
-      const height = (selector: string): number =>
-        document.querySelector(selector)?.getBoundingClientRect().height ?? 0;
-      return {
-        surface: height('[data-testid="session-surface"]'),
-        widget: height('[data-testid="widget"]'),
-        slot: height('[data-testid="panel-slot"]'),
-      };
-    });
-    expect(layout.widget).toBeGreaterThan(0);
-    expect(layout.widget).toBeLessThan(layout.surface / 2);
-    expect(layout.slot).toBeGreaterThan(layout.surface / 2);
+    const panelPage =
+      app.windows().find((p) => p.url().includes("surface=panel")) ??
+      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=panel") }));
+    await panelPage.waitForLoadState("domcontentloaded");
+    await expect(panelPage.getByTestId("panel")).toBeVisible();
+
+    // The measurement that used to sit here is deliberately gone rather than
+    // repaired. It proved the widget did not swallow the panel's slot inside
+    // one shared window — a real defect that shipped once. There is no shared
+    // window and no slot any more: each surface owns a window the other
+    // cannot take space from, so the failure it guarded is now structurally
+    // impossible rather than merely absent.
 
     // The run id main assigned, taken before anything is unmounted. Main mints
     // a fresh one on every `TranscriptionService.start`, so this is what tells
@@ -179,8 +174,8 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // (`features/panel/panel.tsx`), so leaving Thread unmounts the whole
     // thread and the engine status line with it. The Answers tab carries a
     // count badge, so its accessible name is "Answers 0" — match the prefix.
-    const answersTab = sessionPage.getByRole("tab", { name: /^Answers/ });
-    const threadTab = sessionPage.getByRole("tab", { name: "Thread" });
+    const answersTab = panelPage.getByRole("tab", { name: /^Answers/ });
+    const threadTab = panelPage.getByRole("tab", { name: "Thread" });
 
     // Exit criterion 2, first half: leave the tab immediately, while the
     // fixture is still playing. The capture pipeline lives outside React (spec
@@ -190,14 +185,27 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     await answersTab.click();
     await threadTab.click();
 
-    const status = sessionPage.getByTestId("engine-status");
+    const status = panelPage.getByTestId("engine-status");
     await expect(status).toHaveAttribute("data-status", "ready", { timeout: 120_000 });
 
     // Exit criterion 1: the fixture's words, in a `them` bubble, transcribed by
     // the real child process.
-    const them = sessionPage.locator('[data-speaker="them"]');
+    const them = panelPage.locator('[data-speaker="them"]');
     await expect(them.first()).toBeVisible({ timeout: 120_000 });
     await expect(them.first()).toHaveText(EXPECTED_TEXT);
+
+    // The Ask cutoff, brokered across the two session windows (spec §7). This
+    // is the one place that round trip runs for real: the call is made in the
+    // panel window, where the composer lives and where there is no capture
+    // engine at all, and the cutoff can only come back from the widget
+    // window's live rigs, through main. A cutoff frozen locally here — the
+    // regression this replaced — would be `null`, and `ask-session.ts` would
+    // skip its barrier for every Ask of the session.
+    const liveCutoff = await brokerCaptureCutoff(panelPage);
+    expect(liveCutoff).not.toBeNull();
+    // Real frames from the replay run, not a placeholder: the fixture plays on
+    // the system channel, and by now it has been transcribed.
+    expect(liveCutoff?.lastFrameIndexByChannel.system).toBeGreaterThan(0);
 
     // The pid to watch, taken from the run's own record file — written inside
     // this temp profile, not the developer's — rather than from any process
@@ -226,6 +234,12 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // because the panel below it repeats other control names.
     await sessionPage.getByTestId("widget").getByRole("button", { name: /^Stop/ }).click();
     await expect.poll(() => isAlive(record.pid), { timeout: 30_000 }).toBe(false);
+
+    // With the session closed there is nothing left to freeze, and the broker
+    // says so instead of waiting on a window that owns no run — the same
+    // `null` an Ask outside a session has always sent, which is what makes it
+    // safe for the barrier to be skipped on it.
+    expect(await brokerCaptureCutoff(panelPage)).toBeNull();
   } finally {
     await app.close();
     rmSync(userDataDir, { recursive: true, force: true });
@@ -241,6 +255,19 @@ function readEngineRunId(page: Page): Promise<string | null> {
   return page.evaluate(async () => {
     const api = (window as unknown as { api: DesktopApi }).api;
     return (await api.transcription.getState()).engineRunId;
+  });
+}
+
+/**
+ * The cutoff main brokers for an Ask activated in this window — `null`
+ * whenever there is honestly nothing to freeze. Called on the *panel* page on
+ * purpose: that window runs no capture engine, so anything but `null` had to
+ * come from the widget window's own live rigs by way of main.
+ */
+function brokerCaptureCutoff(page: Page): Promise<CaptureCutoff | null> {
+  return page.evaluate(() => {
+    const api = (window as unknown as { api: DesktopApi }).api;
+    return api.ask.requestCaptureCutoff();
   });
 }
 

@@ -2,6 +2,8 @@ export { IPC_CHANNELS } from "./ipc";
 export type { IpcChannel } from "./ipc";
 export { THEME_PREFERENCES, isThemePreference } from "./settings";
 export type { AppSettings, ThemePreference } from "./settings";
+export { PLATFORMS, isPlatform, platformFromNodePlatform } from "./platform";
+export type { Platform } from "./platform";
 export { SHORTCUT_ACTIONS, SHORTCUT_DEFINITIONS, isShortcutAction } from "./shortcuts";
 export type { ShortcutAction, ShortcutDefinition, ShortcutSettings } from "./shortcuts";
 export {
@@ -56,7 +58,14 @@ export {
   TRANSCRIPTION_MODES,
 } from "./ai";
 export type { ReasoningMode, TranscriptionMode } from "./ai";
-export type { AskRequest, AskStartResult, AskStreamEvent, ProviderStreamEvent } from "./ask";
+export type {
+  AskCutoffReply,
+  AskCutoffRequest,
+  AskRequest,
+  AskStartResult,
+  AskStreamEvent,
+  ProviderStreamEvent,
+} from "./ask";
 export { isSessionSettings } from "./session";
 export type {
   CurrentSession,
@@ -75,6 +84,7 @@ export {
   SEGMENT_END_REASONS,
   SEGMENT_SAMPLE_RATE,
   TRANSCRIPTION_ENGINE_STATUSES,
+  isCaptureCutoff,
   isSegmentEndReason,
 } from "./transcription";
 export type {

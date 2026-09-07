@@ -3,6 +3,8 @@ import { electronAPI } from "@electron-toolkit/preload";
 import {
   IPC_CHANNELS,
   type AppSettings,
+  type AskCutoffReply,
+  type AskCutoffRequest,
   type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
@@ -42,6 +44,7 @@ const api: DesktopApi = {
   app: {
     getVersion: () => ipcRenderer.invoke(IPC_CHANNELS.appGetVersion),
     showBase: () => ipcRenderer.invoke(IPC_CHANNELS.appShowBase),
+    getPlatform: () => ipcRenderer.invoke(IPC_CHANNELS.appGetPlatform),
   },
   settings: {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGet),
@@ -138,6 +141,14 @@ const api: DesktopApi = {
     },
     resolvePending: (askId: string, decision: AskPendingDecision) =>
       ipcRenderer.invoke(IPC_CHANNELS.askResolvePending, { askId, decision }),
+    requestCaptureCutoff: () => ipcRenderer.invoke(IPC_CHANNELS.askRequestCutoff),
+    onCutoffRequest: (listener: (request: AskCutoffRequest) => void) => {
+      const handler = (_event: unknown, request: AskCutoffRequest): void => listener(request);
+      ipcRenderer.on(IPC_CHANNELS.askCutoffRequest, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.askCutoffRequest, handler);
+    },
+    provideCutoff: (reply: AskCutoffReply) =>
+      ipcRenderer.invoke(IPC_CHANNELS.askCutoffReply, reply),
   },
   transcription: {
     submitSegment: (segment: SubmittedSegment) =>
@@ -194,10 +205,14 @@ const api: DesktopApi = {
   sessionWindow: {
     setLayout: (layout: SessionWindowLayout) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionWindowSetLayout, layout),
-    onTogglePanel: (listener: () => void) => {
-      const handler = (): void => listener();
-      ipcRenderer.on(IPC_CHANNELS.sessionWindowTogglePanel, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionWindowTogglePanel, handler);
+  },
+  panel: {
+    collapse: () => ipcRenderer.invoke(IPC_CHANNELS.panelCollapse),
+    isVisible: () => ipcRenderer.invoke(IPC_CHANNELS.panelIsVisible),
+    onVisibilityChanged: (listener: (visible: boolean) => void) => {
+      const handler = (_event: unknown, visible: boolean): void => listener(visible);
+      ipcRenderer.on(IPC_CHANNELS.panelVisibilityChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.panelVisibilityChanged, handler);
     },
   },
 };

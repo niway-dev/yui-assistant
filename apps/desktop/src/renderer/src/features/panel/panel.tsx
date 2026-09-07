@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { AskPanel } from "@renderer/features/ask/ask-panel";
@@ -31,8 +30,6 @@ export interface PanelProps {
   sessionStartedAt: number | null;
   /** The session profile's checklist, or `null` while the profile has not answered yet. */
   checklist: { done: number; total: number } | null;
-  /** A counter, not a boolean: every bump is one request to focus the composer, and a repeat of the same request still has to focus it (spec "Shortcuts": Ask). */
-  focusComposerToken: number;
 }
 
 /**
@@ -45,24 +42,19 @@ export interface PanelProps {
  * appears later moves everything they had already learned. Their shape is
  * final, so filling them in is a body swap and nothing else.
  *
- * Controlled from `SessionSurface`: the selected tab and the composer's focus
- * token are its owner's state, because both are driven from outside this
- * component — the widget's Ask focuses the composer, and the panel is not
- * always the thing that decided what should be on screen.
+ * Still controlled from its surface (`PanelSurface`) rather than holding its
+ * own tab: the selected tab is what the window comes back to, and keeping it
+ * one level up is what let this component be driven by plain props in tests.
+ *
+ * It used to also take a `focusComposerToken`, bumped by the widget's Ask so
+ * that pressing Ask put the caret in this composer. That was the app's only
+ * control that reached across from one surface into another; the widget's Ask
+ * is gone (spec "The widget's controls") and the panel is a different OS
+ * window besides, so nothing bumps it and nothing could. The composer is
+ * reached by clicking into it.
  */
 export function Panel(props: PanelProps) {
   const t = useTranslations();
-  const composerRef = useRef<HTMLInputElement>(null);
-  /* Mounting the panel is not a request to type in it — the person may have
-     just started the session, or pressed the panel toggle. Only a bump after
-     the first render is. */
-  const tokenSeen = useRef(props.focusComposerToken);
-
-  useEffect(() => {
-    if (tokenSeen.current === props.focusComposerToken) return;
-    tokenSeen.current = props.focusComposerToken;
-    composerRef.current?.focus();
-  }, [props.focusComposerToken]);
 
   const askCount = props.events.filter((event) => event.kind === "ask").length;
 
@@ -130,7 +122,7 @@ export function Panel(props: PanelProps) {
       </div>
 
       <footer className={styles.footer} data-testid="panel-footer">
-        <AskPanel placeholder={t("panel.composerPlaceholder")} composerRef={composerRef} />
+        <AskPanel placeholder={t("panel.composerPlaceholder")} />
         <Button
           variant="secondary"
           className={styles.noDrag}

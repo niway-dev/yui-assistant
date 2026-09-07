@@ -11,61 +11,83 @@ export interface RoutedWindow {
 
 export interface WindowRouterOptions {
   main: RoutedWindow;
-  /** `show` must be the overlay's `restore()` (never steals focus). */
-  session: RoutedWindow;
-  /** Test harness only (`OVERLAY_ACCEPTANCE_MARKER_COLOR`): the session window is the only window, shown at once. */
-  sessionOnly?: boolean;
+  /** The widget: shown for the whole session, never hidden by any action. */
+  widget: RoutedWindow;
+  /** The panel: shown with the session, and toggled independently while it runs. */
+  panel: RoutedWindow;
+  /** Test harness only (`OVERLAY_ACCEPTANCE_MARKER_COLOR`): the widget is the only window, shown at once. */
+  widgetOnly?: boolean;
 }
 
 export interface WindowRouter {
   isSessionActive(): boolean;
-  /** Called at launch, after both windows exist. */
+  /** Called at launch, after all three windows exist. */
   start(): void;
   onSessionStarted(): void;
   onSessionClosed(): void;
   /** The profile chevron and the `showBaseApp` shortcut: the base app comes forward, the session keeps running. */
   showBase(): void;
-  /** The `toggleVisibility` shortcut: acts on the session window during a session, the main window otherwise. */
-  toggleVisibility(): void;
+  /** `togglePanel`: flips the panel's visibility. A no-op with no session — there is no panel to show. */
+  togglePanel(): void;
+  /** Whether the panel is on screen right now, so the renderer can be told what it is. */
+  isPanelVisible(): boolean;
   /** Dock/tray "bring it forward": the window for the current state, always shown. */
   activate(): void;
-  /** Which window keyboard moves / click-through act on right now — `null` unless a session is active or `sessionOnly` is set. */
-  sessionTarget(): RoutedWindow | null;
+  /** Which window keyboard moves and click-through act on — the widget, or `null` with no session. */
+  widgetTarget(): RoutedWindow | null;
 }
 
 /**
  * Which surface is visible follows the session lifecycle, and nothing else —
- * except `sessionOnly`, which is a hard invariant, not a branch in one
- * method: while it is set, the main window is never shown and the session
- * window is always the current surface, in every path (`start`, `showBase`,
- * `onSessionClosed`, `toggleVisibility`, `activate`, `sessionTarget`), not
- * only at launch. `isSessionActive()` is unaffected — it reports the real
- * session lifecycle, not which window `sessionOnly` pins.
+ * except `widgetOnly`, which is a hard invariant, not a branch in one
+ * method: while it is set, the main window is never shown and the widget is
+ * always the current surface, in every path (`start`, `showBase`,
+ * `onSessionClosed`, `togglePanel`, `activate`, `widgetTarget`), not only at
+ * launch — and the panel is never shown either, exactly as main is not.
+ * `isSessionActive()` is unaffected — it reports the real session lifecycle,
+ * not which window `widgetOnly` pins.
  *
- * A closure over `sessionActive` and the two windows — no Electron import,
- * no side effects beyond `show`/`hide` on the windows it was given. The
- * composer in `src/main/index.ts` wires the real windows and their session
- * lifecycle events to this decision layer.
+ * Nothing in this module ever hides the widget: `toggleVisibility()` does
+ * not exist here because the widget is the status light for a session that
+ * is invisible to screen capture by construction — hiding it protects
+ * nobody. Only `main` and `panel` are ever hidden, and only by the session
+ * lifecycle or `togglePanel`.
+ *
+ * A closure over `sessionActive`, `panelVisible` and the three windows — no
+ * Electron import, no side effects beyond `show`/`hide` on the windows it
+ * was given. The composer in `src/main/index.ts` wires the real windows and
+ * their session lifecycle events to this decision layer.
  */
 export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
-  const { main, session, sessionOnly } = options;
+  const { main, widget, panel, widgetOnly } = options;
   let sessionActive = false;
+  // Whether the panel should be on screen whenever it is allowed to be at
+  // all — reset to `true` at the start of every session (spec: the panel
+  // always reopens visible) and flipped only by `togglePanel` while one
+  // runs.
+  let panelVisible = false;
 
-  // The session window is the current surface whenever a session is
-  // running, or always, in harness mode — the one predicate every method
-  // below defers to instead of reading `sessionActive` directly.
-  const isSessionSurface = (): boolean => sessionOnly === true || sessionActive;
+  // The widget is the current surface whenever a session is running, or
+  // always, in harness mode — the one predicate every method below defers
+  // to instead of reading `sessionActive` directly.
+  const isWidgetSurface = (): boolean => widgetOnly === true || sessionActive;
   // The only way any method reveals `main` — a no-op in harness mode, so
-  // `sessionOnly` cannot be defeated by a path that forgot to check it.
+  // `widgetOnly` cannot be defeated by a path that forgot to check it.
   const showMain = (): void => {
-    if (!sessionOnly) main.show();
+    if (!widgetOnly) main.show();
+  };
+  // The only way any method reveals `panel` — a no-op in harness mode, for
+  // the same reason `showMain` is: under `widgetOnly` the widget is the only
+  // window, ever.
+  const showPanel = (): void => {
+    if (!widgetOnly) panel.show();
   };
 
   return {
     isSessionActive: () => sessionActive,
     start: () => {
-      if (isSessionSurface()) {
-        session.show();
+      if (isWidgetSurface()) {
+        widget.show();
       } else {
         showMain();
       }
@@ -73,27 +95,32 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
     onSessionStarted: () => {
       sessionActive = true;
       main.hide();
-      session.show();
+      widget.show();
+      panelVisible = true;
+      showPanel();
     },
     onSessionClosed: () => {
       sessionActive = false;
-      session.hide();
+      widget.hide();
+      panel.hide();
       showMain();
     },
     showBase: () => {
       showMain();
     },
-    toggleVisibility: () => {
-      const target = isSessionSurface() ? session : main;
-      if (target.isVisible()) {
-        target.hide();
+    togglePanel: () => {
+      if (!sessionActive) return;
+      panelVisible = !panelVisible;
+      if (panelVisible) {
+        showPanel();
       } else {
-        target.show();
+        panel.hide();
       }
     },
+    isPanelVisible: () => panel.isVisible(),
     activate: () => {
-      (isSessionSurface() ? session : main).show();
+      (isWidgetSurface() ? widget : main).show();
     },
-    sessionTarget: () => (isSessionSurface() ? session : null),
+    widgetTarget: () => (isWidgetSurface() ? widget : null),
   };
 }
