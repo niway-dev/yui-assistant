@@ -116,8 +116,9 @@ export function useAsk(): {
       // rigs at all, so it asks main to broker the freeze from the window that
       // does (`main/ipc/ask-cutoff.ipc.ts`) and passes back exactly what it
       // gets. `null` means there was honestly nothing to freeze — no session,
-      // no capture owner, or no answer in time — and main then waits on
-      // nothing, the same as before this composer had a window of its own.
+      // no capture owner, a capture owner that is not capturing, or no answer
+      // in time — and main then waits on nothing, the same as before this
+      // composer had a window of its own.
       void window.api.ask
         .requestCaptureCutoff()
         .then((captureCutoff) =>

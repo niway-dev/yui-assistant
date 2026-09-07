@@ -113,13 +113,13 @@ export const IPC_CHANNELS = {
    * rigs, so it cannot freeze a cutoff itself: it asks main here, main relays
    * `ask:cutoff-request` to the window that does own capture, and that window
    * answers on `ask:cutoff-reply`. `null` comes back whenever there is
-   * honestly nothing to freeze — no session, no capture owner, or no answer
-   * within the bounded wait.
+   * honestly nothing to freeze — no session, no capture owner, a capture owner
+   * that is not capturing, or no answer within the bounded wait.
    */
   askRequestCutoff: "ask:request-cutoff",
   /** main -> capture owner: mark a cutoff now. Correlated by `requestId`, because `webContents.send` has no return value. */
   askCutoffRequest: "ask:cutoff-request",
-  /** capture owner -> main: the cutoff it just froze, for that `requestId`. */
+  /** capture owner -> main: the cutoff it just froze, or `null` if it holds no run, for that `requestId`. */
   askCutoffReply: "ask:cutoff-reply",
   /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6: "the new

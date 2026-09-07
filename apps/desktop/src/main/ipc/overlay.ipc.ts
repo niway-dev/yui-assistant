@@ -42,12 +42,12 @@ export interface RegisterOverlayIpcOptions {
  * that keeps capture-visibility out of a dedicated file of its own.
  *
  * The two toggles have deliberately different scope now that the app opens
- * two windows (spec "Two windows, both protected"): capture visibility is an
- * app-wide override, so it applies to *every* protected window — a demo
- * recording that exposed the session window but left the base app invisible
- * would be a half-truth. Click-through is a property of the floating session
- * window alone; the base app is an ordinary window and must keep receiving
- * clicks.
+ * three windows — the base app, the widget and the panel (spec "Two windows,
+ * both protected", which names the two session windows): capture visibility is
+ * an app-wide override, so it applies to *every* protected window — a demo
+ * recording that exposed a session window but left the base app invisible
+ * would be a half-truth. Click-through is a property of the floating widget
+ * alone; the base app is an ordinary window and must keep receiving clicks.
  *
  * Deliberately takes the live windows rather than reaching into their private
  * state directly: their own `setCaptureVisible`/`setClickThrough` are what

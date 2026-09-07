@@ -36,6 +36,27 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 
 const CUTOFF: CaptureCutoff = { atEpochMs: 1234, lastFrameIndexByChannel: { mic: 42, system: -1 } };
 
+/** Distinguishes "answered `null`" from "has not answered at all" — the two are the same value otherwise, and very different behaviour. */
+const UNANSWERED = Symbol("unanswered");
+
+/**
+ * Records what a request settles with, without ever touching the clock. Under
+ * fake timers, a value here means the *reply* resolved it; the deadline cannot
+ * have, because nothing advanced time.
+ */
+function watch(pending: Promise<CaptureCutoff | null>): () => CaptureCutoff | null | symbol {
+  let answer: CaptureCutoff | null | symbol = UNANSWERED;
+  void pending.then((value) => {
+    answer = value;
+  });
+  return () => answer;
+}
+
+/** Microtasks only — deliberately never `advanceTimersByTime`, so a test cannot pass by letting the deadline fire. */
+async function settleMicrotasks(): Promise<void> {
+  for (let i = 0; i < 5; i += 1) await Promise.resolve();
+}
+
 /**
  * Stands in for the widget window's `webContents`: it records what main sent
  * it, and `answerLast` is that renderer replying with a cutoff it froze from
@@ -43,7 +64,7 @@ const CUTOFF: CaptureCutoff = { atEpochMs: 1234, lastFrameIndexByChannel: { mic:
  */
 function fakeCaptureOwner(): CutoffTarget & {
   sent: { channel: string; payload: unknown }[];
-  answerLast: (cutoff: CaptureCutoff) => Promise<void>;
+  answerLast: (cutoff: CaptureCutoff | null) => Promise<void>;
 } {
   const sent: { channel: string; payload: unknown }[] = [];
   return {
@@ -93,6 +114,52 @@ describe("registerAskCutoffIpc", () => {
     const ids = owner.sent.map((entry) => (entry.payload as { requestId: string }).requestId);
     expect(ids).toHaveLength(2);
     expect(new Set(ids).size).toBe(2);
+  });
+
+  /**
+   * The paused case, and the reason the reply is nullable at all. Pause is a
+   * first-class control during a call, so "a session is running but capture is
+   * not" is ordinary — and the widget answers it immediately. Timing is the
+   * assertion, not the value: a widget that stayed silent would produce the
+   * same `null`, half a second later, and stall every Ask made while paused.
+   */
+  it("takes a mounted owner's own null immediately, without waiting out the limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const owner = fakeCaptureOwner();
+      const ipc = registerAskCutoffIpc({ captureOwner: () => owner, isSessionActive: () => true });
+
+      const answer = watch(invoke<CaptureCutoff | null>(IPC_CHANNELS.askRequestCutoff));
+      await settleMicrotasks();
+      await owner.answerLast(null);
+      await settleMicrotasks();
+
+      // Answered with the fake clock still exactly where it started: not one
+      // millisecond of the deadline was spent.
+      expect(vi.getTimerCount()).toBe(0);
+      expect(answer()).toBeNull();
+      expect(ipc.pendingRequests()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /** The counterpart, so the two cannot be confused: silence really does need the whole limit. */
+  it("is still waiting at one millisecond short of the limit when nobody answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const owner = fakeCaptureOwner();
+      registerAskCutoffIpc({ captureOwner: () => owner, isSessionActive: () => true });
+
+      const answer = watch(invoke<CaptureCutoff | null>(IPC_CHANNELS.askRequestCutoff));
+      await vi.advanceTimersByTimeAsync(ASK_CUTOFF_LIMIT_MS - 1);
+      expect(answer()).toBe(UNANSWERED);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(answer()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("returns null, and asks nobody, when no window owns capture", async () => {

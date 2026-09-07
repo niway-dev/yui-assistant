@@ -15,6 +15,11 @@ import {
  * long means the owner is not answering at all, and the honest response to
  * that is the same `null` that no capture at all produces, not a slower Ask.
  *
+ * It covers one thing only: a window that is gone or wedged. A mounted capture
+ * owner that simply is not capturing answers `null` itself, straight away, so
+ * an Ask made while capture is paused never pays this — paying it for an
+ * ordinary state would stall an honest path for half a second.
+ *
  * Much smaller than `ASK_PREPARATION_LIMIT_MS`, which bounds the real work
  * (flush plus barrier) that happens *after* a cutoff exists.
  */
@@ -49,7 +54,11 @@ export interface AskCutoffIpc {
 function isAskCutoffReply(value: unknown): value is AskCutoffReply {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Record<string, unknown>;
-  return typeof candidate["requestId"] === "string" && isCaptureCutoff(candidate["cutoff"]);
+  if (typeof candidate["requestId"] !== "string") return false;
+  // `null` is a real answer here — "I am mounted and I have no run" — not a
+  // missing one, so it passes validation and resolves the request like any
+  // other reply.
+  return candidate["cutoff"] === null || isCaptureCutoff(candidate["cutoff"]);
 }
 
 /**
@@ -64,18 +73,24 @@ function isAskCutoffReply(value: unknown): value is AskCutoffReply {
  * So the panel asks here, main relays to the one window that can answer, and
  * that window freezes it from its own rigs.
  *
- * Main never manufactures a cutoff. There are exactly three honest ways to get
- * `null` back — no session, no capture owner, no answer within
+ * Main never manufactures a cutoff. There are exactly four honest ways to get
+ * `null` back — no session, no capture owner, a capture owner that answers
+ * `null` because it holds no run, and no answer at all within
  * {@link ASK_CUTOFF_LIMIT_MS} — and `null` is precisely the value the composer
  * itself used to produce when its own engine was not running, so the barrier
  * is skipped exactly as it legitimately was before and never in a new way.
+ *
+ * Only the last of those four is a *wait*. The first two are decided here
+ * without asking anyone, and the third is the owner's own immediate answer, so
+ * the deadline is reached only by a window that is gone or wedged — never by
+ * an Ask made while capture is merely paused.
  *
  * `requestId` correlates request and reply because `webContents.send` has no
  * return value — the identical shape `transcription.ipc.ts`'s flush protocol
  * already uses, and for the identical reason.
  */
 export function registerAskCutoffIpc(options: RegisterAskCutoffIpcOptions): AskCutoffIpc {
-  const waiters = new Map<string, (cutoff: CaptureCutoff) => void>();
+  const waiters = new Map<string, (cutoff: CaptureCutoff | null) => void>();
 
   ipcMain.handle(IPC_CHANNELS.askCutoffReply, (_event, reply: unknown) => {
     if (!isAskCutoffReply(reply)) {

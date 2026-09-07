@@ -31,14 +31,18 @@ export interface AskCutoffRequest {
 }
 
 /**
- * The capture owner -> main: the cutoff it just froze. Deliberately not
- * nullable — a window that owns no run answers nothing at all rather than an
- * empty cutoff, so "there is no cutoff" is decided in exactly one place,
- * main's own bounded wait.
+ * The capture owner -> main: the cutoff it just froze, or `null` because it
+ * has no run to freeze one from.
+ *
+ * Nullable on purpose. A mounted capture owner that is not capturing — paused,
+ * or an acquisition that failed — is an ordinary state with a definite answer,
+ * and it answers immediately. Only a window that is gone or wedged leaves the
+ * question genuinely unknown, and that is the one thing main's deadline is
+ * there to cover. Never an empty cutoff standing in for either.
  */
 export interface AskCutoffReply {
   requestId: string;
-  cutoff: CaptureCutoff;
+  cutoff: CaptureCutoff | null;
 }
 
 export type AskPendingDecision = "wait" | "proceed" | "cancel";

@@ -141,6 +141,25 @@ describe("WidgetSurface", () => {
     // cannot share an accelerator (see shortcuts.test.ts's collision guard).
     expect(screen.getByText("Ctrl/⌘ + ⇧ + \\")).toBeInTheDocument();
   });
+
+  /**
+   * The wiring `use-cutoff-requests.test.ts` cannot prove on its own: that this
+   * surface actually mounts it. The Ask composer is in the panel window and
+   * blocks on main until this window replies, so a hook nobody mounted would
+   * put every Ask of the session behind main's deadline.
+   *
+   * Capture is mocked out here (`renderSurface` stubs `captureEngine.start`),
+   * so the engine holds no run — which is exactly the paused/idle case, and
+   * `null` is the right answer to it.
+   */
+  it("answers main's cutoff request, so an Ask in the panel window is never left waiting", async () => {
+    const state = await renderSurface();
+
+    act(() => state.emitCutoffRequest({ requestId: "c1" }));
+
+    await waitFor(() => expect(state.cutoffReplies).toHaveLength(1));
+    expect(state.cutoffReplies[0]).toEqual({ requestId: "c1", cutoff: null });
+  });
 });
 
 /**
