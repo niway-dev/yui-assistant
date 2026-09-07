@@ -126,15 +126,11 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
 
     // Two windows, both protected (spec "Two windows"): confirm the session
     // window actually came up, by its own URL, rather than trust the router
-    // silently. This is as far as this test can honestly drive the session
-    // window today — its `SessionSurface` is still a placeholder (status +
-    // Close only; see `features/session-surface/session-surface.tsx`'s own
-    // comment, "the widget and its panel replace this body in a later task"),
-    // so the transcript thread and engine-status line asserted below are not
-    // on it yet. They still render in the base app's own "Overlay" tab
-    // (`ShellPage` → `LiveThreadPanel`), which is exactly where every
-    // assertion below keeps reading them from — unchanged from before the
-    // two-window split, and correct until that later task moves them.
+    // silently. The session window shows the real widget now, but the
+    // transcript thread and the engine-status line belong to the panel
+    // beneath it, which does not exist yet — so every thread assertion below
+    // keeps reading from the base app's own "Overlay" tab (`ShellPage` →
+    // `LiveThreadPanel`), and moves onto `sessionPage` when the panel lands.
     //
     // Not a bare `app.waitForEvent("window", …)` here: both windows are
     // created eagerly at boot (`src/main/index.ts`, "Created first so
@@ -149,7 +145,28 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
       app.windows().find((p) => p.url().includes("surface=session")) ??
       (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=session") }));
     await sessionPage.waitForLoadState("domcontentloaded");
-    await expect(sessionPage.getByRole("status")).toContainText("Session active");
+    // The widget replaced the placeholder status line: the collapsed bar and
+    // its running timer are what prove the session surface actually came up.
+    await expect(sessionPage.getByTestId("widget")).toHaveAttribute("data-state", "collapsed");
+    await expect(sessionPage.getByTestId("widget-timer")).toBeVisible();
+
+    // Measured, not eyeballed: the widget sits above the panel slot and must
+    // leave it the rest of the window. An earlier `height: 100%` on the
+    // widget's root resolved as its flex basis and took the whole surface —
+    // 640px of 640px when this ran, with the slot at zero. No jsdom test can
+    // see that; nothing lays anything out there. This is the only real window.
+    const layout = await sessionPage.evaluate(() => {
+      const height = (selector: string): number =>
+        document.querySelector(selector)?.getBoundingClientRect().height ?? 0;
+      return {
+        surface: height('[data-testid="session-surface"]'),
+        widget: height('[data-testid="widget"]'),
+        slot: height('[data-testid="panel-slot"]'),
+      };
+    });
+    expect(layout.widget).toBeGreaterThan(0);
+    expect(layout.widget).toBeLessThan(layout.surface / 2);
+    expect(layout.slot).toBeGreaterThan(layout.surface / 2);
 
     // The run id main assigned, taken before anything is unmounted. Main mints
     // a fresh one on every `TranscriptionService.start`, so this is what tells
