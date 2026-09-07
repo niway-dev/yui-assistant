@@ -1,6 +1,10 @@
+import { useState } from "react";
+import { Panel, type PanelTab } from "@renderer/features/panel/panel";
 import { formatAccelerator } from "@renderer/features/settings/shortcut-accelerator";
 import { useSession } from "@renderer/features/session/session-context";
+import { useThreadEvents } from "@renderer/features/thread/use-thread-events";
 import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
+import { useProfileSummary } from "@renderer/features/widget/use-profile-summary";
 import { Widget } from "@renderer/features/widget/widget";
 import styles from "./session-surface.module.css";
 import { useElapsed } from "./use-elapsed";
@@ -36,6 +40,12 @@ export function SessionSurface() {
   const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
   const { layout, toggleWidget, setPanel, togglePanel } = useWindowLayout();
   const engine = useTranscriptionState();
+  const events = useThreadEvents(currentSession?.sessionId ?? null);
+  const summary = useProfileSummary(currentSession?.profileSlug ?? null);
+  const [tab, setTab] = useState<PanelTab>("thread");
+  /* A counter rather than a flag: pressing Ask twice is two requests to type,
+     and the second has to land even though nothing else changed. */
+  const [focusComposerToken, setFocusComposerToken] = useState(0);
 
   /** Queued plus the one being transcribed — every segment Stop would discard (spec §7). */
   const processing = engine.queueDepth + (engine.inFlight ? 1 : 0);
@@ -55,19 +65,33 @@ export function SessionSurface() {
         onTogglePanel={togglePanel}
         panelShortcut={PANEL_SHORTCUT}
         // Ask needs somewhere to type: the panel is where the composer lives,
-        // so asking with it hidden shows it first. Focusing the composer is
-        // Block 4's, once there is one.
-        onAsk={() => setPanel(true)}
+        // so asking shows the panel first and then puts the caret in it. Both
+        // in one commit, so the composer is on screen by the time the panel's
+        // focus effect runs.
+        onAsk={() => {
+          setPanel(true);
+          setFocusComposerToken((token) => token + 1);
+        }}
         onCapture={() => void window.api.thread.captureScreenshot()}
         // Opens the profile in the main window without ending the session
         // (spec "Shortcuts": the same thing `showBaseApp` does).
         onOpenProfile={() => void window.api.app.showBase()}
       />
-      {/* The panel's place in the window, already following the layout main
-          sizes from — Block 4 fills it with the real panel. Empty rather than
-          a fake tab bar: this task can honestly claim the space, not the
-          contents. */}
-      <div data-testid="panel-slot" className={styles.panelSlot} hidden={!layout.panel} />
+      {/* The panel's place in the window, sized by the layout main follows.
+          The panel stays mounted while hidden: a half-typed question, the
+          selected tab and the thread's own scroll position all survive a
+          press of the panel toggle, which is what the toggle is for. */}
+      <div data-testid="panel-slot" className={styles.panelSlot} hidden={!layout.panel}>
+        <Panel
+          tab={tab}
+          onSelectTab={setTab}
+          onCollapse={() => setPanel(false)}
+          events={events}
+          sessionStartedAt={currentSession?.startedAt ?? null}
+          checklist={summary?.checklist ?? null}
+          focusComposerToken={focusComposerToken}
+        />
+      </div>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { Button } from "@renderer/ui/button";
@@ -20,9 +20,13 @@ import { useAsk } from "./use-ask";
 export interface AskPanelProps {
   /** Phase 9: true while no session is active — an Ask that completed would otherwise fail to persist its answer (`SessionManager.eventLog.append` requires an active session), so this panel refuses to submit rather than surface that as a confusing late error. */
   disabled?: boolean;
+  /** Already-translated prompt for the question field — the session panel names the surface it asks about; the base app's own wording is the default. */
+  placeholder?: string;
+  /** The question field itself, for an owner that focuses it — the session panel does, when the widget's Ask is pressed. */
+  composerRef?: Ref<HTMLInputElement>;
 }
 
-export function AskPanel({ disabled = false }: AskPanelProps = {}) {
+export function AskPanel({ disabled = false, placeholder, composerRef }: AskPanelProps = {}) {
   const t = useTranslations();
   const { profiles } = useProfiles();
   const { state, ask, resolvePending } = useAsk();
@@ -55,6 +59,7 @@ export function AskPanel({ disabled = false }: AskPanelProps = {}) {
           ))}
         </Select>
         <TextField
+          ref={composerRef}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
@@ -63,7 +68,7 @@ export function AskPanel({ disabled = false }: AskPanelProps = {}) {
               submit();
             }
           }}
-          placeholder={t("ask.questionPlaceholder")}
+          placeholder={placeholder ?? t("ask.questionPlaceholder")}
           disabled={disabled || profiles.length === 0}
         />
         <Button

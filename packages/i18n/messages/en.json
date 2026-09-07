@@ -338,5 +338,15 @@
     "me": "ME",
     "call": "CALL",
     "paused": "Paused"
+  },
+  "panel": {
+    "answers": "Answers",
+    "thread": "Thread",
+    "checklist": "Checklist",
+    "collapse": "Hide the panel",
+    "sessionStarted": "{time} · session started",
+    "comingSoon": "This tab is coming in the next update.",
+    "composerPlaceholder": "Ask about the call, your notes, or the screen",
+    "capture": "Capture"
   }
 }

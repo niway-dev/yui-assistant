@@ -1,0 +1,108 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { SessionEvent } from "@shared/types";
+import { ThreadTestProviders } from "@renderer/features/thread/test-thread-render";
+import { installFakeApi } from "@renderer/test/fake-api";
+import { ThreadTab } from "./thread-tab";
+
+/**
+ * The Thread tab is the old shell's thread, moved onto the session surface:
+ * the same `<ThreadView>` rows, the same engine status line, plus the
+ * "session started" divider the panel adds above them. These tests pin that
+ * it is the same rendering — not a second, parallel thread renderer.
+ */
+
+/** Session start, as `CurrentSession.startedAt` carries it: a plain epoch millisecond. */
+const STARTED_AT = Date.UTC(2026, 8, 6, 14, 32, 0);
+
+/**
+ * The divider's time as the component itself formats it — the machine's own
+ * zone, so this expectation is identical on every machine that runs it
+ * instead of pinning one CI timezone.
+ */
+const STARTED_TIME = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit" }).format(
+  new Date(STARTED_AT),
+);
+
+/** One row of every kind the thread can show, so "the same rows" is a real claim. */
+const EVENTS: SessionEvent[] = [
+  { t: 1_000, kind: "speech", speaker: "them", text: "so tell me about the migration" },
+  { t: 5_000, kind: "speech", speaker: "me", text: "it went well, mostly" },
+  { t: 25_000, kind: "ask", question: "what is D22?", answer: "the length-based cut" },
+  { t: 95_000, kind: "checklist", itemId: "c1", status: "done" },
+];
+
+function renderThreadTab(events: readonly SessionEvent[], startedAt: number | null): void {
+  render(
+    <ThreadTestProviders>
+      <ThreadTab events={events} sessionStartedAt={startedAt} />
+    </ThreadTestProviders>,
+  );
+}
+
+describe("ThreadTab", () => {
+  it("opens with the session-started divider carrying the formatted start time", () => {
+    installFakeApi();
+    renderThreadTab(EVENTS, STARTED_AT);
+
+    expect(screen.getByTestId("panel-session-started")).toHaveTextContent(
+      `${STARTED_TIME} · session started`,
+    );
+  });
+
+  it("shows the divider before the thread's own rows", () => {
+    installFakeApi();
+    renderThreadTab(EVENTS, STARTED_AT);
+
+    const divider = screen.getByTestId("panel-session-started");
+    const thread = screen.getByTestId("thread-view");
+    expect(divider.compareDocumentPosition(thread)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("omits the divider while no session has started", () => {
+    installFakeApi();
+    renderThreadTab(EVENTS, null);
+
+    expect(screen.queryByTestId("panel-session-started")).not.toBeInTheDocument();
+  });
+
+  it("renders the rows ThreadView renders for the given events", () => {
+    installFakeApi();
+    renderThreadTab(EVENTS, STARTED_AT);
+
+    const thread = screen.getByTestId("thread-view");
+    expect(thread).toHaveTextContent("so tell me about the migration");
+    expect(thread).toHaveTextContent("it went well, mostly");
+    expect(thread).toHaveTextContent("what is D22?");
+    expect(thread).toHaveTextContent("the length-based cut");
+    expect(screen.getByText("Checklist item c1")).toBeInTheDocument();
+  });
+
+  it("shows the engine status line, selected by its test id rather than by role", async () => {
+    installFakeApi({ transcriptionState: { status: "ready", queueDepth: 2 } });
+    renderThreadTab(EVENTS, STARTED_AT);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("engine-status")).toHaveTextContent("2 segments processing"),
+    );
+    expect(screen.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  });
+
+  it("scrolls the thread from a navigation broadcast, with the wiring lifted from the old shell", async () => {
+    const events: SessionEvent[] = Array.from({ length: 10 }, (_, i) => ({
+      t: i,
+      kind: "checklist" as const,
+      itemId: `c${i}`,
+      status: "open",
+    }));
+    const state = installFakeApi();
+    renderThreadTab(events, STARTED_AT);
+
+    const thread = screen.getByTestId("thread-view");
+    thread.scrollTop = 0;
+
+    act(() => state.emitThreadNavigate("scroll-down"));
+
+    await waitFor(() => expect(thread.scrollTop).toBeGreaterThan(0));
+  });
+});
