@@ -1,0 +1,165 @@
+import { createHash } from "node:crypto";
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  type WriteStream,
+} from "node:fs";
+import { join } from "node:path";
+import { modelDownloadUrl, type WhisperModelEntry } from "../../shared/models/catalog";
+
+export interface DownloadProgress {
+  modelId: string;
+  receivedBytes: number;
+  totalBytes: number;
+}
+
+export type DownloadOutcome =
+  | { status: "done"; path: string }
+  | { status: "cancelled" }
+  | { status: "checksum-failed"; expected: string; actual: string }
+  | { status: "failed"; message: string };
+
+export interface DownloadModelOptions {
+  entry: WhisperModelEntry;
+  /** `<userData>/models/whisper` — the layout `runtime-locator.ts` already resolves. */
+  directory: string;
+  signal: AbortSignal;
+  onProgress: (progress: DownloadProgress) => void;
+  fetchImpl?: typeof fetch;
+}
+
+/**
+ * Fetches one catalog model, resuming an interrupted transfer and verifying
+ * it before it is ever visible at the path `runtime-locator.ts` resolves.
+ *
+ * The invariant this protects: a file at the real path is always a verified
+ * file. The transfer always lands in `<file>.partial` first; only a SHA-256
+ * match against the catalog earns a `renameSync` onto the real path — the
+ * same write-then-rename shape `overlay-window-state.ts` uses, and for the
+ * same reason, a crash mid-write must never leave something that looks
+ * finished.
+ *
+ * A checksum failure deletes the partial (a body that already hashed wrong
+ * is not a resumption point — resuming it would fail forever). Cancelling
+ * does not: the partial is left exactly where it is, so cancelling now and
+ * resuming later costs nothing.
+ */
+export async function downloadModel(options: DownloadModelOptions): Promise<DownloadOutcome> {
+  const { entry, directory, signal, onProgress } = options;
+  const fetchImpl = options.fetchImpl ?? fetch;
+
+  mkdirSync(directory, { recursive: true });
+  const finalPath = join(directory, entry.file);
+  const partialPath = `${finalPath}.partial`;
+
+  let receivedBytes = existsSync(partialPath) ? statSync(partialPath).size : 0;
+  onProgress({ modelId: entry.id, receivedBytes, totalBytes: entry.bytes });
+
+  const headers: Record<string, string> = {};
+  if (receivedBytes > 0) {
+    headers.Range = `bytes=${receivedBytes}-`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetchImpl(modelDownloadUrl(entry), { headers, signal });
+  } catch (error) {
+    if (signal.aborted) return { status: "cancelled" };
+    return { status: "failed", message: describeError(error) };
+  }
+
+  if (!response.ok && response.status !== 206) {
+    await discardBody(response);
+    return { status: "failed", message: `download returned ${response.status}` };
+  }
+
+  // A `206` means the server honoured the range and is sending only the
+  // remainder; anything else (typically `200`) means it ignored the range
+  // and is sending the whole body from byte zero — appending that onto what
+  // is already on disk would double it into a corrupt file, so the partial
+  // is truncated and the transfer starts over.
+  const resuming = response.status === 206;
+  if (!resuming) {
+    receivedBytes = 0;
+    onProgress({ modelId: entry.id, receivedBytes, totalBytes: entry.bytes });
+  }
+
+  if (!response.body) {
+    return { status: "failed", message: "download response had no body" };
+  }
+
+  const writeStream = createWriteStream(partialPath, { flags: resuming ? "a" : "w" });
+  try {
+    const reader = response.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      await writeChunk(writeStream, value);
+      receivedBytes += value.byteLength;
+      onProgress({ modelId: entry.id, receivedBytes, totalBytes: entry.bytes });
+    }
+    await endStream(writeStream);
+  } catch (error) {
+    await endStream(writeStream).catch(() => {
+      /* best-effort flush of whatever was already written */
+    });
+    if (signal.aborted) return { status: "cancelled" };
+    return { status: "failed", message: describeError(error) };
+  }
+
+  const actual = await hashFile(partialPath);
+  if (actual !== entry.sha256) {
+    unlinkSync(partialPath);
+    return { status: "checksum-failed", expected: entry.sha256, actual };
+  }
+
+  renameSync(partialPath, finalPath);
+  return { status: "done", path: finalPath };
+}
+
+async function discardBody(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    /* already consumed, locked, or torn down */
+  }
+}
+
+function writeChunk(stream: WriteStream, chunk: Uint8Array): Promise<void> {
+  return new Promise((resolve, reject) => {
+    stream.write(chunk, (error) => (error ? reject(error) : resolve()));
+  });
+}
+
+function endStream(stream: WriteStream): Promise<void> {
+  return new Promise((resolve, reject) => {
+    stream.end((error?: Error | null) => (error ? reject(error) : resolve()));
+  });
+}
+
+/**
+ * Hashes the finished `.partial` as one pass over the file on disk rather
+ * than accumulating the digest alongside the write loop above: a resumed
+ * download must hash the bytes that were already there before this call
+ * started too, so a single pass over the complete file is the simpler
+ * correct option, and it still streams — the whole model is never buffered
+ * in memory at once.
+ */
+function hashFile(path: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash("sha256");
+    const stream = createReadStream(path);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("error", reject);
+    stream.on("end", () => resolve(hash.digest("hex")));
+  });
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
