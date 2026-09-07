@@ -6,20 +6,18 @@
 set -euo pipefail
 
 WHISPER_TAG="v1.9.2"
-# Hugging Face revision of ggerganov/whisper.cpp pinned at implementation time
-# (git commit SHA of the model repo, from the file's page). Update deliberately.
-HF_REVISION="5359861c739e955e79d9a303bcbc70fb988958b1"
 
-# SHA-256 per model file, from the Hugging Face LFS metadata for that exact
-# revision. A `case` lookup rather than an associative array: macOS ships bash
-# 3.2, which has no `declare -A`. An unknown model returns the empty string and
-# the caller refuses, so a model can never be installed unverified.
-model_sha256() {
-  case "$1" in
-    large-v3-turbo) echo "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69" ;;
-    small.en) echo "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d" ;;
-    *) echo "" ;;
-  esac
+# The catalog is the single source of truth for model ids, checksums and the
+# Hugging Face revision every download URL pins (src/shared/models/catalog.ts
+# validates the same JSON on the app side). Read with `bun`, which the repo
+# already requires, rather than duplicating any of it here.
+CATALOG="$(cd "$(dirname "$0")/.." && pwd)/src/shared/models/whisper-catalog.json"
+model_field() {
+  bun -e 'const c=require(process.argv[1]);const m=c.models.find(m=>m.id===process.argv[2]);
+    if(!m){process.exit(1)};console.log(m[process.argv[3]])' "$CATALOG" "$1" "$2"
+}
+catalog_field() {
+  bun -e 'const c=require(process.argv[1]);console.log(c[process.argv[2]])' "$CATALOG" "$1"
 }
 
 USER_DATA=""; MODELS=(); FROM_OLD_CONFIG=""
@@ -51,14 +49,16 @@ if [[ ! -x "$RUNTIME_DIR/whisper-server" ]]; then
 fi
 echo "whisper-server: $RUNTIME_DIR/whisper-server"
 
+SOURCE_REVISION="$(catalog_field sourceRevision)"
+
 for MODEL in "${MODELS[@]}"; do
-  FILE="ggml-$MODEL.bin"; TARGET="$MODEL_DIR/$FILE"; EXPECTED="$(model_sha256 "$MODEL")"
-  [[ -n "$EXPECTED" ]] || { echo "no pinned checksum for model $MODEL" >&2; exit 1; }
+  FILE="ggml-$MODEL.bin"; TARGET="$MODEL_DIR/$FILE"
+  EXPECTED="$(model_field "$MODEL" sha256)" || { echo "no pinned checksum for model $MODEL" >&2; exit 1; }
   if [[ ! -f "$TARGET" ]]; then
     if [[ -n "$FROM_OLD_CONFIG" && -f "$FROM_OLD_CONFIG/models/whisper/$FILE" ]]; then
       cp "$FROM_OLD_CONFIG/models/whisper/$FILE" "$TARGET.partial"
     else
-      curl -L -C - --fail -o "$TARGET.partial" "https://huggingface.co/ggerganov/whisper.cpp/resolve/$HF_REVISION/$FILE"
+      curl -L -C - --fail -o "$TARGET.partial" "https://huggingface.co/ggerganov/whisper.cpp/resolve/$SOURCE_REVISION/$FILE"
     fi
     ACTUAL="$(shasum -a 256 "$TARGET.partial" | cut -d' ' -f1)"
     if [[ "$ACTUAL" != "$EXPECTED" ]]; then rm -f "$TARGET.partial"; echo "checksum mismatch for $FILE: $ACTUAL" >&2; exit 1; fi
