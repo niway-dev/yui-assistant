@@ -426,6 +426,8 @@ risk. **Phase 10 is unblocked.**
 
 **Blocked by:** the binary hosting decision (§8, open decision O1). Do not start until it is closed. — **Closed by ADR-0012, accepted 2026-09-05.** Design for the first slice (audio → local Whisper → `ME`/`THEM` bubbles): `docs/specs/2026-09-04-live-transcription-pipeline-design.md`.
 
+**Interface note (2026-09-07):** while this phase ran, the product's interface moved from one tabbed overlay window to **two surfaces** — a normal base app window (sidebar: Home, Profiles, History, Settings, Shortcuts; Home is "Start a session") and a session window (widget + panel) that floats over the call and owns capture for the session's lifetime. Both windows are content-protected through the same gate. The Overlay tab, the capture card and the standalone Start/Stop capture controls no longer exist, so any deliverable below that assumed them should be read against the new surfaces. `session:start` now also carries a per-session `SessionSettings` object (`audioMode`, `captureDisplayId`, `transcriptionMode`, `reasoningMode`), which is where Plan 2's and Plan 3's per-session model overrides will land. Design: `docs/superpowers/specs/2026-09-06-two-surface-session-flow-design.md` (implemented); record, gates and known gaps: `docs/progress.md`, "Phase 11 — Two-surface session flow".
+
 **Deliverables**
 
 - [ ] Own release channel for the runner binaries, with checksums generated as part of that release. — Plan 1 stops at ADR-0012 Stage 1 (built locally by `apps/desktop/scripts/setup-local-runtimes.sh`); the release channel is Stage 2, scheduled with Plan 2.

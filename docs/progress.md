@@ -4288,32 +4288,341 @@ corrected in the same change.
 
 ---
 
-## Phase 11 — Two-surface session flow (in progress, Block 1 of 5)
+## Phase 11 — Two-surface session flow
 
-The interface is being reshaped into two surfaces: a base app where a call is configured, and a
-session window — a widget with its panel — that floats over the call once one starts. The design is
-`docs/superpowers/specs/2026-09-06-two-surface-session-flow-design.md`; the plan that implements it
-is `docs/superpowers/plans/2026-09-06-two-surface-session-flow.md`, split into five blocks, one pull
-request each.
+**Date:** 2026-09-07
+**Status:** implemented. The app is now two windows — a base app where a call is configured, and a
+session window that floats over the call — shipped as five stacked pull requests: **#15** (two
+protected windows and the lifecycle between them), **#17** (the base app's sidebar and Home), **#18**
+(the widget), **#19** (the panel and two new shortcuts), and the pull request this commit is part of
+(the removal of the old tabbed shell, and these records). **#16** was a one-commit CI fix that
+belonged with #15 and missed its merge by minutes. 36 commits, 107 files, +6154/−1638 against
+`c74f4bd` — the commit that carried the spec and the plan — of which 105 files and +6061/−1587 are
+under `apps/` and `packages/`. The design is
+`docs/superpowers/specs/2026-09-06-two-surface-session-flow-design.md`; the plan is
+`docs/superpowers/plans/2026-09-06-two-surface-session-flow.md`. The plan's execution ledger is
+**not** in the repository (`.superpowers/sdd/` is gitignored), so everything from it a future reader
+needs — every gate number, every ruling, every gap left open — is written out here rather than
+referenced.
 
-**Block 1 landed the windows and the lifecycle.** The app now opens a base window
-(`?surface=main`) alongside the session window (`?surface=session`, the former overlay), both
-invisible to screen capture through the same gate, both served by one renderer bundle that reads its
-surface from its own URL. A window router hides the base app and reveals the session window when a
-session starts, and reverses it on close; every "bring the app forward" path — dock, tray, a second
-launch — goes through it. Sessions now carry the settings they started with, stored on `session.json`
-and broadcast to both windows as `session:changed`, and capture belongs to the session window rather
-than to the base app's controls.
+This entry replaces the "in progress, Block 1 of 5" note that stood here while the plan ran.
 
-**Block 2 replaced the base app's frame.** The header of tabs is gone: the main window now has a
-sidebar — Home, Profiles, History, Settings, Shortcuts, and the old Overlay page still reachable
-until Block 5 removes it — with live counts beside Profiles and History and a footer carrying the
-permission summary and the version. Home is the screen the redesign was asked for: profile,
-transcript model, answer model, audio, screen and spoken language on one page, with a single Start.
-Options that do not exist yet are drawn and disabled, so the shape of the product is visible rather
-than hidden. What Home edits is a per-session copy of the defaults — changing audio for one call
-never writes back to global settings — and Start hands those settings to the session it opens.
+### The flow, in a paragraph
 
-What Blocks 1 and 2 deliberately do not do: the session window's body is still a placeholder — the
-widget is Block 3, the panel Block 4 — and the removal of the old shell plus this entry's full
-rewrite are Block 5's Task 14 and Task 15.
+```text
+base app ──(Start a session)──▶ widget + panel ──(Stop)──▶ base app
+```
+
+The base app is a normal window with a sidebar — Home, Profiles, History, Settings, Shortcuts — and
+a footer carrying the permission summary and the version line. Home is the screen the redesign was
+asked for: profile, transcript model, answer model, audio, screen and spoken language on one page,
+with a single Start; the options that do not exist yet are drawn and disabled, so the shape of the
+product is visible rather than hidden. Pressing Start hands `session:start` a profile slug and this
+session's settings; `SessionManager` opens the session, and the window router hides the base app and
+reveals the session window. That window is a widget — a collapsed bar or an expanded card — with a
+panel attached beneath it carrying three tabs (Answers, Thread, Checklist) and the composer. Capture
+and transcription belong to the session window for the session's whole lifetime. Stop closes the
+session, the router hides the session window and brings the base app back, and the durable close and
+the digest run exactly as Phase 9 built them.
+
+### The two windows, and why the overlay module became the session window
+
+There are two `BrowserWindow`s. The **main window** is new and deliberately plain: standard title
+bar, resizable, normal window level, its own persisted bounds
+(`src/main/windows/main-window.ts`). The **session window is the Phase 2 overlay window**,
+repurposed rather than replaced — `src/main/overlay/overlay-window.ts` keeps its module, its state
+store and its tests, and what changed is the renderer content it loads and when it is shown.
+
+That choice was not about saving typing. Everything the widget needs the overlay module already
+does and already has tests for: content protection, click-through, always-on-top over a genuinely
+full-screen app, the keyboard moves, `restore()` that never steals focus, and persisted bounds. A
+new module written beside it would have had to re-earn all of that, and the Phase 2 acceptance suite
+— the only pixel-level evidence this product has that a window can be invisible to a screen
+recording — is written against that module. Repurposing it kept that evidence pointed at the window
+that most needs it. The main window took only the piece it actually needs from that machinery
+(protection) and shares the bounds-persistence helper; `persistBoundsOnChange` was exported from
+`overlay-window.ts` and is called by both, rather than transcribed twice.
+
+One renderer bundle serves both. `loadRenderer` appends `?surface=main` or `?surface=session`, and
+`app.tsx` renders `BaseApp` or `SessionSurface` from that parameter. There is no second Vite entry
+and no second preload.
+
+**`createWindowRouter` (`src/main/windows/window-router.ts`) is where "which surface is visible" is
+decided, and it is Electron-free on purpose.** It takes a `RoutedWindow` interface of exactly three
+methods — `show()`, `hide()`, `isVisible()` — so its tests pass plain fakes instead of a live
+Electron window, and the whole state machine (launch, session started, session closed, "show the
+base app", the `toggleVisibility` target, dock/tray activation, an OS-initiated close) is a pure
+function of that state. Two constraints live inside it and are asserted by its tests: the session
+window's `show` is the overlay's `restore()`, so no router path can steal focus mid-call; and
+`sessionOnly` — the flag the acceptance harness sets — is a hard invariant, not a start-time hint,
+so the base window stays hidden in _every_ path, and the session window is the target in every path.
+Both of those started as review findings, not as first drafts.
+
+### Per-session settings
+
+`session:start` grew a second argument: a `SessionSettings` object with `audioMode`,
+`captureDisplayId`, `transcriptionMode` and `reasoningMode`
+(`src/shared/types/session.ts`). `SessionManager` stores it on `session.json`, and the capture
+engine and the transcription service read it for the session's lifetime instead of reading the
+global settings. Home seeds its controls from `AppSettings` and edits a draft copy **without ever
+writing back**: changing the audio mode for one call does not change the default for the next one.
+Sessions stored before this field existed fall back to the globals — `overlay-core` types it as an
+opaque `settings?: Record<string, unknown>` so the core package never learns the desktop enums, and
+the desktop side narrows it with `isSessionSettings`.
+
+The renderer's single source of truth for "what session is running" is now the `session:changed`
+broadcast from main, carrying `{ sessionId, profileSlug, startedAt, settings }` or `null`. Both
+windows subscribe to the same broadcast, which is what makes the session window's provider correct
+while the window is hidden but still mounted.
+
+### What was built, moved and removed
+
+**New in main:** `windows/main-window.ts`, `windows/window-router.ts`,
+`windows/session-window-layout.ts` (the sizing rule), `windows/load-renderer.ts`, the
+`session:changed` broadcast and the `sessionSettings` round trip in `session.ipc.ts` /
+`session-manager.ts`, the session-window layout IPC, and the two new shortcut handlers in
+`index.ts`.
+
+**New in the renderer:** `features/base/` (the app frame and the sidebar), `features/home/` (Start a
+session), `features/widget/` (both widget states, the timer, the profile block, the meters, the
+display row), `features/panel/` (the tab strip, the Thread tab, the composer footer) and
+`features/session-surface/` (the session window's composition, `useSessionCapture`, `useElapsed`,
+`useWindowLayout`).
+
+**Reused unchanged, and moved:** `ThreadView` and every bubble type, `AskPanel` (gained two optional
+props — an already-translated `placeholder` and a `composerRef` — and nothing else), `use-capture.ts`
+with the capture engine behind it, `useTranscriptionState`, `SessionProvider`, every main-process
+module from Plan 1, the overlay window module and its store, and the shortcut registry. The level
+meters moved from the capture card into the widget. The engine status line was extracted verbatim
+from `live-thread-panel.tsx` into its own `features/thread/engine-status-line.tsx`, keeping its
+`data-testid="engine-status"` and `data-status` attributes, and now sits at the top of the panel's
+Thread tab. The shortcuts section of Settings became its own sidebar page.
+
+**Removed:** `ShellPage` (the Overlay tab), `CapturePanel` and its standalone Start/Stop capture
+card, `LiveThreadPanel` as a page, `SessionControls`, the tab bar in `app.tsx`, the
+`capture.managedBySession` copy, and their tests — 1 193 lines deleted against 194 added in the
+removal commit alone. What those tests covered is covered again at the new seams: the
+`session-shared-state` guarantee moved into `session-surface.test.tsx` (both surfaces read the same
+broadcast), and the deleted files' unique coverage came back as `engine-status-line.test.tsx` (all
+six status branches) and `use-capture.test.tsx` (the permission re-check on mount, on window focus,
+and its removal on unmount). Each of those three restorations was verified to fail before its
+implementation existed.
+
+**Copy that had to change with the shell:** History's empty state used to tell the user to "close a
+session from the Overlay tab" — a tab this plan deletes. It now names the flow that exists, in both
+catalogs.
+
+### Gates
+
+Every number below was produced on this machine on 2026-09-07 at `358a0a8`, with a clean working
+tree. The `verify` run was repeated with `TURBO_FORCE=true` so no figure is a replayed cache log.
+
+| gate                                                | result                                                                       |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `bun run verify` (repo root)                        | exit 0                                                                       |
+| `bun run lint` (oxlint `--deny-warnings`)           | `Found 0 warnings and 0 errors.`                                             |
+| `oxfmt --check .`                                   | `All matched files use the correct format.`                                  |
+| `turbo run check-types`                             | `Tasks: 11 successful, 11 total` · `Cached: 0 cached, 11 total`              |
+| `turbo run test`                                    | `Tasks: 7 successful, 7 total` · `Cached: 0 cached, 7 total`                 |
+| overlay-core suite inside `verify`                  | `Test Files 31 passed (31)` / `Tests 407 passed (407)`                       |
+| desktop suite inside `verify`                       | `Test Files 76 passed, 1 skipped (77)` / `Tests 562 passed, 2 skipped (564)` |
+| `cd apps/desktop && bun run test:e2e`               | 1 passed (1.2 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:transcription` | 1 passed (6.9 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:capture`       | 1 passed (1.9 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:overlay`       | 4 passed, 2 skipped (8.1 s) — see below                                      |
+| `pgrep -fl whisper-server`                          | empty (exit 1) after the replay run                                          |
+
+For scale against the branch point: Plan 1 finished at 463 desktop and 406 overlay-core tests. This
+plan ends at 562 and 407 — a net +99 desktop tests, after deleting the old shell's ~600 lines of
+test code.
+
+Two things in that table need saying plainly rather than being left as a tick:
+
+- **The overlay-acceptance suite's two skips are not new and are not this plan's doing.** They are
+  covered in detail in the next section.
+- **The first `test:e2e:overlay` run of this session failed**, on step 4b — the case that asserts
+  hide/restore and a separate-process capture never move OS focus away from another app. It failed
+  at `expect((await standInState(standIn)).isFocused).toBe(true)`, i.e. the _baseline_ assertion
+  that the stand-in app holds focus at all, before the overlay is touched. Two immediate re-runs with
+  nothing else driving Electron on this machine both passed 4/2. This matches what the ledger
+  already recorded during the removal task: that case depends on obtaining real OS focus, so it
+  needs the machine to itself. It is recorded here rather than skipped or silenced, because a test
+  that needs exclusive use of the machine is a fact about the test, not noise to hide. It is not in
+  CI; CI runs `app.spec.ts` only.
+- **`bun run verify` is green but noisy.** 170 stderr lines in the cache-free run read "An update to
+  `SessionProvider` inside a test was not wrapped in `act(...)`", emitted by many renderer test
+  files. It comes from the provider's `session:changed` subscription updating state outside `act`.
+  No assertion depends on it and the suite passes; it was first seen once during Block 1 and did not
+  reproduce then, and it reproduces reliably now. Nothing in this plan fixed it.
+
+This commit changes files under `docs/` only, so none of the numbers above can move; `verify` was
+run again after the edits and did not.
+
+### The manual pass — exactly what was driven, and what was not
+
+**What was done.** The session window was driven and looked at in three states — collapsed with the
+panel, expanded with the panel, expanded with the panel hidden — by a throwaway Playwright script
+against the **built** app, with screenshots. There is no human at this keyboard, and the script was
+deleted before committing. What the screenshots confirmed:
+
+- The layout is right: the widget on top, the panel beneath it with its three tabs, the divider, the
+  thread and the composer.
+- The expanded card renders the profile block, the timer with the channel mode, live `ME` and `CALL`
+  meters — the microphone was genuinely reading a level, not a stub — and the display row, which
+  read "Display 1 (1512x982)".
+- After the shortcuts landed, the widget's panel row read "Show the panel" with its accelerator,
+  `Ctrl/Cmd + \`, beside it — sourced from the real binding rather than from the literal it
+  replaced.
+
+That pass also caught a real layout defect that no unit test could: the collapsed bar was taking the
+whole surface and leaving the panel slot at zero height. It was fixed and then pinned by
+**measurement** — the replay suite now reads the three boxes in the real window and asserts the
+widget takes less than half the surface while the slot takes more; reverting the one CSS rule fails
+it.
+
+**What was not done.** Nobody performed the plan's full manual sequence by hand. Specifically, none
+of these were exercised end to end by a person or by a script: Start from Home → widget → panel →
+**Ask** → Stop as one continuous flow; a **second launch** while the app is running; a **quit
+mid-session**. The single-instance lock, the coordinated quit and the Ask cutoff were all
+demonstrated in Plan 1 and their unit and e2e coverage is unchanged, but the _new_ window routing
+around them — second-instance activation now goes through `router.activate()` rather than showing
+`getAllWindows()[0]` — has unit coverage and no manual observation. The owner is the first person
+who will run that sequence.
+
+### Content protection — what is proven and what is not
+
+This is the requirement the owner has stated most emphatically: every window of this app is
+invisible to screen capture, always. Here is the state of the evidence, exactly.
+
+**Proven.**
+
+- Both windows go through the same pair of decisions, `shouldEnableContentProtection` and
+  `resolveContentProtection`, and both call `setContentProtection` immediately after construction —
+  `main-window.ts:50-56` and `overlay-window.ts:140-146`. There is no second code path and no
+  per-window choice.
+- The dev-only "capture visible" debug override is applied to **both** windows together
+  (`index.ts:366` passes `protectedWindows: [mainWindow, overlay]`), so it cannot leave one window
+  exposed and the other protected.
+- `resolveContentProtection` and the build gate `shouldEnableContentProtection` have their own unit
+  tests.
+
+**Not proven, and why.** The pixel-level acceptance steps — step 2, "an entire-display capture from
+a separate process excludes the protected overlay", and step 3, its negative control on a build with
+protection disabled — **self-skip on this machine**. Screen Recording permission is granted; the
+suite's own preflight prints, verbatim:
+
+```
+[overlay-acceptance] Screen Recording permission: granted (ok=true)
+[overlay-acceptance] Capture pipeline sanity: a plain, unprotected, full-area window was NOT found
+in a real screen capture — this session's own windows are not reaching the actively-captured
+display, so steps 2/3 cannot distinguish real content-protection from this
+```
+
+An unprotected control window is not found in a real capture either, so this session's windows never
+reach the actively-captured display and an **absent marker would prove nothing**. The suite refuses
+that false positive by design. This is a pre-existing environment limitation, already documented in
+the Phase 2 entry above; it is not something this plan broke.
+
+**Also true, and new with this plan.** Those acceptance steps launch the overlay app alone. Now that
+there are two windows, **nothing at pixel level has ever exercised the base app window** — its
+protection rests on the shared code path and on reading `main-window.ts`, not on an observation. And
+neither `registerMainWindow` nor `registerOverlayWindow` has a unit test at all, because this
+repository has no Electron mock harness.
+
+Building that harness, or adding a two-window acceptance step, was deliberately **not** done at the
+end of this plan: it is new infrastructure outside every task in it, and the new step could not run
+on this machine either, for the reason above. The gap is recorded rather than closed. Closing it
+needs either a machine where the acceptance suite's preflight passes, or an Electron mock harness —
+and the first is worth trying before the second.
+
+### Known gaps, deliberately left
+
+Each of these is a real thing a maintainer would otherwise discover the hard way.
+
+- **The expanded widget's bottom row falls below the fold when the panel is open.** With the widget
+  expanded and the panel visible, the card's bottom row — Ask, Capture, and "Hide the panel" with
+  its shortcut — needs scrolling to reach. The cause is the sizing rule itself: the window takes the
+  panel's stored size, 680×760, whatever the widget is doing, while the expanded card alone is
+  specified at 400×560, and 560 plus a usable panel does not fit in 760. The spec says "expanding
+  the widget pushes the panel down" without saying the window grows, and every number it gives is a
+  window size. There are two candidate fixes and they are not equivalent: **grow the window when
+  both are open** — 1 248 px tall on a 982 px display, so it needs a work-area clamp and Electron's
+  `screen` API inside what is today a pure function — or **trim the expanded card**, whose Ask and
+  Capture duplicate the composer sitting directly beneath them. That is the owner's product
+  decision, not a defect that was missed; the controls are reachable by scrolling, so nothing is
+  unusable today.
+- **`togglePanel` and `toggleVisibility` share a default accelerator.** Both are registered as
+  `CommandOrControl+\`. This is the spec's own default (§Shortcuts names `⌘\` for the panel toggle)
+  colliding with the binding `toggleVisibility` has held since Phase 3, and `SHORTCUT_ACTIONS`
+  registers `togglePanel` last, so it is the later registration that decides the outcome. Nothing in
+  the codebase asserts that the default accelerators are distinct. Both are rebindable, so a user
+  can resolve it; the default should not need resolving. **This was not touched here** — it is a
+  behaviour change that belongs in a code commit with a test, not in a records commit.
+- **`useSession().lastDigestStatus` has no renderer.** It is tracked and unit-tested, but the
+  component that displayed it — `SessionControls` — was deleted. The four `session.digest*` message
+  keys are kept, unused, for the surface that will show it.
+- **Per-channel capture error text has no renderer.** `capture.micError` and `capture.systemError`
+  exist in both catalogs and nothing renders them. The widget's meters still show `denied` and
+  `unavailable`, so a channel that failed _is_ visible — but not _why_ it failed.
+- **A manual screenshot that fails, fails silently.** Both call sites — `panel.tsx:137` and
+  `session-surface.tsx:65` — do `void window.api.thread.captureScreenshot()`, discarding both the
+  `null` return that means "no screen source available" and any rejection. That orphans
+  `thread.captureUnavailable`, `thread.capturing` and `thread.captureButton`.
+- **Home and Settings word the same four engines differently.** Home reads "Gemini Live · streaming
+  — Not built yet"; Settings reads "Gemini Live (not built yet)". Home follows the spec's copy
+  deliberately; if one voice is wanted, reconcile Settings to Home rather than the reverse.
+- **Smaller items parked while the plan ran**, all non-blocking: `router.start()` waits on both
+  windows' `ready-to-show` with no timeout and no `did-fail-load` path, so a window that never
+  paints leaves a blank app; `moveSession` in `index.ts` checks the router's target and then acts on
+  the overlay directly; `stillWanted()` in `use-session-capture.ts` calls `session.getCurrent()`
+  with no `.catch()`, the same shape as the pre-existing `transcription.getState()` call beside it,
+  so an IPC rejection would surface as an unhandled rejection; no end-to-end test covers the base
+  app's own close path now that the window-ordering test is gone; `BaseApp` fetches profiles and
+  history on every render regardless of the active page; and the version line reads the deprecated
+  `navigator.platform` because `DesktopApi` carries no platform field and adding an IPC channel for
+  it was out of scope.
+
+### Deliberately out of scope
+
+Named here so nobody reads their absence as an oversight — all four are the spec's own non-goals:
+
+- **The Answers and Checklist tab bodies.** The tabs exist, switch, and carry real `role="tab"`
+  semantics; their bodies say the tab is coming. The panel's shape is final so the next plan fills
+  them without moving anything.
+- **The richer History** the screens show — sessions grouped into threads, tags, search, "start the
+  next one in this thread", feeding a digest into a profile. History keeps exactly what it did,
+  inside the new sidebar.
+- **Cloud transcription and local reasoning.** "Cloud, your keys", "Gemini Live · streaming" and the
+  local answer model render, disabled and labelled, exactly as Settings already labels them.
+- **Choosing a spoken language.** Plan 1 always sends `language=auto`; the select shows "Detect
+  automatically" and nothing else is selectable.
+
+### Judgment calls made this plan
+
+- **The overlay module was repurposed, not duplicated.** Reasons above; the cost is that the Phase 2
+  acceptance suite still launches the overlay app alone and therefore still proves nothing about the
+  base window.
+- **Each block stayed runnable on its own.** The old Overlay tab survived through Block 4 and was
+  deleted only in Block 5, so every pull request in the stack could be checked out and used. The
+  price was one merged pull request (#15) that changed nothing visible, which is exactly what it was
+  designed to do and was still worth saying out loud.
+- **The engine labels on Home went through the catalog with new keys**, rather than reusing the
+  Settings keys whose copy differs from the spec's. The alternative was a Spanish build showing raw
+  English on the screen the redesign was about.
+- **The sizing defect was reported, not patched.** See "Known gaps": it has two legitimate fixes
+  with different products behind them.
+- **The focus-sensitive acceptance case was recorded, not skipped.** Marking it `skip` or adding a
+  retry would have hidden a real property of the test.
+- **No Electron mock harness was built at the end of the plan** to cover `registerMainWindow` /
+  `registerOverlayWindow`. New infrastructure at a plan's close, with no failing test demanding it,
+  is how a plan stops ending.
+
+### Clean-room confirmation
+
+No path under `cheating-daddy-cris/` was opened, listed, grepped or searched in this plan. Every
+module named in this entry is freshly authored TypeScript composing this repository's own
+primitives. The one module in scope with prior-app ancestry is
+`src/main/shortcuts/global-shortcuts.ts`, adapted from Kaipu under ADR-0005 back in Phase 3; this
+plan added two registry entries to it and changed nothing about its structure. `git status`
+immediately before this commit showed documentation files only; the throwaway Playwright screenshot
+scripts used for the visual pass were deleted before their commits.
