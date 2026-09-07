@@ -188,6 +188,12 @@ belong to the widget, where the person is looking during the call.
 
 ## The session surface
 
+> **Superseded** by `2026-09-07-detached-panel-window-design.md`. Running this showed the
+> widget and the panel want different parts of the screen, which one window cannot give
+> them, so they became two. The widget's own two states below are unchanged; what changed is
+> that the panel is its own window, the widget's Ask button is gone, and nothing hides the
+> widget any more. The "Shortcuts" section below is superseded by the same document.
+
 One window, two regions, always together: the widget on top, the panel beneath it. Hiding
 the panel leaves the widget alone; expanding the widget pushes the panel down. The window's
 own size follows the state; the person never resizes the widget, and resizes the panel by its
