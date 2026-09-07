@@ -349,11 +349,10 @@ async function bootstrap(): Promise<void> {
     minSize: { width: 320, height: 56 },
     shouldPersistSize: () => sessionLayout.panel,
   });
-  // The panel window (spec "Two windows, both protected"): constructed and
-  // protected now, hidden until the window router learns about it in a
-  // later task — nothing shows it yet. Its first-ever position is to the
-  // right of the widget's current bounds; every subsequent launch restores
-  // whatever was persisted instead.
+  // The panel window (spec "Two windows, both protected"): its own
+  // protected window, shown and hidden by the router below alongside the
+  // widget. Its first-ever position is to the right of the widget's current
+  // bounds; every subsequent launch restores whatever was persisted instead.
   const panel = registerPanelWindow({
     preloadPath,
     store: panelWindowState,
@@ -377,13 +376,18 @@ async function bootstrap(): Promise<void> {
       hide: () => mainWindow.hide(),
       isVisible: () => mainWindow.window.isVisible(),
     },
-    session: {
-      // `restore()`, never `show()`: the session window never steals focus.
+    widget: {
+      // `restore()`, never `show()`: the widget never steals focus.
       show: () => overlay.restore(),
       hide: () => overlay.hide(),
       isVisible: () => overlay.window.isVisible(),
     },
-    sessionOnly: Boolean(acceptanceMarkerColor),
+    panel: {
+      show: () => panel.show(),
+      hide: () => panel.hide(),
+      isVisible: () => panel.window.isVisible(),
+    },
+    widgetOnly: Boolean(acceptanceMarkerColor),
   });
   // Every "bring the app forward" trigger goes through the router: the Dock/
   // taskbar (`app.on("activate")` below), the tray's Show item, and a second
@@ -397,17 +401,17 @@ async function bootstrap(): Promise<void> {
     session: overlay,
     protectedWindows: [mainWindow, overlay, panel],
   });
-  const sessionWindowIpc = registerSessionWindowIpc({
-    // Sizes the OS window to whatever the widget/panel state now is
+  registerSessionWindowIpc({
+    // Sizes the OS window to whatever the widget's own state now is
     // (`windows/session-window-layout.ts`), and keeps the persistence rule
-    // above (`shouldPersistSize`) honest for whatever the session window is
-    // showing.
+    // above (`shouldPersistSize`) honest for whatever the widget window is
+    // showing. The panel is a window of its own now, owned by the router,
+    // not this layout report.
     onLayout: (layout) => {
       sessionLayout = layout;
       const size = resolveSessionWindowSize(layout, overlayWindowState.get());
       overlay.setSize(size, size.resizable);
     },
-    getSessionWindow: () => overlay.window,
   });
 
   // Nothing is on screen until both windows can be shown without a white
@@ -447,8 +451,8 @@ async function bootstrap(): Promise<void> {
   }
 
   // docs/execution-plan.md Phase 3: the global shortcut subsystem. The move
-  // and click-through actions belong to the session window and to no other:
-  // `router.sessionTarget()` is `null` unless a session is actually running,
+  // and click-through actions belong to the widget and to no other:
+  // `router.widgetTarget()` is `null` unless a session is actually running,
   // and these are then deliberate no-ops rather than silently moving the base
   // app around. Toggle-click-through goes through `overlayIpc.setClickThrough`
   // rather than `overlay.setClickThrough` directly so a shortcut-driven toggle
@@ -456,18 +460,23 @@ async function bootstrap(): Promise<void> {
   // does — one call site for "change it and tell the renderer," reused by
   // both triggers.
   const moveSession = (direction: MoveDirection): void => {
-    if (router.sessionTarget()) overlay.moveBy(direction);
+    if (router.widgetTarget()) overlay.moveBy(direction);
   };
   const shortcutHandlers: ShortcutHandlers = {
     moveOverlayUp: () => moveSession("up"),
     moveOverlayDown: () => moveSession("down"),
     moveOverlayLeft: () => moveSession("left"),
     moveOverlayRight: () => moveSession("right"),
-    // Whichever surface is current — the session window during a session, the
-    // base app otherwise.
-    toggleVisibility: () => router.toggleVisibility(),
+    // Nothing hides the widget any more — it is the session's status light,
+    // and the app is invisible to screen capture by construction, so hiding
+    // it protects nobody. `window-router.ts` therefore has no method left
+    // for this action to call; it stays a deliberate no-op here rather than
+    // acting on `main` (which would resurrect "hide the base app," a
+    // different action nobody asked for). Retiring the shortcut action
+    // itself is a later task's job, not this one's.
+    toggleVisibility: () => {},
     toggleClickThrough: () => {
-      if (!router.sessionTarget()) return;
+      if (!router.widgetTarget()) return;
       overlayIpc.setClickThrough(!overlay.clickThroughEnabled);
     },
     // docs/execution-plan.md Phase 7 / `09-reimplementation-reference.md` §8:
@@ -488,12 +497,9 @@ async function bootstrap(): Promise<void> {
     nextAnswer: () => threadIpc.navigate("next-answer"),
     scrollThreadUp: () => threadIpc.navigate("scroll-up"),
     scrollThreadDown: () => threadIpc.navigate("scroll-down"),
-    // The panel only exists inside the session window, so this is a no-op
-    // with no session running rather than a dangling broadcast to a window
-    // that isn't showing it.
-    togglePanel: () => {
-      if (router.isSessionActive()) sessionWindowIpc.broadcastTogglePanel();
-    },
+    // The panel is its own window now; the router owns its visibility and
+    // is itself a no-op with no session running — there is no panel to show.
+    togglePanel: () => router.togglePanel(),
     // Keyboard equivalent of the widget's profile chevron: brings the base
     // app forward without touching the session lifecycle, so it goes
     // through `router.showBase()` rather than `mainWindow.show()` directly.

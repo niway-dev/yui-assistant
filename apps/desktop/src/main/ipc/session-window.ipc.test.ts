@@ -1,4 +1,3 @@
-import type { BrowserWindow } from "electron";
 import { ipcMain } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IPC_CHANNELS, type SessionWindowLayout } from "@shared/types";
@@ -23,15 +22,6 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   return handler({}, ...args) as Promise<T>;
 }
 
-/** A window stand-in: `broadcastTogglePanel` only ever touches `webContents.send`. */
-function fakeWindow(sent: { channel: string; payload: unknown }[]): BrowserWindow {
-  return {
-    webContents: {
-      send: (channel: string, payload: unknown) => sent.push({ channel, payload }),
-    },
-  } as unknown as BrowserWindow;
-}
-
 beforeEach(() => {
   vi.mocked(ipcMain.handle).mockClear();
 });
@@ -39,10 +29,7 @@ beforeEach(() => {
 describe("session window IPC", () => {
   it("hands a valid layout to onLayout", async () => {
     const layouts: SessionWindowLayout[] = [];
-    registerSessionWindowIpc({
-      onLayout: (layout) => layouts.push(layout),
-      getSessionWindow: () => null,
-    });
+    registerSessionWindowIpc({ onLayout: (layout) => layouts.push(layout) });
 
     await invoke(IPC_CHANNELS.sessionWindowSetLayout, { widget: "expanded", panel: false });
 
@@ -51,39 +38,11 @@ describe("session window IPC", () => {
 
   it("rejects a payload that is not a layout, without calling onLayout", async () => {
     const layouts: SessionWindowLayout[] = [];
-    registerSessionWindowIpc({
-      onLayout: (layout) => layouts.push(layout),
-      getSessionWindow: () => null,
-    });
+    registerSessionWindowIpc({ onLayout: (layout) => layouts.push(layout) });
 
     await expect(
       invoke(IPC_CHANNELS.sessionWindowSetLayout, { widget: "enormous", panel: false }),
     ).rejects.toThrow(/layout/);
     expect(layouts).toEqual([]);
-  });
-
-  it("broadcastTogglePanel sends the toggle to the session window", () => {
-    const sent: { channel: string; payload: unknown }[] = [];
-    const window = fakeWindow(sent);
-    const ipc = registerSessionWindowIpc({
-      onLayout: () => {},
-      getSessionWindow: () => window,
-    });
-
-    ipc.broadcastTogglePanel();
-
-    expect(sent).toEqual([{ channel: IPC_CHANNELS.sessionWindowTogglePanel, payload: undefined }]);
-  });
-
-  it("broadcastTogglePanel does nothing when there is no session window", () => {
-    const sent: { channel: string; payload: unknown }[] = [];
-    const ipc = registerSessionWindowIpc({
-      onLayout: () => {},
-      getSessionWindow: () => null,
-    });
-
-    ipc.broadcastTogglePanel();
-
-    expect(sent).toEqual([]);
   });
 });

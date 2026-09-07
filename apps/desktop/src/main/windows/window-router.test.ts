@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createWindowRouter } from "./window-router";
+import { createWindowRouter, type WindowRouterOptions } from "./window-router";
 
 function fakeWindow() {
   const w = {
@@ -15,90 +15,98 @@ function fakeWindow() {
   return w;
 }
 
+function make(overrides: Partial<Pick<WindowRouterOptions, "widgetOnly">> = {}) {
+  const main = fakeWindow();
+  const widget = fakeWindow();
+  const panel = fakeWindow();
+  const router = createWindowRouter({ main, widget, panel, ...overrides });
+  return { router, main, widget, panel };
+}
+
 describe("window router", () => {
-  it("start shows the main window only", () => {
-    const main = fakeWindow(),
-      session = fakeWindow();
-    createWindowRouter({ main, session }).start();
-    expect([main.visible, session.visible]).toEqual([true, false]);
+  it("start shows main only, with the widget and panel both hidden", () => {
+    const r = make();
+    r.router.start();
+    expect([r.main.visible, r.widget.visible, r.panel.visible]).toEqual([true, false, false]);
   });
-  it("a session hides main and shows the session window; closing reverses it", () => {
-    const main = fakeWindow(),
-      session = fakeWindow();
-    const r = createWindowRouter({ main, session });
-    r.start();
-    r.onSessionStarted();
-    expect([main.visible, session.visible, r.isSessionActive()]).toEqual([false, true, true]);
-    r.onSessionClosed();
-    expect([main.visible, session.visible, r.isSessionActive()]).toEqual([true, false, false]);
-  });
-  it("showBase brings main forward without touching the session window", () => {
-    const main = fakeWindow(),
-      session = fakeWindow();
-    const r = createWindowRouter({ main, session });
-    r.start();
-    r.onSessionStarted();
-    r.showBase();
-    expect([main.visible, session.visible]).toEqual([true, true]);
-  });
-  it("toggleVisibility targets the session window during a session and main otherwise", () => {
-    const main = fakeWindow(),
-      session = fakeWindow();
-    const r = createWindowRouter({ main, session });
-    r.start();
-    r.toggleVisibility();
-    expect(main.visible).toBe(false);
-    r.toggleVisibility();
-    expect(main.visible).toBe(true);
-    r.onSessionStarted();
-    r.toggleVisibility();
-    expect(session.visible).toBe(false);
-    expect(r.sessionTarget()).toBe(session);
-  });
-  it("sessionOnly shows the session window at start and never main", () => {
-    const main = fakeWindow(),
-      session = fakeWindow();
-    createWindowRouter({ main, session, sessionOnly: true }).start();
-    expect([main.visible, session.visible]).toEqual([false, true]);
-  });
-  it("sessionTarget is null without a session; activate shows the right window", () => {
-    const main = fakeWindow(),
-      session = fakeWindow();
-    const r = createWindowRouter({ main, session });
-    r.start();
-    expect(r.sessionTarget()).toBeNull();
-    main.hide();
-    r.activate();
-    expect(main.visible).toBe(true);
-    r.onSessionStarted();
-    session.hide();
-    r.activate();
-    expect(session.visible).toBe(true);
-  });
-  it("sessionOnly keeps main hidden through showBase, activate, toggleVisibility, and onSessionClosed", () => {
-    const main = fakeWindow(),
-      session = fakeWindow();
-    const r = createWindowRouter({ main, session, sessionOnly: true });
-    r.start();
 
-    r.showBase();
-    expect(main.visible).toBe(false);
+  it("shows the widget and the panel when a session starts, and hides both when it ends", () => {
+    const r = make();
+    r.router.onSessionStarted();
+    expect(r.widget.isVisible()).toBe(true);
+    expect(r.panel.isVisible()).toBe(true);
+    expect(r.main.isVisible()).toBe(false);
+    r.router.onSessionClosed();
+    expect(r.widget.isVisible()).toBe(false);
+    expect(r.panel.isVisible()).toBe(false);
+    expect(r.main.isVisible()).toBe(true);
+  });
 
-    session.hide();
-    r.activate();
-    expect(main.visible).toBe(false);
-    expect(session.visible).toBe(true);
+  it("toggles the panel without ever touching the widget", () => {
+    const r = make();
+    r.router.onSessionStarted();
+    r.router.togglePanel();
+    expect(r.panel.isVisible()).toBe(false);
+    expect(r.widget.isVisible()).toBe(true);
+    r.router.togglePanel();
+    expect(r.panel.isVisible()).toBe(true);
+    expect(r.widget.isVisible()).toBe(true);
+  });
 
-    r.toggleVisibility();
-    expect(main.visible).toBe(false);
-    expect(session.visible).toBe(false);
-    r.toggleVisibility();
-    expect(main.visible).toBe(false);
-    expect(session.visible).toBe(true);
+  it("does nothing when the panel is toggled with no session", () => {
+    const r = make();
+    r.router.togglePanel();
+    expect(r.panel.isVisible()).toBe(false);
+    expect(r.main.isVisible()).toBe(false); // start() has not run either
+  });
 
-    r.onSessionClosed();
-    expect(main.visible).toBe(false);
+  it("reopens the session with the panel visible, whatever it was when the last one ended", () => {
+    const r = make();
+    r.router.onSessionStarted();
+    r.router.togglePanel();
+    r.router.onSessionClosed();
+    r.router.onSessionStarted();
+    expect(r.panel.isVisible()).toBe(true);
+  });
 
-    expect(r.sessionTarget()).toBe(session);
+  it("keeps the widget the only window under widgetOnly, in every path", () => {
+    const r = make({ widgetOnly: true });
+    r.router.start();
+    r.router.showBase();
+    r.router.activate();
+    r.router.onSessionClosed();
+    expect(r.main.isVisible()).toBe(false);
+    expect(r.panel.isVisible()).toBe(false);
+    expect(r.router.widgetTarget()).toBe(r.widget);
+  });
+
+  it("isPanelVisible reports the panel's real state", () => {
+    const r = make();
+    expect(r.router.isPanelVisible()).toBe(false);
+    r.router.onSessionStarted();
+    expect(r.router.isPanelVisible()).toBe(true);
+    r.router.togglePanel();
+    expect(r.router.isPanelVisible()).toBe(false);
+  });
+
+  it("widgetTarget is null without a session; activate shows the right window", () => {
+    const r = make();
+    r.router.start();
+    expect(r.router.widgetTarget()).toBeNull();
+    r.main.hide();
+    r.router.activate();
+    expect(r.main.visible).toBe(true);
+    r.router.onSessionStarted();
+    r.widget.hide();
+    r.router.activate();
+    expect(r.widget.visible).toBe(true);
+  });
+
+  it("showBase brings main forward without touching the widget or the panel", () => {
+    const r = make();
+    r.router.start();
+    r.router.onSessionStarted();
+    r.router.showBase();
+    expect([r.main.visible, r.widget.visible, r.panel.visible]).toEqual([true, true, true]);
   });
 });
