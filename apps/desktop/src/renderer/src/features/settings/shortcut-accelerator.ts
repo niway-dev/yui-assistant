@@ -105,6 +105,13 @@ const MAC_LABELS: Record<string, string> = {
   Super: "⌘",
   Return: "↩",
   Enter: "↩",
+  // The arrows are part of the same point: macOS writes ⌥↑, never "⌥Up".
+  // Electron's own key names are the four words, so this is the only place
+  // they become glyphs.
+  Up: "↑",
+  Down: "↓",
+  Left: "←",
+  Right: "→",
 };
 
 /** Windows/Linux's own vocabulary — `CommandOrControl` resolves to Ctrl here (Electron's own

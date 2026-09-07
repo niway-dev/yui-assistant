@@ -51,7 +51,8 @@ describe("recordedHotkeyToAccelerator", () => {
 describe("formatAccelerator", () => {
   it("writes macOS accelerators in macOS's own alphabet, with no separators", () => {
     expect(formatAccelerator("CommandOrControl+Shift+\\", "mac")).toBe("⌘⇧\\");
-    expect(formatAccelerator("Alt+Up", "mac")).toBe("⌥Up");
+    // macOS writes the arrow, never the word — the same reason Alt is ⌥.
+    expect(formatAccelerator("Alt+Up", "mac")).toBe("⌥↑");
     expect(formatAccelerator("CommandOrControl+Return", "mac")).toBe("⌘↩");
   });
 

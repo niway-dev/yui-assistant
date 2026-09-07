@@ -20,7 +20,10 @@
   "base": {
     "permissionsGranted": "Micrófono y pantalla concedidos",
     "permissionsMissing": "Faltan permisos",
-    "versionLine": "{version} · {platform}"
+    "versionLine": "{version} · {platform}",
+    "platformMac": "macOS",
+    "platformWindows": "Windows",
+    "platformLinux": "Linux"
   },
   "auth": {
     "email": "Correo",
