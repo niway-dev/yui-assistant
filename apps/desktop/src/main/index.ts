@@ -19,6 +19,7 @@ import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
+import { registerModelsIpc } from "./ipc/models.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
@@ -245,6 +246,18 @@ async function bootstrap(): Promise<void> {
   // a session is running — now backed by the real SessionManager instead of
   // the Phase 8 placeholder that always reported unlocked.
   registerProfilesIpc({ profilesRoot, isSessionActive: () => sessionManager.isSessionActive() });
+
+  // The models subsystem (`.superpowers/sdd/2026-09-07-in-app-model-download`):
+  // the seam between the renderer and the catalog/downloader that already
+  // existed but that nothing called. Reuses `sessionManager.isSessionActive`
+  // for the same reason `registerProfilesIpc` does just above — a 1.5 GB
+  // transfer competes with a live session for the same network, so a
+  // download is refused outright rather than queued for later.
+  registerModelsIpc({
+    modelsDirectory: join(userData, "models", "whisper"),
+    isSessionActive: () => sessionManager.isSessionActive(),
+    broadcast: broadcastToAllWindows,
+  });
 
   // docs/execution-plan.md Phase 7: the live session thread — now backed by
   // the current session's own real event log/screenshots folder (via

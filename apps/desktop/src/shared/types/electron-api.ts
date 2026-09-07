@@ -26,6 +26,7 @@ import type {
   UpdateProfileDocumentInput,
   UpdateProfileNoteInput,
 } from "./profiles";
+import type { DownloadOutcome, DownloadProgress, ModelState } from "./models";
 import type { Platform } from "./platform";
 import type { AppSettings } from "./settings";
 import type {
@@ -275,5 +276,19 @@ export interface DesktopApi {
     collapse(): Promise<void>;
     isVisible(): Promise<boolean>;
     onVisibilityChanged(listener: (visible: boolean) => void): () => void;
+  };
+  /**
+   * The Whisper model catalog and its on-disk download state
+   * (`.superpowers/sdd/2026-09-07-in-app-model-download/task-3-brief.md`).
+   * `download`/`cancel`/`remove` all take a catalog *id*, never a path — see
+   * `src/main/ipc/models.ipc.ts` for why an id is resolved through the
+   * catalog before it ever becomes one.
+   */
+  models: {
+    list(): Promise<ModelState[]>;
+    download(modelId: string): Promise<DownloadOutcome>;
+    cancel(modelId: string): Promise<void>;
+    remove(modelId: string): Promise<void>;
+    onProgress(listener: (progress: DownloadProgress) => void): () => void;
   };
 }

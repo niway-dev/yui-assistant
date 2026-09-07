@@ -186,6 +186,18 @@ export const IPC_CHANNELS = {
   panelVisibilityChanged: "panel:visibility-changed",
   /** renderer -> main: bring the base app forward without ending the session. */
   appShowBase: "app:show-base",
+  /**
+   * The model catalog and its on-disk download state
+   * (`.superpowers/sdd/2026-09-07-in-app-model-download/task-3-brief.md`).
+   * Every id these carry is untrusted renderer input, resolved through
+   * `catalogEntry` before it ever becomes a path — see `models.ipc.ts`.
+   */
+  modelsList: "models:list",
+  modelsDownload: "models:download",
+  modelsCancel: "models:cancel",
+  modelsRemove: "models:remove",
+  /** main -> all windows, broadcast on every progress tick of the one live download. */
+  modelsProgressChanged: "models:progress-changed",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

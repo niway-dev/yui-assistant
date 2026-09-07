@@ -781,6 +781,16 @@ export function installFakeApi(
         return () => panelVisibilityListeners.delete(listener);
       },
     },
+    // Task 3 (`.superpowers/sdd/2026-09-07-in-app-model-download`) wires the
+    // main-process subsystem only; the renderer control that would give this
+    // fake real state is a later task, so this stays inert until then.
+    models: {
+      list: async () => [],
+      download: async () => ({ status: "cancelled" }),
+      cancel: async () => {},
+      remove: async () => {},
+      onProgress: () => () => {},
+    },
   };
 
   function lockedResult(): { ok: false; error: { kind: "locked"; message: string } } {
