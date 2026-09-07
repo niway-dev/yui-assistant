@@ -62,15 +62,14 @@ export async function launchOverlayApp(
     env,
   });
 
-  // Both windows always exist (`src/main/index.ts`), but the window router
-  // (`src/main/windows/window-router.ts`) keeps the base window hidden for as
-  // long as `OVERLAY_ACCEPTANCE_MARKER_COLOR` is set — every launch this
-  // harness makes. The session-window lookups below (see `overlayWindowState`)
-  // cannot tell the two windows apart by URL in this mode — the marker page is
-  // a `data:` URL with no `surface=` query at all — so they fall back to
-  // `getAllWindows()[0]`. That fallback is only trustworthy because exactly
-  // one window is ever visible here; assert it once, right after launch,
-  // instead of trusting it silently.
+  // All three windows always exist (`src/main/index.ts`), but the window
+  // router (`src/main/windows/window-router.ts`) keeps the base app and the
+  // panel hidden for as long as `OVERLAY_ACCEPTANCE_MARKER_COLOR` is set —
+  // every launch this harness makes. The widget is the only visible one, and
+  // the lookups below find it by its `data:` marker page rather than by
+  // `?surface=`, which that page does not carry. Asserting the count here is
+  // what makes "the visible one is the widget" a checked fact rather than an
+  // assumption the rest of the file leans on.
   await waitUntil(async () => {
     const visibleCount = await app.evaluate(
       ({ BrowserWindow }) =>
@@ -180,7 +179,13 @@ export async function overlayWindowState(
     const window =
       BrowserWindow.getAllWindows().find((w) =>
         w.webContents.getURL().includes("surface=widget"),
-      ) ?? BrowserWindow.getAllWindows()[0];
+      ) ??
+      // Acceptance-marker mode: the widget loads a `data:` page with no
+      // `surface=` query, so it is found by that instead. Never by index —
+      // the app has three windows now and the first one is the base app,
+      // which this harness keeps hidden, so an index fallback resolves to a
+      // window that is never visible and every wait times out.
+      BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith("data:"));
     return {
       isVisible: window ? window.isVisible() : false,
       isFocused: window ? window.isFocused() : false,
@@ -197,12 +202,18 @@ export interface StandInLiveState {
 
 export async function standInState(app: ElectronApplication): Promise<StandInLiveState> {
   return app.evaluate(({ BrowserWindow }) => {
-    // Same lookup as `overlayWindowState`; this app process only ever has one
-    // window, so the fallback is what resolves it here.
+    // The stand-in app is a separate process with exactly one window and no
+    // `?surface=` of its own, so the `data:` branch is what resolves it.
     const window =
       BrowserWindow.getAllWindows().find((w) =>
         w.webContents.getURL().includes("surface=widget"),
-      ) ?? BrowserWindow.getAllWindows()[0];
+      ) ??
+      // Acceptance-marker mode: the widget loads a `data:` page with no
+      // `surface=` query, so it is found by that instead. Never by index —
+      // the app has three windows now and the first one is the base app,
+      // which this harness keeps hidden, so an index fallback resolves to a
+      // window that is never visible and every wait times out.
+      BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith("data:"));
     return {
       isVisible: window ? window.isVisible() : false,
       isFocused: window ? window.isFocused() : false,
@@ -221,7 +232,13 @@ export async function hideOverlay(app: ElectronApplication): Promise<void> {
     const window =
       BrowserWindow.getAllWindows().find((w) =>
         w.webContents.getURL().includes("surface=widget"),
-      ) ?? BrowserWindow.getAllWindows()[0];
+      ) ??
+      // Acceptance-marker mode: the widget loads a `data:` page with no
+      // `surface=` query, so it is found by that instead. Never by index —
+      // the app has three windows now and the first one is the base app,
+      // which this harness keeps hidden, so an index fallback resolves to a
+      // window that is never visible and every wait times out.
+      BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith("data:"));
     window?.hide();
   });
 }
@@ -239,7 +256,13 @@ export async function restoreOverlay(app: ElectronApplication): Promise<void> {
     const window =
       BrowserWindow.getAllWindows().find((w) =>
         w.webContents.getURL().includes("surface=widget"),
-      ) ?? BrowserWindow.getAllWindows()[0];
+      ) ??
+      // Acceptance-marker mode: the widget loads a `data:` page with no
+      // `surface=` query, so it is found by that instead. Never by index —
+      // the app has three windows now and the first one is the base app,
+      // which this harness keeps hidden, so an index fallback resolves to a
+      // window that is never visible and every wait times out.
+      BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith("data:"));
     window?.showInactive();
   });
 }

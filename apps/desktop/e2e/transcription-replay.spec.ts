@@ -124,11 +124,11 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // base app window (`page`) survives, hidden.
     await page.getByRole("button", { name: "Start session" }).click();
 
-    // Two windows, both protected (spec "Two windows"): confirm the session
-    // window actually came up, by its own URL, rather than trust the router
-    // silently. Everything the thread proves is read from `sessionPage` from
-    // here on — the widget and, under it, the panel whose Thread tab holds
-    // both the transcript bubbles and the engine status line.
+    // Three windows now, all protected: the base app, the widget, and the
+    // panel. Confirm the two session windows actually came up, by their own
+    // URLs, rather than trust the router silently. The widget proves the
+    // session is live (its timer); everything the thread proves is read from
+    // the panel's own page, which is where the Thread tab now lives.
     //
     // Not a bare `app.waitForEvent("window", …)` here: both windows are
     // created eagerly at boot (`src/main/index.ts`, "Created first so
@@ -143,28 +143,23 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
       app.windows().find((p) => p.url().includes("surface=widget")) ??
       (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=widget") }));
     await sessionPage.waitForLoadState("domcontentloaded");
-    // The widget replaced the placeholder status line: the collapsed bar and
-    // its running timer are what prove the session surface actually came up.
+    // The collapsed bar and its running timer are what prove the widget
+    // window came up.
     await expect(sessionPage.getByTestId("widget")).toHaveAttribute("data-state", "collapsed");
     await expect(sessionPage.getByTestId("widget-timer")).toBeVisible();
 
-    // Measured, not eyeballed: the widget sits above the panel slot and must
-    // leave it the rest of the window. An earlier `height: 100%` on the
-    // widget's root resolved as its flex basis and took the whole surface —
-    // 640px of 640px when this ran, with the slot at zero. No jsdom test can
-    // see that; nothing lays anything out there. This is the only real window.
-    const layout = await sessionPage.evaluate(() => {
-      const height = (selector: string): number =>
-        document.querySelector(selector)?.getBoundingClientRect().height ?? 0;
-      return {
-        surface: height('[data-testid="session-surface"]'),
-        widget: height('[data-testid="widget"]'),
-        slot: height('[data-testid="panel-slot"]'),
-      };
-    });
-    expect(layout.widget).toBeGreaterThan(0);
-    expect(layout.widget).toBeLessThan(layout.surface / 2);
-    expect(layout.slot).toBeGreaterThan(layout.surface / 2);
+    const panelPage =
+      app.windows().find((p) => p.url().includes("surface=panel")) ??
+      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=panel") }));
+    await panelPage.waitForLoadState("domcontentloaded");
+    await expect(panelPage.getByTestId("panel")).toBeVisible();
+
+    // The measurement that used to sit here is deliberately gone rather than
+    // repaired. It proved the widget did not swallow the panel's slot inside
+    // one shared window — a real defect that shipped once. There is no shared
+    // window and no slot any more: each surface owns a window the other
+    // cannot take space from, so the failure it guarded is now structurally
+    // impossible rather than merely absent.
 
     // The run id main assigned, taken before anything is unmounted. Main mints
     // a fresh one on every `TranscriptionService.start`, so this is what tells
@@ -179,8 +174,8 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // (`features/panel/panel.tsx`), so leaving Thread unmounts the whole
     // thread and the engine status line with it. The Answers tab carries a
     // count badge, so its accessible name is "Answers 0" — match the prefix.
-    const answersTab = sessionPage.getByRole("tab", { name: /^Answers/ });
-    const threadTab = sessionPage.getByRole("tab", { name: "Thread" });
+    const answersTab = panelPage.getByRole("tab", { name: /^Answers/ });
+    const threadTab = panelPage.getByRole("tab", { name: "Thread" });
 
     // Exit criterion 2, first half: leave the tab immediately, while the
     // fixture is still playing. The capture pipeline lives outside React (spec
@@ -190,12 +185,12 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     await answersTab.click();
     await threadTab.click();
 
-    const status = sessionPage.getByTestId("engine-status");
+    const status = panelPage.getByTestId("engine-status");
     await expect(status).toHaveAttribute("data-status", "ready", { timeout: 120_000 });
 
     // Exit criterion 1: the fixture's words, in a `them` bubble, transcribed by
     // the real child process.
-    const them = sessionPage.locator('[data-speaker="them"]');
+    const them = panelPage.locator('[data-speaker="them"]');
     await expect(them.first()).toBeVisible({ timeout: 120_000 });
     await expect(them.first()).toHaveText(EXPECTED_TEXT);
 
