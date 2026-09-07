@@ -21,7 +21,9 @@ const DEFAULT_STATUS: Record<ShortcutAction, boolean> = Object.fromEntries(
   SHORTCUT_DEFINITIONS.map((definition) => [definition.action, true]),
 ) as Record<ShortcutAction, boolean>;
 
-const DEFAULT_SETTINGS: AppSettings = {
+/** Exported so other tests seeding `AppSettings` (e.g. a `renderHook` wrapper that needs its own
+ * provider) share this one definition instead of re-declaring a copy that can drift from it. */
+export const DEFAULT_SETTINGS: AppSettings = {
   locale: "en",
   theme: "system",
   shortcuts: DEFAULT_SHORTCUTS,

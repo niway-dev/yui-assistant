@@ -15,7 +15,13 @@
     "profiles": "Profiles",
     "signIn": "Sign in",
     "signOut": "Sign out",
-    "history": "History"
+    "history": "History",
+    "shortcuts": "Shortcuts"
+  },
+  "base": {
+    "permissionsGranted": "Mic and screen granted",
+    "permissionsMissing": "Permissions missing",
+    "versionLine": "{version} · {platform}"
   },
   "auth": {
     "email": "Email",
@@ -278,5 +284,35 @@
     "digestFailed": "Summary failed",
     "detailTitle": "{profileSlug} session",
     "generateDigestButton": "Generate summary"
+  },
+  "home": {
+    "eyebrow": "Ready when you are",
+    "title": "Start a session.",
+    "description": "Nothing is captured or written to disk until you press start. These are this session's settings — change them here and they hold for this call only.",
+    "runsOn": "Runs on",
+    "thisMac": "This Mac",
+    "cloud": "Cloud, your keys",
+    "cloudHint": "Faster and sharper. Audio and screenshots go to the provider you hold keys for.",
+    "notBuilt": "Not built yet",
+    "profile": "Profile",
+    "profileSummary": "{documents} documents · {items} checklist items sent with every question",
+    "transcriptModel": "Transcript model",
+    "transcriptModelHint": "Turns both voices into the thread.",
+    "transcriptLocalWhisper": "Local Whisper",
+    "transcriptGeminiLive": "Gemini Live · streaming",
+    "answerModel": "Answer model",
+    "answerModelHint": "Answers what you ask, from your material.",
+    "answerGemini": "Gemini",
+    "answerLocalModel": "Local model",
+    "captureTitle": "Capture, from your defaults",
+    "changeDefaults": "Change defaults",
+    "audio": "Audio",
+    "screen": "Screen to capture",
+    "language": "Spoken language",
+    "languageHint": "Left automatic — the model reads code-switching better than a forced language.",
+    "languageAuto": "Detect automatically",
+    "start": "Start session",
+    "starting": "Preparing…",
+    "needProfile": "Choose a profile to start"
   }
 }

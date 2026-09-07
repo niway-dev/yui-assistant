@@ -1,0 +1,91 @@
+import { useEffect, useState } from "react";
+import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
+import type { PermissionStatus } from "@shared/types";
+import styles from "./base.module.css";
+import type { BasePage } from "./base-app";
+
+/** Nav label per page — `Record<BasePage, MessageKey>` so a new `BasePage` fails to compile until it gets one. Iterated below in this declaration order. */
+const NAV_LABEL_KEY: Record<BasePage, MessageKey> = {
+  home: "nav.home",
+  profiles: "nav.profiles",
+  history: "nav.history",
+  settings: "settings.title",
+  shortcuts: "nav.shortcuts",
+  overlay: "nav.shell",
+};
+
+const PAGES = Object.keys(NAV_LABEL_KEY) as BasePage[];
+
+export interface SidebarProps {
+  page: BasePage;
+  onNavigate: (page: BasePage) => void;
+  counts: { profiles: number; history: number };
+}
+
+/**
+ * The base app's left column: brand, nav (with badge counts on Profiles and
+ * History), and a footer summarizing permissions and the app version — the
+ * first thing the owner sees change, replacing the old tabbed header
+ * (`docs/execution-plan.md` two-surface session flow, Task 8).
+ *
+ * Reads `permissions.check()`/`app.getVersion()` itself, once on mount —
+ * the footer is this component's own concern, not something `BaseApp`
+ * threads through as props.
+ */
+export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
+  const t = useTranslations();
+  const [permissionStatus, setPermissionStatus] = useState<PermissionStatus | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    void window.api.permissions.check().then(setPermissionStatus);
+    void window.api.app.getVersion().then(setVersion);
+  }, []);
+
+  const permissionsGranted =
+    permissionStatus?.microphone === "granted" && permissionStatus?.screen === "granted";
+
+  return (
+    <nav className={styles.sidebar} aria-label={t("common.appName")}>
+      <div className={styles.brand}>{t("common.appName")}</div>
+      <ul className={styles.navList}>
+        {PAGES.map((candidate) => {
+          const count =
+            candidate === "profiles"
+              ? counts.profiles
+              : candidate === "history"
+                ? counts.history
+                : undefined;
+          const active = candidate === page;
+          return (
+            <li key={candidate}>
+              <button
+                type="button"
+                className={[styles.navItem, active && styles.navItemActive]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-current={active ? "page" : undefined}
+                onClick={() => onNavigate(candidate)}
+              >
+                <span>{t(NAV_LABEL_KEY[candidate])}</span>
+                {count !== undefined && <span className={styles.badge}>{count}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className={styles.footer}>
+        {permissionStatus && (
+          <p className={styles.footerLine}>
+            {t(permissionsGranted ? "base.permissionsGranted" : "base.permissionsMissing")}
+          </p>
+        )}
+        {version && (
+          <p className={styles.footerLine}>
+            {t("base.versionLine", { version, platform: navigator.platform })}
+          </p>
+        )}
+      </div>
+    </nav>
+  );
+}
