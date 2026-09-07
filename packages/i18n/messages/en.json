@@ -268,7 +268,7 @@
     "title": "History",
     "description": "Every stored session, and what the assistant remembers from each.",
     "loading": "Loading…",
-    "empty": "No sessions yet — close a session from the Overlay tab to see it here.",
+    "empty": "No sessions yet — start one from Home, then press Stop to see it here.",
     "digestNotStarted": "No summary",
     "digestPending": "Summarizing…",
     "digestComplete": "Summarized",
