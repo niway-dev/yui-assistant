@@ -331,7 +331,7 @@ async function bootstrap(): Promise<void> {
     preloadPath,
     store: overlayWindowState,
     ...(process.platform === "linux" ? { icon } : {}),
-    loadRenderer: loadFor("session"),
+    loadRenderer: loadFor("widget"),
     isQuitting: () => quitting,
     minSize: { width: 320, height: 56 },
     shouldPersistSize: () => sessionLayout.panel,

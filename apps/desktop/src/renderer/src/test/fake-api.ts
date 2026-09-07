@@ -14,6 +14,7 @@ import {
   type FlushComplete,
   type FlushRequest,
   type PermissionStatus,
+  type Platform,
   type ProfileDocumentDto,
   type ProfileEditorSnapshotDto,
   type ProfileNoteDto,
@@ -90,6 +91,8 @@ export function installFakeApi(
   initial: {
     settings?: Partial<AppSettings>;
     version?: string;
+    /** Defaults to `"mac"`, matching the fake's default macOS-accelerator shortcut set above. */
+    platform?: Platform;
     captureVisible?: boolean;
     clickThrough?: boolean;
     shortcuts?: Partial<ShortcutSettings>;
@@ -332,6 +335,7 @@ export function installFakeApi(
       showBase: async () => {
         state.showBaseCalls += 1;
       },
+      getPlatform: async () => initial.platform ?? "mac",
     },
     settings: {
       get: async () => state.settings,

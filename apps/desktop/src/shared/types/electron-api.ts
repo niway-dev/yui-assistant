@@ -19,6 +19,7 @@ import type {
   UpdateProfileDocumentInput,
   UpdateProfileNoteInput,
 } from "./profiles";
+import type { Platform } from "./platform";
 import type { AppSettings } from "./settings";
 import type {
   CurrentSession,
@@ -50,6 +51,8 @@ export interface DesktopApi {
     getVersion(): Promise<string>;
     /** Shows the main window during a session without ending it (spec "Window lifecycle"). */
     showBase(): Promise<void>;
+    /** The real OS platform, from main — `navigator.platform` is deprecated and its values don't match this shape. */
+    getPlatform(): Promise<Platform>;
   };
   settings: {
     get(): Promise<AppSettings>;

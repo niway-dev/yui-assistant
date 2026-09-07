@@ -7,6 +7,8 @@
  */
 export const IPC_CHANNELS = {
   appGetVersion: "app:get-version",
+  /** Which OS the app is running on, for renderer-side display (e.g. shortcut labels) that must not sniff `navigator.platform`. */
+  appGetPlatform: "app:get-platform",
   settingsGet: "settings:get",
   settingsUpdate: "settings:update",
   /** main -> renderer, broadcast whenever settings change (e.g. from the tray). */

@@ -10,12 +10,12 @@ describe("loadRenderer", () => {
   it("loads the dev server with the surface query in dev", () => {
     const t = target();
     loadRenderer(t, {
-      surface: "session",
+      surface: "widget",
       isDev: true,
       devServerUrl: "http://localhost:5173",
       rendererIndexPath: "/out/index.html",
     });
-    expect(t.loadURL).toHaveBeenCalledWith("http://localhost:5173/?surface=session");
+    expect(t.loadURL).toHaveBeenCalledWith("http://localhost:5173/?surface=widget");
   });
   it("loads the built index with the surface query otherwise", () => {
     const t = target();
@@ -30,7 +30,7 @@ describe("loadRenderer", () => {
   it("paints the acceptance marker only on the session surface", () => {
     const s = target();
     loadRenderer(s, {
-      surface: "session",
+      surface: "widget",
       isDev: false,
       devServerUrl: undefined,
       rendererIndexPath: "/x",

@@ -193,7 +193,7 @@ describe("App surface", () => {
   });
 
   it("renders the session surface, and no navigation, on the session surface", async () => {
-    renderWithProviders(<App surface="session" />);
+    renderWithProviders(<App surface="widget" />);
 
     expect(await screen.findByTestId("session-surface")).toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();

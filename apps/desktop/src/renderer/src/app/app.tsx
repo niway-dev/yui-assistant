@@ -62,7 +62,7 @@ export function App({ surface }: { surface: AppSurface }) {
   // The session window: the surface that floats over the call. No header, no
   // tabs, nothing to navigate to — and no onboarding either, which is the
   // base app's own first-run flow and would be an interruption here.
-  if (surface === "session") {
+  if (surface === "widget") {
     return (
       <div className={styles.shell}>
         {banners}
