@@ -78,12 +78,12 @@ describe("useSessionCapture", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  // `captureEngine.start()` returns early while a run is live, so a standalone
-  // run started from the base app's Capture card would keep running with
-  // `session: null` and silently drop every segment. Restart it instead — the
+  // `captureEngine.start()` returns early while a run is live, so a run this
+  // window started for an earlier session would keep running bound to that
+  // session and silently drop every segment. Restart it instead — the
   // behaviour moved here with capture itself (it used to live in
   // `SessionControls`).
-  it("restarts a standalone capture run for the session instead of leaving it unbound", async () => {
+  it("restarts a run the engine is already holding instead of leaving the session unbound", async () => {
     const order: string[] = [];
     const idle = captureEngine.getSnapshot();
     vi.spyOn(captureEngine, "getSnapshot").mockReturnValue({ ...idle, isRunning: true });
@@ -106,6 +106,103 @@ describe("useSessionCapture", () => {
       captureDisplayId: null,
       session: { sessionId: "s1", engineRunId: "run-1" },
     });
+  });
+
+  /**
+   * A start is not instantaneous: it round-trips to main for the engine run id
+   * and then waits on the engine's own acquisition. Both windows below close
+   * that gap — a start that went ahead anyway would leave the microphone and
+   * system audio live against a session that is already closed, with nothing
+   * left to stop it (the effect is keyed on the session id, which has already
+   * changed).
+   */
+  function deferredEngineState(): { release: () => void } {
+    let release: (() => void) | undefined;
+    const state = window.api.transcription.getState();
+    vi.spyOn(window.api.transcription, "getState").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => void state.then(resolve);
+        }),
+    );
+    return { release: () => release?.() };
+  }
+
+  /** Lets every pending microtask — including the continuation after an awaited IPC call — run. */
+  const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("never starts capture when the session closes while the engine state is in flight", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      transcriptionState: { status: "ready", engineRunId: "run-1" },
+    });
+    const engineState = deferredEngineState();
+    const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+
+    renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+    await waitFor(() => expect(window.api.transcription.getState).toHaveBeenCalled());
+
+    await act(async () => {
+      state.emitSessionChanged(null);
+      engineState.release();
+      await flush();
+    });
+
+    expect(start).not.toHaveBeenCalled();
+    expect(captureEngine.getSnapshot().isRunning).toBe(false);
+  });
+
+  it("never starts capture when a pause lands while the engine state is in flight", async () => {
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      transcriptionState: { status: "ready", engineRunId: "run-1" },
+    });
+    const engineState = deferredEngineState();
+    const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+    await waitFor(() => expect(window.api.transcription.getState).toHaveBeenCalled());
+
+    act(() => result.current.pause());
+    await act(async () => {
+      engineState.release();
+      await flush();
+    });
+
+    expect(start).not.toHaveBeenCalled();
+    expect(result.current.paused).toBe(true);
+    expect(captureEngine.getSnapshot().isRunning).toBe(false);
+  });
+
+  it("releases the run when a pause lands while the engine is still acquiring", async () => {
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      transcriptionState: { status: "ready", engineRunId: "run-1" },
+    });
+    let finishStart: (() => void) | undefined;
+    const start = vi.spyOn(captureEngine, "start").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishStart = () => resolve();
+        }),
+    );
+    const stop = vi.spyOn(captureEngine, "stop");
+
+    const { result } = renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+    // The pause stops an engine that is still acquiring: the run was not this
+    // call's to release yet, so the start in flight has to release it itself.
+    act(() => result.current.pause());
+    expect(stop).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishStart?.();
+      await flush();
+    });
+
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(result.current.paused).toBe(true);
   });
 
   // Spec §7, "Runtime missing / start failure": the session stays open and

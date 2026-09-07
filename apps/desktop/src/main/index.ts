@@ -57,6 +57,13 @@ const APP_ID = "com.invisibleassistant.desktop";
 
 let tray: AppTray | null = null;
 let quitting = false;
+/**
+ * Set by `bootstrap()` once the window router exists — the same shape as
+ * `tray` above, and for the same reason: `second-instance` has to be
+ * subscribed at module load (before the app is ready), but what it does is the
+ * router's decision, which only exists later.
+ */
+let activateApp: (() => void) | null = null;
 
 // ADR-0011: keep macOS system audio under the Screen Recording permission by
 // opting out of Chromium's CoreAudio Tap loopback. Chromium features are fixed
@@ -77,8 +84,11 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 } else {
   app.on("second-instance", () => {
-    const window = BrowserWindow.getAllWindows()[0];
-    if (window) window.showInactive();
+    // Through the router, exactly like the Dock/tray path: a second launch
+    // brings *the current surface* forward. Reaching for a window directly
+    // here would reveal the base app during a session — the one thing the
+    // router exists to prevent.
+    activateApp?.();
   });
 }
 
@@ -343,6 +353,10 @@ async function bootstrap(): Promise<void> {
     },
     sessionOnly: Boolean(acceptanceMarkerColor),
   });
+  // Every "bring the app forward" trigger goes through the router: the Dock/
+  // taskbar (`app.on("activate")` below), the tray's Show item, and a second
+  // launch (`second-instance`, subscribed at module load).
+  activateApp = () => router.activate();
 
   // Both windows, deliberately: the debug/demo capture-visibility override is
   // app-wide, so it must never leave one window exposed and the other not.

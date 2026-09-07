@@ -38,11 +38,31 @@ export function useSessionCapture(): SessionCapture {
   // decides when it runs.
   const sessionRef = useRef<CurrentSession | null>(currentSession);
   sessionRef.current = currentSession;
-  // Whether the run the engine is holding is *this hook's* run. The base app's
-  // Capture card can start a standalone one, and a session window that stopped
-  // whatever it happened to find running would kill someone else's capture the
-  // moment it opened.
+  // Whether the engine is holding a run this hook started. It is `false` on
+  // mount — before `SessionProvider` has resolved the current session, the
+  // effect below runs once with no session, and it must not stop an engine it
+  // never started.
   const ownsRunRef = useRef(false);
+
+  /**
+   * Whether the start issued for `session` should still go ahead. Checked
+   * after every await in `startCapture`: a session can close, or a pause can
+   * land, while an IPC round trip or the engine's own acquisition is in
+   * flight, and a start that went ahead anyway would leave the microphone and
+   * system audio live against a session that is already closed — with nothing
+   * left to stop it, since the effect below is keyed on the session id that
+   * has already changed.
+   *
+   * The session comes from main, not from `sessionRef`: `session:changed`
+   * lands in React state, which this closure only sees after a re-render, and
+   * an awaited IPC call's continuation runs before that render. `paused` is
+   * this window's own state, so the ref is authoritative for it.
+   */
+  const stillWanted = useCallback(async (session: CurrentSession): Promise<boolean> => {
+    if (pausedRef.current) return false;
+    const current = await window.api.session.getCurrent();
+    return !pausedRef.current && current?.sessionId === session.sessionId;
+  }, []);
 
   const startCapture = useCallback(async (): Promise<void> => {
     const session = sessionRef.current;
@@ -52,10 +72,12 @@ export function useSessionCapture(): SessionCapture {
     // "Runtime missing" row: the session stays open and capture keeps
     // running with honest meters, it simply submits nothing.
     const engineState = await window.api.transcription.getState();
-    // A standalone run (the base app's Capture card) already owns the engine,
-    // and `start()` returns early while one is live — it would go on running
-    // with `session: null`, dropping every segment. Restart it: a fresh run
-    // also means fresh VAD state and sequences for this session.
+    if (!(await stillWanted(session))) return;
+
+    // `start()` returns early while a run is live, so a run this window
+    // started earlier (a previous session's) would keep running bound to that
+    // old session, dropping every segment. Restart it: a fresh run also means
+    // fresh VAD state and sequences for this session.
     const snapshot = captureEngine.getSnapshot();
     if (snapshot.isRunning || snapshot.isStarting) captureEngine.stop();
 
@@ -67,14 +89,23 @@ export function useSessionCapture(): SessionCapture {
         ? { sessionId: session.sessionId, engineRunId: engineState.engineRunId }
         : null,
     });
-  }, []);
+
+    // Acquiring the streams takes real time, and the session can end inside
+    // it — whoever asked for the stop (the effect below, or `pause`) saw an
+    // engine that was not yet ours, so releasing it is this call's job.
+    if (!(await stillWanted(session))) {
+      ownsRunRef.current = false;
+      captureEngine.stop();
+    }
+  }, [stillWanted]);
 
   useEffect(() => {
     if (!sessionId) {
       // The session ended — from here, from the base app, or from anywhere
-      // else — so the capture it owned ends with it. Only ours: a standalone
-      // run from the base app's Capture card is not this window's to stop,
-      // and `stop()` below has already released our own.
+      // else — so the capture it owned ends with it. Guarded on ownership
+      // because this branch also runs on mount, before `SessionProvider` has
+      // resolved the current session, and because `stop()` below has already
+      // released the run itself.
       pausedRef.current = false;
       setPaused(false);
       if (ownsRunRef.current) {
