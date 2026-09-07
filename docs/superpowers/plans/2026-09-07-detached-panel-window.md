@@ -377,17 +377,17 @@ export const SHORTCUT_ACTIONS = [
 
 `toggleVisibility` is removed. `moveOverlay*` becomes `moveWidget*` with the same accelerators (`Alt+Arrow` on macOS, `Control+Arrow` elsewhere). `togglePanel` takes `CommandOrControl+\` on both platforms — the accelerator `toggleVisibility` frees. `gatherWindows` is `Alt+Shift+G` / `Control+Shift+G`.
 
-- [ ] **Step 1: Write the failing tests** — in `shortcuts.test.ts`: `SHORTCUT_ACTIONS` contains the thirteen above and does not contain `toggleVisibility` or any `moveOverlay*`; `togglePanel`'s definition is `CommandOrControl+\` on both platforms; `gatherWindows` has label/description keys. The existing collision guard stays untouched and must still pass. In `global-shortcuts.test.ts`: `registerGlobalShortcuts` binds thirteen accelerators, and `togglePanel` is registered with `"CommandOrControl+\\"`.
+- [x] **Step 1: Write the failing tests** — in `shortcuts.test.ts`: `SHORTCUT_ACTIONS` contains the thirteen above and does not contain `toggleVisibility` or any `moveOverlay*`; `togglePanel`'s definition is `CommandOrControl+\` on both platforms; `gatherWindows` has label/description keys. The existing collision guard stays untouched and must still pass. In `global-shortcuts.test.ts`: `registerGlobalShortcuts` binds thirteen accelerators, and `togglePanel` is registered with `"CommandOrControl+\\"`.
 
-- [ ] **Step 2: Run** → FAIL.
+- [x] **Step 2: Run** → FAIL.
 
-- [ ] **Step 3: Implement.** Edit `SHORTCUT_ACTIONS` and `SHORTCUT_DEFINITIONS`; add `shortcuts.gatherWindows.label` "Bring the windows here" / "Trae las ventanas aquí" and `.description` "Moves the widget and the panel to the screen your cursor is on." / "Mueve el widget y el panel a la pantalla donde está el cursor."; rename the four `shortcuts.moveOverlay*` key pairs to `shortcuts.moveWidget*` keeping their copy; delete `shortcuts.toggleVisibility.*`. In `index.ts`, rename the four move handlers, drop the `toggleVisibility` handler, and add `gatherWindows` (its body lands in Task 7 — until then it is `() => {}` with a comment naming the task, which the reviewer is told to expect).
+- [x] **Step 3: Implement.** Edit `SHORTCUT_ACTIONS` and `SHORTCUT_DEFINITIONS`; add `shortcuts.gatherWindows.label` "Bring the windows here" / "Trae las ventanas aquí" and `.description` "Moves the widget and the panel to the screen your cursor is on." / "Mueve el widget y el panel a la pantalla donde está el cursor."; rename the four `shortcuts.moveOverlay*` key pairs to `shortcuts.moveWidget*` keeping their copy; delete `shortcuts.toggleVisibility.*`. In `index.ts`, rename the four move handlers, drop the `toggleVisibility` handler, and add `gatherWindows` (its body lands in Task 7 — until then it is `() => {}` with a comment naming the task, which the reviewer is told to expect).
 
   `check-types` lists every fixture that must grow or shrink. Fix each honestly; no casts.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS.
+- [x] **Step 4: Run** `bun run verify` → PASS.
 
-- [ ] **Step 5: Commit** `feat(desktop): the shortcut set follows the two session windows`.
+- [x] **Step 5: Commit** `feat(desktop): the shortcut set follows the two session windows`.
 
 ---
 
@@ -405,7 +405,7 @@ export function formatAccelerator(accelerator: string, platform: Platform): stri
 export function usePlatform(): Platform; // from PlatformProvider, seeded before first paint
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it("writes macOS accelerators in macOS's own alphabet, with no separators", () => {
@@ -426,9 +426,9 @@ it("never writes Alt on a Mac, for any accelerator in the shipped set", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL.
+- [x] **Step 2: Run** → FAIL.
 
-- [ ] **Step 3: Implement.** Two label maps rather than one:
+- [x] **Step 3: Implement.** Two label maps rather than one:
 
 ```ts
 const MAC_LABELS: Record<string, string> = {
@@ -445,9 +445,9 @@ const PC_LABELS: Record<string, string> = {
 
 macOS joins with `""`, the others with `"+"`. `PlatformProvider` fetches `window.api.app.getPlatform()` in `main.tsx`'s `bootstrap()` alongside the other pre-paint reads, so no component ever renders the wrong alphabet for a frame. `sidebar.tsx`'s footer reads `usePlatform()` instead of `navigator.platform`.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS. Launch and read the Shortcuts page: every row shows macOS symbols, no "Alt", no "Ctrl/⌘".
+- [x] **Step 4: Run** `bun run verify` → PASS. Launch and read the Shortcuts page: every row shows macOS symbols, no "Alt", no "Ctrl/⌘".
 
-- [ ] **Step 5: Commit** `feat(desktop): accelerators are written in the running platform's alphabet`.
+- [x] **Step 5: Commit** `feat(desktop): accelerators are written in the running platform's alphabet`.
 
 ---
 
@@ -468,7 +468,7 @@ export function isReachable(bounds: Rect, workAreas: readonly Rect[], minVisible
 export function rehomeBounds(bounds: Rect, fallback: Rect): Rect;
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 const LAPTOP = { x: 0, y: 25, width: 1440, height: 875 };
@@ -489,13 +489,13 @@ it("rehomes a stranded window centred on the fallback, keeping its size", () => 
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL.
+- [x] **Step 2: Run** → FAIL.
 
-- [ ] **Step 3: Implement** both functions with no Electron import (`minVisible` defaults to 80). In `index.ts`, subscribe to `screen.on("display-removed")` and, for the widget and the panel, rehome any window whose bounds are no longer reachable onto `screen.getPrimaryDisplay().workArea`, persisting the new bounds through the store each already uses. Implement `gatherWindows` in the same edit: move both windows onto the work area of `screen.getDisplayNearestPoint(screen.getCursorScreenPoint())`, the widget keeping its size and the panel keeping its own.
+- [x] **Step 3: Implement** both functions with no Electron import (`minVisible` defaults to 80). In `index.ts`, subscribe to `screen.on("display-removed")` and, for the widget and the panel, rehome any window whose bounds are no longer reachable onto `screen.getPrimaryDisplay().workArea`, persisting the new bounds through the store each already uses. Implement `gatherWindows` in the same edit: move both windows onto the work area of `screen.getDisplayNearestPoint(screen.getCursorScreenPoint())`, the widget keeping its size and the panel keeping its own.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS. Manually, if a second display is available: put the panel on it, unplug it, and confirm the panel reappears on the primary display. If no second display is available, say so rather than claiming the manual check passed.
+- [x] **Step 4: Run** `bun run verify` → PASS. Manually, if a second display is available: put the panel on it, unplug it, and confirm the panel reappears on the primary display. If no second display is available, say so rather than claiming the manual check passed.
 
-- [ ] **Step 5: Commit** `feat(desktop): a window on a display that disappears comes home`.
+- [x] **Step 5: Commit** `feat(desktop): a window on a display that disappears comes home`.
 
 ---
 
@@ -505,13 +505,13 @@ it("rehomes a stranded window centred on the fallback, keeping its size", () => 
 
 - Modify: `apps/desktop/e2e/app.spec.ts`, `capture.spec.ts`, `transcription-replay.spec.ts`, `e2e/overlay-acceptance/helpers.ts`, `docs/progress.md`, `docs/superpowers/specs/2026-09-07-detached-panel-window-design.md`, this plan's checkboxes
 
-- [ ] **Step 1: Update the e2e suites.** Every window lookup that reads `surface=session` becomes `surface=widget`; the replay suite resolves a third window by `surface=panel` and reads the thread, the `engine-status` line and the `[data-speaker="them"]` bubbles from the panel's page. The tab-switch case switches the panel's own tabs. The layout measurement block is deleted with the `panel-slot` it measured — there is no shared surface left to measure, and saying so in a comment is part of this step. `capture.spec.ts` expands the widget in the widget window and asserts both meters reach `data-state="active"`.
+- [x] **Step 1: Update the e2e suites.** Every window lookup that reads `surface=session` becomes `surface=widget`; the replay suite resolves a third window by `surface=panel` and reads the thread, the `engine-status` line and the `[data-speaker="them"]` bubbles from the panel's page. The tab-switch case switches the panel's own tabs. The layout measurement block is deleted with the `panel-slot` it measured — there is no shared surface left to measure, and saying so in a comment is part of this step. `capture.spec.ts` expands the widget in the widget window and asserts both meters reach `data-state="active"`.
 
-- [ ] **Step 2: Run** `bun run verify`, then all four e2e suites, then `pgrep -fl whisper-server` → empty. Report the real numbers for each; a suite that skips is reported as skipped, never as passed.
+- [x] **Step 2: Run** `bun run verify`, then all four e2e suites, then `pgrep -fl whisper-server` → empty. Report the real numbers for each; a suite that skips is reported as skipped, never as passed.
 
-- [ ] **Step 3: Write the records** — a `docs/progress.md` entry in the shape of the existing ones: why the panel became its own window, what the widget lost and why, the shortcut retirement and rename with the silent-rebinding cost, the accelerator adapter, the display recovery, every gate with its real output, and what is deliberately still not done (Ask without a typed question; the pixel-level content-protection steps that self-skip on this machine, which the third window inherits). Mark the spec implemented with its PR numbers.
+- [x] **Step 3: Write the records** — a `docs/progress.md` entry in the shape of the existing ones: why the panel became its own window, what the widget lost and why, the shortcut retirement and rename with the silent-rebinding cost, the accelerator adapter, the display recovery, every gate with its real output, and what is deliberately still not done (Ask without a typed question; the pixel-level content-protection steps that self-skip on this machine, which the third window inherits). Mark the spec implemented with its PR numbers.
 
-- [ ] **Step 4: Commit** `docs: the detached panel window — progress entry, spec marked implemented`.
+- [x] **Step 4: Commit** `docs: the detached panel window — progress entry, spec marked implemented`.
 
 **Block 2 ends:** push, open the PR, detach the worktree.
 

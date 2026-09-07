@@ -23,7 +23,7 @@ import type { MessageKey } from "@invisible-assistant/i18n";
  * - `previousAnswer` / `nextAnswer` — jump between completed `ask` bubbles
  *   in the live thread (`src/renderer/src/features/thread/thread-view.tsx`).
  * - `scrollThreadUp` / `scrollThreadDown` — scroll the thread by shortcut,
- *   mirroring `moveOverlay*`'s "one action per direction" shape below (a
+ *   mirroring `moveWidget*`'s "one action per direction" shape below (a
  *   global shortcut binds one accelerator to one callback; there is no
  *   single "scroll" primitive).
  *
@@ -33,13 +33,24 @@ import type { MessageKey } from "@invisible-assistant/i18n";
  * the session window — and `showBaseApp` — brings the base app forward
  * during a session without ending it, the keyboard equivalent of the
  * widget's profile chevron.
+ *
+ * The detached-panel spec's shortcut task retires `toggleVisibility`
+ * outright rather than repointing it: nothing hides the widget any more — it
+ * is the session's status light, and the app is invisible to screen capture
+ * by construction, so hiding it protects nobody and costs the only
+ * reference a person has that capture is running. `togglePanel` — something
+ * done many times in a call, not an emergency that never happened — takes
+ * the short `CommandOrControl+\` chord that retiring `toggleVisibility`
+ * frees. `moveOverlay*` becomes `moveWidget*`, same accelerators: with two
+ * session windows, "overlay" no longer names one of them, and the widget is
+ * the one these actions move. `gatherWindows` brings both session windows to
+ * the screen the cursor is on.
  */
 export const SHORTCUT_ACTIONS = [
-  "moveOverlayUp",
-  "moveOverlayDown",
-  "moveOverlayLeft",
-  "moveOverlayRight",
-  "toggleVisibility",
+  "moveWidgetUp",
+  "moveWidgetDown",
+  "moveWidgetLeft",
+  "moveWidgetRight",
   "toggleClickThrough",
   "captureScreenshot",
   "previousAnswer",
@@ -48,6 +59,7 @@ export const SHORTCUT_ACTIONS = [
   "scrollThreadDown",
   "togglePanel",
   "showBaseApp",
+  "gatherWindows",
 ] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
@@ -90,12 +102,12 @@ export interface ShortcutDefinition {
  * The documented default set (`09-reimplementation-reference.md` §8, scoped
  * per ADR-0009): move is four discrete actions because
  * `globalShortcut.register` binds one accelerator to one callback — there is
- * no single "arrow key" primitive. Toggle visibility and toggle
- * click-through use `CommandOrControl+…`: Electron's own cross-platform
- * accelerator token resolves to Cmd on macOS and Ctrl on Windows/Linux from a
- * single string, so both platform columns are identical for those two
- * actions — unlike the move actions, which use a literally different
- * modifier per platform (`Alt` vs `Control`).
+ * no single "arrow key" primitive. Toggle click-through uses
+ * `CommandOrControl+…`: Electron's own cross-platform accelerator token
+ * resolves to Cmd on macOS and Ctrl on Windows/Linux from a single string,
+ * so both platform columns are identical for that action — unlike the move
+ * actions, which use a literally different modifier per platform (`Alt` vs
+ * `Control`).
  *
  * Phase 7's five additions all use `CommandOrControl+…` too, for the same
  * reason — `09` §8's own table gives one accelerator per action, not a
@@ -103,44 +115,43 @@ export interface ShortcutDefinition {
  * directly against `v44.1.1`'s own `docs/tutorial/keyboard-shortcuts.md`,
  * never assumed): `Return` is the canonical Enter key name (`Enter` is a
  * documented alias); `[` and `]` are literal, valid key codes; `Up`/`Down`
- * are the same arrow-key tokens `moveOverlayUp`/`moveOverlayDown` already
- * use above.
+ * are the same arrow-key tokens `moveWidgetUp`/`moveWidgetDown` already use
+ * above.
+ *
+ * `togglePanel` now uses `CommandOrControl+\` on both platforms — the
+ * accelerator retiring `toggleVisibility` freed (see the module doc above).
+ * `gatherWindows` follows the same per-platform-modifier shape as the move
+ * actions, since `G` alone is not a token that reads as "bring the windows
+ * here" without a modifier.
  */
 export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
   {
-    action: "moveOverlayUp",
+    action: "moveWidgetUp",
     macAccelerator: "Alt+Up",
     otherAccelerator: "Control+Up",
-    label: "shortcuts.moveOverlayUp.label",
-    description: "shortcuts.moveOverlayUp.description",
+    label: "shortcuts.moveWidgetUp.label",
+    description: "shortcuts.moveWidgetUp.description",
   },
   {
-    action: "moveOverlayDown",
+    action: "moveWidgetDown",
     macAccelerator: "Alt+Down",
     otherAccelerator: "Control+Down",
-    label: "shortcuts.moveOverlayDown.label",
-    description: "shortcuts.moveOverlayDown.description",
+    label: "shortcuts.moveWidgetDown.label",
+    description: "shortcuts.moveWidgetDown.description",
   },
   {
-    action: "moveOverlayLeft",
+    action: "moveWidgetLeft",
     macAccelerator: "Alt+Left",
     otherAccelerator: "Control+Left",
-    label: "shortcuts.moveOverlayLeft.label",
-    description: "shortcuts.moveOverlayLeft.description",
+    label: "shortcuts.moveWidgetLeft.label",
+    description: "shortcuts.moveWidgetLeft.description",
   },
   {
-    action: "moveOverlayRight",
+    action: "moveWidgetRight",
     macAccelerator: "Alt+Right",
     otherAccelerator: "Control+Right",
-    label: "shortcuts.moveOverlayRight.label",
-    description: "shortcuts.moveOverlayRight.description",
-  },
-  {
-    action: "toggleVisibility",
-    macAccelerator: "CommandOrControl+\\",
-    otherAccelerator: "CommandOrControl+\\",
-    label: "shortcuts.toggleVisibility.label",
-    description: "shortcuts.toggleVisibility.description",
+    label: "shortcuts.moveWidgetRight.label",
+    description: "shortcuts.moveWidgetRight.description",
   },
   {
     action: "toggleClickThrough",
@@ -186,15 +197,17 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
   },
   {
     action: "togglePanel",
-    // NOT the spec's own `CommandOrControl+\`: `toggleVisibility` has held
-    // that accelerator since Phase 3, and two actions cannot share one —
-    // `globalShortcut.register` gives it to whichever registers first and
-    // fails the other, which left this action silently dead on defaults.
-    // Shift keeps the mnemonic (the panel is the visibility toggle's
-    // neighbour) and matches how `scrollThread*` already vary an existing
-    // binding. `defaults-are-unique` below is what stops this recurring.
-    macAccelerator: "CommandOrControl+Shift+\\",
-    otherAccelerator: "CommandOrControl+Shift+\\",
+    // The spec's own `CommandOrControl+\`, now that `toggleVisibility` — the
+    // action that held it since Phase 3 — is retired rather than
+    // repointed: `globalShortcut.register` gives an accelerator to whichever
+    // action registers first and fails the other, which is why this action
+    // shipped on `CommandOrControl+Shift+\` instead (see the module doc
+    // above). Hiding the panel is something done many times in a call; the
+    // short chord belongs to the frequent action, not the retired one.
+    // `defaults-are-unique` below is what stops a collision like that
+    // recurring.
+    macAccelerator: "CommandOrControl+\\",
+    otherAccelerator: "CommandOrControl+\\",
     label: "shortcuts.togglePanel.label",
     description: "shortcuts.togglePanel.description",
   },
@@ -204,5 +217,12 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     otherAccelerator: "CommandOrControl+Shift+H",
     label: "shortcuts.showBaseApp.label",
     description: "shortcuts.showBaseApp.description",
+  },
+  {
+    action: "gatherWindows",
+    macAccelerator: "Alt+Shift+G",
+    otherAccelerator: "Control+Shift+G",
+    label: "shortcuts.gatherWindows.label",
+    description: "shortcuts.gatherWindows.description",
   },
 ];

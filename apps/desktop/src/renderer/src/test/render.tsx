@@ -3,12 +3,14 @@ import { render as rtlRender } from "@testing-library/react";
 import { CaptureVisibilityProvider } from "@renderer/app/capture-visibility-context";
 import { ClickThroughProvider } from "@renderer/app/click-through-context";
 import { I18nRoot } from "@renderer/app/i18n-root";
+import { PlatformProvider } from "@renderer/app/platform-context";
 import { SettingsProvider } from "@renderer/app/settings-context";
 import { ShortcutsProvider } from "@renderer/app/shortcuts-context";
 import { SessionProvider } from "@renderer/features/session/session-context";
 import {
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type Platform,
   type ShortcutAction,
   type ShortcutSettings,
 } from "@shared/types";
@@ -40,7 +42,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
  * (protected / clicks land normally) — matching `main.tsx`'s own bootstrap,
  * this is the initial value each provider starts with, independent of
  * whatever `installFakeApi()` was called with; pass the same value to both
- * when a test needs them to agree.
+ * when a test needs them to agree. `platform` defaults to `"mac"`, matching
+ * `DEFAULT_SHORTCUTS`'s own use of `macAccelerator` — so an unrelated test
+ * asserting a rendered accelerator label keeps seeing the same macOS symbols
+ * it always has, unless it explicitly asks for another platform.
  */
 export function renderWithProviders(
   ui: ReactElement,
@@ -49,18 +54,21 @@ export function renderWithProviders(
   clickThrough = false,
   shortcuts: ShortcutSettings = DEFAULT_SHORTCUTS,
   shortcutStatus: Record<ShortcutAction, boolean> = DEFAULT_STATUS,
+  platform: Platform = "mac",
 ) {
   return rtlRender(
-    <SettingsProvider initialSettings={settings}>
-      <I18nRoot>
-        <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
-          <ClickThroughProvider initialClickThrough={clickThrough}>
-            <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
-              <SessionProvider>{ui}</SessionProvider>
-            </ShortcutsProvider>
-          </ClickThroughProvider>
-        </CaptureVisibilityProvider>
-      </I18nRoot>
-    </SettingsProvider>,
+    <PlatformProvider initialPlatform={platform}>
+      <SettingsProvider initialSettings={settings}>
+        <I18nRoot>
+          <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
+            <ClickThroughProvider initialClickThrough={clickThrough}>
+              <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
+                <SessionProvider>{ui}</SessionProvider>
+              </ShortcutsProvider>
+            </ClickThroughProvider>
+          </CaptureVisibilityProvider>
+        </I18nRoot>
+      </SettingsProvider>
+    </PlatformProvider>,
   );
 }

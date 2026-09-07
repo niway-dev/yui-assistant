@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SHORTCUT_DEFINITIONS } from "@shared/types";
 import { formatAccelerator, recordedHotkeyToAccelerator } from "./shortcut-accelerator";
 
 describe("recordedHotkeyToAccelerator", () => {
@@ -48,16 +49,37 @@ describe("recordedHotkeyToAccelerator", () => {
 });
 
 describe("formatAccelerator", () => {
-  it("renders CommandOrControl as a combined Ctrl/⌘ label", () => {
-    expect(formatAccelerator("CommandOrControl+M")).toBe("Ctrl/⌘ + M");
+  it("writes macOS accelerators in macOS's own alphabet, with no separators", () => {
+    expect(formatAccelerator("CommandOrControl+Shift+\\", "mac")).toBe("⌘⇧\\");
+    // macOS writes the arrow, never the word — the same reason Alt is ⌥.
+    expect(formatAccelerator("Alt+Up", "mac")).toBe("⌥↑");
+    expect(formatAccelerator("CommandOrControl+Return", "mac")).toBe("⌘↩");
   });
 
-  it("renders platform-specific modifiers with their own labels", () => {
-    expect(formatAccelerator("Alt+Up")).toBe("Alt + Up");
-    expect(formatAccelerator("Control+Up")).toBe("Ctrl + Up");
+  it("writes Windows and Linux accelerators with their own words and separators", () => {
+    expect(formatAccelerator("CommandOrControl+Shift+\\", "windows")).toBe("Ctrl+Shift+\\");
+    expect(formatAccelerator("Control+Up", "linux")).toBe("Ctrl+Up");
+    expect(formatAccelerator("Alt+Up", "windows")).toBe("Alt+Up");
+  });
+
+  /**
+   * The real invariant, which naming Alt and Ctrl only approximates: on a Mac
+   * no part of an accelerator is an English word. Binding a future action to
+   * Tab, Space, Home or Delete would render that word and pass a test that
+   * only looked for those two names — the same defect, one key over. Function
+   * keys are the exception macOS itself writes as text.
+   */
+  it("never writes an English key name on a Mac, for any accelerator in the shipped set", () => {
+    for (const d of SHORTCUT_DEFINITIONS) {
+      const rendered = formatAccelerator(d.macAccelerator, "mac");
+      const words = rendered.match(/[A-Za-z]{2,}/g) ?? [];
+      const offenders = words.filter((word) => !/^F\d{1,2}$/.test(word));
+      expect(offenders, `${d.action} renders as "${rendered}"`).toEqual([]);
+    }
   });
 
   it("leaves an unrecognized token as-is rather than dropping it", () => {
-    expect(formatAccelerator("F13")).toBe("F13");
+    expect(formatAccelerator("F13", "mac")).toBe("F13");
+    expect(formatAccelerator("F13", "windows")).toBe("F13");
   });
 });

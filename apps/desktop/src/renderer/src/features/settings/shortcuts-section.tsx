@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { useHotkeyRecorder } from "@tanstack/react-hotkeys";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { SHORTCUT_DEFINITIONS, type ShortcutAction, type ShortcutDefinition } from "@shared/types";
+import {
+  SHORTCUT_DEFINITIONS,
+  type Platform,
+  type ShortcutAction,
+  type ShortcutDefinition,
+} from "@shared/types";
+import { usePlatform } from "@renderer/app/platform-context";
 import { useShortcuts } from "@renderer/app/shortcuts-context";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
@@ -25,6 +31,7 @@ import styles from "./settings.module.css";
  */
 export function ShortcutsSection() {
   const t = useTranslations();
+  const platform = usePlatform();
   const { shortcuts, status, updateShortcut, suspend, resume } = useShortcuts();
   const [recordingAction, setRecordingAction] = useState<ShortcutAction | null>(null);
 
@@ -71,6 +78,7 @@ export function ShortcutsSection() {
           key={definition.action}
           definition={definition}
           accelerator={shortcuts[definition.action]}
+          platform={platform}
           registered={status[definition.action]}
           isRecording={recordingAction === definition.action}
           recordingDisabled={recordingAction !== null && recordingAction !== definition.action}
@@ -85,6 +93,7 @@ export function ShortcutsSection() {
 interface ShortcutRowProps {
   definition: ShortcutDefinition;
   accelerator: string;
+  platform: Platform;
   registered: boolean;
   isRecording: boolean;
   recordingDisabled: boolean;
@@ -95,6 +104,7 @@ interface ShortcutRowProps {
 function ShortcutRow({
   definition,
   accelerator,
+  platform,
   registered,
   isRecording,
   recordingDisabled,
@@ -116,7 +126,7 @@ function ShortcutRow({
       </div>
       <div className={styles.shortcutControls}>
         <span className={styles.accelerator}>
-          {isRecording ? t("shortcuts.recording") : formatAccelerator(accelerator)}
+          {isRecording ? t("shortcuts.recording") : formatAccelerator(accelerator, platform)}
         </span>
         {isRecording ? (
           <Button onClick={onCancelRecording}>{t("common.cancel")}</Button>

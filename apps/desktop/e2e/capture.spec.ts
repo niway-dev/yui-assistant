@@ -11,9 +11,11 @@ import { _electron as electron, expect, test, type ElectronApplication } from "@
  * Tap opted out).
  *
  * Capture has no standalone trigger any more: the session owns it (spec
- * "Data flow"), the session window owns the session, and the meters live in
- * the expanded widget. So this drives the real flow end to end — onboarding,
- * a profile, Home's Start, the widget — rather than a test-only Start button.
+ * "Data flow"), and of the two session windows it is the *widget* that owns
+ * capture — `useSessionCapture` is mounted by the widget's surface and by
+ * nothing else, which is why its meters are the only ones there are. So this
+ * drives the real flow end to end — onboarding, a profile, Home's Start, the
+ * widget — rather than a test-only Start button.
  *
  * This needs real OS grants, so it self-skips honestly rather than faking a
  * pass: on macOS, Screen Recording and Microphone must both read `granted`
@@ -24,11 +26,20 @@ import { _electron as electron, expect, test, type ElectronApplication } from "@
 const APP_ENTRY = join(__dirname, "../out/main/index.js");
 
 /**
- * Which of the two windows the OS is showing, read from main itself rather
+ * Which of the three windows the OS is showing, read from main itself rather
  * than inferred from the renderer — "back to the base app" is a window-router
  * decision (`src/main/windows/window-router.ts`), and only main can see it.
+ *
+ * All three are named, not just the one being watched: `onSessionClosed`
+ * hides the widget *and* the panel and shows main, so naming only two of them
+ * would let a panel left on screen after Stop pass unnoticed. The surface
+ * names are the ones the router actually loads (`AppSurface`) — a lookup for
+ * a surface that no longer exists resolves to `undefined` and reads as
+ * "hidden", which is a silently passing assertion rather than a failing one.
  */
-function visibleWindows(app: ElectronApplication): Promise<{ main: boolean; session: boolean }> {
+function visibleWindows(
+  app: ElectronApplication,
+): Promise<{ main: boolean; widget: boolean; panel: boolean }> {
   return app.evaluate(({ BrowserWindow }) => {
     const bySurface = (surface: string) =>
       BrowserWindow.getAllWindows().find((window) =>
@@ -36,7 +47,8 @@ function visibleWindows(app: ElectronApplication): Promise<{ main: boolean; sess
       );
     return {
       main: bySurface("main")?.isVisible() ?? false,
-      session: bySurface("session")?.isVisible() ?? false,
+      widget: bySurface("widget")?.isVisible() ?? false,
+      panel: bySurface("panel")?.isVisible() ?? false,
     };
   });
 }
@@ -69,10 +81,10 @@ test("a session brings both of the widget's meters live, and Stop returns to the
     expect(disabled.split(",")).toContain("MacCatapLoopbackAudioForScreenShare");
 
     // Not `app.firstWindow()`: it resolves on Playwright's first `page` event
-    // (CDP attach order), not window creation order — with both windows
+    // (CDP attach order), not window creation order — with all three windows
     // created in the same tick (`src/main/index.ts`) that can return the
-    // session window instead of the base app. Wait for the base window by its
-    // own URL instead, the same idiom the other suites use.
+    // widget or the panel instead of the base app. Wait for the base window by
+    // its own URL instead, the same idiom the other suites use.
     const page =
       app.windows().find((p) => p.url().includes("surface=main")) ??
       (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=main") }));
@@ -114,13 +126,16 @@ test("a session brings both of the widget's meters live, and Stop returns to the
 
     // Stop closes the session, and the router hands the screen back
     // (`onSessionClosed`) — the one observable that "the call ended" really
-    // happened rather than the widget merely redrawing.
+    // happened rather than the widget merely redrawing. Both session windows
+    // have to go: the panel is its own window now, and a panel still floating
+    // over the base app after Stop is exactly the failure this asserts away.
     await widget.getByRole("button", { name: /^Stop/ }).click();
     await expect
       .poll(() => visibleWindows(app), { timeout: 15_000 })
       .toEqual({
         main: true,
-        session: false,
+        widget: false,
+        panel: false,
       });
   } finally {
     await app.close();

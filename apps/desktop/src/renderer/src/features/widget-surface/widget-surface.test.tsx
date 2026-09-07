@@ -136,10 +136,13 @@ describe("WidgetSurface", () => {
 
     await user.click(widgetButton(t.expand));
 
-    // Cmd+Shift+backslash, not the spec's original Cmd+backslash:
-    // `toggleVisibility` has held that one since Phase 3 and two actions
-    // cannot share an accelerator (see shortcuts.test.ts's collision guard).
-    expect(screen.getByText("Ctrl/⌘ + ⇧ + \\")).toBeInTheDocument();
+    // The spec's original Cmd+backslash: `toggleVisibility`, the action
+    // that held it since Phase 3, is now retired rather than repointed
+    // (see shortcuts.ts's module doc and shortcuts.test.ts's collision
+    // guard).
+    // The test harness seeds "mac" by default (`renderWithProviders`'s own
+    // doc comment) — no separator, and CommandOrControl reads as ⌘ alone.
+    expect(screen.getByText("⌘\\")).toBeInTheDocument();
   });
 
   /**

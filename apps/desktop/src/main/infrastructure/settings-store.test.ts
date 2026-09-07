@@ -6,19 +6,19 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { SettingsStore } from "./settings-store";
 
 const DEFAULT_SHORTCUTS: ShortcutSettings = {
-  moveOverlayUp: "Alt+Up",
-  moveOverlayDown: "Alt+Down",
-  moveOverlayLeft: "Alt+Left",
-  moveOverlayRight: "Alt+Right",
-  toggleVisibility: "CommandOrControl+\\",
+  moveWidgetUp: "Alt+Up",
+  moveWidgetDown: "Alt+Down",
+  moveWidgetLeft: "Alt+Left",
+  moveWidgetRight: "Alt+Right",
   toggleClickThrough: "CommandOrControl+M",
   captureScreenshot: "CommandOrControl+Return",
   previousAnswer: "CommandOrControl+[",
   nextAnswer: "CommandOrControl+]",
   scrollThreadUp: "CommandOrControl+Shift+Up",
   scrollThreadDown: "CommandOrControl+Shift+Down",
-  togglePanel: "CommandOrControl+Shift+\\",
+  togglePanel: "CommandOrControl+\\",
   showBaseApp: "CommandOrControl+Shift+H",
+  gatherWindows: "Alt+Shift+G",
 };
 
 describe("SettingsStore", () => {
@@ -90,10 +90,10 @@ describe("SettingsStore", () => {
     const s = store();
     const settings = s.get();
     settings.theme = "dark";
-    settings.shortcuts.moveOverlayUp = "Control+Up";
+    settings.shortcuts.moveWidgetUp = "Control+Up";
 
     expect(s.get().theme).toBe("system");
-    expect(s.get().shortcuts.moveOverlayUp).toBe("Alt+Up");
+    expect(s.get().shortcuts.moveWidgetUp).toBe("Alt+Up");
   });
 
   it("writes valid JSON to disk", () => {
@@ -163,14 +163,14 @@ describe("SettingsStore", () => {
         JSON.stringify({
           locale: "en",
           theme: "system",
-          shortcuts: { ...DEFAULT_SHORTCUTS, moveOverlayUp: 12345, toggleVisibility: "" },
+          shortcuts: { ...DEFAULT_SHORTCUTS, moveWidgetUp: 12345, gatherWindows: "" },
         }),
       );
 
       expect(store().get().shortcuts).toEqual({
         ...DEFAULT_SHORTCUTS,
-        moveOverlayUp: DEFAULT_SHORTCUTS.moveOverlayUp,
-        toggleVisibility: DEFAULT_SHORTCUTS.toggleVisibility,
+        moveWidgetUp: DEFAULT_SHORTCUTS.moveWidgetUp,
+        gatherWindows: DEFAULT_SHORTCUTS.gatherWindows,
       });
     });
 

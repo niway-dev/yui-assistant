@@ -92,14 +92,15 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
 
   try {
     // Not `app.firstWindow()`: it resolves on Playwright's first `page` event
-    // (CDP attach order), not window creation order — with both windows
+    // (CDP attach order), not window creation order — with all three windows
     // created in the same tick (`src/main/index.ts`) that can return the
-    // session window instead of the base app this test drives. Wait for the
-    // base window by its own URL instead.
+    // widget or the panel instead of the base app this test drives. Wait for
+    // the base window by its own URL instead.
     // Look among the windows that already exist before waiting for an event:
     // Playwright holds the app inside `whenReady()` until its own listeners are
-    // wired, so the event cannot be missed here — but the session-window lookup
-    // below is written the same way, and one idiom is easier to trust than two.
+    // wired, so the event cannot be missed here — but the two session-window
+    // lookups below are written the same way, and one idiom is easier to trust
+    // than two.
     const page =
       app.windows().find((p) => p.url().includes("surface=main")) ??
       (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=main") }));

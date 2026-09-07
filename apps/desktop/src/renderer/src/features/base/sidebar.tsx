@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
-import type { PermissionStatus } from "@shared/types";
+import type { PermissionStatus, Platform } from "@shared/types";
+import { usePlatform } from "@renderer/app/platform-context";
 import styles from "./base.module.css";
 import type { BasePage } from "./base-app";
 
@@ -31,8 +32,19 @@ export interface SidebarProps {
  * the footer is this component's own concern, not something `BaseApp`
  * threads through as props.
  */
+/**
+ * The platform's own name, not the token the app passes around internally.
+ * `usePlatform()` answers "mac"; a person reading a footer expects "macOS".
+ */
+const PLATFORM_LABEL_KEY: Record<Platform, MessageKey> = {
+  mac: "base.platformMac",
+  windows: "base.platformWindows",
+  linux: "base.platformLinux",
+};
+
 export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
   const t = useTranslations();
+  const platform = usePlatform();
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus | null>(null);
   const [version, setVersion] = useState<string | null>(null);
 
@@ -81,7 +93,7 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
         )}
         {version && (
           <p className={styles.footerLine}>
-            {t("base.versionLine", { version, platform: navigator.platform })}
+            {t("base.versionLine", { version, platform: t(PLATFORM_LABEL_KEY[platform]) })}
           </p>
         )}
       </div>
