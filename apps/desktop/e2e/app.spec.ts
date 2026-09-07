@@ -39,9 +39,13 @@ test("the built app opens a window whose renderer cannot reach Node", async () =
     // two windows now created in the same tick (`src/main/index.ts`), that
     // occasionally returns the session window instead of the base app. Wait
     // for the base window by its own URL instead.
-    const page = await app.waitForEvent("window", {
-      predicate: (p) => p.url().includes("surface=main"),
-    });
+    // Look among the windows that already exist before waiting for an event:
+    // Playwright holds the app inside `whenReady()` until its own listeners are
+    // wired, so the event cannot be missed here — but the session-window lookup
+    // below is written the same way, and one idiom is easier to trust than two.
+    const page =
+      app.windows().find((p) => p.url().includes("surface=main")) ??
+      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=main") }));
     await page.waitForLoadState("domcontentloaded");
 
     // The window exists and is really this app's shell, not a blank page.

@@ -179,7 +179,7 @@ Preload: follow the file's existing listener-wrapping pattern for `onChanged`/`o
 
 Fake API: `initial.currentSession` becomes `Partial<CurrentSession> & { sessionId: string; profileSlug: string }` and is completed with `startedAt: 1_700_000_000_000` and `settings: { audioMode: "both", captureDisplayId: null, transcriptionMode: "local-whisper", reasoningMode: "gemini" }` so every existing test keeps its two-field seed; `session.start` records `(profileSlug, settings)` in `state.sessionStarts: Array<{ profileSlug; settings? }>`, sets `currentSession` with those defaults, and calls every `onChanged` listener; `session.close` sets `null` and calls them; `state.emitSessionChanged(session)` is exposed; `sessionWindow.setLayout` records `state.layouts: SessionWindowLayout[]`; `onTogglePanel` keeps a listener set with `state.emitTogglePanel()`; `app.showBase` records `state.showBaseCalls`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `surface.test.ts`:
 
@@ -221,10 +221,10 @@ describe("isSessionWindowLayout", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd apps/desktop && bunx vitest run surface session.test` → FAIL (modules/guards missing).
-- [ ] **Step 3: Implement** the files above; re-export from `index.ts` (`APP_SURFACES`, `resolveSurface`, `WIDGET_STATES`, `isSessionWindowLayout`, `isSessionSettings` as values; `AppSurface`, `WidgetState`, `SessionWindowLayout`, `SessionSettings` as types).
-- [ ] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS (existing renderer tests compile against the extended fake).
-- [ ] **Step 5: Commit** `feat(desktop): surface, per-session settings and session-window contracts`.
+- [x] **Step 2: Run** `cd apps/desktop && bunx vitest run surface session.test` → FAIL (modules/guards missing).
+- [x] **Step 3: Implement** the files above; re-export from `index.ts` (`APP_SURFACES`, `resolveSurface`, `WIDGET_STATES`, `isSessionWindowLayout`, `isSessionSettings` as values; `AppSurface`, `WidgetState`, `SessionWindowLayout`, `SessionSettings` as types).
+- [x] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS (existing renderer tests compile against the extended fake).
+- [x] **Step 5: Commit** `feat(desktop): surface, per-session settings and session-window contracts`.
 
 ---
 
@@ -241,7 +241,7 @@ Spec "Per-session settings versus defaults".
 
 - Produces: `CreateSessionInput.settings?: Record<string, unknown>`; `SessionMetadata.settings?: Record<string, unknown>` — opaque to this package (the app's per-session settings; the app validates them on read). Absent on sessions written before this field existed.
 
-- [ ] **Step 1: Write the failing test** (append to `session-store.test.ts`, using its existing temp-dir helpers)
+- [x] **Step 1: Write the failing test** (append to `session-store.test.ts`, using its existing temp-dir helpers)
 
 ```ts
 describe("session settings (two-surface flow)", () => {
@@ -254,10 +254,10 @@ describe("session settings (two-surface flow)", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `cd packages/overlay-core && bunx vitest run session-store` → FAIL.
-- [ ] **Step 3: Implement:** add the optional field to both interfaces with the doc comment above; in `createSession` copy `input.settings` onto the metadata only when defined (`...(input.settings ? { settings: input.settings } : {})`).
-- [ ] **Step 4: Run** `cd packages/overlay-core && bun run test` → PASS.
-- [ ] **Step 5: Commit** `feat(overlay-core): session metadata carries an opaque per-session settings object`.
+- [x] **Step 2: Run** `cd packages/overlay-core && bunx vitest run session-store` → FAIL.
+- [x] **Step 3: Implement:** add the optional field to both interfaces with the doc comment above; in `createSession` copy `input.settings` onto the metadata only when defined (`...(input.settings ? { settings: input.settings } : {})`).
+- [x] **Step 4: Run** `cd packages/overlay-core && bun run test` → PASS.
+- [x] **Step 5: Commit** `feat(overlay-core): session metadata carries an opaque per-session settings object`.
 
 ---
 
@@ -284,7 +284,7 @@ getCurrentSession(): CurrentSession | null;
 export interface RegisterSessionIpcOptions { /* existing */ onClosed?: (sessionId: string) => void }
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `session-manager.test.ts` (in the existing describe, using its `new SessionManager({...})` pattern; every existing construction gains `defaultSettings: () => DEFAULTS` where `const DEFAULTS: SessionSettings = { audioMode: "both", captureDisplayId: null, transcriptionMode: "local-whisper", reasoningMode: "gemini" }`):
 
@@ -349,8 +349,8 @@ it("start passes the session settings through", async () => {
 
 (`installFakeApi()` with no `currentSession` must still expose default `settings` through a `state.defaultSessionSettings` value if `state.currentSession` is null — add that to the fake in this task; use it in the tests above instead of `state.currentSession!.settings`.)
 
-- [ ] **Step 2: Run** the three suites → FAIL.
-- [ ] **Step 3: Implement**
+- [x] **Step 2: Run** the three suites → FAIL.
+- [x] **Step 3: Implement**
 
 `session-manager.ts`: add `defaultSettings` to deps; `startSession(profileSlug, settings?)` passes `settings` to `createSession` when given; `getCurrentSession()` returns `null` or `{ sessionId, profileSlug, startedAt: this.current.startedAt, settings: isSessionSettings(this.current.settings) ? this.current.settings : this.deps.defaultSettings() }`. Keep `getCurrentSessionId`/`getCurrentProfileSlug`.
 
@@ -360,8 +360,8 @@ it("start passes the session settings through", async () => {
 
 `index.ts`: pass `defaultSettings: () => { const s = settings.get(); return { audioMode: s.audioMode, captureDisplayId: s.captureDisplayId, transcriptionMode: s.transcriptionMode, reasoningMode: s.reasoningMode }; }` to `SessionManager` (a `sessionSettingsFrom(settings: AppSettings): SessionSettings` helper in `session-manager.ts`, exported and reused by Home in Block 2).
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS.
-- [ ] **Step 5: Commit** `feat(desktop): sessions start with their own settings; main broadcasts session:changed`.
+- [x] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS.
+- [x] **Step 5: Commit** `feat(desktop): sessions start with their own settings; main broadcasts session:changed`.
 
 ---
 
@@ -396,7 +396,7 @@ export interface RegisterOverlayWindowOptions { /* existing */ minSize?: { width
 export interface OverlayWindow { /* existing */ setSize(size: { width: number; height: number }, resizable: boolean): void }
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `load-renderer.test.ts`:
 
@@ -430,8 +430,8 @@ describe("loadRenderer", () => {
 
 `overlay-window-state.test.ts` (append): a store constructed with `defaults: { width: 1100, height: 760 }` returns those when no file exists, and still enforces `MIN_WINDOW_SIZE`.
 
-- [ ] **Step 2: Run** `cd apps/desktop && bunx vitest run load-renderer overlay-window-state` → FAIL.
-- [ ] **Step 3: Implement**
+- [x] **Step 2: Run** `cd apps/desktop && bunx vitest run load-renderer overlay-window-state` → FAIL.
+- [x] **Step 3: Implement**
 
 `load-renderer.ts` — the body of today's `loadOverlayRenderer` in `index.ts`, generalised: the `setWindowOpenHandler` external-URL denial stays in `index.ts`'s adapter (it needs `shell`); this function only chooses the URL. For the dev URL, build it with `new URL(devServerUrl)` and `url.searchParams.set("surface", surface)`.
 
@@ -508,8 +508,8 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
 
 `overlay-window.ts`: use `options.minSize ?? MIN_WINDOW_SIZE` for `minWidth`/`minHeight`; `persistBoundsOnChange(window, store, shouldPersistSize)` writes `{ x, y }` merged with the store's current size when `shouldPersistSize()` is false (`store.update({ ...store.get(), x, y })`) and the full bounds when true; add `setSize: ({ width, height }, resizable) => { window.setResizable(resizable); window.setSize(width, height, false); }`.
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS.
-- [ ] **Step 5: Commit** `feat(desktop): surface-aware renderer loader and a protected main window`.
+- [x] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS.
+- [x] **Step 5: Commit** `feat(desktop): surface-aware renderer loader and a protected main window`.
 
 ---
 
@@ -551,7 +551,7 @@ export interface WindowRouter {
 export function createWindowRouter(options: WindowRouterOptions): WindowRouter;
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -606,8 +606,8 @@ describe("window router", () => {
 });
 ```
 
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** the router as a closure over `sessionActive` and the two windows, exactly the semantics the tests pin. **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(desktop): window router — which surface is visible follows the session lifecycle`.
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement** the router as a closure over `sessionActive` and the two windows, exactly the semantics the tests pin. **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `feat(desktop): window router — which surface is visible follows the session lifecycle`.
 
 ---
 
@@ -642,7 +642,7 @@ export function App({ surface }: { surface: AppSurface })
 renderWithProviders(ui, settings?, captureVisible?, clickThrough?, shortcuts?, shortcutStatus?)   // unchanged signature; SessionSurface tests render their component directly
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `session-window.ipc.test.ts` (same electron mock helpers): `session-window:set-layout` with a valid layout calls `onLayout`; an invalid payload rejects with `/layout/`; `broadcastTogglePanel` sends `session-window:toggle-panel` to the window `getSessionWindow` returns and nothing when it returns `null`.
 
@@ -699,8 +699,8 @@ describe("useSessionCapture", () => {
 
 `session-controls.test.tsx`: the two cases that asserted `captureEngine.start`/`stop` calls from the controls are updated to assert they are **not** called anymore (capture now belongs to the session window); the Start/Close IPC assertions stay.
 
-- [ ] **Step 2: Run** `cd apps/desktop && bunx vitest run session-window.ipc use-session-capture app.test session-controls` → FAIL.
-- [ ] **Step 3: Implement**
+- [x] **Step 2: Run** `cd apps/desktop && bunx vitest run session-window.ipc use-session-capture app.test session-controls` → FAIL.
+- [x] **Step 3: Implement**
 
 `use-session-capture.ts`: the logic lifted from `SessionControls.handleStart`/`handleClose` — in an effect keyed on `currentSession?.sessionId`, when a session is current and capture is not `paused`, read `window.api.transcription.getState()` and call `captureEngine.start({ audioMode: currentSession.settings.audioMode, captureDisplayId: currentSession.settings.captureDisplayId, session: engineRunId ? { sessionId, engineRunId } : null })` (restarting a standalone run first, as the controls did); `pause` = `captureEngine.stop()` + `paused = true`; `resume` = the same start + `paused = false`; `stop` = `captureEngine.stop()` then `close()` from `useSession()`. When `currentSession` becomes `null`, `captureEngine.stop()`.
 
@@ -759,8 +759,8 @@ Remove the `ready-to-show → showInactive()` from `overlay-window.ts` (the rout
 
 `registerSessionIpc` gains `onStarted: (id) => { transcriptionService.start(id); router.onSessionStarted(); }` and `onClosed: () => router.onSessionClosed()`. Shortcut handlers: `moveOverlay*`/`toggleClickThrough` act on `router.sessionTarget()` (no-op when `null`), `toggleVisibility: () => router.toggleVisibility()`. `app.on("activate")` → `router.activate()`. Tray `showApp: () => router.showBase()`. Delete `loadOverlayRenderer`.
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS. Then `bun run build && ./node_modules/.bin/electron out/main/index.js`: the base app opens (tabs still there); Start session → it hides and the session window appears with the status line and the Close button; Close → the base app returns. `bun run test:e2e` → 1 passed (main is the first window). `bun run test:e2e:overlay`: expected to fail until Task 7 adjusts its helpers — run it and record.
-- [ ] **Step 5: Commit** `feat(desktop): two protected windows routed by the session lifecycle; capture owned by the session window`.
+- [x] **Step 4: Run** `cd apps/desktop && bun run check-types && bun run test` → PASS. Then `bun run build && ./node_modules/.bin/electron out/main/index.js`: the base app opens (tabs still there); Start session → it hides and the session window appears with the status line and the Close button; Close → the base app returns. `bun run test:e2e` → 1 passed (main is the first window). `bun run test:e2e:overlay`: expected to fail until Task 7 adjusts its helpers — run it and record.
+- [x] **Step 5: Commit** `feat(desktop): two protected windows routed by the session lifecycle; capture owned by the session window`.
 
 ---
 
@@ -772,11 +772,18 @@ Spec "Testing" (end to end).
 
 - Modify: `apps/desktop/e2e/overlay-acceptance/helpers.ts`, `apps/desktop/e2e/transcription-replay.spec.ts`, `apps/desktop/e2e/capture.spec.ts`
 
-- [ ] **Step 1: `helpers.ts`** — every `BrowserWindow.getAllWindows()[0]` becomes a lookup of the session window: `BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("surface=session")) ?? BrowserWindow.getAllWindows()[0]` (in acceptance-marker mode the session window is a `data:` URL, so the fallback keeps the harness working when it is the only visible window; assert in `launchOverlayApp` that exactly one window is visible).
-- [ ] **Step 2: `transcription-replay.spec.ts`** — after "Start session" the assertions run against the **session window's page**: `const sessionPage = await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=session") })` (or find it among `app.windows()`), and the tab-switch case becomes: from the base app window (`page`), click Settings then Overlay while the session page keeps receiving bubbles — the base app being hidden does not matter to Playwright. The engine-run-id and child-gone checks are unchanged.
-- [ ] **Step 3: `capture.spec.ts`** — unchanged in this block (the capture card still exists in the main window); confirm it passes.
-- [ ] **Step 4: Run** `cd apps/desktop && bun run test:e2e && bun run test:e2e:overlay && bun run test:e2e:transcription && bun run test:e2e:capture` → 1 / 4 (+2 skipped) / 1 / 1 passed.
-- [ ] **Step 5: Commit** `test(desktop): e2e harnesses address the session window; replay test drives the two-window flow`.
+- [x] **Step 1: `helpers.ts`** — every `BrowserWindow.getAllWindows()[0]` becomes a lookup of the session window: `BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("surface=session")) ?? BrowserWindow.getAllWindows()[0]` (in acceptance-marker mode the session window is a `data:` URL, so the fallback keeps the harness working when it is the only visible window; assert in `launchOverlayApp` that exactly one window is visible).
+- [x] **Step 2: `transcription-replay.spec.ts`** — after "Start session" the assertions run against the **session window's page**: `const sessionPage = await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=session") })` (or find it among `app.windows()`), and the tab-switch case becomes: from the base app window (`page`), click Settings then Overlay while the session page keeps receiving bubbles — the base app being hidden does not matter to Playwright. The engine-run-id and child-gone checks are unchanged.
+- [x] **Step 3: `capture.spec.ts`** — unchanged in this block (the capture card still exists in the main window); confirm it passes.
+- [x] **Step 4: Run** `cd apps/desktop && bun run test:e2e && bun run test:e2e:overlay && bun run test:e2e:transcription && bun run test:e2e:capture` → 1 / 4 (+2 skipped) / 1 / 1 passed.
+- [x] **Step 5: Commit** `test(desktop): e2e harnesses address the session window; replay test drives the two-window flow`.
+
+**Execution note (Step 2, decided during Block 1):** the bubble and `engine-status`
+assertions stayed on the base app's page. `SessionSurface` is a placeholder until Block 3,
+so that DOM does not exist on the session window yet; the session page is asserted only on
+its status line, which proves the two-window start flow. Block 3 moves the rest. `app.spec.ts`
+also joined this task: `firstWindow()` resolves on CDP attach order rather than window
+creation order, so both specs now wait for the window whose URL carries `surface=main`.
 
 **Block 1 ends:** push `feat/two-surface-1-windows`, open PR 1 as ready for review, targeting `feat/phase-11-live-transcription-pipeline` (or `main` once #14 is merged). Then branch `feat/two-surface-2-home` from it.
 
@@ -885,6 +892,11 @@ export function resolveSessionWindowSize(layout: SessionWindowLayout, storedPane
 ---
 
 ### Task 11: renderer — the widget, both states, with the session surface's hooks
+
+**Carried forward from Block 1 (Task 7):** once the widget and its thread render in the
+session window, move the `data-speaker="them"` bubble assertions and the `engine-status`
+check in `e2e/transcription-replay.spec.ts` from the base app's page onto `sessionPage`,
+which that spec already resolves.
 
 **Files:**
 

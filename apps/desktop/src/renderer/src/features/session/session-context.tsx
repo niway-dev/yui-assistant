@@ -86,8 +86,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // No re-read here: `start()` only returns the new `sessionId`, and
         // main is the one place that knows `startedAt` and the resolved
         // `settings` (spec "Per-session settings versus defaults") — but
-        // main also broadcasts `session:changed` right after this IPC call
-        // resolves, and the `onChanged` subscription above is what sets
+        // main also broadcasts `session:changed` from inside the handler,
+        // before this IPC call resolves, and the subscription above sets
         // `currentSession`. A second re-fetch here would just be a race with
         // that broadcast for no benefit.
         await window.api.session.start(profileSlug, settings);
