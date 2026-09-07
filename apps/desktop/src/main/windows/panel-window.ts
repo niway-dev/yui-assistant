@@ -3,10 +3,7 @@ import { resolveContentProtection } from "../overlay/capture-visibility";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
-import {
-  platformOverlayActions,
-  type PlatformOverlayAction,
-} from "../overlay/platform-overlay-actions";
+import { applyPlatformActions, platformOverlayActions } from "../overlay/platform-overlay-actions";
 
 /** The panel's own fixed size the very first time it opens, before it has ever been resized. */
 export const PANEL_DEFAULT_SIZE = { width: 680, height: 760 } as const;
@@ -146,26 +143,4 @@ export function registerPanelWindow(options: RegisterPanelWindowOptions): PanelW
       return contentProtectionEnabled;
     },
   };
-}
-
-function applyPlatformActions(
-  window: BrowserWindow,
-  actions: readonly PlatformOverlayAction[],
-): void {
-  for (const action of actions) {
-    switch (action.call) {
-      case "setAlwaysOnTop":
-        window.setAlwaysOnTop(...action.args);
-        break;
-      case "setVisibleOnAllWorkspaces":
-        window.setVisibleOnAllWorkspaces(...action.args);
-        break;
-      case "setSkipTaskbar":
-        window.setSkipTaskbar(...action.args);
-        break;
-      case "setHiddenInMissionControl":
-        window.setHiddenInMissionControl(...action.args);
-        break;
-    }
-  }
 }

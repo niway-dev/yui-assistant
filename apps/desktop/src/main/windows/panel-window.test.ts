@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { firstPanelPosition, PANEL_DEFAULT_SIZE } from "./panel-window";
+import { firstPanelPosition, PANEL_DEFAULT_SIZE, PANEL_MIN_SIZE } from "./panel-window";
+
+describe("the panel's sizes", () => {
+  /**
+   * Pinned because nothing else does. The default is what a person sees the
+   * first time and the floor is what `BrowserWindow`'s `minWidth`/`minHeight`
+   * enforce, so a silent edit to either changes the product without any test
+   * noticing.
+   */
+  it("are the sizes the panel ships with", () => {
+    expect(PANEL_DEFAULT_SIZE).toEqual({ width: 680, height: 760 });
+    expect(PANEL_MIN_SIZE).toEqual({ width: 360, height: 320 });
+  });
+});
 
 describe("firstPanelPosition", () => {
   it("opens the panel to the right of the widget", () => {

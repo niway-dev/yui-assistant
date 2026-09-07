@@ -474,7 +474,12 @@ async function bootstrap(): Promise<void> {
     // acting on `main` (which would resurrect "hide the base app," a
     // different action nobody asked for). Retiring the shortcut action
     // itself is a later task's job, not this one's.
-    toggleVisibility: () => {},
+    // Retired in the next block, when `SHORTCUT_ACTIONS` drops it. Until
+    // then it cannot simply be empty: it still holds `CommandOrControl+\\`,
+    // and a binding that does nothing is worse than one that does the thing
+    // it is about to become. That accelerator is going to `togglePanel`, so
+    // it does that now.
+    toggleVisibility: () => router.togglePanel(),
     toggleClickThrough: () => {
       if (!router.widgetTarget()) return;
       overlayIpc.setClickThrough(!overlay.clickThroughEnabled);
