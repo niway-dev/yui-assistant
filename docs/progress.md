@@ -4305,7 +4305,15 @@ launch — goes through it. Sessions now carry the settings they started with, s
 and broadcast to both windows as `session:changed`, and capture belongs to the session window rather
 than to the base app's controls.
 
-What Block 1 deliberately does not do: the base app still shows the old tab shell rather than the
-sidebar and Home (Block 2), and the session window's body is a placeholder — the widget is Block 3,
-the panel Block 4, and the removal of the old shell plus this entry's full rewrite are Block 5's
-Task 14 and Task 15.
+**Block 2 replaced the base app's frame.** The header of tabs is gone: the main window now has a
+sidebar — Home, Profiles, History, Settings, Shortcuts, and the old Overlay page still reachable
+until Block 5 removes it — with live counts beside Profiles and History and a footer carrying the
+permission summary and the version. Home is the screen the redesign was asked for: profile,
+transcript model, answer model, audio, screen and spoken language on one page, with a single Start.
+Options that do not exist yet are drawn and disabled, so the shape of the product is visible rather
+than hidden. What Home edits is a per-session copy of the defaults — changing audio for one call
+never writes back to global settings — and Start hands those settings to the session it opens.
+
+What Blocks 1 and 2 deliberately do not do: the session window's body is still a placeholder — the
+widget is Block 3, the panel Block 4 — and the removal of the old shell plus this entry's full
+rewrite are Block 5's Task 14 and Task 15.
