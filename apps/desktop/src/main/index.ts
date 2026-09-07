@@ -575,8 +575,17 @@ async function bootstrap(): Promise<void> {
     // sync with the first.
     gatherWindows: () => {
       const workArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+      // The widget is centred and the panel goes beside it, by the same rule
+      // that placed the panel the very first time. Centring both would put
+      // them on the same point — the widget is 640x72 and the panel 680x760,
+      // so "bring them here" would hand back a stack rather than a layout.
       const nextOverlay = rehomeBounds(overlay.window.getBounds(), workArea);
-      const nextPanel = rehomeBounds(panel.window.getBounds(), workArea);
+      const panelSize = panel.window.getBounds();
+      const nextPanel = {
+        ...firstPanelPosition(nextOverlay, workArea, panelSize),
+        width: panelSize.width,
+        height: panelSize.height,
+      };
       overlay.window.setBounds(nextOverlay);
       panel.window.setBounds(nextPanel);
       persistRehome(overlayWindowState, nextOverlay, false);

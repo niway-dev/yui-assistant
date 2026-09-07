@@ -62,10 +62,19 @@ describe("formatAccelerator", () => {
     expect(formatAccelerator("Alt+Up", "windows")).toBe("Alt+Up");
   });
 
-  it("never writes Alt on a Mac, for any accelerator in the shipped set", () => {
+  /**
+   * The real invariant, which naming Alt and Ctrl only approximates: on a Mac
+   * no part of an accelerator is an English word. Binding a future action to
+   * Tab, Space, Home or Delete would render that word and pass a test that
+   * only looked for those two names — the same defect, one key over. Function
+   * keys are the exception macOS itself writes as text.
+   */
+  it("never writes an English key name on a Mac, for any accelerator in the shipped set", () => {
     for (const d of SHORTCUT_DEFINITIONS) {
-      expect(formatAccelerator(d.macAccelerator, "mac")).not.toContain("Alt");
-      expect(formatAccelerator(d.macAccelerator, "mac")).not.toContain("Ctrl");
+      const rendered = formatAccelerator(d.macAccelerator, "mac");
+      const words = rendered.match(/[A-Za-z]{2,}/g) ?? [];
+      const offenders = words.filter((word) => !/^F\d{1,2}$/.test(word));
+      expect(offenders, `${d.action} renders as "${rendered}"`).toEqual([]);
     }
   });
 
