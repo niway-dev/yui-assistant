@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
-import { app, safeStorage, shell, BrowserWindow } from "electron";
+import { app, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import { IPC_CHANNELS, type AppSurface, type SessionWindowLayout } from "@shared/types";
@@ -40,6 +40,11 @@ import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { loadRenderer } from "./windows/load-renderer";
 import { registerMainWindow } from "./windows/main-window";
+import {
+  firstPanelPosition,
+  PANEL_DEFAULT_SIZE,
+  registerPanelWindow,
+} from "./windows/panel-window";
 import { resolveSessionWindowSize } from "./windows/session-window-layout";
 import { createWindowRouter } from "./windows/window-router";
 
@@ -130,6 +135,14 @@ async function bootstrap(): Promise<void> {
     width: 1100,
     height: 760,
   });
+  // Its own file, distinct from the widget's `overlay-window.json` — the
+  // panel is its own window with its own persisted bounds now (spec "Two
+  // windows, both protected"), so neither window's saved position is lost
+  // and there is no shared-file migration to write.
+  const panelWindowState = new OverlayWindowStateStore(
+    join(userData, "panel-window.json"),
+    PANEL_DEFAULT_SIZE,
+  );
 
   // `router` is declared further down (it needs both windows, which in turn
   // need everything registered between here and there). Referencing it from
@@ -336,6 +349,24 @@ async function bootstrap(): Promise<void> {
     minSize: { width: 320, height: 56 },
     shouldPersistSize: () => sessionLayout.panel,
   });
+  // The panel window (spec "Two windows, both protected"): constructed and
+  // protected now, hidden until the window router learns about it in a
+  // later task — nothing shows it yet. Its first-ever position is to the
+  // right of the widget's current bounds; every subsequent launch restores
+  // whatever was persisted instead.
+  const panel = registerPanelWindow({
+    preloadPath,
+    store: panelWindowState,
+    ...(process.platform === "linux" ? { icon } : {}),
+    loadRenderer: loadFor("panel"),
+    isQuitting: () => quitting,
+    initialBounds: () =>
+      firstPanelPosition(
+        overlay.window.getBounds(),
+        screen.getPrimaryDisplay().workArea,
+        PANEL_DEFAULT_SIZE,
+      ),
+  });
 
   // Which surface is visible follows the session lifecycle and nothing else —
   // the decision itself is pure (`windows/window-router.ts`); this is the only
@@ -359,11 +390,12 @@ async function bootstrap(): Promise<void> {
   // launch (`second-instance`, subscribed at module load).
   activateApp = () => router.activate();
 
-  // Both windows, deliberately: the debug/demo capture-visibility override is
-  // app-wide, so it must never leave one window exposed and the other not.
+  // All three windows, deliberately: the debug/demo capture-visibility
+  // override is app-wide, so it must never leave one window exposed while
+  // the others stay protected.
   const overlayIpc = registerOverlayIpc({
     session: overlay,
-    protectedWindows: [mainWindow, overlay],
+    protectedWindows: [mainWindow, overlay, panel],
   });
   const sessionWindowIpc = registerSessionWindowIpc({
     // Sizes the OS window to whatever the widget/panel state now is
