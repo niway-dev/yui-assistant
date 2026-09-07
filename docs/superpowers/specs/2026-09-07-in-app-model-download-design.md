@@ -1,8 +1,18 @@
 # In-app model download — design
 
-> **Status: proposed** (2026-09-07). Phase 11's "download with SHA-256 verification and
-> resumable transfers" and the transcription half of "two independent controls". Does **not**
-> touch the runtime binary, which is ADR-0012's Stage 2 and belongs to Phase 10.
+> **Status: implemented** (proposed 2026-09-07, implemented 2026-09-07, in the pull request that
+> carries this line). Phase 11's "download with SHA-256 verification and resumable transfers" —
+> now ticked — and the transcription half of "two independent controls", whose reasoning half is
+> still Plan 4. Does **not** touch the runtime binary, which is ADR-0012's Stage 2 and belongs to
+> Phase 10.
+>
+> One thing this document got wrong, closed inside the same block rather than left for later: "The
+> control" below lists the size, the disk state, the action and the "next session uses" line, and
+> leaves **selection** implicit — so the control first shipped able to download a model nobody
+> could choose, against a `TranscriptionService` whose model id was fixed at construction. The
+> plan's deliverable named selection; this spec did not. See `docs/progress.md`, "Phase 11 — In-app
+> model download", for what was built, every gate with its numbers, and what is still unverified —
+> above all that no download has yet run against Hugging Face from this machine.
 
 ## Why this exists
 

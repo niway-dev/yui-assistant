@@ -38,12 +38,39 @@ export function whisperModelPath(userData: string, modelId: string): string {
   return join(whisperModelsDirectory(userData), `ggml-${modelId}.bin`);
 }
 
-export function setupInstructions(userData: string, modelId: string): string {
-  return [
-    "Local Whisper is not installed for this app yet. From the repository root run:",
-    `  bash apps/desktop/scripts/setup-local-runtimes.sh --user-data "${userData}" --model ${modelId}`,
-    "It builds whisper-server from the pinned whisper.cpp tag and places the model file (see docs/adr/0012-local-runtime-binaries.md).",
-  ].join("\n");
+/**
+ * What to tell the person, per missing piece. The two halves have different
+ * answers now: the app can fetch a model itself (Settings → Transcription
+ * model), and it cannot fetch the engine — ADR-0012 keeps binary distribution
+ * in Stage 2, because shipping an executable this app runs needs a signed,
+ * notarised release channel rather than a URL and a checksum.
+ *
+ * The strings stay literals here rather than i18n keys: this text is a
+ * diagnostic detail the main process hands the renderer, which frames it with
+ * the translated `transcription.error`, and the main process builds a
+ * translator only for native chrome (the tray).
+ */
+export function setupInstructions(
+  userData: string,
+  modelId: string,
+  missing: ReadonlyArray<"binary" | "model">,
+): string {
+  const lines: string[] = [];
+  if (missing.includes("binary")) {
+    lines.push(
+      "The local Whisper engine is not installed for this app yet, and the app cannot download it (see docs/adr/0012-local-runtime-binaries.md — binary distribution is Stage 2). From the repository root run:",
+      `  bash apps/desktop/scripts/setup-local-runtimes.sh --user-data "${userData}" --model ${modelId}`,
+      missing.includes("model")
+        ? "It builds whisper-server from the pinned whisper.cpp tag, and the same command also places the model file."
+        : "It builds whisper-server from the pinned whisper.cpp tag.",
+    );
+  }
+  if (missing.includes("model")) {
+    lines.push(
+      `The ${modelId} model is not on this machine yet. Open Settings, find "Transcription model", and download it there.`,
+    );
+  }
+  return lines.join("\n");
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -70,7 +97,15 @@ export async function resolveWhisperRuntime(
   if (!(await exists(binaryPath))) missing.push({ what: "binary", expectedPath: binaryPath });
   if (!(await exists(modelPath))) missing.push({ what: "model", expectedPath: modelPath });
   if (missing.length > 0) {
-    return { ok: false, missing, instructions: setupInstructions(userData, modelId) };
+    return {
+      ok: false,
+      missing,
+      instructions: setupInstructions(
+        userData,
+        modelId,
+        missing.map((entry) => entry.what),
+      ),
+    };
   }
   return { ok: true, binaryPath, modelPath, modelId };
 }
