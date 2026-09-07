@@ -885,9 +885,9 @@ export interface ResolvedSessionWindowSize { width: number; height: number; resi
 export function resolveSessionWindowSize(layout: SessionWindowLayout, storedPanelSize: { width: number; height: number } | undefined): ResolvedSessionWindowSize;
 ```
 
-- [ ] **Step 1: Write the failing test** — four cases: collapsed/no panel → `{ 640, 72, resizable: false }`; expanded/no panel → `{ 400, 560, false }`; panel with a stored size → that size, `true`; panel without → `panelDefault`, `true`; a stored size below `MIN_WINDOW_SIZE` is raised to the floor.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement**; in `index.ts`'s `onLayout`: `sessionLayout = layout; const size = resolveSessionWindowSize(layout, overlayWindowState.get()); overlay.setSize(size, size.resizable);`.
-- [ ] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): the session window is sized from the widget and panel state`.
+- [x] **Step 1: Write the failing test** — four cases: collapsed/no panel → `{ 640, 72, resizable: false }`; expanded/no panel → `{ 400, 560, false }`; panel with a stored size → that size, `true`; panel without → `panelDefault`, `true`; a stored size below `MIN_WINDOW_SIZE` is raised to the floor.
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement**; in `index.ts`'s `onLayout`: `sessionLayout = layout; const size = resolveSessionWindowSize(layout, overlayWindowState.get()); overlay.setSize(size, size.resizable);`.
+- [x] **Step 4: Run** → PASS. **Step 5: Commit** `feat(desktop): the session window is sized from the widget and panel state`.
 
 ---
 
@@ -925,7 +925,7 @@ export function Widget(props: WidgetProps)
 
 i18n `widget` (EN / ES): `pause` "Pause"/"Pausar", `resume` "Resume"/"Reanudar", `stop` "Stop"/"Detener", `stopPending` "Stop ({count} processing)"/"Detener ({count} en proceso)", `stopWarning` "Unfinished transcription will be discarded."/"La transcripción pendiente se descartará.", `ask` "Ask"/"Preguntar", `capture` "Capture"/"Capturar", `expand` "Expand"/"Expandir", `collapse` "Collapse"/"Contraer", `showPanel` "Show the panel"/"Mostrar el panel", `hidePanel` "Hide the panel"/"Ocultar el panel", `profile` "Profile"/"Perfil", `profileSummary` "{documents} documents · {items} items"/"{documents} documentos · {items} elementos", `openProfile` "Open profile"/"Abrir perfil", `channelsBoth` "Both channels"/"Ambos canales", `channelsMic` "Microphone"/"Micrófono", `channelsSystem` "System"/"Sistema", `display` "Display"/"Pantalla", `primaryDisplay` "Primary display"/"Pantalla principal", `me` "ME"/"ME", `call` "CALL"/"CALL", `paused` "Paused"/"En pausa".
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `use-elapsed.test.ts` (fake timers): starts at "00:00" for `startedAt = now`, reads "01:05" after 65 s, and stops advancing while `paused` is true then resumes without jumping.
 
@@ -933,7 +933,7 @@ i18n `widget` (EN / ES): `pause` "Pause"/"Pausar", `resume` "Resume"/"Reanudar",
 
 `widget.test.tsx` (render `Widget` with a props harness): collapsed shows exactly the bar's controls (drag handle, pause, stop, timer, Ask, capture, panel toggle, expand) and none of the expanded rows; expanded shows the profile block (name + summary + open button), the timer with the channel mode, the `ME`/`CALL` meters, the display row, Ask/Capture, and the hide-panel button with the shortcut; `onPause`/`onResume` toggle by `paused`; Stop reads `widget.stopPending` with the count and shows `widget.stopWarning` when `processing > 0`; every callback fires.
 
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement**
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement**
 
 `use-elapsed`: `setInterval` of 1 000 ms while not paused, accumulating paused time so the display freezes; format `mm:ss` (hours roll into minutes).
 
@@ -943,7 +943,7 @@ i18n `widget` (EN / ES): `pause` "Pause"/"Pausar", `resume` "Resume"/"Reanudar",
 
 `session-surface.tsx`: composes `useSessionCapture`, `useElapsed(currentSession?.startedAt ?? null, capture.paused)`, `useWindowLayout()`, `useTranscriptionState()` (for `processing`), and renders `<Widget …>` above a placeholder `<div data-testid="panel-slot" hidden={!layout.panel} />` (the panel lands in Block 4). `onAsk` sets the panel visible (Block 4 focuses the composer); `onCapture` calls `window.api.thread.captureScreenshot()`; `onOpenProfile` calls `window.api.app.showBase()`; `onStop` calls `capture.stop()`.
 
-- [ ] **Step 4: Run** `cd apps/desktop && bun run test && cd ../../packages/i18n && bun run test` → PASS. Build and run: Start from Home → the collapsed bar; expand → the card with live meters and the timer; Pause freezes the timer and the meters go idle; Stop returns to Home. **Step 5: Commit** `feat(desktop): the session widget — collapsed bar and expanded card, pause, timer, meters`.
+- [x] **Step 4: Run** `cd apps/desktop && bun run test && cd ../../packages/i18n && bun run test` → PASS. Build and run: Start from Home → the collapsed bar; expand → the card with live meters and the timer; Pause freezes the timer and the meters go idle; Stop returns to Home. **Step 5: Commit** `feat(desktop): the session widget — collapsed bar and expanded card, pause, timer, meters`.
 
 **Block 3 ends:** push, open PR 3 targeting PR 2's branch. Branch `feat/two-surface-4-panel`.
 
