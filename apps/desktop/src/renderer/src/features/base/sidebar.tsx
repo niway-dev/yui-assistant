@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
 import type { PermissionStatus } from "@shared/types";
+import { usePlatform } from "@renderer/app/platform-context";
 import styles from "./base.module.css";
 import type { BasePage } from "./base-app";
 
@@ -33,6 +34,7 @@ export interface SidebarProps {
  */
 export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
   const t = useTranslations();
+  const platform = usePlatform();
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus | null>(null);
   const [version, setVersion] = useState<string | null>(null);
 
@@ -80,9 +82,7 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
           </p>
         )}
         {version && (
-          <p className={styles.footerLine}>
-            {t("base.versionLine", { version, platform: navigator.platform })}
-          </p>
+          <p className={styles.footerLine}>{t("base.versionLine", { version, platform })}</p>
         )}
       </div>
     </nav>

@@ -140,7 +140,9 @@ describe("WidgetSurface", () => {
     // that held it since Phase 3, is now retired rather than repointed
     // (see shortcuts.ts's module doc and shortcuts.test.ts's collision
     // guard).
-    expect(screen.getByText("Ctrl/⌘ + \\")).toBeInTheDocument();
+    // The test harness seeds "mac" by default (`renderWithProviders`'s own
+    // doc comment) — no separator, and CommandOrControl reads as ⌘ alone.
+    expect(screen.getByText("⌘\\")).toBeInTheDocument();
   });
 
   /**

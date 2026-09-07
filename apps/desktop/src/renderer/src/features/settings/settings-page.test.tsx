@@ -113,7 +113,9 @@ describe("SettingsPage", () => {
     expect(screen.getByText("Move overlay right")).toBeInTheDocument();
     expect(screen.getByText("Toggle click-through")).toBeInTheDocument();
     expect(screen.getByText("Bring the windows here")).toBeInTheDocument();
-    expect(screen.getByText("Ctrl/⌘ + K")).toBeInTheDocument();
+    // The test harness seeds "mac" by default (`renderWithProviders`'s own
+    // doc comment) — no separator, and CommandOrControl reads as ⌘ alone.
+    expect(screen.getByText("⌘K")).toBeInTheDocument();
 
     // Lets the permission-status/displays fetch this page also kicks off
     // settle, so it isn't left pending past the end of this test.

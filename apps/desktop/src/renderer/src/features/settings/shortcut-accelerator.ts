@@ -1,3 +1,5 @@
+import type { Platform } from "@shared/types";
+
 /**
  * Converts a combo recorded by `@tanstack/react-hotkeys`'s `useHotkeyRecorder`
  * (ADR-0010) into an Electron accelerator string, and formats a persisted
@@ -82,28 +84,67 @@ export function recordedHotkeyToAccelerator(hotkey: string): string | null {
   return accelerator.join("+");
 }
 
-const ACCELERATOR_LABELS: Record<string, string> = {
-  CommandOrControl: "Ctrl/⌘",
+/**
+ * macOS's own vocabulary for its modifier and key symbols — no platform
+ * ever calls Alt "Alt" on a Mac; it is Option (⌥), and Ctrl/⌘ is two other
+ * systems' notation crammed into one label. `CommandOrControl` and `Meta`/
+ * `Super` all land on ⌘ here because on macOS they *are* Command — there is
+ * no second, different key they could be confused with the way there is on
+ * Windows/Linux (see `PC_LABELS` below).
+ */
+const MAC_LABELS: Record<string, string> = {
+  CommandOrControl: "⌘",
   Command: "⌘",
   Cmd: "⌘",
+  Control: "⌃",
+  Ctrl: "⌃",
+  Alt: "⌥",
+  Option: "⌥",
+  Shift: "⇧",
+  Meta: "⌘",
+  Super: "⌘",
+  Return: "↩",
+  Enter: "↩",
+};
+
+/** Windows/Linux's own vocabulary — `CommandOrControl` resolves to Ctrl here (Electron's own
+ * cross-platform mapping), and `Meta`/`Super` resolve to Win rather than reusing `Ctrl`, since
+ * those are a real, different key on this platform. */
+const PC_LABELS: Record<string, string> = {
+  CommandOrControl: "Ctrl",
+  Command: "Win",
+  Cmd: "Win",
   Control: "Ctrl",
   Ctrl: "Ctrl",
   Alt: "Alt",
-  Option: "⌥",
-  Shift: "⇧",
-  Meta: "⌘/Win",
-  Super: "⌘/Win",
+  Option: "Alt",
+  Shift: "Shift",
+  Meta: "Win",
+  Super: "Win",
+  Return: "Enter",
+  Enter: "Enter",
 };
 
 /**
- * Renders a persisted Electron accelerator string for display. Hand-written
- * rather than TanStack's `formatForDisplay` — accelerator strings and
- * `Hotkey` strings are two different shapes (see the module doc above), and
- * ADR-0010 names exactly this as an acceptable non-goal for the library.
+ * Renders a persisted Electron accelerator string for display, in the
+ * running platform's own vocabulary. Hand-written rather than TanStack's
+ * `formatForDisplay` — accelerator strings and `Hotkey` strings are two
+ * different shapes (see the module doc above), and ADR-0010 names exactly
+ * this as an acceptable non-goal for the library.
+ *
+ * This never changes what gets *stored*: the accelerator string itself
+ * (e.g. `"Alt+Up"`) is exactly what `globalShortcut.register` expects, and
+ * Electron already maps it onto the platform's real modifier (Option on
+ * macOS) at registration time. Only the label shown to a person changes
+ * here — macOS joins its symbols with no separator, matching how macOS
+ * itself writes shortcuts (⌘⇧A, not "⌘ + ⇧ + A"); Windows and Linux join
+ * with "+", matching theirs.
  */
-export function formatAccelerator(accelerator: string): string {
+export function formatAccelerator(accelerator: string, platform: Platform): string {
+  const labels = platform === "mac" ? MAC_LABELS : PC_LABELS;
+  const separator = platform === "mac" ? "" : "+";
   return accelerator
     .split("+")
-    .map((token) => ACCELERATOR_LABELS[token] ?? token)
-    .join(" + ");
+    .map((token) => labels[token] ?? token)
+    .join(separator);
 }

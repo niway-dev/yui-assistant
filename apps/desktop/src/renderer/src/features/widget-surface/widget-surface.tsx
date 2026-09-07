@@ -1,3 +1,4 @@
+import { usePlatform } from "@renderer/app/platform-context";
 import { useShortcuts } from "@renderer/app/shortcuts-context";
 import { formatAccelerator } from "@renderer/features/settings/shortcut-accelerator";
 import { useSession } from "@renderer/features/session/session-context";
@@ -42,6 +43,7 @@ export function WidgetSurface() {
   const { layout, toggleWidget } = useWindowLayout();
   const panelVisible = usePanelVisibility();
   const { shortcuts } = useShortcuts();
+  const platform = usePlatform();
   const engine = useTranscriptionState();
   useCutoffRequests();
 
@@ -66,7 +68,7 @@ export function WidgetSurface() {
         // window keeps.
         panelVisible={panelVisible}
         onTogglePanel={() => void window.api.panel.collapse()}
-        panelShortcut={formatAccelerator(shortcuts.togglePanel)}
+        panelShortcut={formatAccelerator(shortcuts.togglePanel, platform)}
         onCapture={() => void window.api.thread.captureScreenshot()}
         // Opens the profile in the main window without ending the session
         // (spec "Shortcuts": the same thing `showBaseApp` does).

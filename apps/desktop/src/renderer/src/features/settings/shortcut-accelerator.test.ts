@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SHORTCUT_DEFINITIONS } from "@shared/types";
 import { formatAccelerator, recordedHotkeyToAccelerator } from "./shortcut-accelerator";
 
 describe("recordedHotkeyToAccelerator", () => {
@@ -48,16 +49,27 @@ describe("recordedHotkeyToAccelerator", () => {
 });
 
 describe("formatAccelerator", () => {
-  it("renders CommandOrControl as a combined Ctrl/⌘ label", () => {
-    expect(formatAccelerator("CommandOrControl+M")).toBe("Ctrl/⌘ + M");
+  it("writes macOS accelerators in macOS's own alphabet, with no separators", () => {
+    expect(formatAccelerator("CommandOrControl+Shift+\\", "mac")).toBe("⌘⇧\\");
+    expect(formatAccelerator("Alt+Up", "mac")).toBe("⌥Up");
+    expect(formatAccelerator("CommandOrControl+Return", "mac")).toBe("⌘↩");
   });
 
-  it("renders platform-specific modifiers with their own labels", () => {
-    expect(formatAccelerator("Alt+Up")).toBe("Alt + Up");
-    expect(formatAccelerator("Control+Up")).toBe("Ctrl + Up");
+  it("writes Windows and Linux accelerators with their own words and separators", () => {
+    expect(formatAccelerator("CommandOrControl+Shift+\\", "windows")).toBe("Ctrl+Shift+\\");
+    expect(formatAccelerator("Control+Up", "linux")).toBe("Ctrl+Up");
+    expect(formatAccelerator("Alt+Up", "windows")).toBe("Alt+Up");
+  });
+
+  it("never writes Alt on a Mac, for any accelerator in the shipped set", () => {
+    for (const d of SHORTCUT_DEFINITIONS) {
+      expect(formatAccelerator(d.macAccelerator, "mac")).not.toContain("Alt");
+      expect(formatAccelerator(d.macAccelerator, "mac")).not.toContain("Ctrl");
+    }
   });
 
   it("leaves an unrecognized token as-is rather than dropping it", () => {
-    expect(formatAccelerator("F13")).toBe("F13");
+    expect(formatAccelerator("F13", "mac")).toBe("F13");
+    expect(formatAccelerator("F13", "windows")).toBe("F13");
   });
 });
