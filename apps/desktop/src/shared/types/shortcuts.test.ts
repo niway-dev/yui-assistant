@@ -2,19 +2,50 @@ import { describe, expect, it } from "vitest";
 import { SHORTCUT_ACTIONS, SHORTCUT_DEFINITIONS } from "./shortcuts";
 
 describe("SHORTCUT_ACTIONS", () => {
-  it("includes togglePanel and showBaseApp", () => {
+  it("includes togglePanel, showBaseApp and gatherWindows", () => {
     expect(SHORTCUT_ACTIONS).toContain("togglePanel");
     expect(SHORTCUT_ACTIONS).toContain("showBaseApp");
+    expect(SHORTCUT_ACTIONS).toContain("gatherWindows");
+  });
+
+  it("contains exactly the thirteen current actions", () => {
+    expect([...SHORTCUT_ACTIONS].sort()).toEqual(
+      [
+        "captureScreenshot",
+        "gatherWindows",
+        "moveWidgetDown",
+        "moveWidgetLeft",
+        "moveWidgetRight",
+        "moveWidgetUp",
+        "nextAnswer",
+        "previousAnswer",
+        "scrollThreadDown",
+        "scrollThreadUp",
+        "showBaseApp",
+        "toggleClickThrough",
+        "togglePanel",
+      ].sort(),
+    );
+  });
+
+  it("no longer contains toggleVisibility — retired, not repointed", () => {
+    expect(SHORTCUT_ACTIONS).not.toContain("toggleVisibility");
+  });
+
+  it("no longer contains any moveOverlay* action — renamed to moveWidget*", () => {
+    for (const action of SHORTCUT_ACTIONS) {
+      expect(action.startsWith("moveOverlay")).toBe(false);
+    }
   });
 });
 
 describe("SHORTCUT_DEFINITIONS", () => {
-  it("defines togglePanel with the panel accelerator on both platforms", () => {
+  it("defines togglePanel with the short accelerator toggleVisibility used to hold", () => {
     const definition = SHORTCUT_DEFINITIONS.find((d) => d.action === "togglePanel");
     expect(definition).toEqual({
       action: "togglePanel",
-      macAccelerator: "CommandOrControl+Shift+\\",
-      otherAccelerator: "CommandOrControl+Shift+\\",
+      macAccelerator: "CommandOrControl+\\",
+      otherAccelerator: "CommandOrControl+\\",
       label: "shortcuts.togglePanel.label",
       description: "shortcuts.togglePanel.description",
     });
@@ -28,6 +59,17 @@ describe("SHORTCUT_DEFINITIONS", () => {
       otherAccelerator: "CommandOrControl+Shift+H",
       label: "shortcuts.showBaseApp.label",
       description: "shortcuts.showBaseApp.description",
+    });
+  });
+
+  it("defines gatherWindows with a per-platform accelerator and its label/description keys", () => {
+    const definition = SHORTCUT_DEFINITIONS.find((d) => d.action === "gatherWindows");
+    expect(definition).toEqual({
+      action: "gatherWindows",
+      macAccelerator: "Alt+Shift+G",
+      otherAccelerator: "Control+Shift+G",
+      label: "shortcuts.gatherWindows.label",
+      description: "shortcuts.gatherWindows.description",
     });
   });
 

@@ -17,19 +17,19 @@ afterEach(async () => {
 });
 
 const SHORTCUTS: AppSettings["shortcuts"] = {
-  moveOverlayUp: "Alt+Up",
-  moveOverlayDown: "Alt+Down",
-  moveOverlayLeft: "Alt+Left",
-  moveOverlayRight: "Alt+Right",
-  toggleVisibility: "CommandOrControl+\\",
+  moveWidgetUp: "Alt+Up",
+  moveWidgetDown: "Alt+Down",
+  moveWidgetLeft: "Alt+Left",
+  moveWidgetRight: "Alt+Right",
   toggleClickThrough: "CommandOrControl+M",
   captureScreenshot: "CommandOrControl+Return",
   previousAnswer: "CommandOrControl+[",
   nextAnswer: "CommandOrControl+]",
   scrollThreadUp: "CommandOrControl+Shift+Up",
   scrollThreadDown: "CommandOrControl+Shift+Down",
-  togglePanel: "CommandOrControl+Shift+\\",
+  togglePanel: "CommandOrControl+\\",
   showBaseApp: "CommandOrControl+Shift+H",
+  gatherWindows: "Alt+Shift+G",
 };
 
 function settingsWith(patch: Partial<AppSettings>): AppSettings {

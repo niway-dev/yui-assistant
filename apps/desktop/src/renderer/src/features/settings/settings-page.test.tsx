@@ -111,8 +111,8 @@ describe("SettingsPage", () => {
     expect(screen.getByText("Move overlay down")).toBeInTheDocument();
     expect(screen.getByText("Move overlay left")).toBeInTheDocument();
     expect(screen.getByText("Move overlay right")).toBeInTheDocument();
-    expect(screen.getByText("Toggle visibility")).toBeInTheDocument();
     expect(screen.getByText("Toggle click-through")).toBeInTheDocument();
+    expect(screen.getByText("Bring the windows here")).toBeInTheDocument();
     expect(screen.getByText("Ctrl/⌘ + K")).toBeInTheDocument();
 
     // Lets the permission-status/displays fetch this page also kicks off
@@ -128,11 +128,10 @@ describe("SettingsPage", () => {
       false,
       SHORTCUTS,
       {
-        moveOverlayUp: false,
-        moveOverlayDown: true,
-        moveOverlayLeft: true,
-        moveOverlayRight: true,
-        toggleVisibility: true,
+        moveWidgetUp: false,
+        moveWidgetDown: true,
+        moveWidgetLeft: true,
+        moveWidgetRight: true,
         toggleClickThrough: true,
         captureScreenshot: true,
         previousAnswer: true,
@@ -141,6 +140,7 @@ describe("SettingsPage", () => {
         scrollThreadDown: true,
         togglePanel: true,
         showBaseApp: true,
+        gatherWindows: true,
       },
     );
 

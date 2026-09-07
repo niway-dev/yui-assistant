@@ -5,37 +5,37 @@ import { resolveDefaultShortcuts } from "./default-shortcuts";
 describe("resolveDefaultShortcuts", () => {
   it("uses the Alt-based move accelerators and CommandOrControl toggles on macOS", () => {
     expect(resolveDefaultShortcuts("darwin")).toEqual({
-      moveOverlayUp: "Alt+Up",
-      moveOverlayDown: "Alt+Down",
-      moveOverlayLeft: "Alt+Left",
-      moveOverlayRight: "Alt+Right",
-      toggleVisibility: "CommandOrControl+\\",
+      moveWidgetUp: "Alt+Up",
+      moveWidgetDown: "Alt+Down",
+      moveWidgetLeft: "Alt+Left",
+      moveWidgetRight: "Alt+Right",
       toggleClickThrough: "CommandOrControl+M",
       captureScreenshot: "CommandOrControl+Return",
       previousAnswer: "CommandOrControl+[",
       nextAnswer: "CommandOrControl+]",
       scrollThreadUp: "CommandOrControl+Shift+Up",
       scrollThreadDown: "CommandOrControl+Shift+Down",
-      togglePanel: "CommandOrControl+Shift+\\",
+      togglePanel: "CommandOrControl+\\",
       showBaseApp: "CommandOrControl+Shift+H",
+      gatherWindows: "Alt+Shift+G",
     });
   });
 
   it("uses the Control-based move accelerators on Windows", () => {
     expect(resolveDefaultShortcuts("win32")).toEqual({
-      moveOverlayUp: "Control+Up",
-      moveOverlayDown: "Control+Down",
-      moveOverlayLeft: "Control+Left",
-      moveOverlayRight: "Control+Right",
-      toggleVisibility: "CommandOrControl+\\",
+      moveWidgetUp: "Control+Up",
+      moveWidgetDown: "Control+Down",
+      moveWidgetLeft: "Control+Left",
+      moveWidgetRight: "Control+Right",
       toggleClickThrough: "CommandOrControl+M",
       captureScreenshot: "CommandOrControl+Return",
       previousAnswer: "CommandOrControl+[",
       nextAnswer: "CommandOrControl+]",
       scrollThreadUp: "CommandOrControl+Shift+Up",
       scrollThreadDown: "CommandOrControl+Shift+Down",
-      togglePanel: "CommandOrControl+Shift+\\",
+      togglePanel: "CommandOrControl+\\",
       showBaseApp: "CommandOrControl+Shift+H",
+      gatherWindows: "Control+Shift+G",
     });
   });
 

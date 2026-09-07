@@ -89,25 +89,21 @@
     "record": "Grabar",
     "recording": "Presiona una combinación de teclas…",
     "notRegistered": "No activo: es posible que otra app ya use esta combinación.",
-    "moveOverlayUp": {
+    "moveWidgetUp": {
       "label": "Mover overlay hacia arriba",
       "description": "Mueve la ventana del overlay hacia arriba un 10% del área de trabajo de la pantalla."
     },
-    "moveOverlayDown": {
+    "moveWidgetDown": {
       "label": "Mover overlay hacia abajo",
       "description": "Mueve la ventana del overlay hacia abajo un 10% del área de trabajo de la pantalla."
     },
-    "moveOverlayLeft": {
+    "moveWidgetLeft": {
       "label": "Mover overlay a la izquierda",
       "description": "Mueve la ventana del overlay a la izquierda un 10% del área de trabajo de la pantalla."
     },
-    "moveOverlayRight": {
+    "moveWidgetRight": {
       "label": "Mover overlay a la derecha",
       "description": "Mueve la ventana del overlay a la derecha un 10% del área de trabajo de la pantalla."
-    },
-    "toggleVisibility": {
-      "label": "Alternar visibilidad",
-      "description": "Oculta o muestra la ventana del overlay sin quitarle el foco a nada."
     },
     "toggleClickThrough": {
       "label": "Alternar clic a través",
@@ -140,6 +136,10 @@
     "showBaseApp": {
       "label": "Mostrar la app base",
       "description": "Trae la ventana principal al frente sin terminar la sesión."
+    },
+    "gatherWindows": {
+      "label": "Trae las ventanas aquí",
+      "description": "Mueve el widget y el panel a la pantalla donde está el cursor."
     }
   },
   "tray": {

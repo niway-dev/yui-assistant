@@ -494,23 +494,10 @@ async function bootstrap(): Promise<void> {
     if (router.widgetTarget()) overlay.moveBy(direction);
   };
   const shortcutHandlers: ShortcutHandlers = {
-    moveOverlayUp: () => moveSession("up"),
-    moveOverlayDown: () => moveSession("down"),
-    moveOverlayLeft: () => moveSession("left"),
-    moveOverlayRight: () => moveSession("right"),
-    // Nothing hides the widget any more — it is the session's status light,
-    // and the app is invisible to screen capture by construction, so hiding
-    // it protects nobody. `window-router.ts` therefore has no method left
-    // for this action to call; it stays a deliberate no-op here rather than
-    // acting on `main` (which would resurrect "hide the base app," a
-    // different action nobody asked for). Retiring the shortcut action
-    // itself is a later task's job, not this one's.
-    // Retired in the next block, when `SHORTCUT_ACTIONS` drops it. Until
-    // then it cannot simply be empty: it still holds `CommandOrControl+\\`,
-    // and a binding that does nothing is worse than one that does the thing
-    // it is about to become. That accelerator is going to `togglePanel`, so
-    // it does that now.
-    toggleVisibility: () => router.togglePanel(),
+    moveWidgetUp: () => moveSession("up"),
+    moveWidgetDown: () => moveSession("down"),
+    moveWidgetLeft: () => moveSession("left"),
+    moveWidgetRight: () => moveSession("right"),
     toggleClickThrough: () => {
       if (!router.widgetTarget()) return;
       overlayIpc.setClickThrough(!overlay.clickThroughEnabled);
@@ -540,6 +527,12 @@ async function bootstrap(): Promise<void> {
     // app forward without touching the session lifecycle, so it goes
     // through `router.showBase()` rather than `mainWindow.show()` directly.
     showBaseApp: () => router.showBase(),
+    // Task 7 (spec "Shortcuts") implements this: bringing both session
+    // windows to the screen the cursor is on. An action cannot be bound
+    // before it exists in the registry, and splitting the registry change
+    // from the behaviour keeps that task mechanical — so this is a
+    // deliberate no-op until then, not an oversight.
+    gatherWindows: () => {},
   };
   const shortcuts = registerGlobalShortcuts({
     getShortcuts: () => settings.get().shortcuts,

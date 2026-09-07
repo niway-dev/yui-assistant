@@ -1,6 +1,6 @@
 /**
  * Pure "move by 10% of the work area" arithmetic for the four
- * `moveOverlay*` shortcut actions (`09-reimplementation-reference.md` §8:
+ * `moveWidget*` shortcut actions (`09-reimplementation-reference.md` §8:
  * "Moves by 10% of the primary work area"). Kept free of any `electron`
  * import and separate from `overlay-window.ts`'s `moveBy`, which is the only
  * place that actually calls `window.getPosition()`/`setPosition()` — the

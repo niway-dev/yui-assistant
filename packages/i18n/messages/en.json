@@ -89,25 +89,21 @@
     "record": "Record",
     "recording": "Press a key combination…",
     "notRegistered": "Not active — this combination may already be used by another app.",
-    "moveOverlayUp": {
+    "moveWidgetUp": {
       "label": "Move overlay up",
       "description": "Moves the overlay window up by 10% of the screen's work area."
     },
-    "moveOverlayDown": {
+    "moveWidgetDown": {
       "label": "Move overlay down",
       "description": "Moves the overlay window down by 10% of the screen's work area."
     },
-    "moveOverlayLeft": {
+    "moveWidgetLeft": {
       "label": "Move overlay left",
       "description": "Moves the overlay window left by 10% of the screen's work area."
     },
-    "moveOverlayRight": {
+    "moveWidgetRight": {
       "label": "Move overlay right",
       "description": "Moves the overlay window right by 10% of the screen's work area."
-    },
-    "toggleVisibility": {
-      "label": "Toggle visibility",
-      "description": "Hides or shows the overlay window without stealing focus."
     },
     "toggleClickThrough": {
       "label": "Toggle click-through",
@@ -140,6 +136,10 @@
     "showBaseApp": {
       "label": "Show the base app",
       "description": "Brings the main window forward without ending the session."
+    },
+    "gatherWindows": {
+      "label": "Bring the windows here",
+      "description": "Moves the widget and the panel to the screen your cursor is on."
     }
   },
   "tray": {
