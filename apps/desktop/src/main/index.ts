@@ -40,7 +40,7 @@ import { loadReplayFixtures } from "./transcription/replay-fixtures";
 import { DEFAULT_WHISPER_MODEL_ID } from "./transcription/runtime-locator";
 import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
-import { isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
+import { gatherLayout, isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
 import { loadRenderer } from "./windows/load-renderer";
 import { registerMainWindow } from "./windows/main-window";
 import {
@@ -575,21 +575,11 @@ async function bootstrap(): Promise<void> {
     // sync with the first.
     gatherWindows: () => {
       const workArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-      // The widget is centred and the panel goes beside it, by the same rule
-      // that placed the panel the very first time. Centring both would put
-      // them on the same point — the widget is 640x72 and the panel 680x760,
-      // so "bring them here" would hand back a stack rather than a layout.
-      const nextOverlay = rehomeBounds(overlay.window.getBounds(), workArea);
-      const panelSize = panel.window.getBounds();
-      const nextPanel = {
-        ...firstPanelPosition(nextOverlay, workArea, panelSize),
-        width: panelSize.width,
-        height: panelSize.height,
-      };
-      overlay.window.setBounds(nextOverlay);
-      panel.window.setBounds(nextPanel);
-      persistRehome(overlayWindowState, nextOverlay, false);
-      persistRehome(panelWindowState, nextPanel, true);
+      const layout = gatherLayout(workArea, overlay.window.getBounds(), panel.window.getBounds());
+      overlay.window.setBounds(layout.widget);
+      panel.window.setBounds(layout.panel);
+      persistRehome(overlayWindowState, layout.widget, false);
+      persistRehome(panelWindowState, layout.panel, true);
     },
   };
   const shortcuts = registerGlobalShortcuts({
