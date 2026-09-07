@@ -61,6 +61,24 @@ export async function launchOverlayApp(
     args: [APP_ENTRY, `--user-data-dir=${userDataDir}`, ...ciArgs()],
     env,
   });
+
+  // Both windows always exist (`src/main/index.ts`), but the window router
+  // (`src/main/windows/window-router.ts`) keeps the base window hidden for as
+  // long as `OVERLAY_ACCEPTANCE_MARKER_COLOR` is set — every launch this
+  // harness makes. The session-window lookups below (see `overlayWindowState`)
+  // cannot tell the two windows apart by URL in this mode — the marker page is
+  // a `data:` URL with no `surface=` query at all — so they fall back to
+  // `getAllWindows()[0]`. That fallback is only trustworthy because exactly
+  // one window is ever visible here; assert it once, right after launch,
+  // instead of trusting it silently.
+  await waitUntil(async () => {
+    const visibleCount = await app.evaluate(
+      ({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().filter((window) => window.isVisible()).length,
+    );
+    return visibleCount === 1;
+  }, 5_000);
+
   return { app, userDataDir };
 }
 
@@ -155,7 +173,14 @@ export async function overlayWindowState(
   app: ElectronApplication,
 ): Promise<OverlayWindowLiveState> {
   return app.evaluate(({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows()[0];
+    // The session window, identified by its own URL — except in
+    // acceptance-marker mode, where it is a `data:` URL with no `surface=`
+    // query, so the fallback (`launchOverlayApp` asserts exactly one window
+    // is visible) is what actually resolves it there.
+    const window =
+      BrowserWindow.getAllWindows().find((w) =>
+        w.webContents.getURL().includes("surface=session"),
+      ) ?? BrowserWindow.getAllWindows()[0];
     return {
       isVisible: window ? window.isVisible() : false,
       isFocused: window ? window.isFocused() : false,
@@ -172,7 +197,12 @@ export interface StandInLiveState {
 
 export async function standInState(app: ElectronApplication): Promise<StandInLiveState> {
   return app.evaluate(({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows()[0];
+    // Same lookup as `overlayWindowState`; this app process only ever has one
+    // window, so the fallback is what resolves it here.
+    const window =
+      BrowserWindow.getAllWindows().find((w) =>
+        w.webContents.getURL().includes("surface=session"),
+      ) ?? BrowserWindow.getAllWindows()[0];
     return {
       isVisible: window ? window.isVisible() : false,
       isFocused: window ? window.isFocused() : false,
@@ -188,7 +218,11 @@ export async function waitUntilStandInPainted(app: ElectronApplication): Promise
 
 export async function hideOverlay(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.hide();
+    const window =
+      BrowserWindow.getAllWindows().find((w) =>
+        w.webContents.getURL().includes("surface=session"),
+      ) ?? BrowserWindow.getAllWindows()[0];
+    window?.hide();
   });
 }
 
@@ -202,7 +236,11 @@ export async function hideOverlay(app: ElectronApplication): Promise<void> {
  */
 export async function restoreOverlay(app: ElectronApplication): Promise<void> {
   await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.showInactive();
+    const window =
+      BrowserWindow.getAllWindows().find((w) =>
+        w.webContents.getURL().includes("surface=session"),
+      ) ?? BrowserWindow.getAllWindows()[0];
+    window?.showInactive();
   });
 }
 

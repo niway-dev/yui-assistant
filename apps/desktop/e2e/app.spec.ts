@@ -34,7 +34,14 @@ test("the built app opens a window whose renderer cannot reach Node", async () =
   // `page.evaluate(() => window...)`, and a local named `window` would shadow
   // the real DOM global they need to reach.
   try {
-    const page = await app.firstWindow();
+    // Not `app.firstWindow()`: it resolves on Playwright's first `page` event,
+    // which reflects CDP attach order rather than window creation order — with
+    // two windows now created in the same tick (`src/main/index.ts`), that
+    // occasionally returns the session window instead of the base app. Wait
+    // for the base window by its own URL instead.
+    const page = await app.waitForEvent("window", {
+      predicate: (p) => p.url().includes("surface=main"),
+    });
     await page.waitForLoadState("domcontentloaded");
 
     // The window exists and is really this app's shell, not a blank page.

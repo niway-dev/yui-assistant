@@ -91,7 +91,14 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
   });
 
   try {
-    const page = await app.firstWindow();
+    // Not `app.firstWindow()`: it resolves on Playwright's first `page` event
+    // (CDP attach order), not window creation order — with both windows
+    // created in the same tick (`src/main/index.ts`) that can return the
+    // session window instead of the base app this test drives. Wait for the
+    // base window by its own URL instead.
+    const page = await app.waitForEvent("window", {
+      predicate: (p) => p.url().includes("surface=main"),
+    });
     await page.waitForLoadState("domcontentloaded");
 
     // Fresh profile → first-run onboarding is up; it is not what is under test.
@@ -106,8 +113,37 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     await page.getByRole("button", { name: "Overlay", exact: true }).click();
 
     // Start session is the one trigger: it starts the engine in main and hands
-    // the capture engine the session, which is where replay takes over.
+    // the capture engine the session, which is where replay takes over. It
+    // also hands the screen to the session window (`window-router.ts`) — the
+    // base app window (`page`) survives, hidden.
     await page.getByRole("button", { name: "Start session" }).click();
+
+    // Two windows, both protected (spec "Two windows"): confirm the session
+    // window actually came up, by its own URL, rather than trust the router
+    // silently. This is as far as this test can honestly drive the session
+    // window today — its `SessionSurface` is still a placeholder (status +
+    // Close only; see `features/session-surface/session-surface.tsx`'s own
+    // comment, "the widget and its panel replace this body in a later task"),
+    // so the transcript thread and engine-status line asserted below are not
+    // on it yet. They still render in the base app's own "Overlay" tab
+    // (`ShellPage` → `LiveThreadPanel`), which is exactly where every
+    // assertion below keeps reading them from — unchanged from before the
+    // two-window split, and correct until that later task moves them.
+    //
+    // Not a bare `app.waitForEvent("window", …)` here: both windows are
+    // created eagerly at boot (`src/main/index.ts`, "Created first so
+    // Playwright's `firstWindow()` … keep meaning the base app"), so the
+    // session window's own `window` event already fired before this test
+    // started listening for it — well before "Start session" was clicked.
+    // Waiting for a fresh event here timed out for exactly that reason. It
+    // is simply already attached (hidden until the router shows it), so find
+    // it among the app's current windows; the `waitForEvent` stays only as a
+    // defensive fallback for an ordering this test does not rely on.
+    const sessionPage =
+      app.windows().find((p) => p.url().includes("surface=session")) ??
+      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=session") }));
+    await sessionPage.waitForLoadState("domcontentloaded");
+    await expect(sessionPage.getByRole("status")).toContainText("Session active");
 
     // The run id main assigned, taken before anything is unmounted. Main mints
     // a fresh one on every `TranscriptionService.start`, so this is what tells
@@ -121,7 +157,10 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // fixture is still playing. The capture pipeline lives outside React (spec
     // §9), so unmounting the whole thread must not interrupt it — the audio
     // spoken *while the Overlay tab was not mounted* has to end up in the
-    // thread all the same.
+    // thread all the same. Driving these tabs on `page` is unaffected by the
+    // base app window being OS-hidden for the length of the session
+    // (`window-router.ts`'s `onSessionStarted`) — Playwright talks to the
+    // renderer directly, regardless of what is on screen.
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Overlay", exact: true }).click();
 
