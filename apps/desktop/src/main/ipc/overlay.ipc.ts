@@ -16,21 +16,47 @@ export interface OverlayIpc {
 }
 
 /**
+ * The part of a window this subsystem needs: every window this app opens is
+ * invisible to screen capture, and the debug/demo override has to lift that
+ * on all of them at once (see `setCaptureVisible` below) — `MainWindow` and
+ * `OverlayWindow` both satisfy this.
+ */
+export interface ProtectedWindow {
+  readonly contentProtectionEnabled: boolean;
+  setCaptureVisible(visible: boolean): boolean;
+}
+
+export interface RegisterOverlayIpcOptions {
+  /** The session window: click-through and the reported capture state are its own. Must also appear in `protectedWindows`. */
+  session: OverlayWindow;
+  /** Every window whose content protection the override lifts — all of them, or the override would leave one window still protected while the banner claims otherwise. */
+  protectedWindows: readonly ProtectedWindow[];
+}
+
+/**
  * Exposes overlay runtime toggles to the renderer's Settings screen: the
  * debug/demo capture-visibility override
  * (`docs/adr/0008-debug-capture-visibility-toggle.md`) and click-through
  * (`docs/execution-plan.md` Phase 3) live in the same file because both are
- * "one boolean on the live `OverlayWindow`, announced over IPC" — the same
- * reasoning that keeps capture-visibility out of a dedicated file of its
- * own.
+ * "one boolean on a live window, announced over IPC" — the same reasoning
+ * that keeps capture-visibility out of a dedicated file of its own.
  *
- * Deliberately takes the live `OverlayWindow` rather than reaching into its
- * private state directly: `OverlayWindow.setCaptureVisible`/`setClickThrough`
- * are what actually call the underlying Electron methods, and this
- * subsystem's whole job is to be the one IPC-reachable path to those calls —
- * nothing else in the renderer boundary may flip either one.
+ * The two toggles have deliberately different scope now that the app opens
+ * two windows (spec "Two windows, both protected"): capture visibility is an
+ * app-wide override, so it applies to *every* protected window — a demo
+ * recording that exposed the session window but left the base app invisible
+ * would be a half-truth. Click-through is a property of the floating session
+ * window alone; the base app is an ordinary window and must keep receiving
+ * clicks.
+ *
+ * Deliberately takes the live windows rather than reaching into their private
+ * state directly: their own `setCaptureVisible`/`setClickThrough` are what
+ * actually call the underlying Electron methods, and this subsystem's whole
+ * job is to be the one IPC-reachable path to those calls — nothing else in
+ * the renderer boundary may flip either one.
  */
-export function registerOverlayIpc(overlay: OverlayWindow): OverlayIpc {
+export function registerOverlayIpc(options: RegisterOverlayIpcOptions): OverlayIpc {
+  const { session: overlay, protectedWindows } = options;
   const broadcastCaptureVisible = (visible: boolean): void => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(IPC_CHANNELS.overlayCaptureVisibleChanged, visible);
@@ -49,8 +75,12 @@ export function registerOverlayIpc(overlay: OverlayWindow): OverlayIpc {
     if (typeof visible !== "boolean") {
       throw new Error("overlay:set-capture-visible expects a boolean");
     }
-    const protectionEnabled = overlay.setCaptureVisible(visible);
-    const captureVisible = !protectionEnabled;
+    for (const window of protectedWindows) window.setCaptureVisible(visible);
+    // Reported from the session window's own live getter (it is one of
+    // `protectedWindows`, so the loop above has already applied to it): the
+    // override is a no-op on a build that could not protect in the first
+    // place, and the renderer must see what actually happened.
+    const captureVisible = !overlay.contentProtectionEnabled;
     broadcastCaptureVisible(captureVisible);
     return captureVisible;
   });

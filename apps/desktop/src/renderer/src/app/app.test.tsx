@@ -59,20 +59,20 @@ describe("App capture-visibility banner", () => {
   });
 
   it("is absent when protection is on (the default)", () => {
-    renderWithProviders(<App />, undefined, false);
+    renderWithProviders(<App surface="main" />, undefined, false);
 
     expect(screen.queryByText(/not protected/i)).not.toBeInTheDocument();
   });
 
   it("is present from the very first render when the initial state says capture is visible", () => {
-    renderWithProviders(<App />, undefined, true);
+    renderWithProviders(<App surface="main" />, undefined, true);
 
     expect(screen.getByText(/not protected/i)).toBeInTheDocument();
   });
 
   it("appears live when the override changes after mount, without a remount", async () => {
     installFakeApi();
-    renderWithProviders(<App />, undefined, false);
+    renderWithProviders(<App surface="main" />, undefined, false);
     expect(screen.queryByText(/not protected/i)).not.toBeInTheDocument();
 
     // Simulates the change arriving from outside this window (any other
@@ -98,20 +98,20 @@ describe("App click-through banner", () => {
   });
 
   it("is absent when click-through is off (the default)", () => {
-    renderWithProviders(<App />, undefined, false, false);
+    renderWithProviders(<App surface="main" />, undefined, false, false);
 
     expect(screen.queryByText(/click-through/i)).not.toBeInTheDocument();
   });
 
   it("is present from the very first render when the initial state says click-through is on", () => {
-    renderWithProviders(<App />, undefined, false, true);
+    renderWithProviders(<App surface="main" />, undefined, false, true);
 
     expect(screen.getByText(/click-through/i)).toBeInTheDocument();
   });
 
   it("appears live when click-through changes after mount, without a remount", async () => {
     installFakeApi();
-    renderWithProviders(<App />, undefined, false, false);
+    renderWithProviders(<App surface="main" />, undefined, false, false);
     expect(screen.queryByText(/click-through/i)).not.toBeInTheDocument();
 
     // Simulates a change made from outside this window — including the
@@ -123,7 +123,7 @@ describe("App click-through banner", () => {
   });
 
   it("never renders the same text as the capture-visible banner, even when both are active", () => {
-    renderWithProviders(<App />, undefined, true, true);
+    renderWithProviders(<App surface="main" />, undefined, true, true);
 
     // The shell tab's transcription status line (spec §8) is a live region
     // too; this test is about the two banners specifically.
@@ -147,13 +147,13 @@ describe("App onboarding gating", () => {
   });
 
   it("shows onboarding automatically when hasCompletedOnboarding is false", () => {
-    renderWithProviders(<App />, settingsWith({ hasCompletedOnboarding: false }));
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("never shows onboarding automatically once it has been completed", () => {
-    renderWithProviders(<App />, settingsWith({ hasCompletedOnboarding: true }));
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -161,7 +161,7 @@ describe("App onboarding gating", () => {
   it("finishing onboarding persists hasCompletedOnboarding and closes the dialog", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
-    renderWithProviders(<App />, settingsWith({ hasCompletedOnboarding: false }));
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
 
     await user.click(screen.getByText("Skip for now"));
 
@@ -172,7 +172,7 @@ describe("App onboarding gating", () => {
   it("re-entering onboarding from Settings shows it again without touching the persisted flag first", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
-    renderWithProviders(<App />, settingsWith({ hasCompletedOnboarding: true }));
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
 
     await user.click(screen.getByText("Settings"));
     await user.click(screen.getByRole("button", { name: "Set up permissions again" }));
@@ -180,5 +180,31 @@ describe("App onboarding gating", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     // Opening the replay must not itself write anything — only finishing does.
     expect(state.settings.hasCompletedOnboarding).toBe(true);
+  });
+});
+
+/**
+ * One renderer bundle, two surfaces (spec "One renderer bundle"): each window
+ * reads `?surface=` from its own URL and `main.tsx` passes the result here.
+ * The session window is the widget floating over the call — no tabs, no
+ * onboarding, nothing to navigate to.
+ */
+describe("App surface", () => {
+  beforeEach(() => {
+    installFakeApi();
+  });
+
+  it("renders the session surface, and no navigation, on the session surface", async () => {
+    renderWithProviders(<App surface="session" />);
+
+    expect(await screen.findByTestId("session-surface")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("renders the base app's navigation, and no session surface, on the main surface", () => {
+    renderWithProviders(<App surface="main" />);
+
+    expect(screen.getByRole("navigation")).toBeInTheDocument();
+    expect(screen.queryByTestId("session-surface")).not.toBeInTheDocument();
   });
 });

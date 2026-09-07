@@ -1,0 +1,13 @@
+.surface {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  padding: 0.625rem 0.875rem;
+}
+
+.status {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}

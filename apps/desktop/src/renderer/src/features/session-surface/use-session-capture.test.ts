@@ -1,0 +1,136 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { captureEngine } from "@renderer/features/capture/capture-engine";
+import { SessionProvider } from "@renderer/features/session/session-context";
+import { installFakeApi } from "@renderer/test/fake-api";
+import { useSessionCapture } from "./use-session-capture";
+
+/**
+ * Capture belongs to the session window (spec "Data flow"): the hook that
+ * owns it starts capture from the session's *own* settings, and pause/resume/
+ * stop are the only other things that ever touch the engine. The engine is a
+ * module singleton that outlives the component, so each test releases it.
+ */
+afterEach(() => {
+  vi.restoreAllMocks();
+  captureEngine.stop();
+});
+
+describe("useSessionCapture", () => {
+  it("starts capture with the session's own settings and run id once a session is current", async () => {
+    installFakeApi({
+      currentSession: {
+        sessionId: "s1",
+        profileSlug: "p",
+        settings: {
+          audioMode: "microphone",
+          captureDisplayId: "7",
+          transcriptionMode: "local-whisper",
+          reasoningMode: "gemini",
+        },
+      },
+      transcriptionState: { status: "ready", engineRunId: "run-1" },
+    });
+    const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+
+    renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith({
+        audioMode: "microphone",
+        captureDisplayId: "7",
+        session: { sessionId: "s1", engineRunId: "run-1" },
+      }),
+    );
+  });
+
+  it("pause stops capture, resume restarts it, stop stops capture then closes the session", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      transcriptionState: { status: "ready", engineRunId: "run-1" },
+    });
+    const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+    const stop = vi.spyOn(captureEngine, "stop");
+
+    const { result } = renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+    act(() => result.current.pause());
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(result.current.paused).toBe(true);
+
+    await act(() => result.current.resume());
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(result.current.paused).toBe(false);
+
+    await act(() => result.current.stop());
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(state.currentSession).toBeNull();
+  });
+
+  it("does nothing without a session", async () => {
+    installFakeApi();
+    const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+
+    renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  // `captureEngine.start()` returns early while a run is live, so a standalone
+  // run started from the base app's Capture card would keep running with
+  // `session: null` and silently drop every segment. Restart it instead — the
+  // behaviour moved here with capture itself (it used to live in
+  // `SessionControls`).
+  it("restarts a standalone capture run for the session instead of leaving it unbound", async () => {
+    const order: string[] = [];
+    const idle = captureEngine.getSnapshot();
+    vi.spyOn(captureEngine, "getSnapshot").mockReturnValue({ ...idle, isRunning: true });
+    vi.spyOn(captureEngine, "stop").mockImplementation(() => {
+      order.push("engine.stop");
+    });
+    const start = vi.spyOn(captureEngine, "start").mockImplementation(async () => {
+      order.push("engine.start");
+    });
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      transcriptionState: { status: "ready", engineRunId: "run-1" },
+    });
+
+    renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+
+    await waitFor(() => expect(order).toEqual(["engine.stop", "engine.start"]));
+    expect(start).toHaveBeenCalledWith({
+      audioMode: "both",
+      captureDisplayId: null,
+      session: { sessionId: "s1", engineRunId: "run-1" },
+    });
+  });
+
+  // Spec §7, "Runtime missing / start failure": the session stays open and
+  // capture keeps running with honest meters — no text arrives. Main assigns
+  // the run id synchronously, so a null one here means the engine already
+  // failed, not that it is still starting.
+  it("still captures, unbound, when the engine has already failed", async () => {
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      transcriptionState: {
+        status: "error",
+        engineRunId: null,
+        detail: "whisper-cli not found — run the setup script",
+      },
+    });
+    const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+
+    renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith({
+        audioMode: "both",
+        captureDisplayId: null,
+        session: null,
+      }),
+    );
+  });
+});

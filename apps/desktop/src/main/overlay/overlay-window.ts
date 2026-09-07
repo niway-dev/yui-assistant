@@ -156,12 +156,14 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
 
   persistBoundsOnChange(window, options.store, options.shouldPersistSize);
 
-  // Never `show()` here either — the initial presentation follows the same
-  // "never steal focus" rule as restore (see `restore()` below). A window
-  // that grabs focus the instant a live session starts would be exactly the
-  // kind of interruption N3 (reactive, never proactive) rules out.
-  window.on("ready-to-show", () => window.showInactive());
-
+  // This window is never shown from here. Which surface is visible follows
+  // the session lifecycle now (spec "Window lifecycle"), and that decision
+  // belongs to the window router — `src/main/index.ts` waits for both windows
+  // to be ready to show and then calls `router.start()`. Whenever the router
+  // does show this one it goes through `restore()`, so the "never steal
+  // focus" rule (see `restore()` below) still holds: a window that grabbed
+  // focus the instant a live session started would be exactly the kind of
+  // interruption N3 (reactive, never proactive) rules out.
   window.on("close", (event) => {
     if (options.isQuitting()) return;
     event.preventDefault();
