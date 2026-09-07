@@ -40,6 +40,7 @@ import { loadReplayFixtures } from "./transcription/replay-fixtures";
 import { DEFAULT_WHISPER_MODEL_ID } from "./transcription/runtime-locator";
 import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
+import { isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
 import { loadRenderer } from "./windows/load-renderer";
 import { registerMainWindow } from "./windows/main-window";
 import {
@@ -445,6 +446,44 @@ async function bootstrap(): Promise<void> {
   panel.window.on("show", broadcastPanelVisibility);
   panel.window.on("hide", broadcastPanelVisibility);
 
+  // Task 7 ("a stranded window comes home"): unplugging a display can leave
+  // a window's saved bounds pointing at a rectangle nothing covers any more.
+  // Nobody drags a window they cannot see, so this is never left for the
+  // person to notice or fix with a shortcut — Electron already tells main
+  // when a display disappears, and that is reason enough to act without
+  // being asked. The geometry (`isReachable`/`rehomeBounds`) is pure —
+  // `display-recovery.ts` has never heard of Electron — so this is the only
+  // place real displays are read and the result applied to a live window.
+  //
+  // `persistSize` mirrors `persistBoundsOnChange`'s own `shouldPersistSize`
+  // invariant: the widget's size is derived from its layout state on every
+  // launch and never persisted (only its position is the person's own), so
+  // rehoming it must not start writing its transient size to disk; the panel
+  // always persists both, exactly as `registerPanelWindow` already does.
+  const persistRehome = (
+    store: OverlayWindowStateStore,
+    bounds: Rect,
+    persistSize: boolean,
+  ): void => {
+    store.update(persistSize ? bounds : { ...store.get(), x: bounds.x, y: bounds.y });
+  };
+  const rehomeIfStranded = (
+    window: BrowserWindow,
+    store: OverlayWindowStateStore,
+    persistSize: boolean,
+  ): void => {
+    const workAreas = screen.getAllDisplays().map((display) => display.workArea);
+    const bounds = window.getBounds();
+    if (isReachable(bounds, workAreas)) return;
+    const rehomed = rehomeBounds(bounds, screen.getPrimaryDisplay().workArea);
+    window.setBounds(rehomed);
+    persistRehome(store, rehomed, persistSize);
+  };
+  screen.on("display-removed", () => {
+    rehomeIfStranded(overlay.window, overlayWindowState, false);
+    rehomeIfStranded(panel.window, panelWindowState, true);
+  });
+
   // Nothing is on screen until both windows can be shown without a white
   // flash (Electron's own `show: false` + `ready-to-show` pattern); the router
   // then decides which one it actually is.
@@ -527,12 +566,22 @@ async function bootstrap(): Promise<void> {
     // app forward without touching the session lifecycle, so it goes
     // through `router.showBase()` rather than `mainWindow.show()` directly.
     showBaseApp: () => router.showBase(),
-    // Task 7 (spec "Shortcuts") implements this: bringing both session
-    // windows to the screen the cursor is on. An action cannot be bound
-    // before it exists in the registry, and splitting the registry change
-    // from the behaviour keeps that task mechanical — so this is a
-    // deliberate no-op until then, not an oversight.
-    gatherWindows: () => {},
+    // The deliberate, lesser sibling of the display-removed recovery above:
+    // both session windows are merely inconvenient, not lost, so this waits
+    // for the person to ask for it instead of acting on its own. Reuses the
+    // same `rehomeBounds` — "centred on the target work area, keeping size"
+    // is exactly "gathered onto the screen the cursor is on" for a window
+    // that already exists — rather than a second placement rule to keep in
+    // sync with the first.
+    gatherWindows: () => {
+      const workArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+      const nextOverlay = rehomeBounds(overlay.window.getBounds(), workArea);
+      const nextPanel = rehomeBounds(panel.window.getBounds(), workArea);
+      overlay.window.setBounds(nextOverlay);
+      panel.window.setBounds(nextPanel);
+      persistRehome(overlayWindowState, nextOverlay, false);
+      persistRehome(panelWindowState, nextPanel, true);
+    },
   };
   const shortcuts = registerGlobalShortcuts({
     getShortcuts: () => settings.get().shortcuts,
