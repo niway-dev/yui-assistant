@@ -109,6 +109,19 @@ export const IPC_CHANNELS = {
   /** main -> renderer, broadcast for every event `runAsk` yields, tagged with the `askId` `ask:ask` returned. */
   askChunk: "ask:chunk",
   /**
+   * The Ask cutoff, brokered (spec §7). The composer window owns no capture
+   * rigs, so it cannot freeze a cutoff itself: it asks main here, main relays
+   * `ask:cutoff-request` to the window that does own capture, and that window
+   * answers on `ask:cutoff-reply`. `null` comes back whenever there is
+   * honestly nothing to freeze — no session, no capture owner, or no answer
+   * within the bounded wait.
+   */
+  askRequestCutoff: "ask:request-cutoff",
+  /** main -> capture owner: mark a cutoff now. Correlated by `requestId`, because `webContents.send` has no return value. */
+  askCutoffRequest: "ask:cutoff-request",
+  /** capture owner -> main: the cutoff it just froze, for that `requestId`. */
+  askCutoffReply: "ask:cutoff-reply",
+  /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6: "the new
    * application should use Electron `safeStorage`... for the key material").
    * `set`/`clear` never return the key itself — only whether one is

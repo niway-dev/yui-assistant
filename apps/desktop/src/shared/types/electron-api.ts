@@ -1,4 +1,11 @@
-import type { AskPendingDecision, AskRequest, AskStartResult, AskStreamEvent } from "./ask";
+import type {
+  AskCutoffReply,
+  AskCutoffRequest,
+  AskPendingDecision,
+  AskRequest,
+  AskStartResult,
+  AskStreamEvent,
+} from "./ask";
 import type {
   CaptureDisplayOption,
   PermissionKind,
@@ -31,6 +38,7 @@ import type { SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent, ThreadNavigateAction } from "./thread";
 import type {
+  CaptureCutoff,
   CaptureStateReport,
   FlushComplete,
   FlushRequest,
@@ -177,6 +185,22 @@ export interface DesktopApi {
     onChunk(listener: (payload: { askId: string; event: AskStreamEvent }) => void): () => void;
     /** Answers a `context-incomplete` event for that ask. */
     resolvePending(askId: string, decision: AskPendingDecision): Promise<void>;
+    /**
+     * The cutoff for the Ask being activated right now (spec §7), brokered by
+     * main from the window that owns capture. The composer window holds no
+     * capture rigs of its own, so it can never freeze this itself — it asks,
+     * and passes whatever comes back straight into `ask()`. `null` whenever
+     * there is honestly nothing to freeze (no session, no capture owner, no
+     * answer in time): exactly the value that skips main's barrier.
+     */
+    requestCaptureCutoff(): Promise<CaptureCutoff | null>;
+    /**
+     * Capture owner only: main asking this window to freeze a cutoff from its
+     * own live rigs. Answer with {@link provideCutoff}, carrying the same
+     * `requestId`. A window that owns no run simply does not answer.
+     */
+    onCutoffRequest(listener: (request: AskCutoffRequest) => void): () => void;
+    provideCutoff(reply: AskCutoffReply): Promise<void>;
   };
   /**
    * Live transcription (spec §2). The renderer owns audio and submits closed

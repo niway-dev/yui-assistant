@@ -10,6 +10,7 @@ import {
   audioModeWantsChannel,
   CAPTURE_CHANNELS,
   SEGMENT_SAMPLE_RATE,
+  type AskCutoffRequest,
   type AudioMode,
   type CaptureChannel,
   type CaptureCutoff,
@@ -232,6 +233,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
   let refused: Record<CaptureChannel, boolean> = { mic: false, system: false };
   let wanted: Record<CaptureChannel, boolean> = { mic: false, system: false };
   let unsubscribeFlush: (() => void) | null = null;
+  let unsubscribeCutoff: (() => void) | null = null;
   /**
    * Identifies the current start attempt. `stop()` and every later `start()`
    * bump it, so a start still sitting on one of its awaits knows it has been
@@ -398,6 +400,31 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     rig.analyser.disconnect();
   };
 
+  // ----------------------------------------------------------------- cutoff
+
+  /**
+   * Answers main's cutoff requests for the run that is committing now (spec
+   * §7). Returns the unsubscribe `stop()` releases.
+   *
+   * The Ask composer lives in the panel window, which holds no rigs, so the
+   * freeze has to happen here — this is the very same `markCutoff()` an Ask
+   * activated in this window would have taken, taken at the instant main
+   * asked. Subscribed only while a run is live, exactly like the flush
+   * subscription below: a window that owns no run has nothing to freeze and
+   * answers nothing at all, and main's own bounded wait turns that silence
+   * into the `null` that skips the barrier — never a cutoff either side
+   * invented.
+   */
+  const subscribeToCutoffRequests = (): (() => void) =>
+    resolveApi().ask.onCutoffRequest((request: AskCutoffRequest) => {
+      // Main is blocked on this `requestId` until its deadline. A failed reply
+      // is nothing this window can do anything about, and must not take the
+      // audio path down with it.
+      void resolveApi()
+        .ask.provideCutoff({ requestId: request.requestId, cutoff: engine.markCutoff() })
+        .catch(() => {});
+    });
+
   // ------------------------------------------------------------------ flush
 
   /**
@@ -516,6 +543,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     }
 
     unsubscribeFlush = subscribeToFlushRequests();
+    unsubscribeCutoff = subscribeToCutoffRequests();
     publish({ isStarting: false, isRunning: true, errors: { mic: null, system: null } });
     recompute();
     reportCaptureState();
@@ -705,6 +733,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       }, deps.meterIntervalMs);
 
       unsubscribeFlush = subscribeToFlushRequests();
+      unsubscribeCutoff = subscribeToCutoffRequests();
 
       publish({ isStarting: false, isRunning: true });
       recompute();
@@ -723,6 +752,8 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       replayTimers = [];
       unsubscribeFlush?.();
       unsubscribeFlush = null;
+      unsubscribeCutoff?.();
+      unsubscribeCutoff = null;
       teardownRig(rigs.mic);
       teardownRig(rigs.system);
       delete rigs.mic;

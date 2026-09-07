@@ -21,6 +21,26 @@ export interface AskRequest {
   captureCutoff?: CaptureCutoff | null;
 }
 
+/**
+ * main -> the capture owner: freeze a cutoff now, from your own live rigs
+ * (spec §7). `requestId` correlates the reply, because `webContents.send` has
+ * no return value — the same correlation the flush protocol already uses.
+ */
+export interface AskCutoffRequest {
+  requestId: string;
+}
+
+/**
+ * The capture owner -> main: the cutoff it just froze. Deliberately not
+ * nullable — a window that owns no run answers nothing at all rather than an
+ * empty cutoff, so "there is no cutoff" is decided in exactly one place,
+ * main's own bounded wait.
+ */
+export interface AskCutoffReply {
+  requestId: string;
+  cutoff: CaptureCutoff;
+}
+
 export type AskPendingDecision = "wait" | "proceed" | "cancel";
 
 export type AskStreamEvent =

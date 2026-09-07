@@ -105,4 +105,39 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     expect(state.resolvePendingCalls).toEqual([{ askId: "fake-ask-1", decision: "cancel" }]);
   });
+
+  /**
+   * The regression this composer's move to its own window caused, pinned at
+   * the level it actually broke: nothing in this window runs the capture
+   * engine — the widget's window does — so a cutoff frozen from the local
+   * engine is always `null`, and `ask-session.ts` skips its barrier entirely.
+   * An Ask that reaches main with `captureCutoff: null` while a session is
+   * running can never wait for queued speech and can never say "recent speech
+   * is still processing." That the cutoff is *not* null here is the whole
+   * point; which frames it names is the capture owner's business, covered in
+   * `capture-engine.test.ts`.
+   */
+  it("sends a real cutoff with the ask while a session runs, though this window owns no capture", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      profiles: [{ name: "Interview" }],
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
+    );
+
+    await user.type(screen.getByPlaceholderText(/ask something/i), "What did they just say?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]?.captureCutoff).not.toBeNull();
+    expect(state.askCalls[0]?.captureCutoff).toMatchObject({
+      atEpochMs: expect.any(Number),
+      lastFrameIndexByChannel: { mic: expect.any(Number), system: expect.any(Number) },
+    });
+  });
 });

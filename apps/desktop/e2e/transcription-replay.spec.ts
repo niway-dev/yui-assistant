@@ -8,7 +8,7 @@ import {
   whisperBinaryPath,
   whisperModelPath,
 } from "../src/main/transcription/runtime-locator";
-import type { DesktopApi } from "../src/shared/types";
+import type { CaptureCutoff, DesktopApi } from "../src/shared/types";
 
 /**
  * The spec's end-to-end replay test (`docs/specs/2026-09-04-live-transcription-
@@ -194,6 +194,19 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     await expect(them.first()).toBeVisible({ timeout: 120_000 });
     await expect(them.first()).toHaveText(EXPECTED_TEXT);
 
+    // The Ask cutoff, brokered across the two session windows (spec §7). This
+    // is the one place that round trip runs for real: the call is made in the
+    // panel window, where the composer lives and where there is no capture
+    // engine at all, and the cutoff can only come back from the widget
+    // window's live rigs, through main. A cutoff frozen locally here — the
+    // regression this replaced — would be `null`, and `ask-session.ts` would
+    // skip its barrier for every Ask of the session.
+    const liveCutoff = await brokerCaptureCutoff(panelPage);
+    expect(liveCutoff).not.toBeNull();
+    // Real frames from the replay run, not a placeholder: the fixture plays on
+    // the system channel, and by now it has been transcribed.
+    expect(liveCutoff?.lastFrameIndexByChannel.system).toBeGreaterThan(0);
+
     // The pid to watch, taken from the run's own record file — written inside
     // this temp profile, not the developer's — rather than from any process
     // listing, and checked against the engine run that wrote it, so a stale
@@ -221,6 +234,12 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // because the panel below it repeats other control names.
     await sessionPage.getByTestId("widget").getByRole("button", { name: /^Stop/ }).click();
     await expect.poll(() => isAlive(record.pid), { timeout: 30_000 }).toBe(false);
+
+    // With the session closed there is nothing left to freeze, and the broker
+    // says so instead of waiting on a window that owns no run — the same
+    // `null` an Ask outside a session has always sent, which is what makes it
+    // safe for the barrier to be skipped on it.
+    expect(await brokerCaptureCutoff(panelPage)).toBeNull();
   } finally {
     await app.close();
     rmSync(userDataDir, { recursive: true, force: true });
@@ -236,6 +255,19 @@ function readEngineRunId(page: Page): Promise<string | null> {
   return page.evaluate(async () => {
     const api = (window as unknown as { api: DesktopApi }).api;
     return (await api.transcription.getState()).engineRunId;
+  });
+}
+
+/**
+ * The cutoff main brokers for an Ask activated in this window — `null`
+ * whenever there is honestly nothing to freeze. Called on the *panel* page on
+ * purpose: that window runs no capture engine, so anything but `null` had to
+ * come from the widget window's own live rigs by way of main.
+ */
+function brokerCaptureCutoff(page: Page): Promise<CaptureCutoff | null> {
+  return page.evaluate(() => {
+    const api = (window as unknown as { api: DesktopApi }).api;
+    return api.ask.requestCaptureCutoff();
   });
 }
 

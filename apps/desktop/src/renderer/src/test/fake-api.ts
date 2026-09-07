@@ -2,9 +2,12 @@ import { deriveProfileSlug } from "@invisible-assistant/overlay-core/profile";
 import {
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type AskCutoffReply,
+  type AskCutoffRequest,
   type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
+  type CaptureCutoff,
   type CaptureDisplayOption,
   type CaptureStateReport,
   type CreateProfileInput,
@@ -71,6 +74,18 @@ const DEFAULT_SESSION_SETTINGS: SessionSettings = {
 /** `CurrentSession.startedAt` for every seeded/started fake session — fixed and arbitrary, just far enough in the past to read as "real" in a widget timer. */
 const DEFAULT_SESSION_STARTED_AT = 1_700_000_000_000;
 
+/**
+ * What `ask.requestCaptureCutoff()` brokers back while a session is running —
+ * a plausible mid-run freeze, the mic a few seconds in and system audio silent
+ * so far. The exact numbers are arbitrary; that it is *not null* is the point,
+ * because that is the whole difference between waiting for recent speech and
+ * skipping the barrier.
+ */
+const DEFAULT_CAPTURE_CUTOFF: CaptureCutoff = {
+  atEpochMs: DEFAULT_SESSION_STARTED_AT + 30_000,
+  lastFrameIndexByChannel: { mic: 1500, system: -1 },
+};
+
 interface FakeProfileRecord {
   document: ProfileDocumentDto;
   notes: ProfileNoteDto[];
@@ -130,6 +145,13 @@ export function installFakeApi(
     replayFixtures?: ReplayFixture[];
     /** Seeds `panel.isVisible()` — whether the panel *window* is on screen. Defaults to hidden, which is what it is before a session starts. */
     panelVisible?: boolean;
+    /**
+     * What `ask.requestCaptureCutoff()` brokers back. Left out, the fake
+     * answers exactly as main's broker does: a real cutoff while a session is
+     * seeded, `null` when none is. Set it explicitly to pin either answer —
+     * `null` is "no capture owner answered", which is what skips the barrier.
+     */
+    captureCutoff?: CaptureCutoff | null;
   } = {},
 ): {
   settings: AppSettings;
@@ -159,6 +181,10 @@ export function installFakeApi(
   askCalls: AskRequest[];
   /** Publishes one `ask:chunk`-shaped event to every `ask.onChunk` subscriber, for a given askId — the fake's manual-control counterpart to the auto-delivered `askEvents` default. */
   emitAskChunk: (askId: string, event: AskStreamEvent) => void;
+  /** Every cutoff `ask.provideCutoff()` received, in order — pins what the capture owner actually froze. */
+  cutoffReplies: AskCutoffReply[];
+  /** Publishes an `ask:cutoff-request`-shaped event to every subscriber — the fake's stand-in for main asking the capture owner to freeze a cutoff. */
+  emitCutoffRequest: (request: AskCutoffRequest) => void;
   geminiHasKey: boolean;
   /** `null` when no session is active — mutate directly, or use `session.start()`/`session.close()` through the fake API itself. */
   currentSession: CurrentSession | null;
@@ -229,6 +255,7 @@ export function installFakeApi(
     threadEvents: [...(initial.threadEvents ?? [])] as SessionEvent[],
     captureScreenshotCalls: 0,
     askCalls: [] as AskRequest[],
+    cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
     defaultSessionSettings: DEFAULT_SESSION_SETTINGS,
     currentSession: initial.currentSession
@@ -277,6 +304,9 @@ export function installFakeApi(
     },
     emitAskChunk: (askId: string, event: AskStreamEvent): void => {
       for (const listener of askChunkListeners) listener({ askId, event });
+    },
+    emitCutoffRequest: (request: AskCutoffRequest): void => {
+      for (const listener of cutoffRequestListeners) listener(request);
     },
     emitDigestStarted: (sessionId: string): void => {
       for (const listener of digestStartedListeners) listener(sessionId);
@@ -331,6 +361,7 @@ export function installFakeApi(
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
   const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
+  const cutoffRequestListeners = new Set<(request: AskCutoffRequest) => void>();
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
@@ -628,6 +659,24 @@ export function installFakeApi(
       },
       resolvePending: async (askId, decision) => {
         state.resolvePendingCalls = [...state.resolvePendingCalls, { askId, decision }];
+      },
+      // Main's broker, faked at its own boundary: the composer window never
+      // sees the capture owner, only the answer main relayed back from it.
+      // Read at call time, not seeded once, so a session started or closed
+      // mid-test changes the answer exactly as the real broker's own
+      // `isSessionActive()` check does.
+      requestCaptureCutoff: async () =>
+        "captureCutoff" in initial
+          ? (initial.captureCutoff ?? null)
+          : state.currentSession
+            ? DEFAULT_CAPTURE_CUTOFF
+            : null,
+      onCutoffRequest: (listener) => {
+        cutoffRequestListeners.add(listener);
+        return () => cutoffRequestListeners.delete(listener);
+      },
+      provideCutoff: async (reply) => {
+        state.cutoffReplies = [...state.cutoffReplies, reply];
       },
     },
     transcription: {

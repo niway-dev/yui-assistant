@@ -58,7 +58,14 @@ export {
   TRANSCRIPTION_MODES,
 } from "./ai";
 export type { ReasoningMode, TranscriptionMode } from "./ai";
-export type { AskRequest, AskStartResult, AskStreamEvent, ProviderStreamEvent } from "./ask";
+export type {
+  AskCutoffReply,
+  AskCutoffRequest,
+  AskRequest,
+  AskStartResult,
+  AskStreamEvent,
+  ProviderStreamEvent,
+} from "./ask";
 export { isSessionSettings } from "./session";
 export type {
   CurrentSession,
@@ -77,6 +84,7 @@ export {
   SEGMENT_END_REASONS,
   SEGMENT_SAMPLE_RATE,
   TRANSCRIPTION_ENGINE_STATUSES,
+  isCaptureCutoff,
   isSegmentEndReason,
 } from "./transcription";
 export type {

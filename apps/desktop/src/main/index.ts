@@ -16,6 +16,7 @@ import {
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerAskIpc } from "./ipc/ask.ipc";
+import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
@@ -365,6 +366,21 @@ async function bootstrap(): Promise<void> {
         screen.getPrimaryDisplay().workArea,
         PANEL_DEFAULT_SIZE,
       ),
+  });
+
+  // The Ask cutoff, brokered (spec §7). The composer is in the panel window
+  // and `markCutoff()` reads the live VAD frame index off the capture rigs,
+  // which exist only in the widget's renderer — so the freeze is relayed to
+  // that one window and back. Registered here rather than beside
+  // `registerAskIpc` above because it is the first Ask concern that needs a
+  // live window: the widget's `webContents` is the capture owner, and it only
+  // exists from this point on.
+  registerAskCutoffIpc({
+    captureOwner: () => (overlay.window.isDestroyed() ? null : overlay.window.webContents),
+    // Never asks a window that cannot be capturing: with no session there is
+    // no run to freeze, and the Ask gets its honest `null` immediately rather
+    // than after a wait whose answer is already known.
+    isSessionActive: () => sessionManager.isSessionActive(),
   });
 
   // Which surface is visible follows the session lifecycle and nothing else —

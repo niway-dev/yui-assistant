@@ -1,4 +1,4 @@
-import type { CaptureChannel } from "./capture";
+import { CAPTURE_CHANNELS, type CaptureChannel } from "./capture";
 
 export const TRANSCRIPTION_ENGINE_STATUSES = ["stopped", "preparing", "ready", "error"] as const;
 export type TranscriptionEngineStatus = (typeof TRANSCRIPTION_ENGINE_STATUSES)[number];
@@ -52,6 +52,28 @@ export interface TranscriptionEngineState {
 export interface CaptureCutoff {
   atEpochMs: number;
   lastFrameIndexByChannel: Record<CaptureChannel, number | null>;
+}
+
+/**
+ * Re-validates a {@link CaptureCutoff} that arrived from a renderer. Lives
+ * beside the type rather than inside one IPC module because two main-process
+ * handlers receive one now — `ask:ask` from the composer's window and
+ * `ask:cutoff-reply` from the capture owner's — and both have to accept
+ * exactly the same shape.
+ */
+export function isCaptureCutoff(value: unknown): value is CaptureCutoff {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate["atEpochMs"] !== "number" || !Number.isFinite(candidate["atEpochMs"])) {
+    return false;
+  }
+  const frames = candidate["lastFrameIndexByChannel"];
+  if (typeof frames !== "object" || frames === null) return false;
+  const map = frames as Record<string, unknown>;
+  return CAPTURE_CHANNELS.every(
+    (channel) =>
+      map[channel] === null || (typeof map[channel] === "number" && Number.isInteger(map[channel])),
+  );
 }
 
 export interface FlushRequest {

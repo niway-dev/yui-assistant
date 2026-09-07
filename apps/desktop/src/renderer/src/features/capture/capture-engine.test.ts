@@ -322,6 +322,53 @@ describe("captureEngine", () => {
     expect(engine.getSnapshot().speakingChannels).toEqual(["mic"]); // remainder still open
   });
 
+  /**
+   * The Ask composer lives in the panel window, which owns no rigs — so the
+   * freeze happens here, in the window that does, and travels back through
+   * main. This is the same `markCutoff()` an Ask activated in this window
+   * would have taken, taken at the instant main asked for it.
+   */
+  it("answers main's cutoff request by freezing its own live frame indices", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start({
+      audioMode: "both",
+      captureDisplayId: null,
+      session: { sessionId: "s1", engineRunId: "run" },
+    });
+
+    for (let i = 0; i < 10; i += 1) h.taps["mic"]!(loud);
+    h.state.emitCutoffRequest({ requestId: "c1" });
+    await flushMicrotasks();
+
+    expect(h.state.cutoffReplies).toHaveLength(1);
+    expect(h.state.cutoffReplies[0]).toMatchObject({
+      requestId: "c1",
+      cutoff: { lastFrameIndexByChannel: { mic: 9, system: -1 } },
+    });
+  });
+
+  /**
+   * A window with no run has nothing to freeze, and must not answer with a
+   * cutoff it made up: main's own bounded wait turns the silence into the
+   * `null` that skips the barrier.
+   */
+  it("answers no cutoff request once its run has stopped", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start({
+      audioMode: "both",
+      captureDisplayId: null,
+      session: { sessionId: "s1", engineRunId: "run" },
+    });
+    engine.stop();
+
+    h.state.emitCutoffRequest({ requestId: "c1" });
+    await flushMicrotasks();
+
+    expect(h.state.cutoffReplies).toEqual([]);
+  });
+
   it("flush with nothing open resolves with nulls and submits nothing", async () => {
     const h = harness();
     engine = h.engine;
