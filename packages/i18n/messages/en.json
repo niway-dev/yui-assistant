@@ -314,5 +314,29 @@
     "start": "Start session",
     "starting": "Preparing…",
     "needProfile": "Choose a profile to start"
+  },
+  "widget": {
+    "pause": "Pause",
+    "resume": "Resume",
+    "stop": "Stop",
+    "stopPending": "Stop ({count} processing)",
+    "stopWarning": "Unfinished transcription will be discarded.",
+    "ask": "Ask",
+    "capture": "Capture",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "showPanel": "Show the panel",
+    "hidePanel": "Hide the panel",
+    "profile": "Profile",
+    "profileSummary": "{documents} documents · {items} items",
+    "openProfile": "Open profile",
+    "channelsBoth": "Both channels",
+    "channelsMic": "Microphone",
+    "channelsSystem": "System",
+    "display": "Display",
+    "primaryDisplay": "Primary display",
+    "me": "ME",
+    "call": "CALL",
+    "paused": "Paused"
   }
 }
