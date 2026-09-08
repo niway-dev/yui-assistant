@@ -48,8 +48,15 @@ export type {
 } from "./profiles";
 export { THREAD_NAVIGATE_ACTIONS } from "./thread";
 export type { SessionEvent, ThreadNavigateAction } from "./thread";
-export { catalogEntry, modelDownloadUrl, WHISPER_CATALOG } from "../models/catalog";
-export type { WhisperCatalog, WhisperModelEntry } from "../models/catalog";
+export { catalogEntry, isRunnable, modelDownloadUrl, WHISPER_CATALOG } from "../models/catalog";
+export type {
+  ModelEntry,
+  ModelInputKind,
+  WhisperCatalog,
+  WhisperModelEntry,
+} from "../models/catalog";
+export { LLM_CATALOG, llmCatalogEntry } from "../models/llm-catalog";
+export type { LlmCatalog } from "../models/llm-catalog";
 export type { DownloadOutcome, DownloadProgress, ModelState } from "./models";
 export {
   DEFAULT_GEMINI_MODEL_ID,

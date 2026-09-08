@@ -1,0 +1,47 @@
+{
+  "revision": 1,
+  "models": [
+    {
+      "id": "phi-3.5-mini-instruct",
+      "file": "Phi-3.5-mini-instruct-Q4_K_M.gguf",
+      "verified": false,
+      "languages": [
+        "ar",
+        "zh",
+        "cs",
+        "da",
+        "nl",
+        "en",
+        "fi",
+        "fr",
+        "de",
+        "he",
+        "hu",
+        "it",
+        "ja",
+        "ko",
+        "no",
+        "pl",
+        "pt",
+        "ru",
+        "es",
+        "sv",
+        "th",
+        "tr",
+        "uk"
+      ],
+      "runtime": "b10865",
+      "license": "MIT",
+      "accepts": ["text"]
+    },
+    {
+      "id": "llama-3.1-8b-instruct",
+      "file": "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+      "verified": false,
+      "languages": ["en", "de", "fr", "it", "pt", "hi", "es", "th"],
+      "runtime": "b10865",
+      "license": "Llama 3.1 Community License",
+      "accepts": ["text"]
+    }
+  ]
+}

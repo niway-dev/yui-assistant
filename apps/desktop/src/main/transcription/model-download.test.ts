@@ -18,11 +18,13 @@ const corrupted = Buffer.concat([Buffer.from("Z"), body.subarray(1)]);
 const entry: WhisperModelEntry = {
   id: "test-model",
   file: "ggml-test-model.bin",
+  verified: true,
   bytes: body.length,
   sha256: createHash("sha256").update(body).digest("hex"),
   languages: ["en"],
   runtime: "v1.9.2",
   license: "MIT",
+  accepts: ["text"],
   benchmark: null,
 };
 
