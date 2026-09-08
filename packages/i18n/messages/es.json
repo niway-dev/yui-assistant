@@ -355,8 +355,10 @@
   },
   "panel": {
     "answers": "Respuestas",
+    "answersEmpty": "Todavía no has preguntado nada.",
     "thread": "Hilo",
     "checklist": "Lista",
+    "aboutTheCall": "Sobre la llamada",
     "collapse": "Ocultar el panel",
     "sessionStarted": "{time} · sesión iniciada",
     "comingSoon": "Esta pestaña llega en la próxima actualización.",

@@ -355,8 +355,10 @@
   },
   "panel": {
     "answers": "Answers",
+    "answersEmpty": "Nothing asked yet.",
     "thread": "Thread",
     "checklist": "Checklist",
+    "aboutTheCall": "About the call",
     "collapse": "Hide the panel",
     "sessionStarted": "{time} · session started",
     "comingSoon": "This tab is coming in the next update.",

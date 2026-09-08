@@ -114,7 +114,7 @@ describe("Panel — body", () => {
     expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
   });
 
-  it("draws Answers as a tab that is not built yet, rather than hiding it", async () => {
+  it("draws the Answers tab's own content, not the coming-soon placeholder", async () => {
     const user = userEvent.setup();
     installPanelApi();
     await renderPanel();
@@ -125,7 +125,8 @@ describe("Panel — body", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByText(t.comingSoon)).toBeInTheDocument();
+    expect(screen.getAllByTestId("answers-row")).toHaveLength(2);
+    expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
     expect(screen.queryByTestId("thread-view")).not.toBeInTheDocument();
   });
 
