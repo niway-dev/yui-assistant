@@ -377,7 +377,11 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: true, model: null },
       {
-        credentialsStore: fakeCredentialsStore(null),
+        // A real-looking key, not `null` — so that if a routing bug ever
+        // let this reach `buildGeminiPort` too, the assertions below would
+        // actually observe a real `createGeminiSdkClient` call rather than
+        // the missing-credential path silently absorbing it either way.
+        credentialsStore: fakeCredentialsStore("a-real-looking-but-fake-key"),
         profilesRoot: "/profiles",
         globalReasoningMode: "gemini",
         localReasoningAvailable: computeLocalReasoningAvailable(userData, VERIFIED_TEST_ENTRY),
@@ -388,6 +392,11 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("unreachable");
     expect(result.reasoningMode).toBe("local-llama");
+    // The case the flag's correctness actually turns on: proves that a
+    // genuinely-available local model still never reaches the real Gemini
+    // factories, not merely that it reaches the local one.
+    expect(createGeminiSdkClient).not.toHaveBeenCalled();
+    expect(createGeminiProvider).not.toHaveBeenCalled();
   });
 
   it("refuses a confidential profile with confidential-policy.ts's exact, unchanged wording when computeLocalReasoningAvailable reports false", async () => {

@@ -197,6 +197,13 @@ async function bootstrap(): Promise<void> {
   // Digest (Phase 9) reuses this exact same function — see `SessionManager`'s
   // `resolveProvider` below — so a confidential profile's digest is refused
   // by the identical gate, for the identical reason, with no second check.
+  // `computeLocalReasoningAvailable` runs fresh inside this closure on
+  // every Ask and every digest, deliberately — not once at bootstrap and
+  // cached — so a model that finishes downloading (or a binary that gets
+  // installed) mid-run is picked up on the very next call, with no app
+  // restart needed and no stale flag to "optimise" back in later. It is two
+  // cheap `stat`-class filesystem checks on the main process thread, not a
+  // hazard worth trading away for that.
   const resolveProvider = (profile: {
     slug: string;
     confidential: boolean;
@@ -213,7 +220,8 @@ async function bootstrap(): Promise<void> {
       // start. A later block starts the server and fills this in with its
       // real `baseUrl`; until then this is `null`, honestly, rather than a
       // wiring gap that happens to read as "done" — see
-      // `.superpowers/sdd/2026-09-08-local-reasoning/task-4-brief.md`.
+      // `docs/superpowers/plans/2026-09-08-local-reasoning.md`'s "Also
+      // outside this block: nothing here starts the server" section.
       localReasoningBaseUrl: null,
     });
 

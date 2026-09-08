@@ -48,11 +48,16 @@ export interface AppSettings {
   hasCompletedOnboarding: boolean;
   /**
    * The two independent axes (D14): which transcription/reasoning engine
-   * this app prefers globally. Neither `gemini-live` transcription nor
-   * `local-llama` reasoning actually run anything yet in this build (Phase
-   * 11 is unbuilt) — see `docs/progress.md`'s Phase 8 entry. A confidential
-   * profile always forces `reasoningMode` to `local-llama` regardless of
-   * this preference (D13/D14) — see
+   * this app prefers globally. `local-whisper` transcription runs for real;
+   * `gemini-live` transcription does not exist yet. `local-llama`
+   * reasoning's engine exists too now (Phase 11 Tasks 2-4 —
+   * `llama-process.ts`, `local-provider.ts`, `reasoning-provider.ts`'s
+   * `computeLocalReasoningAvailable`), but reports unavailable in every
+   * real build today because no catalog entry is verified yet (Task 7) — a
+   * profile can still be set to prefer it, it just cannot successfully
+   * reason with it until then. A confidential profile always forces
+   * `reasoningMode` to `local-llama` regardless of this preference
+   * (D13/D14) — see
    * `@invisible-assistant/overlay-core/reasoning-selection`'s
    * `resolveReasoningMode`.
    */
