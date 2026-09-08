@@ -248,10 +248,19 @@ export async function* runAsk(
   // An ask the session close aborted mid-stream is a cancelled ask: step 4's
   // "no `ask` event is ever written" covers it exactly like a provider error.
   if (!sawError && finalText !== null && !signal.aborted) {
+    // `question` above is what the *provider* received — for a no-text ask,
+    // that's `ASK_ABOUT_THE_CALL_INSTRUCTION`, a prompt-engineering device,
+    // never something the person typed. The durable event records what was
+    // actually asked instead: `request.question` unchanged, `null` for "asked
+    // about the call". What the model receives and what the log records are
+    // two different things, and conflating them is exactly what made the
+    // Answers tab and the thread's ask bubble have to duplicate this
+    // instruction's text just to detect and hide it — the fix belongs here,
+    // at the source, not in every renderer that reads the log.
     await deps.eventLog.append({
       t: Date.now(),
       kind: "ask",
-      question,
+      question: request.question,
       answer: finalText,
     });
   }

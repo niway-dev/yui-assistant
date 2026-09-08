@@ -259,7 +259,6 @@
   },
   "ask": {
     "title": "Preguntar",
-    "profileLabel": "Perfil",
     "questionPlaceholder": "Pregunta algo basado en las notas de este perfil y el hilo hasta ahora…",
     "submit": "Preguntar",
     "asking": "Preguntando…",

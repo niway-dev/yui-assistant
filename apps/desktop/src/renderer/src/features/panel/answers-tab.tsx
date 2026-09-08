@@ -1,35 +1,7 @@
 import { useTranslations } from "@invisible-assistant/i18n";
-import { isAskEvent, type AskEvent } from "@invisible-assistant/overlay-core/session-context";
+import { isAskEvent } from "@invisible-assistant/overlay-core/session-context";
 import type { SessionEvent } from "@shared/types";
 import styles from "./answers-tab.module.css";
-
-/**
- * Verbatim copy of `ASK_ABOUT_THE_CALL_INSTRUCTION`
- * (`src/main/ai/ask-session.ts`) — the exact text main substitutes into
- * `AskRequest.question` when the `askAboutTheCall` shortcut asks with
- * nothing typed. The durable `ask` event this tab reads carries no separate
- * "no text typed" flag — `AskEvent` (`packages/overlay-core/src/session-context.ts`)
- * is exactly `{ question, answer }` — so this instruction's exact text is
- * the only honest signal available for telling the two apart. Compared with
- * full string equality only, never a prefix/first-words check: a typed
- * question that happens to *open* with the same words (someone genuinely
- * asking "Answer the most recent question directed at me — but which one?")
- * is a real question this tab must still show, not swallow.
- *
- * The renderer cannot import this from `src/main/ai/ask-session.ts` — that
- * would cross the main/renderer process boundary this app never crosses —
- * so this is a deliberate, documented duplication rather than an oversight.
- * If that instruction's wording ever changes, this constant has to change
- * with it.
- */
-const ASK_ABOUT_THE_CALL_INSTRUCTION =
-  "Answer the most recent question directed at me in this conversation, using my material. " +
-  "If nobody has asked me anything, say so in one line rather than inventing a question.";
-
-/** True for an ask nobody typed a question into — `question` is main's own instruction, not a person's words. */
-function isNoTextAsk(event: AskEvent): boolean {
-  return event.question === ASK_ABOUT_THE_CALL_INSTRUCTION;
-}
 
 export interface AnswersTabProps {
   events: readonly SessionEvent[];
@@ -46,10 +18,11 @@ export interface AnswersTabProps {
  * wholesale (no focus ring, no screenshot attachment, no live-pending state
  * — every event here is already durable and complete).
  *
- * A no-text ask (the `askAboutTheCall` shortcut) is labelled
- * {@link isNoTextAsk} rather than shown: the person never typed the
- * instruction stored in its `question` field, and displaying it back to them
- * would read as the app talking to itself.
+ * A no-text ask (the `askAboutTheCall` shortcut) stores `question: null` on
+ * its durable event (`ask-session.ts` records what was actually asked, which
+ * for this path is nothing) — rendered here as `panel.aboutTheCall` rather
+ * than the instruction main sent the provider, which this component never
+ * sees at all.
  */
 export function AnswersTab({ events }: AnswersTabProps) {
   const t = useTranslations();
@@ -67,9 +40,7 @@ export function AnswersTab({ events }: AnswersTabProps) {
     <ul className={styles.list} data-testid="answers-list">
       {asks.map((ask) => (
         <li key={`ask-${ask.t}`} className={styles.row} data-testid="answers-row">
-          <p className={styles.question}>
-            {isNoTextAsk(ask) ? t("panel.aboutTheCall") : ask.question}
-          </p>
+          <p className={styles.question}>{ask.question ?? t("panel.aboutTheCall")}</p>
           <p className={styles.answer}>{ask.answer}</p>
         </li>
       ))}

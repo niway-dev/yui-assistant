@@ -259,7 +259,6 @@
   },
   "ask": {
     "title": "Ask",
-    "profileLabel": "Profile",
     "questionPlaceholder": "Ask something grounded in this profile's notes and the thread so far…",
     "submit": "Ask",
     "asking": "Asking…",

@@ -1,15 +1,25 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { messages } from "@invisible-assistant/i18n";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { AskPanel } from "./ask-panel";
 
+const t = messages.en.ask;
+
+/** `SessionProvider` reads `session.getCurrent()` asynchronously on mount — wait for that to settle before driving the composer. */
+async function waitForComposerReady(): Promise<HTMLElement> {
+  const input = await screen.findByPlaceholderText(/ask something/i);
+  await waitFor(() => expect(input).not.toBeDisabled());
+  return input;
+}
+
 describe("AskPanel (D15: a single entry point for asking)", () => {
-  it("submits a question for the selected profile and shows the streamed preview", async () => {
+  it("submits a question against the session's profile and shows the streamed preview", async () => {
     const user = userEvent.setup();
     installFakeApi({
-      profiles: [{ name: "Interview" }],
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
       askEvents: [
         { type: "text-delta", text: "The " },
         { type: "text-delta", text: "answer is 42." },
@@ -17,11 +27,8 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     });
     renderWithProviders(<AskPanel />);
 
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
-    );
-
-    await user.type(screen.getByPlaceholderText(/ask something/i), "What is the answer?");
+    const input = await waitForComposerReady();
+    await user.type(input, "What is the answer?");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() =>
@@ -29,16 +36,39 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     );
   });
 
-  it("the question input clears immediately after submitting", async () => {
+  /**
+   * Defect 1: the ask must use the session's own profile, never the first
+   * entry of whatever `useProfiles()` happens to have fetched at mount. The
+   * profiles list here deliberately puts a *different* profile first, so a
+   * regression that reintroduces `profiles[0]?.slug` as a fallback fails
+   * this test immediately instead of passing by coincidence.
+   */
+  it("asks using the session's profile, not the first entry in the profiles list", async () => {
     const user = userEvent.setup();
-    installFakeApi({ profiles: [{ name: "Interview" }], askEvents: [] });
+    const state = installFakeApi({
+      profiles: [{ name: "Design review" }, { name: "Interview" }],
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
     renderWithProviders(<AskPanel />);
 
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
-    );
-    const input = screen.getByPlaceholderText(/ask something/i) as HTMLInputElement;
+    const input = await waitForComposerReady();
+    await user.type(input, "What did we agree?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
 
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]?.profileSlug).toBe("interview");
+  });
+
+  it("the question input clears immediately after submitting", async () => {
+    const user = userEvent.setup();
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = (await waitForComposerReady()) as HTMLInputElement;
     await user.type(input, "hello");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
@@ -48,16 +78,13 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
   it("shows the refusal reason when the confidential hard stop refuses the ask", async () => {
     const user = userEvent.setup();
     installFakeApi({
-      profiles: [{ name: "Confidential meeting", confidential: true }],
+      currentSession: { sessionId: "s1", profileSlug: "confidential-meeting" },
       askEvents: [{ type: "refused", reason: "This profile is marked confidential..." }],
     });
     renderWithProviders(<AskPanel />);
 
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: /Confidential meeting/ })).toBeInTheDocument(),
-    );
-
-    await user.type(screen.getByPlaceholderText(/ask something/i), "What did we agree?");
+    const input = await waitForComposerReady();
+    await user.type(input, "What did we agree?");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     expect(await screen.findByText(/not sent.*confidential/i)).toBeInTheDocument();
@@ -65,15 +92,16 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
   it("the Ask button stays disabled with no question typed, and disables again while a run is in flight", async () => {
     const user = userEvent.setup();
-    installFakeApi({ profiles: [{ name: "Interview" }], askEvents: [] });
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
     renderWithProviders(<AskPanel />);
 
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
-    );
+    const input = await waitForComposerReady();
     expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
 
-    await user.type(screen.getByPlaceholderText(/ask something/i), "hi");
+    await user.type(input, "hi");
     expect(screen.getByRole("button", { name: "Ask" })).not.toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Ask" }));
@@ -83,16 +111,13 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
   it("offers wait / answer / cancel while recent speech is still processing, and cancel forwards that decision", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
-      profiles: [{ name: "Interview" }],
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
       askEvents: [{ type: "context-incomplete", pendingSegments: 2, reason: "2 pending" }],
     });
     renderWithProviders(<AskPanel />);
 
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
-    );
-
-    await user.type(screen.getByPlaceholderText(/ask something/i), "What did we agree?");
+    const input = await waitForComposerReady();
+    await user.type(input, "What did we agree?");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     expect(await screen.findByRole("button", { name: "Keep waiting" })).toBeInTheDocument();
@@ -120,17 +145,13 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
   it("sends a real cutoff with the ask while a session runs, though this window owns no capture", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
-      profiles: [{ name: "Interview" }],
       currentSession: { sessionId: "s1", profileSlug: "interview" },
       askEvents: [],
     });
     renderWithProviders(<AskPanel />);
 
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Interview" })).toBeInTheDocument(),
-    );
-
-    await user.type(screen.getByPlaceholderText(/ask something/i), "What did they just say?");
+    const input = await waitForComposerReady();
+    await user.type(input, "What did they just say?");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
@@ -138,6 +159,39 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(state.askCalls[0]?.captureCutoff).toMatchObject({
       atEpochMs: expect.any(Number),
       lastFrameIndexByChannel: { mic: expect.any(Number), system: expect.any(Number) },
+    });
+  });
+
+  describe("no active session", () => {
+    /**
+     * "With no session there is no ask, which the panel only renders during
+     * one anyway — but make the disabled path honest rather than silently
+     * inert." Rather than a stale-profile fallback letting the composer look
+     * usable against a profile the session never chose, absent a session it
+     * stays visibly, honestly disabled.
+     */
+    it("keeps the composer disabled and does not submit when no session is active", async () => {
+      const state = installFakeApi({
+        profiles: [{ name: "Interview" }],
+        askEvents: [],
+      });
+      renderWithProviders(<AskPanel />);
+
+      const input = await screen.findByPlaceholderText(/ask something/i);
+      await waitFor(() => expect(input).toBeDisabled());
+      expect(screen.getByRole("button", { name: t.submit })).toBeDisabled();
+
+      expect(state.askCalls).toHaveLength(0);
+    });
+
+    it("ignores the askAboutTheCall shortcut broadcast when no session is active", async () => {
+      const state = installFakeApi({ profiles: [{ name: "Interview" }], askEvents: [] });
+      renderWithProviders(<AskPanel />);
+
+      await waitFor(() => expect(screen.getByPlaceholderText(/ask something/i)).toBeDisabled());
+      act(() => state.emitAskAboutTheCall());
+
+      expect(state.askCalls).toHaveLength(0);
     });
   });
 });

@@ -32,6 +32,12 @@ describe("type guards", () => {
     expect(allKinds.filter(isAskEvent)).toEqual([ask]);
   });
 
+  it("accepts question: null on an AskEvent — 'asked about the call', not a typed question", () => {
+    const aboutTheCall: AskEvent = { t: 6, kind: "ask", question: null, answer: "nothing yet" };
+    expect(isAskEvent(aboutTheCall)).toBe(true);
+    expect(aboutTheCall.question).toBeNull();
+  });
+
   it("isChecklistEvent narrows only checklist events", () => {
     expect(allKinds.filter(isChecklistEvent)).toEqual([checklist]);
   });

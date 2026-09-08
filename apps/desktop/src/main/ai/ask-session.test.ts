@@ -136,6 +136,66 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(request.messages.at(-1)).toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
   });
 
+  /**
+   * The split that matters: what the provider receives and what the durable
+   * log records are two different things for a no-text ask. The instruction
+   * is a prompt-engineering device main invents to get an honest answer out
+   * of a model with nothing real in front of it — it is never something the
+   * person typed, so it must never be what the log says they asked. Both
+   * halves are asserted in one test because either one passing alone would
+   * hide a regression in the other (e.g. a "fix" that also strips the
+   * instruction from the provider request, or one that records it anyway).
+   */
+  it("records question: null on the durable event while the provider still receives the instruction", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    let capturedRequest: ProviderRequest | undefined;
+    const port: ProviderPort = {
+      sendToProvider: (request) => {
+        capturedRequest = request;
+        return (async function* () {
+          yield {
+            type: "done" as const,
+            text: "Nobody has asked you anything yet in this call.",
+            finishReason: "stop" as const,
+          };
+        })();
+      },
+    };
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: null },
+        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    const content = capturedRequest?.messages[0]?.content;
+    if (!Array.isArray(content)) throw new Error("unreachable");
+    const textPart = content.find((part) => part.type === "text");
+    if (!textPart || textPart.type !== "text") throw new Error("unreachable");
+    expect(textPart.text).toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
+
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "ask",
+        question: null,
+        answer: "Nobody has asked you anything yet in this call.",
+      }),
+    );
+  });
+
   it("passes a typed question through untouched", async () => {
     const request = await runAskAndCaptureProviderRequest({ question: "what did we quote?" });
     expect(request.messages.at(-1)).toContain("what did we quote?");

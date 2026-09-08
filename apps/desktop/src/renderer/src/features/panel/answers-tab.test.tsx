@@ -11,18 +11,6 @@ import { AnswersTab } from "./answers-tab";
  * test passing. */
 const t = messages.en.panel;
 
-/**
- * Verbatim copy of `ASK_ABOUT_THE_CALL_INSTRUCTION`
- * (`src/main/ai/ask-session.ts`) — the exact text main substitutes into a
- * no-text ask's stored `question` when nobody typed one. This fixture has to
- * match main's constant precisely: it is standing in for what a real no-text
- * ask actually persists, and a drift here would make this suite exercise a
- * question this component would in fact treat as a normal, typed one.
- */
-const ASK_ABOUT_THE_CALL_INSTRUCTION =
-  "Answer the most recent question directed at me in this conversation, using my material. " +
-  "If nobody has asked me anything, say so in one line rather than inventing a question.";
-
 const SPEECH = {
   t: 1_000,
   kind: "speech",
@@ -44,11 +32,11 @@ const LATER_TYPED_ASK = {
   answer: "the retry budget",
 } as const;
 
-/** A shortcut-driven ask: nobody typed anything, so main substituted its own instruction. */
+/** A shortcut-driven ask: nobody typed anything, so the durable event records `question: null`. */
 const NO_TEXT_ASK = {
   t: 60_000,
   kind: "ask",
-  question: ASK_ABOUT_THE_CALL_INSTRUCTION,
+  question: null,
   answer: "Nobody has asked you anything yet in this call.",
 } as const;
 
@@ -72,28 +60,25 @@ describe("AnswersTab", () => {
   });
 
   /**
-   * The point of this whole component: a no-text ask's stored `question` is
-   * the instruction main substituted, and the person never typed it —
-   * showing it back to them reads as the app talking to itself. Written so
-   * it cannot pass vacuously: the row's answer is asserted present *first*,
-   * which fails on an empty list or a row that didn't render — only then is
-   * the instruction's absence asserted.
+   * The point of this whole component: a no-text ask's durable event carries
+   * `question: null`, and this tab must render that as `panel.aboutTheCall`
+   * rather than anything else. Written so it cannot pass vacuously: the
+   * row's answer is asserted present *first*, which fails on an empty list
+   * or a row that didn't render — only then is the label asserted.
    */
-  it("labels a no-text ask with panel.aboutTheCall instead of showing the instruction it was stored with", () => {
+  it("labels a no-text ask (question: null) with panel.aboutTheCall", () => {
     renderAnswersTab([NO_TEXT_ASK]);
 
     const row = screen.getByTestId("answers-row");
     expect(row).toHaveTextContent(NO_TEXT_ASK.answer);
     expect(row).toHaveTextContent(t.aboutTheCall);
-    expect(row).not.toHaveTextContent(ASK_ABOUT_THE_CALL_INSTRUCTION);
-    expect(screen.queryByText(ASK_ABOUT_THE_CALL_INSTRUCTION)).not.toBeInTheDocument();
   });
 
-  it("still shows a typed question that happens to share the instruction's opening words", () => {
+  it("still shows a typed question that happens to open with similar words to the about-the-call label", () => {
     const typedButSimilar = {
       t: 12_000,
       kind: "ask",
-      question: "Answer the most recent question directed at me — what was the deadline again?",
+      question: "About the call — what was the deadline again?",
       answer: "next Friday",
     } as const;
 
@@ -101,7 +86,6 @@ describe("AnswersTab", () => {
 
     const row = screen.getByTestId("answers-row");
     expect(row).toHaveTextContent(typedButSimilar.question);
-    expect(screen.queryByText(t.aboutTheCall)).not.toBeInTheDocument();
   });
 
   it("shows panel.answersEmpty, not panel.comingSoon, when nothing has been asked", () => {

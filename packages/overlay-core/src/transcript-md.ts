@@ -65,7 +65,12 @@ export function renderTranscriptMarkdown(
       const caption = event.caption ? ` — ${event.caption}` : "";
       lines.push(`**Screenshot** _(${formatTimestamp(event.t)})_: \`${event.imageRef}\`${caption}`);
     } else if (isAskEvent(event)) {
-      lines.push(`**Q** _(${formatTimestamp(event.t)})_: ${event.question}`);
+      // `question: null` means "asked about the call" (the `askAboutTheCall`
+      // shortcut's no-text flow) — never rendered as the literal word "null",
+      // and never the instruction main substituted for the provider, which
+      // this pure package has no knowledge of at all.
+      const questionText = event.question ?? "About the call";
+      lines.push(`**Q** _(${formatTimestamp(event.t)})_: ${questionText}`);
       lines.push(`**A**: ${event.answer}`);
     } else if (isChecklistEvent(event)) {
       lines.push(

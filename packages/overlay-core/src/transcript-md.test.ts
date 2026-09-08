@@ -57,6 +57,16 @@ describe("renderTranscriptMarkdown", () => {
     expect(md).toContain("slide 3");
   });
 
+  it("renders a null question (asked about the call) as 'About the call', never the literal word null", () => {
+    const events: SessionEvent[] = [
+      { t: 1000, kind: "ask", question: null, answer: "Nobody has asked you anything yet." },
+    ];
+    const md = renderTranscriptMarkdown(SESSION, events);
+    expect(md).toContain("About the call");
+    expect(md).toContain("Nobody has asked you anything yet.");
+    expect(md).not.toMatch(/:\s*null/i);
+  });
+
   it("flags an echoed speech turn inline, but still includes it (never silently dropped — D23's own 'flag, never delete')", () => {
     const events: SessionEvent[] = [
       { t: 1000, kind: "speech", speaker: "me", text: "and how was your day", echo: true },

@@ -52,9 +52,13 @@ async function renderPanel(overrides: HarnessProps = {}): Promise<void> {
   });
 }
 
-/** A profile, so the composer is enabled — `AskPanel` disables it with an empty list. */
+/** A session on the "acme" profile, so the composer is enabled — `AskPanel` disables it with no session active. */
 function installPanelApi(overrides: Parameters<typeof installFakeApi>[0] = {}) {
-  return installFakeApi({ profiles: [{ name: "Acme" }], ...overrides });
+  return installFakeApi({
+    profiles: [{ name: "Acme" }],
+    currentSession: { sessionId: "s1", profileSlug: "acme" },
+    ...overrides,
+  });
 }
 
 describe("Panel — header", () => {
@@ -182,7 +186,7 @@ describe("Panel — composer", () => {
 });
 
 describe("Panel — the askAboutTheCall shortcut", () => {
-  it("runs an ask with no typed question against the current profile when the shortcut broadcasts", async () => {
+  it("runs an ask with no typed question against the session's profile when the shortcut broadcasts", async () => {
     const state = installPanelApi({ askEvents: [] });
     await renderPanel();
 
