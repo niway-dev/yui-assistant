@@ -245,11 +245,16 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
         </div>
       </Card>
 
-      {/* docs/execution-plan.md Phase 8; D14: two independent axes. Neither
-        gemini-live transcription nor local-llama reasoning run anything yet
-        in this build (Phase 11 is unbuilt) — the option is shown, honestly
-        labelled, so the preference shape is real and testable now without
-        pretending either engine exists. */}
+      {/* docs/execution-plan.md Phase 8; D14: two independent axes, and the
+        two are no longer at the same stage. `gemini-live` transcription still
+        runs nothing. `local-llama` reasoning now resolves to a real local
+        provider (Phase 11 — `main/reasoning/local-provider.ts`), but it
+        refuses with a stated reason until a model and the runtime binary are
+        both on disk, because nothing in this block downloads or starts
+        either. So the option stays selectable rather than disabled: picking
+        it gets an honest refusal, not silence. The Language model control
+        that makes it reachable is the next task in
+        `docs/superpowers/plans/2026-09-08-local-reasoning.md`. */}
       <Card
         title={t("settings.reasoningSectionTitle")}
         description={t("settings.reasoningSectionHint")}
