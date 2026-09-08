@@ -597,6 +597,12 @@ async function bootstrap(): Promise<void> {
       persistRehome(overlayWindowState, layout.widget, false);
       persistRehome(panelWindowState, layout.panel, true);
     },
+    // Registers the accelerator (`CommandOrControl+Shift+A`) so
+    // `shortcuts.test.ts`'s collision guard proves it is genuinely free —
+    // this task's own scope (`shortcuts.ts`'s module doc). What it does when
+    // pressed — broadcasting `IPC_CHANNELS.askAboutTheCall` to the window
+    // that owns the composer — is a later task's job, not this one's.
+    askAboutTheCall: () => {},
   };
   const shortcuts = registerGlobalShortcuts({
     getShortcuts: () => settings.get().shortcuts,

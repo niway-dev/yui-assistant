@@ -122,6 +122,22 @@ export async function* runAsk(
   askId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
+  // `AskRequest.question` is `string | null`: the `askAboutTheCall` shortcut
+  // (`docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`) asks
+  // with no typed question at all, and main is meant to supply the
+  // instruction for it — but composing that instruction is a later task's
+  // job, not this generator's. Until it exists, a `null` question is simply
+  // not runnable yet, the same way a missing profile below isn't.
+  // `ask.ipc.ts`'s own validator still refuses a `null`/empty question before
+  // this ever runs, so this is unreached in practice today — but the type
+  // says `string | null`, and a `!`/`as string` here would silently paper
+  // over the day that validator changes.
+  const { question } = request;
+  if (question === null) {
+    yield { type: "error", message: "This ask has no question yet." };
+    return;
+  }
+
   // Spec §7: a fixed barrier, a bounded wait, then the person decides. The
   // cutoff was frozen by the renderer at activation and travels through here
   // unchanged — later speech never extends the barrier, and a renewed wait
@@ -198,7 +214,7 @@ export async function* runAsk(
   const volatile: PayloadVolatileInput = {
     transcript: buildTranscript(events, cutoff?.atEpochMs ?? null),
     image: request.imageRef ? { ref: request.imageRef } : null,
-    question: request.question,
+    question,
   };
 
   const assembled = assemblePayload(stable, volatile);
@@ -231,7 +247,7 @@ export async function* runAsk(
     await deps.eventLog.append({
       t: Date.now(),
       kind: "ask",
-      question: request.question,
+      question,
       answer: finalText,
     });
   }

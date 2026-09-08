@@ -159,6 +159,10 @@
     "gatherWindows": {
       "label": "Bring the windows here",
       "description": "Moves the widget and the panel to the screen your cursor is on."
+    },
+    "askAboutTheCall": {
+      "label": "Answer what I was just asked",
+      "description": "Answers the last question asked of you in the call, from your material."
     }
   },
   "tray": {

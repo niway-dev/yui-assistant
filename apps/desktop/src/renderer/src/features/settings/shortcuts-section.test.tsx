@@ -97,6 +97,7 @@ describe("ShortcutsSection recording flow", () => {
       togglePanel: false,
       showBaseApp: true,
       gatherWindows: true,
+      askAboutTheCall: true,
     });
 
     expect(screen.getByRole("alert")).toBeInTheDocument();

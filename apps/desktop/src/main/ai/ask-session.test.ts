@@ -80,6 +80,34 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(resolveProvider).not.toHaveBeenCalled();
   });
 
+  /**
+   * `AskRequest.question` is `string | null` (the `askAboutTheCall` shortcut
+   * asks with none typed at all — `docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`).
+   * Substituting an instruction for `null` is a later task's job; this
+   * generator must not silently coerce it into an empty string or crash — it
+   * stops before ever resolving a provider, the same honest way a missing
+   * profile does. Uses a real, existing profile so the guard — not a
+   * "profile not found" error — is what this test actually proves.
+   */
+  it("yields an error and appends nothing when the question is null, for an otherwise-valid profile", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Some meeting" });
+    const eventLog = fakeEventLog();
+    const resolveProvider = vi.fn();
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: null },
+        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: expect.any(String) }]);
+    expect(eventLog.append).not.toHaveBeenCalled();
+    expect(resolveProvider).not.toHaveBeenCalled();
+  });
+
   it("step 4: a confidential-gate refusal yields 'refused' and appends nothing to the durable log", async () => {
     const profile = await createProfile(profilesRoot, {
       name: "Confidential meeting",

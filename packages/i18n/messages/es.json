@@ -159,6 +159,10 @@
     "gatherWindows": {
       "label": "Trae las ventanas aquí",
       "description": "Mueve el widget y el panel a la pantalla donde está el cursor."
+    },
+    "askAboutTheCall": {
+      "label": "Responder lo que me acaban de preguntar",
+      "description": "Responde la última pregunta que te hicieron en la llamada, con tu material."
     }
   },
   "tray": {

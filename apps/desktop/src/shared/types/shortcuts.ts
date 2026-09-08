@@ -45,6 +45,15 @@ import type { MessageKey } from "@invisible-assistant/i18n";
  * session windows, "overlay" no longer names one of them, and the widget is
  * the one these actions move. `gatherWindows` brings both session windows to
  * the screen the cursor is on.
+ *
+ * `askAboutTheCall` (`docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`,
+ * Task 1 of `docs/superpowers/plans/2026-09-07-ask-about-the-call.md`) answers
+ * the last question asked of you in the call without typing one — Ask's own
+ * `AskRequest.question` accepts `null` for exactly this. This task only
+ * registers the action and its default accelerator; wiring `CommandOrControl+Shift+A`
+ * to an actual handler in `src/main/index.ts`'s `shortcutHandlers` and
+ * substituting the instruction main sends when `question` is `null` are
+ * Task 2's job.
  */
 export const SHORTCUT_ACTIONS = [
   "moveWidgetUp",
@@ -60,6 +69,7 @@ export const SHORTCUT_ACTIONS = [
   "togglePanel",
   "showBaseApp",
   "gatherWindows",
+  "askAboutTheCall",
 ] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
@@ -224,5 +234,12 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     otherAccelerator: "Control+Shift+G",
     label: "shortcuts.gatherWindows.label",
     description: "shortcuts.gatherWindows.description",
+  },
+  {
+    action: "askAboutTheCall",
+    macAccelerator: "CommandOrControl+Shift+A",
+    otherAccelerator: "CommandOrControl+Shift+A",
+    label: "shortcuts.askAboutTheCall.label",
+    description: "shortcuts.askAboutTheCall.description",
   },
 ];
