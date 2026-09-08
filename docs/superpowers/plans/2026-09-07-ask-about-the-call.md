@@ -57,15 +57,15 @@ question: string | null;
 onAskAboutTheCall(listener: () => void): () => void;
 ```
 
-- [ ] **Step 1: Write the failing tests** — in `shortcuts.test.ts`: `SHORTCUT_ACTIONS` contains `askAboutTheCall`; its definition carries `CommandOrControl+Shift+A` on both platforms and the label/description keys. **The existing collision guard must stay green** — it is what proves `⌘⇧A` is actually free rather than assumed.
+- [x] **Step 1: Write the failing tests** — in `shortcuts.test.ts`: `SHORTCUT_ACTIONS` contains `askAboutTheCall`; its definition carries `CommandOrControl+Shift+A` on both platforms and the label/description keys. **The existing collision guard must stay green** — it is what proves `⌘⇧A` is actually free rather than assumed.
 
-- [ ] **Step 2: Run** `cd apps/desktop && bunx vitest run src/shared/types --project main` → FAIL.
+- [x] **Step 2: Run** `cd apps/desktop && bunx vitest run src/shared/types --project main` → FAIL.
 
-- [ ] **Step 3: Implement.** Widen `question`. Add the action, its definition, and i18n `shortcuts.askAboutTheCall.label` "Answer what I was just asked"/"Responder lo que me acaban de preguntar" and `.description` "Answers the last question asked of you in the call, from your material."/"Responde la última pregunta que te hicieron en la llamada, con tu material." Add `IPC_CHANNELS.askAboutTheCall`, the `DesktopApi` listener and its preload binding. `check-types` will list every place a `question` was assumed non-null; fix each honestly.
+- [x] **Step 3: Implement.** Widen `question`. Add the action, its definition, and i18n `shortcuts.askAboutTheCall.label` "Answer what I was just asked"/"Responder lo que me acaban de preguntar" and `.description` "Answers the last question asked of you in the call, from your material."/"Responde la última pregunta que te hicieron en la llamada, con tu material." Add `IPC_CHANNELS.askAboutTheCall`, the `DesktopApi` listener and its preload binding. `check-types` will list every place a `question` was assumed non-null; fix each honestly.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS.
+- [x] **Step 4: Run** `bun run verify` → PASS.
 
-- [ ] **Step 5: Commit** `feat(desktop): the contract for an ask with no typed question`.
+- [x] **Step 5: Commit** `feat(desktop): the contract for an ask with no typed question`.
 
 ---
 
@@ -84,7 +84,7 @@ export const ASK_ABOUT_THE_CALL_INSTRUCTION: string;
 broadcastAskAboutTheCall(): void;
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it("sends the instruction verbatim when no question was typed", async () => {
@@ -110,13 +110,13 @@ it("waits on the same barrier for a no-text ask as for a typed one", async () =>
 it("surfaces the pending-speech decision for a no-text ask too", async () => { /* pending > 0 */ });
 ```
 
-- [ ] **Step 2: Run** → FAIL.
+- [x] **Step 2: Run** → FAIL.
 
-- [ ] **Step 3: Implement.** In `ask-session.ts`, `volatile.question` becomes `request.question ?? ASK_ABOUT_THE_CALL_INSTRUCTION`. **Nothing else changes** — the barrier already runs on `cutoff && prepareContext`, which a no-text ask satisfies identically, and the tests above exist to prove nobody special-cases it later. `ask.ipc.ts` validates `question` as `string | null` and gains `broadcastAskAboutTheCall()`, sending to the panel window the way `session-window.ipc.ts` sends to its own. In `index.ts`, the `askAboutTheCall` handler calls it, guarded on `router.isSessionActive()`.
+- [x] **Step 3: Implement.** In `ask-session.ts`, `volatile.question` becomes `request.question ?? ASK_ABOUT_THE_CALL_INSTRUCTION`. **Nothing else changes** — the barrier already runs on `cutoff && prepareContext`, which a no-text ask satisfies identically, and the tests above exist to prove nobody special-cases it later. `ask.ipc.ts` validates `question` as `string | null` and gains `broadcastAskAboutTheCall()`, sending to the panel window the way `session-window.ipc.ts` sends to its own. In `index.ts`, the `askAboutTheCall` handler calls it, guarded on `router.isSessionActive()`.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS.
+- [x] **Step 4: Run** `bun run verify` → PASS.
 
-- [ ] **Step 5: Commit** `feat(desktop): an ask with no question carries its own instruction`.
+- [x] **Step 5: Commit** `feat(desktop): an ask with no question carries its own instruction`.
 
 ---
 
@@ -126,15 +126,15 @@ it("surfaces the pending-speech decision for a no-text ask too", async () => { /
 
 - Modify: `apps/desktop/src/renderer/src/features/ask/use-ask.ts`, its test, `apps/desktop/src/renderer/src/features/panel/panel.tsx`, its test, `apps/desktop/src/renderer/src/test/fake-api.ts`
 
-- [ ] **Step 1: Write the failing tests** — `use-ask.test.ts`: `ask(slug, null)` submits with `question: null` and a brokered cutoff, and does not refuse the way an empty string does. `panel.test.tsx`: the `onAskAboutTheCall` broadcast runs an ask with no question against the current profile; it is ignored while an ask is already streaming, so holding the shortcut cannot queue five of them; and **the panel does not take focus** when it fires.
+- [x] **Step 1: Write the failing tests** — `use-ask.test.ts`: `ask(slug, null)` submits with `question: null` and a brokered cutoff, and does not refuse the way an empty string does. `panel.test.tsx`: the `onAskAboutTheCall` broadcast runs an ask with no question against the current profile; it is ignored while an ask is already streaming, so holding the shortcut cannot queue five of them; and **the panel does not take focus** when it fires.
 
-- [ ] **Step 2: Run** → FAIL.
+- [x] **Step 2: Run** → FAIL.
 
-- [ ] **Step 3: Implement.** `useAsk`'s `ask` accepts `string | null`; only an empty _string_ is still refused, since that is a person pressing Ask with nothing typed. `Panel` subscribes to `onAskAboutTheCall` and calls `ask(effectiveSlug, null)`, ignoring it while `isAsking`. Do not touch the composer's focus.
+- [x] **Step 3: Implement.** `useAsk`'s `ask` accepts `string | null`; only an empty _string_ is still refused, since that is a person pressing Ask with nothing typed. `Panel` subscribes to `onAskAboutTheCall` and calls `ask(effectiveSlug, null)`, ignoring it while `isAsking`. Do not touch the composer's focus.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS. Then build, start a session, press `⌘⇧A` with the call talking, and report what appeared and whether focus moved.
+- [x] **Step 4: Run** `bun run verify` → PASS. Then build, start a session, press `⌘⇧A` with the call talking, and report what appeared and whether focus moved.
 
-- [ ] **Step 5: Commit** `feat(desktop): the shortcut asks about the call`.
+- [x] **Step 5: Commit** `feat(desktop): the shortcut asks about the call`.
 
 ---
 
@@ -147,15 +147,15 @@ it("surfaces the pending-speech decision for a no-text ask too", async () => { /
 
 i18n `panel` additions (EN / ES): `answersEmpty` "Nothing asked yet."/"Todavía no has preguntado nada.", `aboutTheCall` "About the call"/"Sobre la llamada".
 
-- [ ] **Step 1: Write the failing tests** — `answers-tab.test.tsx`: lists the session's `ask` events in order, each showing what was asked and what came back; a no-text ask is labelled `panel.aboutTheCall` rather than showing the instruction, **which is the point** — the person never typed it and should never read it; with no asks it shows `panel.answersEmpty` and not `panel.comingSoon`.
+- [x] **Step 1: Write the failing tests** — `answers-tab.test.tsx`: lists the session's `ask` events in order, each showing what was asked and what came back; a no-text ask is labelled `panel.aboutTheCall` rather than showing the instruction, **which is the point** — the person never typed it and should never read it; with no asks it shows `panel.answersEmpty` and not `panel.comingSoon`.
 
-- [ ] **Step 2: Run** → FAIL.
+- [x] **Step 2: Run** → FAIL.
 
-- [ ] **Step 3: Implement.** `AnswersTab({ events })` filters `kind === "ask"`. `Panel` renders it for the `answers` tab instead of the placeholder. Checklist keeps its placeholder.
+- [x] **Step 3: Implement.** `AnswersTab({ events })` filters `kind === "ask"`. `Panel` renders it for the `answers` tab instead of the placeholder. Checklist keeps its placeholder.
 
-- [ ] **Step 4: Run** `bun run verify` → PASS. Build and look: ask something typed, ask with the shortcut, open Answers, report what each row reads.
+- [x] **Step 4: Run** `bun run verify` → PASS. Build and look: ask something typed, ask with the shortcut, open Answers, report what each row reads.
 
-- [ ] **Step 5: Commit** `feat(desktop): the Answers tab lists what you asked and what came back`.
+- [x] **Step 5: Commit** `feat(desktop): the Answers tab lists what you asked and what came back`.
 
 ---
 
@@ -165,9 +165,9 @@ i18n `panel` additions (EN / ES): `answersEmpty` "Nothing asked yet."/"Todavía 
 
 - Modify: `docs/progress.md`, `docs/execution-plan.md`, the spec, this plan's checkboxes
 
-- [ ] **Step 1: Run** `bun run verify` and every e2e suite → report real numbers; a skip is a skip.
-- [ ] **Step 2: Write the entry** in the existing entries' shape: what the shortcut does, why the instruction lives in main and why its second sentence matters, why main relays rather than originating the ask, that the barrier is shared rather than duplicated, what the Answers tab shows, every gate, and what was not verified — including that no test asserts what the model replies, because that is not a testable claim.
-- [ ] **Step 3: Commit** `docs: ask about the call — progress entry, spec marked implemented`.
+- [x] **Step 1: Run** `bun run verify` and every e2e suite → report real numbers; a skip is a skip.
+- [x] **Step 2: Write the entry** in the existing entries' shape: what the shortcut does, why the instruction lives in main and why its second sentence matters, why main relays rather than originating the ask, that the barrier is shared rather than duplicated, what the Answers tab shows, every gate, and what was not verified — including that no test asserts what the model replies, because that is not a testable claim.
+- [x] **Step 3: Commit** `docs: ask about the call — progress entry, spec marked implemented`.
 
 **Block ends:** push, open the PR, detach the worktree.
 

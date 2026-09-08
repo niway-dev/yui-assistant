@@ -51,7 +51,16 @@ export interface ScreenEvent extends BaseSessionEvent {
 
 export interface AskEvent extends BaseSessionEvent {
   kind: "ask";
-  question: string;
+  /**
+   * `null` means "asked about the call" — the `askAboutTheCall` shortcut's
+   * no-text flow (`ask-session.ts`). Main substitutes its own instruction
+   * before sending anything to the provider, but that instruction is never
+   * what gets recorded here: this field is what the person actually asked,
+   * and for this path that is nothing. Every renderer consumer must render
+   * `null` as "asked about the call" rather than falling back to an empty
+   * string or the instruction text.
+   */
+  question: string | null;
   answer: string;
 }
 

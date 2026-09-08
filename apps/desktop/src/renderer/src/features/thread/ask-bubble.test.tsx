@@ -1,18 +1,41 @@
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { messages } from "@invisible-assistant/i18n";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { AskBubble } from "./ask-bubble";
 
-const COMPLETED: AskThreadRow = {
+/** `renderWithProviders` always renders in `en` — read the copy through the
+ * same catalog the component does, so a wording change cannot leave a stale
+ * test passing. */
+const t = messages.en.panel;
+
+// `satisfies` rather than `: AskThreadRow`: these fixtures keep their literal
+// `question` types (`string`, not the interface's `string | null`), so tests
+// below can pass `COMPLETED.question` straight to `getByText` — while still
+// checking each fixture actually conforms to `AskThreadRow`'s shape.
+const COMPLETED = {
   kind: "ask",
   question: "what is D22?",
   answer: "the length-based cut",
   t: 1,
-};
+} satisfies AskThreadRow;
 
-const PENDING: AskThreadRow = { kind: "ask", question: "what is D23?", answer: "", t: 2 };
+const PENDING = {
+  kind: "ask",
+  question: "what is D23?",
+  answer: "",
+  t: 2,
+} satisfies AskThreadRow;
+
+/** A no-text ask (the `askAboutTheCall` shortcut): nobody typed a question. */
+const ABOUT_THE_CALL = {
+  kind: "ask",
+  question: null,
+  answer: "Nobody has asked you anything yet in this call.",
+  t: 3,
+} satisfies AskThreadRow;
 
 describe("AskBubble", () => {
   it("renders the question and the answer for a completed ask", () => {
@@ -59,6 +82,22 @@ describe("AskBubble", () => {
     renderWithProviders(<AskBubble row={COMPLETED} focused={false} />);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByText(/loading screenshot/i)).not.toBeInTheDocument();
+  });
+
+  /**
+   * The point of Defect 2's fix: a no-text ask's `question` is `null`, and
+   * this bubble must render that as "About the call" — never the literal
+   * word "null" and never the instruction main substituted for the
+   * provider. Written so it cannot pass vacuously: the answer is asserted
+   * present first, which fails on an empty render, before the question
+   * text is asserted at all.
+   */
+  it("renders a null question as panel.aboutTheCall, never the literal word null", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={ABOUT_THE_CALL} focused={false} />);
+    expect(screen.getByText(ABOUT_THE_CALL.answer)).toBeInTheDocument();
+    expect(screen.getByText(t.aboutTheCall)).toBeInTheDocument();
+    expect(screen.queryByText("null")).not.toBeInTheDocument();
   });
 
   it("reflects the focused prop via data-focused", () => {

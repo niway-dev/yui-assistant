@@ -192,6 +192,8 @@ export function installFakeApi(
   cutoffReplies: AskCutoffReply[];
   /** Publishes an `ask:cutoff-request`-shaped event to every subscriber — the fake's stand-in for main asking the capture owner to freeze a cutoff. */
   emitCutoffRequest: (request: AskCutoffRequest) => void;
+  /** Publishes an `askAboutTheCall`-shaped event to every `ask.onAskAboutTheCall` subscriber — the fake's stand-in for the global shortcut firing. No subscriber exists yet; this is here for the task that adds one. */
+  emitAskAboutTheCall: () => void;
   geminiHasKey: boolean;
   /** `null` when no session is active — mutate directly, or use `session.start()`/`session.close()` through the fake API itself. */
   currentSession: CurrentSession | null;
@@ -334,6 +336,9 @@ export function installFakeApi(
     emitCutoffRequest: (request: AskCutoffRequest): void => {
       for (const listener of cutoffRequestListeners) listener(request);
     },
+    emitAskAboutTheCall: (): void => {
+      for (const listener of askAboutTheCallListeners) listener();
+    },
     emitDigestStarted: (sessionId: string): void => {
       for (const listener of digestStartedListeners) listener(sessionId);
     },
@@ -394,6 +399,7 @@ export function installFakeApi(
   const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
   const cutoffRequestListeners = new Set<(request: AskCutoffRequest) => void>();
+  const askAboutTheCallListeners = new Set<() => void>();
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
@@ -710,6 +716,10 @@ export function installFakeApi(
       },
       provideCutoff: async (reply) => {
         state.cutoffReplies = [...state.cutoffReplies, reply];
+      },
+      onAskAboutTheCall: (listener) => {
+        askAboutTheCallListeners.add(listener);
+        return () => askAboutTheCallListeners.delete(listener);
       },
     },
     transcription: {

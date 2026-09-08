@@ -47,7 +47,10 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
         (record.caption === undefined || typeof record.caption === "string")
       );
     case "ask":
-      return typeof record.question === "string" && typeof record.answer === "string";
+      return (
+        (record.question === null || typeof record.question === "string") &&
+        typeof record.answer === "string"
+      );
     case "checklist":
       return typeof record.itemId === "string" && typeof record.status === "string";
     default:

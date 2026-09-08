@@ -122,6 +122,16 @@ export const IPC_CHANNELS = {
   /** capture owner -> main: the cutoff it just froze, or `null` if it holds no run, for that `requestId`. */
   askCutoffReply: "ask:cutoff-reply",
   /**
+   * main -> renderer, broadcast when the `askAboutTheCall` global shortcut
+   * fires (`CommandOrControl+Shift+A` — `shortcuts.ts`). Carries no payload:
+   * the composer window that subscribes calls `ask()` with `question: null`
+   * itself, the same call an empty-composer submit would make once one
+   * exists. Registering the accelerator and this broadcast channel is this
+   * task's scope; a later task adds the subscriber and the handler that
+   * actually fires it from `src/main/index.ts`.
+   */
+  askAboutTheCall: "ask:about-the-call",
+  /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6: "the new
    * application should use Electron `safeStorage`... for the key material").
    * `set`/`clear` never return the key itself — only whether one is

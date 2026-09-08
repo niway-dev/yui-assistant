@@ -202,6 +202,13 @@ export interface DesktopApi {
      */
     onCutoffRequest(listener: (request: AskCutoffRequest) => void): () => void;
     provideCutoff(reply: AskCutoffReply): Promise<void>;
+    /**
+     * Fired when the `askAboutTheCall` global shortcut
+     * (`CommandOrControl+Shift+A`) is pressed. The subscriber calls `ask()`
+     * with `question: null` — main supplies the instruction. No subscriber
+     * exists yet; wiring one up is a later task.
+     */
+    onAskAboutTheCall(listener: () => void): () => void;
   };
   /**
    * Live transcription (spec §2). The renderer owns audio and submits closed

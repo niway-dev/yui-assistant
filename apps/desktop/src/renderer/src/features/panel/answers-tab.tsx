@@ -1,0 +1,49 @@
+import { useTranslations } from "@invisible-assistant/i18n";
+import { isAskEvent } from "@invisible-assistant/overlay-core/session-context";
+import type { SessionEvent } from "@shared/types";
+import styles from "./answers-tab.module.css";
+
+export interface AnswersTabProps {
+  events: readonly SessionEvent[];
+}
+
+/**
+ * The panel's Answers tab: every `ask` event from the session, each showing
+ * what was asked and what came back (spec "The panel — Answers"). This is
+ * where a person looks once the thread has scrolled past the answer they
+ * wanted — Thread already shows completed asks inline as they happen, but
+ * nothing there lets someone find one again once it isn't the newest thing
+ * on screen. A flat, chronological list is that "find it again" view; it is
+ * not a second thread renderer, so it does not reuse `<ThreadView>`/`AskBubble`
+ * wholesale (no focus ring, no screenshot attachment, no live-pending state
+ * — every event here is already durable and complete).
+ *
+ * A no-text ask (the `askAboutTheCall` shortcut) stores `question: null` on
+ * its durable event (`ask-session.ts` records what was actually asked, which
+ * for this path is nothing) — rendered here as `panel.aboutTheCall` rather
+ * than the instruction main sent the provider, which this component never
+ * sees at all.
+ */
+export function AnswersTab({ events }: AnswersTabProps) {
+  const t = useTranslations();
+
+  const asks = events
+    .filter(isAskEvent)
+    .slice()
+    .sort((a, b) => a.t - b.t);
+
+  if (asks.length === 0) {
+    return <p className={styles.empty}>{t("panel.answersEmpty")}</p>;
+  }
+
+  return (
+    <ul className={styles.list} data-testid="answers-list">
+      {asks.map((ask) => (
+        <li key={`ask-${ask.t}`} className={styles.row} data-testid="answers-row">
+          <p className={styles.question}>{ask.question ?? t("panel.aboutTheCall")}</p>
+          <p className={styles.answer}>{ask.answer}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}

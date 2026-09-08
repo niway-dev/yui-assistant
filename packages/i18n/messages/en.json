@@ -159,6 +159,10 @@
     "gatherWindows": {
       "label": "Bring the windows here",
       "description": "Moves the widget and the panel to the screen your cursor is on."
+    },
+    "askAboutTheCall": {
+      "label": "Answer what I was just asked",
+      "description": "Answers the last question asked of you in the call, from your material."
     }
   },
   "tray": {
@@ -255,7 +259,6 @@
   },
   "ask": {
     "title": "Ask",
-    "profileLabel": "Profile",
     "questionPlaceholder": "Ask something grounded in this profile's notes and the thread so far…",
     "submit": "Ask",
     "asking": "Asking…",
@@ -351,8 +354,10 @@
   },
   "panel": {
     "answers": "Answers",
+    "answersEmpty": "Nothing asked yet.",
     "thread": "Thread",
     "checklist": "Checklist",
+    "aboutTheCall": "About the call",
     "collapse": "Hide the panel",
     "sessionStarted": "{time} · session started",
     "comingSoon": "This tab is coming in the next update.",

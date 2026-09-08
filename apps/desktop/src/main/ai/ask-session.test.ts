@@ -15,7 +15,7 @@ import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/r
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import type { CaptureCutoff } from "@shared/types/transcription";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runAsk } from "./ask-session";
+import { ASK_ABOUT_THE_CALL_INSTRUCTION, runAsk } from "./ask-session";
 
 async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const items: T[] = [];
@@ -59,6 +59,50 @@ afterEach(async () => {
   await rm(profilesRoot, { recursive: true, force: true });
 });
 
+/**
+ * Runs a real ask against a fresh profile and hands back the text the
+ * provider actually received, so a test can assert on it without repeating
+ * `ask-session.test.ts`'s own request-capturing boilerplate. `messages` mirrors
+ * `ProviderRequest.messages`, flattened to each turn's text content.
+ */
+async function runAskAndCaptureProviderRequest(
+  overrides: Partial<Parameters<typeof runAsk>[0]> & { question: string | null },
+): Promise<{ messages: string[] }> {
+  const profile = await createProfile(profilesRoot, { name: "Interview" });
+  let capturedRequest: ProviderRequest | undefined;
+  const port: ProviderPort = {
+    sendToProvider: (request) => {
+      capturedRequest = request;
+      return (async function* () {
+        yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+      })();
+    },
+  };
+  const resolveProvider = vi.fn(
+    async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }),
+  );
+
+  await drain(
+    runAsk(
+      { profileSlug: profile.slug, ...overrides },
+      { profilesRoot, eventLog: fakeEventLog(), resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+      ASK_ID,
+      unaborted(),
+    ),
+  );
+
+  const content = capturedRequest?.messages[0]?.content;
+  if (!Array.isArray(content)) throw new Error("unreachable");
+  const textPart = content.find((part) => part.type === "text");
+  if (!textPart || textPart.type !== "text") throw new Error("unreachable");
+  return { messages: [textPart.text] };
+}
+
 describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6's four-step flow)", () => {
   it("yields an error and appends nothing when the profile does not exist", async () => {
     const eventLog = fakeEventLog();
@@ -78,6 +122,84 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     ]);
     expect(eventLog.append).not.toHaveBeenCalled();
     expect(resolveProvider).not.toHaveBeenCalled();
+  });
+
+  /**
+   * `AskRequest.question` is `string | null` (the `askAboutTheCall` shortcut
+   * asks with none typed at all — `docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`).
+   * `null` is substituted with `ASK_ABOUT_THE_CALL_INSTRUCTION` before it ever
+   * reaches the provider — never coerced into an empty string, and never
+   * treated as a reason to stop the way a missing profile is.
+   */
+  it("sends the instruction verbatim when no question was typed", async () => {
+    const request = await runAskAndCaptureProviderRequest({ question: null });
+    expect(request.messages.at(-1)).toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
+  });
+
+  /**
+   * The split that matters: what the provider receives and what the durable
+   * log records are two different things for a no-text ask. The instruction
+   * is a prompt-engineering device main invents to get an honest answer out
+   * of a model with nothing real in front of it — it is never something the
+   * person typed, so it must never be what the log says they asked. Both
+   * halves are asserted in one test because either one passing alone would
+   * hide a regression in the other (e.g. a "fix" that also strips the
+   * instruction from the provider request, or one that records it anyway).
+   */
+  it("records question: null on the durable event while the provider still receives the instruction", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    let capturedRequest: ProviderRequest | undefined;
+    const port: ProviderPort = {
+      sendToProvider: (request) => {
+        capturedRequest = request;
+        return (async function* () {
+          yield {
+            type: "done" as const,
+            text: "Nobody has asked you anything yet in this call.",
+            finishReason: "stop" as const,
+          };
+        })();
+      },
+    };
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: null },
+        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    const content = capturedRequest?.messages[0]?.content;
+    if (!Array.isArray(content)) throw new Error("unreachable");
+    const textPart = content.find((part) => part.type === "text");
+    if (!textPart || textPart.type !== "text") throw new Error("unreachable");
+    expect(textPart.text).toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
+
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "ask",
+        question: null,
+        answer: "Nobody has asked you anything yet in this call.",
+      }),
+    );
+  });
+
+  it("passes a typed question through untouched", async () => {
+    const request = await runAskAndCaptureProviderRequest({ question: "what did we quote?" });
+    expect(request.messages.at(-1)).toContain("what did we quote?");
+    expect(request.messages.at(-1)).not.toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
   });
 
   it("step 4: a confidential-gate refusal yields 'refused' and appends nothing to the durable log", async () => {
@@ -527,5 +649,64 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
     );
 
     expect(prepare).not.toHaveBeenCalled();
+  });
+
+  // The defect this guards: a no-text ask is entirely about speech that may
+  // still be in the queue, so skipping the barrier there answers a question
+  // the app has not finished hearing. This already passes with no new code —
+  // the barrier runs on `cutoff && prepareContext`, a condition a `null`
+  // question satisfies exactly as a typed one does — and it exists to fail
+  // the day somebody special-cases this path.
+  it("waits on the same barrier for a no-text ask as for a typed one", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const prepare = vi.fn().mockResolvedValue({ pending: 0, reason: null });
+    const provider = recordingProvider();
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: null, captureCutoff: cutoff },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: provider.resolveProvider,
+          readScreenshotAsDataUrl: vi.fn(),
+          prepareContext: { prepare, awaitDecision: async () => "proceed" },
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(prepare).toHaveBeenCalledWith(cutoff, expect.anything());
+  });
+
+  it("surfaces the pending-speech decision for a no-text ask too", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const provider = recordingProvider();
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: null, captureCutoff: cutoff },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: provider.resolveProvider,
+          readScreenshotAsDataUrl: vi.fn(),
+          prepareContext: {
+            prepare: async () => ({ pending: 2, reason: "2 segments still transcribing" }),
+            awaitDecision: async () => "proceed",
+          },
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(events[0]).toEqual({
+      type: "context-incomplete",
+      pendingSegments: 2,
+      reason: "2 segments still transcribing",
+    });
+    expect(events.at(-1)?.type).toBe("done");
   });
 });

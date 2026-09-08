@@ -46,6 +46,20 @@ import type { CaptureCutoff } from "@shared/types/transcription";
  */
 export const ASK_PREPARATION_LIMIT_MS = 3_000;
 
+/**
+ * Stands in for `AskRequest.question` when nobody typed one — the
+ * `askAboutTheCall` shortcut's own flow
+ * (`docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`). The
+ * second sentence is load-bearing: without it a model with no real question
+ * in front of it invents a plausible one and answers that, which reads
+ * exactly like a real answer instead of the honest "nothing was asked" it
+ * should give. Exported so its own test can assert it verbatim rather than
+ * retyping it.
+ */
+export const ASK_ABOUT_THE_CALL_INSTRUCTION =
+  "Answer the most recent question directed at me in this conversation, using my material. " +
+  "If nobody has asked me anything, say so in one line rather than inventing a question.";
+
 export interface AskSessionEventLog {
   append(event: SessionEvent): Promise<void>;
   readAll(): Promise<SessionEvent[]>;
@@ -122,6 +136,12 @@ export async function* runAsk(
   askId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
+  // `AskRequest.question` is `string | null`: the `askAboutTheCall` shortcut
+  // asks with none typed at all, and the instruction stands in for it —
+  // substituted here, before the barrier below, so a no-text ask waits on
+  // exactly the same preparation a typed one does.
+  const question = request.question ?? ASK_ABOUT_THE_CALL_INSTRUCTION;
+
   // Spec §7: a fixed barrier, a bounded wait, then the person decides. The
   // cutoff was frozen by the renderer at activation and travels through here
   // unchanged — later speech never extends the barrier, and a renewed wait
@@ -198,7 +218,7 @@ export async function* runAsk(
   const volatile: PayloadVolatileInput = {
     transcript: buildTranscript(events, cutoff?.atEpochMs ?? null),
     image: request.imageRef ? { ref: request.imageRef } : null,
-    question: request.question,
+    question,
   };
 
   const assembled = assemblePayload(stable, volatile);
@@ -228,6 +248,15 @@ export async function* runAsk(
   // An ask the session close aborted mid-stream is a cancelled ask: step 4's
   // "no `ask` event is ever written" covers it exactly like a provider error.
   if (!sawError && finalText !== null && !signal.aborted) {
+    // `question` above is what the *provider* received — for a no-text ask,
+    // that's `ASK_ABOUT_THE_CALL_INSTRUCTION`, a prompt-engineering device,
+    // never something the person typed. The durable event records what was
+    // actually asked instead: `request.question` unchanged, `null` for "asked
+    // about the call". What the model receives and what the log records are
+    // two different things, and conflating them is exactly what made the
+    // Answers tab and the thread's ask bubble have to duplicate this
+    // instruction's text just to detect and hide it — the fix belongs here,
+    // at the source, not in every renderer that reads the log.
     await deps.eventLog.append({
       t: Date.now(),
       kind: "ask",

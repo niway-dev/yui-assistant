@@ -5388,3 +5388,392 @@ written. Every module this plan adds — the catalog and its validator, the down
 subsystem and the Settings control — is freshly authored TypeScript composing this repository's own
 primitives; none of it falls under ADR-0005's two approved Kaipu subsystems, and no code was copied
 from either prior repository.
+
+## Phase 11 — Ask about the call
+
+**Date:** 2026-09-08
+**Status:** implemented. Ask no longer requires typing: a global shortcut answers the question you
+were just asked, from the payload main already assembles, and the panel's Answers tab lists what
+came back instead of saying "coming in the next update". Shipped as **one pull request** — the one
+this commit is part of — carrying six code commits and these records. The design is
+`docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md` and the plan is
+`docs/superpowers/plans/2026-09-07-ask-about-the-call.md`; both arrived on the
+`docs/ask-about-the-call` branch, which this pull request targets, so the owner merges the open
+stack in order. The code half is 41 files, +1093/−106 against `9ee3e11` — the commit that carried
+the plan — every one of them under `apps/` and `packages/`; this commit adds the documentation on
+top. The plan's execution ledger is **not** in the repository (`.superpowers/sdd/` is gitignored),
+so everything from it a future reader needs — every gate number, every ruling, every gap left open —
+is written out here rather than referenced.
+
+Nothing in the three previous entries is superseded, and **every gap they list as not done is still
+not done** — this plan closes none of them. What it does close is two things the detached-panel
+entry named as deliberately out of scope: "Ask without a typed question", and the Answers half of
+"the Answers and Checklist tab bodies". **The Checklist tab keeps its placeholder, deliberately.**
+
+### What changed, in a paragraph
+
+```text
+before:  Ask ─▶ click into the composer, type out what you were just asked, press Ask
+
+after:   ⌘⇧A ─▶ main ─(no session: no-op)─▶ the panel ─▶ the ask the panel already runs
+                                                             │  question: null
+                                            ┌────────────────┴────────────────┐
+                                            ▼                                 ▼
+                              the provider receives              the durable event records
+                              main's instruction                 null — "asked about the call"
+                                                                            │
+                                                       Thread bubble + Answers tab read
+                                                       "About the call"  ◀─────┘
+```
+
+`AskRequest.question` widened from `string` to `string | null`, where `null` means "nobody typed
+one". `src/main/ai/ask-session.ts` substitutes a fixed instruction for it while assembling the
+payload it already assembles. `src/main/ipc/ask.ipc.ts` validates the widened field and gained one
+broadcast. `src/main/index.ts` binds a new rebindable action, `askAboutTheCall`. `AskPanel`
+subscribes to that broadcast and runs the ask. `AnswersTab` is new. Everything else — the payload,
+the barrier, the streaming, the provider call, the durable event, the Answers badge — is what was
+already there.
+
+### Main relays; it never originates the ask
+
+The shortcut fires in main. **Main does not run an ask.** It sends one message to the panel window
+(`IPC_CHANNELS.askAboutTheCall`, via `AskIpc.broadcastAskAboutTheCall()`), and the panel runs the
+ask it already knows how to run.
+
+That is a deliberate refusal to build a second entry point. The whole ask pipeline lives in the
+renderer: `useAsk`'s state machine, the streamed preview, the refusal messages, and the "recent
+speech is still processing" decision a person answers with wait / answer / cancel. An ask
+originated in main would have had to reproduce that or reach in and drive it, and either way the
+feature would have had **two owners** — two places to change when the state machine changes, and
+two chances for them to disagree about what "already asking" means. The relay costs one IPC message
+and leaves exactly one ask path in the app, which is what D15's "a single entry point for asking"
+already said.
+
+The relay targets the **panel window alone**, resolved fresh on every call rather than captured
+once, because that window is destroyed and recreated across the app's lifetime. Three tests hold
+it: it sends to the panel and not to every window, it re-resolves between two calls, and it does
+nothing when there is no panel. The handler in `index.ts` is guarded on `router.isSessionActive()` —
+with no session there is no conversation to ask about, so the shortcut is a no-op rather than an
+error. On the receiving side the subscription ignores the broadcast while an ask is already
+streaming, because a held shortcut fires it repeatedly and each press would otherwise stack another
+ask onto the same conversation.
+
+### The instruction, and why its second sentence exists
+
+Verbatim, exported from `src/main/ai/ask-session.ts` as `ASK_ABOUT_THE_CALL_INSTRUCTION` so its own
+test can assert it rather than retype it:
+
+> Answer the most recent question directed at me in this conversation, using my material. If nobody
+> has asked me anything, say so in one line rather than inventing a question.
+
+**Why it lives in main.** The renderer never composes a prompt — a constraint this repository has
+held since Phase 8 — and main already assembles the entire payload: the profile's instructions, the
+notes, the history, the checklist, the transcript up to the ask's cutoff, and any screenshot. The
+composer contributes exactly one field, `question`; this path supplies that field itself. The
+substitution is one expression, `request.question ?? ASK_ABOUT_THE_CALL_INSTRUCTION`, sitting beside
+everything else that goes into the same request. Writing it in the renderer would have put half a
+prompt in a window that has never held one, and would have made prompt wording a thing two processes
+share.
+
+**Why the second sentence.** It is the load-bearing half. Handed "answer the most recent question
+directed at me" when nobody has asked anything, a model does the helpful thing: it invents a
+plausible question and answers it. That output is indistinguishable from a real answer — same shape,
+same confidence, grounded in the same notes — so the person acts on an answer to a question nobody
+asked. "Say so in one line rather than inventing a question" is what turns a fabrication into an
+honest miss. Both sentences ship.
+
+The instruction is English because it is a prompt, not product copy: the model reads the
+conversation's own language from the transcript and answers in it. It is deliberately **not** in the
+message catalogs, and after the second defect below was fixed it is not in `src/renderer` either —
+`src/renderer/src/test/no-composed-prompt.test.ts` reads `ask-session.ts`'s raw source off disk,
+extracts the literal by concatenating the string literals in its declaration (it never imports
+across the process boundary), and greps every `.ts`, `.tsx`, `.css`, `.html`, `.json` and `.md` file
+under `src/renderer` for it. It throws by name if the constant is ever renamed, so it cannot pass
+vacuously against a file it failed to find.
+
+### The barrier is shared, and its test passes with no new code
+
+Two tests were written, run and kept:
+
+- `waits on the same barrier for a no-text ask as for a typed one`
+- `surfaces the pending-speech decision for a no-text ask too`
+
+**Neither of them required a line of implementation.** The barrier in `ask-session.ts` runs on
+`cutoff && prepareContext`, a condition a `null` question satisfies exactly as a typed one does, so
+both were green the moment they were written. That was predicted in the plan's pre-flight scan and
+stated in the implementer's brief before it started, so that nobody would report it as a tautology.
+
+**It is written out here for the opposite reason: so nobody deletes them as tautologies.** A typed
+Ask can reasonably race the transcription — you knew what you were asking before you finished
+typing. An ask _about what was just said_ cannot: its entire subject is speech that may still be in
+the queue. The day somebody adds `if (question === null) skip the wait` — which would make the
+shortcut feel faster, and is exactly the change a person tidying this path would reach for — those
+two tests fail, and that is the only reason they exist. A test that passes on day one and fails on
+the day the defect arrives is not weaker than one that goes red first; against a regression that has
+not happened yet, it is the only kind that works.
+
+### The Answers tab
+
+`features/panel/answers-tab.tsx` replaces the "coming in the next update" body for the `answers`
+tab. It filters the session's events to `kind === "ask"`, sorts by `t` defensively (the same
+discipline `projectThread` already uses — the writer appends in order, a projection should not
+assume it), and renders a flat chronological list of what was asked and what came back. With
+nothing asked it reads `panel.answersEmpty` — "Nothing asked yet." / "Todavía no has preguntado
+nada." — never `panel.comingSoon`.
+
+It is deliberately **not** a second thread renderer: no focus ring, no screenshot attachment, no
+live pending state, because every event it shows is already durable and complete. Thread shows asks
+inline as they happen; Answers is the "find it again" view for when the thread has scrolled past the
+answer you wanted, which is the whole reason that tab exists separately.
+
+A no-text ask reads `panel.aboutTheCall` — "About the call" / "Sobre la llamada" — the same key the
+thread's ask bubble uses for the same event.
+
+### The shortcut
+
+`askAboutTheCall`, default `⌘⇧A` on macOS and `Ctrl+Shift+A` elsewhere, rebindable like the rest.
+**Fourteen actions ship now** (`SHORTCUT_ACTIONS`), up from thirteen; nothing was retired or
+renamed this plan. The collision guard added two plans ago — "never gives two actions the same
+default accelerator, on either platform", computed generically from `SHORTCUT_DEFINITIONS` rather
+than from a hardcoded pair list — is byte-identical and still green, which is what _proves_ `⌘⇧A`
+was free rather than assuming it. `shortcuts.askAboutTheCall.label` / `.description` are in both
+catalogs, so it appears on the Shortcuts page and can be rebound like any other.
+
+### The two defects this plan found in itself
+
+Both are written out in full, because both were found by review rather than by a red test, and both
+are about the same sentence: _answer the question you were just asked, using my material._
+
+#### 1. The ask could answer with the wrong profile
+
+**What broke.** `ask-panel.tsx` resolved the profile an ask ran against as
+`profileSlug || profiles[0]?.slug || ""` — from `useProfiles()`, a list the panel window fetches
+**once, at its single mount, with no invalidation channel**, plus a local `<select>`. It never asked
+the session which profile the session was actually using; the file did not import `useSession` at
+all. So the composer could sit on a stale or simply different profile, and the ask would answer
+using **another profile's notes** — while the session it belongs to used a different one.
+
+**How it was found, and what nobody had noticed.** A reviewer, at the end of Task 3, checked whether
+a guard the implementer had described as "defensive" was actually reachable. It was. The evidence
+had been sitting in a screenshot taken earlier in this project: a session running on **"Design
+review"** with the composer's select reading **"Interview"**. Nobody read it as a defect until the
+reachability question was asked. The reviewer classified it as pre-existing and not blocking; that
+severity call was overruled. For a feature whose entire sentence is "using my material", answering
+from another profile's material is the failure that matters most — and the shortcut path is worse
+than the composer's, because it has no visible selector at all, so nobody can even see which profile
+answered.
+
+**The fix.** `AskPanel` reads `currentSession.profileSlug` from `useSession()`, which follows the
+session's own live broadcast rather than a one-time fetch. **The composer's profile select was
+removed entirely**, along with the `ask.profileLabel` key in both catalogs: a session carries
+exactly one profile by construction — Home refuses to start without choosing one — so asking against
+any other profile is incoherent under the two-surface design, not merely inconvenient. With no
+session the composer is disabled rather than looking submittable and silently doing nothing. Its
+regression test asks using the session's profile while a _different_ profile sits first in the
+profiles list, so it fails against the old code rather than passing by coincidence.
+
+#### 2. The person was shown a prompt they never wrote
+
+**What broke.** `runAsk` persisted the substituted instruction onto the durable `ask` event, so the
+**thread's** ask bubble rendered that paragraph as though the person had typed it — the app
+apparently talking to itself. This was live from the moment the substitution landed, two tasks
+before the Answers tab existed; the tab inherited the defect rather than introducing it, and nothing
+was ever merged with it.
+
+**How the fix was found.** Task 4's implementer had to tell a no-text ask apart in order to hide the
+instruction, and the stored event carried no flag to tell it by — so it duplicated
+`ASK_ABOUT_THE_CALL_INSTRUCTION` verbatim into the renderer and compared full string equality. It
+disclosed the drift risk itself rather than leaving it silent. That duplication is what exposed the
+real fix: **the honest signal did not exist yet, so it had to be made to exist rather than
+pattern-matched out of a paragraph.** What the model receives and what the log records are two
+different things.
+
+**The fix.** `AskEvent.question` became `string | null`. Main sends the instruction to the provider
+and records `request.question` unchanged on the event — which on this path is `null`, because what
+was actually asked is _nothing_. Both surfaces render `null` as `panel.aboutTheCall`;
+`isValidSessionEvent` accepts it; `projectThread` passes it through unchanged and never substitutes
+an empty string; `AskThreadRow.question` widened with it. The exported `transcript.md` renders
+`**Q**: About the call` rather than the literal word `null`. Old persisted question strings still
+render verbatim — nothing pattern-matches or "fixes" them. The renderer's duplicate is gone, and
+`no-composed-prompt.test.ts` (above) is what keeps it gone.
+
+The split itself is asserted in **one** test — `records question: null on the durable event while
+the provider still receives the instruction` — deliberately, and its own comment says why: two
+separate tests would let a future change satisfy each independently and still be wrong, which is
+precisely the failure this fix exists to close.
+
+### Gates
+
+Every number below was produced on this machine on 2026-09-08, at `c8a8862` with nothing
+uncommitted. The `verify` run used `TURBO_FORCE=true`, so no figure is a replayed cache log.
+Nothing after this table changes a file under `apps/` or `packages/` — this commit touches `docs/`
+only — so none of these numbers can have moved since.
+
+| gate                                                | result                                                                       |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `bun run verify` (repo root)                        | exit 0                                                                       |
+| `bun run lint` (oxlint `--deny-warnings`)           | `Found 0 warnings and 0 errors.`                                             |
+| `oxfmt --check .`                                   | `All matched files use the correct format.`                                  |
+| `turbo run check-types`                             | `Tasks: 11 successful, 11 total` · `Cached: 0 cached, 11 total`              |
+| `turbo run test`                                    | `Tasks: 7 successful, 7 total` · `Cached: 0 cached, 7 total`                 |
+| overlay-core suite inside `verify`                  | `Test Files 31 passed (31)` / `Tests 411 passed (411)`                       |
+| desktop suite inside `verify`                       | `Test Files 91 passed, 1 skipped (92)` / `Tests 671 passed, 2 skipped (673)` |
+| `cd apps/desktop && bun run test:e2e`               | 1 passed (1.1 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:transcription` | 1 passed (6.9 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:capture`       | 1 passed (2.1 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:overlay`       | **4 passed, 2 skipped** (8.5 s)                                              |
+| `cd apps/desktop && bun run test:e2e:credentials`   | 2 passed (1.2 s)                                                             |
+| `pgrep -fl whisper-server`                          | empty (exit 1) after the replay run, and again after every suite             |
+
+The desktop suite's skip is one file, `src/main/ai/prompt-caching-verification.test.ts` (2 tests, 2
+skipped) — the pre-existing `GEMINI_API_KEY`-gated skip, unchanged by this plan. The overlay suite's
+two skips are the pixel-level capture steps, **skips and not passes**, self-skipped by the suite's
+own preflight for the environment reason the Phase 2 entry documents: this run printed it again —
+"a plain, unprotected, full-area window was NOT found in a real screen capture", so an absent marker
+would prove nothing. Not made worse by this plan and not fixed by it. Every other suite ran every
+test it has, and no suite flaked on this run.
+
+The intermediate gates, from the ledger, were green at every commit, and they are also where the
+count comes from. Against the branch point's **647** desktop tests: **649** after the contract and
+the shortcut action (+2), **657** after the instruction and the relay (+8), **661** after the
+renderer subscription (+4), unchanged through the controller fix that made the relay's panel getter
+required (`verify` exit 0, no count recorded), **665** after the Answers tab (+4), and **671** now
+(+6 for the two defects above). overlay-core went **407 → 411** (+4), all of it in the last commit:
+the widened `AskEvent`, the event-log validator, the thread projection and the Markdown transcript.
+Net: **+24 desktop, +4 overlay-core.**
+
+`verify` is green and still noisy: the cache-free run emits **176** stderr lines reading "An update
+to `SessionProvider` inside a test was not wrapped in `act(...)`", the same cause the three previous
+entries recorded (170, then 171). No assertion depends on them and nothing in this plan addressed
+them.
+
+### The review gates
+
+Four review passes ran, all on Sonnet, each against a commit range rather than a description:
+
+- **The contract** (`9ee3e11..807e05d`) — PASS/PASS, nothing raised. It went call site by call site
+  through the widening and then grepped the repository for `question!`, `question as string` and
+  `question ?? ""`: zero hits, which is the check that mattered. Widening a field to `string | null`
+  touches every caller, and a task that casts instead of fixing them would compile and lie.
+- **The instruction and the relay** (`807e05d..fcce115`) — PASS on spec compliance, one Important on
+  quality, applied as a controller fix (`e7df391`) rather than deferred: `getPanelWindow` was
+  optional on `RegisterAskIpcOptions`, mirroring an optional transcription dependency it did not
+  actually resemble. That one can be genuinely absent in a real deployment mode; this one has a
+  single production call site and a panel that always exists once bootstrap finishes, so optional
+  bought nothing but six skipped fixture lines at the cost of letting "forgot to wire the relay"
+  compile silently into a shortcut that does nothing. It is required now, and eight fixtures pass
+  `getPanelWindow: () => null` with a comment saying why they have no panel.
+- **The renderer subscription** (`fcce115..e7df391`) — PASS/PASS, and then the deeper finding that
+  became defect 1 above.
+- **The Answers tab and both fixes** (`e7df391..c8a8862`) — PASS/PASS, no Critical, no Important.
+
+### What was verified by hand, and what was not
+
+There is no human at this keyboard; every "manual" check below was a throwaway Playwright script
+against the **built** app, written outside `e2e/` and deleted before committing.
+
+**What was driven and observed.**
+
+- **The real `⌘⇧A`, fired through the OS** — `osascript` driving System Events against a launched
+  build with a profile created and a session running, not a simulated DOM event or a direct call
+  into the handler. Two things were read back. First, the frontmost application was **identical
+  before and after**: the global shortcut does not move focus, which is the rule this whole feature
+  is built on, proved at OS level rather than asserted. Second, the panel answered "No Gemini API
+  key is configured yet — add one in Settings before asking" — which proves the entire path is live
+  (shortcut → main → panel → `useAsk` → `ask.ipc` → the provider gate) and refused for a real,
+  named reason rather than silently doing nothing.
+- **The panel read on screen after both fixes**: zero profile selects in the composer, no
+  "coming in the next update" text anywhere, and the Answers tab's empty state reading "Nothing
+  asked yet."
+
+**What was not verified.** **What a model actually replies.** No test asserts it, by design — what
+is testable is what was sent and what was waited for, and a claim about a model's output is not a
+claim this repository can measure. The one live run above could not close that either: the
+throwaway profile had no credential, which is why the honest refusal is the furthest the path was
+driven. Whether the instruction's second sentence actually stops a model inventing a question has
+therefore **never been observed**; it is a design argument, not a measurement.
+
+### Known gaps, deliberately left
+
+Each with the reason it is still open.
+
+- **No test asserts what the model replies**, and none should. See above; this is the plan's own
+  constraint, restated here so its absence is never read as an oversight.
+- **The shortcut has no e2e coverage.** No suite presses `⌘⇧A`; the round trip was proved by the
+  `osascript` run described above and by unit tests on both sides of the relay. Driving a global
+  accelerator plus a real provider call through Playwright is more e2e surface — and more
+  credentials — than this change warranted.
+- **The exported transcript says "About the call" in English, always.**
+  `renderTranscriptMarkdown` lives in `packages/overlay-core`, a pure package with no i18n, so a
+  Spanish-language user reads "Sobre la llamada" in the panel and `**Q**: About the call` in the
+  `transcript.md` the session writes. Left rather than threading a translator into a pure package
+  for one string.
+- **`RegisterAskIpcOptions.getPanelWindow` carries a stale doc comment above its real one**, left
+  over from when it was optional and still saying it may be absent. The code and the second comment
+  are correct and the field is required; only the first block is wrong. Noted rather than fixed
+  because this commit touches `docs/` only.
+- **The disabled composer with no session gives no visible reason**, relying on the `disabled`
+  attribute alone, against this project's convention elsewhere. Disclosed by the implementer and
+  ruled taste rather than defect, with an argument: `window-router.ts` shows the panel only inside
+  `onSessionStarted` and hides it synchronously in `onSessionClosed`, so no shipped path puts a
+  person in front of the panel without a session for any observable duration.
+- **The Checklist tab still reads "This tab is coming in the next update."** That is the spec's own
+  non-goal, not an omission — it is the obvious next slice and it is not this one. Its shape is
+  final, so filling it in is a body swap and nothing else.
+- **Everything the three previous entries list as not done is still not done**, and this plan closes
+  none of it. `lastDigestStatus` still has no renderer, per-channel capture error text still has no
+  renderer, a failed manual screenshot still fails silently, Home and Settings still word the four
+  engines differently, `router.start()` still waits on `ready-to-show` with no timeout, the
+  `display-removed` recovery is still unit-tested only, the paused-widget cutoff path is still not
+  proved end to end, the renamed move actions still describe themselves as "the overlay window", no
+  download has ever run against Hugging Face from this machine, `settings.ipc.ts` still has no test
+  file of its own, and the rest of all three lists stands as written.
+
+### Deliberately out of scope
+
+Named so nobody reads their absence as an oversight — all of them are the spec's own non-goals:
+
+- **No widget button.** The widget lost its Ask in the previous plan for good reasons: it promised
+  an answer without a question, which the app could not give. It can now — and the widget is still a
+  status light and a set of controls for the call, not a second place to put Ask. The composer and
+  this shortcut are the two ways to ask, and each is honest about what it is.
+- **No new provider call shape and no new context.** Same payload, same barrier, same streaming,
+  same durable event, same Answers badge.
+- **The Checklist tab body**, the richer History, cloud transcription and local reasoning, the
+  guided transcription setup (Plan 3) and the reasoning-model control (Plan 4) — all unchanged and
+  all still out of scope.
+- **A focus-taking "let me type a question" shortcut.** The focus rule written for the two-window
+  split reserves the exception; no binding uses it, and this one deliberately does not.
+
+### Judgment calls made this plan
+
+- **Both defects were fixed inside the block rather than filed.** Answering with another profile's
+  notes is a correctness failure and showing a person a prompt they never wrote is an honesty
+  failure; shipping a mergeable pull request with either one filed for later would have put a
+  known-broken behaviour in front of a reviewer with a note attached. They were ordered by severity
+  and fixed at the source.
+- **The composer's profile select was removed rather than repointed at the session.** Keeping a
+  picker that can only ever hold one value is a control that lies about what it does. A session
+  carries one profile by construction, so the picker had nothing to pick.
+- **The optional relay getter was made required as a controller fix**, applied after the next
+  task's commit landed rather than while it was in flight, because implementers on this branch stage
+  with `git add -A` and an uncommitted change would have been swept into someone else's commit.
+- **The instruction stayed a plain exported constant in `ask-session.ts`** rather than moving to
+  `@shared/types` to be shared with the renderer. Sharing it was the Task 4 implementer's own
+  suggestion for removing its duplicate; making the durable event honest removed the need for the
+  renderer to know the text at all, which is a better answer than a shared constant and is now
+  enforced by a test.
+- **The barrier tests were kept though they passed on day one**, with their purpose written into
+  their own comments and into this entry. A record that does not explain a test's purpose is how
+  that test gets deleted by someone tidying up.
+
+### Clean-room confirmation
+
+No path under `cheating-daddy-cris/` was opened, listed, grepped or searched in this plan or while
+these records were written. Every module named in this entry — the Answers tab, the relay, the
+instruction and its substitution, the renderer subscription — is freshly authored TypeScript
+composing this repository's own primitives. The one module in scope with prior-app ancestry is
+`src/main/shortcuts/global-shortcuts.ts` and the `SHORTCUT_*` types beside it, adapted from Kaipu
+under ADR-0005 in Phase 3; this plan added one registry entry and changed nothing about their
+structure. The throwaway Playwright scripts used for the `osascript` shortcut run and the on-screen
+panel check were written outside `e2e/` and deleted before this commit.

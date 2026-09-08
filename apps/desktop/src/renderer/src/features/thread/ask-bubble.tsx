@@ -29,6 +29,13 @@ function AskBubbleImpl({ row, focused }: AskBubbleProps) {
 
   const classes = [styles.card, focused && styles.focused].filter(Boolean).join(" ");
 
+  // `row.question === null` is the `askAboutTheCall` shortcut's no-text ask
+  // (`AskEvent.question`, `ask-session.ts`) — the person never typed anything,
+  // so there is no question text to show; "About the call" says what the ask
+  // was about instead. Reuses `panel.aboutTheCall`, the same key the Answers
+  // tab renders for the same event.
+  const questionText = row.question ?? t("panel.aboutTheCall");
+
   return (
     <div
       className={classes}
@@ -37,7 +44,7 @@ function AskBubbleImpl({ row, focused }: AskBubbleProps) {
       data-focused={focused}
       data-render-count={renderCount}
     >
-      <p className={styles.question}>{row.question}</p>
+      <p className={styles.question}>{questionText}</p>
       {row.attachedScreenshot && (
         <ScreenshotImage imageRef={row.attachedScreenshot.imageRef} compact />
       )}
