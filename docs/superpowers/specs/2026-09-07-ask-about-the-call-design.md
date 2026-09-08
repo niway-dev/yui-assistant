@@ -1,7 +1,19 @@
 # Ask about the call — design
 
-> **Status: proposed** (2026-09-07). The capability deferred from the detached-panel plan,
-> plus the Answers tab its results land in.
+> **Status: implemented** (proposed 2026-09-07, implemented 2026-09-08, in the pull request that
+> carries this line). The capability deferred from the detached-panel plan, plus the Answers tab
+> its results land in. The Checklist tab keeps its placeholder, as this document says it should.
+>
+> Two things this document did not think about, both found in review and both fixed inside the same
+> block rather than left for later: the ask took its profile from the panel's mount-once profiles
+> list rather than from the running session, so it could answer using **another profile's**
+> material — the failure that matters most for a feature whose sentence is "using my material" —
+> and the durable `ask` event stored the substituted instruction, so the thread's bubble rendered a
+> prompt the person never wrote. "Where the answer goes" below says the event is written "exactly
+> as a typed one is"; that is now true of what was _asked_ as well, which is `null` on this path.
+> See `docs/progress.md`, "Phase 11 — Ask about the call", for what was built, every gate with its
+> numbers, and what is still unverified — above all that no test asserts what a model replies, and
+> that nobody has watched one answer.
 
 ## Why this exists
 
