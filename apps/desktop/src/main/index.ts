@@ -315,6 +315,11 @@ async function bootstrap(): Promise<void> {
       service: transcriptionService,
       getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
     },
+    // `panel` is declared further down (it needs `preloadPath`, constructed
+    // between here and there) — safe to reference from this closure for the
+    // same reason `router` is safe inside `registerAppIpc` above: the
+    // callback only ever runs later, once the shortcut fires.
+    getPanelWindow: () => (panel.window.isDestroyed() ? null : panel.window),
   });
 
   // Spec "Two windows, both protected", "One renderer bundle", "Window
@@ -597,12 +602,13 @@ async function bootstrap(): Promise<void> {
       persistRehome(overlayWindowState, layout.widget, false);
       persistRehome(panelWindowState, layout.panel, true);
     },
-    // Registers the accelerator (`CommandOrControl+Shift+A`) so
-    // `shortcuts.test.ts`'s collision guard proves it is genuinely free —
-    // this task's own scope (`shortcuts.ts`'s module doc). What it does when
-    // pressed — broadcasting `IPC_CHANNELS.askAboutTheCall` to the window
-    // that owns the composer — is a later task's job, not this one's.
-    askAboutTheCall: () => {},
+    // Cmd/Ctrl+Shift+A. A no-op with no session running — there is no panel
+    // and nothing to ask about — otherwise it relays to the panel, which
+    // already knows how to run an ask (its state machine, its streaming
+    // updates, its pending-speech decision): main never runs one itself.
+    askAboutTheCall: () => {
+      if (router.isSessionActive()) askIpc.broadcastAskAboutTheCall();
+    },
   };
   const shortcuts = registerGlobalShortcuts({
     getShortcuts: () => settings.get().shortcuts,

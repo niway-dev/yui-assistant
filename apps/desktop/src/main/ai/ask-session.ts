@@ -46,6 +46,20 @@ import type { CaptureCutoff } from "@shared/types/transcription";
  */
 export const ASK_PREPARATION_LIMIT_MS = 3_000;
 
+/**
+ * Stands in for `AskRequest.question` when nobody typed one — the
+ * `askAboutTheCall` shortcut's own flow
+ * (`docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`). The
+ * second sentence is load-bearing: without it a model with no real question
+ * in front of it invents a plausible one and answers that, which reads
+ * exactly like a real answer instead of the honest "nothing was asked" it
+ * should give. Exported so its own test can assert it verbatim rather than
+ * retyping it.
+ */
+export const ASK_ABOUT_THE_CALL_INSTRUCTION =
+  "Answer the most recent question directed at me in this conversation, using my material. " +
+  "If nobody has asked me anything, say so in one line rather than inventing a question.";
+
 export interface AskSessionEventLog {
   append(event: SessionEvent): Promise<void>;
   readAll(): Promise<SessionEvent[]>;
@@ -123,20 +137,10 @@ export async function* runAsk(
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
   // `AskRequest.question` is `string | null`: the `askAboutTheCall` shortcut
-  // (`docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`) asks
-  // with no typed question at all, and main is meant to supply the
-  // instruction for it — but composing that instruction is a later task's
-  // job, not this generator's. Until it exists, a `null` question is simply
-  // not runnable yet, the same way a missing profile below isn't.
-  // `ask.ipc.ts`'s own validator still refuses a `null`/empty question before
-  // this ever runs, so this is unreached in practice today — but the type
-  // says `string | null`, and a `!`/`as string` here would silently paper
-  // over the day that validator changes.
-  const { question } = request;
-  if (question === null) {
-    yield { type: "error", message: "This ask has no question yet." };
-    return;
-  }
+  // asks with none typed at all, and the instruction stands in for it —
+  // substituted here, before the barrier below, so a no-text ask waits on
+  // exactly the same preparation a typed one does.
+  const question = request.question ?? ASK_ABOUT_THE_CALL_INSTRUCTION;
 
   // Spec §7: a fixed barrier, a bounded wait, then the person decides. The
   // cutoff was frozen by the renderer at activation and travels through here

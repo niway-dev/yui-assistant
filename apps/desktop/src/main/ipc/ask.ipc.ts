@@ -19,11 +19,26 @@ export interface RegisterAskIpcOptions {
     service: TranscriptionService;
     getCurrentSessionId: () => string | null;
   };
+  /**
+   * The panel window `broadcastAskAboutTheCall` relays to — resolved fresh on
+   * every call, never captured, since the window can be destroyed and
+   * recreated across the app's lifetime (the same reason `ask-cutoff.ipc.ts`'s
+   * `captureOwner` is a function, not a value). Absent in tests that do not
+   * exercise the relay: `broadcastAskAboutTheCall` is then simply a no-op.
+   */
+  getPanelWindow?: () => BrowserWindow | null;
 }
 
 export interface AskIpc {
   /** Aborts every in-flight ask — session close (spec §7) is the only caller. */
   abortAll(): void;
+  /**
+   * main -> the panel: the `askAboutTheCall` shortcut fired. The panel is the
+   * one window that already knows how to run an ask — its state machine, its
+   * streaming updates, its pending-speech decision — so main only tells it
+   * to run one with no typed question; it never runs an ask itself.
+   */
+  broadcastAskAboutTheCall(): void;
 }
 
 const VALID_DECISIONS = new Set<string>(["wait", "proceed", "cancel"]);
@@ -33,8 +48,15 @@ function isValidAskRequest(value: unknown): value is AskRequest {
   const candidate = value as Record<string, unknown>;
   if (typeof candidate["profileSlug"] !== "string" || candidate["profileSlug"].length === 0)
     return false;
-  if (typeof candidate["question"] !== "string" || candidate["question"].trim().length === 0)
-    return false;
+  // `null` is a real question here — "none typed at all", the shape the
+  // `askAboutTheCall` shortcut sends (`ask-session.ts` substitutes the
+  // instruction for it). A string is still required to be non-blank: an
+  // empty/whitespace-only question is a typed, blank question, never a
+  // stand-in for none at all (`AskRequest.question`'s own docstring).
+  if (candidate["question"] !== null) {
+    if (typeof candidate["question"] !== "string" || candidate["question"].trim().length === 0)
+      return false;
+  }
   // `undefined` is as absent as a missing key: `AskRequest.imageRef` is
   // optional, and Electron's structured clone *preserves* a key whose value is
   // `undefined` rather than dropping it — so `{ imageRef: undefined }`, which
@@ -175,7 +197,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
   ipcMain.handle(IPC_CHANNELS.askAsk, (_event, request: unknown) => {
     if (!isValidAskRequest(request)) {
       throw new Error(
-        "ask:ask expects { profileSlug: string, question: string, imageRef?: string | null, captureCutoff?: CaptureCutoff | null }",
+        "ask:ask expects { profileSlug: string, question: string | null, imageRef?: string | null, captureCutoff?: CaptureCutoff | null }",
       );
     }
     const askId = randomBytes(8).toString("hex");
@@ -202,6 +224,9 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
   return {
     abortAll: () => {
       for (const controller of controllers.values()) controller.abort();
+    },
+    broadcastAskAboutTheCall: () => {
+      options.getPanelWindow?.()?.webContents.send(IPC_CHANNELS.askAboutTheCall);
     },
   };
 }
