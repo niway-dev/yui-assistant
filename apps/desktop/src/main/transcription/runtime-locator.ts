@@ -20,8 +20,24 @@ export type RuntimeResolution =
       instructions: string;
     };
 
+/**
+ * The one layout both local runtimes share (ADR-0012): a binary at
+ * `runtimes/<name>/<version>/<name>`, model weights at
+ * `models/<engine>/<file>`. Genuinely the same rule for whisper and llama — a
+ * directory-naming convention, not process behaviour — so it is the one
+ * piece of this file factored for reuse rather than duplicated in
+ * `reasoning/llama-process.ts`.
+ */
+function runtimeBinaryPath(userData: string, name: string, version: string): string {
+  return join(userData, "runtimes", name, version, name);
+}
+
+function modelsDirectory(userData: string, engine: string): string {
+  return join(userData, "models", engine);
+}
+
 export function whisperBinaryPath(userData: string): string {
-  return join(userData, "runtimes", "whisper-server", WHISPER_SERVER_VERSION, "whisper-server");
+  return runtimeBinaryPath(userData, "whisper-server", WHISPER_SERVER_VERSION);
 }
 
 /**
@@ -31,11 +47,52 @@ export function whisperBinaryPath(userData: string): string {
  * that drifts.
  */
 export function whisperModelsDirectory(userData: string): string {
-  return join(userData, "models", "whisper");
+  return modelsDirectory(userData, "whisper");
 }
 
 export function whisperModelPath(userData: string, modelId: string): string {
   return join(whisperModelsDirectory(userData), `ggml-${modelId}.bin`);
+}
+
+/**
+ * The llama-server generation this layout expects. Unlike
+ * `WHISPER_SERVER_VERSION` — a whisper.cpp release tag the setup script
+ * builds from source — this is not an upstream llama.cpp git ref: ADR-0012
+ * names Homebrew's `llama.cpp` formula as an acceptable interim source for
+ * this one binary, and Homebrew's own release cadence (verified locally on
+ * 2026-09-08: formula version `0.4.0`, `llama-server --version` reporting
+ * `0.4.0 (build 10809, commit 5266f24da)`) does not track llama.cpp's
+ * per-commit `bNNNNN` build tags at all — the two numberings are already out
+ * of sync with the `b10865` tag `llm-catalog.json` records as of the same
+ * date. This constant is a hand-maintained label for "the generation of
+ * llama-server on disk", the same role `WHISPER_SERVER_VERSION` plays,
+ * bumped by whoever next updates the setup script's install step. See
+ * `.superpowers/sdd/2026-09-08-local-reasoning/task-2-report.md` for the
+ * full reasoning and why the catalog's `runtime` field was left unchanged.
+ */
+export const LLAMA_SERVER_VERSION = "0.4.0";
+
+export function llamaBinaryPath(userData: string): string {
+  return runtimeBinaryPath(userData, "llama-server", LLAMA_SERVER_VERSION);
+}
+
+/**
+ * Where every language-model weight file lives. Mirrors
+ * `whisperModelsDirectory` for the same two-subsystem reason (locator finds
+ * a model, the download subsystem places one).
+ */
+export function llamaModelsDirectory(userData: string): string {
+  return modelsDirectory(userData, "llm");
+}
+
+/**
+ * Unlike Whisper's `ggml-<id>.bin` naming convention, `llm-catalog.json`
+ * entries each carry their own exact filename (`entry.file`) — there is no
+ * shared naming rule to reconstruct, so this takes the filename directly
+ * rather than a model id.
+ */
+export function llamaModelPath(userData: string, file: string): string {
+  return join(llamaModelsDirectory(userData), file);
 }
 
 /**
