@@ -20,8 +20,8 @@ Maintained by the controller as the block runs. `needs review` means the work is
 | ---- | ----------------------------------------------- | -------------------------------- |
 | 1    | The catalog, shared shape, unverified entries   | done                             |
 | 2    | `llama-server` lifecycle                        | done                             |
-| 3    | The local `ProviderPort`, and the image refusal | needs review                     |
-| 4    | `localReasoningAvailable` answers for real      | not started                      |
+| 3    | The local `ProviderPort`, and the image refusal | done                             |
+| 4    | `localReasoningAvailable` answers for real      | in progress                      |
 | 5    | The Language model control                      | not started                      |
 | 6    | Records                                         | not started                      |
 | 7    | **Measure the catalog**                         | **deferred — not in this block** |
@@ -198,6 +198,21 @@ it("refuses an ask carrying an image, and never answers without it", async () =>
 - [ ] **Step 3: Commit** `docs: local reasoning — progress entry`.
 
 **Block ends:** push, open the PR, detach the worktree.
+
+---
+
+## Also outside this block: nothing here starts the server
+
+Task 2 builds `llama-server`'s process lifecycle and Task 3 builds a `ProviderPort`
+over it, but **no task in this plan calls `startLlamaServer` from the running app.**
+That is deliberate, not an oversight: the catalog ships unverified until Task 7, so
+no model can be on disk and there would be nothing to start. `index.ts` therefore
+passes `null` for the local base URL, and `localReasoningAvailable` correctly answers
+`false` in a shipped build.
+
+Stated here so nobody later reads "local reasoning is wired" as "local reasoning
+runs". Spawning the child inside a session, and tearing it down with the session,
+belongs to the block that follows Task 7.
 
 ---
 
