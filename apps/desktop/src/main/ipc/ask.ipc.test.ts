@@ -86,7 +86,7 @@ describe("registerAskIpc", () => {
       readScreenshotAsDataUrl: async () => null,
     };
 
-    registerAskIpc({ askSessionDeps: deps });
+    registerAskIpc({ askSessionDeps: deps, getPanelWindow: () => null });
 
     const result = await invoke<{ askId: string }>("ask:ask", {
       profileSlug: profile.slug,
@@ -115,6 +115,10 @@ describe("registerAskIpc", () => {
   it("rejects a malformed request before ever calling resolveProvider", async () => {
     const resolveProvider = vi.fn();
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
@@ -149,6 +153,10 @@ describe("registerAskIpc", () => {
       }),
     );
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
@@ -185,6 +193,10 @@ describe("registerAskIpc", () => {
       }),
     );
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
@@ -207,6 +219,10 @@ describe("registerAskIpc", () => {
   it("still rejects an empty or blank string question", async () => {
     const resolveProvider = vi.fn();
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
@@ -346,6 +362,10 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     };
 
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: scriptedDeps(),
       transcription: {
         ipc: ipc as never,
@@ -383,6 +403,10 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     const service = { waitForSettled: vi.fn(), currentRunId: () => "run" };
 
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: scriptedDeps(),
       transcription: {
         ipc: ipc as never,
@@ -436,6 +460,10 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     const eventLog = fakeEventLog();
 
     const askIpc = registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: { ...scriptedDeps(), eventLog },
       transcription: {
         ipc: ipc as never,

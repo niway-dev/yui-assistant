@@ -26,7 +26,15 @@ export interface RegisterAskIpcOptions {
    * `captureOwner` is a function, not a value). Absent in tests that do not
    * exercise the relay: `broadcastAskAboutTheCall` is then simply a no-op.
    */
-  getPanelWindow?: () => BrowserWindow | null;
+  /**
+   * Required, unlike the optional dependencies above it: there is exactly one
+   * production caller and the panel always exists by the time it runs, so an
+   * omitted getter could only ever be a forgotten wire — and a forgotten wire
+   * here is a shortcut that silently does nothing. `ask-cutoff.ipc.ts`'s
+   * `captureOwner` is the same shape and is required for the same reason.
+   * Read fresh on every broadcast: the window can be destroyed and remade.
+   */
+  getPanelWindow: () => BrowserWindow | null;
 }
 
 export interface AskIpc {
@@ -226,7 +234,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
       for (const controller of controllers.values()) controller.abort();
     },
     broadcastAskAboutTheCall: () => {
-      options.getPanelWindow?.()?.webContents.send(IPC_CHANNELS.askAboutTheCall);
+      options.getPanelWindow()?.webContents.send(IPC_CHANNELS.askAboutTheCall);
     },
   };
 }
