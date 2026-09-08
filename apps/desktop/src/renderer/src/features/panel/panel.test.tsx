@@ -179,3 +179,50 @@ describe("Panel — composer", () => {
     expect(screen.getByPlaceholderText(t.composerPlaceholder)).not.toHaveFocus();
   });
 });
+
+describe("Panel — the askAboutTheCall shortcut", () => {
+  it("runs an ask with no typed question against the current profile when the shortcut broadcasts", async () => {
+    const state = installPanelApi({ askEvents: [] });
+    await renderPanel();
+
+    act(() => state.emitAskAboutTheCall());
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ profileSlug: "acme", question: null });
+  });
+
+  /**
+   * A held shortcut fires the broadcast repeatedly. Without this guard each
+   * press would start a new ask against the same conversation and stack up.
+   */
+  it("ignores the broadcast while an ask is already streaming, so holding the shortcut cannot queue five of them", async () => {
+    const state = installPanelApi({ askEvents: [] });
+    await renderPanel();
+
+    act(() => state.emitAskAboutTheCall());
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+
+    act(() => state.emitAskAboutTheCall());
+    act(() => state.emitAskAboutTheCall());
+
+    expect(state.askCalls).toHaveLength(1);
+  });
+
+  /**
+   * A global shortcut never moves focus — the person asked to be told, not
+   * to type. Asserted both before and after the broadcast, so this cannot
+   * pass merely because the composer was never focused to begin with.
+   */
+  it("does not move focus into the composer when the shortcut fires", async () => {
+    const state = installPanelApi({ askEvents: [] });
+    await renderPanel();
+
+    const composer = screen.getByPlaceholderText(t.composerPlaceholder);
+    expect(composer).not.toHaveFocus();
+
+    act(() => state.emitAskAboutTheCall());
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+
+    expect(composer).not.toHaveFocus();
+  });
+});

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { Button } from "@renderer/ui/button";
@@ -33,6 +33,26 @@ export function AskPanel({ disabled = false, placeholder }: AskPanelProps = {}) 
 
   const effectiveSlug = profileSlug || profiles[0]?.slug || "";
   const isAsking = state.status === "streaming" || state.status === "context-incomplete";
+
+  // The `askAboutTheCall` global shortcut (spec
+  // `2026-09-07-ask-about-the-call-design.md`): main already substitutes the
+  // instruction for a `null` question, so all this subscriber does is run
+  // the ask this panel already knows how to run, against the same profile
+  // the composer would use. Ignored while an ask is already streaming — a
+  // held shortcut fires the broadcast repeatedly, and without this guard
+  // each press would stack another ask on the same conversation. Deliberately
+  // does not touch the composer's focus: a global shortcut never moves focus
+  // into a window the person did not click into — they asked to be told, not
+  // to type. Re-subscribes whenever `effectiveSlug`/`isAsking` change so the
+  // listener's closure is never stale.
+  useEffect(
+    () =>
+      window.api.ask.onAskAboutTheCall(() => {
+        if (isAsking || !effectiveSlug) return;
+        ask(effectiveSlug, null);
+      }),
+    [ask, effectiveSlug, isAsking],
+  );
 
   const submit = (): void => {
     if (disabled || !effectiveSlug || question.trim().length === 0 || isAsking) return;
