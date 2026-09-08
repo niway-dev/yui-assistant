@@ -9,35 +9,19 @@
  * directly (see their own doc comments).
  *
  * The confidential hard stop's structural guarantee is unchanged by this
- * wrapper: `buildGeminiPort` is still only ever invoked by
- * `createReasoningProvider` after `resolveReasoningAccess` allowed the call,
- * with the same branded token — this file just supplies the *real* builder
- * instead of a test spy.
- *
- * The local-llama branch below is a deliberate exception to that "goes
- * through `createReasoningProvider`" rule: that pure package function still
- * hard-refuses `reasoningMode === "local-llama"` unconditionally (Phase 8's
- * placeholder for "this doesn't exist yet", left exactly as
- * `reasoning-session.test.ts` still asserts it — no local-reasoning task in
- * this plan touches that file). So this function calls the *same* two pure,
- * exported decision functions `createReasoningProvider` itself calls
- * internally — `resolveReasoningMode` and `resolveReasoningAccess` — before
- * `createReasoningProvider`, and only falls through to it for every case
- * this doesn't handle (confidential refusal, no server configured yet, or
- * the cloud path). That keeps the confidential gate's own logic in the one
- * place it has always lived; this file only adds a second, legitimate call
- * site of the same public decision.
+ * wrapper: both `buildGeminiPort` and `buildLocalPort` are still only ever
+ * invoked by `createReasoningProvider` after `resolveReasoningAccess`
+ * allowed the call, with the same branded token — this file just supplies
+ * the *real* builders instead of test spies. Which builder a resolved mode
+ * reaches is entirely `createReasoningProvider`'s own decision (see that
+ * module's doc comment) — this file never re-derives that routing itself.
  */
 
 import {
   createReasoningProvider,
   type ReasoningSessionResult,
 } from "@invisible-assistant/overlay-core/reasoning-session";
-import { resolveReasoningAccess } from "@invisible-assistant/overlay-core/confidential-policy";
-import {
-  resolveReasoningMode,
-  type ReasoningMode,
-} from "@invisible-assistant/overlay-core/reasoning-selection";
+import type { ReasoningMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { LLM_CATALOG } from "@shared/models/llm-catalog";
 import { createGeminiProvider } from "./gemini-provider";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
@@ -65,10 +49,9 @@ export interface ResolveReasoningProviderDeps {
   /**
    * `llama-server`'s own `baseUrl` (`llama-process.ts`'s `LlamaServerHandle`),
    * when one is running for this session. `undefined`/`null` until a later
-   * task actually starts the server — without it, local-llama mode falls
-   * through to `createReasoningProvider`'s existing "not available" refusal
-   * even when `localReasoningAvailable` is true, since there is nothing to
-   * send a request to yet.
+   * task actually starts the server — without it, `buildLocalPort` below
+   * reports it cannot build a port yet, even when `localReasoningAvailable`
+   * is true, since there is nothing to send a request to.
    */
   localReasoningBaseUrl?: string | null;
 }
@@ -84,41 +67,15 @@ function resolveLocalModelId(profileModelOverride: string | null | undefined): s
 
 /**
  * Resolves a `ProviderPort` for a profile, or a clear reason it refuses to.
- * Reads the stored credential once, up front — `buildGeminiPort` itself
- * stays a plain, synchronous function (matching
- * `ReasoningSessionDeps.buildGeminiPort`'s own signature) so the pure
- * package's gate keeps deciding allow/refuse with no `async` anywhere in
- * that decision.
+ * Reads the stored credential once, up front — both builders stay plain,
+ * synchronous functions (matching `ReasoningSessionDeps`'s own signatures)
+ * so the pure package's gate keeps deciding allow/refuse, and which builder
+ * to reach, with no `async` anywhere in that decision.
  */
 export async function resolveReasoningProvider(
   profile: ReasoningProviderRequest,
   deps: ResolveReasoningProviderDeps,
 ): Promise<ReasoningSessionResult> {
-  const reasoningMode = resolveReasoningMode(
-    { reasoningMode: deps.globalReasoningMode },
-    { confidential: profile.confidential },
-  );
-
-  if (reasoningMode === "local-llama") {
-    const access = resolveReasoningAccess({
-      confidential: profile.confidential,
-      localReasoningAvailable: deps.localReasoningAvailable,
-    });
-    if (access.allowed && deps.localReasoningBaseUrl) {
-      return {
-        ok: true,
-        port: createLocalProvider(deps.localReasoningBaseUrl),
-        modelId: resolveLocalModelId(profile.model),
-        reasoningMode,
-      };
-    }
-    // Either the confidential gate refused it, or it was allowed but no
-    // server is actually running yet — `createReasoningProvider` reproduces
-    // both of those exact, already-tested refusals below, so no
-    // Gemini-specific work (reading the stored API key) is ever reached for
-    // this mode.
-  }
-
   const apiKey = await deps.credentialsStore.getGeminiApiKey();
 
   return createReasoningProvider(
@@ -150,6 +107,17 @@ export async function resolveReasoningProvider(
           profilesRoot: deps.profilesRoot,
           profileSlug: profile.slug,
         });
+      },
+      buildLocalPort: (_token) => {
+        // Unlike Gemini's missing-API-key case, this genuinely cannot build
+        // anything yet without a running server — `null` lets
+        // `createReasoningProvider` turn that into a refusal itself, rather
+        // than this file inventing one.
+        if (!deps.localReasoningAvailable || !deps.localReasoningBaseUrl) return null;
+        return {
+          port: createLocalProvider(deps.localReasoningBaseUrl),
+          modelId: resolveLocalModelId(profile.model),
+        };
       },
     },
   );

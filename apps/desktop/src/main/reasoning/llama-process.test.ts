@@ -141,6 +141,37 @@ describe("startLlamaServer", () => {
     }
   });
 
+  // Regression for the previous task's review: the real binary does not open
+  // the port at all until the model has finished loading, so "not ready"
+  // surfaces as a genuine connection refused rather than a 503 on an
+  // already-open port. This was previously only argued by symmetry with the
+  // caught-fetch-error branch; this fixture reproduces the real shape by
+  // deferring the fake server's own `listen()` call.
+  it("polls through a real connection-refused before the port opens, then succeeds once it does", async () => {
+    // FAKE_LOADING_MS: "0" isolates the connection-refused window from the
+    // separate 503-while-loading window covered by the tests above — this
+    // one is only about the port not existing yet.
+    process.env.FAKE_DELAY_LISTEN_MS = "150";
+    process.env.FAKE_LOADING_MS = "0";
+    try {
+      const handle = await startLlamaServer({
+        ...base(),
+        readinessTimeoutMs: 5_000,
+        pollIntervalMs: 20,
+      });
+      try {
+        const health = await fetch(`${handle.baseUrl}/health`);
+        expect(health.status).toBe(200);
+        await health.text();
+      } finally {
+        await handle.stop();
+      }
+    } finally {
+      delete process.env.FAKE_DELAY_LISTEN_MS;
+      delete process.env.FAKE_LOADING_MS;
+    }
+  });
+
   it("bounds each /health request so a child that never answers still hits the deadline", async () => {
     process.env.FAKE_HEALTH_HANG = "1";
     try {
