@@ -256,7 +256,7 @@ describe("runSessionDigest", () => {
       // (reasoning-session.ts), exactly as apps/desktop's
       // resolveReasoningProvider wires it for both Ask and the digest.
       const buildGeminiPort = vi.fn(() => fakePort("should never be produced"));
-      const buildLocalPort = vi.fn(() => null);
+      const buildLocalPort = vi.fn(() => ({ ok: false, reason: "unused" }) as const);
       const resolveProvider = (profileForProvider: DigestProfileForProvider) =>
         Promise.resolve(
           createReasoningProvider(

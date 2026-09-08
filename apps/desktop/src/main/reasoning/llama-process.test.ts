@@ -147,22 +147,46 @@ describe("startLlamaServer", () => {
   // already-open port. This was previously only argued by symmetry with the
   // caught-fetch-error branch; this fixture reproduces the real shape by
   // deferring the fake server's own `listen()` call.
+  // Regression for THIS task's own review: the test above previously
+  // asserted only that startLlamaServer resolved with a 200 — true of a
+  // server that was never delayed at all, so stripping FAKE_DELAY_LISTEN_MS
+  // from the fixture still passed. Pinned two ways below: a wrapped
+  // fetchImpl counts every rejected probe (a real connection refused), and
+  // the elapsed time is bounded below by the delay itself — neither can be
+  // satisfied by a fixture whose port opens immediately.
   it("polls through a real connection-refused before the port opens, then succeeds once it does", async () => {
     // FAKE_LOADING_MS: "0" isolates the connection-refused window from the
     // separate 503-while-loading window covered by the tests above — this
     // one is only about the port not existing yet.
     process.env.FAKE_DELAY_LISTEN_MS = "150";
     process.env.FAKE_LOADING_MS = "0";
+    let rejectedProbes = 0;
+    const fetchImpl: typeof fetch = async (input, init) => {
+      try {
+        return await fetch(input, init);
+      } catch (error) {
+        rejectedProbes++;
+        throw error;
+      }
+    };
+    const startedAt = Date.now();
     try {
       const handle = await startLlamaServer({
         ...base(),
         readinessTimeoutMs: 5_000,
         pollIntervalMs: 20,
+        fetchImpl,
       });
       try {
+        const elapsedMs = Date.now() - startedAt;
         const health = await fetch(`${handle.baseUrl}/health`);
         expect(health.status).toBe(200);
         await health.text();
+        // The fixture's own listen() was deferred 150ms — readiness cannot
+        // have resolved before that without a real refused connection
+        // having been polled through in the meantime.
+        expect(elapsedMs).toBeGreaterThanOrEqual(150);
+        expect(rejectedProbes).toBeGreaterThan(0);
       } finally {
         await handle.stop();
       }

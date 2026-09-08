@@ -25,9 +25,16 @@ import type {
  * llama-server, if that entry does not list `"image"`. Adding a
  * vision-capable local model later is then a catalog data change, not a
  * code change here.
+ *
+ * Never call this directly from outside `reasoning-provider.ts`'s own
+ * `buildLocalPort` — that is the one function `@invisible-assistant/overlay-core/reasoning-session`'s
+ * confidential gate is wired to invoke, and only when it has genuinely
+ * allowed the call (mirrors `gemini-provider.ts`'s own guard-rail).
  */
 export function createLocalProvider(
   baseUrl: string,
+  // Test seam only (mirrors `gemini-provider.ts`/`whisper-server-transcription.ts`): no
+  // production caller passes a non-default `fetchImpl` today.
   fetchImpl: typeof fetch = fetch,
 ): ProviderPort {
   return {
@@ -66,7 +73,7 @@ export function createLocalProvider(
         return;
       }
 
-      if (response.status !== 200 || !response.body) {
+      if (response.status !== 200) {
         // An unread body keeps undici's stream open and later throws
         // ERR_INVALID_STATE as an unhandled rejection far from this call
         // (`whisper-process.ts` hit this once in CI) — release it either way.
@@ -77,6 +84,10 @@ export function createLocalProvider(
         };
         return;
       }
+      if (!response.body) {
+        yield { type: "error", message: "local-provider: llama-server returned no response body" };
+        return;
+      }
 
       let accumulatedText = "";
       let finishReason: "stop" | "length" = "stop";
@@ -84,14 +95,22 @@ export function createLocalProvider(
         for await (const event of readSseEvents(response.body)) {
           if (signal?.aborted) return;
           if (event === "[DONE]") break;
-          const choice = parseChunk(event);
-          if (!choice) continue;
-          const delta = choice.delta;
-          if (delta) {
-            accumulatedText += delta;
-            yield { type: "text-delta", text: delta };
+          const parsed = parseEvent(event);
+          if (!parsed) continue;
+          if (parsed.kind === "error") {
+            // llama.cpp reports a mid-stream failure (context overflow, a
+            // slot error) as a normal 200 whose SSE payload carries a
+            // top-level `error` instead of `choices` — surfacing it here is
+            // what stops it from silently becoming a `done` with whatever
+            // partial text happened to accumulate before the failure.
+            yield { type: "error", message: `local-provider: ${parsed.message}` };
+            return;
           }
-          if (choice.finishReason === "length") finishReason = "length";
+          if (parsed.delta) {
+            accumulatedText += parsed.delta;
+            yield { type: "text-delta", text: parsed.delta };
+          }
+          if (parsed.finishReason === "length") finishReason = "length";
         }
       } catch (error) {
         // Once aborted, a rejected read is expected (the connection was torn
@@ -149,12 +168,11 @@ function toOpenAiMessage(message: ProviderMessage): {
   };
 }
 
-interface ParsedChunk {
-  delta: string;
-  finishReason: string | null;
-}
+type ParsedEvent =
+  | { kind: "chunk"; delta: string; finishReason: string | null }
+  | { kind: "error"; message: string };
 
-function parseChunk(raw: string): ParsedChunk | null {
+function parseEvent(raw: string): ParsedEvent | null {
   let json: unknown;
   try {
     json = JSON.parse(raw);
@@ -162,7 +180,15 @@ function parseChunk(raw: string): ParsedChunk | null {
     return null;
   }
   if (typeof json !== "object" || json === null) return null;
-  const choices = (json as Record<string, unknown>).choices;
+  const record = json as Record<string, unknown>;
+
+  // llama.cpp's own mid-stream failure shape: `{"error": {"code":500,"message":"…"}}`
+  // (or, seen in the wild, a bare string) — no `choices` at all.
+  if ("error" in record) {
+    return { kind: "error", message: describeStreamError(record.error) };
+  }
+
+  const choices = record.choices;
   if (!Array.isArray(choices)) return null;
   const first = choices[0];
   if (typeof first !== "object" || first === null) return null;
@@ -175,14 +201,26 @@ function parseChunk(raw: string): ParsedChunk | null {
       ? ((delta as Record<string, unknown>).content as string)
       : "";
   const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : null;
-  return { delta: content, finishReason };
+  return { kind: "chunk", delta: content, finishReason };
+}
+
+function describeStreamError(error: unknown): string {
+  if (typeof error === "string" && error.length > 0) return error;
+  if (typeof error === "object" && error !== null) {
+    const message = (error as Record<string, unknown>).message;
+    if (typeof message === "string" && message.length > 0) return message;
+  }
+  return "llama-server reported an error mid-stream";
 }
 
 /**
  * Parses an SSE byte stream into its `data:` payloads — llama-server's own
- * event framing (each event a `data: <json>\n\n` line, terminated by a
- * literal `data: [DONE]`). No library: the framing is this small, and the
- * brief asks not to add a new HTTP client dependency for it.
+ * event framing (each event a `data: <json>\n\n` line — or `\r\n\r\n`,
+ * normalized below — terminated by a literal `data: [DONE]`). No library:
+ * the framing is this small, and the brief asks not to add a new HTTP
+ * client dependency for it. A final event whose trailing blank line never
+ * arrives (the connection closed right after it) is still flushed once the
+ * stream itself ends, rather than silently dropped.
  */
 async function* readSseEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = body.getReader();
@@ -192,22 +230,27 @@ async function* readSseEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
       let separatorIndex: number;
       while ((separatorIndex = buffer.indexOf("\n\n")) !== -1) {
         const rawEvent = buffer.slice(0, separatorIndex);
         buffer = buffer.slice(separatorIndex + 2);
-        for (const line of rawEvent.split("\n")) {
-          if (line.startsWith("data:")) yield line.slice(5).trim();
-        }
+        yield* dataLinesOf(rawEvent);
       }
     }
+    if (buffer.trim().length > 0) yield* dataLinesOf(buffer);
   } finally {
     try {
       await reader.cancel();
     } catch {
       /* already consumed, locked, or torn down — nothing left to release */
     }
+  }
+}
+
+function* dataLinesOf(rawEvent: string): Generator<string> {
+  for (const line of rawEvent.split("\n")) {
+    if (line.startsWith("data:")) yield line.slice(5).trim();
   }
 }
 

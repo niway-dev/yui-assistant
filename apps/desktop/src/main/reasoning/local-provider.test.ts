@@ -1,7 +1,32 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderRequest } from "@invisible-assistant/overlay-core/provider-port";
 import { createLocalProvider } from "./local-provider";
+
+// A fixture catalog entry that DOES accept an image, layered over the real
+// catalog (every other id resolves through the actual llm-catalog.json).
+// This is what proves "adding a vision entry later is a data change, not a
+// code change" — without it, every test here could pass against a port
+// that refuses every image unconditionally, catalog unconsulted.
+const VISION_MODEL_ID = "vision-capable-test-model";
+vi.mock("@shared/models/llm-catalog", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shared/models/llm-catalog")>();
+  return {
+    ...actual,
+    llmCatalogEntry: (id: string) =>
+      id === "vision-capable-test-model"
+        ? {
+            id,
+            file: "vision-model.gguf",
+            languages: ["en"],
+            runtime: "b10865",
+            license: "MIT",
+            accepts: ["text", "image"],
+            verified: false,
+          }
+        : actual.llmCatalogEntry(id),
+  };
+});
 
 async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const items: T[] = [];
@@ -128,7 +153,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     expect(events.some((e) => e.type === "text-delta")).toBe(false);
   });
 
-  it("reports a non-200 status from llama-server as an error event, and releases the response body", async () => {
+  it("reports a non-200 status from llama-server as an error event", async () => {
     handleRequest = (_req, res) => {
       res.writeHead(500, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "boom" }));
@@ -138,6 +163,88 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "error" });
     expect(String((events[0] as { message: string }).message)).toMatch(/500/);
+  });
+
+  // Regression (review, 2026-09-08): the previous test's name claimed this
+  // but nothing asserted it — deleting the release call kept it green.
+  it("releases the response body when llama-server returns a non-200 status", async () => {
+    let released = false;
+    const response = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"error":"boom"}'));
+        },
+        cancel() {
+          released = true;
+        },
+      }),
+      { status: 500 },
+    );
+    const fetchImpl = (async () => response) as unknown as typeof fetch;
+
+    const events = await drain(
+      createLocalProvider(baseUrl, fetchImpl).sendToProvider(textOnlyRequest),
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: "error" });
+    expect(released).toBe(true);
+  });
+
+  it("surfaces an in-stream llama.cpp error as an error event, rather than answering with the partial text", async () => {
+    // llama.cpp's own mid-stream failure shape: a 200 whose SSE payload
+    // carries a top-level "error" instead of "choices" (context overflow, a
+    // slot error, ...) — no [DONE] follows in this case.
+    handleRequest = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sseChunk("partial answer"));
+      res.write(
+        `data: ${JSON.stringify({ error: { code: 500, message: "context overflow" } })}\n\n`,
+      );
+      res.end();
+    };
+
+    const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
+
+    expect(events).toEqual([
+      { type: "text-delta", text: "partial answer" },
+      { type: "error", message: expect.stringMatching(/context overflow/) },
+    ]);
+    // The failure this guards: a wrong-but-confident answer after something
+    // went wrong mid-stream that the user never sees.
+    expect(events.some((e) => e.type === "done")).toBe(false);
+  });
+
+  it("handles CRLF-framed events and flushes a trailing chunk that never got its own blank-line terminator", async () => {
+    const fetchImpl = (async () => {
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({
+                choices: [{ index: 0, delta: { content: "CRLF" }, finish_reason: null }],
+              })}\r\n\r\n`,
+            ),
+          );
+          // No trailing blank line — the stream ends right after this chunk.
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}`,
+            ),
+          );
+          controller.close();
+        },
+      });
+      return new Response(body, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const events = await drain(
+      createLocalProvider(baseUrl, fetchImpl).sendToProvider(textOnlyRequest),
+    );
+    expect(events).toEqual([
+      { type: "text-delta", text: "CRLF" },
+      { type: "done", text: "CRLF", finishReason: "stop" },
+    ]);
   });
 
   it("stops on abort", async () => {
@@ -189,9 +296,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     expect(called).toBe(false);
   });
 
-  it("would accept an image for a catalog entry whose accepts includes image — the refusal is data-driven, not a hardcoded model name", async () => {
-    // No entry in this build's catalog accepts an image yet, so an unknown
-    // model id must fail safe (refuse) rather than assume it is fine.
+  it("refuses an image for a model id absent from the catalog, rather than assuming it is safe", async () => {
     handleRequest = (_req, res) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(sseChunk("described"));
@@ -207,5 +312,32 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
       }),
     );
     expect(events.at(-1)).toMatchObject({ type: "error" });
+  });
+
+  // The other half of the promise: a catalog entry that DOES accept an
+  // image must get it through, unrefused, serialized into the request.
+  it("passes an image through to the request when the catalog entry's accepts includes image", async () => {
+    handleRequest = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sseChunk("described"));
+      res.write(sseChunk("", "stop"));
+      res.write("data: [DONE]\n\n");
+      res.end();
+    };
+
+    const events = await drain(
+      createLocalProvider(baseUrl).sendToProvider({ ...requestWithImage, model: VISION_MODEL_ID }),
+    );
+
+    expect(events.some((e) => e.type === "error")).toBe(false);
+    expect(events).toContainEqual({ type: "text-delta", text: "described" });
+    const sentBody = JSON.parse(lastRequest?.body ?? "{}");
+    expect(sentBody.messages[1]).toEqual({
+      role: "user",
+      content: [
+        { type: "text", text: "What is in this screenshot?" },
+        { type: "image_url", image_url: { url: "data:image/png;base64,ZmFrZQ==" } },
+      ],
+    });
   });
 });

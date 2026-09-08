@@ -23,9 +23,18 @@
  * returns the model id alongside the port; and unlike `buildGeminiPort`
  * (which always succeeds, deferring a missing credential to an
  * immediately-erroring port — see `reasoning-provider.ts`), `buildLocalPort`
- * may return `null`: a local port genuinely not existing yet (no model on
- * disk, no runtime) is caught here as a refusal, not deferred to a port a
- * caller would then have to run to find out.
+ * may report `{ ok: false, reason }`: a local port genuinely not existing
+ * yet (no model on disk, no runtime) is caught here as a refusal rather than
+ * deferred to a port a caller would then have to run to find out. This
+ * module does not invent that `reason` itself — it passes the builder's own
+ * string straight through — because a pure package has no way to know
+ * whether the actual cause is "no model downloaded", "model downloaded but
+ * unverified", or "server not started yet"; only `apps/desktop`, which owns
+ * that environment, can justify the wording. That is different in kind from
+ * the privacy refusal a few lines above, whose string this module *does*
+ * own outright (`confidential-policy.ts` states a policy, not an
+ * environment fact) — `reasoning-session.test.ts` asserts the two stay
+ * distinguishable rather than relying on either one's specific wording.
  */
 
 import { resolveReasoningAccess } from "./confidential-policy";
@@ -66,12 +75,15 @@ export interface ReasoningSessionDeps {
    * names the model id it runs. Invoked *only* when
    * {@link resolveReasoningAccess} allowed the call and the resolved mode is
    * `"local-llama"` — the same structural guarantee as `buildGeminiPort`.
-   * Returns `null` when a local port genuinely cannot be built right now
-   * (no model on disk, no runtime running yet) — an absence the caller
-   * expresses through its return value, not a reason this module invents on
-   * its behalf.
+   * Reports `{ ok: false, reason }` when a local port genuinely cannot be
+   * built right now (no model on disk, no runtime running yet) — the
+   * caller's own, specific, justified wording, passed straight through by
+   * {@link createReasoningProvider} rather than replaced with a sentence
+   * this pure package would have to invent about the user's machine.
    */
-  buildLocalPort: (token: ReasoningAccessToken) => { port: ProviderPort; modelId: string } | null;
+  buildLocalPort: (
+    token: ReasoningAccessToken,
+  ) => { ok: true; port: ProviderPort; modelId: string } | { ok: false; reason: string };
 }
 
 export type ReasoningSessionResult =
@@ -100,15 +112,13 @@ export function createReasoningProvider(
     // Access was allowed above (the profile isn't confidential, or local
     // reasoning genuinely exists) but the resolved axis still points at
     // local reasoning — the builder itself decides whether a port can
-    // actually be built right now. `null` is deliberately a different,
-    // non-privacy refusal from the branch above.
+    // actually be built right now, and supplies its own reason when it
+    // cannot. That reason is passed through verbatim, never replaced or
+    // supplemented here — a deliberately different, non-privacy refusal
+    // from the branch above, in both cause and in who owns the wording.
     const built = deps.buildLocalPort(access.token);
-    if (!built) {
-      return {
-        ok: false,
-        reason: "Local reasoning is not available right now — no local model is ready to run.",
-        reasoningMode,
-      };
+    if (!built.ok) {
+      return { ok: false, reason: built.reason, reasoningMode };
     }
     return { ok: true, port: built.port, modelId: built.modelId, reasoningMode };
   }

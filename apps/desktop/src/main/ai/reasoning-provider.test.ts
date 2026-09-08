@@ -9,6 +9,7 @@
 
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LLM_CATALOG } from "@shared/models/llm-catalog";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { createGeminiProvider } from "./gemini-provider";
 import { createLocalProvider } from "../reasoning/local-provider";
@@ -156,7 +157,35 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     );
     expect(defaulted.ok).toBe(true);
     if (!defaulted.ok) throw new Error("unreachable");
-    expect(defaulted.modelId).toBe("phi-3.5-mini-instruct");
+    // Asserts against the catalog's own first entry, not a literal id — a
+    // reordering of llm-catalog.json must not break this test.
+    const firstCatalogEntry = LLM_CATALOG.models[0];
+    if (!firstCatalogEntry) throw new Error("test setup: LLM_CATALOG has no entries");
+    expect(defaulted.modelId).toBe(firstCatalogEntry.id);
+  });
+
+  it("falls back to the catalog default, rather than reporting a cloud model id, when the profile's override is not a local catalog entry", async () => {
+    // D12's model: field is shared across both reasoning modes — a profile
+    // can carry a perfectly ordinary Gemini override while confidential
+    // (D13) forces it into local-llama mode. Reporting "gemini-2.5-pro" as
+    // the id of a run that actually executed a local GGUF would be a false
+    // claim about what answered.
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: "gemini-2.5-pro" },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: "http://127.0.0.1:9999",
+      },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("unreachable");
+    const firstCatalogEntry = LLM_CATALOG.models[0];
+    if (!firstCatalogEntry) throw new Error("test setup: LLM_CATALOG has no entries");
+    expect(result.modelId).toBe(firstCatalogEntry.id);
+    expect(result.modelId).not.toBe("gemini-2.5-pro");
   });
 
   it("routes a non-confidential profile to local reasoning too, when the global preference resolves to local-llama", async () => {
@@ -175,7 +204,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     expect(createLocalProvider).toHaveBeenCalledTimes(1);
   });
 
-  it("falls through to the existing refusal, and never constructs the local port, when no server is running yet", async () => {
+  it("refuses with a 'server not running' reason, and never constructs the local port, when no server is running yet", async () => {
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: true },
       {
@@ -188,10 +217,13 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       },
     );
     expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("unreachable");
+    expect(result.reason).toMatch(/server/i);
+    expect(result.reason).not.toMatch(/confidential/i);
     expect(createLocalProvider).not.toHaveBeenCalled();
   });
 
-  it("still refuses (without constructing the local port) when local reasoning is not available at all", async () => {
+  it("refuses with a 'no model ready' reason — distinct from the privacy refusal AND from the no-server-running one — when local reasoning is not available at all", async () => {
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: true },
       {
@@ -204,7 +236,43 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     );
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("unreachable");
+    // localReasoningAvailable: false here means confidential-policy.ts's own
+    // gate refuses first (before buildLocalPort is ever reached) — the
+    // "not available" wording in this file's buildLocalPort closure is
+    // exercised instead by the non-confidential case below, where the
+    // privacy gate does not intervene.
     expect(result.reason).toMatch(/confidential/i);
+    expect(createLocalProvider).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes 'no model downloaded' from 'server not running' with two different reasons, for a non-confidential profile the privacy gate never touches", async () => {
+    const noModel = await resolveReasoningProvider(
+      { slug: "interview", confidential: false },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "local-llama",
+        localReasoningAvailable: false,
+        localReasoningBaseUrl: "http://127.0.0.1:9999",
+      },
+    );
+    expect(noModel.ok).toBe(false);
+    if (noModel.ok) throw new Error("unreachable");
+
+    const noServer = await resolveReasoningProvider(
+      { slug: "interview", confidential: false },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "local-llama",
+        localReasoningAvailable: true,
+        // No localReasoningBaseUrl.
+      },
+    );
+    expect(noServer.ok).toBe(false);
+    if (noServer.ok) throw new Error("unreachable");
+
+    expect(noModel.reason).not.toBe(noServer.reason);
     expect(createLocalProvider).not.toHaveBeenCalled();
   });
 });

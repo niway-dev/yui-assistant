@@ -15,6 +15,12 @@
  * the *real* builders instead of test spies. Which builder a resolved mode
  * reaches is entirely `createReasoningProvider`'s own decision (see that
  * module's doc comment) — this file never re-derives that routing itself.
+ *
+ * `buildLocalPort` is the one place that owns the wording for "a local port
+ * cannot be built right now" — `reasoning-session.ts` is a pure package with
+ * no way to know *why* (no model downloaded, or a model downloaded but no
+ * server running yet), so it passes this file's own `reason` straight
+ * through rather than inventing one.
  */
 
 import {
@@ -22,7 +28,7 @@ import {
   type ReasoningSessionResult,
 } from "@invisible-assistant/overlay-core/reasoning-session";
 import type { ReasoningMode } from "@invisible-assistant/overlay-core/reasoning-selection";
-import { LLM_CATALOG } from "@shared/models/llm-catalog";
+import { LLM_CATALOG, llmCatalogEntry } from "@shared/models/llm-catalog";
 import { createGeminiProvider } from "./gemini-provider";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { createLocalProvider } from "../reasoning/local-provider";
@@ -56,10 +62,22 @@ export interface ResolveReasoningProviderDeps {
   localReasoningBaseUrl?: string | null;
 }
 
-/** D12's per-profile override, or the catalog's first entry when the profile does not pick one. */
+/**
+ * D12's per-profile override, when it genuinely names a local catalog
+ * entry — or the catalog's first entry otherwise. D12's `model:` field is
+ * shared across both reasoning modes, so a profile can perfectly ordinarily
+ * carry a *Gemini* model id (e.g. `"gemini-2.5-pro"`) while running under
+ * `local-llama` (D13 forces that mode for a confidential profile,
+ * regardless of what `model:` says). Reporting that string as the id of a
+ * local run would be a false claim about what actually answered — worse
+ * than falling back, since nothing would ever surface the mismatch. So the
+ * override only applies here when it resolves to a real `LLM_CATALOG`
+ * entry; anything else (a Gemini id, a typo, blank) is treated as "not
+ * meant for this mode" and the default entry is used instead.
+ */
 function resolveLocalModelId(profileModelOverride: string | null | undefined): string {
   const trimmed = profileModelOverride?.trim();
-  if (trimmed && trimmed.length > 0) return trimmed;
+  if (trimmed && trimmed.length > 0 && llmCatalogEntry(trimmed)) return trimmed;
   const firstEntry = LLM_CATALOG.models[0];
   if (!firstEntry) throw new Error("reasoning-provider: LLM_CATALOG has no entries");
   return firstEntry.id;
@@ -109,12 +127,24 @@ export async function resolveReasoningProvider(
         });
       },
       buildLocalPort: (_token) => {
-        // Unlike Gemini's missing-API-key case, this genuinely cannot build
-        // anything yet without a running server — `null` lets
-        // `createReasoningProvider` turn that into a refusal itself, rather
-        // than this file inventing one.
-        if (!deps.localReasoningAvailable || !deps.localReasoningBaseUrl) return null;
+        // Two genuinely distinct causes, each with its own honest wording —
+        // unlike Gemini's missing-API-key case, neither can be deferred to
+        // an immediately-erroring port, since there is nothing running yet
+        // to hand a request to either way.
+        if (!deps.localReasoningAvailable) {
+          return {
+            ok: false,
+            reason: "No local model is ready to run yet — download one in Settings before asking.",
+          };
+        }
+        if (!deps.localReasoningBaseUrl) {
+          return {
+            ok: false,
+            reason: "The local model server is not running yet.",
+          };
+        }
         return {
+          ok: true,
           port: createLocalProvider(deps.localReasoningBaseUrl),
           modelId: resolveLocalModelId(profile.model),
         };
