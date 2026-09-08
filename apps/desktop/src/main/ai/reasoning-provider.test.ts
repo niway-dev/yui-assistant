@@ -7,13 +7,17 @@
  * `vi.mock` replaces both modules with spies so a call is unambiguous.
  */
 
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LLM_CATALOG } from "@shared/models/llm-catalog";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LLM_CATALOG, type ModelEntry } from "@shared/models/llm-catalog";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { createGeminiProvider } from "./gemini-provider";
 import { createLocalProvider } from "../reasoning/local-provider";
-import { resolveReasoningProvider } from "./reasoning-provider";
+import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
+import { computeLocalReasoningAvailable, resolveReasoningProvider } from "./reasoning-provider";
 import type { CredentialsStore } from "./credentials-store";
 
 vi.mock("./gemini-sdk-client", () => ({
@@ -53,6 +57,7 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
         profilesRoot: "/does/not/matter",
         globalReasoningMode: "gemini",
         localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
       },
     );
 
@@ -71,6 +76,7 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
         profilesRoot: "/profiles",
         globalReasoningMode: "gemini",
         localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
       },
     );
 
@@ -91,6 +97,7 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
         profilesRoot: "/profiles",
         globalReasoningMode: "gemini",
         localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
       },
     );
 
@@ -212,8 +219,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         profilesRoot: "/profiles",
         globalReasoningMode: "gemini",
         localReasoningAvailable: true,
-        // No localReasoningBaseUrl: local reasoning is "available" in the
-        // sense of the catalog/binary, but nothing is actually listening yet.
+        // Explicitly null: local reasoning is "available" in the sense of
+        // the catalog/binary, but nothing is actually listening yet.
+        localReasoningBaseUrl: null,
       },
     );
     expect(result.ok).toBe(false);
@@ -266,7 +274,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         profilesRoot: "/profiles",
         globalReasoningMode: "local-llama",
         localReasoningAvailable: true,
-        // No localReasoningBaseUrl.
+        localReasoningBaseUrl: null,
       },
     );
     expect(noServer.ok).toBe(false);
@@ -274,5 +282,137 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
 
     expect(noModel.reason).not.toBe(noServer.reason);
     expect(createLocalProvider).not.toHaveBeenCalled();
+  });
+});
+
+// A fake catalog entry, distinct from anything in the real, shipped
+// llm-catalog.json (every real entry is `verified: false` as of this task —
+// see llm-catalog.ts's own doc comment) — the only way to exercise
+// `computeLocalReasoningAvailable`'s "verified" branch at all.
+const VERIFIED_TEST_ENTRY: ModelEntry = {
+  id: "fake-test-model",
+  file: "fake-test-model.gguf",
+  languages: ["en"],
+  runtime: "b10865",
+  license: "MIT",
+  accepts: ["text"],
+  verified: true,
+  bytes: 4096,
+  sha256: "a".repeat(64),
+};
+
+const UNVERIFIED_TEST_ENTRY: ModelEntry = {
+  id: "fake-test-model",
+  file: "fake-test-model.gguf",
+  languages: ["en"],
+  runtime: "b10865",
+  license: "MIT",
+  accepts: ["text"],
+  verified: false,
+};
+
+describe("computeLocalReasoningAvailable — availability from a real catalog entry, a real weight file, and a real binary on disk", () => {
+  let userData: string;
+
+  beforeEach(async () => {
+    userData = await mkdtemp(join(tmpdir(), "reasoning-provider-"));
+  });
+  afterEach(async () => {
+    await rm(userData, { recursive: true, force: true });
+  });
+
+  it("reports false against the real, shipped catalog — every entry is unverified as of this task", () => {
+    expect(computeLocalReasoningAvailable(userData)).toBe(false);
+  });
+
+  it("reports false for an unverified entry, even with its weight file and the runtime binary both present on disk", async () => {
+    await mkdir(dirname(llamaModelPath(userData, UNVERIFIED_TEST_ENTRY.file)), { recursive: true });
+    await writeFile(llamaModelPath(userData, UNVERIFIED_TEST_ENTRY.file), "");
+    await mkdir(dirname(llamaBinaryPath(userData)), { recursive: true });
+    await writeFile(llamaBinaryPath(userData), "");
+
+    expect(computeLocalReasoningAvailable(userData, UNVERIFIED_TEST_ENTRY)).toBe(false);
+  });
+
+  it("reports false for a verified entry whose weight file is not on disk yet, even with the runtime binary present", async () => {
+    await mkdir(dirname(llamaBinaryPath(userData)), { recursive: true });
+    await writeFile(llamaBinaryPath(userData), "");
+
+    expect(computeLocalReasoningAvailable(userData, VERIFIED_TEST_ENTRY)).toBe(false);
+  });
+
+  it("reports false for a verified entry that is on disk when the runtime binary is missing", async () => {
+    await mkdir(dirname(llamaModelPath(userData, VERIFIED_TEST_ENTRY.file)), { recursive: true });
+    await writeFile(llamaModelPath(userData, VERIFIED_TEST_ENTRY.file), "");
+
+    expect(computeLocalReasoningAvailable(userData, VERIFIED_TEST_ENTRY)).toBe(false);
+  });
+
+  it("reports true only once the entry is verified, its weight file is on disk, and the runtime binary is present", async () => {
+    await mkdir(dirname(llamaModelPath(userData, VERIFIED_TEST_ENTRY.file)), { recursive: true });
+    await writeFile(llamaModelPath(userData, VERIFIED_TEST_ENTRY.file), "");
+    await mkdir(dirname(llamaBinaryPath(userData)), { recursive: true });
+    await writeFile(llamaBinaryPath(userData), "");
+
+    expect(computeLocalReasoningAvailable(userData, VERIFIED_TEST_ENTRY)).toBe(true);
+  });
+});
+
+describe("resolveReasoningProvider — a confidential profile gated by real, computed availability", () => {
+  let userData: string;
+
+  beforeEach(async () => {
+    userData = await mkdtemp(join(tmpdir(), "reasoning-provider-"));
+  });
+  afterEach(async () => {
+    await rm(userData, { recursive: true, force: true });
+  });
+
+  it("allows a confidential profile once computeLocalReasoningAvailable reports true for a genuinely available local model", async () => {
+    await mkdir(dirname(llamaModelPath(userData, VERIFIED_TEST_ENTRY.file)), { recursive: true });
+    await writeFile(llamaModelPath(userData, VERIFIED_TEST_ENTRY.file), "");
+    await mkdir(dirname(llamaBinaryPath(userData)), { recursive: true });
+    await writeFile(llamaBinaryPath(userData), "");
+
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: computeLocalReasoningAvailable(userData, VERIFIED_TEST_ENTRY),
+        localReasoningBaseUrl: "http://127.0.0.1:9999",
+      },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("unreachable");
+    expect(result.reasoningMode).toBe("local-llama");
+  });
+
+  it("refuses a confidential profile with confidential-policy.ts's exact, unchanged wording when computeLocalReasoningAvailable reports false", async () => {
+    // A fresh temp userData with nothing written to it — genuinely nothing
+    // on disk, so this reports false honestly, the same as a real machine
+    // with no local model downloaded yet.
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: computeLocalReasoningAvailable(userData),
+        localReasoningBaseUrl: null,
+      },
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("unreachable");
+    // The exact wording confidential-policy.ts owns — proves this refusal
+    // still carries the real privacy-gate string, unparaphrased, rather than
+    // merely matching a loose /confidential/i pattern.
+    expect(result.reason).toBe(
+      "This profile is marked confidential and no local reasoning model is available in this build yet, " +
+        "so no cloud provider will be used for it. Nothing about this conversation was sent anywhere.",
+    );
   });
 });

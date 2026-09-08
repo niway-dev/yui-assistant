@@ -23,15 +23,22 @@
  * through rather than inventing one.
  */
 
+import { existsSync } from "node:fs";
 import {
   createReasoningProvider,
   type ReasoningSessionResult,
 } from "@invisible-assistant/overlay-core/reasoning-session";
 import type { ReasoningMode } from "@invisible-assistant/overlay-core/reasoning-selection";
-import { LLM_CATALOG, llmCatalogEntry } from "@shared/models/llm-catalog";
+import {
+  isRunnable,
+  LLM_CATALOG,
+  llmCatalogEntry,
+  type ModelEntry,
+} from "@shared/models/llm-catalog";
 import { createGeminiProvider } from "./gemini-provider";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { createLocalProvider } from "../reasoning/local-provider";
+import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import type { CredentialsStore } from "./credentials-store";
 
 export interface ReasoningProviderRequest {
@@ -48,18 +55,69 @@ export interface ResolveReasoningProviderDeps {
   globalReasoningMode: ReasoningMode;
   /**
    * Whether *this build* has a working local reasoning engine available
-   * right now. Always `false` today — a later task computes this for real
-   * from the selected catalog entry and the runtime binary.
+   * right now — computed by {@link computeLocalReasoningAvailable} below
+   * from the catalog's own default entry and the runtime binary on disk.
    */
   localReasoningAvailable: boolean;
   /**
    * `llama-server`'s own `baseUrl` (`llama-process.ts`'s `LlamaServerHandle`),
-   * when one is running for this session. `undefined`/`null` until a later
-   * task actually starts the server — without it, `buildLocalPort` below
-   * reports it cannot build a port yet, even when `localReasoningAvailable`
-   * is true, since there is nothing to send a request to.
+   * when one is running for this session. Required, not optional: a
+   * composition root must say explicitly that nothing is running (`null`)
+   * rather than silently omit the field. `null` until a later task actually
+   * starts the server — without it, `buildLocalPort` below reports it
+   * cannot build a port yet, even when `localReasoningAvailable` is true,
+   * since there is nothing to send a request to.
    */
-  localReasoningBaseUrl?: string | null;
+  localReasoningBaseUrl: string | null;
+}
+
+/**
+ * `LLM_CATALOG`'s own default entry — the one {@link resolveLocalModelId}
+ * falls back to when a profile's `model:` override does not name a local
+ * catalog entry, and the same entry {@link computeLocalReasoningAvailable}
+ * below judges. Factored out so both places default to the exact same
+ * entry rather than two independent "first entry" reads that could drift.
+ */
+function defaultLlmCatalogEntry(): ModelEntry {
+  const entry = LLM_CATALOG.models[0];
+  if (!entry) throw new Error("reasoning-provider: LLM_CATALOG has no entries");
+  return entry;
+}
+
+/**
+ * Whether *this build* can actually run local reasoning right now (Phase 11
+ * Task 4). Three things, all required:
+ *
+ * 1. The catalog's default entry (`defaultLlmCatalogEntry()`) has been
+ *    verified — `isRunnable` narrows to the measured half of the
+ *    discriminated union, so an entry with no `bytes`/`sha256` at all
+ *    (`llm-catalog.ts`'s `verified: false` shape) never passes.
+ * 2. That entry's weight file genuinely sits on disk, at the fixed layout
+ *    `runtime-locator.ts` already defines for it (`llamaModelPath`) —
+ *    mirroring the Whisper side's own "on disk" check (`models.ipc.ts`'s
+ *    `existsSync`) rather than inventing a second convention.
+ * 3. The `llama-server` runtime binary this app expects is present at that
+ *    same fixed layout (`llamaBinaryPath`).
+ *
+ * Every catalog entry ships `verified: false` as of this task — the
+ * catalog is deliberately unmeasured, so no entry can pass step 1 yet (see
+ * `llm-catalog.ts`'s own doc comment) — which means this reports `false` in
+ * every real build today, honestly. It starts reporting `true` on its own,
+ * with no code change here, the moment a later task ships a verified entry,
+ * downloads its weights, and installs the binary.
+ *
+ * `entry` defaults to `defaultLlmCatalogEntry()` — every real caller leaves
+ * it at that default. It exists as a parameter only so tests can exercise
+ * a verified entry without a real 1.5 GB download: nothing in the real
+ * catalog is verified yet, so the "happy path" (and the "verified but not
+ * on disk" case) are otherwise unreachable from a build's actual data.
+ */
+export function computeLocalReasoningAvailable(
+  userData: string,
+  entry: ModelEntry = defaultLlmCatalogEntry(),
+): boolean {
+  if (!isRunnable(entry)) return false;
+  return existsSync(llamaModelPath(userData, entry.file)) && existsSync(llamaBinaryPath(userData));
 }
 
 /**
@@ -78,9 +136,7 @@ export interface ResolveReasoningProviderDeps {
 function resolveLocalModelId(profileModelOverride: string | null | undefined): string {
   const trimmed = profileModelOverride?.trim();
   if (trimmed && trimmed.length > 0 && llmCatalogEntry(trimmed)) return trimmed;
-  const firstEntry = LLM_CATALOG.models[0];
-  if (!firstEntry) throw new Error("reasoning-provider: LLM_CATALOG has no entries");
-  return firstEntry.id;
+  return defaultLlmCatalogEntry().id;
 }
 
 /**

@@ -7,7 +7,7 @@ import type { Locale } from "@invisible-assistant/i18n";
 import { IPC_CHANNELS, type AppSurface } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
-import { resolveReasoningProvider } from "./ai/reasoning-provider";
+import { computeLocalReasoningAvailable, resolveReasoningProvider } from "./ai/reasoning-provider";
 import { registerDisplayMediaHandler } from "./capture/display-media-handler";
 import {
   mergeDisableFeaturesSwitch,
@@ -184,12 +184,16 @@ async function bootstrap(): Promise<void> {
   const credentialsStore = new CredentialsStore(join(userData, "credentials.json"), safeStorage);
   registerCredentialsIpc(credentialsStore);
 
-  // `localReasoningAvailable` is always `false` in this build — Phase 11
-  // (local Whisper/llama) has not been built yet, so every confidential
-  // profile's cloud-reasoning attempt is refused, honestly, right now (N6/D13;
-  // see `docs/progress.md`'s Phase 8 entry). This is the one place that
-  // constant is set — `reasoning-provider.ts`/`reasoning-session.ts` both take
-  // it as a real parameter so Phase 11 only has to change this one value.
+  // `localReasoningAvailable` is computed for real (Phase 11 Task 4) by
+  // `computeLocalReasoningAvailable`: the catalog's own default entry has
+  // been verified AND its weight file sits on disk AND the `llama-server`
+  // binary is present. Every catalog entry ships `verified: false` as of
+  // this task (the catalog is deliberately unmeasured — see
+  // `llm-catalog.ts`'s own doc comment), so this reports `false` in every
+  // real build today regardless of disk state — the same honest refusal as
+  // before, now backed by a real check instead of a hardcoded constant.
+  // `reasoning-provider.ts`/`reasoning-session.ts` both take it as a real
+  // parameter, so this remains the one place that decides what to pass.
   // Digest (Phase 9) reuses this exact same function — see `SessionManager`'s
   // `resolveProvider` below — so a confidential profile's digest is refused
   // by the identical gate, for the identical reason, with no second check.
@@ -202,7 +206,15 @@ async function bootstrap(): Promise<void> {
       credentialsStore,
       profilesRoot,
       globalReasoningMode: settings.get().reasoningMode,
-      localReasoningAvailable: false,
+      localReasoningAvailable: computeLocalReasoningAvailable(userData),
+      // No task in this block starts `llama-server` — the catalog ships
+      // unverified on purpose (see `computeLocalReasoningAvailable`'s own
+      // doc comment), so there is no model on disk yet and nothing to
+      // start. A later block starts the server and fills this in with its
+      // real `baseUrl`; until then this is `null`, honestly, rather than a
+      // wiring gap that happens to read as "done" — see
+      // `.superpowers/sdd/2026-09-08-local-reasoning/task-4-brief.md`.
+      localReasoningBaseUrl: null,
     });
 
   // docs/execution-plan.md Phase 9: session = folder, and the post-session
