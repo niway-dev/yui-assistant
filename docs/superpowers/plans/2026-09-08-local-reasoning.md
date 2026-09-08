@@ -18,9 +18,9 @@ Maintained by the controller as the block runs. `needs review` means the work is
 
 | Task | What                                            | Status                           |
 | ---- | ----------------------------------------------- | -------------------------------- |
-| 1    | The catalog, shared shape, unverified entries   | not started                      |
-| 2    | `llama-server` lifecycle                        | not started                      |
-| 3    | The local `ProviderPort`, and the image refusal | not started                      |
+| 1    | The catalog, shared shape, unverified entries   | done                             |
+| 2    | `llama-server` lifecycle                        | done                             |
+| 3    | The local `ProviderPort`, and the image refusal | needs review                     |
 | 4    | `localReasoningAvailable` answers for real      | not started                      |
 | 5    | The Language model control                      | not started                      |
 | 6    | Records                                         | not started                      |
