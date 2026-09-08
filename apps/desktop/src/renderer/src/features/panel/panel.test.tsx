@@ -52,9 +52,13 @@ async function renderPanel(overrides: HarnessProps = {}): Promise<void> {
   });
 }
 
-/** A profile, so the composer is enabled — `AskPanel` disables it with an empty list. */
+/** A session on the "acme" profile, so the composer is enabled — `AskPanel` disables it with no session active. */
 function installPanelApi(overrides: Parameters<typeof installFakeApi>[0] = {}) {
-  return installFakeApi({ profiles: [{ name: "Acme" }], ...overrides });
+  return installFakeApi({
+    profiles: [{ name: "Acme" }],
+    currentSession: { sessionId: "s1", profileSlug: "acme" },
+    ...overrides,
+  });
 }
 
 describe("Panel — header", () => {
@@ -114,7 +118,7 @@ describe("Panel — body", () => {
     expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
   });
 
-  it("draws Answers as a tab that is not built yet, rather than hiding it", async () => {
+  it("draws the Answers tab's own content, not the coming-soon placeholder", async () => {
     const user = userEvent.setup();
     installPanelApi();
     await renderPanel();
@@ -125,7 +129,8 @@ describe("Panel — body", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByText(t.comingSoon)).toBeInTheDocument();
+    expect(screen.getAllByTestId("answers-row")).toHaveLength(2);
+    expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
     expect(screen.queryByTestId("thread-view")).not.toBeInTheDocument();
   });
 
@@ -177,5 +182,52 @@ describe("Panel — composer", () => {
     await renderPanel();
 
     expect(screen.getByPlaceholderText(t.composerPlaceholder)).not.toHaveFocus();
+  });
+});
+
+describe("Panel — the askAboutTheCall shortcut", () => {
+  it("runs an ask with no typed question against the session's profile when the shortcut broadcasts", async () => {
+    const state = installPanelApi({ askEvents: [] });
+    await renderPanel();
+
+    act(() => state.emitAskAboutTheCall());
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ profileSlug: "acme", question: null });
+  });
+
+  /**
+   * A held shortcut fires the broadcast repeatedly. Without this guard each
+   * press would start a new ask against the same conversation and stack up.
+   */
+  it("ignores the broadcast while an ask is already streaming, so holding the shortcut cannot queue five of them", async () => {
+    const state = installPanelApi({ askEvents: [] });
+    await renderPanel();
+
+    act(() => state.emitAskAboutTheCall());
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+
+    act(() => state.emitAskAboutTheCall());
+    act(() => state.emitAskAboutTheCall());
+
+    expect(state.askCalls).toHaveLength(1);
+  });
+
+  /**
+   * A global shortcut never moves focus — the person asked to be told, not
+   * to type. Asserted both before and after the broadcast, so this cannot
+   * pass merely because the composer was never focused to begin with.
+   */
+  it("does not move focus into the composer when the shortcut fires", async () => {
+    const state = installPanelApi({ askEvents: [] });
+    await renderPanel();
+
+    const composer = screen.getByPlaceholderText(t.composerPlaceholder);
+    expect(composer).not.toHaveFocus();
+
+    act(() => state.emitAskAboutTheCall());
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+
+    expect(composer).not.toHaveFocus();
   });
 });

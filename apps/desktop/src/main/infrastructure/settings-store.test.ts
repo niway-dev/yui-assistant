@@ -23,6 +23,7 @@ const DEFAULT_SHORTCUTS: ShortcutSettings = {
   togglePanel: "CommandOrControl+\\",
   showBaseApp: "CommandOrControl+Shift+H",
   gatherWindows: "Alt+Shift+G",
+  askAboutTheCall: "CommandOrControl+Shift+A",
 };
 
 describe("SettingsStore", () => {

@@ -144,6 +144,7 @@ describe("SettingsPage", () => {
         togglePanel: true,
         showBaseApp: true,
         gatherWindows: true,
+        askAboutTheCall: true,
       },
     );
 

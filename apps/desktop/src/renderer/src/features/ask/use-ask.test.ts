@@ -202,6 +202,31 @@ describe("useAsk", () => {
     expect(result.current.state.message).toContain("ask:request-cutoff");
   });
 
+  /**
+   * The `askAboutTheCall` shortcut sends `question: null` (main substitutes
+   * its own instruction — `ask-session.ts`), never an empty string standing
+   * in for "nothing typed." `ask()` must carry that straight through and
+   * start streaming exactly as it would for any typed question, rather than
+   * treating `null` as a reason to refuse.
+   */
+  it("submits a null question with the brokered cutoff, and does not refuse the way an empty string does", async () => {
+    const state = installFakeApi({
+      captureCutoff: { atEpochMs: 5, lastFrameIndexByChannel: { mic: 3, system: -1 } },
+      askEvents: [],
+    });
+    const { result } = renderHook(() => useAsk());
+
+    act(() => result.current.ask("interview", null));
+
+    expect(result.current.state.status).toBe("streaming");
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]?.question).toBeNull();
+    expect(state.askCalls[0]?.captureCutoff).toEqual({
+      atEpochMs: 5,
+      lastFrameIndexByChannel: { mic: 3, system: -1 },
+    });
+  });
+
   it("enters context-incomplete on that event and resolvePending forwards the decision for the active ask", async () => {
     const state = installFakeApi({
       askEvents: [{ type: "context-incomplete", pendingSegments: 2, reason: "2 pending" }],

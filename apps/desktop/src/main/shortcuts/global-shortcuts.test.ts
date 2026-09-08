@@ -39,6 +39,7 @@ const SETTINGS: ShortcutSettings = {
   togglePanel: "CommandOrControl+\\",
   showBaseApp: "CommandOrControl+Shift+H",
   gatherWindows: "Alt+Shift+G",
+  askAboutTheCall: "CommandOrControl+Shift+A",
 };
 
 function handlers() {
@@ -56,6 +57,7 @@ function handlers() {
     togglePanel: vi.fn(),
     showBaseApp: vi.fn(),
     gatherWindows: vi.fn(),
+    askAboutTheCall: vi.fn(),
   };
 }
 
@@ -70,12 +72,13 @@ describe("registerGlobalShortcuts", () => {
     const h = handlers();
     registerGlobalShortcuts({ getShortcuts: () => SETTINGS, handlers: h });
 
-    expect(mockRegister).toHaveBeenCalledTimes(13);
+    expect(mockRegister).toHaveBeenCalledTimes(14);
     expect(mockRegister).toHaveBeenCalledWith("Alt+Up", h.moveWidgetUp);
     expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+M", h.toggleClickThrough);
     expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+\\", h.togglePanel);
     expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+Shift+H", h.showBaseApp);
     expect(mockRegister).toHaveBeenCalledWith("Alt+Shift+G", h.gatherWindows);
+    expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+Shift+A", h.askAboutTheCall);
   });
 
   it("unregisters everything before re-registering, both on construction and on apply()", () => {
@@ -87,7 +90,7 @@ describe("registerGlobalShortcuts", () => {
 
     shortcuts.apply();
     expect(mockUnregisterAll).toHaveBeenCalledTimes(2);
-    expect(mockRegister).toHaveBeenCalledTimes(26);
+    expect(mockRegister).toHaveBeenCalledTimes(28);
   });
 
   it("captures a false return (owned by another app) in the status map, per action", () => {

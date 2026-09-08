@@ -159,6 +159,10 @@
     "gatherWindows": {
       "label": "Trae las ventanas aquí",
       "description": "Mueve el widget y el panel a la pantalla donde está el cursor."
+    },
+    "askAboutTheCall": {
+      "label": "Responder lo que me acaban de preguntar",
+      "description": "Responde la última pregunta que te hicieron en la llamada, con tu material."
     }
   },
   "tray": {
@@ -255,7 +259,6 @@
   },
   "ask": {
     "title": "Preguntar",
-    "profileLabel": "Perfil",
     "questionPlaceholder": "Pregunta algo basado en las notas de este perfil y el hilo hasta ahora…",
     "submit": "Preguntar",
     "asking": "Preguntando…",
@@ -351,8 +354,10 @@
   },
   "panel": {
     "answers": "Respuestas",
+    "answersEmpty": "Todavía no has preguntado nada.",
     "thread": "Hilo",
     "checklist": "Lista",
+    "aboutTheCall": "Sobre la llamada",
     "collapse": "Ocultar el panel",
     "sessionStarted": "{time} · sesión iniciada",
     "comingSoon": "Esta pestaña llega en la próxima actualización.",

@@ -151,6 +151,11 @@ const api: DesktopApi = {
     },
     provideCutoff: (reply: AskCutoffReply) =>
       ipcRenderer.invoke(IPC_CHANNELS.askCutoffReply, reply),
+    onAskAboutTheCall: (listener: () => void) => {
+      const handler = (): void => listener();
+      ipcRenderer.on(IPC_CHANNELS.askAboutTheCall, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.askAboutTheCall, handler);
+    },
   },
   transcription: {
     submitSegment: (segment: SubmittedSegment) =>

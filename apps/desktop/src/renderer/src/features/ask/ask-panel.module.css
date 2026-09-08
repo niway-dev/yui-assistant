@@ -10,11 +10,6 @@
   gap: 0.625rem;
 }
 
-.row > select {
-  flex: 0 0 auto;
-  max-width: 12rem;
-}
-
 .row > input {
   flex: 1;
 }

@@ -30,6 +30,7 @@ const SHORTCUTS: AppSettings["shortcuts"] = {
   togglePanel: "CommandOrControl+\\",
   showBaseApp: "CommandOrControl+Shift+H",
   gatherWindows: "Alt+Shift+G",
+  askAboutTheCall: "CommandOrControl+Shift+A",
 };
 
 function settingsWith(patch: Partial<AppSettings>): AppSettings {

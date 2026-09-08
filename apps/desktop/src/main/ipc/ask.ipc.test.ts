@@ -86,7 +86,7 @@ describe("registerAskIpc", () => {
       readScreenshotAsDataUrl: async () => null,
     };
 
-    registerAskIpc({ askSessionDeps: deps });
+    registerAskIpc({ askSessionDeps: deps, getPanelWindow: () => null });
 
     const result = await invoke<{ askId: string }>("ask:ask", {
       profileSlug: profile.slug,
@@ -115,6 +115,10 @@ describe("registerAskIpc", () => {
   it("rejects a malformed request before ever calling resolveProvider", async () => {
     const resolveProvider = vi.fn();
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
@@ -149,6 +153,10 @@ describe("registerAskIpc", () => {
       }),
     );
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
@@ -167,6 +175,136 @@ describe("registerAskIpc", () => {
     await vi.waitFor(() => {
       expect(resolveProvider).toHaveBeenCalled();
     });
+  });
+
+  /**
+   * `AskRequest.question` is `string | null` now — the `askAboutTheCall`
+   * shortcut sends `null` (`ask-session.ts` substitutes the instruction), and
+   * that must reach `runAsk` rather than being refused here as if it were a
+   * malformed request.
+   */
+  it("accepts a null question, the same shape the askAboutTheCall shortcut sends", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: false,
+        reason: "no key",
+        reasoningMode: "gemini",
+      }),
+    );
+    registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
+      askSessionDeps: {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider,
+        readScreenshotAsDataUrl: async () => null,
+      },
+    });
+
+    const result = await invoke<{ askId: string }>("ask:ask", {
+      profileSlug: profile.slug,
+      question: null,
+    });
+    expect(result.askId).toEqual(expect.any(String));
+    await vi.waitFor(() => {
+      expect(resolveProvider).toHaveBeenCalled();
+    });
+  });
+
+  /** `AskRequest.question`'s own docstring: an empty string is a typed, blank question — never a stand-in for "none at all". */
+  it("still rejects an empty or blank string question", async () => {
+    const resolveProvider = vi.fn();
+    registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
+      askSessionDeps: {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider,
+        readScreenshotAsDataUrl: async () => null,
+      },
+    });
+
+    await expect(invoke("ask:ask", { profileSlug: "some-profile", question: "" })).rejects.toThrow(
+      /ask:ask expects/,
+    );
+    await expect(
+      invoke("ask:ask", { profileSlug: "some-profile", question: "   " }),
+    ).rejects.toThrow(/ask:ask expects/);
+    expect(resolveProvider).not.toHaveBeenCalled();
+  });
+});
+
+describe("registerAskIpc — the askAboutTheCall relay (main -> the panel window)", () => {
+  function scriptedDeps(): AskSessionDeps {
+    return {
+      profilesRoot,
+      eventLog: fakeEventLog(),
+      resolveProvider: vi.fn(),
+      readScreenshotAsDataUrl: async () => null,
+    };
+  }
+
+  function fakePanelWindow(): {
+    window: InstanceType<typeof BrowserWindow>;
+    sentToPanel: { channel: string; payload: unknown }[];
+  } {
+    const sentToPanel: { channel: string; payload: unknown }[] = [];
+    return {
+      window: {
+        webContents: {
+          send: (channel: string, payload: unknown) => sentToPanel.push({ channel, payload }),
+        },
+        // biome-ignore-next: only the member above is ever touched by this module
+      } as unknown as InstanceType<typeof BrowserWindow>,
+      sentToPanel,
+    };
+  }
+
+  it("sends askAboutTheCall to the panel window only, not to every window", () => {
+    const panel = fakePanelWindow();
+    const askIpc = registerAskIpc({
+      askSessionDeps: scriptedDeps(),
+      getPanelWindow: () => panel.window,
+    });
+
+    askIpc.broadcastAskAboutTheCall();
+
+    expect(panel.sentToPanel).toEqual([
+      { channel: IPC_CHANNELS.askAboutTheCall, payload: undefined },
+    ]);
+    // `sentTo` is `BrowserWindow.getAllWindows()`'s own fake target — the
+    // relay must never reach it, or the widget would receive the same event
+    // the panel is meant to run alone.
+    expect(sentTo).toEqual([]);
+  });
+
+  it("resolves the panel window fresh on every call, never a value captured once", () => {
+    const first = fakePanelWindow();
+    const second = fakePanelWindow();
+    const getPanelWindow = vi
+      .fn()
+      .mockReturnValueOnce(first.window)
+      .mockReturnValueOnce(second.window);
+    const askIpc = registerAskIpc({ askSessionDeps: scriptedDeps(), getPanelWindow });
+
+    askIpc.broadcastAskAboutTheCall();
+    askIpc.broadcastAskAboutTheCall();
+
+    expect(getPanelWindow).toHaveBeenCalledTimes(2);
+    expect(first.sentToPanel).toHaveLength(1);
+    expect(second.sentToPanel).toHaveLength(1);
+  });
+
+  it("does nothing when there is no panel window to relay to", () => {
+    const askIpc = registerAskIpc({ askSessionDeps: scriptedDeps(), getPanelWindow: () => null });
+    expect(() => askIpc.broadcastAskAboutTheCall()).not.toThrow();
   });
 });
 
@@ -224,6 +362,10 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     };
 
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: scriptedDeps(),
       transcription: {
         ipc: ipc as never,
@@ -261,6 +403,10 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     const service = { waitForSettled: vi.fn(), currentRunId: () => "run" };
 
     registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: scriptedDeps(),
       transcription: {
         ipc: ipc as never,
@@ -314,6 +460,10 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     const eventLog = fakeEventLog();
 
     const askIpc = registerAskIpc({
+      // No panel window in these fixtures: they exercise the ask itself,
+      // not the relay. Required rather than optional so a real caller
+      // cannot forget to wire it and leave the shortcut doing nothing.
+      getPanelWindow: () => null,
       askSessionDeps: { ...scriptedDeps(), eventLog },
       transcription: {
         ipc: ipc as never,
