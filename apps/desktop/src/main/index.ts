@@ -4,7 +4,7 @@ import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 import { app, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
-import { IPC_CHANNELS, type AppSurface } from "@shared/types";
+import { IPC_CHANNELS, llmCatalogEntry, type AppSurface } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
 import { computeLocalReasoningAvailable, resolveReasoningProvider } from "./ai/reasoning-provider";
@@ -19,6 +19,7 @@ import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
+import { registerLlmModelsIpc } from "./ipc/llm-models.ipc";
 import { registerModelsIpc } from "./ipc/models.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
@@ -185,13 +186,16 @@ async function bootstrap(): Promise<void> {
   registerCredentialsIpc(credentialsStore);
 
   // `localReasoningAvailable` is computed for real (Phase 11 Task 4) by
-  // `computeLocalReasoningAvailable`: the catalog's own default entry has
-  // been verified AND its weight file sits on disk AND the `llama-server`
-  // binary is present. Every catalog entry ships `verified: false` as of
-  // this task (the catalog is deliberately unmeasured — see
-  // `llm-catalog.ts`'s own doc comment), so this reports `false` in every
-  // real build today regardless of disk state — the same honest refusal as
-  // before, now backed by a real check instead of a hardcoded constant.
+  // `computeLocalReasoningAvailable`, judged against the *selected* entry —
+  // `AppSettings.localReasoningModelId`, chosen in Settings' language-model
+  // control (Phase 11 Task 5) exactly the way `transcriptionModelId`
+  // already drives the Whisper side: it has been verified AND its weight
+  // file sits on disk AND the `llama-server` binary is present. Every
+  // catalog entry ships `verified: false` as of this task (the catalog is
+  // deliberately unmeasured — see `llm-catalog.ts`'s own doc comment), so
+  // this reports `false` in every real build today regardless of disk
+  // state or selection — the same honest refusal as before, now backed by
+  // a real check instead of a hardcoded constant.
   // `reasoning-provider.ts`/`reasoning-session.ts` both take it as a real
   // parameter, so this remains the one place that decides what to pass.
   // Digest (Phase 9) reuses this exact same function — see `SessionManager`'s
@@ -200,10 +204,11 @@ async function bootstrap(): Promise<void> {
   // `computeLocalReasoningAvailable` runs fresh inside this closure on
   // every Ask and every digest, deliberately — not once at bootstrap and
   // cached — so a model that finishes downloading (or a binary that gets
-  // installed) mid-run is picked up on the very next call, with no app
-  // restart needed and no stale flag to "optimise" back in later. It is two
-  // cheap `stat`-class filesystem checks on the main process thread, not a
-  // hazard worth trading away for that.
+  // installed) mid-run, or a selection changed in Settings mid-run, is
+  // picked up on the very next call, with no app restart needed and no
+  // stale flag to "optimise" back in later. It is two cheap `stat`-class
+  // filesystem checks on the main process thread, not a hazard worth
+  // trading away for that.
   const resolveProvider = (profile: {
     slug: string;
     confidential: boolean;
@@ -213,7 +218,10 @@ async function bootstrap(): Promise<void> {
       credentialsStore,
       profilesRoot,
       globalReasoningMode: settings.get().reasoningMode,
-      localReasoningAvailable: computeLocalReasoningAvailable(userData),
+      localReasoningAvailable: computeLocalReasoningAvailable(
+        userData,
+        llmCatalogEntry(settings.get().localReasoningModelId) ?? undefined,
+      ),
       // No task in this block starts `llama-server` — the catalog ships
       // unverified on purpose (see `computeLocalReasoningAvailable`'s own
       // doc comment), so there is no model on disk yet and nothing to
@@ -277,6 +285,17 @@ async function bootstrap(): Promise<void> {
     modelsDirectory: whisperModelsDirectory(userData),
     isSessionActive: () => sessionManager.isSessionActive(),
     broadcast: broadcastToAllWindows,
+  });
+
+  // The language-model counterpart (Phase 11 Task 5) — `llm-models.ipc.ts`'s
+  // own doc comment explains the two real differences from `models.ipc.ts`
+  // just above. `getLocalReasoningModelId` is read fresh on every call, the
+  // same "never cached" contract `resolveProvider`'s own
+  // `computeLocalReasoningAvailable` call keeps.
+  registerLlmModelsIpc({
+    userData,
+    isSessionActive: () => sessionManager.isSessionActive(),
+    getLocalReasoningModelId: () => settings.get().localReasoningModelId,
   });
 
   // docs/execution-plan.md Phase 7: the live session thread — now backed by

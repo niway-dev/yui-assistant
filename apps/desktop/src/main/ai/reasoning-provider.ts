@@ -93,11 +93,10 @@ function defaultLlmCatalogEntry(): ModelEntry {
  * Whether *this build* can actually run local reasoning right now (Phase 11
  * Task 4). Three things, all required:
  *
- * 1. The judged entry (`entry` below, `defaultLlmCatalogEntry()` by
- *    default — see that parameter's own doc just below) has been
- *    verified — `isRunnable` narrows to the measured half of the
- *    discriminated union, so an entry with no `bytes`/`sha256` at all
- *    (`llm-catalog.ts`'s `verified: false` shape) never passes.
+ * 1. The judged entry (`entry` below) has been verified — `isRunnable`
+ *    narrows to the measured half of the discriminated union, so an entry
+ *    with no `bytes`/`sha256` at all (`llm-catalog.ts`'s `verified: false`
+ *    shape) never passes.
  * 2. That entry's weight file genuinely sits on disk, at the fixed layout
  *    `runtime-locator.ts` already defines for it (`llamaModelPath`) —
  *    mirroring the Whisper side's own "on disk" check (`models.ipc.ts`'s
@@ -112,31 +111,17 @@ function defaultLlmCatalogEntry(): ModelEntry {
  * with no code change here, the moment a later task ships a verified entry,
  * downloads its weights, and installs the binary.
  *
- * `entry` defaults to `defaultLlmCatalogEntry()` because no per-user
- * selection exists yet to judge instead — there is nothing else this build
- * could mean by "the" local model. Task 5 adds that selection (the spec's
- * "the selection that says which model the next session will reason
- * with"); once it exists, its caller is expected to pass the *selected*
- * entry here for real, the same way `AppSettings.transcriptionModelId`
- * already drives the equivalent choice on the Whisper side. Until then,
- * this parameter also happens to let tests exercise a verified entry
- * without a real 1.5 GB download: nothing in the real catalog is verified
- * yet, so the "happy path" (and the "verified but not on disk" case) are
- * otherwise unreachable from a build's actual data.
- *
- * A latent inconsistency this creates, not only after Task 5 but already
- * today: `resolveLocalModelId` below honours a profile's `model:` override
- * naming *any* catalog entry, not only this function's default — so once a
- * catalog entry is verified, a verified `models[0]` on disk could make this
- * report `true` for a profile whose `resolveLocalModelId` result is a
- * *different*, unverified entry, which `local-provider.ts` would then be
- * asked to run. Unreachable right now only because nothing in the catalog
- * is verified at all (this function returns `false` before that mismatch
- * could matter) — not because the two functions agree on which entry they
- * mean. Task 5's selection is what closes it for real: judging the
- * *selected* entry here, the same one `resolveLocalModelId` would resolve
- * to, makes the two agree by construction instead of by the catalog
- * happening to have nothing verified in it yet.
+ * `entry` defaults to `defaultLlmCatalogEntry()` only as a fallback for a
+ * caller with no real selection to pass (tests, mainly) — `index.ts`'s own
+ * composition (Phase 11 Task 5) passes the *selected* entry for real:
+ * `llmCatalogEntry(settings.get().localReasoningModelId)`, the same
+ * `AppSettings` field `apps/desktop/src/renderer/src/features/settings/language-model-section.tsx`
+ * writes. That closes the inconsistency this comment used to describe:
+ * `resolveLocalModelId` below honours a profile's `model:` override naming
+ * *any* catalog entry, not only this function's default, so judging
+ * anything other than the selected entry here could once have made this
+ * report `true` for a profile whose actual local run used a *different*
+ * entry. Judging the selected entry makes the two agree by construction.
  */
 export function computeLocalReasoningAvailable(
   userData: string,
@@ -158,6 +143,17 @@ export function computeLocalReasoningAvailable(
  * override only applies here when it resolves to a real `LLM_CATALOG`
  * entry; anything else (a Gemini id, a typo, blank) is treated as "not
  * meant for this mode" and the default entry is used instead.
+ *
+ * That fallback is silent by design — a blank override is the ordinary
+ * case, and an ordinary Gemini id here is D12's field doing exactly what it
+ * is for. But the same branch also catches a genuine typo in a local
+ * catalog id, and there is no way for this function to tell the two apart
+ * from the string alone. `resolveReasoningProvider` below logs whenever a
+ * *non-blank* override fails to resolve, naming the profile and what it
+ * fell back from — the one place a person can learn the substitution
+ * happened, per the spec's "a status line that says what it is doing and
+ * what is wrong." This function's own return value never changes because of
+ * that log — see its own call site for why the two are split apart.
  */
 function resolveLocalModelId(profileModelOverride: string | null | undefined): string {
   const trimmed = profileModelOverride?.trim();
@@ -225,10 +221,23 @@ export async function resolveReasoningProvider(
             reason: "The local model server is not running yet.",
           };
         }
+        const modelId = resolveLocalModelId(profile.model);
+        const trimmedOverride = profile.model?.trim();
+        if (trimmedOverride && trimmedOverride.length > 0 && trimmedOverride !== modelId) {
+          // See `resolveLocalModelId`'s own doc comment: this never changes
+          // which model actually runs (still `modelId`, the fallback) — it
+          // only makes the substitution visible somewhere, since it would
+          // otherwise be silent in both the ordinary-Gemini-id case and the
+          // genuine-typo case alike.
+          console.warn(
+            `reasoning-provider: profile "${profile.slug}"'s model override ` +
+              `"${trimmedOverride}" is not a local catalog entry — running "${modelId}" instead.`,
+          );
+        }
         return {
           ok: true,
           port: createLocalProvider(deps.localReasoningBaseUrl),
-          modelId: resolveLocalModelId(profile.model),
+          modelId,
         };
       },
     },

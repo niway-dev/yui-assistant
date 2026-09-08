@@ -26,7 +26,7 @@ import type {
   UpdateProfileDocumentInput,
   UpdateProfileNoteInput,
 } from "./profiles";
-import type { DownloadOutcome, DownloadProgress, ModelState } from "./models";
+import type { DownloadOutcome, DownloadProgress, LlmModelState, ModelState } from "./models";
 import type { Platform } from "./platform";
 import type { AppSettings } from "./settings";
 import type {
@@ -297,5 +297,27 @@ export interface DesktopApi {
     cancel(modelId: string): Promise<void>;
     remove(modelId: string): Promise<void>;
     onProgress(listener: (progress: DownloadProgress) => void): () => void;
+  };
+  /**
+   * The language-model catalog (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-brief.md`).
+   * `list` returns every `LLM_CATALOG` entry, verified or not — the control
+   * draws an unverified one disabled rather than hiding it. `download`
+   * always resolves rather than throwing, even when it cannot succeed (see
+   * `LlmModelState`'s own doc comment) — the same "settle with a status, not
+   * a thrown exception" contract `models.download` already keeps. There is
+   * no `cancel`/`onProgress`: nothing here can start a transfer that would
+   * need cancelling or a progress figure to report.
+   */
+  llmModels: {
+    list(): Promise<LlmModelState[]>;
+    download(modelId: string): Promise<DownloadOutcome>;
+    remove(modelId: string): Promise<void>;
+    /**
+     * Whether *this build* can actually run local reasoning right now,
+     * judged against the persisted selection — the same real state the
+     * reasoning-mode option on Home reads. Re-read on every call, never
+     * cached, matching `computeLocalReasoningAvailable`'s own contract.
+     */
+    available(): Promise<boolean>;
   };
 }

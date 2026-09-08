@@ -18,6 +18,7 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type LlmModelState,
   type PermissionKind,
   type SessionDigestFinishedPayload,
   type SessionEvent,
@@ -233,6 +234,13 @@ const api: DesktopApi = {
       ipcRenderer.on(IPC_CHANNELS.modelsProgressChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.modelsProgressChanged, handler);
     },
+  },
+  llmModels: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.llmModelsList) as Promise<LlmModelState[]>,
+    download: (modelId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.llmModelsDownload, modelId) as Promise<DownloadOutcome>,
+    remove: (modelId: string) => ipcRenderer.invoke(IPC_CHANNELS.llmModelsRemove, modelId),
+    available: () => ipcRenderer.invoke(IPC_CHANNELS.llmModelsAvailable) as Promise<boolean>,
   },
 };
 

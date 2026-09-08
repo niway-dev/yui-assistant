@@ -5,6 +5,7 @@ import { I18nRoot } from "@renderer/app/i18n-root";
 import { SettingsProvider } from "@renderer/app/settings-context";
 import { ShortcutsProvider } from "@renderer/app/shortcuts-context";
 import {
+  DEFAULT_LLM_MODEL_ID,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
   type ShortcutAction,
@@ -41,6 +42,7 @@ export const TEST_SETTINGS: AppSettings = {
   transcriptionMode: "local-whisper",
   reasoningMode: "gemini",
   transcriptionModelId: "large-v3-turbo",
+  localReasoningModelId: DEFAULT_LLM_MODEL_ID,
 };
 
 export function ThreadTestProviders({ children }: { children: ReactNode }) {

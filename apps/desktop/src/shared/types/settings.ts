@@ -74,4 +74,19 @@ export interface AppSettings {
    * `src/main/infrastructure/settings-store.ts`'s `sanitize()`.
    */
   transcriptionModelId: string;
+  /**
+   * Which `LLM_CATALOG` entry `local-llama` reasoning uses — chosen in
+   * Settings' language-model control (Phase 11 Task 5), the exact
+   * counterpart of `transcriptionModelId` above. `computeLocalReasoningAvailable`
+   * (`src/main/ai/reasoning-provider.ts`) judges *this* entry, not the
+   * catalog's own first one, so the availability flag and the id an actual
+   * local run reports (`resolveLocalModelId`) can never silently diverge —
+   * see that function's own doc comment. Validated against `llmCatalogEntry`
+   * on read, never trusted as-is, mirroring `transcriptionModelId`'s own
+   * `sanitize()` rule (`src/main/infrastructure/settings-store.ts`) — a
+   * stored id may name any catalog entry, verified or not, the same "not on
+   * disk yet is a statement of intent" allowance the transcription model
+   * selection already has.
+   */
+  localReasoningModelId: string;
 }

@@ -55,9 +55,9 @@ export type {
   WhisperCatalog,
   WhisperModelEntry,
 } from "../models/catalog";
-export { LLM_CATALOG, llmCatalogEntry } from "../models/llm-catalog";
+export { DEFAULT_LLM_MODEL_ID, LLM_CATALOG, llmCatalogEntry } from "../models/llm-catalog";
 export type { LlmCatalog } from "../models/llm-catalog";
-export type { DownloadOutcome, DownloadProgress, ModelState } from "./models";
+export type { DownloadOutcome, DownloadProgress, LlmModelState, ModelState } from "./models";
 export {
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_REASONING_MODE,

@@ -208,6 +208,27 @@ export const IPC_CHANNELS = {
   modelsRemove: "models:remove",
   /** main -> all windows, broadcast on every progress tick of the one live download. */
   modelsProgressChanged: "models:progress-changed",
+  /**
+   * The language-model catalog and its on-disk state
+   * (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-brief.md`). Mirrors
+   * `models*` above, with two differences: `list` returns every
+   * `LLM_CATALOG` entry including unverified ones (see `LlmModelState`), and
+   * there is no progress-broadcast channel — no shipped entry carries a
+   * download source yet (Task 7, deferred), so `download` always settles
+   * immediately rather than streaming bytes.
+   */
+  llmModelsList: "llm-models:list",
+  llmModelsDownload: "llm-models:download",
+  llmModelsRemove: "llm-models:remove",
+  /**
+   * Whether *this build* can actually run local reasoning right now, judged
+   * against the persisted selection (`AppSettings.localReasoningModelId`) —
+   * `reasoning-provider.ts`'s `computeLocalReasoningAvailable`, read fresh on
+   * every call. The one real-state check Home's reasoning-mode option and
+   * Settings' language-model section both read, so the two can never
+   * disagree about whether `local-llama` is actually usable right now.
+   */
+  llmModelsAvailable: "llm-models:available",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

@@ -195,6 +195,64 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     expect(result.modelId).not.toBe("gemini-2.5-pro");
   });
 
+  // The silent half of `resolveLocalModelId`'s fallback (its own doc
+  // comment): a mismatched override still resolves successfully — this is
+  // the one place a person (today: whoever reads the main process's own
+  // console) can learn the substitution happened, without changing what
+  // actually ran.
+  it("warns, naming the profile and the mismatched override, whenever the override falls back", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await resolveReasoningProvider(
+        { slug: "interview", confidential: true, model: "gemini-2.5-pro" },
+        {
+          credentialsStore: fakeCredentialsStore(null),
+          profilesRoot: "/profiles",
+          globalReasoningMode: "gemini",
+          localReasoningAvailable: true,
+          localReasoningBaseUrl: "http://127.0.0.1:9999",
+        },
+      );
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      const [message] = warn.mock.calls[0] ?? [];
+      expect(String(message)).toContain("interview");
+      expect(String(message)).toContain("gemini-2.5-pro");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("never warns when the profile carries no override, or one that names a real local catalog entry", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await resolveReasoningProvider(
+        { slug: "interview", confidential: true, model: null },
+        {
+          credentialsStore: fakeCredentialsStore(null),
+          profilesRoot: "/profiles",
+          globalReasoningMode: "gemini",
+          localReasoningAvailable: true,
+          localReasoningBaseUrl: "http://127.0.0.1:9999",
+        },
+      );
+      await resolveReasoningProvider(
+        { slug: "interview", confidential: true, model: "llama-3.1-8b-instruct" },
+        {
+          credentialsStore: fakeCredentialsStore(null),
+          profilesRoot: "/profiles",
+          globalReasoningMode: "gemini",
+          localReasoningAvailable: true,
+          localReasoningBaseUrl: "http://127.0.0.1:9999",
+        },
+      );
+
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("routes a non-confidential profile to local reasoning too, when the global preference resolves to local-llama", async () => {
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: false },

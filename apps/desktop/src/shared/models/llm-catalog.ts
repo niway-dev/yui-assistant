@@ -101,3 +101,19 @@ export const LLM_CATALOG: LlmCatalog = rawCatalog;
 export function llmCatalogEntry(id: string): ModelEntry | null {
   return LLM_CATALOG.models.find((entry) => entry.id === id) ?? null;
 }
+
+/**
+ * The catalog's own first entry — the shipped default for
+ * `AppSettings.localReasoningModelId`, mirroring `DEFAULT_WHISPER_MODEL_ID`
+ * (`src/main/transcription/runtime-locator.ts`). Read once at module load,
+ * like `LLM_CATALOG` itself; `assertCatalog` above already guarantees
+ * `models` is non-empty, so this never falls through to the throw in
+ * practice — it exists so a caller gets a typed `string`, not
+ * `string | undefined`, without repeating the same defensive check at every
+ * call site.
+ */
+export const DEFAULT_LLM_MODEL_ID: string = (() => {
+  const entry = LLM_CATALOG.models[0];
+  if (!entry) throw new Error("llm-catalog.ts: LLM_CATALOG has no entries");
+  return entry.id;
+})();

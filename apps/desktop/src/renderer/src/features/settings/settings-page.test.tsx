@@ -1,6 +1,11 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { SHORTCUT_DEFINITIONS, type AppSettings, type ShortcutSettings } from "@shared/types";
+import {
+  DEFAULT_LLM_MODEL_ID,
+  SHORTCUT_DEFINITIONS,
+  type AppSettings,
+  type ShortcutSettings,
+} from "@shared/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -21,6 +26,7 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     transcriptionMode: "local-whisper",
     reasoningMode: "gemini",
     transcriptionModelId: "large-v3-turbo",
+    localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     ...patch,
   };
 }
