@@ -22,8 +22,8 @@ Maintained by the controller as the block runs. `needs review` means the work is
 | 2    | `llama-server` lifecycle                        | done                             |
 | 3    | The local `ProviderPort`, and the image refusal | done                             |
 | 4    | `localReasoningAvailable` answers for real      | done                             |
-| 5    | The Language model control                      | needs review                     |
-| 6    | Records                                         | not started                      |
+| 5    | The Language model control                      | done                             |
+| 6    | Records                                         | done                             |
 | 7    | **Measure the catalog**                         | **deferred — not in this block** |
 
 ## Global Constraints
@@ -193,9 +193,9 @@ it("refuses an ask carrying an image, and never answers without it", async () =>
 
 **Files:** `docs/progress.md`, `docs/execution-plan.md`, the spec, this plan
 
-- [ ] **Step 1: Run** `bun run verify` and every e2e suite → real numbers; a skip is a skip.
-- [ ] **Step 2: Write the entry** — what runs, what does not yet (no entry is measured, so nothing can actually be downloaded or run), why the binary is still Stage 2, why images refuse, and what the confidential promise means now.
-- [ ] **Step 3: Commit** `docs: local reasoning — progress entry`.
+- [x] **Step 1: Run** `bun run verify` and every e2e suite → real numbers; a skip is a skip.
+- [x] **Step 2: Write the entry** — what runs, what does not yet (no entry is measured, so nothing can actually be downloaded or run), why the binary is still Stage 2, why images refuse, and what the confidential promise means now.
+- [x] **Step 3: Commit** `docs: local reasoning — progress entry`.
 
 **Block ends:** push, open the PR, detach the worktree.
 

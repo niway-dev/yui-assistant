@@ -5777,3 +5777,406 @@ composing this repository's own primitives. The one module in scope with prior-a
 under ADR-0005 in Phase 3; this plan added one registry entry and changed nothing about their
 structure. The throwaway Playwright scripts used for the `osascript` shortcut run and the on-screen
 panel check were written outside `e2e/` and deleted before this commit.
+
+## Phase 11 — Local reasoning
+
+**Date:** 2026-09-09
+**Status:** implemented — **the wiring only, and no task in it downloads or runs a model.**
+`reasoningMode: "local-llama"` now resolves to a real `ProviderPort` over `llama-server`'s
+OpenAI-compatible API instead of a hardcoded refusal, and `localReasoningAvailable` is a real
+computation instead of a hardcoded `false`. But every catalog entry ships marked `verified: false`
+on purpose — measuring one is a separate, deferred task — so the app can never actually find a model
+to run, and nothing in this block ever calls `startLlamaServer` from a live session. Shipped as **one
+pull request** carrying 14 code commits and these records, on the `feat/local-reasoning` branch cut
+from `docs/local-reasoning` (`52fe526`), which this pull request targets. The code half is 58 files,
++4108/−318 against `52fe526` — the commit that carried the plan — every one of them under `apps/` and
+`packages/`; this commit adds the documentation on top. The design is
+`docs/superpowers/specs/2026-09-08-local-reasoning-design.md` and the plan is
+`docs/superpowers/plans/2026-09-08-local-reasoning.md`. The plan's execution ledger is **not** in the
+repository (`.superpowers/sdd/` is gitignored), so everything from it a future reader needs — every
+gate number, every ruling, every gap left open — is written out here rather than referenced.
+
+Nothing in the previous entries is superseded, and **every gap they list as not done is still not
+done** — this plan closes none of them. What it closes is the sentence Phase 8's own comment carried
+since it was written: "Phase 11 (local Whisper/llama) does not exist yet, so every caller in this
+repository passes `false` today." Phase 11's reasoning half now exists. It still answers `false` in
+every shipped build today — but now because nothing on disk is verified yet, not because the engine
+was never built.
+
+### What changed, in a paragraph
+
+```text
+before:  reasoningMode: "local-llama" ─▶ reasoning-session.ts hardcodes a refusal string
+                                          naming the exact phase ("Phase 11 has not been built")
+         confidential profile          ─▶ refuses the cloud because local reasoning does not exist
+
+after:   reasoningMode: "local-llama" ─▶ createLocalProvider(baseUrl) ─▶ llama-server's
+                                          OpenAI-compatible /v1/chat/completions, streamed as
+                                          ProviderStreamEvents — reachable, but baseUrl is `null`
+                                          in every shipped build (nothing here starts the server)
+         confidential profile          ─▶ refuses because computeLocalReasoningAvailable() is
+                                          false — no catalog entry is verified yet — not because
+                                          the engine does not exist
+```
+
+`apps/desktop/src/shared/models/llm-catalog.{json,ts}` is a second catalog beside the Whisper one,
+sharing its entry shape. `apps/desktop/src/main/reasoning/llama-process.ts` owns `llama-server`'s
+child-process lifecycle the way `whisper-process.ts` owns Whisper's. `local-provider.ts` is the
+`ProviderPort` over its API, including the image refusal. `reasoning-session.ts` gained a
+`buildLocalPort` slot beside its existing `buildGeminiPort`, gated by the same
+`ReasoningAccessToken` only `resolveReasoningAccess` can mint. `index.ts`'s
+`computeLocalReasoningAvailable` replaces the hardcoded `false`. `language-model-section.tsx` is a
+new Settings control, and Home's session-start `local-llama` option is driven by the same real
+flag instead of a hardcoded `disabled`.
+
+### The catalog: two entries, both honest about not being measured
+
+`llm-catalog.json` ships two text-only, instruction-tuned GGUF models, both `verified: false`,
+both `accepts: ["text"]`: `phi-3.5-mini-instruct` (Phi-3.5-mini-instruct-Q4_K_M.gguf, MIT, 23
+languages) as the small default, and `llama-3.1-8b-instruct` (Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf,
+Llama 3.1 Community License, 8 languages) as the larger option. Neither carries a `bytes` or a
+`sha256` field — the `ModelEntry` union makes it a type error to smuggle either onto an unverified
+entry, not merely a convention nobody checked. `whisper-catalog.json`'s two entries gained
+`verified: true` and `accepts: ["text"]` in the same task, with their measured `bytes`/`sha256`
+untouched. `isRunnable(entry)` narrows the union and is the only thing either the availability
+computation or the control asks.
+
+The `languages` lists come from each model's card, which is descriptive metadata about what a model
+was trained on, not a performance claim — the "no measured claim before something measures it" rule
+governs size, digest, accuracy and speed, none of which this catalog asserts about either entry.
+
+### `llama-server`'s lifecycle, and the readiness profile it does not share with Whisper
+
+`llama-process.ts` mirrors `whisper-process.ts`'s shape — an ephemeral port, `/health` polling before
+anything is submitted with every probe's response body released, a `stop()` that actually reaps the
+child, and identity-checked orphan cleanup — verified against a **real** binary
+(`brew install llama.cpp`), not only a fixture. That measurement is what found the one thing that
+justified not sharing more code between the two runtimes: **`llama-server` does not open its port
+until the model is loaded**, so polling during load gets connection-refused, not a `503` the way
+Whisper's readiness probe does. `llama-process.test.ts` has a dedicated fixture
+(`FAKE_DELAY_LISTEN_MS`) that delays `server.listen()` so the connection-refused path is exercised
+for real rather than argued by symmetry with Whisper's. What the two runtimes do share is exactly the
+directory-layout helper (`runtimes/<name>/<version>/<name>`, `models/<engine>/<file>`) in
+`runtime-locator.ts` — spawn, poll, stop, the handle shape and the OS-identity primitives stayed
+duplicated on purpose, because forcing one abstraction over two runtimes that merely look alike today
+was the risk this plan's own pre-flight scan named before Task 1 started.
+
+**A version-numbering discrepancy is left open, in the code and here.** `llm-catalog.json` records
+`runtime: "b10865"`, llama.cpp's own per-commit build tag. But ADR-0012 names Homebrew's `llama.cpp`
+formula as the interim source for this one binary, and a real `brew install` on this machine resolved
+to formula `0.4.0` (`llama-server --version` reporting `0.4.0 (build 10809, commit 5266f24da)`) —
+already behind `b10865` and numbered by an entirely different scheme. `runtime-locator.ts`'s
+`LLAMA_SERVER_VERSION` constant uses `"0.4.0"`, Homebrew's own scheme, because that is what the setup
+script actually installs and what the locator actually has to find on disk; the catalog's `runtime`
+field was deliberately left unchanged, since it is Task 1's artifact and the two fields serve
+different readers. The discrepancy is recorded in `runtime-locator.ts`'s own doc comment so a future
+reader does not mistake the mismatch for a bug nobody noticed.
+
+### The local `ProviderPort`, and the image refusal
+
+`createLocalProvider(baseUrl, fetchImpl?)` streams `llama-server`'s SSE chunks as
+`ProviderStreamEvent`s, reports a transport failure as an error event rather than throwing, and stops
+on abort — proven against a local `node:http` server, never a live model. Two correctness findings
+from review are worth naming because both are the same species of bug this project keeps finding:
+a wrong answer wearing a real answer's clothes.
+
+**The image refusal is driven by the catalog's `accepts` field, not by a model name.** When a request
+carries an image and the resolved model's `accepts` does not include `"image"`, the port emits an
+error event naming the model as local and text-only and pointing at the cloud as the alternative —
+and it is asserted that **no** `text-delta` event follows, which is what separates "refused" from
+"answered anyway after quietly dropping the image". The first version of this test passed against an
+implementation with the catalog check removed entirely (`modelAcceptsImage` forced to `return false`)
+— all 8 tests stayed green, because nothing exercised the accept-branch. That was caught in review and
+fixed with a fixture that mocks the catalog lookup directly (rather than smuggling a fake verified
+entry past Task 1's union constraint), so the property is now proven data-driven rather than merely
+asserted. A vision-capable entry later is therefore a data change to `accepts`, never a code change.
+
+**A second finding:** `llama-server` can emit `{"error": ...}` inside a `200` stream with no
+`choices` field. The first version of `parseChunk` returned `null` for that shape and the loop simply
+continued, so the port ended `done` with partial text and no error — a truncated answer presented as
+a complete one. Fixed to recognise the in-stream error shape and emit an error event instead.
+
+**Where the routing decision lives, and why it moved.** The image test's own two-owner problem
+mirrors a routing one found the same task: `reasoning-session.ts`'s doc comment calls it "the one and
+only place that decides whether a cloud adapter may ever be constructed for this profile", but the
+first implementation had `reasoning-provider.ts` call `resolveReasoningMode`/`resolveReasoningAccess`
+a second time and fall through to a hardcoded local-llama refusal, bypassing that file's decision
+entirely. Fixed by giving `reasoning-session.ts` a `buildLocalPort` slot beside `buildGeminiPort`,
+gated on the same `ReasoningAccessToken` only `resolveReasoningAccess` can mint — so neither builder,
+cloud or local, is reachable without having passed the privacy gate, enforced by the type rather than
+by call order or comment.
+
+### `localReasoningAvailable` answers for real
+
+`computeLocalReasoningAvailable(userData, entry)` in `apps/desktop/src/main/ai/reasoning-provider.ts`
+is `true` only when `isRunnable(entry)` (verified, so it carries real `bytes`/`sha256`) **and** the
+model's weight file exists on disk **and** the `llama-server` binary exists on disk — mirroring
+Whisper's `existsSync` convention rather than inventing an async one. `index.ts` calls it fresh inside
+the same closure that resolves a provider for both Ask and the digest, on every call rather than once
+at bootstrap, so a model finishing a download or a binary getting installed mid-run is picked up on
+the very next call with no restart. It is judged against **the selected entry** —
+`llmCatalogEntry(settings.get().localReasoningModelId)`, the same field the Language model control
+writes — not against the catalog's first entry, closing a gap the implementation initially left open
+(see "the digest reads the global preference" below for the one gap of the same shape that stayed
+open on purpose). Because every catalog entry ships `verified: false`, this reports `false` in every
+real build today, regardless of selection or disk state — the same honest refusal as before Task 4,
+now backed by a real, three-part check instead of a hardcoded constant.
+
+`confidential-policy.ts` changed by **five lines, all inside one JSDoc comment, no logic, no
+behaviour** — its `localReasoningAvailable` doc said "Phase 11 ... does not exist yet, so every
+caller in this repository passes `false` today", which this plan made false, and half-false already
+(local Whisper transcription had shipped and worked since Plan 1). The replacement names
+`computeLocalReasoningAvailable` as where the boolean now comes from and keeps the file's own closing
+sentence verbatim: "Phase 11 only has to change what it passes in, never this policy." The comment
+diff was verified independently by both the implementer and its reviewer before being accepted, given
+how narrowly this plan's own constraints scoped an exception to "this file does not change".
+
+### The Language model control, and what it may not offer yet
+
+`language-model-section.tsx` sits in Settings beside the transcription control, built from the
+same shape (`catalog-row.module.css`, shared with `model-section.tsx` — only `formatModelSize` was
+extracted beyond that, because forcing one row component over Whisper rows (always verified) and LLM
+rows (a real verified/unverified branch) is exactly the premature abstraction this plan's pre-flight
+warned against). Both catalog entries render disabled, with their real language lists and "Size not
+verified yet" — **no Download button on either row**, because the shipped catalog is 100% unverified
+and there is nothing to fetch.
+
+**The download surface was built and then removed.** The first implementation wired
+`llmModels.download`/`remove` end to end — `IPC_CHANNELS`, `DesktopApi`, the preload, the IPC
+handler, the fake, the row's buttons — even though it could never succeed until Task 7 measures the
+catalog. Review found it published a narrower contract than Whisper's (no cancel, no `onProgress`)
+that a later task would then have to break rather than extend, so it was deleted end to end: the
+control ships `list`/`available` only.
+
+Home's `local-llama` session-start option is driven by `llmModels.available()` — the same visible
+outcome as the old hardcoded `disabled`, now backed by real state, reading "Local model — No model
+ready — none in this catalog can be downloaded in this build yet" — and it lifts itself the moment
+Task 7 measures an entry and it lands on disk, with no further code change.
+
+**The selection round-trips for real, closing a bug the fake test double had hidden.** Review found
+`settings.ipc.ts`'s hand-maintained `validate()` allow-list never named the new
+`localReasoningModelId` field, so `settings-context.tsx`'s update was silently dropped — asking for
+`llama-3.1-8b-instruct` and reading back `phi-3.5-mini-instruct`. The reason it went unseen is worse
+than the bug itself: the renderer test fake merged settings patches with no allow-list at all, so a
+test written against the fake passed for code the real handler rejected. Fixed with one shared
+`SETTINGS_PATCH_FIELDS` list (`shared/types/settings-validation.ts`) that both the real handler and
+the fake now read, so the two cannot drift apart again — proven by a mutation that removes the field
+from that one list and reddens both `settings.ipc.test.ts` and the control's own selection test, where
+before the fix the fake accepted what production silently rejected.
+
+A typo'd `model:` override in a profile is caught where it is typed, not silently substituted:
+`profile-editor.tsx` shows an informational note when the value neither resolves as a real
+`llmCatalogEntry` nor looks like a Gemini id.
+
+**The rule that outlives this task:** the section never calls a model better, faster or recommended.
+Its guard test renders a real catalog entry first and then asserts those words are absent from the
+rendered text — not from a fixture, so an empty render cannot pass it vacuously — and the guard now
+covers the text a person actually reads: an early version of the test's `data-testid` sat inside a
+child the title and hint rendered outside of, so putting "the recommended model is faster and better"
+into the section's own hint string kept the whole suite green. Fixed by moving the testid to wrap the
+rendering root.
+
+### The confidential promise, now
+
+A confidential profile still refuses the cloud rather than reaching it — D13/D14 still force
+`local-llama` for a confidential profile before the privacy gate runs, unconditionally, and that
+routing is unchanged by this plan. What changed is **why** the refusal fires: before this plan, it
+was `confidential-policy.ts`'s own hardcoded string, because there was nothing to try. Today
+`buildLocalPort` genuinely attempts to build a local port and refuses with `{ ok: false, reason }`
+because `computeLocalReasoningAvailable()` is `false` — no catalog entry has been measured yet, so
+there is no model to load and nothing to start. `confidential-policy.ts`'s refusal wording is
+unchanged, and it still names what was and was not sent. The promise a confidential profile currently
+gets is identical in effect to before this plan and will change the moment Task 7 lands a verified,
+downloaded model: at that point the same profile starts actually reasoning locally, with no code
+change to the privacy gate itself. `settings-page.tsx` carries this distinction directly, in the
+comment above the now-selectable `reasoningMode` control: `gemini-live` transcription "still runs
+nothing", while `local-llama` "now resolves to a real local provider ... but ... still refuses with a
+stated reason until a selected model is both verified and on disk" — which is why that control stays
+selectable rather than disabled, on the same "an honest refusal, not silence" reasoning Home's own
+`local-llama` option follows by being driven from real availability instead.
+
+### The digest reads the global preference, not each session's stored settings — an accepted gap
+
+**What was found.** `index.ts` originally handed the Ask path and the post-session digest the _same_
+resolver closure, which called `sessionManager.getCurrentSession()` at call time rather than being
+handed a mode. A digest for a session that had already closed therefore resolved against whichever
+_other_ session happened to be live at the moment the digest actually ran — reproduced directly:
+global preference `local-llama`, session B live with `gemini`, session A's digest resolved
+**`gemini`**. That is cloud egress nobody chose, reachable from both History's "Generate summary" and
+from `closeSession` firing `runDigestDetached` un-awaited, for a non-confidential profile (D13 still
+forces local for a confidential one regardless, so this was never a privacy break — the ledger
+confirmed that reading independently before ruling it purely a "your preference was ignored" defect).
+
+**What was fixed.** `resolveProvider` is split into two builders with two distinct dependency types —
+`buildAskProviderResolver` (Ask path) and `buildDigestProviderResolver` (digest path, `deps` typed
+with **no `getCurrentSession` field at all**) — so the digest resolver cannot be handed a live-session
+lookup even by a later one-line edit inside it; the first fix round only removed the _call_, and a
+reviewer reintroduced the bug with a one-line edit inside the still-shared factory, which is why the
+final shape makes it not compile (`TS2339`) rather than merely relying on a promise the code does not
+back up. The Ask path resolves against the current session's own frozen `reasoningMode` when one is
+live; the digest resolves against the global preference — accurately, now, in both the code and the
+comments describing it.
+
+**What was not fixed, and why, on purpose.** The digest still does not read the _digested session's
+own_ stored `reasoningMode` — it reads the current global preference, which may differ from what that
+session was actually run with. Closing that means threading each session's own stored settings
+through `SessionManager`'s digest plumbing across three call sites (`closeSession`,
+`resumePendingDigests`, and History's manual retry) — a materially larger change than this task's
+contained scope, and it was explicitly not taken on. This is judged to carry no privacy consequence:
+D13 forces `local-llama` for a confidential profile's digest regardless of what either preference
+says, so the gap is "the global preference was used instead of the session's own", never "the cloud
+was reached when it should not have been". Both the resolver function's doc comment and `index.ts`'s
+own call site name this gap explicitly, and this entry is the second place it is named, so that
+closing it later is a scoped task rather than a rediscovery.
+
+### Why the binary is still Stage 2
+
+`llama-server` is an executable, so ADR-0012 puts it exactly where it puts `whisper-server`: its own
+release channel, code signing under the app's identity, notarisation, and an entitlement review of
+the JIT and library-validation relaxations these runtimes force — none of which exists yet. Until
+then it comes from the same `setup-local-runtimes.sh` script Plan 1 already uses, extended in this
+plan to also install `llama-server` from Homebrew's `llama.cpp` formula, the interim source ADR-0012
+already names. This is the ADR's own split, not an omission this plan overlooked, and it is the same
+sentence the in-app-model-download entry wrote about `whisper-server`, now true of both runtimes.
+
+### Also outside this block: nothing here starts the server
+
+Task 2 built `llama-server`'s process lifecycle and Task 3 built a `ProviderPort` over it, but **no
+task in this plan calls `startLlamaServer` from the running app.** That is deliberate: the catalog
+ships unverified, so no model can be on disk and there would be nothing to start even if a session
+tried. `index.ts` therefore passes `localReasoningBaseUrl: null` explicitly — the field is now
+**required**, `string | null`, not optional, so the composition root is forced to answer rather than
+silently omitting it — with a comment naming what would fill it. Stated here in as many words as the
+plan itself uses, so nobody later reads "local reasoning is wired" as "local reasoning runs":
+spawning the child inside a session, and tearing it down with the session, belongs to the block that
+follows Task 7.
+
+### Gates
+
+Every number below was produced on this machine on 2026-09-09, at `f8224cc` with nothing uncommitted
+under `apps/` or `packages/` (only this plan's own status table, under `docs/`, had an uncommitted
+edit at measurement time). The `verify` run used `turbo run … --force`, so no figure is a replayed
+cache log. Nothing after this table changes a file under `apps/` or `packages/` — this commit touches
+`docs/` only — so none of these numbers can have moved since.
+
+| gate                                                  | result                                                                       |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `bun run lint` (oxlint `--deny-warnings`)             | `Found 0 warnings and 0 errors.` (477 files)                                 |
+| `oxfmt --check .`                                     | `All matched files use the correct format.` (648 files)                      |
+| `turbo run check-types --force`                       | `Tasks: 11 successful, 11 total` · `Cached: 0 cached, 11 total`              |
+| `turbo run test --force`                              | `Tasks: 7 successful, 7 total` · `Cached: 0 cached, 7 total`                 |
+| overlay-core suite inside `test`                      | `Test Files 31 passed (31)` / `Tests 413 passed (413)`                       |
+| desktop suite inside `test`                           | `Test Files 97 passed, 1 skipped (98)` / `Tests 744 passed, 2 skipped (746)` |
+| `cd apps/desktop && bun run test:e2e`                 | 1 passed (1.3 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:transcription`   | 1 passed (7.5 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:capture`         | 1 passed (2.6 s)                                                             |
+| `cd apps/desktop && bun run test:e2e:overlay`         | **4 passed, 2 skipped** (8.4 s)                                              |
+| `cd apps/desktop && bun run test:e2e:credentials`     | 2 passed (1.2 s)                                                             |
+| `pgrep -fl whisper-server` / `pgrep -fl llama-server` | both empty (exit 1) after every suite — no orphan of either runtime          |
+
+`bun run verify` was not run as a single composite command this time; each of its four gates
+(`lint`, `oxfmt --check .`, `check-types`, `test`) was run individually, uncached, in the sequence
+above, which is the same evidence `verify` itself would produce and is how this plan's own fix rounds
+verified it throughout (see `.superpowers/sdd/2026-09-08-local-reasoning/task-5-fix-report.md`).
+
+The desktop suite's one skipped file is `src/main/ai/prompt-caching-verification.test.ts` (2 tests, 2
+skipped) — the pre-existing `GEMINI_API_KEY`-gated skip, unchanged by this plan. **The overlay e2e
+suite's two skips are a known, self-reported machine limitation, not a pass:** its own preflight
+printed "a plain, unprotected, full-area window was NOT found in a real screen capture — this
+session's own windows are not reaching the actively-captured display, so steps 2/3 cannot distinguish
+real content-protection from this" and skipped exactly those two steps, the same self-skip every
+previous entry on this machine has recorded. Not made worse by this plan and not fixed by it. Every
+other suite ran every test it has, all passed, and no suite flaked on this run — every number above
+is a first-attempt, single-run result, with no re-run needed.
+
+For scale against the branch point (`52fe526`, the previous entry's final count): desktop went
+**671 → 744** tests (net **+73**), across **91 → 97** test files (net **+6**): `llm-catalog.test.ts`,
+`llama-process.test.ts`, `local-provider.test.ts`, `llm-models.ipc.test.ts`, `settings.ipc.test.ts`
+and `language-model-section.test.tsx`. overlay-core went **411 → 413** (+2, in
+`reasoning-session.test.ts` and `digest.test.ts`, from the `buildLocalPort`/token-gating and the
+resolver-split work). Stderr noise moved from **176** to **185** lines reading "An update to
+`SessionProvider` inside a test was not wrapped in `act(...)`", the same pre-existing cause every
+entry back to Phase 8 has recorded; no assertion depends on them and nothing in this plan addressed
+them.
+
+### What was not verified, and known gaps
+
+Each with the reason it is still open.
+
+- **Nothing in this block can actually download or run a model — this is the plan's own scope, not
+  an oversight.** Every catalog entry ships `verified: false` on purpose. Task 7 — measuring each
+  entry's real byte count and SHA-256 from its pinned revision — is a separate, deferred task; until
+  it lands, the download path this control is built for is structurally unreachable, and
+  `localReasoningAvailable` is correct to answer `false` in every real build.
+- **No task in this plan starts `llama-server` from a running session.** See "Also outside this
+  block" above. The lifecycle and the provider both exist and are both tested against real or
+  simulated servers; nothing in the shipped app spawns the child yet.
+- **The runtime-version discrepancy between the catalog's `b10865` and the locator's `0.4.0` is
+  unresolved**, deliberately, and documented in `runtime-locator.ts`'s own comment and in this entry.
+  Whoever next updates the setup script's install step is the one who reconciles it.
+- **The digest resolves against the global reasoning-mode preference, not the digested session's own
+  stored setting.** See "The digest reads the global preference" above for the full account and why
+  it was judged out of scope for this task.
+- **No test asserts what a model replies**, by design — the plan's own constraint, restated here so
+  its absence is never read as an oversight. What is testable is that a request was made, what it
+  contained, and what came back as events.
+- **`llama-server`'s readiness was measured against a real Homebrew install on one machine, once.**
+  The connection-refused-during-load behaviour that justified not sharing more code with Whisper is a
+  real, observed finding, not an assumption — but it was observed on this machine's Homebrew build
+  only, not across the range of builds a real user's machine might have.
+- **Everything the previous entries list as not done is still not done**, and this plan closes none
+  of it: no download has ever run against Hugging Face from this machine, `lastDigestStatus` still
+  has no renderer, per-channel capture error text still has no renderer, a failed manual screenshot
+  still fails silently, Home and Settings still word the four engines differently,
+  `router.start()` still waits on `ready-to-show` with no timeout, the `display-removed` recovery is
+  still unit-tested only, the renamed move actions still describe themselves as "the overlay window",
+  the Checklist tab still reads "coming in the next update", the exported transcript still says
+  "About the call" in English always, and the rest of every previous list stands as written.
+
+### Deliberately out of scope
+
+Named so their absence is not read as an oversight — all of them are the spec's own non-goals:
+
+- **The binary's own distribution** — release channel, signing, notarisation, entitlement review —
+  is ADR-0012 Stage 2, same as `whisper-server`, scheduled with Phase 10.
+- **Any change to how an Ask is assembled.** The payload, the cutoff, the barrier and the streaming
+  are identical for both providers; this plan never touched `ask-session.ts`'s payload assembly.
+- **A vision-capable local model.** A later catalog entry, not this plan — the image refusal is
+  driven by `accepts` so that entry is data, not code, when it arrives.
+- **Guided setup** (a separate plan) and **translation** (Phase 12).
+- **Measuring the catalog**, spawning `llama-server` from a session, and threading per-session
+  settings through the digest — all named above as the specific, scoped work that follows this block.
+
+### Judgment calls made this plan
+
+- **The routing decision was moved into `reasoning-session.ts` rather than left in
+  `reasoning-provider.ts`.** The alternative left a second, false refusal live in the tree with code
+  routing around it — the file whose own comment calls it "the one and only place that decides"
+  would have been wrong the moment this plan shipped. `buildLocalPort` costs that file one more
+  dependency it could have been handed pre-resolved; the alternative cost a false claim about privacy
+  nobody reading that file could trust.
+- **`buildLocalPort` returns `{ ok: false; reason }` rather than `| null`.** A bare `null` would have
+  moved the hardcoded refusal string rather than removing it — `packages/overlay-core` is pure and
+  cannot know whether the cause is "no model downloaded" or "server not started", so the app supplies
+  the reason it can actually justify.
+- **The download surface was built, then deleted, inside the same block**, rather than shipped
+  narrower-than-Whisper and fixed later. Publishing a narrower contract than an existing one is cheap
+  to avoid now and expensive to widen later without breaking a caller.
+- **The digest gap was named and left, not silently patched or silently ignored.** Threading each
+  session's own settings through the digest plumbing is real work with its own three call sites; the
+  privacy-relevant half (D13's confidential forcing) was fixed because it was a live behavioural bug,
+  and the preference-only half was left with the reasoning for leaving it written into the code and
+  into this entry.
+- **`confidential-policy.ts` took a five-line, comment-only exception to this plan's own "does not
+  change" constraint**, verified independently by both the implementer and its reviewer, because the
+  alternative was preserving a sentence the plan itself had made false in the one file whose comments
+  this codebase most needs a reader to trust.
+
+### Clean-room confirmation
+
+No path under `cheating-daddy-cris/` was opened, listed, grepped or searched in this plan or while
+these records were written. Every module this plan adds — the catalog and its validator, the
+`llama-server` lifecycle, the local `ProviderPort`, the availability computation and the Language
+model control — is freshly authored TypeScript composing this repository's own primitives; none of it
+falls under ADR-0005's two approved Kaipu subsystems, and no code was copied from either prior
+repository.
