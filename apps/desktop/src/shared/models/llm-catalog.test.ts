@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WHISPER_CATALOG } from "./catalog";
-import { isRunnable, LLM_CATALOG, llmCatalogEntry } from "./llm-catalog";
+import { assertLlmCatalogEntry, isRunnable, LLM_CATALOG, llmCatalogEntry } from "./llm-catalog";
 
 describe("LLM_CATALOG", () => {
   it("carries every field each entry needs, verified or not", () => {
@@ -41,5 +41,33 @@ describe("LLM_CATALOG", () => {
     const first = LLM_CATALOG.models[0]!;
     expect(llmCatalogEntry(first.id)).toEqual(first);
     expect(llmCatalogEntry("not-a-real-model-id")).toBeNull();
+  });
+
+  // M3 (final-review.md): the smuggle guard is exercised only against the
+  // real, shipped llm-catalog.json above ("ships entries that are honest
+  // about not being measured yet") — which never carries the smuggled
+  // fields to begin with, so a mutation deleting either throw stayed
+  // invisible against it (the whole suite stayed green). This tests the
+  // guard directly instead, against a hand-built entry that smuggles each
+  // field in turn.
+  describe("assertLlmCatalogEntry — the verified:false smuggle guard", () => {
+    const pending = LLM_CATALOG.models.find((m) => !m.verified);
+    if (!pending) throw new Error("test setup: needs an unverified entry to mutate");
+
+    it("throws when an unverified entry carries bytes", () => {
+      expect(() => assertLlmCatalogEntry({ ...pending, bytes: 123_456 }, 0)).toThrow(
+        /unverified but carries "bytes"/,
+      );
+    });
+
+    it("throws when an unverified entry carries sha256", () => {
+      expect(() => assertLlmCatalogEntry({ ...pending, sha256: "a".repeat(64) }, 0)).toThrow(
+        /unverified but carries "sha256"/,
+      );
+    });
+
+    it("does not throw for the same entry with neither field smuggled in", () => {
+      expect(() => assertLlmCatalogEntry({ ...pending }, 0)).not.toThrow();
+    });
   });
 });

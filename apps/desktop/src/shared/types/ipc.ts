@@ -209,8 +209,7 @@ export const IPC_CHANNELS = {
   /** main -> all windows, broadcast on every progress tick of the one live download. */
   modelsProgressChanged: "models:progress-changed",
   /**
-   * The language-model catalog's on-disk state
-   * (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-brief.md`). Mirrors
+   * The language-model catalog's on-disk state (`task-5-brief.md`). Mirrors
    * `modelsList` above, except `list` returns every `LLM_CATALOG` entry
    * including unverified ones (see `LlmModelState`). No shipped entry
    * carries a download source yet (Task 7, deferred, `llm-catalog.ts`'s own

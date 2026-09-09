@@ -15,7 +15,7 @@ export interface RegisterLlmModelsIpcOptions {
 }
 
 /**
- * The language-model subsystem (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-brief.md`),
+ * The language-model subsystem (`task-5-brief.md`),
  * the `LLM_CATALOG` counterpart to `models.ipc.ts`. `list` returns every
  * catalog entry, verified or not — `models.ipc.ts`'s `WHISPER_CATALOG` is
  * always fully verified, so it never had to draw an unmeasured row.

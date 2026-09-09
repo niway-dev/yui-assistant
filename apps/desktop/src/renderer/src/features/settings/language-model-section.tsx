@@ -8,7 +8,7 @@ import { formatModelSize } from "./model-size";
 import styles from "./catalog-row.module.css";
 
 /**
- * The language-model control (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-brief.md`),
+ * The language-model control (`task-5-brief.md`),
  * `model-section.tsx`'s counterpart for `local-llama` reasoning. Follows
  * that component's shape — a `Card`, a "next session" line, a disabled-
  * during-a-session `radiogroup` of catalog rows, size/scope as catalog

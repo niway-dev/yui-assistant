@@ -82,19 +82,43 @@ export interface ResolveReasoningProviderDeps {
    * since there is nothing to send a request to.
    */
   localReasoningBaseUrl: string | null;
+  /**
+   * `AppSettings.localReasoningModelId` — the same catalog entry id
+   * `index.ts` already resolves and passes to {@link computeLocalReasoningAvailable}
+   * (as `llmCatalogEntry(settings.get().localReasoningModelId)`). Threading
+   * the *id itself* through here too is what {@link resolveLocalModelId}
+   * uses as its own fallback, in place of the catalog's first entry — the
+   * fix for C1 (`final-review.md`): before this field existed,
+   * `computeLocalReasoningAvailable` judged whatever entry a caller passed
+   * in (the selection, in production) while `resolveLocalModelId` had no
+   * way to see that same selection and could only fall back to
+   * `defaultLlmCatalogEntry()`, `LLM_CATALOG.models[0]`. A person could
+   * select and download the catalog's *second* entry and get `available:
+   * true` about it while every actual request still ran the first entry —
+   * the availability flag and the id an actual local run reports agreeing
+   * only when the selection happened to be the default. Threading the same
+   * id both places is what makes them agree unconditionally, by
+   * construction, rather than by coincidence of which entry a caller
+   * happened to pass to which function.
+   */
+  localReasoningModelId: string;
 }
 
 /**
- * `LLM_CATALOG`'s own default entry. Both {@link resolveLocalModelId} (as
- * its fallback, when a profile's `model:` override does not name a local
- * catalog entry) and {@link computeLocalReasoningAvailable} (unconditionally,
- * today) read this one function, so neither can drift into reading a
- * *different* "first entry" than the other. That is narrower than saying
- * the two functions always judge the same entry, though:
- * `resolveLocalModelId` honours an override naming *any* catalog entry, not
- * only this default one — see `computeLocalReasoningAvailable`'s own doc
- * comment for why that divergence is latent rather than live today, and
- * what closes it.
+ * `LLM_CATALOG`'s own first entry — a last-resort default, not the value
+ * either function below is actually driven by in production. Two callers:
+ * {@link computeLocalReasoningAvailable}'s own default parameter, reached
+ * only when a caller has no real entry to pass (tests, mainly — every
+ * production caller passes an explicit entry, see that function's own doc
+ * comment); and {@link resolveLocalModelId}'s own last-resort fallback,
+ * reached only if neither a profile's `model:` override nor
+ * `ResolveReasoningProviderDeps.localReasoningModelId` (the selection
+ * itself) resolves to a real catalog entry — which `settings-store.ts`'s
+ * own `sanitize()` should make unreachable in practice, since a stored
+ * `localReasoningModelId` is validated against `llmCatalogEntry` on every
+ * read. Kept as a genuine fallback rather than removed, so a `ModelEntry`
+ * is always producible even from a `ResolveReasoningProviderDeps` a test
+ * assembles by hand with a bogus id.
  */
 function defaultLlmCatalogEntry(): ModelEntry {
   const entry = LLM_CATALOG.models[0];
@@ -129,12 +153,13 @@ function defaultLlmCatalogEntry(): ModelEntry {
  * composition (Phase 11 Task 5) passes the *selected* entry for real:
  * `llmCatalogEntry(settings.get().localReasoningModelId)`, the same
  * `AppSettings` field `apps/desktop/src/renderer/src/features/settings/language-model-section.tsx`
- * writes. That closes the inconsistency this comment used to describe:
- * `resolveLocalModelId` below honours a profile's `model:` override naming
- * *any* catalog entry, not only this function's default, so judging
- * anything other than the selected entry here could once have made this
- * report `true` for a profile whose actual local run used a *different*
- * entry. Judging the selected entry makes the two agree by construction.
+ * writes, and the same id `resolveReasoningProvider` below threads into
+ * {@link resolveLocalModelId} as `deps.localReasoningModelId` (C1,
+ * `final-review.md`). Both functions are now driven from that one settings
+ * field, so judging anything other than the selected entry here cannot make
+ * this diverge from what an actual local run reports — a person who selects
+ * and downloads the catalog's second entry gets `true` about *that* entry,
+ * and the run `resolveLocalModelId` resolves is the same one.
  */
 export function computeLocalReasoningAvailable(
   userData: string,
@@ -146,37 +171,49 @@ export function computeLocalReasoningAvailable(
 
 /**
  * D12's per-profile override, when it genuinely names a local catalog
- * entry — or the catalog's first entry otherwise. D12's `model:` field is
- * shared across both reasoning modes, so a profile can perfectly ordinarily
- * carry a *Gemini* model id (e.g. `"gemini-2.5-pro"`) while running under
- * `local-llama` (D13 forces that mode for a confidential profile,
- * regardless of what `model:` says). Reporting that string as the id of a
- * local run would be a false claim about what actually answered — worse
- * than falling back, since nothing would ever surface the mismatch. So the
- * override only applies here when it resolves to a real `LLM_CATALOG`
- * entry; anything else (a Gemini id, a typo, blank) is treated as "not
- * meant for this mode" and the default entry is used instead.
+ * entry — or `selectedModelId` (`ResolveReasoningProviderDeps.localReasoningModelId`,
+ * the same id `computeLocalReasoningAvailable` above is judged against)
+ * otherwise, falling back further to `defaultLlmCatalogEntry()` only if
+ * even that fails to resolve. D12's `model:` field is shared across both
+ * reasoning modes, so a profile can perfectly ordinarily carry a *Gemini*
+ * model id (e.g. `"gemini-2.5-pro"`) while running under `local-llama` (D13
+ * forces that mode for a confidential profile, regardless of what `model:`
+ * says). Reporting that string as the id of a local run would be a false
+ * claim about what actually answered — worse than falling back, since
+ * nothing would ever surface the mismatch. So the override only applies
+ * here when it resolves to a real `LLM_CATALOG` entry; anything else (a
+ * Gemini id, a typo, blank) is treated as "not meant for this mode" and
+ * `selectedModelId` is used instead — C1 (`final-review.md`): before
+ * `selectedModelId` was threaded in here, this fell back to
+ * `defaultLlmCatalogEntry()` unconditionally, which could name a *different*
+ * entry than the one `computeLocalReasoningAvailable` had just judged
+ * `true` for. Falling back to the selection first is what makes the two
+ * agree.
  *
- * That fallback is silent by design — a blank override is the ordinary
- * case, and an ordinary Gemini id here is D12's field doing exactly what it
- * is for. But the same branch also catches a genuine typo in a local
- * catalog id, and there is no way for this function to tell the two apart
- * from the string alone. `resolveReasoningProvider` below logs whenever a
- * *non-blank* override fails to resolve, naming the profile and what it
- * fell back from — but that log sits behind both of `buildLocalPort`'s
- * early returns (`!localReasoningAvailable`, `!localReasoningBaseUrl`),
- * and `index.ts` hardcodes `localReasoningBaseUrl: null` for the whole
- * block, so it cannot fire in any build this task ships — it reaches
- * nobody, not a user, not a developer, not a log file. The real catch for
- * this typo is `profile-editor.tsx`'s own validation on the `model:`
- * field, at the moment a person types it — see that file. This function's
- * own return value never changes regardless of either: the fallback
- * behaviour itself is unchanged by both.
+ * The blank-override fallback is silent by design — a blank override is the
+ * ordinary case, and an ordinary Gemini id here is D12's field doing
+ * exactly what it is for. But the same branch also catches a genuine typo
+ * in a local catalog id, and there is no way for this function to tell the
+ * two apart from the string alone. `resolveReasoningProvider` below logs
+ * whenever a *non-blank* override fails to resolve, naming the profile and
+ * what it fell back from — but that log sits behind both of
+ * `buildLocalPort`'s early returns (`!localReasoningAvailable`,
+ * `!localReasoningBaseUrl`), and `index.ts` hardcodes
+ * `localReasoningBaseUrl: null` for the whole block, so it cannot fire in
+ * any build this task ships — it reaches nobody, not a user, not a
+ * developer, not a log file. The real catch for this typo is
+ * `profile-editor.tsx`'s own validation on the `model:` field, at the
+ * moment a person types it — see that file. This function's own return
+ * value never changes regardless of either: the fallback behaviour itself
+ * is unchanged by both.
  */
-function resolveLocalModelId(profileModelOverride: string | null | undefined): string {
+function resolveLocalModelId(
+  profileModelOverride: string | null | undefined,
+  selectedModelId: string,
+): string {
   const trimmed = profileModelOverride?.trim();
   if (trimmed && trimmed.length > 0 && llmCatalogEntry(trimmed)) return trimmed;
-  return defaultLlmCatalogEntry().id;
+  return llmCatalogEntry(selectedModelId) ? selectedModelId : defaultLlmCatalogEntry().id;
 }
 
 /**
@@ -240,7 +277,7 @@ export async function resolveReasoningProvider(
             reason: "The local model server is not running yet.",
           };
         }
-        const modelId = resolveLocalModelId(profile.model);
+        const modelId = resolveLocalModelId(profile.model, deps.localReasoningModelId);
         const trimmedOverride = profile.model?.trim();
         if (trimmedOverride && trimmedOverride.length > 0 && trimmedOverride !== modelId) {
           // See `resolveLocalModelId`'s own doc comment: this never changes

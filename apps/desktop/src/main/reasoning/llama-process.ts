@@ -8,12 +8,8 @@ import { promisify } from "node:util";
  * The lifecycle of the one `llama-server` child a reasoning run owns (spec
  * "local reasoning", §"llama-server lifecycle"). Deliberately mirrors
  * `transcription/whisper-process.ts` — same problem, same shape — rather
- * than sharing an abstraction with it; see
- * `.superpowers/sdd/2026-09-08-local-reasoning/task-2-report.md` for what was
- * factored out (only the `runtimes/<name>/<version>/` path convention, in
- * `transcription/runtime-locator.ts`) and why the rest — spawn args, the
- * record shape, the readiness loop, orphan identity checks — stays
- * duplicated rather than unified.
+ * than importing it; see `task-2-report.md` for the measurement that led
+ * here.
  *
  * Readiness is `GET /health` (200 ready, anything else — including a refused
  * connection — still loading), the same contract whisper-server uses. The
@@ -21,7 +17,27 @@ import { promisify } from "node:util";
  * 2026-09-08) does not even open the port until the model has finished
  * loading, so "not ready" surfaces as a connection failure rather than a
  * 503 on an open port — the readiness loop below does not need to
- * distinguish the two, since both are simply "not 200 yet".
+ * distinguish the two, since both are simply "not 200 yet". That
+ * discovery is real, measured against a real binary, and it is the actual
+ * reason this file keeps its own readiness loop rather than calling into
+ * `whisper-process.ts`'s.
+ *
+ * **Correction (I3, `final-review.md`):** an earlier version of this
+ * comment attributed the *rest* of this file's duplication with
+ * `whisper-process.ts` to that same readiness-profile discovery. That
+ * overstates it — the discovery changed the readiness loop above, and
+ * nothing else. `findFreePort`, `psStartTime`, `psCommand`, `listeningPid`,
+ * `isAlive`, `readRecord`/`removeRecordOfRun`, `releaseBody`, `stop()`, and
+ * `cleanupOrphanedLlamaServer`'s body are not runtime-specific by any
+ * reading of what they do, and nothing about llama's readiness profile
+ * argues against sharing them — they stayed duplicated (roughly 200 of this
+ * file's 339 lines) because unifying two process-lifecycle modules is a
+ * real refactor this block did not take on, not because there was a reason
+ * not to. The only piece genuinely factored out is the
+ * `runtimes/<name>/<version>/` path convention, in
+ * `transcription/runtime-locator.ts` — see `docs/progress.md`'s "Phase 11 —
+ * Local reasoning" entry, where this is recorded as a named follow-up
+ * rather than implied closed.
  */
 
 const execFileAsync = promisify(execFile);

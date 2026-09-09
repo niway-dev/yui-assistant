@@ -3,9 +3,8 @@
  * `model-section.tsx` (Whisper) and `language-model-section.tsx` (LLM).
  * Both draw the same "next session" line, a bordered list of rows, a radio
  * plus label/meta/status text, and a warning line — genuinely one set of
- * rules, not two features that happen to look alike (see M1,
- * `.superpowers/sdd/2026-09-08-local-reasoning/task-5-review.md`: the two
- * files used to carry this verbatim, in the same feature directory).
+ * rules, not two features that happen to look alike (see M1, `task-5-review.md`:
+ * the two files used to carry this verbatim, in the same feature directory).
  */
 
 .nextSession {

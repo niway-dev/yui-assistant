@@ -57,10 +57,12 @@ export interface ReasoningSessionDeps {
    * Whether *this build* has a working local reasoning engine available
    * right now. Computed for real in production
    * (`apps/desktop/src/main/ai/reasoning-provider.ts`'s
-   * `computeLocalReasoningAvailable`, from the catalog's own default entry
-   * and the runtime binary on disk) and passed in here as a plain boolean —
-   * this pure package still never touches a catalog, a filesystem, or
-   * anything else environment-specific to work that out itself.
+   * `computeLocalReasoningAvailable`, from the *selected* catalog entry —
+   * `AppSettings.localReasoningModelId`, chosen in Settings' language-model
+   * control — and the runtime binary on disk) and passed in here as a plain
+   * boolean — this pure package still never touches a catalog, a
+   * filesystem, or anything else environment-specific to work that out
+   * itself.
    */
   localReasoningAvailable: boolean;
   /** `AppSettings.reasoningMode` — the global preference (D14). */

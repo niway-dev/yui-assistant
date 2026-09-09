@@ -21,7 +21,15 @@ export interface LlmCatalog {
 
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
-function assertEntry(value: unknown, index: number): asserts value is ModelEntry {
+/**
+ * Exported so its own test (`llm-catalog.test.ts`, M3, `final-review.md`)
+ * can exercise the `verified: false`-with-`bytes`/`sha256` smuggle guard
+ * directly, rather than only through the once-at-module-load call against
+ * the real, shipped `llm-catalog.json` below — a mutation deleting either
+ * throw stayed invisible against the shipped catalog alone, since no real
+ * entry carries the smuggled fields to begin with.
+ */
+export function assertLlmCatalogEntry(value: unknown, index: number): asserts value is ModelEntry {
   if (typeof value !== "object" || value === null) {
     throw new Error(`llm-catalog.json: models[${index}] is not an object`);
   }
@@ -87,7 +95,7 @@ function assertCatalog(value: unknown): asserts value is LlmCatalog {
   if (!Array.isArray(catalog.models) || catalog.models.length === 0) {
     throw new Error("llm-catalog.json: models is not a non-empty array");
   }
-  catalog.models.forEach((entry, index) => assertEntry(entry, index));
+  catalog.models.forEach((entry, index) => assertLlmCatalogEntry(entry, index));
 }
 
 /**

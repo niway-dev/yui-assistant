@@ -35,9 +35,9 @@ import {
   isSpeechEvent,
   type SessionEvent,
 } from "@invisible-assistant/overlay-core/session-context";
-import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import type { CaptureCutoff } from "@shared/types/transcription";
+import type { AskProviderResolver } from "../session/session-manager";
 
 /**
  * Spec §7: "Three seconds is the provisional automatic preparation limit, not
@@ -80,17 +80,20 @@ export interface AskContextPreparation {
   awaitDecision(askId: string, signal: AbortSignal): Promise<AskPendingDecision>;
 }
 
-export interface AskProfileForProvider {
-  slug: string;
-  confidential: boolean;
-  model?: string | null;
-}
-
 export interface AskSessionDeps {
   profilesRoot: string;
   eventLog: AskSessionEventLog;
-  /** Injected so this module never has to know how a reasoning provider is actually built — see `reasoning-provider.ts`. Testable with a trivial fake. */
-  resolveProvider: (profile: AskProfileForProvider) => Promise<ReasoningSessionResult>;
+  /**
+   * Injected so this module never has to know how a reasoning provider is
+   * actually built — see `reasoning-provider.ts`. Testable with a trivial
+   * fake. Typed `AskProviderResolver` (I1, `final-review.md`) rather than
+   * the plain function shape so `index.ts`'s composition root cannot hand
+   * this field the digest's resolver instead — the two are structurally
+   * identical function types otherwise, and that swap would compile clean
+   * and reintroduce N1 with every test still green. See
+   * `session-manager.ts`'s own doc comment on the brand.
+   */
+  resolveProvider: AskProviderResolver;
   /** Reads a screenshot's bytes back as a `data:` URL — `screenshot-store.ts`'s own function, scoped to this build's screenshots root. `null` when unreadable. */
   readScreenshotAsDataUrl: (imageRef: string) => Promise<string | null>;
   /** Absent in tests that do not exercise the cutoff; absent at runtime only if no transcription subsystem is wired. */

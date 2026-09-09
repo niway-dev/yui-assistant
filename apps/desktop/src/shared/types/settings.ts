@@ -77,16 +77,21 @@ export interface AppSettings {
   /**
    * Which `LLM_CATALOG` entry `local-llama` reasoning uses — chosen in
    * Settings' language-model control (Phase 11 Task 5), the exact
-   * counterpart of `transcriptionModelId` above. `computeLocalReasoningAvailable`
-   * (`src/main/ai/reasoning-provider.ts`) judges *this* entry, not the
-   * catalog's own first one, so the availability flag and the id an actual
-   * local run reports (`resolveLocalModelId`) can never silently diverge —
-   * see that function's own doc comment. Validated against `llmCatalogEntry`
-   * on read, never trusted as-is, mirroring `transcriptionModelId`'s own
-   * `sanitize()` rule (`src/main/infrastructure/settings-store.ts`) — a
-   * stored id may name any catalog entry, verified or not, the same "not on
-   * disk yet is a statement of intent" allowance the transcription model
-   * selection already has.
+   * counterpart of `transcriptionModelId` above. `index.ts` reads this
+   * field into *both* halves of `reasoning-provider.ts`'s own resolution
+   * (C1, `final-review.md`): `computeLocalReasoningAvailable` judges the
+   * entry it names, and `resolveReasoningProvider`'s
+   * `ResolveReasoningProviderDeps.localReasoningModelId` carries the same
+   * string id as `resolveLocalModelId`'s own fallback — so the availability
+   * flag and the id an actual local run reports can never silently diverge,
+   * because both are driven from this one field rather than each reaching
+   * for its own idea of "the default entry". Validated against
+   * `llmCatalogEntry` on read, never trusted as-is, mirroring
+   * `transcriptionModelId`'s own `sanitize()` rule
+   * (`src/main/infrastructure/settings-store.ts`) — a stored id may name any
+   * catalog entry, verified or not, the same "not on disk yet is a
+   * statement of intent" allowance the transcription model selection
+   * already has.
    */
   localReasoningModelId: string;
 }

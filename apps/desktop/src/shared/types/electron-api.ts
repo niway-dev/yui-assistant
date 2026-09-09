@@ -299,7 +299,7 @@ export interface DesktopApi {
     onProgress(listener: (progress: DownloadProgress) => void): () => void;
   };
   /**
-   * The language-model catalog (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-brief.md`).
+   * The language-model catalog (`task-5-brief.md`).
    * `list` returns every `LLM_CATALOG` entry, verified or not — the control
    * draws an unverified one disabled rather than hiding it.
    *

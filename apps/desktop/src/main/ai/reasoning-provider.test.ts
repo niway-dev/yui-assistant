@@ -58,6 +58,7 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
         globalReasoningMode: "gemini",
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -77,6 +78,7 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
         globalReasoningMode: "gemini",
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -98,6 +100,7 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
         globalReasoningMode: "gemini",
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -126,6 +129,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         globalReasoningMode: "gemini",
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -146,6 +150,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         globalReasoningMode: "gemini",
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(overridden.ok).toBe(true);
@@ -160,6 +165,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         globalReasoningMode: "gemini",
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(defaulted.ok).toBe(true);
@@ -169,6 +175,42 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     const firstCatalogEntry = LLM_CATALOG.models[0];
     if (!firstCatalogEntry) throw new Error("test setup: LLM_CATALOG has no entries");
     expect(defaulted.modelId).toBe(firstCatalogEntry.id);
+  });
+
+  // C1 (final-review.md): before `ResolveReasoningProviderDeps.localReasoningModelId`
+  // existed, `resolveLocalModelId`'s only fallback was the catalog's first
+  // entry, with no way to see what a person had actually selected in
+  // Settings — so selecting and downloading the catalog's *second* entry
+  // would report `localReasoningAvailable: true` about that entry while
+  // every profile with no override still ran the first. This proves the fix
+  // directly, at the seam where the two used to diverge: no profile
+  // override, a *non-default* selection, and the resolved modelId follows
+  // the selection rather than the catalog's own ordering.
+  it("uses the selected entry (ResolveReasoningProviderDeps.localReasoningModelId) as the fallback when the profile carries no override — not the catalog's first entry", async () => {
+    const firstCatalogEntry = LLM_CATALOG.models[0];
+    const secondCatalogEntry = LLM_CATALOG.models[1];
+    if (!firstCatalogEntry || !secondCatalogEntry) {
+      throw new Error(
+        "test setup: LLM_CATALOG needs at least two entries for this test to mean anything",
+      );
+    }
+
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: secondCatalogEntry.id,
+      },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("unreachable");
+    expect(result.modelId).toBe(secondCatalogEntry.id);
+    expect(result.modelId).not.toBe(firstCatalogEntry.id);
   });
 
   it("falls back to the catalog default, rather than reporting a cloud model id, when the profile's override is not a local catalog entry", async () => {
@@ -185,6 +227,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         globalReasoningMode: "gemini",
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(result.ok).toBe(true);
@@ -211,6 +254,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
           globalReasoningMode: "gemini",
           localReasoningAvailable: true,
           localReasoningBaseUrl: "http://127.0.0.1:9999",
+          localReasoningModelId: LLM_CATALOG.models[0]!.id,
         },
       );
 
@@ -234,6 +278,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
           globalReasoningMode: "gemini",
           localReasoningAvailable: true,
           localReasoningBaseUrl: "http://127.0.0.1:9999",
+          localReasoningModelId: LLM_CATALOG.models[0]!.id,
         },
       );
       await resolveReasoningProvider(
@@ -244,6 +289,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
           globalReasoningMode: "gemini",
           localReasoningAvailable: true,
           localReasoningBaseUrl: "http://127.0.0.1:9999",
+          localReasoningModelId: LLM_CATALOG.models[0]!.id,
         },
       );
 
@@ -262,6 +308,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         globalReasoningMode: "local-llama",
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(result.ok).toBe(true);
@@ -280,6 +327,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         // Explicitly null: local reasoning is "available" in the sense of
         // the catalog/binary, but nothing is actually listening yet.
         localReasoningBaseUrl: null,
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(result.ok).toBe(false);
@@ -298,6 +346,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         globalReasoningMode: "gemini",
         localReasoningAvailable: false,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(result.ok).toBe(false);
@@ -320,6 +369,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         globalReasoningMode: "local-llama",
         localReasoningAvailable: false,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(noModel.ok).toBe(false);
@@ -333,6 +383,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         globalReasoningMode: "local-llama",
         localReasoningAvailable: true,
         localReasoningBaseUrl: null,
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(noServer.ok).toBe(false);
@@ -452,6 +503,7 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
         globalReasoningMode: "gemini",
         localReasoningAvailable: computeLocalReasoningAvailable(userData, VERIFIED_TEST_ENTRY),
         localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -477,6 +529,7 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
         globalReasoningMode: "gemini",
         localReasoningAvailable: computeLocalReasoningAvailable(userData),
         localReasoningBaseUrl: null,
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 

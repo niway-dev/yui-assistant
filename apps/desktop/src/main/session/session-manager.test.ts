@@ -13,6 +13,7 @@ import type { CurrentSession, SessionSettings } from "@shared/types";
 import {
   buildAskProviderResolver,
   buildDigestProviderResolver,
+  fakeDigestProviderResolver,
   resolveEffectiveReasoningMode,
   SessionManager,
 } from "./session-manager";
@@ -180,7 +181,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     expect(manager.isSessionActive()).toBe(false);
@@ -192,7 +193,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
 
@@ -212,7 +213,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await manager.startSession("interview");
@@ -223,7 +224,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await manager.startSession("interview");
@@ -238,7 +239,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await expect(
@@ -250,7 +251,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await expect(manager.eventLog.readAll()).resolves.toEqual([]);
@@ -260,7 +261,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await expect(manager.closeSession()).resolves.toBeNull();
@@ -270,7 +271,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest: async () => ({ kind: "complete", summary: "x" }) satisfies DigestRunOutcome,
     });
@@ -291,7 +292,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     const { sessionId } = await manager.startSession("p", { ...DEFAULTS, audioMode: "microphone" });
@@ -311,7 +312,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await manager.startSession("p");
@@ -325,7 +326,7 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       // Deliberately never resolves. If SessionManager.closeSession ever
       // awaited this (directly or indirectly), the test below would hang
@@ -351,7 +352,7 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       onDigestStarted: (sessionId) => started.push(sessionId),
       runDigest: () => new Promise<DigestRunOutcome>(() => {}),
@@ -379,7 +380,7 @@ describe("SessionManager — the digest actually completes and reports back (not
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       onDigestFinished: (sessionId, outcome) => finished.push({ sessionId, outcome }),
       runDigest: () => digestPromise,
@@ -412,7 +413,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });
@@ -450,7 +451,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });
@@ -487,7 +488,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
       onDigestFinished: () => firstDigestFinished(),
@@ -501,7 +502,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
     const secondLaunchManager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });
@@ -525,7 +526,7 @@ describe("SessionManager — generateDigest (D24's own manual 'Generate summary'
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });
@@ -542,7 +543,7 @@ describe("SessionManager — generateDigest (D24's own manual 'Generate summary'
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });

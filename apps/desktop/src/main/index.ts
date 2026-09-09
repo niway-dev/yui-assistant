@@ -239,6 +239,14 @@ async function bootstrap(): Promise<void> {
         userData,
         llmCatalogEntry(settings.get().localReasoningModelId) ?? undefined,
       ),
+      // C1 (final-review.md): the same id `computeLocalReasoningAvailable`
+      // above is judged against, threaded through as its own field so
+      // `resolveLocalModelId` (`reasoning-provider.ts`) can fall back to it
+      // instead of the catalog's first entry — read fresh on every call, the
+      // same "never cached" contract the availability check just above
+      // keeps, so a selection changed in Settings mid-run is picked up on
+      // the very next Ask/digest with no restart needed.
+      localReasoningModelId: settings.get().localReasoningModelId,
       // No task in this block starts `llama-server` — the catalog ships
       // unverified on purpose (see `computeLocalReasoningAvailable`'s own
       // doc comment), so there is no model on disk yet and nothing to
@@ -263,6 +271,17 @@ async function bootstrap(): Promise<void> {
    * callback only ever runs later, once an Ask is actually in flight — the
    * same forward-reference pattern `panel`/`router` already rely on
    * elsewhere in `bootstrap()`.
+   *
+   * I1 (`final-review.md`): that guarantee is scoped to edits *inside* each
+   * builder — nothing stopped this composition root from handing
+   * `resolveProviderForAsk` to `SessionManager`'s `resolveProvider` below
+   * and `resolveProviderForDigest` to `registerAskIpc`'s instead, since
+   * both used to return the identical structural type and nothing imports
+   * this file from a test. `AskProviderResolver`/`DigestProviderResolver`
+   * (`session-manager.ts`) close that: each is branded, `SessionManagerDeps.resolveProvider`
+   * only accepts the digest brand and `AskSessionDeps.resolveProvider`
+   * only the Ask one, so swapping the two constants below is a compile
+   * error, not a promise resting on which constant is named which.
    */
   const resolveProviderForAsk = buildAskProviderResolver({
     getCurrentSession: () => sessionManager.getCurrentSession(),
