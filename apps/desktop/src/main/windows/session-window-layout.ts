@@ -77,6 +77,27 @@ export interface ResolvedSessionWindowSize {
  * its own store (`panel-window.ts`), so that branch is gone along with the
  * defect it created — this function has one job and one answer per state.
  */
+/**
+ * How tall the expanded widget is allowed to grow before it scrolls instead.
+ *
+ * A widget is a widget: it floats over someone's call, and a profile with
+ * forty checklist items must not turn it into a full-height panel. Past this
+ * the card keeps its own scroll — which is the right answer at that size,
+ * and the wrong one at 380.
+ */
+const EXPANDED_MAX_HEIGHT = 640;
+
 export function resolveSessionWindowSize(layout: SessionWindowLayout): ResolvedSessionWindowSize {
-  return { ...SESSION_WINDOW_SIZES[layout.widget], resizable: false };
+  const size = SESSION_WINDOW_SIZES[layout.widget];
+  if (layout.widget !== "expanded" || layout.expandedHeight === undefined) {
+    return { ...size, resizable: false };
+  }
+
+  // Clamped at both ends: the floor is what `BrowserWindow` would enforce
+  // anyway (silently), and the ceiling is what keeps a widget a widget.
+  const height = Math.min(
+    EXPANDED_MAX_HEIGHT,
+    Math.max(SESSION_WINDOW_FLOOR.height, Math.round(layout.expandedHeight)),
+  );
+  return { width: size.width, height, resizable: false };
 }

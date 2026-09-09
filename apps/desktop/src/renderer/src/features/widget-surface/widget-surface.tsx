@@ -42,7 +42,7 @@ export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
   const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
-  const { layout, toggleWidget } = useWindowLayout();
+  const { layout, toggleWidget, reportExpandedHeight } = useWindowLayout();
   const panelVisible = usePanelVisibility();
   const { shortcuts } = useShortcuts();
   const platform = usePlatform();
@@ -82,6 +82,12 @@ export function WidgetSurface() {
         // own edge — read here rather than in `Widget` so that component stays
         // drivable from plain props (`app.tsx`).
         exposure={{ captureVisible, clickThrough: clickThroughEnabled }}
+        // The expanded card's height is not a constant: a profile summary
+        // line, a paused note and a pending warning each add a row. The card
+        // measures itself and main sizes the window to it, so the widget never
+        // scrolls with its last row cut off and never carries empty window
+        // around the glass.
+        onContentHeight={reportExpandedHeight}
       />
     </section>
   );

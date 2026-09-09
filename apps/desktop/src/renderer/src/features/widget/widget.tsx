@@ -16,6 +16,7 @@ import { useCapture } from "@renderer/features/capture/use-capture";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import type { AudioMode, WidgetState } from "@shared/types";
+import { useContentHeight } from "./use-content-height";
 import { useDisplayLabel } from "./use-display-label";
 import { useProfileSummary } from "./use-profile-summary";
 import styles from "./widget.module.css";
@@ -38,6 +39,12 @@ export interface WidgetProps {
   panelShortcut: string;
   onCapture(): void;
   onOpenProfile(): void;
+  /**
+   * How tall the expanded card's content measures, reported whenever it
+   * changes so main can size the window to it. Absent in tests, where there is
+   * no layout to measure.
+   */
+  onContentHeight?: (height: number) => void;
   /**
    * The two window states the other surfaces render as a banner across the
    * bottom: content protection deliberately suspended (ADR-0008) and
@@ -327,6 +334,7 @@ export function Widget(props: WidgetProps) {
   const displayLabel = useDisplayLabel(currentSession?.settings.captureDisplayId ?? null);
 
   const collapsed = props.state === "collapsed";
+  const measureCard = useContentHeight(!collapsed, props.onContentHeight ?? (() => {}));
   const channelMode = currentSession
     ? t(CHANNEL_MODE_KEY[currentSession.settings.audioMode])
     : undefined;
@@ -384,7 +392,7 @@ export function Widget(props: WidgetProps) {
   }
 
   return (
-    <div className={styles.card} data-testid="widget" data-state="expanded">
+    <div ref={measureCard} className={styles.card} data-testid="widget" data-state="expanded">
       <div className={styles.barRow}>
         <DragHandle />
         <ExposureBadge state={exposureState(props.exposure)} />

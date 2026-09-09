@@ -40,11 +40,17 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  /* Fills the window, same as the bar and for the same reason. It still
-     scrolls its own body when the content outgrows the window — pausing adds
-     a line — but it never sits smaller than the window it is in. */
-  flex: 1 1 auto;
-  min-height: 0;
+  /*
+   * Sizes to its content, capped by the window. The window is sized to that
+   * same content (`useContentHeight` → `resolveSessionWindowSize`), so the two
+   * agree and the card fills its window — this is not the earlier arrangement
+   * where a fixed-height box sat centred inside a larger window and showed a
+   * second edge around itself. The cap is what makes the difference: when the
+   * content passes the ceiling a widget is allowed to reach, the window stops
+   * growing and the card scrolls instead of the widget becoming a panel.
+   */
+  flex: 0 1 auto;
+  max-height: 100%;
   overflow-y: auto;
   /* Never sideways. `overflow-y: auto` alone computes `overflow-x` to `auto`
      as well, so any row a pixel too wide silently earns a second scrollbar. */
