@@ -88,8 +88,22 @@
    * not, so it is wrong twice.
    * ------------------------------------------------------------------ */
 
-  /* Alpha is the one variable here, and it never goes below 0.40 (doc §6). */
-  --ov-shell-alpha: 0.58;
+  /*
+   * Alpha is the one variable here. The doc sets it at 0.58 with a hard floor
+   * of 0.40, and both numbers were derived for a shell that only *tints* — at
+   * the time the doc was written that was all a shell could do.
+   *
+   * The overlay windows now sit on an OS material that darkens and blurs the
+   * backdrop before this layer is composited at all, so the same alpha is
+   * counted twice: 0.58 over the HUD material is a black hole, and the point
+   * of the floor — keeping body text readable over a bright screen — is
+   * already met by the material. 0.30 is what reads correctly over both a
+   * dark call and a white slide with the material underneath.
+   *
+   * This is the number Settings' opacity slider writes, so its own range and
+   * its floor have to be re-derived with it. Open on this branch; see the PR.
+   */
+  --ov-shell-alpha: 0.3;
   --ov-shell: rgba(13, 15, 19, var(--ov-shell-alpha));
   --ov-blur: blur(26px) saturate(150%);
   --ov-border: rgba(255, 255, 255, 0.15);

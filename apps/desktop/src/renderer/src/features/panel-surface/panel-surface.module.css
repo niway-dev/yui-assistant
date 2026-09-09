@@ -5,15 +5,14 @@
  * with the widget and take what was left of it, which is exactly the squeeze
  * this window dissolved.
  *
- * The 10px padding is the same transparent margin the widget keeps: it is
- * where the shell's drop shadow falls, on a window that draws none of its own.
+ * No padding, for the same reason as the widget's surface: the OS material
+ * fills the window rect, so the shell fills it too and the shadow is the OS's.
  */
 .surface {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  padding: 10px;
 }
 
 .surface > section {

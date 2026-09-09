@@ -1,21 +1,17 @@
 /*
  * The widget's two states, sized to the window main gives them
  * (`SESSION_WINDOW_SIZES`): a 52px-tall bar collapsed, a 272px-wide card
- * expanded — the doc's own numbers (§7.1, §7.2). The window is 10px larger on
- * every side; that margin belongs to `widget-surface.module.css` and is where
- * the shell's drop shadow falls.
+ * expanded — the doc's own numbers (§7.1, §7.2), and the window is now exactly
+ * those numbers: the shell fills it, with no margin around it.
  *
- * Both roots are glass, and glass is five properties that always travel
- * together (doc §5): the shell fill, the blur *with* saturation, the 1px white
- * border, and the heavy shadow. Saturation matters as much as the blur — blur
- * alone gives grey soup; saturation keeps the backdrop's colour alive, which
- * is what makes it read as glass rather than as a dark scrim. The border is
- * the only thing separating the panel edge from a dark backdrop, and the
- * shadow does the work the border cannot, against a bright one.
+ * Both roots are glass, and two of the doc's five properties have moved out of
+ * CSS: the blur and the shadow belong to the OS material now
+ * (`glassMaterial`), because `backdrop-filter` cannot sample across a window
+ * boundary and was doing nothing here. What stays is the tint and the 1px
+ * white border, still the only thing separating the edge from a dark backdrop.
  *
- * Nothing inside either shell carries a `backdrop-filter` of its own: a
- * blurred surface inside a blurred surface double-blurs and produces mud.
- * Children are white-alpha fills only.
+ * Nothing inside either shell carries a filter of its own; children are
+ * white-alpha fills, which is what keeps them composing over the material.
  */
 .bar {
   display: flex;
@@ -29,9 +25,6 @@
   border-radius: var(--radius-widget);
   border: 1px solid var(--ov-border);
   background: var(--ov-shell);
-  backdrop-filter: var(--ov-blur);
-  -webkit-backdrop-filter: var(--ov-blur);
-  box-shadow: var(--ov-shadow);
   color: var(--ov-t1);
 }
 
@@ -51,9 +44,6 @@
   border-radius: var(--radius-overlay);
   border: 1px solid var(--ov-border);
   background: var(--ov-shell);
-  backdrop-filter: var(--ov-blur);
-  -webkit-backdrop-filter: var(--ov-blur);
-  box-shadow: var(--ov-shadow);
   color: var(--ov-t1);
 }
 

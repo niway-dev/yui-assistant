@@ -2,12 +2,11 @@
  * The window is the widget: main sizes it to whichever state the widget is in
  * (`SESSION_WINDOW_SIZES`), so the surface simply fills it.
  *
- * The 10px padding is the transparent margin the shell's drop shadow falls
- * into. A frameless window draws no shadow of its own (`hasShadow: false`),
- * and the shadow is what separates the widget from a *bright* backdrop — the
- * one case the border cannot handle — so it has to be painted in CSS, and a
- * shell flush against the window edge would clip it. `SESSION_WINDOW_SIZES`
- * derives both window sizes from this same number.
+ * No padding: the shell fills the window exactly. It used to keep a 10px
+ * transparent margin for its own CSS drop shadow, which a frameless window
+ * needed because it drew none. The OS material fills the window rect now
+ * (`glassMaterial`), so that margin would render as a frosted halo around the
+ * shell instead of as empty space — and the shadow comes from the OS with it.
  */
 .surface {
   display: flex;
@@ -15,5 +14,4 @@
   justify-content: center;
   height: 100%;
   min-height: 0;
-  padding: 10px;
 }

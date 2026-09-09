@@ -5,12 +5,15 @@
  * window — the panel is a fixed viewport, and window size is a property of the
  * app, not of your data (doc §8.3).
  *
- * The shell is glass, which is five properties travelling together (doc §5):
- * fill, blur *with* saturation, the 1px white border that is the only thing
- * separating this edge from a dark backdrop, and the heavy shadow that does
- * the same job against a bright one. Nothing inside carries a
- * `backdrop-filter` of its own — a blurred surface inside a blurred surface
- * double-blurs and produces mud.
+ * The shell is glass, and two of the doc's five properties have moved out of
+ * CSS. The blur and the shadow are the OS material's now (`glassMaterial`),
+ * because `backdrop-filter` cannot sample across a window boundary — it was
+ * declared here and did nothing. What stays in CSS is the tint and the 1px
+ * white border, which is still the only thing separating this edge from a
+ * dark backdrop.
+ *
+ * Nothing inside carries a filter of its own either; children are white-alpha
+ * fills, which is what keeps them composing over the material.
  */
 .panel {
   display: flex;
@@ -23,9 +26,6 @@
   border-radius: var(--radius-overlay);
   border: 1px solid var(--ov-border);
   background: var(--ov-shell);
-  backdrop-filter: var(--ov-blur);
-  -webkit-backdrop-filter: var(--ov-blur);
-  box-shadow: var(--ov-shadow);
   color: var(--ov-t1);
 }
 
