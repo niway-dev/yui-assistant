@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
+import { Command, History, House, Settings, Zap } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { PermissionStatus, Platform } from "@shared/types";
 import { usePlatform } from "@renderer/app/platform-context";
 import styles from "./base.module.css";
@@ -12,6 +14,20 @@ const NAV_LABEL_KEY: Record<BasePage, MessageKey> = {
   history: "nav.history",
   settings: "settings.title",
   shortcuts: "nav.shortcuts",
+};
+
+/**
+ * The icon each destination carries, named by the design doc's own sidebar
+ * table (§1): house, zap, history, settings, command. A second
+ * `Record<BasePage, …>` for the same reason as the labels — a new page does
+ * not compile until it has one.
+ */
+const NAV_ICON: Record<BasePage, LucideIcon> = {
+  home: House,
+  profiles: Zap,
+  history: History,
+  settings: Settings,
+  shortcuts: Command,
 };
 
 const PAGES = Object.keys(NAV_LABEL_KEY) as BasePage[];
@@ -58,7 +74,10 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
 
   return (
     <nav className={styles.sidebar} aria-label={t("common.appName")}>
-      <div className={styles.brand}>{t("common.appName")}</div>
+      <div className={styles.brand}>
+        <span className={styles.brandDot} aria-hidden="true" />
+        {t("common.appName")}
+      </div>
       <ul className={styles.navList}>
         {PAGES.map((candidate) => {
           const count =
@@ -68,6 +87,7 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
                 ? counts.history
                 : undefined;
           const active = candidate === page;
+          const Icon = NAV_ICON[candidate];
           return (
             <li key={candidate}>
               <button
@@ -78,7 +98,8 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
                 aria-current={active ? "page" : undefined}
                 onClick={() => onNavigate(candidate)}
               >
-                <span>{t(NAV_LABEL_KEY[candidate])}</span>
+                <Icon className={styles.navIcon} aria-hidden="true" />
+                <span className={styles.navLabel}>{t(NAV_LABEL_KEY[candidate])}</span>
                 {count !== undefined && <span className={styles.badge}>{count}</span>}
               </button>
             </li>
@@ -88,11 +109,19 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
       <div className={styles.footer}>
         {permissionStatus && (
           <p className={styles.footerLine}>
-            {t(permissionsGranted ? "base.permissionsGranted" : "base.permissionsMissing")}
+            <span
+              className={[styles.permissionDot, permissionsGranted && styles.permissionDotGranted]
+                .filter(Boolean)
+                .join(" ")}
+              aria-hidden="true"
+            />
+            <span>
+              {t(permissionsGranted ? "base.permissionsGranted" : "base.permissionsMissing")}
+            </span>
           </p>
         )}
         {version && (
-          <p className={styles.footerLine}>
+          <p className={`${styles.footerLine} ${styles.versionLine}`}>
             {t("base.versionLine", { version, platform: t(PLATFORM_LABEL_KEY[platform]) })}
           </p>
         )}

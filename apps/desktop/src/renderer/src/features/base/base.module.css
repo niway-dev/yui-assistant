@@ -1,25 +1,67 @@
+/*
+ * The main window's shell (doc §1). Opaque, not glass: only the widget and the
+ * panel are translucent. A window that is 80% of the pixels has nothing useful
+ * to show through, and the doc gives it `--surface-page` — a hex — for exactly
+ * that reason.
+ *
+ * `body` is transparent (the two overlay windows need it to be), so the ground
+ * is painted here, on the main window's own root.
+ */
 .grid {
   display: grid;
-  grid-template-columns: 14rem 1fr;
+  grid-template-columns: 236px 1fr;
   flex: 1;
   min-height: 0;
+  background: var(--background);
 }
 
+/*
+ * A plane shift, not a card: the sidebar is the lowest step of the elevation
+ * scale (doc §5) plus a hairline, so it separates from the content column
+ * without becoming a second surface.
+ *
+ * The top padding clears the traffic lights, which sit inside this column
+ * rather than on a title bar (`main-window.ts`'s `TRAFFIC_LIGHT_POSITION`).
+ * Both numbers move together: 22px of inset plus the button height leaves the
+ * wordmark starting below them.
+ */
 .sidebar {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding: 1rem 0.75rem;
-  border-right: 1px solid var(--border);
-  background: var(--card);
-  color: var(--card-foreground);
+  padding: 3.25rem 0.75rem 1rem;
+  border-right: 1px solid var(--ov-line);
+  background: var(--ov-plane);
+  color: var(--foreground);
+  /* Any empty area of the sidebar drags the window; every control inside it
+     re-declares `no-drag` below. */
+  -webkit-app-region: drag;
+}
+
+.sidebar button,
+.sidebar a {
+  -webkit-app-region: no-drag;
 }
 
 .brand {
-  margin: 0 0.5rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0.5rem 1.25rem;
   font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+/* The one place the brand violet appears as a mark rather than as a fill on a
+   control. 5% of the screen, as the colour budget asks. */
+.brandDot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  box-shadow: 0 0 0 3px var(--ov-accent-quiet);
 }
 
 .navList {
@@ -35,62 +77,108 @@
   width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  border: none;
-  border-radius: calc(var(--radius) - 4px);
+  gap: 0.625rem;
+  padding: 0.5rem 0.6875rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted-foreground);
+  font-size: 0.8125rem;
   font-weight: 500;
   text-align: left;
   cursor: default;
+  transition:
+    background-color var(--dur-hover) var(--ease),
+    color var(--dur-hover) var(--ease);
 }
 
-.navItem:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
+.navItem:hover:not(.navItemActive) {
+  background: var(--ov-quiet);
+  color: var(--foreground);
 }
 
 .navItemActive {
-  background: var(--secondary);
-  color: var(--secondary-foreground);
+  background: var(--ov-card-raised);
+  border-color: var(--ov-line);
+  color: var(--foreground);
 }
 
+.navIcon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+
+.navLabel {
+  flex: 1 1 auto;
+}
+
+/* A count, so it is mono — the rule is every number, not just the big ones. */
 .badge {
-  padding: 0.0625rem 0.375rem;
-  border-radius: 999px;
-  background: var(--muted);
-  color: var(--muted-foreground);
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
 }
 
 .footer {
   margin-top: auto;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border);
+  padding: 0.875rem 0.6875rem 0;
+  border-top: 1px solid var(--ov-line);
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.375rem;
 }
 
 .footerLine {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   margin: 0;
-  color: var(--muted-foreground);
+  color: var(--text-tertiary);
   font-size: 0.75rem;
+}
+
+/*
+ * The permission dot. Green when both are granted, amber when either is not —
+ * this line is the first place a user looks when capture fails (doc §1), so
+ * it states the answer in colour before they read the words.
+ */
+.permissionDot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-pill);
+  background: var(--status-warn);
+}
+
+.permissionDotGranted {
+  background: var(--status-live);
+}
+
+/* The build line is a set of values, not prose. */
+.versionLine {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.01em;
 }
 
 .main {
   overflow-y: auto;
   min-height: 0;
-  padding: 1.25rem;
+  padding: 2rem 2rem 2.5rem;
+  /* The content column has no chrome of its own, so its empty margins are
+     draggable too — "the shell is dragged by any empty chrome area". */
+  -webkit-app-region: drag;
 }
 
 .content {
-  max-width: 44rem;
+  max-width: 46rem;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-stack);
+  -webkit-app-region: no-drag;
 }

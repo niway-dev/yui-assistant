@@ -135,8 +135,8 @@ async function bootstrap(): Promise<void> {
   // window, so it opens at a desktop-app size rather than the session
   // window's floating-widget one.
   const mainWindowState = new OverlayWindowStateStore(join(userData, "main-window.json"), {
-    width: 1100,
-    height: 760,
+    width: 1240,
+    height: 800,
   });
   // Its own file, distinct from the widget's `overlay-window.json` — the
   // panel is its own window with its own persisted bounds now (spec "Two

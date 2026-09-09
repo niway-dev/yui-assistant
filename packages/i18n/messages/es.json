@@ -44,6 +44,8 @@
     "languageHint": "Se aplica a la ventana y al menú de la bandeja.",
     "theme": "Tema",
     "themeHint": "«Sistema» sigue la configuración de tu sistema operativo.",
+    "themeDarkOnly": "El overlay es oscuro por diseño: una superficie clara translúcida es ilegible sobre una videollamada.",
+    "themeLightUnavailable": "No disponible",
     "themeSystem": "Sistema",
     "themeLight": "Claro",
     "themeDark": "Oscuro",
@@ -286,6 +288,7 @@
     "description": "No se captura ni se guarda nada hasta que pulses iniciar. Estos son los ajustes de esta sesión: cámbialos aquí y valen solo para esta llamada.",
     "runsOn": "Se ejecuta en",
     "thisMac": "Este Mac",
+    "thisMacHint": "Nada sale de esta máquina. Más lento, y necesita los modelos en disco.",
     "cloud": "Nube, tus claves",
     "cloudHint": "Más rápido y preciso. El audio y las capturas van al proveedor cuyas claves tienes.",
     "notBuilt": "Aún no disponible",
@@ -307,6 +310,7 @@
     "languageHint": "En automático: el modelo entiende mejor los cambios de idioma que uno forzado.",
     "languageAuto": "Detectar automáticamente",
     "start": "Iniciar sesión",
+    "startConsequence": "Abre el widget y el panel juntos.",
     "starting": "Preparando…",
     "needProfile": "Elige un perfil para empezar"
   },
@@ -331,7 +335,9 @@
     "primaryDisplay": "Pantalla principal",
     "me": "ME",
     "call": "CALL",
-    "paused": "En pausa"
+    "paused": "En pausa",
+    "pausedNote": "En pausa desde {time}. No se está capturando nada.",
+    "recording": "Grabando"
   },
   "panel": {
     "answers": "Respuestas",

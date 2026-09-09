@@ -44,6 +44,8 @@
     "languageHint": "Applies to the window and the tray menu.",
     "theme": "Theme",
     "themeHint": "System follows your operating system.",
+    "themeDarkOnly": "The overlay is dark by design: a translucent light surface is unreadable over a video call.",
+    "themeLightUnavailable": "Not available",
     "themeSystem": "System",
     "themeLight": "Light",
     "themeDark": "Dark",
@@ -286,6 +288,7 @@
     "description": "Nothing is captured or written to disk until you press start. These are this session's settings — change them here and they hold for this call only.",
     "runsOn": "Runs on",
     "thisMac": "This Mac",
+    "thisMacHint": "Nothing leaves this machine. Slower, and it needs the models on disk.",
     "cloud": "Cloud, your keys",
     "cloudHint": "Faster and sharper. Audio and screenshots go to the provider you hold keys for.",
     "notBuilt": "Not built yet",
@@ -307,6 +310,7 @@
     "languageHint": "Left automatic — the model reads code-switching better than a forced language.",
     "languageAuto": "Detect automatically",
     "start": "Start session",
+    "startConsequence": "Opens the widget and the panel together.",
     "starting": "Preparing…",
     "needProfile": "Choose a profile to start"
   },
@@ -331,7 +335,9 @@
     "primaryDisplay": "Primary display",
     "me": "ME",
     "call": "CALL",
-    "paused": "Paused"
+    "paused": "Paused",
+    "pausedNote": "Paused at {time}. Nothing is being captured.",
+    "recording": "Recording"
   },
   "panel": {
     "answers": "Answers",

@@ -6,6 +6,31 @@ import { persistBoundsOnChange } from "../overlay/overlay-window";
 
 export const MAIN_WINDOW_MIN_SIZE = { width: 720, height: 520 } as const;
 
+/**
+ * The traffic lights sit inside the sidebar's own top-left padding rather
+ * than on a title bar of their own (design doc §1, "Main window — shell").
+ * The sidebar reserves the room for them; see `base.module.css`'s
+ * `.sidebar` padding, which is derived from these two numbers.
+ */
+const TRAFFIC_LIGHT_POSITION = { x: 20, y: 22 } as const;
+
+/**
+ * macOS only. `hiddenInset` keeps the native traffic lights, the native
+ * rounded corners, the native shadow and normal resizing — everything a
+ * `frame: false` window would have to re-earn — and only takes the title bar
+ * away, which is the part the sidebar replaces.
+ *
+ * Windows and Linux keep their standard frame on purpose: there are no
+ * traffic lights to inset there, and a frameless window on those platforms
+ * needs its own minimise/maximise/close controls drawn in the renderer. That
+ * is a product decision, not a styling one, and this redesign does not make
+ * it.
+ */
+function titleBarChrome(): Electron.BrowserWindowConstructorOptions {
+  if (process.platform !== "darwin") return {};
+  return { titleBarStyle: "hiddenInset", trafficLightPosition: TRAFFIC_LIGHT_POSITION };
+}
+
 export interface MainWindow {
   readonly window: BrowserWindow;
   readonly contentProtectionEnabled: boolean;
@@ -39,6 +64,10 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     show: false,
     title: "Invisible Assistant",
     autoHideMenuBar: true,
+    ...titleBarChrome(),
+    /* The renderer's own ground, so the first paint is never a white flash
+       on a dark app. Kept in step with `--background` in `theme.css`. */
+    backgroundColor: "#0e1013",
     ...(process.platform === "linux" && options.icon ? { icon: options.icon } : {}),
     webPreferences: {
       preload: options.preloadPath,

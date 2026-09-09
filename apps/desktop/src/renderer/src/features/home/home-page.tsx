@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useTranslations } from "@invisible-assistant/i18n";
+import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
+import { AudioLines, Sparkles } from "lucide-react";
 import type {
   AudioMode,
   CaptureDisplayOption,
@@ -61,6 +62,20 @@ function Segmented<T extends string>({
 
 /** `""` stands for "no display resolved yet" — a native `<select>`'s value is always a string. */
 const NO_DISPLAY_VALUE = "";
+
+/**
+ * Where this session runs. Cloud is drawn but not selectable yet, so the
+ * value is a constant rather than state — the moment a setting backs it, this
+ * becomes `draft.settings`' own field and nothing else on the screen moves.
+ */
+type RunsOn = "thisMac" | "cloud";
+const RUNS_ON: RunsOn = "thisMac";
+
+/** Each mode states its own consequence (doc §2.1); the screen shows the selected one's. */
+const RUNS_ON_HINT_KEY: Record<RunsOn, MessageKey> = {
+  thisMac: "home.thisMacHint",
+  cloud: "home.cloudHint",
+};
 
 interface ProfileSummary {
   documents: number;
@@ -136,27 +151,31 @@ export function HomePage() {
         <p className={styles.description}>{t("home.description")}</p>
       </div>
 
-      <Card>
-        <div className={styles.row}>
-          <div>
-            <div className={styles.label}>{t("home.runsOn")}</div>
-            <p className={styles.hint}>{t("home.cloudHint")}</p>
-          </div>
-          <Segmented
-            ariaLabel={t("home.runsOn")}
-            value="thisMac"
-            // No real setting backs this yet — Cloud is drawn disabled so the
-            // product's future shape stays visible, and "This Mac" is the
-            // only selectable (already-selected) option, so there is nothing
-            // for a real handler to do today.
-            onChange={() => {}}
-            options={[
-              { value: "thisMac", label: t("home.thisMac") },
-              { value: "cloud", label: t("home.cloud"), disabled: true, note: t("home.notBuilt") },
-            ]}
-          />
-        </div>
+      {/* First, and outside a card: the mode governs what the lists below are
+          allowed to contain, so it is a decision about the others rather than
+          one more setting among them (doc §2.1). */}
+      <div className={styles.runsOn}>
+        <span className={styles.runsOnLabel}>{t("home.runsOn")}</span>
+        <Segmented
+          ariaLabel={t("home.runsOn")}
+          value={RUNS_ON}
+          // No real setting backs this yet — Cloud is drawn disabled so the
+          // product's future shape stays visible, and "This Mac" is the
+          // only selectable (already-selected) option, so there is nothing
+          // for a real handler to do today.
+          onChange={() => {}}
+          options={[
+            { value: "thisMac", label: t("home.thisMac") },
+            { value: "cloud", label: t("home.cloud"), disabled: true, note: t("home.notBuilt") },
+          ]}
+        />
+        {/* The consequence of the *selected* mode, not a fixed sentence: each
+            mode has its own, and showing the other one's would describe a
+            session the app is not about to run. */}
+        <p className={styles.runsOnHint}>{t(RUNS_ON_HINT_KEY[RUNS_ON])}</p>
+      </div>
 
+      <Card>
         <div className={styles.row}>
           <div>
             <div className={styles.label}>{t("home.profile")}</div>
@@ -179,13 +198,20 @@ export function HomePage() {
             ))}
           </Select>
         </div>
+      </Card>
 
-        <div className={styles.row}>
-          <div>
-            <div className={styles.label}>{t("home.transcriptModel")}</div>
-            <p className={styles.hint}>{t("home.transcriptModelHint")}</p>
+      {/* Two cards, side by side (doc §2.3): a streaming transcript and a
+          bursty answer are two different jobs with two different cost
+          profiles. One "AI model" dropdown would hide that. */}
+      <div className={styles.models}>
+        <section className={styles.modelCard}>
+          <div className={styles.modelHead}>
+            <AudioLines className={styles.modelIcon} aria-hidden="true" />
+            <h2 className={styles.modelTitle}>{t("home.transcriptModel")}</h2>
           </div>
+          <p className={styles.modelHint}>{t("home.transcriptModelHint")}</p>
           <Select
+            className={styles.modelSelect}
             aria-label={t("home.transcriptModel")}
             value={draft.settings.transcriptionMode}
             // No setter for transcriptionMode exists yet (see useSessionDraft):
@@ -200,14 +226,16 @@ export function HomePage() {
               {`${t("home.transcriptGeminiLive")} — ${t("home.notBuilt")}`}
             </option>
           </Select>
-        </div>
+        </section>
 
-        <div className={styles.row}>
-          <div>
-            <div className={styles.label}>{t("home.answerModel")}</div>
-            <p className={styles.hint}>{t("home.answerModelHint")}</p>
+        <section className={styles.modelCard}>
+          <div className={styles.modelHead}>
+            <Sparkles className={styles.modelIcon} aria-hidden="true" />
+            <h2 className={styles.modelTitle}>{t("home.answerModel")}</h2>
           </div>
+          <p className={styles.modelHint}>{t("home.answerModelHint")}</p>
           <Select
+            className={styles.modelSelect}
             aria-label={t("home.answerModel")}
             value={draft.settings.reasoningMode}
             // No setter for reasoningMode exists yet (see useSessionDraft):
@@ -220,12 +248,12 @@ export function HomePage() {
               {`${t("home.answerLocalModel")} — ${t("home.notBuilt")}`}
             </option>
           </Select>
-        </div>
-      </Card>
+        </section>
+      </div>
 
       <Card>
         <div className={styles.cardHeader}>
-          <h2 className={styles.label}>{t("home.captureTitle")}</h2>
+          <h2 className={styles.cardHeaderTitle}>{t("home.captureTitle")}</h2>
           <Button type="button" variant="ghost" disabled>
             {t("home.changeDefaults")}
           </Button>
@@ -275,11 +303,17 @@ export function HomePage() {
         <Button
           type="button"
           variant="primary"
+          className={styles.startButton}
           disabled={!draft.profileSlug || starting}
           onClick={() => void handleStart()}
         >
           {starting ? t("home.starting") : t("home.start")}
         </Button>
+        {/* The consequence, stated next to the button rather than discovered
+            after pressing it (doc §2.5). No key chord is drawn beside it:
+            there is no global binding for Start, and a `<kbd>` for a shortcut
+            that does not exist would be the interface lying. */}
+        <p className={styles.startConsequence}>{t("home.startConsequence")}</p>
         {!draft.profileSlug && <p className={styles.needProfile}>{t("home.needProfile")}</p>}
         {/* `useSession().start` swallows a failed `session:start` into
             `error` (session-context.tsx) — without this the button would
