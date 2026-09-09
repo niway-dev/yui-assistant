@@ -81,7 +81,7 @@ export function ThreadTab({
           {t("panel.sessionStarted", { time: formatStartTime(locale, sessionStartedAt) })}
         </p>
       )}
-      <ThreadView ref={threadRef} events={events} />
+      <ThreadView ref={threadRef} events={events} className={styles.threadScroll} />
     </div>
   );
 }

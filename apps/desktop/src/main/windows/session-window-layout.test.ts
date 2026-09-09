@@ -3,18 +3,20 @@ import { MIN_WINDOW_SIZE } from "../overlay/overlay-window-state";
 import { resolveSessionWindowSize, SESSION_WINDOW_SIZES } from "./session-window-layout";
 
 describe("resolveSessionWindowSize", () => {
+  /** The doc's 52px-tall bar plus the 10px transparent margin the shell's drop shadow falls into. */
   it("collapsed: the widget's fixed collapsed size, not resizable", () => {
     expect(resolveSessionWindowSize({ widget: "collapsed" })).toEqual({
-      width: 640,
+      width: 420,
       height: 72,
       resizable: false,
     });
   });
 
+  /** The doc's 272px-wide card, plus the same margin on every side. */
   it("expanded: the widget's fixed expanded size, not resizable", () => {
     expect(resolveSessionWindowSize({ widget: "expanded" })).toEqual({
-      width: 400,
-      height: 560,
+      width: 292,
+      height: 440,
       resizable: false,
     });
   });

@@ -1,31 +1,47 @@
+/*
+ * What the assistant produced, in the thread. A violet-tinted card and no
+ * bar (doc §8.2): the two speakers get bars, this gets a card, because it is
+ * a different category of thing rather than a third speaker.
+ *
+ * The tint is the brand hue at 18% under light text — violet as a fill, not
+ * as ink, so it never has to pass a contrast bar of its own.
+ */
 .card {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  padding: 0.625rem 0.75rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--card);
+  padding: 0.6875rem 0.875rem;
+  border-radius: var(--radius-card);
+  border: 1px solid transparent;
+  background: var(--ov-accent-quiet);
 }
 
+/* Answer paging (`⌥↓↑`) lands here, so the focused card has to be obvious
+   without moving anything: a ring, not a size or a spacing change. */
 .focused {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 1px var(--ring);
+  border-color: var(--ov-accent);
+  box-shadow: 0 0 0 3px var(--ov-accent-quiet);
 }
 
 .question {
   margin: 0;
-  font-weight: 600;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ov-accent);
 }
 
 .answer {
   margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--ov-t1);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .pending {
   margin: 0;
-  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  color: var(--ov-t2);
   font-style: italic;
 }

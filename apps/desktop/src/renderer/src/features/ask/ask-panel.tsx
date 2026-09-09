@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { PenLine } from "lucide-react";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { Button } from "@renderer/ui/button";
 import { Select } from "@renderer/ui/select";
@@ -22,9 +23,19 @@ export interface AskPanelProps {
   disabled?: boolean;
   /** Already-translated prompt for the question field — the session panel names the surface it asks about; the base app's own wording is the default. */
   placeholder?: string;
+  /**
+   * Rendered inside the composer, immediately before Ask.
+   *
+   * The panel's Capture belongs there rather than beside the composer: the
+   * design doc's composer is one control reading "pen · input · Capture ·
+   * Ask" (§8), and a Capture sitting outside the field would read as a
+   * property of the panel instead of as something you do to the question you
+   * are about to ask.
+   */
+  trailing?: ReactNode;
 }
 
-export function AskPanel({ disabled = false, placeholder }: AskPanelProps = {}) {
+export function AskPanel({ disabled = false, placeholder, trailing }: AskPanelProps = {}) {
   const t = useTranslations();
   const { profiles } = useProfiles();
   const { state, ask, resolvePending } = useAsk();
@@ -43,6 +54,7 @@ export function AskPanel({ disabled = false, placeholder }: AskPanelProps = {}) 
   return (
     <section className={styles.panel}>
       <div className={styles.row}>
+        <PenLine className={styles.pen} aria-hidden="true" />
         <Select
           aria-label={t("ask.profileLabel")}
           value={effectiveSlug}
@@ -68,6 +80,7 @@ export function AskPanel({ disabled = false, placeholder }: AskPanelProps = {}) 
           placeholder={placeholder ?? t("ask.questionPlaceholder")}
           disabled={disabled || profiles.length === 0}
         />
+        {trailing}
         <Button
           type="button"
           variant="primary"

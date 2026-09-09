@@ -1,5 +1,16 @@
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
+import {
+  Camera,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  GripVertical,
+  PanelRight,
+  Pause,
+  Play,
+  Square,
+} from "lucide-react";
 import { Meter } from "@renderer/features/capture/meter";
 import { useCapture } from "@renderer/features/capture/use-capture";
 import { useSession } from "@renderer/features/session/session-context";
@@ -43,7 +54,11 @@ const CHANNEL_MODE_KEY: Record<AudioMode, MessageKey> = {
  * click, not the start of a window move.
  */
 function DragHandle() {
-  return <div className={styles.dragHandle} data-testid="widget-drag-handle" aria-hidden="true" />;
+  return (
+    <div className={styles.dragHandle} data-testid="widget-drag-handle" aria-hidden="true">
+      <GripVertical className={styles.dragIcon} />
+    </div>
+  );
 }
 
 /**
@@ -56,16 +71,21 @@ function Timer({
   elapsed,
   paused,
   channelMode,
+  large = false,
 }: {
   elapsed: string;
   paused: boolean;
   channelMode?: string;
+  /** The expanded card gives the reading its own line, at 22px (doc §7.2). */
+  large?: boolean;
 }) {
   const t = useTranslations();
   return (
     <div className={styles.timer} data-testid="widget-timer" data-paused={paused || undefined}>
       <span className={styles.dot} aria-hidden="true" />
-      <span className={styles.elapsed}>{elapsed}</span>
+      <span className={[styles.elapsed, large && styles.elapsedLarge].filter(Boolean).join(" ")}>
+        {elapsed}
+      </span>
       {paused && <span className={styles.pausedTag}>{t("widget.paused")}</span>}
       {channelMode && <span className={styles.channelMode}>{channelMode}</span>}
     </div>
@@ -87,13 +107,17 @@ function PauseControl({
   const label = paused ? t("widget.resume") : t("widget.pause");
   return (
     <Button
-      variant="ghost"
+      // Pause is loud (doc §7.3): while paused, the button that resumes takes
+      // the brand fill, so the state cannot be mistaken for a glitch — and a
+      // glitch cannot be mistaken for a pause.
+      variant={paused ? "primary" : "ghost"}
       iconOnly={iconOnly}
       className={styles.noDrag}
       aria-label={label}
       onClick={paused ? onResume : onPause}
     >
-      {iconOnly ? <span aria-hidden="true">{paused ? "▶" : "❙❙"}</span> : label}
+      {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+      {!iconOnly && label}
     </Button>
   );
 }
@@ -122,23 +146,37 @@ function StopControl({
       aria-label={label}
       onClick={onStop}
     >
-      {iconOnly ? <span aria-hidden="true">■</span> : label}
+      <Square size={13} fill="currentColor" aria-hidden="true" />
+      {!iconOnly && label}
     </Button>
   );
 }
 
-function CaptureControl({ onCapture, iconOnly }: { onCapture(): void; iconOnly: boolean }) {
+/**
+ * The one action the widget can genuinely complete on its own — it takes the
+ * shot and opens the panel on Answers with it attached — so it is the one
+ * control here that carries the brand fill (doc §7.4). An `Ask` button beside
+ * it could not ask anything: there is no question until something is typed.
+ */
+function CaptureControl({
+  onCapture,
+  fullWidth,
+}: {
+  onCapture(): void;
+  /** The expanded card gives it the whole row; the collapsed bar sizes it to its label. */
+  fullWidth: boolean;
+}) {
   const t = useTranslations();
   const label = t("widget.capture");
   return (
     <Button
-      variant="secondary"
-      iconOnly={iconOnly}
-      className={styles.noDrag}
+      variant="primary"
+      className={[styles.noDrag, fullWidth && styles.captureButton].filter(Boolean).join(" ")}
       aria-label={label}
       onClick={onCapture}
     >
-      {iconOnly ? <span aria-hidden="true">◳</span> : label}
+      <Camera size={15} aria-hidden="true" />
+      {label}
     </Button>
   );
 }
@@ -158,9 +196,9 @@ function PanelToggle({
   const label = panelVisible ? t("widget.hidePanel") : t("widget.showPanel");
   return (
     <Button
-      variant="ghost"
+      variant={iconOnly ? "ghost" : "secondary"}
       iconOnly={iconOnly}
-      className={styles.noDrag}
+      className={[styles.noDrag, !iconOnly && styles.panelButton].filter(Boolean).join(" ")}
       // No `aria-pressed`: the label already changes with the state, and a
       // toggle button that both renames itself and reports "pressed" says the
       // same thing twice, in opposite directions.
@@ -168,7 +206,7 @@ function PanelToggle({
       onClick={onTogglePanel}
     >
       {iconOnly ? (
-        <span aria-hidden="true">▤</span>
+        <PanelRight size={15} aria-hidden="true" />
       ) : (
         <>
           <span>{label}</span>
@@ -191,7 +229,11 @@ function StateToggle({ collapsed, onToggleState }: { collapsed: boolean; onToggl
       aria-expanded={!collapsed}
       onClick={onToggleState}
     >
-      <span aria-hidden="true">{collapsed ? "⌄" : "⌃"}</span>
+      {collapsed ? (
+        <ChevronDown size={15} aria-hidden="true" />
+      ) : (
+        <ChevronUp size={15} aria-hidden="true" />
+      )}
     </Button>
   );
 }
@@ -252,7 +294,10 @@ export function Widget(props: WidgetProps) {
           />
           <StopControl processing={props.processing} onStop={props.onStop} iconOnly />
           <Timer elapsed={props.elapsed} paused={props.paused} />
-          <CaptureControl onCapture={props.onCapture} iconOnly />
+          {/* Labelled even collapsed (doc §7.1): it is the one action on this
+              bar that completes something, and a bare camera glyph beside six
+              other glyphs is exactly where a person hesitates. */}
+          <CaptureControl onCapture={props.onCapture} fullWidth={false} />
           <PanelToggle
             panelVisible={props.panelVisible}
             onTogglePanel={props.onTogglePanel}
@@ -303,13 +348,21 @@ export function Widget(props: WidgetProps) {
           aria-label={t("widget.openProfile")}
           onClick={props.onOpenProfile}
         >
-          <span aria-hidden="true">›</span>
+          <ChevronRight size={15} aria-hidden="true" />
         </Button>
       </section>
 
-      <div className={styles.row}>
-        <Timer elapsed={props.elapsed} paused={props.paused} channelMode={channelMode} />
+      <div className={styles.session}>
+        <Timer elapsed={props.elapsed} paused={props.paused} channelMode={channelMode} large />
       </div>
+
+      {/* Says it in words, not only in a greyed dot: stopping capture mid-call
+          must be impossible to mistake for a glitch (doc §7.3). */}
+      {props.paused && (
+        <p className={styles.pausedNote} role="status">
+          {t("widget.pausedNote", { time: props.elapsed })}
+        </p>
+      )}
 
       <div className={styles.meters}>
         <Meter label={t("widget.me")} state={captureState.mic} level={micLevel} />
@@ -322,7 +375,7 @@ export function Widget(props: WidgetProps) {
       </div>
 
       <div className={styles.actions}>
-        <CaptureControl onCapture={props.onCapture} iconOnly={false} />
+        <CaptureControl onCapture={props.onCapture} fullWidth />
       </div>
 
       <PanelToggle

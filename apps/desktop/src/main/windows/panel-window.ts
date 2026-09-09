@@ -5,8 +5,16 @@ import { persistBoundsOnChange } from "../overlay/overlay-window";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "../overlay/platform-overlay-actions";
 
-/** The panel's own fixed size the very first time it opens, before it has ever been resized. */
-export const PANEL_DEFAULT_SIZE = { width: 680, height: 760 } as const;
+/**
+ * The panel's own fixed size the very first time it opens, before it has ever
+ * been resized.
+ *
+ * The design doc's panel is 680×672 (§8); these numbers are that plus the
+ * 10px transparent margin `panel-surface.module.css` keeps on every side for
+ * the shell's drop shadow to fall into — the same margin, and the same
+ * reason, as `SESSION_WINDOW_SIZES`.
+ */
+export const PANEL_DEFAULT_SIZE = { width: 700, height: 692 } as const;
 
 /** Floor for the panel's `minWidth`/`minHeight` — its own, smaller than the widget/base app's `MIN_WINDOW_SIZE`, since the panel is a thread view rather than a whole app surface. */
 export const PANEL_MIN_SIZE = { width: 360, height: 320 } as const;

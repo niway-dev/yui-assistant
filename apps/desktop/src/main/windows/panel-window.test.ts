@@ -9,7 +9,7 @@ describe("the panel's sizes", () => {
    * noticing.
    */
   it("are the sizes the panel ships with", () => {
-    expect(PANEL_DEFAULT_SIZE).toEqual({ width: 680, height: 760 });
+    expect(PANEL_DEFAULT_SIZE).toEqual({ width: 700, height: 692 });
     expect(PANEL_MIN_SIZE).toEqual({ width: 360, height: 320 });
   });
 });
@@ -32,7 +32,7 @@ describe("firstPanelPosition", () => {
         { x: 0, y: 0, width: 2560, height: 1400 },
         PANEL_DEFAULT_SIZE,
       ),
-    ).toEqual({ x: 1880, y: 40 }); // 2560 - 680
+    ).toEqual({ x: 1860, y: 40 }); // 2560 - 700
   });
 
   it("never places it above the work area's own origin", () => {

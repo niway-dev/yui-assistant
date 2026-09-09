@@ -4,12 +4,16 @@
  * own body scrolls. Nothing here sizes the panel — it used to share a window
  * with the widget and take what was left of it, which is exactly the squeeze
  * this window dissolved.
+ *
+ * The 10px padding is the same transparent margin the widget keeps: it is
+ * where the shell's drop shadow falls, on a window that draws none of its own.
  */
 .surface {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  padding: 10px;
 }
 
 .surface > section {

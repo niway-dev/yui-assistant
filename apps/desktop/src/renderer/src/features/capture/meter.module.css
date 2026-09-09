@@ -1,24 +1,37 @@
+/*
+ * One channel's live level. Two of these sit in the widget, one per voice —
+ * never a single combined meter, because a combined level cannot show the
+ * failure that actually happens: your mic is live and the call channel is
+ * dead (doc §7.2).
+ *
+ * The bar is drawn as discrete ticks rather than a solid fill. Both the track
+ * and the fill use the same repeating gradient, so the unlit ticks stay
+ * visible behind the lit ones and the reading has a scale instead of just a
+ * length.
+ */
 .meter {
   display: flex;
   align-items: center;
   gap: 0.625rem;
 }
 
+/* A tag, not prose — and the doc names these two literally, "ME" and "CALL". */
 .label {
-  width: 3rem;
+  width: 2.5rem;
   flex-shrink: 0;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--ov-t3);
 }
 
 .track {
   position: relative;
   flex: 1;
-  height: 0.875rem;
-  border-radius: calc(var(--radius) - 4px);
-  background: var(--secondary);
+  height: 0.75rem;
+  border-radius: var(--radius-check);
+  background: repeating-linear-gradient(to right, var(--ov-line) 0 2px, transparent 2px 5px);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -26,25 +39,26 @@
 
 .fill {
   height: 100%;
-  border-radius: inherit;
-  background: #22c55e;
+  background: repeating-linear-gradient(to right, var(--status-live) 0 2px, transparent 2px 5px);
   transition: width 80ms linear;
 }
 
 /* Distinct per non-active state, so a screenshot of the panel never leaves
    "off" and "active but silent" looking the same — see meter.tsx. */
 .meter[data-state="denied"] .offGlyph {
-  color: #dc2626;
+  color: var(--status-danger);
 }
 
 .meter[data-state="unavailable"] .offGlyph {
-  color: var(--muted-foreground);
+  color: var(--ov-t3);
   font-style: italic;
 }
 
 .offGlyph {
   padding-left: 0.5rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: var(--muted-foreground);
+  font-size: 0.625rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ov-t3);
 }
