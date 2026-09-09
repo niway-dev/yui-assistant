@@ -6,7 +6,7 @@ describe("resolveSessionWindowSize", () => {
   /** The doc's 52px-tall bar, and the window is exactly the bar. */
   it("collapsed: the widget's fixed collapsed size, not resizable", () => {
     expect(resolveSessionWindowSize({ widget: "collapsed" })).toEqual({
-      width: 400,
+      width: 420,
       height: 52,
       resizable: false,
     });

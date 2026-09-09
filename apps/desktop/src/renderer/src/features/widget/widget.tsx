@@ -46,23 +46,47 @@ export interface WidgetProps {
    * This window is the doc's 52px bar and nothing else, so a strip would
    * either cover the controls or push them out of the window — and it is the
    * surface a demo recording is most likely to be pointed at, so dropping the
-   * indicator was not an option either. The shell wears them as a coloured
-   * edge instead: same information, no layout.
+   * indicator was not an option either. It shows as a small badge instead
+   * (`ExposureBadge`), deliberately not as a coloured shell edge: this is the
+   * mode you are in while hunting visual defects, and an edge is the one thing
+   * that makes the edges impossible to judge.
    */
   exposure?: { captureVisible: boolean; clickThrough: boolean };
 }
 
+type ExposureState = "capture-visible" | "click-through";
+
 /**
- * Which edge the widget wears, when both states can be true at once.
+ * Which state the widget reports, when both can be true at once.
  * Capture-visible wins: one is about who can see this window, the other about
  * where clicks land, and only the first is a privacy statement.
  */
-function exposureState(
-  exposure: WidgetProps["exposure"],
-): "capture-visible" | "click-through" | undefined {
+function exposureState(exposure: WidgetProps["exposure"]): ExposureState | undefined {
   if (exposure?.captureVisible) return "capture-visible";
   if (exposure?.clickThrough) return "click-through";
   return undefined;
+}
+
+const EXPOSURE_LABEL_KEY: Record<ExposureState, MessageKey> = {
+  "capture-visible": "widget.badgeVisible",
+  "click-through": "widget.badgeClickThrough",
+};
+
+/**
+ * A badge, not a coloured edge. The edge was the first answer and it was the
+ * wrong one: capture-visible is the mode you are in *while looking for visual
+ * defects*, and a red rectangle around the whole shell is precisely what makes
+ * the shell impossible to judge. This says the same thing and leaves the
+ * design alone.
+ */
+function ExposureBadge({ state }: { state: ExposureState | undefined }) {
+  const t = useTranslations();
+  if (!state) return null;
+  return (
+    <span className={styles.exposureBadge} data-exposure={state} data-testid="widget-exposure">
+      {t(EXPOSURE_LABEL_KEY[state])}
+    </span>
+  );
 }
 
 /** The session's audio mode, named for the person rather than for the setting. */
@@ -333,6 +357,7 @@ export function Widget(props: WidgetProps) {
       >
         <div className={styles.barRow}>
           <DragHandle />
+          <ExposureBadge state={exposureState(props.exposure)} />
           <PauseControl
             paused={props.paused}
             onPause={props.onPause}
@@ -359,14 +384,10 @@ export function Widget(props: WidgetProps) {
   }
 
   return (
-    <div
-      className={styles.card}
-      data-testid="widget"
-      data-state="expanded"
-      data-exposure={exposureState(props.exposure)}
-    >
+    <div className={styles.card} data-testid="widget" data-state="expanded">
       <div className={styles.barRow}>
         <DragHandle />
+        <ExposureBadge state={exposureState(props.exposure)} />
         <PauseControl
           paused={props.paused}
           onPause={props.onPause}

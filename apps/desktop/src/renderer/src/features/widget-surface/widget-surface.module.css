@@ -8,10 +8,10 @@
  * (`glassMaterial`), so that margin would render as a frosted halo around the
  * shell instead of as empty space — and the shadow comes from the OS with it.
  */
+/* No centring: the shell fills this, so there is nothing left to centre. */
 .surface {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   height: 100%;
   min-height: 0;
 }

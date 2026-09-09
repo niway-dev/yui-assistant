@@ -309,11 +309,11 @@ describe("Widget — callbacks", () => {
  * recording is most likely to be pointed at.
  */
 describe("Widget — what the window is exposing", () => {
-  it("wears no edge when neither override is on", async () => {
+  it("shows no badge when neither override is on", async () => {
     installSessionApi();
     await renderWidget(widgetProps());
 
-    expect(screen.getByTestId("widget")).not.toHaveAttribute("data-exposure");
+    expect(screen.queryByTestId("widget-exposure")).not.toBeInTheDocument();
   });
 
   it.each(["collapsed", "expanded"] as const)(
@@ -324,7 +324,10 @@ describe("Widget — what the window is exposing", () => {
         widgetProps({ state, exposure: { captureVisible: true, clickThrough: false } }),
       );
 
-      expect(screen.getByTestId("widget")).toHaveAttribute("data-exposure", "capture-visible");
+      expect(screen.getByTestId("widget-exposure")).toHaveAttribute(
+        "data-exposure",
+        "capture-visible",
+      );
     },
   );
 
@@ -332,7 +335,7 @@ describe("Widget — what the window is exposing", () => {
     installSessionApi();
     await renderWidget(widgetProps({ exposure: { captureVisible: false, clickThrough: true } }));
 
-    expect(screen.getByTestId("widget")).toHaveAttribute("data-exposure", "click-through");
+    expect(screen.getByTestId("widget-exposure")).toHaveAttribute("data-exposure", "click-through");
   });
 
   /**
@@ -345,6 +348,9 @@ describe("Widget — what the window is exposing", () => {
     installSessionApi();
     await renderWidget(widgetProps({ exposure: { captureVisible: true, clickThrough: true } }));
 
-    expect(screen.getByTestId("widget")).toHaveAttribute("data-exposure", "capture-visible");
+    expect(screen.getByTestId("widget-exposure")).toHaveAttribute(
+      "data-exposure",
+      "capture-visible",
+    );
   });
 });

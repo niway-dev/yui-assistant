@@ -1,7 +1,17 @@
+/*
+ * `overflow: hidden` is load-bearing, not tidiness. A child wider than the
+ * window gives the *page* a horizontal scrollbar, and a horizontal scrollbar
+ * takes its height out of the layout viewport — so an overflow of a few pixels
+ * sideways silently makes every `height: 100%` in the app ten pixels shorter
+ * than the window. On the two overlay surfaces that shows up as the shell
+ * sitting inside its own window with a second, outer edge around it, which
+ * reads as a double border and sends you looking at the CSS for the border.
+ */
 .shell {
   display: flex;
   flex-direction: column;
   height: 100%;
+  overflow: hidden;
 }
 
 /*

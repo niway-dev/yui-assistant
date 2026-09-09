@@ -18,7 +18,16 @@ import type { SessionWindowLayout } from "@shared/types";
  * the window is exactly the widget.
  */
 export const SESSION_WINDOW_SIZES = {
-  collapsed: { width: 400, height: 52 },
+  /**
+   * 52 tall is the doc's. The width is ours — the doc fixes the bar's height
+   * and the card's width, never this — and 420 is what the row of controls
+   * needs with the exposure badge in it (`ExposureBadge`). Twenty pixels of
+   * headroom on a floating bar costs nothing; a row that overflows costs a
+   * horizontal scrollbar, and a horizontal scrollbar takes its height out of
+   * the layout viewport, which is how a shell ends up shorter than its own
+   * window. See `app.module.css`'s `.shell`.
+   */
+  collapsed: { width: 420, height: 52 },
   /**
    * 358 is the expanded card's own content height, measured in the running
    * app rather than guessed: header 36, profile 49, session 45, meters 48,
@@ -32,6 +41,24 @@ export const SESSION_WINDOW_SIZES = {
    * the better trade than carrying dead space in every other state.
    */
   expanded: { width: 272, height: 358 },
+} as const;
+
+/**
+ * The floor `BrowserWindow` enforces on the widget's window, derived from the
+ * sizes above rather than written beside them.
+ *
+ * It has to be at most the smallest size the widget ever asks for on each
+ * axis, or the floor silently wins: `setSize` is clamped to the minimum, with
+ * no error and nothing in the layout code to notice. It was hardcoded as
+ * `{ 320, 56 }` — the right answer for a 640×72 collapsed bar, and quietly the
+ * wrong one from the moment those numbers moved. It cost the widget both of
+ * this branch's sizes at once: a 52px bar rendered 56 tall, so the 52px shell
+ * sat centred inside it with two pixels of window either side and read as a
+ * double border, and the 272px expanded card was forced out to 320.
+ */
+export const SESSION_WINDOW_FLOOR = {
+  width: Math.min(SESSION_WINDOW_SIZES.collapsed.width, SESSION_WINDOW_SIZES.expanded.width),
+  height: Math.min(SESSION_WINDOW_SIZES.collapsed.height, SESSION_WINDOW_SIZES.expanded.height),
 } as const;
 
 export interface ResolvedSessionWindowSize {
