@@ -1,24 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { EngineStatusLine } from "@renderer/features/thread/engine-status-line";
+import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { ThreadView, type ThreadViewHandle } from "@renderer/features/thread/thread-view";
 import type { SessionEvent } from "@shared/types";
 import styles from "./panel.module.css";
-
-/**
- * The clock time the session started, in the machine's own zone.
- *
- * Deliberately not the app's `TIME_ZONE` (UTC, what `useFormatter` would
- * apply): a person reading "session started" during the call compares it to
- * the clock on their own screen, and a UTC reading is wrong everywhere but
- * one zone. The locale still comes from the app, so the 12/24-hour form
- * follows the language the rest of the panel is in.
- */
-function formatStartTime(locale: string, startedAt: number): string {
-  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(
-    new Date(startedAt),
-  );
-}
 
 /**
  * The panel's Thread tab: what was said, what was asked and what the
@@ -78,7 +64,7 @@ export function ThreadTab({
       <EngineStatusLine />
       {sessionStartedAt !== null && (
         <p className={styles.startedDivider} data-testid="panel-session-started">
-          {t("panel.sessionStarted", { time: formatStartTime(locale, sessionStartedAt) })}
+          {t("panel.sessionStarted", { time: formatClockTime(locale, sessionStartedAt) })}
         </p>
       )}
       <ThreadView ref={threadRef} events={events} className={styles.threadScroll} />
