@@ -1,26 +1,24 @@
 import { useEffect } from "react";
 
 /**
- * Toggles the `.dark` class that `@invisible-assistant/tokens` keys its dark
- * palette on.
+ * Marks the document dark, unconditionally.
  *
- * There is deliberately no branch on the stored preference here: the main
- * process sets `nativeTheme.themeSource` from it, and Electron makes the
- * renderer's `prefers-color-scheme` follow that. So "system", "light" and "dark"
- * all arrive through the same media query, and the OS-level change is picked up
- * for free.
+ * The app ships dark only (`theme.css`, doc §1): a translucent light surface
+ * is unreadable over a video call, which is the one case the overlay exists
+ * for. `theme.css` therefore declares a single palette on `:root`, and no
+ * stylesheet in this app has a light branch to switch to.
+ *
+ * This effect used to mirror `prefers-color-scheme` onto the `.dark` class.
+ * That branch is gone, but the class is still set: it is what `color-scheme`
+ * keys off, so the native form controls, the caret and the default scrollbars
+ * come up dark instead of light-on-dark. The stored theme preference is still
+ * honoured by the main process for the OS-level chrome (`settings.ipc.ts`);
+ * it simply has nothing left to change in here.
  */
 export function ThemeEffect() {
   useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-
-    const apply = (): void => {
-      document.documentElement.classList.toggle("dark", query.matches);
-    };
-
-    apply();
-    query.addEventListener("change", apply);
-    return () => query.removeEventListener("change", apply);
+    document.documentElement.classList.add("dark");
+    document.documentElement.style.colorScheme = "dark";
   }, []);
 
   return null;

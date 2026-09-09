@@ -1,17 +1,40 @@
+/*
+ * White-alpha fill and border (doc §4's `--ov-input` / `--ov-input-border`)
+ * rather than the page colour: the same field is used in the main window and
+ * in the panel's composer, and a hex ground would turn opaque against the
+ * glass there.
+ */
 .input {
   width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--input);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--background);
+  min-height: 32px;
+  padding: 0.4375rem 0.75rem;
+  border: 1px solid var(--ov-input-border);
+  border-radius: var(--radius-control);
+  background: var(--ov-input);
   color: var(--foreground);
   font: inherit;
+  font-size: 0.8125rem;
+  caret-color: var(--ov-accent);
+  transition:
+    background-color var(--dur-hover) var(--ease),
+    border-color var(--dur-hover) var(--ease);
+}
+
+.input:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.input:focus-visible {
+  border-color: var(--ov-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ov-accent-quiet);
 }
 
 .input::placeholder {
-  color: var(--muted-foreground);
+  /* t3: this is a label, not a sentence the user has to read. */
+  color: var(--text-tertiary);
 }
 
 .input:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
 }

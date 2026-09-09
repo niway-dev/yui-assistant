@@ -1,0 +1,184 @@
+/*
+ * The dark glass theme.
+ *
+ * `@invisible-assistant/tokens` is generated and shared with the web apps, so
+ * it is not edited here: this sheet is loaded after it and redefines the same
+ * variable names for this app only. Every DS component keeps reading
+ * `var(--card)` / `var(--border)` / `var(--foreground)` and inherits the dark
+ * theme with no component edit at all — the design doc's layer 2, expressed in
+ * the names this repository already uses.
+ *
+ * The doc writes layer 2 against Niway's own token names. Niway is not a
+ * dependency here, so each one is mapped to its counterpart below, one to one,
+ * with the doc's name in the comment. Two of the doc's tokens have no
+ * counterpart and are added under their own names: `--text-tertiary` (the
+ * doc's t3) and the `--ov-*` set (layer 3).
+ *
+ * `--neutral-300` (the doc's switch track) is deliberately absent: this app has
+ * no switch component. It belongs here the day one is added, and its absence is
+ * exactly the bug the doc warns about — a light grey pill in a dark card.
+ *
+ * Dark only, by decision (doc §1): a translucent light surface is unreadable
+ * over a video call. There is no light branch anywhere in this file, and no
+ * `prefers-color-scheme` query — the values below are the app's only palette.
+ */
+
+/* Normal weights across every subset; the italic faces are not shipped. */
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+
+:root {
+  /* ---------------------------------------------------------------------
+   * Layer 2 — surface overrides. Doc name on the right.
+   * ------------------------------------------------------------------ */
+
+  /* The main window's ground. Opaque on purpose: only the widget and the
+     panel are translucent, and a page that is 80% of the pixels has nothing
+     useful to show through. */
+  --background: #0e1013; /* --surface-page */
+  --foreground: #f2f2f4; /* --text-primary */
+
+  --card: rgba(255, 255, 255, 0.1); /* --surface-card */
+  --card-foreground: #f2f2f4; /* --text-primary */
+
+  /* A menu that opens over glass must not be see-through as well: a popover
+     is the one surface read against whatever it covers, so it takes an opaque
+     hex rather than a white alpha. */
+  --popover: #191c22;
+  --popover-foreground: #f2f2f4;
+
+  /* Violet as FILL stays brand 500 — white on it is 7.4:1 (doc §3). Violet as
+     INK lifts to 300 and lives in --ov-accent / --ring; #6C2BFF as text is
+     2.6:1 and is never used for one. */
+  --primary: #6c2bff; /* --accent-primary */
+  --primary-foreground: #ffffff;
+
+  --secondary: rgba(255, 255, 255, 0.05); /* --surface-secondary */
+  --secondary-foreground: #f2f2f4; /* --text-primary */
+
+  --muted: rgba(255, 255, 255, 0.09); /* --surface-quiet */
+  /* t2, not t3. This is the app's hint colour and it is used on sentences —
+     doc §7: "if it is a sentence a user needs to read, it is t2". */
+  --muted-foreground: rgba(255, 255, 255, 0.72); /* --text-secondary */
+
+  --accent: rgba(255, 255, 255, 0.13); /* --surface-hover */
+  --accent-foreground: #f2f2f4;
+
+  --destructive: #ff8a8d; /* status danger, as a light hue */
+
+  --border: rgba(255, 255, 255, 0.17); /* --border-subtle */
+  --input: rgba(255, 255, 255, 0.17); /* control edge */
+  --ring: #b99cff; /* focus ring — violet as ink */
+
+  /* The doc's t3. No DS counterpart, so it keeps its own name. Labels and
+     mono meta only, never a sentence. */
+  --text-tertiary: rgba(255, 255, 255, 0.5);
+  --text-inverse: #111111;
+  --surface-inverse: #f2f2f4;
+  --border-strong: rgba(255, 255, 255, 0.3);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.45);
+
+  /* ---------------------------------------------------------------------
+   * Layer 3 — overlay tokens, exactly as the doc lists them.
+   *
+   * Every structural value is white-alpha, never a hex grey: a hex grey does
+   * not participate in the blur and turns opaque against a surface that is
+   * not, so it is wrong twice.
+   * ------------------------------------------------------------------ */
+
+  /* Alpha is the one variable here, and it never goes below 0.40 (doc §6). */
+  --ov-shell-alpha: 0.58;
+  --ov-shell: rgba(13, 15, 19, var(--ov-shell-alpha));
+  --ov-blur: blur(26px) saturate(150%);
+  --ov-border: rgba(255, 255, 255, 0.15);
+  --ov-shadow: 0 26px 70px rgba(0, 0, 0, 0.62);
+  --ov-quiet: rgba(255, 255, 255, 0.09);
+  --ov-thumb: rgba(255, 255, 255, 0.05);
+  --ov-line: rgba(255, 255, 255, 0.13);
+  --ov-input: rgba(255, 255, 255, 0.06);
+  --ov-input-border: rgba(255, 255, 255, 0.17);
+  --ov-t1: #f2f2f4;
+  --ov-t2: rgba(255, 255, 255, 0.7);
+  --ov-t3: rgba(255, 255, 255, 0.5);
+  --ov-accent: #b99cff;
+  --ov-accent-quiet: rgba(108, 43, 255, 0.18);
+  --ov-warn-quiet: rgba(255, 176, 32, 0.16);
+  --ov-warn-text: #ffcb6b;
+
+  /* Surface elevation (doc §5): six steps, one colour at six alphas. Do not
+     introduce a seventh. */
+  --ov-plane: rgba(255, 255, 255, 0.035);
+  --ov-card: rgba(255, 255, 255, 0.05);
+  --ov-card-raised: rgba(255, 255, 255, 0.08);
+  --ov-hover: rgba(255, 255, 255, 0.13);
+
+  /* ---------------------------------------------------------------------
+   * Status — a light hue on a low-alpha tint of itself, never a saturated
+   * fill. The live dot is the one exception and takes --status-live at full
+   * saturation.
+   * ------------------------------------------------------------------ */
+  --status-live: #16d397;
+  --status-live-soft: #5fe3b6;
+  --status-live-quiet: rgba(22, 211, 151, 0.16);
+  --status-warn: #ffcb6b;
+  --status-warn-quiet: rgba(255, 176, 32, 0.16);
+  --status-danger: #ff8a8d;
+  --status-danger-quiet: rgba(229, 72, 77, 0.2);
+
+  /* ---------------------------------------------------------------------
+   * Type. Geist for UI, Geist Mono for every number, shortcut, timestamp and
+   * file size — mono is what makes a value read as a measurement.
+   * `--font-mono` was referenced by a stylesheet in this app but never
+   * defined anywhere, so the one mono rule the app had did nothing.
+   * ------------------------------------------------------------------ */
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  /* ---------------------------------------------------------------------
+   * Radii (doc §9). `--radius` keeps its DS meaning — the card radius — so
+   * every component that already derives from it stays correct.
+   * ------------------------------------------------------------------ */
+  --radius: 12px;
+  --radius-overlay: 16px; /* panel, expanded widget: they ARE overlays */
+  --radius-widget: 14px; /* collapsed widget */
+  --radius-card: 12px;
+  --radius-control: 8px; /* buttons, inputs, tabs, chips */
+  --radius-check: 4px;
+  --radius-pill: 999px;
+
+  /* Spacing: 4px base, 20px card interior, 12px between fields, 14–16px
+     between cards. */
+  --space-card: 20px;
+  --space-field: 12px;
+  --space-stack: 16px;
+
+  /* Motion (doc §9). */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-hover: 140ms;
+  --dur-panel: 200ms;
+  --dur-expand: 280ms;
+}
+
+/*
+ * Reduced motion zeroes every duration — except the live dot pulse, which is
+ * information rather than decoration. Freeze it and there is no way to tell a
+ * live session from a frozen window, so the pulse re-declares its own
+ * animation inside its own `prefers-reduced-motion` block.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-hover: 0ms;
+    --dur-panel: 0ms;
+    --dur-expand: 0ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

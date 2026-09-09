@@ -1,11 +1,16 @@
 /*
- * Design tokens come from @invisible-assistant/tokens — the single source of truth
- * shared with the web apps. This app imports the unprefixed sheet (`--background`
- * rather than `--mt-background`) because there is no shadcn here to collide with.
- * Light lives in :root; the `.dark` class re-declares the colors, and the theme
- * provider toggles that class on <html>.
+ * Design tokens come from @invisible-assistant/tokens — the single source of
+ * truth shared with the web apps. This app imports the unprefixed sheet
+ * (`--background` rather than `--mt-background`) because there is no shadcn
+ * here to collide with.
+ *
+ * `theme.css` is loaded immediately after and redefines those same names as
+ * the dark glass palette, for this app only. Order matters: it wins on source
+ * order, so both `:root` (the tokens' light values) and `.dark` are overridden
+ * and the app has exactly one palette. See that file's own header.
  */
 @import "@invisible-assistant/tokens/css/desktop";
+@import "./theme.css";
 
 *,
 *::before,
@@ -25,7 +30,11 @@ body {
   font-size: 14px;
   line-height: 1.5;
   color: var(--foreground);
-  background: var(--background);
+  /* Transparent, not `var(--background)`: the widget and the panel are
+     frameless transparent windows whose own shell paints the glass, and a
+     background here would fill their corners with an opaque rectangle. The
+     main window paints its own ground instead (`base.module.css`). */
+  background: transparent;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -46,7 +55,58 @@ button {
   color: inherit;
 }
 
+/*
+ * Native checkboxes come up in the OS accent — a bright system blue that is
+ * the one colour in the window belonging to no palette at all. `accent-color`
+ * hands them the brand fill instead, which is exactly the doc's rule: violet
+ * as a fill, at 4px, and no component rewritten to get there.
+ */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--primary);
+  width: 16px;
+  height: 16px;
+  cursor: default;
+}
+
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/*
+ * Every number is mono (doc §8): timers, dB reads, counts, timestamps, key
+ * chords, file sizes. Mono is what makes a value read as a measurement rather
+ * than as prose, so it is a base rule here instead of a class each surface
+ * remembers to apply.
+ */
+kbd,
+[data-mono] {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/*
+ * Scrollbars, on a dark translucent surface. The default macOS overlay
+ * scrollbar is drawn for a light page and reads as a bright seam over glass.
+ */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background-clip: content-box;
+  background-color: var(--ov-thumb);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ov-line);
 }
