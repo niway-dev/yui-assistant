@@ -1,5 +1,6 @@
 import { app, BrowserWindow } from "electron";
 import { resolveContentProtection } from "../overlay/capture-visibility";
+import { mainWindowMaterial } from "../overlay/glass-material";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
@@ -65,9 +66,14 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     title: "Invisible Assistant",
     autoHideMenuBar: true,
     ...titleBarChrome(),
-    /* The renderer's own ground, so the first paint is never a white flash
-       on a dark app. Kept in step with `--background` in `theme.css`. */
-    backgroundColor: "#0e1013",
+    /* Glass here too. The design doc gives this window an opaque
+       `--surface-page`, on the reasoning that a window which is 80% of the
+       pixels has nothing useful to show through — true of the *content*, and
+       wrong about the feel: seen next to the frosted overlay, an opaque main
+       window reads as a different product. The renderer keeps a dark wash over
+       the material so the body text still has a ground (`base.module.css`);
+       what comes through is colour and depth, not detail. */
+    ...mainWindowMaterial(process.platform),
     ...(process.platform === "linux" && options.icon ? { icon: options.icon } : {}),
     webPreferences: {
       preload: options.preloadPath,

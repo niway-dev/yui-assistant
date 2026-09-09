@@ -72,3 +72,34 @@ export function glassMaterial(platform: NodeJS.Platform): BrowserWindowConstruct
     hasShadow: false,
   };
 }
+
+/**
+ * The same material for the *main* window, which is a different kind of
+ * window and needs a different subset.
+ *
+ * It keeps its frame, its shadow and its opacity-by-default shape — nothing
+ * here says `transparent` or `hasShadow`, because a standard framed window
+ * already has both answers right. All it takes is a clear background colour
+ * so the material has somewhere to show, and the material itself.
+ *
+ * `under-window` rather than the overlay's `hud`: this is a window you look
+ * *at* for minutes at a time with a page of body text on it, not a bar you
+ * glance at, and `hud` is tuned to be dark and heavy enough to read a chip
+ * against. On Linux it stays exactly the opaque page the design doc specifies.
+ */
+export function mainWindowMaterial(platform: NodeJS.Platform): BrowserWindowConstructorOptions {
+  if (platform === "darwin") {
+    return {
+      backgroundColor: "#00000000",
+      vibrancy: "under-window",
+      visualEffectState: "active",
+    };
+  }
+
+  if (platform === "win32") {
+    return { backgroundColor: "#00000000", backgroundMaterial: "acrylic" };
+  }
+
+  // Kept in step with `--background` in `theme.css`.
+  return { backgroundColor: "#0e1013" };
+}
