@@ -1,3 +1,5 @@
+import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
+import { useClickThrough } from "@renderer/app/click-through-context";
 import { usePlatform } from "@renderer/app/platform-context";
 import { useShortcuts } from "@renderer/app/shortcuts-context";
 import { formatAccelerator } from "@renderer/features/settings/shortcut-accelerator";
@@ -45,6 +47,8 @@ export function WidgetSurface() {
   const { shortcuts } = useShortcuts();
   const platform = usePlatform();
   const engine = useTranscriptionState();
+  const { captureVisible } = useCaptureVisibility();
+  const { clickThroughEnabled } = useClickThrough();
   useCutoffRequests();
 
   /** Queued plus the one being transcribed — every segment Stop would discard (spec §7). */
@@ -73,6 +77,11 @@ export function WidgetSurface() {
         // Opens the profile in the main window without ending the session
         // (spec "Shortcuts": the same thing `showBaseApp` does).
         onOpenProfile={() => void window.api.app.showBase()}
+        // The two states the other surfaces show as a banner. This window is
+        // 52px tall and has no room for one, so the widget wears them on its
+        // own edge — read here rather than in `Widget` so that component stays
+        // drivable from plain props (`app.tsx`).
+        exposure={{ captureVisible, clickThrough: clickThroughEnabled }}
       />
     </section>
   );

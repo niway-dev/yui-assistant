@@ -4,16 +4,47 @@
   height: 100%;
 }
 
-/* Deliberately loud — the whole point is that it cannot be missed while the
-   debug/demo capture-visibility override is on (docs/adr/0008). */
-.captureVisibleBanner {
-  padding: 0.375rem 1.25rem;
-  background: #dc2626;
-  color: #ffffff;
+/*
+ * The surface takes the room, the banners take what they need. Stated here
+ * rather than in each surface module because it is a property of this
+ * arrangement — content first, banners pinned after it — not of any one
+ * surface.
+ */
+.shell > :first-child {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/*
+ * Both banners sit at the *bottom* of the window.
+ *
+ * They used to be the first thing in the shell, which put them across the top
+ * — directly over the strip macOS owns on a `hiddenInset` window. The traffic
+ * lights are positioned in window coordinates and do not move, so the banner
+ * was drawn underneath them, and it covered the only region left to drag the
+ * window by. The bottom edge belongs to nobody.
+ *
+ * Nothing about ADR-0008's requirement changes: the indicator is still
+ * painted inside the app's own window, so it still appears in exactly the
+ * captures the override exposes the window to. Only which edge it is on.
+ */
+.captureVisibleBanner,
+.clickThroughBanner {
+  flex: 0 0 auto;
+  padding: 0.4375rem 1.25rem;
   font-size: 0.75rem;
   font-weight: 700;
   text-align: center;
   letter-spacing: 0.01em;
+  /* A banner is a statement about the window, not a handle for it. */
+  -webkit-app-region: no-drag;
+}
+
+/* Deliberately loud — the whole point is that it cannot be missed while the
+   debug/demo capture-visibility override is on (docs/adr/0008). */
+.captureVisibleBanner {
+  background: #dc2626;
+  color: #ffffff;
 }
 
 /* Amber, not red — distinguishable at a glance from .captureVisibleBanner
@@ -21,11 +52,6 @@
    can be true simultaneously; a shared colour would make them impossible to
    tell apart in a screenshot. */
 .clickThroughBanner {
-  padding: 0.375rem 1.25rem;
   background: #d97706;
   color: #1c1917;
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-align: center;
-  letter-spacing: 0.01em;
 }

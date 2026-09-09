@@ -283,3 +283,51 @@ describe("Widget — callbacks", () => {
     expect(props.onToggleState).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * The widget window is the doc's 52px bar and nothing else, so it cannot hold
+ * the banner the other two surfaces render across their bottom edge
+ * (`app.module.css`). It carries the same two states on its own shell instead
+ * — which is what keeps ADR-0008's promise intact on the surface a demo
+ * recording is most likely to be pointed at.
+ */
+describe("Widget — what the window is exposing", () => {
+  it("wears no edge when neither override is on", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+
+    expect(screen.getByTestId("widget")).not.toHaveAttribute("data-exposure");
+  });
+
+  it.each(["collapsed", "expanded"] as const)(
+    "marks %s as capture-visible while content protection is suspended",
+    async (state) => {
+      installSessionApi();
+      await renderWidget(
+        widgetProps({ state, exposure: { captureVisible: true, clickThrough: false } }),
+      );
+
+      expect(screen.getByTestId("widget")).toHaveAttribute("data-exposure", "capture-visible");
+    },
+  );
+
+  it("marks click-through when only that is on", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ exposure: { captureVisible: false, clickThrough: true } }));
+
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-exposure", "click-through");
+  });
+
+  /**
+   * Both can be true at once. Capture-visible wins: one says who can see this
+   * window and the other says where clicks land, and only the first is a
+   * privacy statement — so it is the one that must never be the state hidden
+   * behind the other.
+   */
+  it("shows capture-visible over click-through when both are on", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ exposure: { captureVisible: true, clickThrough: true } }));
+
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-exposure", "capture-visible");
+  });
+});

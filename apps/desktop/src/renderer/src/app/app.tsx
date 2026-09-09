@@ -64,10 +64,17 @@ export function App({ surface }: { surface: AppSurface }) {
   // panel beside it. No header, no navigation — and no onboarding either,
   // which is the base app's own first-run flow and would be an interruption
   // in either of them.
+  /*
+   * The widget gets no banner strip. Its window is the doc's 52px bar and
+   * nothing else (`SESSION_WINDOW_SIZES`), so a strip either covers the
+   * controls or pushes them out of the window — and this is the surface a
+   * demo recording is most likely to be pointed at. It carries the same two
+   * states on its own shell instead, as a coloured edge: see `Widget`'s
+   * `exposure` prop and `widget.module.css`.
+   */
   if (surface === "widget") {
     return (
       <div className={styles.shell}>
-        {banners}
         <WidgetSurface />
       </div>
     );
@@ -76,16 +83,16 @@ export function App({ surface }: { surface: AppSurface }) {
   if (surface === "panel") {
     return (
       <div className={styles.shell}>
-        {banners}
         <PanelSurface />
+        {banners}
       </div>
     );
   }
 
   return (
     <div className={styles.shell}>
-      {banners}
       <BaseApp onReplayOnboarding={() => setReplayOnboarding(true)} />
+      {banners}
       {showOnboarding && <OnboardingFlow onFinish={finishOnboarding} />}
     </div>
   );

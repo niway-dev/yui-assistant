@@ -38,6 +38,31 @@ export interface WidgetProps {
   panelShortcut: string;
   onCapture(): void;
   onOpenProfile(): void;
+  /**
+   * The two window states the other surfaces render as a banner across the
+   * bottom: content protection deliberately suspended (ADR-0008) and
+   * click-through on.
+   *
+   * This window is the doc's 52px bar and nothing else, so a strip would
+   * either cover the controls or push them out of the window — and it is the
+   * surface a demo recording is most likely to be pointed at, so dropping the
+   * indicator was not an option either. The shell wears them as a coloured
+   * edge instead: same information, no layout.
+   */
+  exposure?: { captureVisible: boolean; clickThrough: boolean };
+}
+
+/**
+ * Which edge the widget wears, when both states can be true at once.
+ * Capture-visible wins: one is about who can see this window, the other about
+ * where clicks land, and only the first is a privacy statement.
+ */
+function exposureState(
+  exposure: WidgetProps["exposure"],
+): "capture-visible" | "click-through" | undefined {
+  if (exposure?.captureVisible) return "capture-visible";
+  if (exposure?.clickThrough) return "click-through";
+  return undefined;
 }
 
 /** The session's audio mode, named for the person rather than for the setting. */
@@ -283,7 +308,12 @@ export function Widget(props: WidgetProps) {
 
   if (collapsed) {
     return (
-      <div className={styles.bar} data-testid="widget" data-state="collapsed">
+      <div
+        className={styles.bar}
+        data-testid="widget"
+        data-state="collapsed"
+        data-exposure={exposureState(props.exposure)}
+      >
         <div className={styles.barRow}>
           <DragHandle />
           <PauseControl
@@ -313,7 +343,12 @@ export function Widget(props: WidgetProps) {
   }
 
   return (
-    <div className={styles.card} data-testid="widget" data-state="expanded">
+    <div
+      className={styles.card}
+      data-testid="widget"
+      data-state="expanded"
+      data-exposure={exposureState(props.exposure)}
+    >
       <div className={styles.barRow}>
         <DragHandle />
         <PauseControl

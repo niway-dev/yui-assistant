@@ -8,10 +8,14 @@
  * No padding, for the same reason as the widget's surface: the OS material
  * fills the window rect, so the shell fills it too and the shadow is the OS's.
  */
+/*
+ * No `height: 100%`: the app shell hands this whatever is left after the
+ * capture-visible / click-through banners, which are pinned under it. A fixed
+ * 100% would claim the window's whole height and push them out of it.
+ */
 .surface {
   display: flex;
   flex-direction: column;
-  height: 100%;
   min-height: 0;
 }
 
