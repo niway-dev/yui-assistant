@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { useTranslations } from "@invisible-assistant/i18n";
+import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import {
   projectThread,
@@ -69,6 +69,12 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
   ref,
 ) {
   const t = useTranslations();
+  // Read once here and handed down as a prop, rather than each bubble reading
+  // `useLocale()` itself: a context subscription re-renders its consumers
+  // whenever the provider's value object changes, which bypasses the
+  // value-based memo every leaf bubble relies on. A string prop goes through
+  // that memo like any other field (`thread-view.performance.test.tsx`).
+  const locale = useLocale();
   const rows = useMemo(() => projectThread(events, options), [events, options]);
   const containerRef = useRef<HTMLDivElement>(null);
   const [focusedAskKey, setFocusedAskKey] = useState<string | null>(null);
@@ -131,6 +137,7 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
           <ThreadRowView
             key={rowKey(row)}
             row={row}
+            locale={locale}
             focused={row.kind === "ask" && rowKey(row) === focusedAskKey}
           />
         ))
@@ -139,10 +146,18 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
   );
 });
 
-function ThreadRowView({ row, focused }: { row: ThreadRow; focused: boolean }) {
+function ThreadRowView({
+  row,
+  locale,
+  focused,
+}: {
+  row: ThreadRow;
+  locale: string;
+  focused: boolean;
+}) {
   switch (row.kind) {
     case "speech":
-      return <SpeechBubble row={row} />;
+      return <SpeechBubble row={row} locale={locale} />;
     case "screen":
       return <ScreenshotThumbnail row={row} />;
     case "ask":
