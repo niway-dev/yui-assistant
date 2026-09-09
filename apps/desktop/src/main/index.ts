@@ -35,7 +35,8 @@ import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
 import {
-  buildReasoningProviderResolvers,
+  buildAskProviderResolver,
+  buildDigestProviderResolver,
   SessionManager,
   sessionSettingsFrom,
 } from "./session/session-manager";
@@ -250,20 +251,25 @@ async function bootstrap(): Promise<void> {
     });
 
   /**
-   * The Ask path gets a resolver that prefers the live session's own
-   * `reasoningMode`; the digest gets one that always reads the global
-   * preference and never touches `getCurrentSession()` at all —
-   * `buildReasoningProviderResolvers`'s own doc comment
-   * (`session-manager.ts`) has the full account, including N1
-   * (`task-5-rereview.md`), the bug this factory exists to make
-   * structurally impossible to reintroduce. `sessionManager` is declared
-   * further down in this file but safe to reference inside
-   * `getCurrentSession` here: that callback only ever runs later, once an
-   * Ask is actually in flight — the same forward-reference pattern
-   * `panel`/`router` already rely on elsewhere in `bootstrap()`.
+   * Two separate builders, not one factory returning two closures —
+   * `buildDigestProviderResolver`'s `deps` parameter has no
+   * `getCurrentSession` field at all, so the digest resolver cannot be
+   * handed one to call even by a future one-line edit inside it. See
+   * `buildDigestProviderResolver`'s own doc comment (`session-manager.ts`)
+   * for why that distinction is the actual fix for N1/New 1
+   * (`task-5-rereview.md`, `task-5-rereview-2.md`) rather than a
+   * restatement of it. `sessionManager` is declared further down in this
+   * file but safe to reference inside `getCurrentSession` here: that
+   * callback only ever runs later, once an Ask is actually in flight — the
+   * same forward-reference pattern `panel`/`router` already rely on
+   * elsewhere in `bootstrap()`.
    */
-  const { resolveProviderForAsk, resolveProviderForDigest } = buildReasoningProviderResolvers({
+  const resolveProviderForAsk = buildAskProviderResolver({
     getCurrentSession: () => sessionManager.getCurrentSession(),
+    getGlobalReasoningMode: () => settings.get().reasoningMode,
+    resolveProviderWithMode,
+  });
+  const resolveProviderForDigest = buildDigestProviderResolver({
     getGlobalReasoningMode: () => settings.get().reasoningMode,
     resolveProviderWithMode,
   });

@@ -11,7 +11,8 @@ import { createSession } from "@invisible-assistant/overlay-core/session-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentSession, SessionSettings } from "@shared/types";
 import {
-  buildReasoningProviderResolvers,
+  buildAskProviderResolver,
+  buildDigestProviderResolver,
   resolveEffectiveReasoningMode,
   SessionManager,
 } from "./session-manager";
@@ -64,7 +65,7 @@ describe("resolveEffectiveReasoningMode (I2, task-5-review.md)", () => {
   });
 });
 
-describe("buildReasoningProviderResolvers (N1, task-5-rereview.md)", () => {
+describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rereview.md; New 1, task-5-rereview-2.md)", () => {
   function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
     return {
       sessionId: "session-b",
@@ -74,11 +75,9 @@ describe("buildReasoningProviderResolvers (N1, task-5-rereview.md)", () => {
     };
   }
 
-  it("resolveProviderForDigest resolves against the global preference alone, regardless of which session is live", async () => {
+  it("buildDigestProviderResolver resolves against the global preference alone — its deps type has no getCurrentSession to call at all", async () => {
     const calls: SessionSettings["reasoningMode"][] = [];
-    const { resolveProviderForDigest } = buildReasoningProviderResolvers({
-      // Some *other* session happens to be live — must never be read.
-      getCurrentSession: () => currentSession("gemini"),
+    const resolveProviderForDigest = buildDigestProviderResolver({
       getGlobalReasoningMode: () => "local-llama",
       resolveProviderWithMode: async (_profile, reasoningMode) => {
         calls.push(reasoningMode);
@@ -91,9 +90,9 @@ describe("buildReasoningProviderResolvers (N1, task-5-rereview.md)", () => {
     expect(calls).toEqual(["local-llama"]);
   });
 
-  it("resolveProviderForAsk still prefers the live session's own mode — round 1's fix, unregressed", async () => {
+  it("buildAskProviderResolver still prefers the live session's own mode — round 1's fix, unregressed", async () => {
     const calls: SessionSettings["reasoningMode"][] = [];
-    const { resolveProviderForAsk } = buildReasoningProviderResolvers({
+    const resolveProviderForAsk = buildAskProviderResolver({
       getCurrentSession: () => currentSession("local-llama"),
       getGlobalReasoningMode: () => "gemini",
       resolveProviderWithMode: async (_profile, reasoningMode) => {
@@ -127,8 +126,11 @@ describe("buildReasoningProviderResolvers (N1, task-5-rereview.md)", () => {
         onFinished = resolve;
       });
 
-    const { resolveProviderForDigest } = buildReasoningProviderResolvers({
-      getCurrentSession: () => manager.getCurrentSession(),
+    // No `getCurrentSession` here at all — `manager` is in scope (used
+    // below, to start/close sessions), but `buildDigestProviderResolver`'s
+    // own parameter type has no field that could read it, unlike round 2's
+    // shared-`deps` factory this replaces (New 1, task-5-rereview-2.md).
+    const resolveProviderForDigest = buildDigestProviderResolver({
       getGlobalReasoningMode: () => "local-llama",
       resolveProviderWithMode: async (_profile, reasoningMode) => {
         calls.push(reasoningMode);

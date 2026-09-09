@@ -204,9 +204,12 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
             model is phrasing content, which a <p> is not, and nesting it
             there also made clicking the note activate the label. Tied to
             the field with aria-describedby instead, which does not care
-            about DOM position — see N2, task-5-rereview.md. */}
+            about DOM position — see N2, task-5-rereview.md. `.fieldNote`,
+            not `.hint` (its own doc comment, profiles.module.css) — spaced
+            to read as attached to the input above it rather than the
+            confidential checkbox below (New 2, task-5-rereview-2.md). */}
         {looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model) && (
-          <p id="profile-model-note" className={styles.hint}>
+          <p id="profile-model-note" className={styles.fieldNote}>
             {t("profiles.modelUnknownLocalId")}
           </p>
         )}
