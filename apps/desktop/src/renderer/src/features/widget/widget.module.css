@@ -219,10 +219,15 @@
   border-bottom: 1px solid var(--ov-line);
 }
 
-.row:last-of-type {
-  border-bottom: none;
-}
-
+/*
+ * Every `.row` keeps its rule. There is deliberately no "last one loses the
+ * border" exception here: the two rows are not adjacent siblings of one type —
+ * the profile row is a `<section>` and the display row a `<div>` with
+ * `.actions` after it — so `:last-of-type` matched the profile row and left
+ * the display row bordered, which is the opposite of what it looked like it
+ * said. Both borders are wanted anyway: one separates the profile from the
+ * session block, the other separates the readings from the actions.
+ */
 .rowText {
   min-width: 0;
 }

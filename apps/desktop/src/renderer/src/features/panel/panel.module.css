@@ -159,8 +159,14 @@
  * capping itself. `ThreadView`'s own `max-height` exists for History's
  * unbounded page; here it would leave the bottom of the panel empty while the
  * thread scrolled inside a short box in the middle of it.
+ *
+ * Written as a descendant selector purely for specificity. Both this class and
+ * `.thread` land on the same element, at equal weight, so which `max-height`
+ * wins would otherwise be decided by the order the two CSS modules happen to
+ * be bundled in — the cap would come back the day an import moves, and it
+ * would come back silently.
  */
-.threadScroll {
+.threadTab .threadScroll {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
