@@ -338,6 +338,14 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     expect(noServer.ok).toBe(false);
     if (noServer.ok) throw new Error("unreachable");
 
+    // Pinned verbatim (N3, task-5-rereview.md): this string is user-facing
+    // — it is what a person sees when they pick local reasoning and none is
+    // ready — and it must stay honest about there being no download route
+    // in this build (I3), not drift back toward "download one in Settings"
+    // silently.
+    expect(noModel.reason).toBe(
+      "No local model is ready to run yet — none in this catalog can be downloaded in this build yet.",
+    );
     expect(noModel.reason).not.toBe(noServer.reason);
     expect(createLocalProvider).not.toHaveBeenCalled();
   });

@@ -43,11 +43,11 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
 }
 
 /**
- * Which reasoning-mode preference a live call should resolve against: the
+ * Which reasoning-mode preference a *live Ask* should resolve against: the
  * *current* session's own frozen `SessionSettings.reasoningMode` when one
  * is active, `globalMode` (`AppSettings.reasoningMode`) otherwise.
- * `index.ts`'s `resolveProvider` closure is the one real caller — pulled
- * out as a pure function so the choice itself is unit-testable without
+ * `index.ts`'s `resolveProviderForAsk` is the one real caller — pulled out
+ * as a pure function so the choice itself is unit-testable without
  * standing up a whole `SessionManager`/Electron composition.
  *
  * Closes I2 (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-review.md`):
@@ -58,23 +58,80 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
  * never read back, so picking "Local model" on Home changed nothing about
  * what actually answered.
  *
- * Deliberately narrower than "make the session's choice take effect
- * everywhere `resolveProvider` is called": it covers the live Ask path
- * only. The post-session digest (`SessionManager.runDigestDetached`) always
- * receives the global preference, unchanged — by the time a digest runs,
- * `closeSession()` has already cleared the current session, and a resumed
- * or manually-retried digest runs for a session that may not be the
- * current one at all. Making the digest honour that specific session's own
- * `reasoningMode` too would mean threading each session's stored settings
- * through the digest plumbing — a materially larger change than this fix
- * task's contained scope. See `index.ts`'s own call site comment and
- * `task-5-fix-report.md`'s I2 section.
+ * **The post-session digest never calls this function.** An earlier
+ * version of this fix had `index.ts` hand *one* shared closure to both the
+ * Ask path and the digest, this function's `currentSession` read at call
+ * time inside it — which meant a digest resolved against whatever session
+ * happened to be live *when the digest itself ran*, not the digested
+ * session's own choice and not the global preference either (N1,
+ * `task-5-rereview.md`: reachable through History's manual "Generate
+ * summary" retry, or the `closeSession` → un-awaited `runDigestDetached`
+ * race). `index.ts`'s `resolveProviderForDigest` now passes the global
+ * preference directly, explicitly, without going through this function or
+ * consulting `getCurrentSession()` at all — see that closure's own
+ * comment. Threading each session's *own* stored settings through the
+ * digest plumbing instead (so a digest could honour the mode the digested
+ * session itself was started with) remains a materially larger change,
+ * out of this fix task's contained scope; the global preference is the
+ * fallback this function documents, not a placeholder for that.
  */
 export function resolveEffectiveReasoningMode(
   currentSession: CurrentSession | null,
   globalMode: ReasoningMode,
 ): ReasoningMode {
   return currentSession?.settings.reasoningMode ?? globalMode;
+}
+
+/** A profile as `resolveReasoningProvider` (`reasoning-provider.ts`) needs it — duplicated here rather than imported, to keep this file free of a main-only module. */
+export interface ReasoningProviderProfile {
+  slug: string;
+  confidential: boolean;
+  model?: string | null;
+}
+
+/**
+ * Builds the Ask path's and the digest path's own resolvers from one shared
+ * `resolveProviderWithMode` core — each passing it a genuinely different
+ * `reasoningMode`, as an explicit argument, rather than a single closure
+ * reaching out and grabbing ambient session state at call time (N1,
+ * `task-5-rereview.md`). `index.ts`'s `bootstrap()` is the one real caller;
+ * pulled out as a pure factory over injected dependencies so the *wiring
+ * itself* — which resolver reads the session, which one never does — is
+ * unit-testable without standing up a whole Electron composition, which is
+ * exactly the gap that let the original bug (one shared closure) ship
+ * untested.
+ *
+ * - `resolveProviderForAsk`: `resolveEffectiveReasoningMode(getCurrentSession(), …)`
+ *   — the live session's own choice, falling back to the global preference.
+ *   This is round 1's fix and must keep working exactly as before.
+ * - `resolveProviderForDigest`: `getGlobalReasoningMode()` directly. Never
+ *   calls `getCurrentSession()` at all — not "falls back to it when no
+ *   session is active," genuinely never reads it, so a digest for session A
+ *   cannot resolve against whatever session happens to be live when that
+ *   digest actually runs (a manual "Generate summary" retry during another
+ *   session, or the `closeSession` → un-awaited `runDigestDetached` race —
+ *   see `resolveEffectiveReasoningMode`'s own doc comment for both).
+ */
+export function buildReasoningProviderResolvers(deps: {
+  getCurrentSession: () => CurrentSession | null;
+  getGlobalReasoningMode: () => ReasoningMode;
+  resolveProviderWithMode: (
+    profile: ReasoningProviderProfile,
+    reasoningMode: ReasoningMode,
+  ) => Promise<ReasoningSessionResult>;
+}): {
+  resolveProviderForAsk: (profile: ReasoningProviderProfile) => Promise<ReasoningSessionResult>;
+  resolveProviderForDigest: (profile: ReasoningProviderProfile) => Promise<ReasoningSessionResult>;
+} {
+  return {
+    resolveProviderForAsk: (profile) =>
+      deps.resolveProviderWithMode(
+        profile,
+        resolveEffectiveReasoningMode(deps.getCurrentSession(), deps.getGlobalReasoningMode()),
+      ),
+    resolveProviderForDigest: (profile) =>
+      deps.resolveProviderWithMode(profile, deps.getGlobalReasoningMode()),
+  };
 }
 
 export interface SessionEventLog {

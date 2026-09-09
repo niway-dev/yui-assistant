@@ -52,15 +52,18 @@ export interface ResolveReasoningProviderDeps {
   credentialsStore: CredentialsStore;
   profilesRoot: string;
   /**
-   * The reasoning-mode preference (D14) to resolve against for this call.
-   * `index.ts`'s composition passes the *live session's own*
-   * `SessionSettings.reasoningMode` when one is active, falling back to
-   * `AppSettings.reasoningMode` (the global preference) only when it is
-   * not — see that call site's own comment for why, and for the one path
-   * (the post-session digest) that still always receives the global value.
-   * The field name is unchanged from when this was always the global
-   * preference; every other caller (tests, the digest path) still passes
-   * exactly that.
+   * The reasoning-mode preference (D14) to resolve against for this call —
+   * an explicit argument this file itself never derives. `index.ts` builds
+   * two resolvers over the same underlying call (`resolveProviderWithMode`,
+   * `buildReasoningProviderResolvers` in `session-manager.ts`): the Ask
+   * path's passes the *live session's own* `SessionSettings.reasoningMode`
+   * (falling back to `AppSettings.reasoningMode`, the global preference,
+   * only when no session is active), and the digest path's always passes
+   * the global preference, never a session's — see
+   * `buildReasoningProviderResolvers`'s own doc comment
+   * (`session-manager.ts`) for why the two must not be the same closure
+   * (N1, `task-5-rereview.md`). The field name predates that split and is
+   * unchanged; every test in this file still passes it directly.
    */
   globalReasoningMode: ReasoningMode;
   /**

@@ -6,6 +6,7 @@ import {
   DEFAULT_LLM_MODEL_ID,
   IPC_CHANNELS,
   LLM_CATALOG,
+  SETTINGS_PATCH_FIELDS,
   type AppSettings,
   type ShortcutSettings,
 } from "@shared/types";
@@ -113,7 +114,14 @@ describe("settings IPC — settings:update", () => {
     const store = register();
     const handler = handlerFor(IPC_CHANNELS.settingsUpdate);
 
-    const patch: Partial<AppSettings> = {
+    // One representative valid value per field in `SETTINGS_PATCH_FIELDS`,
+    // typed to require exactly that field set — not a hand-maintained
+    // literal a reader has to keep in sync by eye. A field added to the
+    // shared allow-list without a value added here fails to *compile*
+    // (`Type '...' is missing the following properties...`), so "every"
+    // in this test's name stays true instead of merely being true today
+    // (N5, task-5-rereview.md).
+    const valueFor: { [K in (typeof SETTINGS_PATCH_FIELDS)[number]]: AppSettings[K] } = {
       locale: "es",
       theme: "dark",
       audioMode: "microphone",
@@ -124,12 +132,15 @@ describe("settings IPC — settings:update", () => {
       transcriptionModelId: store.get().transcriptionModelId,
       localReasoningModelId: OTHER_LLM_MODEL_ID,
     };
+    const patch: Partial<AppSettings> = Object.fromEntries(
+      SETTINGS_PATCH_FIELDS.map((field) => [field, valueFor[field]]),
+    );
 
     const result = (await handler({}, patch)) as AppSettings;
 
-    for (const [key, value] of Object.entries(patch)) {
-      expect(result[key as keyof AppSettings]).toEqual(value);
-      expect(store.get()[key as keyof AppSettings]).toEqual(value);
+    for (const field of SETTINGS_PATCH_FIELDS) {
+      expect(result[field]).toEqual(valueFor[field]);
+      expect(store.get()[field]).toEqual(valueFor[field]);
     }
   });
 });

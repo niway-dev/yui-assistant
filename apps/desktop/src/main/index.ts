@@ -4,7 +4,7 @@ import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 import { app, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
-import { IPC_CHANNELS, llmCatalogEntry, type AppSurface } from "@shared/types";
+import { IPC_CHANNELS, llmCatalogEntry, type AppSurface, type ReasoningMode } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
 import { computeLocalReasoningAvailable, resolveReasoningProvider } from "./ai/reasoning-provider";
@@ -35,7 +35,7 @@ import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
 import {
-  resolveEffectiveReasoningMode,
+  buildReasoningProviderResolvers,
   SessionManager,
   sessionSettingsFrom,
 } from "./session/session-manager";
@@ -183,9 +183,10 @@ async function bootstrap(): Promise<void> {
   // constructs a `CredentialsStore` with it; every unit test injects a fake
   // `SafeStorageLike` instead (`credentials-store.test.ts`), and the real
   // round trip is proven by `e2e/credentials-safe-storage.spec.ts`. Moved
-  // ahead of Phase 9's SessionManager below so its own `resolveProvider`
-  // can reuse `resolveReasoningProvider` exactly as Ask does — no separate
-  // credential/provider wiring for the digest.
+  // ahead of Phase 9's SessionManager below so its own resolver
+  // (`resolveProviderForDigest`) can reuse `resolveReasoningProvider`
+  // exactly as Ask does — no separate credential/provider wiring for the
+  // digest.
   const credentialsStore = new CredentialsStore(join(userData, "credentials.json"), safeStorage);
   registerCredentialsIpc(credentialsStore);
 
@@ -202,9 +203,10 @@ async function bootstrap(): Promise<void> {
   // a real check instead of a hardcoded constant.
   // `reasoning-provider.ts`/`reasoning-session.ts` both take it as a real
   // parameter, so this remains the one place that decides what to pass.
-  // Digest (Phase 9) reuses this exact same function — see `SessionManager`'s
-  // `resolveProvider` below — so a confidential profile's digest is refused
-  // by the identical gate, for the identical reason, with no second check.
+  // Digest (Phase 9) reuses the same `resolveProviderWithMode` core — see
+  // `resolveProviderForDigest` below — so a confidential profile's digest
+  // is refused by the identical gate, for the identical reason, with no
+  // second check.
   // `computeLocalReasoningAvailable` runs fresh inside this closure on
   // every Ask and every digest, deliberately — not once at bootstrap and
   // cached — so a model that finishes downloading (or a binary that gets
@@ -214,27 +216,24 @@ async function bootstrap(): Promise<void> {
   // filesystem checks on the main process thread, not a hazard worth
   // trading away for that.
   //
-  // I2 (task-5-review.md): `globalReasoningMode` below is resolved through
-  // `resolveEffectiveReasoningMode` (`session-manager.ts`), which prefers
-  // the *live* session's own `SessionSettings.reasoningMode` over the
-  // global preference — see that function's own doc comment for why, and
-  // for the one path (the post-session digest) it deliberately does not
-  // cover. `sessionManager` is declared further down in this file but safe
-  // to reference here: this closure only ever runs later, once an Ask is
-  // actually in flight — the same forward-reference pattern `panel`/`router`
-  // already rely on elsewhere in `bootstrap()`.
-  const resolveProvider = (profile: {
-    slug: string;
-    confidential: boolean;
-    model?: string | null;
-  }) =>
+  // I2/N1 (task-5-review.md, task-5-rereview.md): `reasoningMode` is an
+  // explicit parameter here, not something this closure reaches out and
+  // grabs — the two call sites below pass genuinely different values, and
+  // handing both the *same* closure (which used to read
+  // `sessionManager.getCurrentSession()` at call time) let a digest for one
+  // session resolve against whichever *other* session happened to be live
+  // the moment its digest actually ran, not the digested session's own
+  // choice and not the global preference either. See
+  // `resolveProviderForAsk`/`resolveProviderForDigest` below for which
+  // value each path passes and why.
+  const resolveProviderWithMode = (
+    profile: { slug: string; confidential: boolean; model?: string | null },
+    reasoningMode: ReasoningMode,
+  ) =>
     resolveReasoningProvider(profile, {
       credentialsStore,
       profilesRoot,
-      globalReasoningMode: resolveEffectiveReasoningMode(
-        sessionManager.getCurrentSession(),
-        settings.get().reasoningMode,
-      ),
+      globalReasoningMode: reasoningMode,
       localReasoningAvailable: computeLocalReasoningAvailable(
         userData,
         llmCatalogEntry(settings.get().localReasoningModelId) ?? undefined,
@@ -249,6 +248,25 @@ async function bootstrap(): Promise<void> {
       // outside this block: nothing here starts the server" section.
       localReasoningBaseUrl: null,
     });
+
+  /**
+   * The Ask path gets a resolver that prefers the live session's own
+   * `reasoningMode`; the digest gets one that always reads the global
+   * preference and never touches `getCurrentSession()` at all —
+   * `buildReasoningProviderResolvers`'s own doc comment
+   * (`session-manager.ts`) has the full account, including N1
+   * (`task-5-rereview.md`), the bug this factory exists to make
+   * structurally impossible to reintroduce. `sessionManager` is declared
+   * further down in this file but safe to reference inside
+   * `getCurrentSession` here: that callback only ever runs later, once an
+   * Ask is actually in flight — the same forward-reference pattern
+   * `panel`/`router` already rely on elsewhere in `bootstrap()`.
+   */
+  const { resolveProviderForAsk, resolveProviderForDigest } = buildReasoningProviderResolvers({
+    getCurrentSession: () => sessionManager.getCurrentSession(),
+    getGlobalReasoningMode: () => settings.get().reasoningMode,
+    resolveProviderWithMode,
+  });
 
   // docs/execution-plan.md Phase 9: session = folder, and the post-session
   // digest loop (D17/D24/D26). Replaces Phase 7/8's single fixed placeholder
@@ -266,7 +284,7 @@ async function bootstrap(): Promise<void> {
   const sessionManager = new SessionManager({
     sessionsRoot,
     profilesRoot,
-    resolveProvider,
+    resolveProvider: resolveProviderForDigest,
     defaultSettings: () => sessionSettingsFrom(settings.get()),
     onDigestStarted: (sessionId) => {
       broadcastToAllWindows(IPC_CHANNELS.sessionDigestStarted, sessionId);
@@ -307,7 +325,7 @@ async function bootstrap(): Promise<void> {
   // The language-model counterpart (Phase 11 Task 5) — `llm-models.ipc.ts`'s
   // own doc comment explains the two real differences from `models.ipc.ts`
   // just above. `getLocalReasoningModelId` is read fresh on every call, the
-  // same "never cached" contract `resolveProvider`'s own
+  // same "never cached" contract `resolveProviderWithMode`'s own
   // `computeLocalReasoningAvailable` call keeps.
   registerLlmModelsIpc({
     userData,
@@ -357,7 +375,7 @@ async function bootstrap(): Promise<void> {
     askSessionDeps: {
       profilesRoot,
       eventLog: sessionManager.eventLog,
-      resolveProvider,
+      resolveProvider: resolveProviderForAsk,
       readScreenshotAsDataUrl: (imageRef: string) => {
         const screenshotsRoot = sessionManager.getScreenshotsRoot();
         return screenshotsRoot

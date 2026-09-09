@@ -193,11 +193,23 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
             disabled={documentRegion.state === "conflict"}
             onChange={(event) => documentRegion.update({ model: event.target.value || undefined })}
             onBlur={() => void documentRegion.flush()}
+            aria-describedby={
+              looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model)
+                ? "profile-model-note"
+                : undefined
+            }
           />
-          {looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model) && (
-            <p className={styles.hint}>{t("profiles.modelUnknownLocalId")}</p>
-          )}
         </label>
+        {/* Outside the <label> above, not inside it: a <label>'s content
+            model is phrasing content, which a <p> is not, and nesting it
+            there also made clicking the note activate the label. Tied to
+            the field with aria-describedby instead, which does not care
+            about DOM position — see N2, task-5-rereview.md. */}
+        {looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model) && (
+          <p id="profile-model-note" className={styles.hint}>
+            {t("profiles.modelUnknownLocalId")}
+          </p>
+        )}
 
         <label className={styles.checkboxField}>
           <input
