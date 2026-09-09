@@ -7,22 +7,19 @@ import type { SessionWindowLayout } from "@shared/types";
  * a hand-edited or stale *stored* size, and the widget's size is not stored —
  * it is derived from its state, every time.
  *
- * These are window sizes, and the widget the design doc measures is the glass
- * shell *inside* them: 52px tall collapsed, 272px wide expanded (§7.1, §7.2).
- * The difference is the transparent margin `widget-surface.module.css` keeps
- * around the shell so its drop shadow has somewhere to fall — a frameless
- * window draws no shadow of its own (`hasShadow: false`), so the shadow that
- * separates the widget from a bright backdrop has to be painted by CSS, and a
- * shell flush against the window edge would clip it.
+ * These are the design doc's own numbers, unmodified: a 52px-tall bar
+ * collapsed, a 272px-wide card expanded (§7.1, §7.2).
  *
- * The margin is `SHELL_MARGIN` on every side, so the two numbers stay derived
- * from the doc's rather than drifting from it by hand.
+ * They used to carry a 10px margin on every side, which is where the shell's
+ * CSS drop shadow fell on a window that drew none of its own. The shadow
+ * comes from the OS now (`glassMaterial`), and the OS material fills the
+ * window rect — so that margin would render as a frosted halo around the
+ * shell rather than as empty space. The shell fills the window instead, and
+ * the window is exactly the widget.
  */
-const SHELL_MARGIN = 10;
-
 export const SESSION_WINDOW_SIZES = {
-  collapsed: { width: 400 + SHELL_MARGIN * 2, height: 52 + SHELL_MARGIN * 2 },
-  expanded: { width: 272 + SHELL_MARGIN * 2, height: 420 + SHELL_MARGIN * 2 },
+  collapsed: { width: 400, height: 52 },
+  expanded: { width: 272, height: 420 },
 } as const;
 
 export interface ResolvedSessionWindowSize {

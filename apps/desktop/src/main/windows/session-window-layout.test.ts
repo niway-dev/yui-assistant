@@ -3,27 +3,27 @@ import { MIN_WINDOW_SIZE } from "../overlay/overlay-window-state";
 import { resolveSessionWindowSize, SESSION_WINDOW_SIZES } from "./session-window-layout";
 
 describe("resolveSessionWindowSize", () => {
-  /** The doc's 52px-tall bar plus the 10px transparent margin the shell's drop shadow falls into. */
+  /** The doc's 52px-tall bar, and the window is exactly the bar. */
   it("collapsed: the widget's fixed collapsed size, not resizable", () => {
     expect(resolveSessionWindowSize({ widget: "collapsed" })).toEqual({
-      width: 420,
-      height: 72,
+      width: 400,
+      height: 52,
       resizable: false,
     });
   });
 
-  /** The doc's 272px-wide card, plus the same margin on every side. */
+  /** The doc's 272px-wide card, likewise. */
   it("expanded: the widget's fixed expanded size, not resizable", () => {
     expect(resolveSessionWindowSize({ widget: "expanded" })).toEqual({
-      width: 292,
-      height: 440,
+      width: 272,
+      height: 420,
       resizable: false,
     });
   });
 
-  it("collapsed size is never clamped to MIN_WINDOW_SIZE, even though 72 < 240", () => {
+  it("collapsed size is never clamped to MIN_WINDOW_SIZE, even though 52 < 240", () => {
     const result = resolveSessionWindowSize({ widget: "collapsed" });
-    expect(result.height).toBe(72);
+    expect(result.height).toBe(52);
     expect(result.height).toBeLessThan(MIN_WINDOW_SIZE.height);
   });
 
