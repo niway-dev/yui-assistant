@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { isRunnable, type DownloadOutcome, type LlmModelState } from "@shared/types";
+import { isRunnable, type LlmModelState } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
 import { useSession } from "@renderer/features/session/session-context";
-import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { formatModelSize } from "./model-size";
-import styles from "./language-model-section.module.css";
+import styles from "./catalog-row.module.css";
 
 /**
  * The language-model control (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-brief.md`),
@@ -26,6 +25,11 @@ import styles from "./language-model-section.module.css";
  * "wrapper that fits both by accident" the plan's own self-review warns
  * against — see this file's `LanguageModelRow` instead.
  *
+ * There is no Download/Delete here at all, unlike `model-section.tsx`:
+ * `window.api.llmModels` ships only `list`/`available` — no shipped catalog
+ * entry carries a download source yet (Task 7, deferred). See
+ * `IPC_CHANNELS.llmModelsList`'s own doc comment.
+ *
  * Selection here writes `AppSettings.localReasoningModelId` — the exact
  * counterpart of `transcriptionModelId` on the Whisper side, and the one
  * `reasoning-provider.ts`'s `computeLocalReasoningAvailable` judges (see
@@ -38,60 +42,34 @@ import styles from "./language-model-section.module.css";
  * The rule that outlives this task: never a claim that one model is
  * better, faster, or recommended. Language coverage is descriptive catalog
  * metadata (`entry.languages`), stated as what the model card says, never
- * as a tested claim.
+ * as a tested claim. `data-testid="language-model-section"` wraps the
+ * `<Card>` itself, not just its body, so this rule's own guard test covers
+ * the title and hint too — `<Card>` renders both in a `<header>` sibling of
+ * its children, outside anything a testid placed only inside the card body
+ * would catch.
  */
 export function LanguageModelSection() {
   const t = useTranslations();
   const { currentSession } = useSession();
   const { settings, setLocalReasoningModelId } = useSettings();
   const [models, setModels] = useState<LlmModelState[]>([]);
-  const [issues, setIssues] = useState<Record<string, string | null>>({});
-  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const blockedBySession = currentSession !== null;
 
-  const refresh = async (): Promise<void> => {
-    setModels(await window.api.llmModels.list());
-  };
-
   useEffect(() => {
-    void refresh();
+    void window.api.llmModels.list().then(setModels);
   }, []);
-
-  const runAction = async (modelId: string, action: () => Promise<void>): Promise<void> => {
-    setPendingIds((current) => new Set(current).add(modelId));
-    try {
-      await action();
-    } finally {
-      setPendingIds((current) => {
-        const next = new Set(current);
-        next.delete(modelId);
-        return next;
-      });
-      await refresh();
-    }
-  };
-
-  const download = (modelId: string): void => {
-    void runAction(modelId, async () => {
-      const outcome = await window.api.llmModels.download(modelId);
-      setIssues((current) => ({ ...current, [modelId]: describeDownloadIssue(outcome) }));
-    });
-  };
-
-  const remove = (modelId: string): void => {
-    void runAction(modelId, () => window.api.llmModels.remove(modelId));
-  };
 
   const select = (modelId: string): void => {
     void setLocalReasoningModelId(modelId);
   };
 
   return (
-    <Card title={t("languageModel.title")} description={t("languageModel.hint")}>
-      <div data-testid="language-model-section">
+    <div data-testid="language-model-section">
+      <Card title={t("languageModel.title")} description={t("languageModel.hint")}>
         <p className={styles.nextSession}>
           {t("languageModel.nextSession", { model: settings.localReasoningModelId })}
         </p>
+        <p className={styles.meta}>{t("languageModel.notDownloadableYet")}</p>
         {blockedBySession && (
           <p className={styles.warning} role="alert">
             {t("languageModel.blockedBySession")}
@@ -103,16 +81,13 @@ export function LanguageModelSection() {
               key={model.entry.id}
               model={model}
               selected={settings.localReasoningModelId === model.entry.id}
-              disabled={blockedBySession || pendingIds.has(model.entry.id)}
-              issue={issues[model.entry.id] ?? null}
+              disabled={blockedBySession}
               onSelect={() => select(model.entry.id)}
-              onDownload={() => download(model.entry.id)}
-              onRemove={() => remove(model.entry.id)}
             />
           ))}
         </div>
-      </div>
-    </Card>
+      </Card>
+    </div>
   );
 }
 
@@ -120,42 +95,10 @@ interface LanguageModelRowProps {
   model: LlmModelState;
   selected: boolean;
   disabled: boolean;
-  issue: string | null;
   onSelect: () => void;
-  onDownload: () => void;
-  onRemove: () => void;
 }
 
-/**
- * `outcome.message` verbatim for "failed" — main's own wording (see
- * `llm-models.ipc.ts`'s own doc comment on why nothing here can succeed
- * yet). "checksum-failed" and "cancelled" are handled for completeness —
- * every `DownloadOutcome` variant this app has, not only the one this
- * module's own download handler currently returns — rather than a
- * non-exhaustive switch a future variant could silently fall through.
- */
-function describeDownloadIssue(outcome: DownloadOutcome): string | null {
-  switch (outcome.status) {
-    case "done":
-      return null;
-    case "failed":
-      return outcome.message;
-    case "checksum-failed":
-      return `Expected checksum ${outcome.expected}, got ${outcome.actual}.`;
-    case "cancelled":
-      return null;
-  }
-}
-
-function LanguageModelRow({
-  model,
-  selected,
-  disabled,
-  issue,
-  onSelect,
-  onDownload,
-  onRemove,
-}: LanguageModelRowProps) {
+function LanguageModelRow({ model, selected, disabled, onSelect }: LanguageModelRowProps) {
   const t = useTranslations();
   const { entry, onDisk } = model;
   // An unverified entry cannot run at all — the whole row stays inert
@@ -189,26 +132,8 @@ function LanguageModelRow({
           ) : (
             <p className={styles.unverified}>{t("languageModel.unverified")}</p>
           )}
-          {issue && (
-            <p className={styles.warning} role="alert">
-              {issue}
-            </p>
-          )}
         </div>
       </div>
-      {isRunnable(entry) && (
-        <div className={styles.actions}>
-          {onDisk ? (
-            <Button variant="danger" disabled={disabled} onClick={onRemove}>
-              {t("languageModel.remove")}
-            </Button>
-          ) : (
-            <Button variant="primary" disabled={disabled} onClick={onDownload}>
-              {t("languageModel.download")}
-            </Button>
-          )}
-        </div>
-      )}
     </div>
   );
 }

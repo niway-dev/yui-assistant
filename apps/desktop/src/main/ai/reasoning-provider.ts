@@ -51,7 +51,17 @@ export interface ReasoningProviderRequest {
 export interface ResolveReasoningProviderDeps {
   credentialsStore: CredentialsStore;
   profilesRoot: string;
-  /** `AppSettings.reasoningMode` — the global preference (D14). */
+  /**
+   * The reasoning-mode preference (D14) to resolve against for this call.
+   * `index.ts`'s composition passes the *live session's own*
+   * `SessionSettings.reasoningMode` when one is active, falling back to
+   * `AppSettings.reasoningMode` (the global preference) only when it is
+   * not — see that call site's own comment for why, and for the one path
+   * (the post-session digest) that still always receives the global value.
+   * The field name is unchanged from when this was always the global
+   * preference; every other caller (tests, the digest path) still passes
+   * exactly that.
+   */
   globalReasoningMode: ReasoningMode;
   /**
    * Whether *this build* has a working local reasoning engine available
@@ -150,10 +160,15 @@ export function computeLocalReasoningAvailable(
  * catalog id, and there is no way for this function to tell the two apart
  * from the string alone. `resolveReasoningProvider` below logs whenever a
  * *non-blank* override fails to resolve, naming the profile and what it
- * fell back from — the one place a person can learn the substitution
- * happened, per the spec's "a status line that says what it is doing and
- * what is wrong." This function's own return value never changes because of
- * that log — see its own call site for why the two are split apart.
+ * fell back from — but that log sits behind both of `buildLocalPort`'s
+ * early returns (`!localReasoningAvailable`, `!localReasoningBaseUrl`),
+ * and `index.ts` hardcodes `localReasoningBaseUrl: null` for the whole
+ * block, so it cannot fire in any build this task ships — it reaches
+ * nobody, not a user, not a developer, not a log file. The real catch for
+ * this typo is `profile-editor.tsx`'s own validation on the `model:`
+ * field, at the moment a person types it — see that file. This function's
+ * own return value never changes regardless of either: the fallback
+ * behaviour itself is unchanged by both.
  */
 function resolveLocalModelId(profileModelOverride: string | null | undefined): string {
   const trimmed = profileModelOverride?.trim();
@@ -212,7 +227,8 @@ export async function resolveReasoningProvider(
         if (!deps.localReasoningAvailable) {
           return {
             ok: false,
-            reason: "No local model is ready to run yet — download one in Settings before asking.",
+            reason:
+              "No local model is ready to run yet — none in this catalog can be downloaded in this build yet.",
           };
         }
         if (!deps.localReasoningBaseUrl) {

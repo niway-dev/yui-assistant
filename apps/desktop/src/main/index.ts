@@ -34,7 +34,11 @@ import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
-import { SessionManager, sessionSettingsFrom } from "./session/session-manager";
+import {
+  resolveEffectiveReasoningMode,
+  SessionManager,
+  sessionSettingsFrom,
+} from "./session/session-manager";
 import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
@@ -209,6 +213,16 @@ async function bootstrap(): Promise<void> {
   // stale flag to "optimise" back in later. It is two cheap `stat`-class
   // filesystem checks on the main process thread, not a hazard worth
   // trading away for that.
+  //
+  // I2 (task-5-review.md): `globalReasoningMode` below is resolved through
+  // `resolveEffectiveReasoningMode` (`session-manager.ts`), which prefers
+  // the *live* session's own `SessionSettings.reasoningMode` over the
+  // global preference — see that function's own doc comment for why, and
+  // for the one path (the post-session digest) it deliberately does not
+  // cover. `sessionManager` is declared further down in this file but safe
+  // to reference here: this closure only ever runs later, once an Ask is
+  // actually in flight — the same forward-reference pattern `panel`/`router`
+  // already rely on elsewhere in `bootstrap()`.
   const resolveProvider = (profile: {
     slug: string;
     confidential: boolean;
@@ -217,7 +231,10 @@ async function bootstrap(): Promise<void> {
     resolveReasoningProvider(profile, {
       credentialsStore,
       profilesRoot,
-      globalReasoningMode: settings.get().reasoningMode,
+      globalReasoningMode: resolveEffectiveReasoningMode(
+        sessionManager.getCurrentSession(),
+        settings.get().reasoningMode,
+      ),
       localReasoningAvailable: computeLocalReasoningAvailable(
         userData,
         llmCatalogEntry(settings.get().localReasoningModelId) ?? undefined,
@@ -294,7 +311,6 @@ async function bootstrap(): Promise<void> {
   // `computeLocalReasoningAvailable` call keeps.
   registerLlmModelsIpc({
     userData,
-    isSessionActive: () => sessionManager.isSessionActive(),
     getLocalReasoningModelId: () => settings.get().localReasoningModelId,
   });
 

@@ -34,10 +34,11 @@ export interface ModelState {
  * `ModelEntry` union (unlike `ModelState`, which only ever carries a
  * `WhisperModelEntry`), because most shipped entries are `verified: false`
  * (`llm-catalog.ts`'s own doc comment) and still need to be listed — no
- * progress field, because nothing in this build can start a real transfer
- * yet: no catalog entry carries a download source (Task 7, deferred), so
- * `llmModels.download` always resolves to a `DownloadOutcome` without ever
- * reporting an in-flight byte count.
+ * progress field, because there is no `llmModels.download` to report one
+ * for: no catalog entry carries a download source yet (Task 7, deferred),
+ * so `window.api.llmModels` ships only `list`/`available` (see
+ * `IPC_CHANNELS.llmModelsList`'s own doc comment for why that surface is
+ * narrower than `models`'s on purpose, for now).
  */
 export interface LlmModelState {
   entry: ModelEntry;

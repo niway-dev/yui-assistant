@@ -237,9 +237,6 @@ const api: DesktopApi = {
   },
   llmModels: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.llmModelsList) as Promise<LlmModelState[]>,
-    download: (modelId: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.llmModelsDownload, modelId) as Promise<DownloadOutcome>,
-    remove: (modelId: string) => ipcRenderer.invoke(IPC_CHANNELS.llmModelsRemove, modelId),
     available: () => ipcRenderer.invoke(IPC_CHANNELS.llmModelsAvailable) as Promise<boolean>,
   },
 };

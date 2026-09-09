@@ -6,6 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LLM_MODEL_ID, IPC_CHANNELS, LLM_CATALOG, llmCatalogEntry } from "@shared/types";
 import { registerLlmModelsIpc, type RegisterLlmModelsIpcOptions } from "./llm-models.ipc";
 
+/**
+ * `download`/`remove` were dropped from this surface (task-5-fix-report.md,
+ * "Remove the download placeholder"): no shipped `LLM_CATALOG` entry has a
+ * download source, so `download` could only ever settle `"failed"` and
+ * `remove` could only ever no-op — a narrower, honestly-labelled IPC
+ * contract than `models.ipc.ts`'s that would still have to be widened, not
+ * just filled in, once Task 7 adds a real source. This file only covers
+ * `list`/`available`.
+ */
+
 /** Same pattern as `models.ipc.test.ts`: unit-test a module that calls live Electron APIs (`ipcMain.handle`) without a live Electron process. */
 vi.mock("electron", () => ({ ipcMain: { handle: vi.fn() } }));
 
@@ -38,7 +48,6 @@ function options(
 ): RegisterLlmModelsIpcOptions {
   return {
     userData,
-    isSessionActive: () => false,
     getLocalReasoningModelId: () => DEFAULT_LLM_MODEL_ID,
     computeLocalReasoningAvailable: () => false,
     ...overrides,
@@ -60,56 +69,6 @@ describe("llm-models IPC", () => {
     const seeded = list.find((state) => state.entry.id === UNVERIFIED_ENTRY.id);
     expect(seeded?.onDisk).toBe(true);
     expect(seeded?.entry.verified).toBe(false);
-  });
-
-  it("refuses an unknown model id rather than building a path from it, for download and remove alike", async () => {
-    registerLlmModelsIpc(options());
-
-    await expect(
-      handlerFor(IPC_CHANNELS.llmModelsDownload)({}, "../../etc/passwd"),
-    ).rejects.toThrow(/unknown model/i);
-    await expect(handlerFor(IPC_CHANNELS.llmModelsRemove)({}, "../../etc/passwd")).rejects.toThrow(
-      /unknown model/i,
-    );
-  });
-
-  it("refuses to download while a session is running, and says so", async () => {
-    registerLlmModelsIpc(options({ isSessionActive: () => true }));
-
-    await expect(
-      handlerFor(IPC_CHANNELS.llmModelsDownload)({}, UNVERIFIED_ENTRY.id),
-    ).rejects.toThrow(/session/i);
-  });
-
-  // No shipped entry carries a download source yet (Task 7, deferred) — the
-  // handler settles with a status rather than throwing, the same "never an
-  // unhandled rejection" contract `models.download` already keeps.
-  it("settles with a failed outcome, never a throw, for a model with no configured download source", async () => {
-    registerLlmModelsIpc(options());
-
-    const outcome = await handlerFor(IPC_CHANNELS.llmModelsDownload)({}, UNVERIFIED_ENTRY.id);
-
-    expect(outcome).toMatchObject({ status: "failed" });
-  });
-
-  it("deletes a model that is on disk, and is a no-op for one that is not", async () => {
-    await mkdir(join(userData, "models", "llm"), { recursive: true });
-    await writeFile(join(userData, "models", "llm", UNVERIFIED_ENTRY.file), "");
-    registerLlmModelsIpc(options());
-
-    await handlerFor(IPC_CHANNELS.llmModelsRemove)({}, UNVERIFIED_ENTRY.id);
-    const otherEntry = LLM_CATALOG.models.find((m) => m.id !== UNVERIFIED_ENTRY.id);
-    if (otherEntry) {
-      await expect(
-        handlerFor(IPC_CHANNELS.llmModelsRemove)({}, otherEntry.id),
-      ).resolves.toBeUndefined();
-    }
-
-    const list = (await handlerFor(IPC_CHANNELS.llmModelsList)({})) as Array<{
-      entry: { id: string };
-      onDisk: boolean;
-    }>;
-    expect(list.find((state) => state.entry.id === UNVERIFIED_ENTRY.id)?.onDisk).toBe(false);
   });
 
   describe("available", () => {

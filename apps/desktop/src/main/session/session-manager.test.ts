@@ -9,8 +9,8 @@ import {
 } from "@invisible-assistant/overlay-core/session-store";
 import { createSession } from "@invisible-assistant/overlay-core/session-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SessionSettings } from "@shared/types";
-import { SessionManager } from "./session-manager";
+import type { CurrentSession, SessionSettings } from "@shared/types";
+import { resolveEffectiveReasoningMode, SessionManager } from "./session-manager";
 
 const DEFAULTS: SessionSettings = {
   audioMode: "both",
@@ -38,6 +38,27 @@ const OK_RESULT: ReasoningSessionResult = {
   modelId: "fake",
   reasoningMode: "gemini",
 };
+
+describe("resolveEffectiveReasoningMode (I2, task-5-review.md)", () => {
+  function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
+    return {
+      sessionId: "s1",
+      profileSlug: "acme",
+      startedAt: 0,
+      settings: { ...DEFAULTS, reasoningMode },
+    };
+  }
+
+  it("prefers the live session's own reasoning mode over the global preference", () => {
+    expect(resolveEffectiveReasoningMode(currentSession("local-llama"), "gemini")).toBe(
+      "local-llama",
+    );
+  });
+
+  it("falls back to the global preference when no session is active", () => {
+    expect(resolveEffectiveReasoningMode(null, "local-llama")).toBe("local-llama");
+  });
+});
 
 describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () => {
   it("has no active session before startSession is called", () => {

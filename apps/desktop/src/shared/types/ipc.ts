@@ -209,17 +209,19 @@ export const IPC_CHANNELS = {
   /** main -> all windows, broadcast on every progress tick of the one live download. */
   modelsProgressChanged: "models:progress-changed",
   /**
-   * The language-model catalog and its on-disk state
+   * The language-model catalog's on-disk state
    * (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-brief.md`). Mirrors
-   * `models*` above, with two differences: `list` returns every
-   * `LLM_CATALOG` entry including unverified ones (see `LlmModelState`), and
-   * there is no progress-broadcast channel — no shipped entry carries a
-   * download source yet (Task 7, deferred), so `download` always settles
-   * immediately rather than streaming bytes.
+   * `modelsList` above, except `list` returns every `LLM_CATALOG` entry
+   * including unverified ones (see `LlmModelState`). No shipped entry
+   * carries a download source yet (Task 7, deferred, `llm-catalog.ts`'s own
+   * doc comment), so — unlike `models*` above — there is no
+   * `download`/`cancel`/`remove`/progress-broadcast channel here at all:
+   * publishing that surface now, before Task 7 defines what it downloads
+   * from, would pre-commit an API shape (no `cancel`, no `onProgress`) that
+   * is narrower than `models*`'s and wrong for the thing it would hold a
+   * place for. Task 7 adds it once there is a real source to fetch from.
    */
   llmModelsList: "llm-models:list",
-  llmModelsDownload: "llm-models:download",
-  llmModelsRemove: "llm-models:remove",
   /**
    * Whether *this build* can actually run local reasoning right now, judged
    * against the persisted selection (`AppSettings.localReasoningModelId`) —

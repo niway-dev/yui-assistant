@@ -301,17 +301,19 @@ export interface DesktopApi {
   /**
    * The language-model catalog (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-brief.md`).
    * `list` returns every `LLM_CATALOG` entry, verified or not — the control
-   * draws an unverified one disabled rather than hiding it. `download`
-   * always resolves rather than throwing, even when it cannot succeed (see
-   * `LlmModelState`'s own doc comment) — the same "settle with a status, not
-   * a thrown exception" contract `models.download` already keeps. There is
-   * no `cancel`/`onProgress`: nothing here can start a transfer that would
-   * need cancelling or a progress figure to report.
+   * draws an unverified one disabled rather than hiding it.
+   *
+   * No `download`/`remove`/`cancel`/`onProgress` here — not a design
+   * property of this surface, but a phase one: no shipped entry carries a
+   * download source yet (Task 7, deferred, `llm-catalog.ts`'s own doc
+   * comment), so nothing here can start a transfer to cancel or report
+   * progress for. Publishing that quartet now, before Task 7 defines what
+   * it downloads from, would pre-commit a narrower shape than `models`
+   * above and cost more to widen later than to add fresh. `models` is the
+   * pattern to follow once there is a real source to fetch from.
    */
   llmModels: {
     list(): Promise<LlmModelState[]>;
-    download(modelId: string): Promise<DownloadOutcome>;
-    remove(modelId: string): Promise<void>;
     /**
      * Whether *this build* can actually run local reasoning right now,
      * judged against the persisted selection — the same real state the

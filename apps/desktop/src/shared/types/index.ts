@@ -2,6 +2,11 @@ export { IPC_CHANNELS } from "./ipc";
 export type { IpcChannel } from "./ipc";
 export { THEME_PREFERENCES, isThemePreference } from "./settings";
 export type { AppSettings, ThemePreference } from "./settings";
+export {
+  pickAllowedSettingsFields,
+  SETTINGS_PATCH_FIELDS,
+  validateSettingsPatch,
+} from "./settings-validation";
 export { PLATFORMS, isPlatform, platformFromNodePlatform } from "./platform";
 export type { Platform } from "./platform";
 export { SHORTCUT_ACTIONS, SHORTCUT_DEFINITIONS, isShortcutAction } from "./shortcuts";

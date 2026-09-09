@@ -42,6 +42,7 @@ import {
   type SystemAudioStrategy,
   type ThreadNavigateAction,
   type TranscriptionEngineState,
+  pickAllowedSettingsFields,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
   type UpdateProfileNoteInput,
@@ -163,8 +164,6 @@ export function installFakeApi(
     modelDownloadOutcomes?: Record<string, DownloadOutcome>;
     /** Seeds `llmModels.list()` — one entry per `LLM_CATALOG` model the test cares about. Defaults to none. */
     llmModels?: LlmModelState[];
-    /** What `llmModels.download()` resolves with, per model id. Defaults to `{ status: "failed", message: "..." }`, matching the real subsystem's own honest "no download source yet" default. */
-    llmModelDownloadOutcomes?: Record<string, DownloadOutcome>;
     /** Seeds `llmModels.available()` — the real state Home's reasoning-mode option and the language-model section both read. Defaults to `false`, matching a real, freshly-installed build. */
     llmReasoningAvailable?: boolean;
   } = {},
@@ -255,12 +254,8 @@ export function installFakeApi(
   modelRemoveCalls: string[];
   /** Publishes a `models:progress`-shaped event to every subscriber, and updates the matching entry in `models` too — the fake's stand-in for main's own download broadcasts. */
   emitModelProgress: (progress: DownloadProgress) => void;
-  /** What `llmModels.list()` currently reflects — mutate directly, or drive it through `llmModels.download()`/`remove()` like the real subsystem would. */
+  /** What `llmModels.list()` currently reflects — mutate directly to simulate a catalog/on-disk change. */
   llmModels: LlmModelState[];
-  /** Every model id `llmModels.download()` was called with, in order. */
-  llmModelDownloadCalls: string[];
-  /** Every model id `llmModels.remove()` was called with, in order. */
-  llmModelRemoveCalls: string[];
 } {
   const state = {
     settings: {
@@ -333,8 +328,6 @@ export function installFakeApi(
     modelCancelCalls: [] as string[],
     modelRemoveCalls: [] as string[],
     llmModels: [...(initial.llmModels ?? [])] as LlmModelState[],
-    llmModelDownloadCalls: [] as string[],
-    llmModelRemoveCalls: [] as string[],
     // Referencing `threadEventListeners`/`threadNavigateListeners`/`askChunkListeners`/
     // `digestStartedListeners`/`digestFinishedListeners`/`transcriptionStateListeners`/
     // `flushRequestListeners` (declared further down, alongside every other
@@ -437,7 +430,12 @@ export function installFakeApi(
     settings: {
       get: async () => state.settings,
       update: async (patch: Partial<AppSettings>) => {
-        state.settings = { ...state.settings, ...patch };
+        // Restrict the patch to the same field allow-list the real
+        // `settings:update` handler enforces (`SETTINGS_PATCH_FIELDS`,
+        // `@shared/types`), instead of merging it blindly. A blind merge
+        // here previously accepted a field the real handler silently
+        // dropped — see task-5-review.md C1/C2.
+        state.settings = { ...state.settings, ...pickAllowedSettingsFields(patch) };
         for (const listener of listeners) listener(state.settings);
         return state.settings;
       },
@@ -876,25 +874,6 @@ export function installFakeApi(
     },
     llmModels: {
       list: async () => state.llmModels.map((model) => ({ ...model })),
-      download: async (modelId: string): Promise<DownloadOutcome> => {
-        state.llmModelDownloadCalls = [...state.llmModelDownloadCalls, modelId];
-        const outcome = initial.llmModelDownloadOutcomes?.[modelId] ?? {
-          status: "failed",
-          message: "This model's download source is not configured in this build yet.",
-        };
-        state.llmModels = state.llmModels.map((model) =>
-          model.entry.id === modelId
-            ? { ...model, onDisk: outcome.status === "done" ? true : model.onDisk }
-            : model,
-        );
-        return outcome;
-      },
-      remove: async (modelId: string): Promise<void> => {
-        state.llmModelRemoveCalls = [...state.llmModelRemoveCalls, modelId];
-        state.llmModels = state.llmModels.map((model) =>
-          model.entry.id === modelId ? { ...model, onDisk: false } : model,
-        );
-      },
       available: async () => initial.llmReasoningAvailable ?? false,
     },
   };

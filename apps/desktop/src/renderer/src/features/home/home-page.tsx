@@ -99,8 +99,10 @@ export function HomePage() {
   // language-model section reads, not a hardcoded disable. Starts `false`
   // (the honest default until the fetch resolves — a real build reports
   // `false` today regardless, since the shipped catalog carries no verified
-  // entry yet) and is re-fetched on every mount, so returning to Home after
-  // downloading a model in Settings reflects it without an app restart.
+  // entry yet, and there is no way to download one in this build either —
+  // `IPC_CHANNELS.llmModelsList`'s own doc comment) and is re-fetched on
+  // every mount, so returning to Home after a model becomes available
+  // (Task 7) reflects it without an app restart.
   const [localReasoningAvailable, setLocalReasoningAvailable] = useState(false);
 
   useEffect(() => {

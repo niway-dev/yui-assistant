@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import type {
-  ProfileChecklistDto,
-  ProfileDocumentDto,
-  ProfileEditorSnapshotDto,
-  ProfileNoteDto,
+import {
+  llmCatalogEntry,
+  type ProfileChecklistDto,
+  type ProfileDocumentDto,
+  type ProfileEditorSnapshotDto,
+  type ProfileNoteDto,
 } from "@shared/types";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
@@ -193,6 +194,9 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
             onChange={(event) => documentRegion.update({ model: event.target.value || undefined })}
             onBlur={() => void documentRegion.flush()}
           />
+          {looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model) && (
+            <p className={styles.hint}>{t("profiles.modelUnknownLocalId")}</p>
+          )}
         </label>
 
         <label className={styles.checkboxField}>
@@ -287,4 +291,33 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
       )}
     </div>
   );
+}
+
+/**
+ * Catches a typo'd local model id at the moment it is typed — the fix for
+ * the finding `reasoning-provider.ts`'s `resolveLocalModelId` doc comment
+ * used to (wrongly) claim a `console.warn` already covered: that warn sits
+ * behind two early returns that are always taken in every build this task
+ * ships, so it reaches nobody (see that function's own doc comment). This
+ * is the real catch.
+ *
+ * D12's `model:` field is shared across both reasoning modes (a profile can
+ * ordinarily carry a Gemini id while running under `local-llama` — D13
+ * forces that mode for a confidential profile regardless), so this must
+ * never flag a legitimate Gemini id as wrong. There is no closed catalog of
+ * Gemini model ids in this app to check against (unlike `LLM_CATALOG`,
+ * which is closed and versioned) and inventing one here would be exactly
+ * the kind of guessing at unmeasured data this plan refuses to do
+ * elsewhere. Google's own Gemini model ids are conventionally
+ * `gemini-*` (`DEFAULT_GEMINI_MODEL_ID` is `"gemini-2.5-flash"`), so a value
+ * starting with that prefix is treated as an ordinary Gemini id and never
+ * flagged — only a value that both fails to resolve as a local catalog
+ * entry *and* does not look like a Gemini id gets the note, which is
+ * exactly the shape of a genuine local-id typo.
+ */
+function looksLikeAnUnresolvedLocalModelTypo(model: string | undefined): boolean {
+  const trimmed = model?.trim();
+  if (!trimmed) return false;
+  if (trimmed.toLowerCase().startsWith("gemini")) return false;
+  return llmCatalogEntry(trimmed) === null;
 }

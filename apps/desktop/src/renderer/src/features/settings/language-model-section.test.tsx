@@ -65,7 +65,7 @@ describe("LanguageModelSection", () => {
     for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
   });
 
-  it("offers Delete for a verified entry on disk and Download for one that is not, with its real size", async () => {
+  it("shows a real size for a verified entry, but offers no Download or Delete — the surface ships list and available only", async () => {
     installFakeApi({
       llmModels: [
         ...seedModels(),
@@ -76,8 +76,19 @@ describe("LanguageModelSection", () => {
     renderWithProviders(<LanguageModelSection />);
 
     expect(await screen.findAllByText("1.5 GB")).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "Download" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("tells the person nothing in this catalog can be downloaded in this build", async () => {
+    installFakeApi({ llmModels: seedModels() });
+    renderWithProviders(<LanguageModelSection />);
+
+    expect(
+      await screen.findByText(
+        "No model in this catalog has been measured yet, so none can be downloaded in this build.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("names the model the next session reasons with, and lets a verified selection change it", async () => {
@@ -100,17 +111,16 @@ describe("LanguageModelSection", () => {
     expect(state.settings.localReasoningModelId).toBe(VERIFIED_FIXTURE.id);
   });
 
-  it("disables every action, selection included, while a session is running, explaining why", async () => {
+  it("disables selection while a session is running, explaining why", async () => {
     installFakeApi({
       llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false }],
       currentSession: { sessionId: "s1", profileSlug: "acme" },
     });
     renderWithProviders(<LanguageModelSection />);
 
-    const downloadButton = await screen.findByRole("button", { name: "Download" });
-    expect(downloadButton).toBeDisabled();
+    await screen.findByText(VERIFIED_FIXTURE.id);
     for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
-    expect(screen.getByText("Downloads pause while a session is running.")).toBeInTheDocument();
+    expect(screen.getByText("Selection pauses while a session is running.")).toBeInTheDocument();
   });
 
   // The rule that outlives this task: the section may state a size (a

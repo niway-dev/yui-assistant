@@ -6,7 +6,7 @@ import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { formatModelSize } from "./model-size";
-import styles from "./model-section.module.css";
+import styles from "./catalog-row.module.css";
 
 /** Outcome of the most recent `download()` call for one model, kept only long enough to explain a checksum failure. */
 type DownloadIssue = "checksum-failed" | null;

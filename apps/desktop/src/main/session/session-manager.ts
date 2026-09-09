@@ -18,7 +18,12 @@ import {
   sessionDir,
   type SessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
-import { isSessionSettings, type CurrentSession, type SessionSettings } from "@shared/types";
+import {
+  isSessionSettings,
+  type CurrentSession,
+  type ReasoningMode,
+  type SessionSettings,
+} from "@shared/types";
 import type { AppSettings } from "@shared/types/settings";
 
 /**
@@ -35,6 +40,41 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
     transcriptionMode: settings.transcriptionMode,
     reasoningMode: settings.reasoningMode,
   };
+}
+
+/**
+ * Which reasoning-mode preference a live call should resolve against: the
+ * *current* session's own frozen `SessionSettings.reasoningMode` when one
+ * is active, `globalMode` (`AppSettings.reasoningMode`) otherwise.
+ * `index.ts`'s `resolveProvider` closure is the one real caller — pulled
+ * out as a pure function so the choice itself is unit-testable without
+ * standing up a whole `SessionManager`/Electron composition.
+ *
+ * Closes I2 (`.superpowers/sdd/2026-09-08-local-reasoning/task-5-review.md`):
+ * Home's own copy promises "these are this session's settings — change
+ * them here and they hold for this call only," and before this, reasoning
+ * mode was the one exception — the session's own choice was persisted
+ * (`sessionSettingsFrom` above, `session-manager.ts`'s `startSession`) but
+ * never read back, so picking "Local model" on Home changed nothing about
+ * what actually answered.
+ *
+ * Deliberately narrower than "make the session's choice take effect
+ * everywhere `resolveProvider` is called": it covers the live Ask path
+ * only. The post-session digest (`SessionManager.runDigestDetached`) always
+ * receives the global preference, unchanged — by the time a digest runs,
+ * `closeSession()` has already cleared the current session, and a resumed
+ * or manually-retried digest runs for a session that may not be the
+ * current one at all. Making the digest honour that specific session's own
+ * `reasoningMode` too would mean threading each session's stored settings
+ * through the digest plumbing — a materially larger change than this fix
+ * task's contained scope. See `index.ts`'s own call site comment and
+ * `task-5-fix-report.md`'s I2 section.
+ */
+export function resolveEffectiveReasoningMode(
+  currentSession: CurrentSession | null,
+  globalMode: ReasoningMode,
+): ReasoningMode {
+  return currentSession?.settings.reasoningMode ?? globalMode;
 }
 
 export interface SessionEventLog {
