@@ -50,6 +50,40 @@ describe("ProfilesPage", () => {
     expect(state.profiles["interview"]?.document.name).toBe("Interview (Q4)");
   });
 
+  it("flags a model override that names neither a Gemini nor a local catalog model, but not a real catalog id or a Gemini-looking one", async () => {
+    const state = installFakeApi({ profiles: [{ name: "Interview" }] });
+    renderWithProviders(<ProfilesPage />);
+
+    fireEvent.click(await screen.findByText("Interview"));
+    const modelInput = await screen.findByPlaceholderText("Use the app default");
+    const note =
+      "This doesn't match a local reasoning model id — fine if it names a Gemini model, but check for a typo if you meant local reasoning.";
+
+    // A typo'd local id — not on the catalog, and does not look like a
+    // Gemini id — is flagged, and tied to the field (N2, task-5-rereview.md):
+    // a screen-reader user typing the typo must actually be told about it.
+    fireEvent.change(modelInput, { target: { value: "llama-3.1-8b-instrukt" } });
+    const noteEl = await screen.findByText(note);
+    expect(noteEl).toBeInTheDocument();
+    expect(noteEl.tagName).toBe("P");
+    expect(noteEl.closest("label")).toBeNull(); // not nested inside the <label> — invalid content model
+    expect(modelInput.getAttribute("aria-describedby")).toBe(noteEl.id);
+
+    // An ordinary Gemini id is never flagged — D12's field is legitimately
+    // shared across both reasoning modes.
+    fireEvent.change(modelInput, { target: { value: "gemini-2.5-pro" } });
+    await waitFor(() => expect(screen.queryByText(note)).not.toBeInTheDocument());
+    expect(modelInput.getAttribute("aria-describedby")).toBeNull();
+
+    // A real local catalog id is never flagged either.
+    fireEvent.change(modelInput, { target: { value: "llama-3.1-8b-instruct" } });
+    await waitFor(() => expect(screen.queryByText(note)).not.toBeInTheDocument());
+
+    fireEvent.blur(modelInput);
+    await screen.findByText(/^Saved /);
+    expect(state.profiles["interview"]?.document.model).toBe("llama-3.1-8b-instruct");
+  });
+
   it("a revision conflict surfaces the on-disk value and Reload adopts it without silently overwriting the draft", async () => {
     const state = installFakeApi({ profiles: [{ name: "Interview" }] });
     renderWithProviders(<ProfilesPage />);

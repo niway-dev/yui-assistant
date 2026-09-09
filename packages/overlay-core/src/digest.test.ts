@@ -256,11 +256,17 @@ describe("runSessionDigest", () => {
       // (reasoning-session.ts), exactly as apps/desktop's
       // resolveReasoningProvider wires it for both Ask and the digest.
       const buildGeminiPort = vi.fn(() => fakePort("should never be produced"));
+      const buildLocalPort = vi.fn(() => ({ ok: false, reason: "unused" }) as const);
       const resolveProvider = (profileForProvider: DigestProfileForProvider) =>
         Promise.resolve(
           createReasoningProvider(
             { confidential: profileForProvider.confidential, model: profileForProvider.model },
-            { localReasoningAvailable: false, globalReasoningMode: "gemini", buildGeminiPort },
+            {
+              localReasoningAvailable: false,
+              globalReasoningMode: "gemini",
+              buildGeminiPort,
+              buildLocalPort,
+            },
           ),
         );
 
@@ -273,6 +279,7 @@ describe("runSessionDigest", () => {
       expect(outcome.kind).toBe("refused");
       if (outcome.kind === "refused") expect(outcome.reason).toMatch(/confidential/i);
       expect(buildGeminiPort).not.toHaveBeenCalled();
+      expect(buildLocalPort).not.toHaveBeenCalled();
 
       const metadata = await readSessionMetadata(sessionsRoot, sessionId);
       expect(metadata?.digest.status).toBe("refused");

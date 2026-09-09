@@ -5,21 +5,25 @@
     {
       "id": "small.en",
       "file": "ggml-small.en.bin",
+      "verified": true,
       "bytes": 487614201,
       "sha256": "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d",
       "languages": ["en"],
       "runtime": "v1.9.2",
       "license": "MIT",
+      "accepts": ["text"],
       "benchmark": null
     },
     {
       "id": "large-v3-turbo",
       "file": "ggml-large-v3-turbo.bin",
+      "verified": true,
       "bytes": 1624555275,
       "sha256": "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
       "languages": ["*"],
       "runtime": "v1.9.2",
       "license": "MIT",
+      "accepts": ["text"],
       "benchmark": null
     }
   ]

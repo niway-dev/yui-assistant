@@ -69,20 +69,41 @@ describe("HomePage", () => {
     expect(geminiLive.textContent).toMatch(t.notBuilt);
   });
 
-  it("shows the Gemini option enabled and the local option disabled for the answer model", () => {
-    installFakeApi();
+  it("shows the Gemini option enabled and the local option disabled, with a real reason, when no local model can run", async () => {
+    installFakeApi({ llmReasoningAvailable: false });
     renderWithProviders(<HomePage />);
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
     const gemini = within(select).getByText(t.answerGemini) as HTMLOptionElement;
-    const local = within(select).getByText(
-      (_, element) => Boolean(element?.textContent?.includes(t.answerLocalModel)),
-      { selector: "option" },
-    ) as HTMLOptionElement;
-
+    await waitFor(() => {
+      const local = within(select).getByText(
+        (_, element) => Boolean(element?.textContent?.includes(t.answerLocalModel)),
+        { selector: "option" },
+      ) as HTMLOptionElement;
+      expect(local.disabled).toBe(true);
+      expect(local.textContent).toMatch(t.answerLocalModelUnavailable);
+      // The stale "not built yet" wording is gone — this option is built,
+      // just not runnable in this build yet.
+      expect(local.textContent).not.toMatch(t.notBuilt);
+    });
     expect(gemini.disabled).toBe(false);
-    expect(local.disabled).toBe(true);
-    expect(local.textContent).toMatch(t.notBuilt);
+  });
+
+  it("enables the local option, with no note, once a local model can actually run", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ llmReasoningAvailable: true });
+    renderWithProviders(<HomePage />);
+
+    const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
+    await waitFor(() => {
+      const local = within(select).getByText(t.answerLocalModel) as HTMLOptionElement;
+      expect(local.disabled).toBe(false);
+    });
+
+    // Selecting it actually changes the draft — an enabled-but-inert
+    // control would be worse than the disabled state it replaces.
+    await user.selectOptions(select, t.answerLocalModel);
+    expect(select.value).toBe("local-llama");
   });
 
   it("shows the profile select with its name and the summary counts from profiles.get", async () => {

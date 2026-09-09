@@ -3,12 +3,14 @@ import { dirname } from "node:path";
 import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
 import {
   catalogEntry,
+  DEFAULT_LLM_MODEL_ID,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
   isAudioMode,
   isReasoningMode,
   isThemePreference,
   isTranscriptionMode,
+  llmCatalogEntry,
   SHORTCUT_ACTIONS,
   type AppSettings,
   type ShortcutSettings,
@@ -47,6 +49,7 @@ export class SettingsStore {
       transcriptionMode: DEFAULT_TRANSCRIPTION_MODE,
       reasoningMode: DEFAULT_REASONING_MODE,
       transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
+      localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     };
     this.cache = this.read();
   }
@@ -113,6 +116,16 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
       catalogEntry(value.transcriptionModelId) !== null
         ? value.transcriptionModelId
         : defaults.transcriptionModelId,
+    // Same rule as transcriptionModelId above, against the LLM catalog
+    // instead: a stored id that is not an `llmCatalogEntry` (verified or
+    // not — see that field's own doc comment) falls back rather than
+    // reaching `resolveLocalModelId` with something nothing on disk can
+    // ever match.
+    localReasoningModelId:
+      typeof value.localReasoningModelId === "string" &&
+      llmCatalogEntry(value.localReasoningModelId) !== null
+        ? value.localReasoningModelId
+        : defaults.localReasoningModelId,
   };
 }
 

@@ -2,6 +2,11 @@ export { IPC_CHANNELS } from "./ipc";
 export type { IpcChannel } from "./ipc";
 export { THEME_PREFERENCES, isThemePreference } from "./settings";
 export type { AppSettings, ThemePreference } from "./settings";
+export {
+  pickAllowedSettingsFields,
+  SETTINGS_PATCH_FIELDS,
+  validateSettingsPatch,
+} from "./settings-validation";
 export { PLATFORMS, isPlatform, platformFromNodePlatform } from "./platform";
 export type { Platform } from "./platform";
 export { SHORTCUT_ACTIONS, SHORTCUT_DEFINITIONS, isShortcutAction } from "./shortcuts";
@@ -48,9 +53,16 @@ export type {
 } from "./profiles";
 export { THREAD_NAVIGATE_ACTIONS } from "./thread";
 export type { SessionEvent, ThreadNavigateAction } from "./thread";
-export { catalogEntry, modelDownloadUrl, WHISPER_CATALOG } from "../models/catalog";
-export type { WhisperCatalog, WhisperModelEntry } from "../models/catalog";
-export type { DownloadOutcome, DownloadProgress, ModelState } from "./models";
+export { catalogEntry, isRunnable, modelDownloadUrl, WHISPER_CATALOG } from "../models/catalog";
+export type {
+  ModelEntry,
+  ModelInputKind,
+  WhisperCatalog,
+  WhisperModelEntry,
+} from "../models/catalog";
+export { DEFAULT_LLM_MODEL_ID, LLM_CATALOG, llmCatalogEntry } from "../models/llm-catalog";
+export type { LlmCatalog } from "../models/llm-catalog";
+export type { DownloadOutcome, DownloadProgress, LlmModelState, ModelState } from "./models";
 export {
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_REASONING_MODE,

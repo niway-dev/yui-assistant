@@ -26,6 +26,7 @@ interface SettingsContextValue {
   setTranscriptionMode: (transcriptionMode: TranscriptionMode) => Promise<void>;
   setReasoningMode: (reasoningMode: ReasoningMode) => Promise<void>;
   setTranscriptionModelId: (transcriptionModelId: string) => Promise<void>;
+  setLocalReasoningModelId: (localReasoningModelId: string) => Promise<void>;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -80,6 +81,10 @@ export function SettingsProvider({
     setSettings(await window.api.settings.update({ transcriptionModelId }));
   }, []);
 
+  const setLocalReasoningModelId = useCallback(async (localReasoningModelId: string) => {
+    setSettings(await window.api.settings.update({ localReasoningModelId }));
+  }, []);
+
   const value = useMemo(
     () => ({
       settings,
@@ -91,6 +96,7 @@ export function SettingsProvider({
       setTranscriptionMode,
       setReasoningMode,
       setTranscriptionModelId,
+      setLocalReasoningModelId,
     }),
     [
       settings,
@@ -102,6 +108,7 @@ export function SettingsProvider({
       setTranscriptionMode,
       setReasoningMode,
       setTranscriptionModelId,
+      setLocalReasoningModelId,
     ],
   );
 

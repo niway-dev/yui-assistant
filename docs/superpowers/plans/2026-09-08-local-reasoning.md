@@ -18,12 +18,12 @@ Maintained by the controller as the block runs. `needs review` means the work is
 
 | Task | What                                            | Status                           |
 | ---- | ----------------------------------------------- | -------------------------------- |
-| 1    | The catalog, shared shape, unverified entries   | not started                      |
-| 2    | `llama-server` lifecycle                        | not started                      |
-| 3    | The local `ProviderPort`, and the image refusal | not started                      |
-| 4    | `localReasoningAvailable` answers for real      | not started                      |
-| 5    | The Language model control                      | not started                      |
-| 6    | Records                                         | not started                      |
+| 1    | The catalog, shared shape, unverified entries   | done                             |
+| 2    | `llama-server` lifecycle                        | done                             |
+| 3    | The local `ProviderPort`, and the image refusal | done                             |
+| 4    | `localReasoningAvailable` answers for real      | done                             |
+| 5    | The Language model control                      | done                             |
+| 6    | Records                                         | done                             |
 | 7    | **Measure the catalog**                         | **deferred — not in this block** |
 
 ## Global Constraints
@@ -193,11 +193,26 @@ it("refuses an ask carrying an image, and never answers without it", async () =>
 
 **Files:** `docs/progress.md`, `docs/execution-plan.md`, the spec, this plan
 
-- [ ] **Step 1: Run** `bun run verify` and every e2e suite → real numbers; a skip is a skip.
-- [ ] **Step 2: Write the entry** — what runs, what does not yet (no entry is measured, so nothing can actually be downloaded or run), why the binary is still Stage 2, why images refuse, and what the confidential promise means now.
-- [ ] **Step 3: Commit** `docs: local reasoning — progress entry`.
+- [x] **Step 1: Run** `bun run verify` and every e2e suite → real numbers; a skip is a skip.
+- [x] **Step 2: Write the entry** — what runs, what does not yet (no entry is measured, so nothing can actually be downloaded or run), why the binary is still Stage 2, why images refuse, and what the confidential promise means now.
+- [x] **Step 3: Commit** `docs: local reasoning — progress entry`.
 
 **Block ends:** push, open the PR, detach the worktree.
+
+---
+
+## Also outside this block: nothing here starts the server
+
+Task 2 builds `llama-server`'s process lifecycle and Task 3 builds a `ProviderPort`
+over it, but **no task in this plan calls `startLlamaServer` from the running app.**
+That is deliberate, not an oversight: the catalog ships unverified until Task 7, so
+no model can be on disk and there would be nothing to start. `index.ts` therefore
+passes `null` for the local base URL, and `localReasoningAvailable` correctly answers
+`false` in a shipped build.
+
+Stated here so nobody later reads "local reasoning is wired" as "local reasoning
+runs". Spawning the child inside a session, and tearing it down with the session,
+belongs to the block that follows Task 7.
 
 ---
 

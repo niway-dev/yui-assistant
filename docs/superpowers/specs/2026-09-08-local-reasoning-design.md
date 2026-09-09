@@ -1,8 +1,12 @@
 # Local reasoning — design
 
-> **Status: proposed** (2026-09-08). Phase 11's reasoning half: the second of the "two
+> **Status: implemented — the wiring only** (proposed 2026-09-08, implemented 2026-09-09, in the
+> pull request that carries this line). Phase 11's reasoning half: the second of the "two
 > independent controls" deliverable, and what makes `reasoningMode: "local-llama"` mean
-> something. Plan 4 in the phase's own numbering.
+> something. Plan 4 in the phase's own numbering. Every catalog entry ships marked unverified on
+> purpose, so nothing here can actually download or run a model yet, and no task in this block
+> starts `llama-server` from a session — both deliberately deferred. Record, gates and known
+> gaps: `docs/progress.md`, "Phase 11 — Local reasoning".
 
 ## Why this exists
 

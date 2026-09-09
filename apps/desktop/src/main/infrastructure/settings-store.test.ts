@@ -1,13 +1,23 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { catalogEntry, WHISPER_CATALOG, type ShortcutSettings } from "@shared/types";
+import {
+  catalogEntry,
+  DEFAULT_LLM_MODEL_ID,
+  LLM_CATALOG,
+  llmCatalogEntry,
+  WHISPER_CATALOG,
+  type ShortcutSettings,
+} from "@shared/types";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_WHISPER_MODEL_ID } from "../transcription/runtime-locator";
 import { SettingsStore } from "./settings-store";
 
 /** Some other catalog entry, so the "persists a selection" test does not hardcode which one — it only needs to differ from the default. */
 const OTHER_MODEL_ID = WHISPER_CATALOG.models.find((m) => m.id !== DEFAULT_WHISPER_MODEL_ID)!.id;
+
+/** Same idea, for the LLM catalog — it must have at least two entries for this to be meaningful. */
+const OTHER_LLM_MODEL_ID = LLM_CATALOG.models.find((m) => m.id !== DEFAULT_LLM_MODEL_ID)!.id;
 
 const DEFAULT_SHORTCUTS: ShortcutSettings = {
   moveWidgetUp: "Alt+Up",
@@ -47,6 +57,7 @@ describe("SettingsStore", () => {
     transcriptionMode: "local-whisper",
     reasoningMode: "gemini",
     transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
+    localReasoningModelId: DEFAULT_LLM_MODEL_ID,
   } as const;
 
   it("starts from defaults when no file exists", () => {
@@ -223,6 +234,44 @@ describe("SettingsStore", () => {
       writeFileSync(filePath, JSON.stringify({ transcriptionModelId: 42 }));
 
       expect(store().get().transcriptionModelId).toBe(DEFAULT_WHISPER_MODEL_ID);
+    });
+  });
+
+  describe("localReasoningModelId", () => {
+    it("persists a catalog selection and reloads it in a new instance", () => {
+      store().update({ localReasoningModelId: OTHER_LLM_MODEL_ID });
+
+      expect(store().get().localReasoningModelId).toBe(OTHER_LLM_MODEL_ID);
+    });
+
+    it("defaults to the catalog's own first entry when the field is missing", () => {
+      expect(store().get().localReasoningModelId).toBe(DEFAULT_LLM_MODEL_ID);
+    });
+
+    // Selecting an entry the catalog has not verified yet is allowed — the
+    // same "not on disk yet is a statement of intent" allowance
+    // `transcriptionModelId` already has (`AppSettings`'s own doc comment).
+    it("accepts an unverified catalog entry as a selection", () => {
+      const unverified = LLM_CATALOG.models.find((m) => !m.verified);
+      expect(unverified, "this test is pointless once every entry is verified").toBeDefined();
+
+      store().update({ localReasoningModelId: unverified!.id });
+
+      expect(store().get().localReasoningModelId).toBe(unverified!.id);
+    });
+
+    it("falls back to the default when the persisted id is not a catalog entry", () => {
+      const bogusId = "not-a-real-model";
+      expect(llmCatalogEntry(bogusId)).toBeNull();
+      writeFileSync(filePath, JSON.stringify({ localReasoningModelId: bogusId }));
+
+      expect(store().get().localReasoningModelId).toBe(DEFAULT_LLM_MODEL_ID);
+    });
+
+    it("falls back to the default when the field is not a string", () => {
+      writeFileSync(filePath, JSON.stringify({ localReasoningModelId: 42 }));
+
+      expect(store().get().localReasoningModelId).toBe(DEFAULT_LLM_MODEL_ID);
     });
   });
 });

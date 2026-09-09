@@ -9,8 +9,14 @@ import {
 } from "@invisible-assistant/overlay-core/session-store";
 import { createSession } from "@invisible-assistant/overlay-core/session-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SessionSettings } from "@shared/types";
-import { SessionManager } from "./session-manager";
+import type { CurrentSession, SessionSettings } from "@shared/types";
+import {
+  buildAskProviderResolver,
+  buildDigestProviderResolver,
+  fakeDigestProviderResolver,
+  resolveEffectiveReasoningMode,
+  SessionManager,
+} from "./session-manager";
 
 const DEFAULTS: SessionSettings = {
   audioMode: "both",
@@ -39,12 +45,143 @@ const OK_RESULT: ReasoningSessionResult = {
   reasoningMode: "gemini",
 };
 
+describe("resolveEffectiveReasoningMode (I2, task-5-review.md)", () => {
+  function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
+    return {
+      sessionId: "s1",
+      profileSlug: "acme",
+      startedAt: 0,
+      settings: { ...DEFAULTS, reasoningMode },
+    };
+  }
+
+  it("prefers the live session's own reasoning mode over the global preference", () => {
+    expect(resolveEffectiveReasoningMode(currentSession("local-llama"), "gemini")).toBe(
+      "local-llama",
+    );
+  });
+
+  it("falls back to the global preference when no session is active", () => {
+    expect(resolveEffectiveReasoningMode(null, "local-llama")).toBe("local-llama");
+  });
+});
+
+describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rereview.md; New 1, task-5-rereview-2.md)", () => {
+  function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
+    return {
+      sessionId: "session-b",
+      profileSlug: "session-b-profile",
+      startedAt: 0,
+      settings: { ...DEFAULTS, reasoningMode },
+    };
+  }
+
+  it("buildDigestProviderResolver resolves against the global preference alone — its deps type has no getCurrentSession to call at all", async () => {
+    const calls: SessionSettings["reasoningMode"][] = [];
+    const resolveProviderForDigest = buildDigestProviderResolver({
+      getGlobalReasoningMode: () => "local-llama",
+      resolveProviderWithMode: async (_profile, reasoningMode) => {
+        calls.push(reasoningMode);
+        return OK_RESULT;
+      },
+    });
+
+    await resolveProviderForDigest({ slug: "session-a-profile", confidential: false });
+
+    expect(calls).toEqual(["local-llama"]);
+  });
+
+  it("buildAskProviderResolver still prefers the live session's own mode — round 1's fix, unregressed", async () => {
+    const calls: SessionSettings["reasoningMode"][] = [];
+    const resolveProviderForAsk = buildAskProviderResolver({
+      getCurrentSession: () => currentSession("local-llama"),
+      getGlobalReasoningMode: () => "gemini",
+      resolveProviderWithMode: async (_profile, reasoningMode) => {
+        calls.push(reasoningMode);
+        return OK_RESULT;
+      },
+    });
+
+    await resolveProviderForAsk({ slug: "session-b-profile", confidential: false });
+
+    expect(calls).toEqual(["local-llama"]);
+  });
+
+  /**
+   * Reproduces the re-reviewer's own probe against a real `SessionManager`:
+   * session A closes (its own automatic digest completes), session B
+   * starts and becomes the live session with a *different* `reasoningMode`
+   * than the global preference, and A's digest is then manually retried
+   * (`generateDigest`, History's "Generate summary") while B is live. Under
+   * the pre-fix single shared closure, this resolved against B's mode
+   * ("gemini"); it must resolve against the global preference
+   * ("local-llama") instead, both times — the digest never reads
+   * `getCurrentSession()` at all.
+   */
+  it("a manual digest retry for session A, while session B is live with a different mode, resolves against the global preference — never session B's", async () => {
+    const calls: SessionSettings["reasoningMode"][] = [];
+    let manager!: SessionManager;
+    let onFinished: (() => void) | null = null;
+    const nextDigestFinished = (): Promise<void> =>
+      new Promise((resolve) => {
+        onFinished = resolve;
+      });
+
+    // No `getCurrentSession` here at all — `manager` is in scope (used
+    // below, to start/close sessions), but `buildDigestProviderResolver`'s
+    // own parameter type has no field that could read it, unlike round 2's
+    // shared-`deps` factory this replaces (New 1, task-5-rereview-2.md).
+    const resolveProviderForDigest = buildDigestProviderResolver({
+      getGlobalReasoningMode: () => "local-llama",
+      resolveProviderWithMode: async (_profile, reasoningMode) => {
+        calls.push(reasoningMode);
+        return OK_RESULT;
+      },
+    });
+
+    manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: resolveProviderForDigest,
+      defaultSettings: () => DEFAULTS,
+      // A stub that actually calls through to `resolveProvider`, unlike
+      // this file's other `runDigest` stubs — this test is specifically
+      // about what `resolveProvider` is called with, not about the digest
+      // outcome itself.
+      runDigest: async (sessionId, deps) => {
+        await deps.resolveProvider({ slug: sessionId, confidential: false });
+        return { kind: "complete", summary: "x" } as DigestRunOutcome;
+      },
+      onDigestFinished: () => onFinished?.(),
+    });
+
+    let digestFinished = nextDigestFinished();
+    const { sessionId: sessionAId } = await manager.startSession("session-a-profile", {
+      ...DEFAULTS,
+      reasoningMode: "gemini",
+    });
+    await manager.closeSession();
+    await digestFinished; // session A's own automatic digest, triggered by closeSession
+    calls.length = 0; // not what this test is about — only the manual retry below is
+
+    // Session B is now live, with its own reasoningMode ("gemini") —
+    // deliberately different from the global preference ("local-llama").
+    await manager.startSession("session-b-profile", { ...DEFAULTS, reasoningMode: "gemini" });
+
+    digestFinished = nextDigestFinished();
+    await manager.generateDigest(sessionAId);
+    await digestFinished;
+
+    expect(calls).toEqual(["local-llama"]);
+  });
+});
+
 describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () => {
   it("has no active session before startSession is called", () => {
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     expect(manager.isSessionActive()).toBe(false);
@@ -56,7 +193,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
 
@@ -76,7 +213,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await manager.startSession("interview");
@@ -87,7 +224,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await manager.startSession("interview");
@@ -102,7 +239,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await expect(
@@ -114,7 +251,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await expect(manager.eventLog.readAll()).resolves.toEqual([]);
@@ -124,7 +261,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await expect(manager.closeSession()).resolves.toBeNull();
@@ -134,7 +271,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest: async () => ({ kind: "complete", summary: "x" }) satisfies DigestRunOutcome,
     });
@@ -155,7 +292,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     const { sessionId } = await manager.startSession("p", { ...DEFAULTS, audioMode: "microphone" });
@@ -175,7 +312,7 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
     });
     await manager.startSession("p");
@@ -189,7 +326,7 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       // Deliberately never resolves. If SessionManager.closeSession ever
       // awaited this (directly or indirectly), the test below would hang
@@ -215,7 +352,7 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       onDigestStarted: (sessionId) => started.push(sessionId),
       runDigest: () => new Promise<DigestRunOutcome>(() => {}),
@@ -243,7 +380,7 @@ describe("SessionManager — the digest actually completes and reports back (not
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       onDigestFinished: (sessionId, outcome) => finished.push({ sessionId, outcome }),
       runDigest: () => digestPromise,
@@ -276,7 +413,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });
@@ -314,7 +451,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });
@@ -351,7 +488,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
       onDigestFinished: () => firstDigestFinished(),
@@ -365,7 +502,7 @@ describe("SessionManager — resumePendingDigests (bootstrap()'s resume-on-launc
     const secondLaunchManager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });
@@ -389,7 +526,7 @@ describe("SessionManager — generateDigest (D24's own manual 'Generate summary'
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });
@@ -406,7 +543,7 @@ describe("SessionManager — generateDigest (D24's own manual 'Generate summary'
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => OK_RESULT,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
       defaultSettings: () => DEFAULTS,
       runDigest,
     });

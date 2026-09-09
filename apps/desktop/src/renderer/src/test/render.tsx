@@ -8,6 +8,7 @@ import { SettingsProvider } from "@renderer/app/settings-context";
 import { ShortcutsProvider } from "@renderer/app/shortcuts-context";
 import { SessionProvider } from "@renderer/features/session/session-context";
 import {
+  DEFAULT_LLM_MODEL_ID,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
   type Platform,
@@ -35,6 +36,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   transcriptionMode: "local-whisper",
   reasoningMode: "gemini",
   transcriptionModelId: "large-v3-turbo",
+  localReasoningModelId: DEFAULT_LLM_MODEL_ID,
 };
 
 /**

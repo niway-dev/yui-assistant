@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AppSettings } from "@shared/types";
+import { DEFAULT_LLM_MODEL_ID, type AppSettings } from "@shared/types";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -44,6 +44,7 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     transcriptionMode: "local-whisper",
     reasoningMode: "gemini",
     transcriptionModelId: "large-v3-turbo",
+    localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     ...patch,
   };
 }

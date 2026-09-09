@@ -20,6 +20,7 @@ import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permi
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
+import { LanguageModelSection } from "./language-model-section";
 import { ModelSection } from "./model-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import styles from "./settings.module.css";
@@ -245,11 +246,19 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
         </div>
       </Card>
 
-      {/* docs/execution-plan.md Phase 8; D14: two independent axes. Neither
-        gemini-live transcription nor local-llama reasoning run anything yet
-        in this build (Phase 11 is unbuilt) — the option is shown, honestly
-        labelled, so the preference shape is real and testable now without
-        pretending either engine exists. */}
+      {/* docs/execution-plan.md Phase 8; D14: two independent axes, and the
+        two are no longer at the same stage. `gemini-live` transcription still
+        runs nothing. `local-llama` reasoning now resolves to a real local
+        provider (Phase 11 — `main/reasoning/local-provider.ts`), and the
+        `<LanguageModelSection>` below is what makes it reachable — but it
+        still refuses with a stated reason until a selected model is both
+        verified and on disk (Task 7, deferred), because the shipped catalog
+        carries no verified entry yet. So this option stays selectable rather
+        than disabled: picking it gets an honest refusal, not silence — the
+        session-start screen's own `local-llama` option (`home-page.tsx`),
+        by contrast, *is* driven by real availability, because starting a
+        session is the one place a silent, certain-to-refuse choice would
+        cost a person an entire call rather than one ask. */}
       <Card
         title={t("settings.reasoningSectionTitle")}
         description={t("settings.reasoningSectionHint")}
@@ -338,6 +347,8 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
       </Card>
 
       <ModelSection />
+
+      <LanguageModelSection />
 
       <ShortcutsSection />
     </>

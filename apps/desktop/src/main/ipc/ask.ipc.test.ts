@@ -9,6 +9,7 @@ import { IPC_CHANNELS, type FlushRequest } from "@shared/types";
 import type { AskStreamEvent } from "@shared/types/ask";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskSessionDeps } from "../ai/ask-session";
+import { fakeAskProviderResolver } from "../session/session-manager";
 import { registerAskIpc } from "./ask.ipc";
 
 /** Same established pattern `thread.ipc.test.ts`/`profiles.ipc.test.ts` already use. */
@@ -71,7 +72,7 @@ describe("registerAskIpc", () => {
     const deps: AskSessionDeps = {
       profilesRoot,
       eventLog,
-      resolveProvider: async () => ({
+      resolveProvider: fakeAskProviderResolver(async () => ({
         ok: true,
         modelId: "gemini-2.5-flash",
         reasoningMode: "gemini",
@@ -82,7 +83,7 @@ describe("registerAskIpc", () => {
               yield { type: "done" as const, text: "hi", finishReason: "stop" as const };
             })(),
         },
-      }),
+      })),
       readScreenshotAsDataUrl: async () => null,
     };
 
@@ -122,7 +123,7 @@ describe("registerAskIpc", () => {
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
-        resolveProvider,
+        resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
       },
     });
@@ -160,7 +161,7 @@ describe("registerAskIpc", () => {
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
-        resolveProvider,
+        resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
       },
     });
@@ -200,7 +201,7 @@ describe("registerAskIpc", () => {
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
-        resolveProvider,
+        resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
       },
     });
@@ -226,7 +227,7 @@ describe("registerAskIpc", () => {
       askSessionDeps: {
         profilesRoot,
         eventLog: fakeEventLog(),
-        resolveProvider,
+        resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
       },
     });
@@ -246,7 +247,7 @@ describe("registerAskIpc — the askAboutTheCall relay (main -> the panel window
     return {
       profilesRoot,
       eventLog: fakeEventLog(),
-      resolveProvider: vi.fn(),
+      resolveProvider: fakeAskProviderResolver(vi.fn()),
       readScreenshotAsDataUrl: async () => null,
     };
   }
@@ -314,7 +315,7 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     return {
       profilesRoot,
       eventLog: fakeEventLog(),
-      resolveProvider: async () => ({
+      resolveProvider: fakeAskProviderResolver(async () => ({
         ok: true,
         modelId: "gemini-2.5-flash",
         reasoningMode: "gemini",
@@ -324,7 +325,7 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
               yield { type: "done" as const, text: "hi", finishReason: "stop" as const };
             })(),
         },
-      }),
+      })),
       readScreenshotAsDataUrl: async () => null,
     };
   }

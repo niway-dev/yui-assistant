@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AudioMode, SessionSettings } from "@shared/types";
+import type { AudioMode, ReasoningMode, SessionSettings } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 
@@ -10,6 +10,7 @@ export interface SessionDraft {
   setProfileSlug(slug: string): void;
   setAudioMode(mode: AudioMode): void;
   setCaptureDisplayId(id: string | null): void;
+  setReasoningMode(mode: ReasoningMode): void;
 }
 
 /**
@@ -64,5 +65,16 @@ export function useSessionDraft(): SessionDraft {
     setDraft((previous) => ({ ...previous, captureDisplayId: id }));
   }, []);
 
-  return { settings: draft, profileSlug, setProfileSlug, setAudioMode, setCaptureDisplayId };
+  const setReasoningMode = useCallback((mode: ReasoningMode) => {
+    setDraft((previous) => ({ ...previous, reasoningMode: mode }));
+  }, []);
+
+  return {
+    settings: draft,
+    profileSlug,
+    setProfileSlug,
+    setAudioMode,
+    setCaptureDisplayId,
+    setReasoningMode,
+  };
 }

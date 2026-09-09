@@ -18,7 +18,12 @@ import {
   sessionDir,
   type SessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
-import { isSessionSettings, type CurrentSession, type SessionSettings } from "@shared/types";
+import {
+  isSessionSettings,
+  type CurrentSession,
+  type ReasoningMode,
+  type SessionSettings,
+} from "@shared/types";
 import type { AppSettings } from "@shared/types/settings";
 
 /**
@@ -35,6 +40,164 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
     transcriptionMode: settings.transcriptionMode,
     reasoningMode: settings.reasoningMode,
   };
+}
+
+/**
+ * Which reasoning-mode preference a *live Ask* should resolve against: the
+ * *current* session's own frozen `SessionSettings.reasoningMode` when one
+ * is active, `globalMode` (`AppSettings.reasoningMode`) otherwise.
+ * `buildAskProviderResolver` below is the one real caller — pulled out as a
+ * pure function so the choice itself is unit-testable without standing up
+ * a whole `SessionManager`/Electron composition.
+ *
+ * Closes I2 (`task-5-review.md`):
+ * Home's own copy promises "these are this session's settings — change
+ * them here and they hold for this call only," and before this, reasoning
+ * mode was the one exception — the session's own choice was persisted
+ * (`sessionSettingsFrom` above, `session-manager.ts`'s `startSession`) but
+ * never read back, so picking "Local model" on Home changed nothing about
+ * what actually answered.
+ *
+ * **The post-session digest never calls this function — it cannot,
+ * structurally.** An earlier version of this fix had `index.ts` hand *one*
+ * shared closure to both the Ask path and the digest, this function's
+ * `currentSession` read at call time inside it — which meant a digest
+ * resolved against whatever session happened to be live *when the digest
+ * itself ran*, not the digested session's own choice and not the global
+ * preference either (N1, `task-5-rereview.md`: reachable through History's
+ * manual "Generate summary" retry, or the `closeSession` → un-awaited
+ * `runDigestDetached` race). A later round found that splitting the
+ * *behaviour* into `resolveProviderForAsk`/`resolveProviderForDigest`
+ * still left both closing over one shared `deps` object — `getCurrentSession`
+ * stayed in the digest builder's lexical scope even though its body never
+ * called it, so a one-line edit inside that builder could silently
+ * reintroduce N1 (`task-5-rereview-2.md`, New 1). `buildDigestProviderResolver`
+ * below takes a `deps` type with no `getCurrentSession` field on it at
+ * all — not omitted from what its body happens to call, omitted from what
+ * it could type-check calling. See that function's own comment.
+ */
+export function resolveEffectiveReasoningMode(
+  currentSession: CurrentSession | null,
+  globalMode: ReasoningMode,
+): ReasoningMode {
+  return currentSession?.settings.reasoningMode ?? globalMode;
+}
+
+/** A profile as `resolveReasoningProvider` (`reasoning-provider.ts`) needs it — duplicated here rather than imported, to keep this file free of a main-only module. */
+export interface ReasoningProviderProfile {
+  slug: string;
+  confidential: boolean;
+  model?: string | null;
+}
+
+/** What both resolver builders below share: the core call, taking `reasoningMode` as an explicit argument rather than deriving it themselves. */
+interface ReasoningProviderResolverDeps {
+  getGlobalReasoningMode: () => ReasoningMode;
+  resolveProviderWithMode: (
+    profile: ReasoningProviderProfile,
+    reasoningMode: ReasoningMode,
+  ) => Promise<ReasoningSessionResult>;
+}
+
+/**
+ * I1 (`final-review.md`): `buildAskProviderResolver` and
+ * `buildDigestProviderResolver` below both return the *structurally
+ * identical* type `(profile) => Promise<ReasoningSessionResult>` — nothing
+ * stopped `index.ts`'s composition root from handing the digest's resolver
+ * to `SessionManager` and the Ask resolver to `registerAskIpc` (or vice
+ * versa), silently reintroducing N1 with `tsc` clean and every test green,
+ * since nothing imports `index.ts` from a test. These two brands close that
+ * hole the same way the dependency-type split above closes the
+ * `getCurrentSession` one: not by documenting which resolver goes where,
+ * but by making the wrong assignment fail to compile. Each is the plain
+ * function type intersected with a phantom, `unique symbol`-keyed tag that
+ * no real value carries at runtime (erased entirely on build, and never
+ * read by any code) — only the builder for that brand may produce it, and
+ * only the dependency slot typed for that brand (`AskSessionDeps.resolveProvider`
+ * in `ask-session.ts`; `SessionManagerDeps.resolveProvider` below) may
+ * accept it. Swapping which resolver `index.ts` hands to which slot is a
+ * compile error, not a promise.
+ */
+declare const ASK_PROVIDER_RESOLVER_BRAND: unique symbol;
+declare const DIGEST_PROVIDER_RESOLVER_BRAND: unique symbol;
+
+export type AskProviderResolver = ((
+  profile: ReasoningProviderProfile,
+) => Promise<ReasoningSessionResult>) & {
+  readonly [ASK_PROVIDER_RESOLVER_BRAND]: true;
+};
+
+export type DigestProviderResolver = ((
+  profile: ReasoningProviderProfile,
+) => Promise<ReasoningSessionResult>) & {
+  readonly [DIGEST_PROVIDER_RESOLVER_BRAND]: true;
+};
+
+/**
+ * Test-only escape hatches: a fake standing in for the real resolver in a
+ * unit test is never built by `buildAskProviderResolver`/
+ * `buildDigestProviderResolver` above, so it does not structurally carry
+ * either brand — these two exist so a test can say *which* seam its fake
+ * fills without weakening `AskSessionDeps.resolveProvider`/
+ * `SessionManagerDeps.resolveProvider`'s own types back to the unbranded
+ * shape the brand exists to rule out. Not a loophole in the guarantee I1
+ * protects: the guarantee is about `index.ts`'s composition root handing
+ * the *real* resolver from the *wrong* builder to the *wrong* slot, and a
+ * test calling `fakeAskProviderResolver` still has to say, in the test
+ * itself, which slot its fake is for.
+ */
+export function fakeAskProviderResolver(
+  fn: (profile: ReasoningProviderProfile) => Promise<ReasoningSessionResult>,
+): AskProviderResolver {
+  return fn as AskProviderResolver;
+}
+
+export function fakeDigestProviderResolver(
+  fn: (profile: ReasoningProviderProfile) => Promise<ReasoningSessionResult>,
+): DigestProviderResolver {
+  return fn as DigestProviderResolver;
+}
+
+/**
+ * The Ask path's own resolver: `resolveEffectiveReasoningMode(getCurrentSession(), …)`
+ * — the live session's own choice, falling back to the global preference.
+ * This is round 1's fix (I2, `task-5-review.md`) and must keep working
+ * exactly as before. `index.ts`'s `bootstrap()` is the one real caller.
+ */
+export function buildAskProviderResolver(
+  deps: ReasoningProviderResolverDeps & { getCurrentSession: () => CurrentSession | null },
+): AskProviderResolver {
+  return ((profile) =>
+    deps.resolveProviderWithMode(
+      profile,
+      resolveEffectiveReasoningMode(deps.getCurrentSession(), deps.getGlobalReasoningMode()),
+    )) as AskProviderResolver;
+}
+
+/**
+ * The digest path's own resolver: `getGlobalReasoningMode()`, and nothing
+ * else — this function's own `deps` parameter has no `getCurrentSession`
+ * field to call, unlike {@link buildAskProviderResolver}'s. That is the
+ * fix for N1 (`task-5-rereview.md`) *and* for New 1
+ * (`task-5-rereview-2.md`): an earlier round split the two resolvers'
+ * *behaviour* but still built both from one shared `deps` object, so
+ * `getCurrentSession` stayed reachable from inside this function even
+ * though its body never called it — a one-line edit inside the function
+ * body was enough to reintroduce N1's exact bug, with no signature change
+ * and nothing a type-checker would object to. Splitting the *dependency
+ * type*, not only the function bodies, is what makes that edit fail to
+ * compile instead: there is no `deps.getCurrentSession` to write, so a
+ * digest for session A cannot resolve against whatever session happens to
+ * be live when that digest actually runs (a manual "Generate summary"
+ * retry during another session, or the `closeSession` → un-awaited
+ * `runDigestDetached` race — see `resolveEffectiveReasoningMode`'s own doc
+ * comment for both). `index.ts`'s `bootstrap()` is the one real caller.
+ */
+export function buildDigestProviderResolver(
+  deps: ReasoningProviderResolverDeps,
+): DigestProviderResolver {
+  return ((profile) =>
+    deps.resolveProviderWithMode(profile, deps.getGlobalReasoningMode())) as DigestProviderResolver;
 }
 
 export interface SessionEventLog {
@@ -54,8 +217,18 @@ type RunDigestFn = (
 export interface SessionManagerDeps {
   sessionsRoot: string;
   profilesRoot: string;
-  /** Reuses Phase 8's own gate — see `digest.ts`'s module doc. Wired to `resolveReasoningProvider` in `bootstrap()`, exactly what `ask-session.ts` already uses. */
-  resolveProvider: (profile: DigestProfileForProvider) => Promise<ReasoningSessionResult>;
+  /**
+   * Reuses Phase 8's own gate — see `digest.ts`'s module doc. Wired to
+   * `buildDigestProviderResolver`'s output in `bootstrap()`, never
+   * `buildAskProviderResolver`'s — typed `DigestProviderResolver` (I1,
+   * `final-review.md`) rather than the plain function shape so handing this
+   * field the Ask resolver instead is a compile error, not a promise. Still
+   * assignable to `RunDigestFn`'s own plain `resolveProvider` parameter
+   * below and to `digest.ts`'s `RunDigestDeps.resolveProvider` — the brand
+   * only narrows what may be *assigned in*, not what a branded value may be
+   * *passed to*.
+   */
+  resolveProvider: DigestProviderResolver;
   /** D24's own "digest-started/digest-finished" shape — `session.ipc.ts` broadcasts these over IPC. */
   onDigestStarted?: (sessionId: string) => void;
   onDigestFinished?: (sessionId: string, outcome: DigestRunOutcome) => void;

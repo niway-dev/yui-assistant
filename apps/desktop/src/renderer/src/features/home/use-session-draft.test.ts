@@ -49,6 +49,16 @@ describe("useSessionDraft", () => {
     expect(state.settings.captureDisplayId).toBeNull();
   });
 
+  it("setReasoningMode changes the draft without writing back to global settings", () => {
+    const state = installFakeApi();
+    const { result } = renderHook(() => useSessionDraft(), { wrapper });
+
+    act(() => result.current.setReasoningMode("local-llama"));
+
+    expect(result.current.settings.reasoningMode).toBe("local-llama");
+    expect(state.settings.reasoningMode).toBe("gemini");
+  });
+
   it("defaults profileSlug to the first profile from useProfiles()", async () => {
     installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
 
