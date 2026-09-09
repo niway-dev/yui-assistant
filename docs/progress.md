@@ -5851,26 +5851,45 @@ governs size, digest, accuracy and speed, none of which this catalog asserts abo
 anything is submitted with every probe's response body released, a `stop()` that actually reaps the
 child, and identity-checked orphan cleanup — verified against a **real** binary
 (`brew install llama.cpp`), not only a fixture. That measurement is what found the one thing that
-justified not sharing more code between the two runtimes: **`llama-server` does not open its port
-until the model is loaded**, so polling during load gets connection-refused, not a `503` the way
-Whisper's readiness probe does. `llama-process.test.ts` has a dedicated fixture
-(`FAKE_DELAY_LISTEN_MS`) that delays `server.listen()` so the connection-refused path is exercised
-for real rather than argued by symmetry with Whisper's. What the two runtimes do share is exactly the
-directory-layout helper (`runtimes/<name>/<version>/<name>`, `models/<engine>/<file>`) in
-`runtime-locator.ts` — spawn, poll, stop, the handle shape and the OS-identity primitives stayed
-duplicated on purpose, because forcing one abstraction over two runtimes that merely look alike today
-was the risk this plan's own pre-flight scan named before Task 1 started.
+justifies keeping this file's _readiness loop_ separate from Whisper's: **`llama-server` does not open
+its port until the model is loaded**, so polling during load gets connection-refused, not a `503` the
+way Whisper's readiness probe does. `llama-process.test.ts` has a dedicated fixture
+(`FAKE_DELAY_LISTEN_MS`) that delays `server.listen()` so the connection-refused path is exercised for
+real rather than argued by symmetry with Whisper's.
 
-**A version-numbering discrepancy is left open, in the code and here.** `llm-catalog.json` records
-`runtime: "b10865"`, llama.cpp's own per-commit build tag. But ADR-0012 names Homebrew's `llama.cpp`
-formula as the interim source for this one binary, and a real `brew install` on this machine resolved
-to formula `0.4.0` (`llama-server --version` reporting `0.4.0 (build 10809, commit 5266f24da)`) —
-already behind `b10865` and numbered by an entirely different scheme. `runtime-locator.ts`'s
-`LLAMA_SERVER_VERSION` constant uses `"0.4.0"`, Homebrew's own scheme, because that is what the setup
-script actually installs and what the locator actually has to find on disk; the catalog's `runtime`
-field was deliberately left unchanged, since it is Task 1's artifact and the two fields serve
-different readers. The discrepancy is recorded in `runtime-locator.ts`'s own doc comment so a future
-reader does not mistake the mismatch for a bug nobody noticed.
+**Correction (I3, `final-review.md`):** an earlier draft of this entry, and of `llama-process.ts`'s
+own module comment, attributed _all_ of the file's duplication with `whisper-process.ts` to that one
+discovery. That overstates it. The readiness-profile difference genuinely justifies the readiness loop
+staying separate — it changed real code, and is tested. It does not justify the roughly 200 of 339
+lines that are duplicated regardless: `findFreePort`, `psStartTime`, `psCommand`, `listeningPid`,
+`isAlive`, the whole record read/write/match logic (`readRecord`/`removeRecordOfRun`), `stop()`, and
+`cleanupOrphaned*`'s body are not runtime-specific by any reading, and `llama-process.ts`'s own
+comment on the readiness loop says as much — "the readiness loop below does not need to distinguish
+the two, since both are simply 'not 200 yet'". What the two files genuinely share is the
+directory-layout helper (`runtimes/<name>/<version>/<name>`, `models/<engine>/<file>`) in
+`runtime-locator.ts`. The rest stayed duplicated because unifying two process-lifecycle modules is a
+real refactor this block did not take on, not because the readiness-profile finding argued against it
+— see the gaps list below, where it is now recorded as a named follow-up rather than implied closed.
+
+**The `b10865`/`0.4.0` pairing is a deliberate invariant, not an unresolved discrepancy — corrected
+here (M1, `final-review.md`).** An earlier draft of this entry called this a "discrepancy... left
+open", which told a future reader to reconcile the two numbers. They must not be. `llm-catalog.json`'s
+`runtime: "b10865"` is a _compatibility claim about a weight file_ — llama.cpp's per-commit `bNNNNN`
+tag is the only scheme that expresses "this GGUF is known to run under this llama.cpp generation", and
+it is a property of the file, not of what happens to be installed. `runtime-locator.ts`'s
+`LLAMA_SERVER_VERSION = "0.4.0"` is a _filesystem path segment_ — its only job is to equal whatever an
+installer writes to `<userData>/runtimes/llama-server/<version>/llama-server`, and Homebrew's formula
+version (`llama-server --version` reporting `0.4.0 (build 10809, commit 5266f24da)` on this machine)
+is the right scheme for it, because Homebrew is what ADR-0012 names as the interim source. Forcing
+them equal would make one of them lie. Today the mismatch changes nothing either way: nothing reads
+`entry.runtime` at all (both validators only assert it is a non-empty string; it is rendered nowhere
+and compared to nothing), and `LLAMA_SERVER_VERSION` only builds a path that nothing populates (see
+"nothing installs the binary either" above) — so `computeLocalReasoningAvailable` correctly finds it
+absent regardless of which number either constant carries. **It starts to matter** the day something
+first _installs_ the binary: `LLAMA_SERVER_VERSION` must then match the generation that install step
+actually writes, or `llamaBinaryPath` never resolves and availability stays `false` forever with no
+diagnostic pointing at why. Not a gap to close before then — a fact about what the two fields mean,
+recorded once here rather than left in the open-gaps list below as something to reconcile.
 
 ### The local `ProviderPort`, and the image refusal
 
@@ -6033,11 +6052,19 @@ closing it later is a scoped task rather than a rediscovery.
 
 `llama-server` is an executable, so ADR-0012 puts it exactly where it puts `whisper-server`: its own
 release channel, code signing under the app's identity, notarisation, and an entitlement review of
-the JIT and library-validation relaxations these runtimes force — none of which exists yet. Until
-then it comes from the same `setup-local-runtimes.sh` script Plan 1 already uses, extended in this
-plan to also install `llama-server` from Homebrew's `llama.cpp` formula, the interim source ADR-0012
-already names. This is the ADR's own split, not an omission this plan overlooked, and it is the same
-sentence the in-app-model-download entry wrote about `whisper-server`, now true of both runtimes.
+the JIT and library-validation relaxations these runtimes force — none of which exists yet.
+
+**Correction (C2, `final-review.md`):** an earlier draft of this entry said `setup-local-runtimes.sh`
+was "extended in this plan to also install `llama-server` from Homebrew's `llama.cpp` formula" and
+that this was "now true of both runtimes". That was false — `git log --oneline 52fe526..a334a03 --
+apps/desktop/scripts/` is empty, and the script itself has no mention of llama anywhere. This plan
+names Homebrew as the interim source ADR-0012 already calls for (`runtime-locator.ts`'s own
+`LLAMA_SERVER_VERSION` comment, verified against a real `brew install llama.cpp`), but it never wrote
+the install step that would actually put the binary at the path that constant names. **Nothing in
+this repository installs the `llama-server` binary today, by any supported procedure** — the same gap
+Whisper's install step does not have, since `setup-local-runtimes.sh` already does that half. See the
+gaps list below, which now names this explicitly rather than leaving the prose above imply it was
+already closed.
 
 ### Also outside this block: nothing here starts the server
 
@@ -6107,23 +6134,63 @@ Each with the reason it is still open.
   an oversight.** Every catalog entry ships `verified: false` on purpose. Task 7 — measuring each
   entry's real byte count and SHA-256 from its pinned revision — is a separate, deferred task; until
   it lands, the download path this control is built for is structurally unreachable, and
-  `localReasoningAvailable` is correct to answer `false` in every real build.
+  `localReasoningAvailable` is correct to answer `false` in every real build. **And, named explicitly
+  because an earlier draft of this entry said otherwise (C2, `final-review.md`): nothing installs the
+  `llama-server` binary either.** `setup-local-runtimes.sh` was never extended to fetch it from
+  Homebrew — see "Why the binary is still Stage 2" above — so `llamaBinaryPath(userData)`
+  (`runtime-locator.ts`) resolves to a path nothing in this repository can put a file at, by any
+  supported procedure. Correct behaviour today (`computeLocalReasoningAvailable` is right to answer
+  `false`), but a real, separate gap from "the catalog is unmeasured" — closing Task 7 alone would not
+  make this build able to run a model; the install step would still need writing.
 - **No task in this plan starts `llama-server` from a running session.** See "Also outside this
   block" above. The lifecycle and the provider both exist and are both tested against real or
-  simulated servers; nothing in the shipped app spawns the child yet.
-- **The runtime-version discrepancy between the catalog's `b10865` and the locator's `0.4.0` is
-  unresolved**, deliberately, and documented in `runtime-locator.ts`'s own comment and in this entry.
-  Whoever next updates the setup script's install step is the one who reconciles it.
+  simulated servers; nothing in the shipped app spawns the child yet. **Nor would anything reap an
+  orphaned one, once something does** (M2, `final-review.md`): `cleanupOrphanedWhisperServer` runs
+  from `transcription-service.ts` on every real transcription start; `cleanupOrphanedLlamaServer`
+  (`llama-process.ts`) is implemented and tested against the same identity contract, but has no
+  production caller anywhere in this app. Correct today — nothing spawns the child, so nothing can be
+  orphaned — but this is the specific half of "nothing starts the server" that would fail silently: a
+  crash after a future block starts wiring `startLlamaServer` into a session would leave a `llama-server`
+  process running with no cleanup path, exactly the failure `cleanupOrphanedWhisperServer` exists to
+  prevent on the Whisper side. Named here so the block that starts the server also wires this call,
+  rather than rediscovering the need after a first orphan.
 - **The digest resolves against the global reasoning-mode preference, not the digested session's own
   stored setting.** See "The digest reads the global preference" above for the full account and why
   it was judged out of scope for this task.
+- **The "next session" promise for `localReasoningModelId` is enforced only in the renderer** (M6,
+  `final-review.md`), addressed by recording rather than by adding a new gate. Settings' Language
+  model control disables the radio for the whole duration of a session
+  (`language-model-section.tsx`); `settings:update` in main does not itself refuse a
+  `localReasoningModelId` change while a session is active the way `registerModelsIpc` refuses a
+  Whisper download mid-session (`isSessionActive`). This is the exact posture `transcriptionModelId`
+  already has today — the same string, the same renderer-only lock, the same absence of a main-process
+  gate — so this is not a regression this task introduced, only a promise this task's own new field
+  now also makes. Left unaddressed at the IPC layer deliberately: adding a session-active gate to
+  `settings:update` would need to single out one field inside a handler that today treats every
+  `SETTINGS_PATCH_FIELDS` entry uniformly, a wider change than this block's wiring scope, for a
+  control that already fails safe (a value changed mid-session takes effect only on the _next_
+  `resolveProviderWithMode` call in `index.ts`'s composition, which is genuinely deferred until a new
+  session or ask — never applied retroactively to one already running). Recorded here as a gap shared
+  with the Whisper side rather than fixed for this field alone.
 - **No test asserts what a model replies**, by design — the plan's own constraint, restated here so
   its absence is never read as an oversight. What is testable is that a request was made, what it
   contained, and what came back as events.
 - **`llama-server`'s readiness was measured against a real Homebrew install on one machine, once.**
-  The connection-refused-during-load behaviour that justified not sharing more code with Whisper is a
-  real, observed finding, not an assumption — but it was observed on this machine's Homebrew build
-  only, not across the range of builds a real user's machine might have.
+  The connection-refused-during-load behaviour is a real, observed finding, not an assumption — but it
+  was observed on this machine's Homebrew build only, not across the range of builds a real user's
+  machine might have. (It motivated `llama-process.ts` keeping its own readiness loop rather than
+  importing Whisper's; see the follow-up below on what else that file still duplicates.)
+- **`llama-process.ts` shares less of `whisper-process.ts` than it could, and the extraction is a
+  named follow-up, not done here (I3, `final-review.md`).** Roughly 200 of its 339 lines — the OS-identity
+  primitives (`psStartTime`, `psCommand`, `listeningPid`, `isAlive`), the record read/write/match
+  logic, and the orphan-cleanup body — are duplicated from `whisper-process.ts` almost verbatim, and
+  none of that duplication is runtime-specific: the connection-refused-during-load discovery that
+  justified keeping `llama-process.ts` a separate _readiness loop_ changed no code in any of those
+  functions, which both files' own comments now say plainly. Left duplicated on purpose rather than
+  fixed here — this plan's scope is the wiring, and unifying two process-lifecycle modules is a real
+  refactor that deserves its own review, not a rider on this entry. A correction to the OS-identity
+  matching logic today would need to land in both files; that is the concrete cost of leaving this
+  duplicated, and the reason to pick this up before it drifts further.
 - **Everything the previous entries list as not done is still not done**, and this plan closes none
   of it: no download has ever run against Hugging Face from this machine, `lastDigestStatus` still
   has no renderer, per-channel capture error text still has no renderer, a failed manual screenshot
@@ -6180,3 +6247,78 @@ these records were written. Every module this plan adds — the catalog and its 
 model control — is freshly authored TypeScript composing this repository's own primitives; none of it
 falls under ADR-0005's two approved Kaipu subsystems, and no code was copied from either prior
 repository.
+
+### Whole-branch review fixes, before this branch opened as a PR
+
+`.superpowers/sdd/2026-09-08-local-reasoning/final-review.md` found two blockers and five Important/Minor
+findings after Task 6 closed. All are addressed here — one wiring commit, one records commit.
+
+**C1 — wired, not documented around.** `ResolveReasoningProviderDeps` gained `localReasoningModelId`
+(`reasoning-provider.ts`), threaded from `index.ts`'s `settings.get().localReasoningModelId` — the same
+value already fed to `computeLocalReasoningAvailable`. `resolveLocalModelId` now falls back to that id
+before `defaultLlmCatalogEntry()`, so the two functions are driven by one settings field rather than
+each reaching for its own idea of "the default entry". A dedicated test selects the catalog's _second_
+entry with no profile override and asserts the resolved `modelId` follows the selection, not the
+catalog's ordering — the exact scenario the review's C1 named. The four comments the review called
+false (`reasoning-provider.ts:135`, `settings.ts`'s `localReasoningModelId` doc,
+`defaultLlmCatalogEntry`'s doc, `reasoning-session.ts`'s `localReasoningAvailable` doc) are rewritten to
+describe what the wiring now actually does, not deleted.
+
+**C2 — the record corrected, the script left alone.** "Why the binary is still Stage 2" no longer
+claims `setup-local-runtimes.sh` was extended to install `llama-server` — it was not (`git log
+52fe526..a334a03 -- apps/desktop/scripts/` is empty). The known-gaps list now names "nothing installs
+the `llama-server` binary either" as its own gap, distinct from "the catalog is unmeasured".
+
+**I1 — the two resolvers are nominally distinct types, not just distinct closures.**
+`AskProviderResolver`/`DigestProviderResolver` (`session-manager.ts`) are the same function shape
+intersected with a phantom `unique symbol` brand each; `SessionManagerDeps.resolveProvider` and
+`AskSessionDeps.resolveProvider` each accept only their own brand. Swapping `resolveProviderForAsk` and
+`resolveProviderForDigest` at `index.ts`'s two construction sites now fails `tsc` with `TS2322` on both
+assignments — verified by making the swap, capturing the exact errors, and reverting. `fakeAskProviderResolver`/`fakeDigestProviderResolver` are the test-only escape hatches every fake `resolveProvider` in `ask-session.test.ts`, `ask.ipc.test.ts`, `session.ipc.test.ts` and `session-manager.test.ts` now goes through, so a fake still has to say which seam it fills.
+
+**I2 — the fake's allow-list enforcement is now under test.** `fake-api.test.ts` patches `shortcuts`
+(a field deliberately absent from `SETTINGS_PATCH_FIELDS`) through `installFakeApi` and asserts it is
+dropped. Reverting `fake-api.ts`'s `pickAllowedSettingsFields(patch)` back to a blind `...patch` merge
+turns this test red — the specific regression the review named as undetectable before this test existed.
+
+**I3 — the justification corrected, the extraction not performed.** `llama-process.ts`'s module
+comment and `runtime-locator.ts`'s `LLAMA_SERVER_VERSION` doc, plus the account above, no longer
+attribute the OS-identity/record-shape duplication to the readiness-profile discovery — that discovery
+genuinely justifies only the readiness loop staying separate. The extraction itself is recorded as a
+named follow-up in the gaps list above, not performed in this pass.
+
+**M1 — the runtime-version pairing reframed as an invariant.** `runtime-locator.ts`, this entry (see
+above), and `docs/execution-plan.md`'s interface note no longer call `b10865`/`0.4.0` an "unresolved
+discrepancy" to reconcile — they are two different facts (a compatibility claim about a weight file;
+an installer path segment) that must not be forced equal, and the pairing is out of the open-gaps list.
+
+**M2 — the orphan-reap half of "nothing starts the server" is now named**, in the gaps list above.
+
+**M3 — the smuggle guard has its own test.** `llm-catalog.ts` exports `assertLlmCatalogEntry`;
+`llm-catalog.test.ts` asserts it throws when a hand-built unverified entry carries `bytes` or `sha256`,
+independent of the shipped catalog (which never carries either, so the guard was previously untested by
+anything that could go red).
+
+**M5 — the eight gitignored-path citations this block added are fixed** (bare filename, matching the
+one precedent already in `index.ts`), leaving no committed source pointing at a path absent from the
+repository.
+
+**M6 — recorded, not gated.** The known-gaps list now states explicitly that `localReasoningModelId`'s
+"next session" promise is enforced only in the renderer, matching `transcriptionModelId`'s existing,
+pre-dating posture — a main-process session-active gate was judged out of this block's scope rather
+than added ad hoc to one field.
+
+**Gates, this machine, this pass, each run individually and uncached:**
+
+| gate                                      | result                                                                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `bun run lint` (oxlint `--deny-warnings`) | `Found 0 warnings and 0 errors.` — 478 files                                 |
+| `oxfmt --check .`                         | `All matched files use the correct format.` — 650 files                      |
+| `turbo run check-types --force`           | `Tasks: 11 successful, 11 total` · `Cached: 0 cached, 11 total`              |
+| `turbo run test --force`                  | `Tasks: 7 successful, 7 total` · `Cached: 0 cached, 7 total`                 |
+| desktop suite                             | `Test Files 98 passed, 1 skipped (99)` / `Tests 749 passed, 2 skipped (751)` |
+| overlay-core suite                        | `Test Files 31 passed (31)` / `Tests 413 passed (413)`                       |
+
+Desktop went **744 → 749** tests (net **+5**) against `a334a03`: the new C1 selection-fallback test, the
+I2 fake-allow-list test, and M3's three smuggle-guard cases. overlay-core is untouched (`413`, unchanged)
+— its one edit in this pass is a doc-comment word change in `reasoning-session.ts`.
