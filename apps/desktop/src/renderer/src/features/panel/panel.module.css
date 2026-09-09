@@ -22,8 +22,9 @@
   min-height: 0;
   gap: 0.625rem;
   padding: 0.625rem 0.875rem 0.875rem;
-  /* An overlay takes the 16px overlay radius, not the 12px card one. */
-  border-radius: var(--radius-overlay);
+  /* The window's own radius, not the doc's 16px: this shell is the window.
+     See `--radius-window`. */
+  border-radius: var(--radius-window);
   border: 1px solid var(--ov-border);
   background: var(--ov-shell);
   color: var(--ov-t1);

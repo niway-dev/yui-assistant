@@ -26,20 +26,41 @@
   color: var(--ov-t3);
 }
 
+/*
+ * The ticks are a mask on the *track*, not a gradient inside the fill.
+ *
+ * They used to be a repeating gradient painted by the fill itself, which
+ * anchors to the fill's own box — so every time the level changed, the whole
+ * pattern was re-laid out from a new origin and the ticks crawled sideways.
+ * At speech rates that reads as the meter distorting rather than as a level
+ * moving. Masking the track instead pins the slots to the track's origin: the
+ * ticks never move, and the only thing that changes is how many of them are
+ * lit.
+ */
 .track {
   position: relative;
   flex: 1;
   height: 0.75rem;
   border-radius: var(--radius-check);
-  background: repeating-linear-gradient(to right, var(--ov-line) 0 2px, transparent 2px 5px);
   overflow: hidden;
   display: flex;
   align-items: center;
 }
 
+/*
+ * Only while the channel is live. The other states put a *word* in this box —
+ * "Off", "Denied", "Unavailable" — and a tick mask would slice it into
+ * fragments.
+ */
+.meter[data-state="active"] .track {
+  background: var(--ov-line);
+  -webkit-mask-image: repeating-linear-gradient(to right, #000 0 2px, transparent 2px 5px);
+  mask-image: repeating-linear-gradient(to right, #000 0 2px, transparent 2px 5px);
+}
+
 .fill {
   height: 100%;
-  background: repeating-linear-gradient(to right, var(--status-live) 0 2px, transparent 2px 5px);
+  background: var(--status-live);
   transition: width 80ms linear;
 }
 

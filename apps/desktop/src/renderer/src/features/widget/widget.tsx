@@ -394,7 +394,11 @@ export function Widget(props: WidgetProps) {
           onResume={props.onResume}
           iconOnly={false}
         />
-        <StopControl processing={props.processing} onStop={props.onStop} iconOnly={false} />
+        {/* Icon-only, as the doc's own header list has it: "grip · Pause
+            (labelled) · End · collapse chevron". Two labelled buttons plus the
+            exposure badge do not fit 272px, and a header that overflows
+            sideways is what gave this card a scrollbar in both directions. */}
+        <StopControl processing={props.processing} onStop={props.onStop} iconOnly />
         <StateToggle collapsed={false} onToggleState={props.onToggleState} />
       </div>
       {warning}

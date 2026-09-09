@@ -157,6 +157,20 @@
   --radius: 12px;
   --radius-overlay: 16px; /* panel, expanded widget: they ARE overlays */
   --radius-widget: 14px; /* collapsed widget */
+  /*
+   * The radius of a shell that *is* its window.
+   *
+   * With a native material the window shape is the glass shape: the OS clips
+   * the window to its own rounded rect and paints the material inside it, so
+   * a shell rounded more than the window has its corners cut back while the
+   * material stays — which shows as a pale nub in each corner. macOS rounds
+   * these windows at about 10px (measured: the widget's shell painted flat
+   * white, its corner captured, the curve read off the capture), so this is
+   * 10 and not the doc's 14/16. The doc predates the material; when the shell
+   * was a box inside a larger transparent window it could pick any radius it
+   * liked.
+   */
+  --radius-window: 10px;
   --radius-card: 12px;
   --radius-control: 8px; /* buttons, inputs, tabs, chips */
   --radius-check: 4px;
