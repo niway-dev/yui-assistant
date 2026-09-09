@@ -100,8 +100,9 @@
    * already met by the material. 0.30 is what reads correctly over both a
    * dark call and a white slide with the material underneath.
    *
-   * This is the number Settings' opacity slider writes, so its own range and
-   * its floor have to be re-derived with it. Open on this branch; see the PR.
+   * Nothing writes this at runtime: Settings has no opacity control. If one
+   * is ever added, its range and floor derive from this value over the
+   * material, not from the doc's 0.40 floor for a tint-only shell.
    */
   --ov-shell-alpha: 0.3;
   --ov-shell: rgba(13, 15, 19, var(--ov-shell-alpha));
