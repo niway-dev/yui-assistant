@@ -1,37 +1,38 @@
 /*
  * The widget's two states, sized to the window main gives them
  * (`SESSION_WINDOW_SIZES`): a 52px-tall bar collapsed, a 272px-wide card
- * expanded — the doc's own numbers (§7.1, §7.2). The window is 10px larger on
- * every side; that margin belongs to `widget-surface.module.css` and is where
- * the shell's drop shadow falls.
+ * expanded — the doc's own numbers (§7.1, §7.2), and the window is now exactly
+ * those numbers: the shell fills it, with no margin around it.
  *
- * Both roots are glass, and glass is five properties that always travel
- * together (doc §5): the shell fill, the blur *with* saturation, the 1px white
- * border, and the heavy shadow. Saturation matters as much as the blur — blur
- * alone gives grey soup; saturation keeps the backdrop's colour alive, which
- * is what makes it read as glass rather than as a dark scrim. The border is
- * the only thing separating the panel edge from a dark backdrop, and the
- * shadow does the work the border cannot, against a bright one.
+ * Both roots are glass, and two of the doc's five properties have moved out of
+ * CSS: the blur and the shadow belong to the OS material now
+ * (`glassMaterial`), because `backdrop-filter` cannot sample across a window
+ * boundary and was doing nothing here. What stays is the tint and the 1px
+ * white border, still the only thing separating the edge from a dark backdrop.
  *
- * Nothing inside either shell carries a `backdrop-filter` of its own: a
- * blurred surface inside a blurred surface double-blurs and produces mud.
- * Children are white-alpha fills only.
+ * Nothing inside either shell carries a filter of its own; children are
+ * white-alpha fills, which is what keeps them composing over the material.
+ */
+/*
+ * A row, not a column. It held a second line — the "unfinished transcription
+ * will be discarded" warning — which does not fit 52px: the bar grew past its
+ * own window and the sentence came out clipped, which reads as a rendering
+ * fault rather than as a warning. That line is expanded-only now, and the
+ * collapsed bar carries the same fact as a count on Stop.
  */
 .bar {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.25rem;
-  flex: 0 0 auto;
-  min-height: 52px;
-  overflow: hidden;
+  align-items: center;
+  /* Fills the window rather than sitting at a fixed height inside it. The
+     window is the widget: if the two ever disagree — as they did while
+     `minSize` floored the window four pixels taller than the bar — the
+     difference shows as a second, outer edge around the shell. */
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 0 0.625rem;
-  border-radius: var(--radius-widget);
+  border-radius: var(--radius-window);
   border: 1px solid var(--ov-border);
   background: var(--ov-shell);
-  backdrop-filter: var(--ov-blur);
-  -webkit-backdrop-filter: var(--ov-blur);
-  box-shadow: var(--ov-shadow);
   color: var(--ov-t1);
 }
 
@@ -39,28 +40,83 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  /* Shrinkable and capped rather than fixed: the card scrolls its own body
-     when the window is shorter than its content, without taking height the
-     panel below it needs. */
+  /*
+   * Sizes to its content, capped by the window. The window is sized to that
+   * same content (`useContentHeight` → `resolveSessionWindowSize`), so the two
+   * agree and the card fills its window — this is not the earlier arrangement
+   * where a fixed-height box sat centred inside a larger window and showed a
+   * second edge around itself. The cap is what makes the difference: when the
+   * content passes the ceiling a widget is allowed to reach, the window stops
+   * growing and the card scrolls instead of the widget becoming a panel.
+   */
   flex: 0 1 auto;
   max-height: 100%;
   overflow-y: auto;
+  /* Never sideways. `overflow-y: auto` alone computes `overflow-x` to `auto`
+     as well, so any row a pixel too wide silently earns a second scrollbar. */
+  overflow-x: hidden;
   padding: 0.75rem;
-  /* An overlay takes the 16px overlay radius, not the 12px card one — it *is*
-     an overlay (doc §9). */
-  border-radius: var(--radius-overlay);
+  /* The window's own radius, not the doc's 16px: this shell is the window.
+     See `--radius-window`. */
+  border-radius: var(--radius-window);
   border: 1px solid var(--ov-border);
   background: var(--ov-shell);
-  backdrop-filter: var(--ov-blur);
-  -webkit-backdrop-filter: var(--ov-blur);
-  box-shadow: var(--ov-shadow);
   color: var(--ov-t1);
 }
 
+/*
+ * The two states the other surfaces render as a banner across the bottom
+ * (`app.module.css`). There is no room for a strip in a 52px window, and this
+ * is the surface a demo recording is most likely to be pointed at, so the
+ * shell wears them on its edge instead: same information, zero layout.
+ *
+ * A badge, and deliberately not the shell's border. Colouring the edge was
+ * unmissable and cost more than it was worth: capture-visible is the mode you
+ * are in *while looking for visual defects*, and a red rectangle around
+ * everything is the one thing that makes the edges impossible to judge. The
+ * badge says the same thing and leaves the design alone.
+ *
+ * The colours are the bottom banners' own, so a recording showing more than
+ * one window reads as a single statement.
+ */
+.exposureBadge {
+  flex: 0 0 auto;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-check);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.exposureBadge[data-exposure="capture-visible"] {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.exposureBadge[data-exposure="click-through"] {
+  background: #d97706;
+  color: #1c1917;
+}
+
+/*
+ * `min-width: 0` so a long child shrinks instead of pushing the row wider than
+ * the window. A row that overflows sideways is not a cosmetic problem here: it
+ * gives the card a horizontal scrollbar, the scrollbar takes its height out of
+ * the box, and the card ends up scrolling vertically too — which is how one
+ * button too wide turns into a widget with two scrollbars and a cut-off last
+ * row.
+ */
 .barRow {
   display: flex;
   align-items: center;
   gap: 0.25rem;
+  min-width: 0;
+}
+
+.barRow > * {
+  min-width: 0;
 }
 
 /*
@@ -200,14 +256,28 @@
   line-height: 1.4;
 }
 
-.warning {
-  margin: 0;
-  font-size: 0.625rem;
+/*
+ * The collapsed bar's whole answer to "Stop would discard three segments": a
+ * number on the button, in the warning hue, mono like every other count. The
+ * sentence is expanded-only; Stop's accessible name carries it on both.
+ */
+.stopCount {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--ov-warn-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* Expanded only — see `Widget`'s own comment on `warning`. */
+.warning {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-control);
+  background: var(--ov-warn-quiet);
+  color: var(--ov-warn-text);
+  font-size: 0.6875rem;
+  line-height: 1.4;
 }
 
 .row {

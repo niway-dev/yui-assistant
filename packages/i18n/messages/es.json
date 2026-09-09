@@ -337,6 +337,8 @@
     "call": "CALL",
     "paused": "En pausa",
     "pausedNote": "En pausa desde {time}. No se está capturando nada.",
+    "badgeVisible": "Visible",
+    "badgeClickThrough": "Clics",
     "recording": "Grabando"
   },
   "panel": {

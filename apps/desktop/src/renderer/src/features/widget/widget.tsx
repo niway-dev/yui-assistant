@@ -16,6 +16,7 @@ import { useCapture } from "@renderer/features/capture/use-capture";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import type { AudioMode, WidgetState } from "@shared/types";
+import { useContentHeight } from "./use-content-height";
 import { useDisplayLabel } from "./use-display-label";
 import { useProfileSummary } from "./use-profile-summary";
 import styles from "./widget.module.css";
@@ -38,6 +39,61 @@ export interface WidgetProps {
   panelShortcut: string;
   onCapture(): void;
   onOpenProfile(): void;
+  /**
+   * How tall the expanded card's content measures, reported whenever it
+   * changes so main can size the window to it. Absent in tests, where there is
+   * no layout to measure.
+   */
+  onContentHeight?: (height: number) => void;
+  /**
+   * The two window states the other surfaces render as a banner across the
+   * bottom: content protection deliberately suspended (ADR-0008) and
+   * click-through on.
+   *
+   * This window is the doc's 52px bar and nothing else, so a strip would
+   * either cover the controls or push them out of the window — and it is the
+   * surface a demo recording is most likely to be pointed at, so dropping the
+   * indicator was not an option either. It shows as a small badge instead
+   * (`ExposureBadge`), deliberately not as a coloured shell edge: this is the
+   * mode you are in while hunting visual defects, and an edge is the one thing
+   * that makes the edges impossible to judge.
+   */
+  exposure?: { captureVisible: boolean; clickThrough: boolean };
+}
+
+type ExposureState = "capture-visible" | "click-through";
+
+/**
+ * Which state the widget reports, when both can be true at once.
+ * Capture-visible wins: one is about who can see this window, the other about
+ * where clicks land, and only the first is a privacy statement.
+ */
+function exposureState(exposure: WidgetProps["exposure"]): ExposureState | undefined {
+  if (exposure?.captureVisible) return "capture-visible";
+  if (exposure?.clickThrough) return "click-through";
+  return undefined;
+}
+
+const EXPOSURE_LABEL_KEY: Record<ExposureState, MessageKey> = {
+  "capture-visible": "widget.badgeVisible",
+  "click-through": "widget.badgeClickThrough",
+};
+
+/**
+ * A badge, not a coloured edge. The edge was the first answer and it was the
+ * wrong one: capture-visible is the mode you are in *while looking for visual
+ * defects*, and a red rectangle around the whole shell is precisely what makes
+ * the shell impossible to judge. This says the same thing and leaves the
+ * design alone.
+ */
+function ExposureBadge({ state }: { state: ExposureState | undefined }) {
+  const t = useTranslations();
+  if (!state) return null;
+  return (
+    <span className={styles.exposureBadge} data-exposure={state} data-testid="widget-exposure">
+      {t(EXPOSURE_LABEL_KEY[state])}
+    </span>
+  );
 }
 
 /** The session's audio mode, named for the person rather than for the setting. */
@@ -147,6 +203,15 @@ function StopControl({
       onClick={onStop}
     >
       <Square size={13} fill="currentColor" aria-hidden="true" />
+      {/* Collapsed, the count rides on the button itself. The sentence that
+          explains it does not fit a 52px bar (see `Widget` below), and a bare
+          Stop that silently discards three segments is exactly the surprise
+          the sentence exists to prevent — so the number stays, inline. */}
+      {iconOnly && processing > 0 && (
+        <span className={styles.stopCount} aria-hidden="true">
+          {processing}
+        </span>
+      )}
       {!iconOnly && label}
     </Button>
   );
@@ -269,12 +334,21 @@ export function Widget(props: WidgetProps) {
   const displayLabel = useDisplayLabel(currentSession?.settings.captureDisplayId ?? null);
 
   const collapsed = props.state === "collapsed";
+  const measureCard = useContentHeight(!collapsed, props.onContentHeight ?? (() => {}));
   const channelMode = currentSession
     ? t(CHANNEL_MODE_KEY[currentSession.settings.audioMode])
     : undefined;
 
   /* The one thing the person loses by pressing Stop, next to the button that
      does it — in both states, because Stop is in both states (spec §7). */
+  /**
+   * Expanded only. The collapsed bar is 52px of window and nothing else, and
+   * a second line of prose there does not shrink the bar — it grows past the
+   * window and gets clipped, which is worse than not showing it: a half-cut
+   * sentence under a control reads as a rendering fault, not as a warning.
+   * Collapsed carries the same fact as a count on Stop itself, and Stop's
+   * accessible name says it in full on both states.
+   */
   const warning = props.processing > 0 && (
     <p className={styles.warning} role="status">
       {t("widget.stopWarning")}
@@ -283,9 +357,15 @@ export function Widget(props: WidgetProps) {
 
   if (collapsed) {
     return (
-      <div className={styles.bar} data-testid="widget" data-state="collapsed">
+      <div
+        className={styles.bar}
+        data-testid="widget"
+        data-state="collapsed"
+        data-exposure={exposureState(props.exposure)}
+      >
         <div className={styles.barRow}>
           <DragHandle />
+          <ExposureBadge state={exposureState(props.exposure)} />
           <PauseControl
             paused={props.paused}
             onPause={props.onPause}
@@ -307,22 +387,26 @@ export function Widget(props: WidgetProps) {
           <span className={styles.divider} aria-hidden="true" />
           <StateToggle collapsed onToggleState={props.onToggleState} />
         </div>
-        {warning}
       </div>
     );
   }
 
   return (
-    <div className={styles.card} data-testid="widget" data-state="expanded">
+    <div ref={measureCard} className={styles.card} data-testid="widget" data-state="expanded">
       <div className={styles.barRow}>
         <DragHandle />
+        <ExposureBadge state={exposureState(props.exposure)} />
         <PauseControl
           paused={props.paused}
           onPause={props.onPause}
           onResume={props.onResume}
           iconOnly={false}
         />
-        <StopControl processing={props.processing} onStop={props.onStop} iconOnly={false} />
+        {/* Icon-only, as the doc's own header list has it: "grip · Pause
+            (labelled) · End · collapse chevron". Two labelled buttons plus the
+            exposure badge do not fit 272px, and a header that overflows
+            sideways is what gave this card a scrollbar in both directions. */}
+        <StopControl processing={props.processing} onStop={props.onStop} iconOnly />
         <StateToggle collapsed={false} onToggleState={props.onToggleState} />
       </div>
       {warning}

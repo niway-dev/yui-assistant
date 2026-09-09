@@ -1,3 +1,5 @@
+import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
+import { useClickThrough } from "@renderer/app/click-through-context";
 import { usePlatform } from "@renderer/app/platform-context";
 import { useShortcuts } from "@renderer/app/shortcuts-context";
 import { formatAccelerator } from "@renderer/features/settings/shortcut-accelerator";
@@ -40,11 +42,13 @@ export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
   const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
-  const { layout, toggleWidget } = useWindowLayout();
+  const { layout, toggleWidget, reportExpandedHeight } = useWindowLayout();
   const panelVisible = usePanelVisibility();
   const { shortcuts } = useShortcuts();
   const platform = usePlatform();
   const engine = useTranscriptionState();
+  const { captureVisible } = useCaptureVisibility();
+  const { clickThroughEnabled } = useClickThrough();
   useCutoffRequests();
 
   /** Queued plus the one being transcribed — every segment Stop would discard (spec §7). */
@@ -73,6 +77,17 @@ export function WidgetSurface() {
         // Opens the profile in the main window without ending the session
         // (spec "Shortcuts": the same thing `showBaseApp` does).
         onOpenProfile={() => void window.api.app.showBase()}
+        // The two states the other surfaces show as a banner. This window is
+        // 52px tall and has no room for one, so the widget wears them on its
+        // own edge — read here rather than in `Widget` so that component stays
+        // drivable from plain props (`app.tsx`).
+        exposure={{ captureVisible, clickThrough: clickThroughEnabled }}
+        // The expanded card's height is not a constant: a profile summary
+        // line, a paused note and a pending warning each add a row. The card
+        // measures itself and main sizes the window to it, so the widget never
+        // scrolls with its last row cut off and never carries empty window
+        // around the glass.
+        onContentHeight={reportExpandedHeight}
       />
     </section>
   );
