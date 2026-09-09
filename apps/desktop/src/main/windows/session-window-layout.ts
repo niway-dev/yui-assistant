@@ -19,7 +19,19 @@ import type { SessionWindowLayout } from "@shared/types";
  */
 export const SESSION_WINDOW_SIZES = {
   collapsed: { width: 400, height: 52 },
-  expanded: { width: 272, height: 420 },
+  /**
+   * 358 is the expanded card's own content height, measured in the running
+   * app rather than guessed: header 36, profile 49, session 45, meters 48,
+   * display 35, Capture 36, the panel row 36, six 8px gaps and 12px of card
+   * padding on each side.
+   *
+   * It was 420, which left 62px of window the card did not fill. The surface
+   * centres the card, so that surplus showed up as two transparent bands
+   * above and below the glass — read as sloppy padding, which is exactly what
+   * it was. Pausing adds a line and the card scrolls those few pixels; that is
+   * the better trade than carrying dead space in every other state.
+   */
+  expanded: { width: 272, height: 358 },
 } as const;
 
 export interface ResolvedSessionWindowSize {

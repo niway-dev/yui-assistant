@@ -13,14 +13,18 @@
  * Nothing inside either shell carries a filter of its own; children are
  * white-alpha fills, which is what keeps them composing over the material.
  */
+/*
+ * A row, not a column. It held a second line — the "unfinished transcription
+ * will be discarded" warning — which does not fit 52px: the bar grew past its
+ * own window and the sentence came out clipped, which reads as a rendering
+ * fault rather than as a warning. That line is expanded-only now, and the
+ * collapsed bar carries the same fact as a count on Stop.
+ */
 .bar {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.25rem;
+  align-items: center;
   flex: 0 0 auto;
-  min-height: 52px;
-  overflow: hidden;
+  height: 52px;
   padding: 0 0.625rem;
   border-radius: var(--radius-widget);
   border: 1px solid var(--ov-border);
@@ -54,21 +58,22 @@
  * shell wears them on its edge instead: same information, zero layout.
  *
  * The colours are the banners' own, so a recording that shows both windows
- * reads as one statement rather than two. The ring is `inset`: the shell fills
- * the window exactly, so an outer ring would be drawn past the window edge and
- * clipped away. Inset also means it costs no layout — a 2px border instead
- * would move every control inside it.
+ * reads as one statement rather than two.
+ *
+ * The border itself and nothing more. It started as a 2px inset ring, which
+ * was unmissable and also looked like a defect — a hard red rectangle sitting
+ * inside the glass, reading as a stray stroke rather than as a warning. One
+ * pixel of red on an edge that is otherwise white at 15% is still the only
+ * coloured edge in the product, and the words live on the other two surfaces.
  */
 .bar[data-exposure="capture-visible"],
 .card[data-exposure="capture-visible"] {
   border-color: #dc2626;
-  box-shadow: inset 0 0 0 2px #dc2626;
 }
 
 .bar[data-exposure="click-through"],
 .card[data-exposure="click-through"] {
   border-color: #d97706;
-  box-shadow: inset 0 0 0 2px #d97706;
 }
 
 .barRow {
@@ -214,14 +219,28 @@
   line-height: 1.4;
 }
 
-.warning {
-  margin: 0;
-  font-size: 0.625rem;
+/*
+ * The collapsed bar's whole answer to "Stop would discard three segments": a
+ * number on the button, in the warning hue, mono like every other count. The
+ * sentence is expanded-only; Stop's accessible name carries it on both.
+ */
+.stopCount {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--ov-warn-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* Expanded only — see `Widget`'s own comment on `warning`. */
+.warning {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-control);
+  background: var(--ov-warn-quiet);
+  color: var(--ov-warn-text);
+  font-size: 0.6875rem;
+  line-height: 1.4;
 }
 
 .row {

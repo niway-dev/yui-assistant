@@ -172,6 +172,15 @@ function StopControl({
       onClick={onStop}
     >
       <Square size={13} fill="currentColor" aria-hidden="true" />
+      {/* Collapsed, the count rides on the button itself. The sentence that
+          explains it does not fit a 52px bar (see `Widget` below), and a bare
+          Stop that silently discards three segments is exactly the surprise
+          the sentence exists to prevent — so the number stays, inline. */}
+      {iconOnly && processing > 0 && (
+        <span className={styles.stopCount} aria-hidden="true">
+          {processing}
+        </span>
+      )}
       {!iconOnly && label}
     </Button>
   );
@@ -300,6 +309,14 @@ export function Widget(props: WidgetProps) {
 
   /* The one thing the person loses by pressing Stop, next to the button that
      does it — in both states, because Stop is in both states (spec §7). */
+  /**
+   * Expanded only. The collapsed bar is 52px of window and nothing else, and
+   * a second line of prose there does not shrink the bar — it grows past the
+   * window and gets clipped, which is worse than not showing it: a half-cut
+   * sentence under a control reads as a rendering fault, not as a warning.
+   * Collapsed carries the same fact as a count on Stop itself, and Stop's
+   * accessible name says it in full on both states.
+   */
   const warning = props.processing > 0 && (
     <p className={styles.warning} role="status">
       {t("widget.stopWarning")}
@@ -337,7 +354,6 @@ export function Widget(props: WidgetProps) {
           <span className={styles.divider} aria-hidden="true" />
           <StateToggle collapsed onToggleState={props.onToggleState} />
         </div>
-        {warning}
       </div>
     );
   }

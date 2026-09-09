@@ -12,11 +12,11 @@ describe("resolveSessionWindowSize", () => {
     });
   });
 
-  /** The doc's 272px-wide card, likewise. */
+  /** The doc's 272px-wide card, at the height its own content measures. */
   it("expanded: the widget's fixed expanded size, not resizable", () => {
     expect(resolveSessionWindowSize({ widget: "expanded" })).toEqual({
       width: 272,
-      height: 420,
+      height: 358,
       resizable: false,
     });
   });

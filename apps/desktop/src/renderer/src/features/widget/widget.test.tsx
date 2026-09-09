@@ -228,18 +228,35 @@ describe("Widget — pause and stop", () => {
     expect(screen.getByText(t.paused)).toBeInTheDocument();
   });
 
-  it("reads the pending count on Stop and warns what closing discards", async () => {
+  /**
+   * Collapsed, the count is all that fits: the sentence is a second line, and
+   * a second line does not fit a 52px window — it grew the bar past its own
+   * bounds and came out clipped. Stop's accessible name still carries the
+   * whole thing, on both states.
+   */
+  it("reads the pending count on Stop, without the sentence that will not fit", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ processing: 3 }));
 
-    expect(screen.getByRole("button", { name: "Stop (3 processing)" })).toBeInTheDocument();
+    const stop = screen.getByRole("button", { name: "Stop (3 processing)" });
+    expect(stop).toBeInTheDocument();
+    expect(stop).toHaveTextContent("3");
+    expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
+  });
+
+  /** Expanded has the room, so it says it in words. */
+  it("warns what closing discards, in full, once expanded", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "expanded", processing: 3 }));
+
     expect(screen.getByText(t.stopWarning)).toBeInTheDocument();
   });
 
-  it("shows no pending warning when nothing is processing", async () => {
+  it("shows no count and no warning when nothing is processing", async () => {
     installSessionApi();
     await renderWidget(widgetProps());
 
+    expect(screen.getByRole("button", { name: t.stop })).not.toHaveTextContent(/\d/);
     expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
   });
 });

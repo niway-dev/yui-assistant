@@ -126,8 +126,13 @@ describe("WidgetSurface", () => {
   it("counts queued plus in-flight segments as the work Stop would discard", async () => {
     await renderSurface({ transcriptionState: { queueDepth: 2, inFlight: true } });
 
-    expect(widgetButton("Stop (3 processing)")).toBeInTheDocument();
-    expect(screen.getByText(t.stopWarning)).toBeInTheDocument();
+    // The surface starts collapsed, where the count rides on Stop itself: the
+    // sentence is a second line and a 52px bar has no room for one, so it is
+    // expanded-only (`widget.tsx`). The accessible name carries it regardless.
+    const stop = widgetButton("Stop (3 processing)");
+    expect(stop).toBeInTheDocument();
+    expect(stop).toHaveTextContent("3");
+    expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
   });
 
   it("shows the bound togglePanel accelerator, not a hardcoded one", async () => {
