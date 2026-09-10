@@ -39,10 +39,15 @@ function digestStatusKey(status: DigestStatus): DigestStatusMessageKey {
  * `<ThreadView>` component and projection Phase 7 already built for the
  * live view — not a second rendering path.
  */
-export function HistoryPage() {
+export interface HistoryPageProps {
+  /** A session to open on arrival — Home's "pick up where you left off" cards name one. Read once, at mount. */
+  initialSessionId?: string | null;
+}
+
+export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) {
   const t = useTranslations();
   const { sessions, loading, refresh } = useSessionHistory();
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(initialSessionId);
   const [generating, setGenerating] = useState(false);
   const { events, loading: eventsLoading } = useSessionEvents(selectedSessionId);
 

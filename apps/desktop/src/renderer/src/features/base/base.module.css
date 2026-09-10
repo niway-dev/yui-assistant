@@ -188,6 +188,19 @@
   background: rgba(13, 15, 19, 0.58);
 }
 
+/*
+ * Home fills the column instead of scrolling it: its own header stays put
+ * (Start must be reachable without scrolling at every window size) and only
+ * its body scrolls, inside the page. The padding moves into the page too, so
+ * the header can be the drag strip across the full column width.
+ */
+.main[data-layout="fill"] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
 .content {
   max-width: 46rem;
   margin: 0 auto;
