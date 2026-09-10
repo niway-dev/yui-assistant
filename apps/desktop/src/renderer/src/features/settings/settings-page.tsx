@@ -118,10 +118,17 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
           </Select>
         </div>
 
+        {/* The control stays, and says why it does not do what it looks like
+            it does. The overlay is dark by design (doc §1): a translucent
+            light surface is unreadable over a video call, which is the one
+            case this product exists for. Better a stated constraint than a
+            missing control users hunt for — so Light is drawn, disabled, with
+            the reason next to it. What the preference still changes is the OS
+            chrome the main process sets from it (`settings.ipc.ts`). */}
         <div className={styles.row}>
           <div>
             <div className={styles.label}>{t("settings.theme")}</div>
-            <p className={styles.hint}>{t("settings.themeHint")}</p>
+            <p className={styles.hint}>{t("settings.themeDarkOnly")}</p>
           </div>
           <Select
             value={settings.theme}
@@ -132,8 +139,10 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
             }}
           >
             {THEME_PREFERENCES.map((theme) => (
-              <option key={theme} value={theme}>
-                {t(THEME_LABEL[theme])}
+              <option key={theme} value={theme} disabled={theme === "light"}>
+                {theme === "light"
+                  ? `${t(THEME_LABEL[theme])} — ${t("settings.themeLightUnavailable")}`
+                  : t(THEME_LABEL[theme])}
               </option>
             ))}
           </Select>

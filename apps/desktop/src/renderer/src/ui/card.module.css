@@ -1,26 +1,35 @@
+/*
+ * A card is a white alpha over whatever ground it sits on — the opaque page
+ * in the main window, the shell in the overlay — never a hex grey, so one
+ * component composes correctly on both (doc §5). It carries no
+ * `backdrop-filter` of its own for the same reason: a blurred surface inside a
+ * blurred surface double-blurs and produces mud.
+ */
 .card {
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--card);
   color: var(--card-foreground);
 }
 
 .header {
-  padding: 1rem 1.25rem 0.75rem;
+  padding: var(--space-card) var(--space-card) 0.75rem;
 }
 
 .title {
   margin: 0;
   font-size: 0.9375rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .description {
   margin: 0.25rem 0 0;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
+  line-height: 1.5;
 }
 
 .body {
-  padding: 0.75rem 1.25rem 1.25rem;
+  padding: 0.75rem var(--space-card) var(--space-card);
 }

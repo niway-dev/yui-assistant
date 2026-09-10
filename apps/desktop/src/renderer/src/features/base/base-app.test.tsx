@@ -86,4 +86,28 @@ describe("BaseApp", () => {
 
     expect(await screen.findByText("Permissions missing")).toBeInTheDocument();
   });
+
+  it("Home's 'Change defaults' opens Settings, the one place stored values are edited", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ profiles: PROFILES });
+    renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
+
+    await user.click(await screen.findByRole("button", { name: "Change defaults" }));
+
+    expect(navItemFor("Settings")).toHaveAttribute("aria-current", "page");
+    expect(navItemFor("Home")).not.toHaveAttribute("aria-current");
+  });
+
+  it("a previous session on Home opens History with that session already selected", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ profiles: PROFILES, sessionHistory: SESSIONS });
+    renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
+
+    // The newest session belongs to Bob (s3); its card is named by the profile.
+    const cards = await screen.findAllByRole("button", { name: /^Bob/ });
+    await user.click(cards[0]!);
+
+    expect(navItemFor("History")).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("heading", { name: "bob session" })).toBeInTheDocument();
+  });
 });

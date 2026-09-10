@@ -1,18 +1,18 @@
 /*
- * A fixed max-height, not `flex: 1`: this panel sits inside
- * `app.module.css`'s `.content`, a plain flex column with no bounded height
- * of its own (`.main`, its ancestor, provides the page-level scroll for
- * every tab) — `flex: 1` would have no scrollable effect there. A
- * `max-height` + `overflow-y: auto` scrolls internally regardless of any
- * ancestor's height, which is what makes this the thread's own independent
- * scroll region (what "the thread stays readable through a long meeting"
- * and the scroll-up/down shortcuts actually act on), distinct from the
- * page-level scroll every other tab still uses unchanged.
+ * A fixed max-height, not `flex: 1`: this view is also mounted on History's
+ * detail page, a plain flex column with no bounded height of its own — `flex:
+ * 1` would have no scrollable effect there. A `max-height` + `overflow-y:
+ * auto` scrolls internally regardless of any ancestor's height, which is what
+ * makes this the thread's own independent scroll region (what the
+ * scroll-up/down shortcuts act on).
+ *
+ * The panel is the one caller that owns the height itself, and it passes a
+ * `className` that releases the cap — see `ThreadViewProps.className`.
  */
 .thread {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.75rem;
   overflow-y: auto;
   padding: 0.25rem 0.125rem;
   min-height: 6rem;
@@ -21,7 +21,7 @@
 
 .empty {
   margin: auto;
-  color: var(--muted-foreground);
+  color: var(--ov-t2);
   font-size: 0.8125rem;
   text-align: center;
 }

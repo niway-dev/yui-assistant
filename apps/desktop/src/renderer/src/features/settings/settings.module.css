@@ -3,29 +3,45 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.625rem 0;
-  border-bottom: 1px solid var(--border);
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--ov-line);
+}
+
+.row:first-child {
+  padding-top: 0;
 }
 
 .row:last-child {
+  padding-bottom: 0;
   border-bottom: none;
 }
 
 .label {
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
 .hint {
-  margin: 0.125rem 0 0;
+  margin: 0.1875rem 0 0;
+  max-width: 26rem;
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
 }
 
+/*
+ * A consequence, not a scare. The hue is the status warning one on a tint of
+ * itself (doc §8) rather than a saturated red — if a setting has a
+ * consequence, the copy states it and the colour only marks it as one.
+ */
 .warning {
-  margin: 0.25rem 0 0;
-  color: #b45309;
+  margin: 0.375rem 0 0;
+  padding: 0.3125rem 0.5rem;
+  border-radius: var(--radius-control);
+  background: var(--status-warn-quiet);
+  color: var(--status-warn);
   font-size: 0.75rem;
-  font-weight: 600;
+  line-height: 1.4;
 }
 
 .shortcutControls {
@@ -35,10 +51,12 @@
   flex-shrink: 0;
 }
 
+/* A key chord is a value: mono, and through the platform adapter — never a
+   hard-coded glyph (doc §9). */
 .accelerator {
   min-width: 8rem;
   text-align: right;
-  font-family: ui-monospace, monospace;
-  font-size: 0.8125rem;
-  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ov-t3);
 }

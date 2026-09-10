@@ -1,8 +1,44 @@
+/*
+ * Still the native `<select>` — Electron opens the OS picker, which is the
+ * right behaviour for desktop chrome. `appearance: none` only takes the
+ * platform's own light-grey bezel away; the picker itself is untouched.
+ *
+ * The chevron is inlined as a data URI rather than an icon component because
+ * a `<select>` cannot hold a child element beside its options. It is stroked
+ * in white at 50% — the t3 value — and cannot read a custom property, so that
+ * one literal is deliberate.
+ */
 .select {
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--input);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--background);
+  appearance: none;
+  min-height: 32px;
+  padding: 0.4375rem 1.875rem 0.4375rem 0.6875rem;
+  border: 1px solid var(--ov-input-border);
+  border-radius: var(--radius-control);
+  background-color: var(--ov-input);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.5)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.625rem center;
   color: var(--foreground);
   font: inherit;
+  font-size: 0.8125rem;
+  transition:
+    background-color var(--dur-hover) var(--ease),
+    border-color var(--dur-hover) var(--ease);
+}
+
+.select:hover:not(:disabled) {
+  background-color: var(--ov-quiet);
+  border-color: var(--border-strong);
+}
+
+.select:disabled {
+  opacity: 0.45;
+}
+
+/* The popup list is an OS surface: its options are painted on the platform's
+   own menu background, not on the shell, so they need an explicit ground of
+   their own or they inherit nothing and render light. */
+.select option {
+  background: var(--popover);
+  color: var(--popover-foreground);
 }

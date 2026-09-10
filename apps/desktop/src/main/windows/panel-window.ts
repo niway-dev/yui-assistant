@@ -1,12 +1,21 @@
 import { app, BrowserWindow } from "electron";
 import { resolveContentProtection } from "../overlay/capture-visibility";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
+import { glassMaterial } from "../overlay/glass-material";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "../overlay/platform-overlay-actions";
 
-/** The panel's own fixed size the very first time it opens, before it has ever been resized. */
-export const PANEL_DEFAULT_SIZE = { width: 680, height: 760 } as const;
+/**
+ * The panel's own fixed size the very first time it opens, before it has ever
+ * been resized.
+ *
+ * The design doc's own 680×672 (§8). The 10px margin these numbers used to
+ * carry is gone for the same reason as the widget's — the OS material fills
+ * the window rect, so a margin would be a frosted halo rather than empty
+ * space. See `SESSION_WINDOW_SIZES`.
+ */
+export const PANEL_DEFAULT_SIZE = { width: 680, height: 672 } as const;
 
 /** Floor for the panel's `minWidth`/`minHeight` — its own, smaller than the widget/base app's `MIN_WINDOW_SIZE`, since the panel is a thread view rather than a whole app surface. */
 export const PANEL_MIN_SIZE = { width: 360, height: 320 } as const;
@@ -84,8 +93,11 @@ export function registerPanelWindow(options: RegisterPanelWindowOptions): PanelW
     minHeight: PANEL_MIN_SIZE.height,
     show: false,
     frame: false,
-    transparent: true,
-    hasShadow: false,
+    // Frameless and never-fullscreenable are still the spec's own properties
+    // (§1). `transparent` and `hasShadow` are no longer literals here: they
+    // are part of what makes the window frosted, and that answer is
+    // per-platform — see `glassMaterial`.
+    ...glassMaterial(process.platform),
     fullscreenable: false,
     resizable: true,
     autoHideMenuBar: true,

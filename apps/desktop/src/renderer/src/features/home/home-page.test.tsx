@@ -2,15 +2,24 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
+import type { SessionSummary } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
-import { renderWithProviders } from "@renderer/test/render";
-import { HomePage } from "./home-page";
+import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
+import { HomePage, type HomePageProps } from "./home-page";
 
 /** `renderWithProviders` always renders in `en` — read the engine-option
  * labels through the same catalog the component does, rather than
  * hardcoding English copy a second time, so a future wording change cannot
  * silently pass a stale test. */
 const t = messages.en.home;
+
+const PRIMARY = {
+  id: "1",
+  label: "Display 1 (1920×1080)",
+  isPrimary: true,
+  width: 1920,
+  height: 1080,
+};
 
 const DISPLAY = {
   id: "7",
@@ -24,38 +33,85 @@ const DISPLAY = {
  * is the real slug `session.start` receives, not a hand-picked one. */
 const ACME_SLUG = "acme-renewal-call";
 
+const MINUTE = 60_000;
+
+/** Three finished sessions, newest first as `listHistory` returns them; one belongs to a profile that no longer exists. */
+const SESSIONS: SessionSummary[] = [
+  {
+    sessionId: "s-acme",
+    profileSlug: ACME_SLUG,
+    startedAt: Date.UTC(2026, 8, 3, 12),
+    endedAt: Date.UTC(2026, 8, 3, 12) + 42 * MINUTE,
+    digest: { status: "complete", attempts: 1 },
+  },
+  {
+    sessionId: "s-hiring",
+    profileSlug: "hiring-staff-engineer",
+    startedAt: Date.UTC(2026, 8, 2, 12),
+    endedAt: Date.UTC(2026, 8, 2, 12) + 55 * MINUTE,
+    digest: { status: "complete", attempts: 1 },
+  },
+  {
+    sessionId: "s-old",
+    profileSlug: ACME_SLUG,
+    startedAt: Date.UTC(2026, 8, 1, 12),
+    endedAt: Date.UTC(2026, 8, 1, 12) + 10 * MINUTE,
+    digest: { status: "complete", attempts: 1 },
+  },
+];
+
+function renderHome(
+  props: Partial<HomePageProps> = {},
+  options: { captureVisible?: boolean } = {},
+) {
+  const onOpenSettings = props.onOpenSettings ?? vi.fn();
+  const onOpenHistory = props.onOpenHistory ?? vi.fn();
+  renderWithProviders(
+    <HomePage onOpenSettings={onOpenSettings} onOpenHistory={onOpenHistory} />,
+    DEFAULT_SETTINGS,
+    options.captureVisible ?? false,
+  );
+  return { onOpenSettings, onOpenHistory };
+}
+
 afterEach(() => vi.restoreAllMocks());
 
 describe("HomePage", () => {
-  it("renders the eyebrow, title and description", () => {
+  it("puts the title, the consequence line and Start in the header, ahead of every setting", () => {
     installFakeApi();
-    renderWithProviders(<HomePage />);
+    renderHome();
 
-    expect(screen.getByText("Ready when you are")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Start a session." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start a session" })).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Nothing is captured or written to disk until you press start. These are this session's settings — change them here and they hold for this call only.",
-      ),
+      screen.getByText("Nothing is captured or written to disk until you press start."),
     ).toBeInTheDocument();
+
+    // Start is reachable without scrolling past configuration: it precedes
+    // the first control in document order.
+    const start = screen.getByRole("button", { name: "Start session" });
+    const firstControl = screen.getByRole("button", { name: "This Mac" });
+    expect(start.compareDocumentPosition(firstControl) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("shows 'This Mac' selected and enabled, 'Cloud, your keys' disabled with the not-built note", () => {
     installFakeApi();
-    renderWithProviders(<HomePage />);
+    renderHome();
 
     const thisMac = screen.getByRole("button", { name: "This Mac" });
     expect(thisMac).toBeEnabled();
     expect(thisMac).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(t.thisMacHint)).toBeInTheDocument();
 
     const cloud = screen.getByRole("button", { name: /Cloud, your keys/ });
     expect(cloud).toBeDisabled();
     expect(cloud).toHaveAccessibleName(/Not built yet/);
   });
 
-  it("shows Local Whisper enabled and Gemini Live · streaming disabled for the transcript model", () => {
+  it("shows Local Whisper enabled and Gemini Live · streaming disabled for the transcript", () => {
     installFakeApi();
-    renderWithProviders(<HomePage />);
+    renderHome();
 
     const select = screen.getByLabelText(t.transcriptModel) as HTMLSelectElement;
     const localWhisper = within(select).getByText(t.transcriptLocalWhisper) as HTMLOptionElement;
@@ -67,11 +123,12 @@ describe("HomePage", () => {
     expect(localWhisper.disabled).toBe(false);
     expect(geminiLive.disabled).toBe(true);
     expect(geminiLive.textContent).toMatch(t.notBuilt);
+    expect(screen.getByText(t.transcriptModelHint)).toBeInTheDocument();
   });
 
   it("shows the Gemini option enabled and the local option disabled, with a real reason, when no local model can run", async () => {
     installFakeApi({ llmReasoningAvailable: false });
-    renderWithProviders(<HomePage />);
+    renderHome();
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
     const gemini = within(select).getByText(t.answerGemini) as HTMLOptionElement;
@@ -87,12 +144,13 @@ describe("HomePage", () => {
       expect(local.textContent).not.toMatch(t.notBuilt);
     });
     expect(gemini.disabled).toBe(false);
+    expect(screen.getByText(t.answerModelHint)).toBeInTheDocument();
   });
 
   it("enables the local option, with no note, once a local model can actually run", async () => {
     const user = userEvent.setup();
     installFakeApi({ llmReasoningAvailable: true });
-    renderWithProviders(<HomePage />);
+    renderHome();
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
     await waitFor(() => {
@@ -119,24 +177,42 @@ describe("HomePage", () => {
         },
       ],
     });
-    renderWithProviders(<HomePage />);
+    renderHome();
 
-    expect(await screen.findByText("Acme — renewal call")).toBeInTheDocument();
-    expect(
-      await screen.findByText("2 documents · 2 checklist items sent with every question"),
-    ).toBeInTheDocument();
+    const select = await screen.findByLabelText(t.profile);
+    expect(within(select).getByText("Acme — renewal call")).toBeInTheDocument();
+    expect(await screen.findByText("2 notes · 2 checklist items")).toBeInTheDocument();
   });
 
   it("switches the draft's audio mode through the segmented control", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
-    renderWithProviders(<HomePage />);
+    renderHome();
 
-    const systemButton = await screen.findByRole("button", { name: "System audio only" });
+    const systemButton = await screen.findByRole("button", { name: "System" });
     await user.click(systemButton);
 
     expect(systemButton).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Both" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  /**
+   * The design's warning-copy rule: no red "may cause unexpected behavior"
+   * under the audio row. A consequence, stated plainly, and only while it
+   * applies.
+   */
+  it("states the consequence of microphone-only audio, and only then", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+    renderHome();
+
+    expect(screen.queryByText(t.audioMicrophoneNote)).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: /^Microphone/ }));
+    expect(screen.getByText(t.audioMicrophoneNote)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Both" }));
+    expect(screen.queryByText(t.audioMicrophoneNote)).not.toBeInTheDocument();
   });
 
   it("lists the seeded display in the screen select", async () => {
@@ -144,7 +220,7 @@ describe("HomePage", () => {
       profiles: [{ name: "Acme — renewal call" }],
       displays: [DISPLAY],
     });
-    renderWithProviders(<HomePage />);
+    renderHome();
 
     const select = await screen.findByLabelText("Screen to capture");
     expect(within(select).getByText("Display 2 — Dell U2723")).toBeInTheDocument();
@@ -152,16 +228,27 @@ describe("HomePage", () => {
 
   it("has exactly one language option, 'Detect automatically'", () => {
     installFakeApi();
-    renderWithProviders(<HomePage />);
+    renderHome();
 
     const select = screen.getByLabelText("Spoken language") as HTMLSelectElement;
     expect(select.options).toHaveLength(1);
     expect(select.options[0]?.textContent).toBe("Detect automatically");
+    expect(screen.getByText(t.languageHint)).toBeInTheDocument();
+  });
+
+  it("'Change defaults' leaves for Settings instead of editing anything here", async () => {
+    const user = userEvent.setup();
+    installFakeApi();
+    const { onOpenSettings } = renderHome();
+
+    await user.click(screen.getByRole("button", { name: "Change defaults" }));
+
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
   it("disables Start and shows the need-a-profile message when there are no profiles", async () => {
     installFakeApi();
-    renderWithProviders(<HomePage />);
+    renderHome();
 
     await waitFor(() => expect(screen.getByText("Choose a profile to start")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
@@ -170,9 +257,9 @@ describe("HomePage", () => {
   it("never writes the draft back to global settings while editing it", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
-    renderWithProviders(<HomePage />);
+    renderHome();
 
-    const systemButton = await screen.findByRole("button", { name: "System audio only" });
+    const systemButton = await screen.findByRole("button", { name: "System" });
     await user.click(systemButton);
 
     expect(state.settings.audioMode).toBe("both");
@@ -184,9 +271,9 @@ describe("HomePage", () => {
       profiles: [{ name: "Acme — renewal call" }],
       displays: [DISPLAY],
     });
-    renderWithProviders(<HomePage />);
+    renderHome();
 
-    const systemButton = await screen.findByRole("button", { name: "System audio only" });
+    const systemButton = await screen.findByRole("button", { name: "System" });
     await user.click(systemButton);
 
     const startButton = screen.getByRole("button", { name: "Start session" });
@@ -219,7 +306,7 @@ describe("HomePage", () => {
     vi.spyOn(window.api.session, "start").mockRejectedValue(
       new Error("profile folder is not readable"),
     );
-    renderWithProviders(<HomePage />);
+    renderHome();
 
     const startButton = await screen.findByRole("button", { name: "Start session" });
     await waitFor(() => expect(startButton).toBeEnabled());
@@ -228,5 +315,77 @@ describe("HomePage", () => {
     // Verbatim from main — this text is never assembled from a message key.
     expect(await screen.findByText("profile folder is not readable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled();
+  });
+
+  describe("pick up where you left off", () => {
+    it("shows the two most recent finished sessions, named by profile, with date and length", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        sessionHistory: SESSIONS,
+      });
+      renderHome();
+
+      const acme = await screen.findByRole("button", { name: /Acme — renewal call/ });
+      expect(acme).toHaveTextContent("Sep 3 · 42 min");
+
+      // A session whose profile is gone still shows, under its slug.
+      const hiring = screen.getByRole("button", { name: /hiring-staff-engineer/ });
+      expect(hiring).toHaveTextContent("Sep 2 · 55 min");
+
+      // The third is behind "All".
+      expect(screen.queryByText(/Sep 1/)).not.toBeInTheDocument();
+    });
+
+    it("opens a card's session in History, and 'All' opens History plain", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        sessionHistory: SESSIONS,
+      });
+      const { onOpenHistory } = renderHome();
+
+      await user.click(await screen.findByRole("button", { name: /Acme — renewal call/ }));
+      expect(onOpenHistory).toHaveBeenLastCalledWith("s-acme");
+
+      await user.click(screen.getByRole("button", { name: "All" }));
+      expect(onOpenHistory).toHaveBeenLastCalledWith();
+    });
+
+    it("says so when there is nothing to pick up yet", async () => {
+      installFakeApi();
+      renderHome();
+
+      expect(await screen.findByText(t.resumeEmpty)).toBeInTheDocument();
+    });
+  });
+
+  describe("confirmations", () => {
+    it("names the display the session will open on, following the Screen select live", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        displays: [PRIMARY, DISPLAY],
+      });
+      renderHome();
+
+      expect(await screen.findByText("Opens on Display 1 (1920×1080)")).toBeInTheDocument();
+
+      await user.selectOptions(screen.getByLabelText("Screen to capture"), "7");
+
+      expect(screen.getByText("Opens on Display 2 — Dell U2723")).toBeInTheDocument();
+    });
+
+    it("promises the window is hidden from screen captures — unless the debug override says otherwise", () => {
+      installFakeApi();
+      renderHome();
+      expect(screen.getByText(t.hiddenFromCapture)).toBeInTheDocument();
+    });
+
+    it("tells the truth while the debug override has capture visible", () => {
+      installFakeApi({ captureVisible: true });
+      renderHome({}, { captureVisible: true });
+      expect(screen.getByText(t.visibleToCapture)).toBeInTheDocument();
+      expect(screen.queryByText(t.hiddenFromCapture)).not.toBeInTheDocument();
+    });
   });
 });
