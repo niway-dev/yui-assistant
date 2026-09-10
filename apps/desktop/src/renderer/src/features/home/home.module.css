@@ -387,3 +387,12 @@
   flex: 0 0 auto;
   stroke-width: 1.75;
 }
+
+.addKeyButton {
+  display: flex;
+  width: fit-content;
+  min-height: 32px;
+  margin-top: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  cursor: pointer;
+}

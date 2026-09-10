@@ -393,13 +393,14 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 draft.settings.reasoningMode === "gemini" && geminiHasKey === false ? (
                   <>
                     {t("home.answerNoKey")}{" "}
-                    <button
+                    <Button
                       type="button"
-                      className={styles.link}
+                      variant="secondary"
+                      className={styles.addKeyButton}
                       onClick={() => onOpenSettings("geminiKey")}
                     >
                       {t("home.answerAddKey")}
-                    </button>
+                    </Button>
                   </>
                 ) : (
                   t("home.answerModelHint")

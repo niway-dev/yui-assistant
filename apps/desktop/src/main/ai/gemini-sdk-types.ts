@@ -54,6 +54,9 @@ export interface GeminiContent {
 }
 
 export interface GeminiGenerateContentConfig {
+  abortSignal?: AbortSignal;
+  maxOutputTokens?: number;
+  thinkingConfig?: { thinkingBudget: number };
   systemInstruction?: string;
   tools?: Array<{ functionDeclarations: GeminiFunctionDeclaration[] }>;
 }

@@ -85,6 +85,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
   const [geminiVerification, setGeminiVerification] = useState<
     "testing" | GeminiKeyVerification | null
   >(null);
+  const verificationRevision = useRef(0);
   const geminiKeyRowRef = useRef<HTMLDivElement>(null);
   const geminiKeyInputRef = useRef<HTMLInputElement>(null);
 
@@ -106,6 +107,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
   const saveGeminiKey = async (): Promise<void> => {
     if (geminiKeyDraft.trim().length === 0) return;
     await window.api.credentials.geminiSetKey(geminiKeyDraft.trim());
+    verificationRevision.current += 1;
     setGeminiKeyDraft("");
     setGeminiHasKey(true);
     setGeminiVerification(null);
@@ -113,13 +115,25 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
 
   const clearGeminiKey = async (): Promise<void> => {
     await window.api.credentials.geminiClearKey();
+    verificationRevision.current += 1;
     setGeminiHasKey(false);
     setGeminiVerification(null);
   };
 
   const testGeminiKey = async (): Promise<void> => {
     setGeminiVerification("testing");
-    setGeminiVerification(await window.api.credentials.geminiVerifyKey());
+    const revision = ++verificationRevision.current;
+    try {
+      const result = await window.api.credentials.geminiVerifyKey();
+      if (revision === verificationRevision.current) setGeminiVerification(result);
+    } catch (error) {
+      if (revision === verificationRevision.current) {
+        setGeminiVerification({
+          ok: false,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
   };
 
   return (
@@ -342,7 +356,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
           </Select>
         </div>
 
-        <div className={styles.row} ref={geminiKeyRowRef}>
+        <div className={`${styles.row} ${styles.keyRow}`} ref={geminiKeyRowRef}>
           <div>
             <div className={styles.label}>{t("settings.geminiApiKeyTitle")}</div>
             <p className={styles.hint}>{t("settings.geminiApiKeyHint")}</p>
@@ -363,7 +377,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
               </p>
             ) : null}
           </div>
-          <div className={styles.shortcutControls}>
+          <div className={styles.keyControls}>
             <span className={styles.accelerator}>
               {geminiHasKey === null
                 ? "…"
@@ -390,7 +404,9 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 <input
                   ref={geminiKeyInputRef}
                   type="password"
-                  className={styles.accelerator}
+                  className={styles.keyInput}
+                  autoComplete="off"
+                  spellCheck={false}
                   value={geminiKeyDraft}
                   placeholder={t("settings.geminiApiKeyPlaceholder")}
                   aria-label={t("settings.geminiApiKeyTitle")}

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GeminiSdkClient, GeminiStreamChunk } from "./gemini-sdk-types";
-import { verifyGeminiKey } from "./verify-gemini-key";
+import { GEMINI_KEY_TEST_TIMEOUT_MS, verifyGeminiKey } from "./verify-gemini-key";
 
 function clientThat(behaviour: () => Promise<AsyncIterable<GeminiStreamChunk>>): GeminiSdkClient {
   return { models: { generateContentStream: behaviour } };
@@ -41,3 +41,35 @@ describe("verifyGeminiKey", () => {
     });
   });
 });
+
+for (const stage of ["opening", "reading"] as const) {
+  it(`times out and aborts when ${stage} stalls`, async () => {
+    vi.useFakeTimers();
+    try {
+      const generateContentStream = vi.fn(async () => {
+        if (stage === "opening") return new Promise<AsyncIterable<GeminiStreamChunk>>(() => {});
+        return (async function* () {
+          yield { candidates: [] };
+          await new Promise(() => {});
+        })();
+      });
+      const client: GeminiSdkClient = { models: { generateContentStream } };
+      const result = verifyGeminiKey(client, "gemini-2.5-flash");
+      await vi.advanceTimersByTimeAsync(GEMINI_KEY_TEST_TIMEOUT_MS);
+      await expect(result).resolves.toEqual({
+        ok: false,
+        message: "Gemini key test timed out. Please try again.",
+      });
+      const call = (
+        generateContentStream.mock.calls as unknown as [
+          import("./gemini-sdk-types").GeminiGenerateContentParams,
+        ][]
+      )[0][0];
+      expect(call.config?.abortSignal?.aborted).toBe(true);
+      expect(call.config?.maxOutputTokens).toBe(8);
+      expect(call.config?.thinkingConfig?.thinkingBudget).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+}
