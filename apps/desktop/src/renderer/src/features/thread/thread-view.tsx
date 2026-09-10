@@ -159,9 +159,9 @@ function ThreadRowView({
     case "speech":
       return <SpeechBubble row={row} locale={locale} />;
     case "screen":
-      return <ScreenshotThumbnail row={row} />;
+      return <ScreenshotThumbnail row={row} locale={locale} />;
     case "ask":
-      return <AskBubble row={row} focused={focused} />;
+      return <AskBubble row={row} focused={focused} locale={locale} />;
     case "checklist":
       return <ChecklistNotice row={row} />;
     default: {

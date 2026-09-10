@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
 import { rowKey } from "./row-key";
+import { RowMeta } from "./row-meta";
 import { ScreenshotImage } from "./screenshot-image";
 import styles from "./ask-bubble.module.css";
 import { useRenderCount } from "./use-render-count";
@@ -10,6 +11,8 @@ interface AskBubbleProps {
   row: AskThreadRow;
   /** Whether this is the bubble `previousAnswer`/`nextAnswer` currently points at. */
   focused: boolean;
+  /** A prop rather than `useLocale()`, for the reason `speech-bubble.tsx` gives. */
+  locale: string;
 }
 
 /**
@@ -22,7 +25,7 @@ interface AskBubbleProps {
  * *completed* asks are ever navigable (`thread-view.tsx`'s
  * `focusPreviousAnswer`/`focusNextAnswer`), matching that same distinction.
  */
-function AskBubbleImpl({ row, focused }: AskBubbleProps) {
+function AskBubbleImpl({ row, focused, locale }: AskBubbleProps) {
   const t = useTranslations();
   const renderCount = useRenderCount();
   const isCompleted = row.answer.length > 0;
@@ -44,10 +47,15 @@ function AskBubbleImpl({ row, focused }: AskBubbleProps) {
       data-focused={focused}
       data-render-count={renderCount}
     >
+      <RowMeta label={t("thread.speakerMe")} author="me" at={row.t} locale={locale} />
       <p className={styles.question}>{questionText}</p>
       {row.attachedScreenshot && (
         <ScreenshotImage imageRef={row.attachedScreenshot.imageRef} compact />
       )}
+      {/* No clock on this half: `AskEvent` records one moment for the whole
+          exchange (`session-context.ts`), and stamping the answer with the
+          question's time would claim a second one the event never captured. */}
+      <RowMeta label={t("thread.speakerAssistant")} author="assistant" />
       <p className={isCompleted ? styles.answer : styles.pending}>
         {isCompleted ? row.answer : t("thread.answerPending")}
       </p>
@@ -57,6 +65,7 @@ function AskBubbleImpl({ row, focused }: AskBubbleProps) {
 
 function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
   return (
+    prev.locale === next.locale &&
     prev.row.question === next.row.question &&
     prev.row.answer === next.row.answer &&
     prev.row.t === next.row.t &&

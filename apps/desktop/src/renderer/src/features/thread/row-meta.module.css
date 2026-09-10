@@ -1,0 +1,41 @@
+/*
+ * The one-line attribution every thread row carries: who this row is from,
+ * and when. Extracted from `speech-bubble.module.css`, which owned these
+ * four classes alone while a screenshot and an answer carried no attribution
+ * at all — a screenshot read as an image floating in the transcript, and an
+ * answer as text with no author.
+ */
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+
+.label {
+  font-size: 0.625rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ov-t3);
+}
+
+/* The assistant is not a third speaker (see `ask-bubble.module.css`): its
+   label takes the brand hue so a card's two halves are told apart by their
+   attribution, not only by their order. */
+.label[data-author="assistant"] {
+  color: var(--ov-accent);
+}
+
+.separator {
+  font-size: 0.625rem;
+  color: var(--ov-t3);
+}
+
+/* A clock reading: mono, like every other value in the app. */
+.time {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--ov-t3);
+}

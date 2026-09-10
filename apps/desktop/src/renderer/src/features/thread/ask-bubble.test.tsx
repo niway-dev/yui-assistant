@@ -40,20 +40,24 @@ const ABOUT_THE_CALL = {
 describe("AskBubble", () => {
   it("renders the question and the answer for a completed ask", () => {
     installFakeApi();
-    renderWithProviders(<AskBubble row={COMPLETED} focused={false} />);
+    renderWithProviders(<AskBubble row={COMPLETED} focused={false} locale="en" />);
     expect(screen.getByText(COMPLETED.question)).toBeInTheDocument();
     expect(screen.getByText(COMPLETED.answer)).toBeInTheDocument();
   });
 
   it("marks a completed ask as data-completed=true", () => {
     installFakeApi();
-    const { container } = renderWithProviders(<AskBubble row={COMPLETED} focused={false} />);
+    const { container } = renderWithProviders(
+      <AskBubble row={COMPLETED} focused={false} locale="en" />,
+    );
     expect(container.querySelector('[data-completed="true"]')).toBeInTheDocument();
   });
 
   it("renders a pending placeholder, never a blank answer, for an empty-string answer", () => {
     installFakeApi();
-    const { container } = renderWithProviders(<AskBubble row={PENDING} focused={false} />);
+    const { container } = renderWithProviders(
+      <AskBubble row={PENDING} focused={false} locale="en" />,
+    );
     expect(screen.getByText(/waiting for an answer/i)).toBeInTheDocument();
     // The "answer" paragraph variant never renders for a pending ask — only
     // the "pending" placeholder paragraph does.
@@ -62,7 +66,9 @@ describe("AskBubble", () => {
 
   it("marks a pending ask as data-completed=false", () => {
     installFakeApi();
-    const { container } = renderWithProviders(<AskBubble row={PENDING} focused={false} />);
+    const { container } = renderWithProviders(
+      <AskBubble row={PENDING} focused={false} locale="en" />,
+    );
     expect(container.querySelector('[data-completed="false"]')).toBeInTheDocument();
   });
 
@@ -72,6 +78,7 @@ describe("AskBubble", () => {
       <AskBubble
         row={{ ...COMPLETED, attachedScreenshot: { imageRef: "screenshots/a.png", t: 0 } }}
         focused={false}
+        locale="en"
       />,
     );
     expect(await screen.findByRole("img")).toBeInTheDocument();
@@ -79,7 +86,7 @@ describe("AskBubble", () => {
 
   it("renders no screenshot figure when none is attached", () => {
     installFakeApi();
-    renderWithProviders(<AskBubble row={COMPLETED} focused={false} />);
+    renderWithProviders(<AskBubble row={COMPLETED} focused={false} locale="en" />);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByText(/loading screenshot/i)).not.toBeInTheDocument();
   });
@@ -94,7 +101,7 @@ describe("AskBubble", () => {
    */
   it("renders a null question as panel.aboutTheCall, never the literal word null", () => {
     installFakeApi();
-    renderWithProviders(<AskBubble row={ABOUT_THE_CALL} focused={false} />);
+    renderWithProviders(<AskBubble row={ABOUT_THE_CALL} focused={false} locale="en" />);
     expect(screen.getByText(ABOUT_THE_CALL.answer)).toBeInTheDocument();
     expect(screen.getByText(t.aboutTheCall)).toBeInTheDocument();
     expect(screen.queryByText("null")).not.toBeInTheDocument();
@@ -102,10 +109,34 @@ describe("AskBubble", () => {
 
   it("reflects the focused prop via data-focused", () => {
     installFakeApi();
-    const unfocused = renderWithProviders(<AskBubble row={COMPLETED} focused={false} />);
+    const unfocused = renderWithProviders(
+      <AskBubble row={COMPLETED} focused={false} locale="en" />,
+    );
     expect(unfocused.container.querySelector('[data-focused="false"]')).toBeInTheDocument();
 
-    const focused = renderWithProviders(<AskBubble row={COMPLETED} focused={true} />);
+    const focused = renderWithProviders(<AskBubble row={COMPLETED} focused={true} locale="en" />);
     expect(focused.container.querySelector('[data-focused="true"]')).toBeInTheDocument();
+  });
+});
+
+/**
+ * A question and an answer sat in one card with nothing saying which half
+ * came from whom — the answer read as text the app had simply produced.
+ */
+describe("AskBubble attribution", () => {
+  it("names you above the question and the assistant above the answer", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={COMPLETED} focused={false} locale="en" />);
+
+    expect(screen.getByText(messages.en.thread.speakerMe)).toBeInTheDocument();
+    expect(screen.getByText(messages.en.thread.speakerAssistant)).toBeInTheDocument();
+  });
+
+  it("names the assistant above a pending answer too — it is who the wait is on", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={PENDING} focused={false} locale="en" />);
+
+    expect(screen.getByText(messages.en.thread.speakerAssistant)).toBeInTheDocument();
+    expect(screen.getByText(messages.en.thread.answerPending)).toBeInTheDocument();
   });
 });

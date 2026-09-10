@@ -267,6 +267,8 @@
     "speakerMe": "Yo",
     "speakerThem": "Ellos",
     "echoNotice": "Posible eco — excluido de lo que lee el asistente.",
+    "speakerAssistant": "Asistente",
+    "screenshotLabel": "Captura",
     "screenshotAlt": "Captura de pantalla",
     "screenshotLoading": "Cargando captura…",
     "screenshotUnavailable": "Captura no disponible",
