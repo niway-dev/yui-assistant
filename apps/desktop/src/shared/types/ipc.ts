@@ -122,6 +122,16 @@ export const IPC_CHANNELS = {
   /** capture owner -> main: the cutoff it just froze, or `null` if it holds no run, for that `requestId`. */
   askCutoffReply: "ask:cutoff-reply",
   /**
+   * main -> renderer, broadcast when the `askAboutTheCall` global shortcut
+   * fires (`CommandOrControl+Shift+A` — `shortcuts.ts`). Carries no payload:
+   * the composer window that subscribes calls `ask()` with `question: null`
+   * itself, the same call an empty-composer submit would make once one
+   * exists. Registering the accelerator and this broadcast channel is this
+   * task's scope; a later task adds the subscriber and the handler that
+   * actually fires it from `src/main/index.ts`.
+   */
+  askAboutTheCall: "ask:about-the-call",
+  /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6: "the new
    * application should use Electron `safeStorage`... for the key material").
    * `set`/`clear` never return the key itself — only whether one is
@@ -186,6 +196,18 @@ export const IPC_CHANNELS = {
   panelVisibilityChanged: "panel:visibility-changed",
   /** renderer -> main: bring the base app forward without ending the session. */
   appShowBase: "app:show-base",
+  /**
+   * The model catalog and its on-disk download state
+   * (`.superpowers/sdd/2026-09-07-in-app-model-download/task-3-brief.md`).
+   * Every id these carry is untrusted renderer input, resolved through
+   * `catalogEntry` before it ever becomes a path — see `models.ipc.ts`.
+   */
+  modelsList: "models:list",
+  modelsDownload: "models:download",
+  modelsCancel: "models:cancel",
+  modelsRemove: "models:remove",
+  /** main -> all windows, broadcast on every progress tick of the one live download. */
+  modelsProgressChanged: "models:progress-changed",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

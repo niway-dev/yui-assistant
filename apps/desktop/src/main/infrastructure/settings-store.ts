@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
 import {
+  catalogEntry,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
   isAudioMode,
@@ -12,6 +13,7 @@ import {
   type AppSettings,
   type ShortcutSettings,
 } from "@shared/types";
+import { DEFAULT_WHISPER_MODEL_ID } from "../transcription/runtime-locator";
 
 /**
  * The app's persisted preferences, as a small JSON file.
@@ -44,6 +46,7 @@ export class SettingsStore {
       hasCompletedOnboarding: false,
       transcriptionMode: DEFAULT_TRANSCRIPTION_MODE,
       reasoningMode: DEFAULT_REASONING_MODE,
+      transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
     };
     this.cache = this.read();
   }
@@ -102,6 +105,14 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     reasoningMode: isReasoningMode(value.reasoningMode)
       ? value.reasoningMode
       : defaults.reasoningMode,
+    // Validated against the catalog, not a closed enum: a stored id that is
+    // not a `catalogEntry` falls back rather than reaching a path built from
+    // an id nothing on disk can ever match.
+    transcriptionModelId:
+      typeof value.transcriptionModelId === "string" &&
+      catalogEntry(value.transcriptionModelId) !== null
+        ? value.transcriptionModelId
+        : defaults.transcriptionModelId,
   };
 }
 

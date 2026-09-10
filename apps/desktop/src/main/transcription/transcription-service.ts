@@ -26,7 +26,15 @@ import { createWhisperServerTranscription } from "./whisper-server-transcription
 
 export interface TranscriptionServiceDeps {
   userData: string;
-  modelId: string;
+  /**
+   * Read once per `start()`, not once at construction: "the next session
+   * uses this" (Settings' `models.nextSession` line) must be true of the
+   * *next* `start()` call, not of whatever the app happened to be launched
+   * with. A session already running keeps the model it started with — the
+   * run captures the answer at `start()` and never re-reads it — which is
+   * the whole point of "next session," not "next launch."
+   */
+  getModelId: () => string;
   getCurrentSessionId: () => string | null;
   appendAndBroadcast: (event: SessionEvent) => Promise<void>;
   onStateChanged: (state: TranscriptionEngineState) => void;
@@ -60,6 +68,8 @@ export interface SettleResult {
 interface Run {
   id: string;
   sessionId: string;
+  /** Captured once, from `getModelId()`, at `start()` — never re-read for the life of this run. */
+  modelId: string;
   handle: WhisperProcessHandle | null;
   /**
    * The in-flight `prepare()`, held only so `stop({ awaitChild: true })` can
@@ -127,7 +137,9 @@ export class TranscriptionService {
     return {
       status: this.status,
       engineRunId: this.run && !this.run.invalidated ? this.run.id : null,
-      modelId: this.deps.modelId,
+      // The model a live run started with, once one exists; the getter's
+      // live answer otherwise — i.e. what "next session" will use.
+      modelId: this.run && !this.run.invalidated ? this.run.modelId : this.deps.getModelId(),
       detail: this.detail,
       queueDepth: this.run?.queue.length ?? 0,
       inFlight: this.run?.inFlight !== null && this.run?.inFlight !== undefined,
@@ -152,6 +164,10 @@ export class TranscriptionService {
     const run: Run = {
       id: randomBytes(8).toString("hex"),
       sessionId,
+      // Read here, once — not `this.deps.getModelId()` again inside
+      // `prepare()` — so a selection made after `start()` returns cannot
+      // retroactively change which model this run resolves and spawns.
+      modelId: this.deps.getModelId(),
       handle: null,
       preparing: null,
       port: null,
@@ -178,7 +194,7 @@ export class TranscriptionService {
       await (this.deps.cleanupOrphans ?? cleanupOrphanedWhisperServer)(this.deps.userData);
       const resolution = await (this.deps.locate ?? resolveWhisperRuntime)(
         this.deps.userData,
-        this.deps.modelId,
+        run.modelId,
       );
       if (run.invalidated) return;
       if (!resolution.ok) {

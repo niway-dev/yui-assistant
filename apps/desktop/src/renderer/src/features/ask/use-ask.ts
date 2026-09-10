@@ -83,7 +83,16 @@ function applyAskEvent(previous: AskState, event: AskStreamEvent): AskState {
  */
 export function useAsk(): {
   state: AskState;
-  ask: (profileSlug: string, question: string, imageRef?: string | null) => void;
+  /**
+   * `question: null` is the `askAboutTheCall` shortcut deliberately asking
+   * about the call with nothing typed — main substitutes its own instruction
+   * (`ask-session.ts`), so this hook sends it through exactly like any other
+   * question. An empty *string* is a different thing entirely — a person
+   * pressing Ask with nothing typed, a mistake this hook has no opinion on;
+   * that refusal is the composer's own (`AskPanel`'s `submit`), not this
+   * hook's, and stays there.
+   */
+  ask: (profileSlug: string, question: string | null, imageRef?: string | null) => void;
   resolvePending: (decision: AskPendingDecision) => void;
 } {
   const [state, setState] = useState<AskState>(IDLE_STATE);
@@ -107,7 +116,7 @@ export function useAsk(): {
   );
 
   const ask = useCallback(
-    (profileSlug: string, question: string, imageRef?: string | null): void => {
+    (profileSlug: string, question: string | null, imageRef?: string | null): void => {
       setState({ status: "streaming", text: "", message: null, toolCalls: [], pendingSegments: 0 });
       // Ask refers to conversation captured up to its activation (spec §7):
       // the cutoff is frozen right now, never from a later moment — and it is

@@ -30,6 +30,7 @@ const SHORTCUTS: AppSettings["shortcuts"] = {
   togglePanel: "CommandOrControl+\\",
   showBaseApp: "CommandOrControl+Shift+H",
   gatherWindows: "Alt+Shift+G",
+  askAboutTheCall: "CommandOrControl+Shift+A",
 };
 
 function settingsWith(patch: Partial<AppSettings>): AppSettings {
@@ -42,6 +43,7 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     hasCompletedOnboarding: true,
     transcriptionMode: "local-whisper",
     reasoningMode: "gemini",
+    transcriptionModelId: "large-v3-turbo",
     ...patch,
   };
 }

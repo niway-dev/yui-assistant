@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hasCompletedOnboarding: true,
   transcriptionMode: "local-whisper",
   reasoningMode: "gemini",
+  transcriptionModelId: "large-v3-turbo",
 };
 
 /**

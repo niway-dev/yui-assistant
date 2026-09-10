@@ -1,0 +1,98 @@
+import { screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { messages } from "@invisible-assistant/i18n";
+import type { SessionEvent } from "@shared/types";
+import { installFakeApi } from "@renderer/test/fake-api";
+import { renderWithProviders } from "@renderer/test/render";
+import { AnswersTab } from "./answers-tab";
+
+/** `renderWithProviders` always renders in `en` — read the copy through the
+ * same catalog the component does, so a wording change cannot leave a stale
+ * test passing. */
+const t = messages.en.panel;
+
+const SPEECH = {
+  t: 1_000,
+  kind: "speech",
+  speaker: "them",
+  text: "so, about the migration",
+} as const;
+
+const EARLIER_TYPED_ASK = {
+  t: 25_000,
+  kind: "ask",
+  question: "what is D22?",
+  answer: "the length-based cut",
+} as const;
+
+const LATER_TYPED_ASK = {
+  t: 90_000,
+  kind: "ask",
+  question: "and D23?",
+  answer: "the retry budget",
+} as const;
+
+/** A shortcut-driven ask: nobody typed anything, so the durable event records `question: null`. */
+const NO_TEXT_ASK = {
+  t: 60_000,
+  kind: "ask",
+  question: null,
+  answer: "Nobody has asked you anything yet in this call.",
+} as const;
+
+function renderAnswersTab(events: readonly SessionEvent[]): void {
+  installFakeApi();
+  renderWithProviders(<AnswersTab events={events} />);
+}
+
+describe("AnswersTab", () => {
+  it("lists every ask event, in chronological order, showing what was asked and what came back", () => {
+    // Deliberately out of order in the array, and mixed with a non-ask event —
+    // filtering and ordering both have to hold.
+    renderAnswersTab([LATER_TYPED_ASK, SPEECH, EARLIER_TYPED_ASK]);
+
+    const rows = screen.getAllByTestId("answers-row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(EARLIER_TYPED_ASK.question);
+    expect(rows[0]).toHaveTextContent(EARLIER_TYPED_ASK.answer);
+    expect(rows[1]).toHaveTextContent(LATER_TYPED_ASK.question);
+    expect(rows[1]).toHaveTextContent(LATER_TYPED_ASK.answer);
+  });
+
+  /**
+   * The point of this whole component: a no-text ask's durable event carries
+   * `question: null`, and this tab must render that as `panel.aboutTheCall`
+   * rather than anything else. Written so it cannot pass vacuously: the
+   * row's answer is asserted present *first*, which fails on an empty list
+   * or a row that didn't render — only then is the label asserted.
+   */
+  it("labels a no-text ask (question: null) with panel.aboutTheCall", () => {
+    renderAnswersTab([NO_TEXT_ASK]);
+
+    const row = screen.getByTestId("answers-row");
+    expect(row).toHaveTextContent(NO_TEXT_ASK.answer);
+    expect(row).toHaveTextContent(t.aboutTheCall);
+  });
+
+  it("still shows a typed question that happens to open with similar words to the about-the-call label", () => {
+    const typedButSimilar = {
+      t: 12_000,
+      kind: "ask",
+      question: "About the call — what was the deadline again?",
+      answer: "next Friday",
+    } as const;
+
+    renderAnswersTab([typedButSimilar]);
+
+    const row = screen.getByTestId("answers-row");
+    expect(row).toHaveTextContent(typedButSimilar.question);
+  });
+
+  it("shows panel.answersEmpty, not panel.comingSoon, when nothing has been asked", () => {
+    renderAnswersTab([SPEECH]);
+
+    expect(screen.getByText(t.answersEmpty)).toBeInTheDocument();
+    expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("answers-row")).not.toBeInTheDocument();
+  });
+});

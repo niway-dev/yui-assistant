@@ -14,7 +14,8 @@ import type { CaptureCutoff } from "./transcription";
 
 export interface AskRequest {
   profileSlug: string;
-  question: string;
+  /** `null` when nobody typed one: main supplies the instruction (the `askAboutTheCall` shortcut's own flow — `docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`). Never an empty string standing in for "no question" — that would be a typed, blank question, a different thing than none at all. */
+  question: string | null;
   /** A `screen` event's relative imageRef (`screenshot-ref.ts`'s own shape) — the same reference `thread:capture-screenshot` returns. `null`/omitted asks with no attached screenshot. */
   imageRef?: string | null;
   /** Frozen by the capture owner at activation (spec §7). `null`/omitted: no capture owner (main waits nothing). */

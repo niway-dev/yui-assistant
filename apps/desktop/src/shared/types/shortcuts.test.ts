@@ -2,15 +2,17 @@ import { describe, expect, it } from "vitest";
 import { SHORTCUT_ACTIONS, SHORTCUT_DEFINITIONS } from "./shortcuts";
 
 describe("SHORTCUT_ACTIONS", () => {
-  it("includes togglePanel, showBaseApp and gatherWindows", () => {
+  it("includes togglePanel, showBaseApp, gatherWindows and askAboutTheCall", () => {
     expect(SHORTCUT_ACTIONS).toContain("togglePanel");
     expect(SHORTCUT_ACTIONS).toContain("showBaseApp");
     expect(SHORTCUT_ACTIONS).toContain("gatherWindows");
+    expect(SHORTCUT_ACTIONS).toContain("askAboutTheCall");
   });
 
-  it("contains exactly the thirteen current actions", () => {
+  it("contains exactly the fourteen current actions", () => {
     expect([...SHORTCUT_ACTIONS].sort()).toEqual(
       [
+        "askAboutTheCall",
         "captureScreenshot",
         "gatherWindows",
         "moveWidgetDown",
@@ -70,6 +72,17 @@ describe("SHORTCUT_DEFINITIONS", () => {
       otherAccelerator: "Control+Shift+G",
       label: "shortcuts.gatherWindows.label",
       description: "shortcuts.gatherWindows.description",
+    });
+  });
+
+  it("defines askAboutTheCall with the same accelerator on both platforms and its label/description keys", () => {
+    const definition = SHORTCUT_DEFINITIONS.find((d) => d.action === "askAboutTheCall");
+    expect(definition).toEqual({
+      action: "askAboutTheCall",
+      macAccelerator: "CommandOrControl+Shift+A",
+      otherAccelerator: "CommandOrControl+Shift+A",
+      label: "shortcuts.askAboutTheCall.label",
+      description: "shortcuts.askAboutTheCall.description",
     });
   });
 

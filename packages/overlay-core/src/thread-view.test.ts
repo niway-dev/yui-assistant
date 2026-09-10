@@ -35,7 +35,7 @@ const screen = (t: number, imageRef: string, caption?: string): ScreenEvent => (
   imageRef,
   ...(caption ? { caption } : {}),
 });
-const ask = (t: number, question: string, answer: string): AskEvent => ({
+const ask = (t: number, question: string | null, answer: string): AskEvent => ({
   t,
   kind: "ask",
   question,
@@ -200,6 +200,11 @@ describe("projectThread — screenshot attaches to the next question", () => {
     const rows = projectThread([ask(0, "q", "a"), screen(500, "shot1")]);
     const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
     expect(askRow.attachedScreenshot).toBeUndefined();
+  });
+
+  it("passes a null question (asked about the call) through unchanged, never substituting an empty string", () => {
+    const rows = projectThread([ask(1000, null, "nothing yet")]);
+    expect((rows[0] as AskThreadRow).question).toBeNull();
   });
 
   it("attaches the most recent of several preceding screenshots, not an older one", () => {

@@ -34,16 +34,6 @@
   stroke-width: 1.75;
 }
 
-.row > select {
-  flex: 0 0 auto;
-  max-width: 10rem;
-  min-height: 28px;
-  border-color: transparent;
-  background-color: transparent;
-  color: var(--ov-t2);
-  font-size: 0.75rem;
-}
-
 .row > input {
   flex: 1;
   min-width: 0;

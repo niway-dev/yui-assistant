@@ -34,8 +34,35 @@ describe("resolveWhisperRuntime", () => {
     expect(result.missing[1]!.expectedPath).toBe(
       join(userData, "models", "whisper", "ggml-large-v3-turbo.bin"),
     );
+    // Both missing says both: the script for the engine the app cannot fetch,
+    // and Settings for the model it can.
     expect(result.instructions).toContain("setup-local-runtimes.sh");
     expect(result.instructions).toContain("--model large-v3-turbo");
+    expect(result.instructions).toContain("Settings");
+  });
+
+  it("sends a missing model to the Settings control rather than the shell script", async () => {
+    await mkdir(join(userData, "runtimes", "whisper-server", "v1.9.2"), { recursive: true });
+    await writeFile(whisperBinaryPath(userData), "");
+    const result = await resolveWhisperRuntime(userData, "small.en");
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.missing.map((m) => m.what)).toEqual(["model"]);
+    expect(result.instructions).toContain("small.en");
+    expect(result.instructions).toContain("Settings");
+    expect(result.instructions).not.toContain("setup-local-runtimes.sh");
+  });
+
+  it("still prints the script for a missing engine, which the app cannot download", async () => {
+    await mkdir(join(userData, "models", "whisper"), { recursive: true });
+    await writeFile(whisperModelPath(userData, "large-v3-turbo"), "");
+    const result = await resolveWhisperRuntime(userData, "large-v3-turbo");
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.missing.map((m) => m.what)).toEqual(["binary"]);
+    expect(result.instructions).toContain("setup-local-runtimes.sh");
+    expect(result.instructions).toContain("--model large-v3-turbo");
+    expect(result.instructions).not.toContain("Settings");
   });
 
   it("resolves when both files exist, naming the model by whisper.cpp convention", async () => {

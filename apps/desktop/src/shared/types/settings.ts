@@ -58,4 +58,15 @@ export interface AppSettings {
    */
   transcriptionMode: TranscriptionMode;
   reasoningMode: ReasoningMode;
+  /**
+   * Which catalog Whisper model `local-whisper` transcription uses — chosen
+   * in Settings (`models.select`), never prompted for at session start.
+   * `TranscriptionService` reads this through a getter *when a session
+   * starts*, not at construction, so a change here takes effect on the next
+   * session while a session already running keeps the model it started with
+   * (`src/main/transcription/transcription-service.ts`). Validated against
+   * `catalogEntry` on read, never trusted as-is — see
+   * `src/main/infrastructure/settings-store.ts`'s `sanitize()`.
+   */
+  transcriptionModelId: string;
 }

@@ -18,6 +18,7 @@ describe("resolveDefaultShortcuts", () => {
       togglePanel: "CommandOrControl+\\",
       showBaseApp: "CommandOrControl+Shift+H",
       gatherWindows: "Alt+Shift+G",
+      askAboutTheCall: "CommandOrControl+Shift+A",
     });
   });
 
@@ -36,6 +37,7 @@ describe("resolveDefaultShortcuts", () => {
       togglePanel: "CommandOrControl+\\",
       showBaseApp: "CommandOrControl+Shift+H",
       gatherWindows: "Control+Shift+G",
+      askAboutTheCall: "CommandOrControl+Shift+A",
     });
   });
 

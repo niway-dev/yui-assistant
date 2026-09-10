@@ -84,6 +84,22 @@
     "geminiApiKeyClear": "Remove",
     "geminiApiKeyNotSet": "Not set"
   },
+  "models": {
+    "title": "Transcription model",
+    "hint": "Downloaded once and kept on this machine.",
+    "nextSession": "Next session uses: {model}",
+    "select": "Use {model} next session",
+    "download": "Download",
+    "cancel": "Cancel",
+    "remove": "Delete",
+    "onDisk": "On this machine",
+    "notDownloaded": "Not downloaded",
+    "downloading": "{received} of {total}",
+    "checksumFailed": "The download did not match its checksum and was discarded.",
+    "blockedBySession": "Downloads pause while a session is running.",
+    "multilingual": "All languages",
+    "englishOnly": "English only"
+  },
   "overlay": {
     "captureVisibleBanner": "⚠ Visible in screen captures — not protected right now",
     "clickThroughBanner": "◇ Click-through is on — clicks pass through to the app behind it"
@@ -145,6 +161,10 @@
     "gatherWindows": {
       "label": "Bring the windows here",
       "description": "Moves the widget and the panel to the screen your cursor is on."
+    },
+    "askAboutTheCall": {
+      "label": "Answer what I was just asked",
+      "description": "Answers the last question asked of you in the call, from your material."
     }
   },
   "tray": {
@@ -241,7 +261,6 @@
   },
   "ask": {
     "title": "Ask",
-    "profileLabel": "Profile",
     "questionPlaceholder": "Ask something grounded in this profile's notes and the thread so far…",
     "submit": "Ask",
     "asking": "Asking…",
@@ -353,8 +372,10 @@
   },
   "panel": {
     "answers": "Answers",
+    "answersEmpty": "Nothing asked yet.",
     "thread": "Thread",
     "checklist": "Checklist",
+    "aboutTheCall": "About the call",
     "collapse": "Hide the panel",
     "sessionStarted": "{time} · session started",
     "comingSoon": "This tab is coming in the next update.",

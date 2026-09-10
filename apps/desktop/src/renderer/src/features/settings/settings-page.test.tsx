@@ -20,6 +20,7 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     hasCompletedOnboarding: true,
     transcriptionMode: "local-whisper",
     reasoningMode: "gemini",
+    transcriptionModelId: "large-v3-turbo",
     ...patch,
   };
 }
@@ -143,6 +144,7 @@ describe("SettingsPage", () => {
         togglePanel: true,
         showBaseApp: true,
         gatherWindows: true,
+        askAboutTheCall: true,
       },
     );
 

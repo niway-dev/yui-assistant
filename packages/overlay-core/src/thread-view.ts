@@ -76,7 +76,8 @@ export interface AttachedScreenshot {
 
 export interface AskThreadRow {
   kind: "ask";
-  question: string;
+  /** `null` means "asked about the call" — see `AskEvent.question`. Passed through unchanged; this projection never substitutes anything for it. */
+  question: string | null;
   answer: string;
   t: number;
   attachedScreenshot?: AttachedScreenshot;

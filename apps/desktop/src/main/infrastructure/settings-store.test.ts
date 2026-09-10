@@ -1,9 +1,13 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ShortcutSettings } from "@shared/types";
+import { catalogEntry, WHISPER_CATALOG, type ShortcutSettings } from "@shared/types";
 import { beforeEach, describe, expect, it } from "vitest";
+import { DEFAULT_WHISPER_MODEL_ID } from "../transcription/runtime-locator";
 import { SettingsStore } from "./settings-store";
+
+/** Some other catalog entry, so the "persists a selection" test does not hardcode which one — it only needs to differ from the default. */
+const OTHER_MODEL_ID = WHISPER_CATALOG.models.find((m) => m.id !== DEFAULT_WHISPER_MODEL_ID)!.id;
 
 const DEFAULT_SHORTCUTS: ShortcutSettings = {
   moveWidgetUp: "Alt+Up",
@@ -19,6 +23,7 @@ const DEFAULT_SHORTCUTS: ShortcutSettings = {
   togglePanel: "CommandOrControl+\\",
   showBaseApp: "CommandOrControl+Shift+H",
   gatherWindows: "Alt+Shift+G",
+  askAboutTheCall: "CommandOrControl+Shift+A",
 };
 
 describe("SettingsStore", () => {
@@ -41,6 +46,7 @@ describe("SettingsStore", () => {
     hasCompletedOnboarding: false,
     transcriptionMode: "local-whisper",
     reasoningMode: "gemini",
+    transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
   } as const;
 
   it("starts from defaults when no file exists", () => {
@@ -191,6 +197,32 @@ describe("SettingsStore", () => {
       );
 
       expect(store().get().shortcuts).not.toHaveProperty("emergencyErase");
+    });
+  });
+
+  describe("transcriptionModelId", () => {
+    it("persists a catalog selection and reloads it in a new instance", () => {
+      store().update({ transcriptionModelId: OTHER_MODEL_ID });
+
+      expect(store().get().transcriptionModelId).toBe(OTHER_MODEL_ID);
+    });
+
+    it("defaults to the app's default model id when the field is missing", () => {
+      expect(store().get().transcriptionModelId).toBe(DEFAULT_WHISPER_MODEL_ID);
+    });
+
+    it("falls back to the default when the persisted id is not a catalog entry", () => {
+      const bogusId = "not-a-real-model";
+      expect(catalogEntry(bogusId)).toBeNull();
+      writeFileSync(filePath, JSON.stringify({ transcriptionModelId: bogusId }));
+
+      expect(store().get().transcriptionModelId).toBe(DEFAULT_WHISPER_MODEL_ID);
+    });
+
+    it("falls back to the default when the field is not a string", () => {
+      writeFileSync(filePath, JSON.stringify({ transcriptionModelId: 42 }));
+
+      expect(store().get().transcriptionModelId).toBe(DEFAULT_WHISPER_MODEL_ID);
     });
   });
 });

@@ -258,7 +258,7 @@ async function runRealtime(options: BenchOptions): Promise<void> {
     let dropped = 0;
     const service = new TranscriptionService({
       userData: options.userData,
-      modelId: options.modelId,
+      getModelId: () => options.modelId,
       getCurrentSessionId: () => "bench",
       appendAndBroadcast: async (event) => {
         appended.push(event);

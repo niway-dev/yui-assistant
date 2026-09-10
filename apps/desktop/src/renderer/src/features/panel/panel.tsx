@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { AskPanel } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
 import type { SessionEvent } from "@shared/types";
+import { AnswersTab } from "./answers-tab";
 import styles from "./panel.module.css";
 import { ThreadTab } from "./thread-tab";
 
@@ -45,11 +46,11 @@ export interface PanelProps {
  * What the person reads during the call (spec "The panel"): a header of three
  * tabs, the selected tab's body, and the composer along the bottom.
  *
- * Only Thread has content this task — Answers and Checklist render the
- * "coming in the next update" body rather than being hidden, because the
- * header is where a person learns the surface exists at all; a tab that
- * appears later moves everything they had already learned. Their shape is
- * final, so filling them in is a body swap and nothing else.
+ * Thread and Answers have content; Checklist still renders the "coming in
+ * the next update" body rather than being hidden, because the header is
+ * where a person learns the surface exists at all; a tab that appears later
+ * moves everything they had already learned. Its shape is final, so filling
+ * it in later is a body swap and nothing else.
  *
  * Still controlled from its surface (`PanelSurface`) rather than holding its
  * own tab: the selected tab is what the window comes back to, and keeping it
@@ -129,6 +130,8 @@ export function Panel(props: PanelProps) {
       >
         {props.tab === "thread" ? (
           <ThreadTab events={props.events} sessionStartedAt={props.sessionStartedAt} />
+        ) : props.tab === "answers" ? (
+          <AnswersTab events={props.events} />
         ) : (
           <p className={styles.comingSoon}>{t("panel.comingSoon")}</p>
         )}

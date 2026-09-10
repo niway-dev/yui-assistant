@@ -14,6 +14,7 @@ import type { SessionEvent } from "./session-context";
 const speech: SessionEvent = { t: 1, kind: "speech", speaker: "them", text: "hello there" };
 const screen: SessionEvent = { t: 2, kind: "screen", imageRef: "shots/1.png", caption: "slide 3" };
 const ask: SessionEvent = { t: 3, kind: "ask", question: "what is D22?", answer: "the length cut" };
+const askAboutTheCall: SessionEvent = { t: 6, kind: "ask", question: null, answer: "nothing yet" };
 const checklist: SessionEvent = { t: 4, kind: "checklist", itemId: "c1", status: "done" };
 const flaggedSpeech: SessionEvent = {
   t: 5,
@@ -28,6 +29,7 @@ describe("isValidSessionEvent", () => {
     ["speech", speech],
     ["screen", screen],
     ["ask", ask],
+    ["ask about the call (question: null)", askAboutTheCall],
     ["checklist", checklist],
     ["flagged speech", flaggedSpeech],
   ])("accepts a well-formed %s event", (_label, event) => {

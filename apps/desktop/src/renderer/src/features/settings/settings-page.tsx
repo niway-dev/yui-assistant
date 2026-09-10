@@ -20,6 +20,7 @@ import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permi
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
+import { ModelSection } from "./model-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import styles from "./settings.module.css";
 
@@ -344,6 +345,8 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
           </div>
         </div>
       </Card>
+
+      <ModelSection />
 
       <ShortcutsSection />
     </>

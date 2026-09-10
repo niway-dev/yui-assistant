@@ -92,7 +92,7 @@ function service(over: Partial<TranscriptionServiceDeps> = {}, port?: Transcript
   handle = fakeHandle();
   return new TranscriptionService({
     userData: "/tmp/x",
-    modelId: "large-v3-turbo",
+    getModelId: () => "large-v3-turbo",
     getCurrentSessionId: () => currentSession,
     appendAndBroadcast: async (e) => {
       appended.push(e);
@@ -234,6 +234,62 @@ describe("TranscriptionService lifecycle", () => {
     handle.resolveExited(0);
     await flush();
     expect(s.getState()).toMatchObject({ status: "stopped", detail: null });
+  });
+});
+
+describe("TranscriptionService model selection", () => {
+  /**
+   * The test that proves the id is read *at start*, not once at
+   * construction: it changes `getModelId`'s answer between two starts and
+   * asserts the second run actually used the second value. A test that only
+   * checked the first start would pass against the old, construction-time
+   * `modelId: string` just as well.
+   */
+  it("asks for the model id when a session starts, using a later answer on a later start", async () => {
+    const locateCalls: string[] = [];
+    let modelId = "model-a";
+    const s = service({
+      getModelId: () => modelId,
+      locate: async (_userData, id) => {
+        locateCalls.push(id);
+        return { ok: true, binaryPath: "/b", modelPath: "/m", modelId: id };
+      },
+    });
+
+    s.start("s1");
+    await flush();
+    await flush();
+    expect(s.getState()).toMatchObject({ status: "ready", modelId: "model-a" });
+
+    await s.stop();
+    modelId = "model-b";
+    currentSession = "s2";
+    s.start("s2");
+    await flush();
+    await flush();
+
+    expect(locateCalls).toEqual(["model-a", "model-b"]);
+    expect(s.getState()).toMatchObject({ status: "ready", modelId: "model-b" });
+  });
+
+  it("reports the getter's live answer while no session has started", () => {
+    let modelId = "model-a";
+    const s = service({ getModelId: () => modelId });
+    expect(s.getState().modelId).toBe("model-a");
+    modelId = "model-b";
+    expect(s.getState().modelId).toBe("model-b");
+  });
+
+  it("keeps reporting the model a running session started with, even if the selection changes mid-session", async () => {
+    let modelId = "model-a";
+    const s = service({ getModelId: () => modelId });
+    s.start("s1");
+    await flush();
+    await flush();
+    expect(s.getState().modelId).toBe("model-a");
+
+    modelId = "model-b";
+    expect(s.getState().modelId).toBe("model-a");
   });
 });
 
