@@ -264,6 +264,8 @@
     "speakerMe": "Me",
     "speakerThem": "Them",
     "echoNotice": "Possible echo — excluded from what the assistant reads.",
+    "speakerAssistant": "Assistant",
+    "screenshotLabel": "Screenshot",
     "screenshotAlt": "Screenshot",
     "screenshotLoading": "Loading screenshot…",
     "screenshotUnavailable": "Screenshot unavailable",

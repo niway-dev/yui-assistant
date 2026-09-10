@@ -1,8 +1,8 @@
 import { memo } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { SpeechThreadRow } from "@invisible-assistant/overlay-core/thread-view";
-import { formatClockTime } from "./format-clock-time";
 import { rowKey } from "./row-key";
+import { RowMeta } from "./row-meta";
 import styles from "./speech-bubble.module.css";
 import { useRenderCount } from "./use-render-count";
 
@@ -43,17 +43,12 @@ function SpeechBubbleImpl({ row, locale }: SpeechBubbleProps) {
       data-speaker={row.speaker}
       data-render-count={renderCount}
     >
-      <span className={styles.meta}>
-        <span className={styles.label}>
-          {row.speaker === "me" ? t("thread.speakerMe") : t("thread.speakerThem")}
-        </span>
-        <span className={styles.separator} aria-hidden="true">
-          ·
-        </span>
-        <time className={styles.time} dateTime={new Date(row.startedAt).toISOString()}>
-          {formatClockTime(locale, row.startedAt)}
-        </time>
-      </span>
+      <RowMeta
+        label={row.speaker === "me" ? t("thread.speakerMe") : t("thread.speakerThem")}
+        author={row.speaker}
+        at={row.startedAt}
+        locale={locale}
+      />
       <p className={styles.text}>{row.text}</p>
       {row.echo && (
         <span className={styles.echoNotice} role="note">
