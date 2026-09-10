@@ -82,7 +82,10 @@
     "geminiApiKeySet": "Set",
     "geminiApiKeySave": "Save",
     "geminiApiKeyClear": "Remove",
-    "geminiApiKeyNotSet": "Not set"
+    "geminiApiKeyNotSet": "Not set",
+    "geminiApiKeyTest": "Test",
+    "geminiApiKeyTesting": "Testing…",
+    "geminiApiKeyWorks": "Works · {model}"
   },
   "models": {
     "title": "Transcription model",
@@ -321,6 +324,7 @@
     "runsOn": "Runs on",
     "thisMac": "This Mac",
     "thisMacHint": "Nothing leaves this machine. Slower, and it needs the models on disk.",
+    "thisMacGeminiHint": "Transcript stays on this machine; answers go to Google with your key.",
     "cloud": "Cloud, your keys",
     "cloudHint": "Faster and sharper. Audio and screenshots go to the provider you hold keys for.",
     "notBuilt": "Not built yet",
@@ -332,6 +336,8 @@
     "transcriptGeminiLive": "Gemini Live · streaming",
     "answerModel": "Answers",
     "answerModelHint": "Answers what you ask, from your material.",
+    "answerNoKey": "No Gemini key on this Mac yet.",
+    "answerAddKey": "Add a key",
     "answerGemini": "Gemini",
     "answerLocalModel": "Local model",
     "answerLocalModelUnavailable": "No model ready — none in this catalog can be downloaded in this build yet",

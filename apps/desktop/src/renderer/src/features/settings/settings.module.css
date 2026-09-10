@@ -60,3 +60,17 @@
   font-size: 0.75rem;
   color: var(--ov-t3);
 }
+
+/* The verdict of "Test" under the Gemini key: live green when Google
+   accepted the call, the danger hue with Google's own words when it did not. */
+.verifyOk {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--status-live);
+}
+
+.verifyError {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--status-danger);
+}

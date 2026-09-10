@@ -26,6 +26,7 @@ import type {
   UpdateProfileDocumentInput,
   UpdateProfileNoteInput,
 } from "./profiles";
+import type { GeminiKeyVerification } from "./credentials";
 import type { DownloadOutcome, DownloadProgress, LlmModelState, ModelState } from "./models";
 import type { Platform } from "./platform";
 import type { AppSettings } from "./settings";
@@ -232,6 +233,8 @@ export interface DesktopApi {
     geminiHasKey(): Promise<boolean>;
     geminiSetKey(apiKey: string): Promise<void>;
     geminiClearKey(): Promise<void>;
+    /** One minimal real call with the stored key (a fraction of a cent). `ok: false` carries Google's own message, or the app's one line when no key is stored. */
+    geminiVerifyKey(): Promise<GeminiKeyVerification>;
   };
   /**
    * Session lifecycle and the post-session digest loop

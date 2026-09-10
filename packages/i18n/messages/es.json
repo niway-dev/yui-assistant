@@ -82,7 +82,10 @@
     "geminiApiKeySet": "Configurada",
     "geminiApiKeySave": "Guardar",
     "geminiApiKeyClear": "Quitar",
-    "geminiApiKeyNotSet": "Sin configurar"
+    "geminiApiKeyNotSet": "Sin configurar",
+    "geminiApiKeyTest": "Probar",
+    "geminiApiKeyTesting": "Probando…",
+    "geminiApiKeyWorks": "Funciona · {model}"
   },
   "models": {
     "title": "Modelo de transcripción",
@@ -321,6 +324,7 @@
     "runsOn": "Se ejecuta en",
     "thisMac": "Este Mac",
     "thisMacHint": "Nada sale de esta máquina. Más lento, y necesita los modelos en disco.",
+    "thisMacGeminiHint": "La transcripción se queda en esta máquina; las respuestas van a Google con tu clave.",
     "cloud": "Nube, tus claves",
     "cloudHint": "Más rápido y preciso. El audio y las capturas van al proveedor cuyas claves tienes.",
     "notBuilt": "Aún no disponible",
@@ -332,6 +336,8 @@
     "transcriptGeminiLive": "Gemini Live · en streaming",
     "answerModel": "Respuestas",
     "answerModelHint": "Responde lo que preguntas, a partir de tu material.",
+    "answerNoKey": "Aún no hay clave de Gemini en este Mac.",
+    "answerAddKey": "Añadir una clave",
     "answerGemini": "Gemini",
     "answerLocalModel": "Modelo local",
     "answerLocalModelUnavailable": "Sin modelo listo — ninguno de este catálogo se puede descargar todavía en esta versión",

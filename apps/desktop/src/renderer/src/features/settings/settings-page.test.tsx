@@ -250,6 +250,55 @@ describe("SettingsPage", () => {
       await waitFor(() => expect(screen.getByText("Not set")).toBeInTheDocument());
       expect(state.geminiHasKey).toBe(false);
     });
+
+    it("Test makes one real call and says which model answered", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ geminiHasKey: true });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await user.click(await screen.findByRole("button", { name: "Test" }));
+
+      expect(await screen.findByRole("status")).toHaveTextContent("Works · gemini-2.5-flash");
+    });
+
+    it("Test shows Google's own refusal, verbatim, when the key is not accepted", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        geminiHasKey: true,
+        geminiVerifyResult: {
+          ok: false,
+          message: "API key not valid. Please pass a valid API key.",
+        },
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await user.click(await screen.findByRole("button", { name: "Test" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "API key not valid. Please pass a valid API key.",
+      );
+    });
+
+    it("there is no Test without a key — nothing to test", async () => {
+      installFakeApi({ geminiHasKey: false });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await waitFor(() => expect(screen.getByText("Not set")).toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Test" })).not.toBeInTheDocument();
+    });
+
+    it("lands on the key row, input focused, when opened for it from another screen", async () => {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      installFakeApi({ geminiHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} focusSection="geminiKey" />,
+        settings(),
+      );
+
+      await waitFor(() => expect(screen.getByLabelText("Gemini API key")).toHaveFocus());
+      expect(scrollIntoView).toHaveBeenCalled();
+    });
   });
 
   describe("permissions section", () => {

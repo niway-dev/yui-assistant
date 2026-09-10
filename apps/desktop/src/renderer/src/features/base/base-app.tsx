@@ -4,7 +4,7 @@ import { useSessionHistory } from "@renderer/features/history/use-session-histor
 import { HomePage } from "@renderer/features/home/home-page";
 import { ProfilesPage } from "@renderer/features/profiles/profiles-page";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
-import { SettingsPage } from "@renderer/features/settings/settings-page";
+import { SettingsPage, type SettingsSection } from "@renderer/features/settings/settings-page";
 import { ShortcutsPage } from "@renderer/features/shortcuts/shortcuts-page";
 import { Sidebar } from "./sidebar";
 import styles from "./base.module.css";
@@ -40,15 +40,21 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
   const [page, setPage] = useState<BasePage>("home");
   /** The session History opens on, when Home named one; cleared by any other navigation. */
   const [historySessionId, setHistorySessionId] = useState<string | null>(null);
+  /** The Settings row to land on, when Home named one ("Add a key"); cleared by any other navigation. */
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const { profiles } = useProfiles();
   const { sessions } = useSessionHistory();
 
   const navigate = useCallback((next: BasePage) => {
     setHistorySessionId(null);
+    setSettingsSection(null);
     setPage(next);
   }, []);
 
-  const openSettings = useCallback(() => navigate("settings"), [navigate]);
+  const openSettings = useCallback((section?: SettingsSection) => {
+    setSettingsSection(section ?? null);
+    setPage("settings");
+  }, []);
   const openHistory = useCallback((sessionId?: string) => {
     setHistorySessionId(sessionId ?? null);
     setPage("history");
@@ -71,7 +77,10 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
             ) : page === "history" ? (
               <HistoryPage initialSessionId={historySessionId} />
             ) : page === "settings" ? (
-              <SettingsPage onReplayOnboarding={onReplayOnboarding} />
+              <SettingsPage
+                onReplayOnboarding={onReplayOnboarding}
+                focusSection={settingsSection}
+              />
             ) : (
               <ShortcutsPage />
             )}

@@ -46,6 +46,7 @@ import {
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
   type UpdateProfileNoteInput,
+  type GeminiKeyVerification,
 } from "@shared/types";
 
 /** A plausible default binding set for tests — any fixed accelerator per action works; nothing here reads a real platform. */
@@ -132,6 +133,8 @@ export function installFakeApi(
     /** Auto-delivered (asynchronously, matching real IPC timing) after every `ask.ask()` call, tagged with that call's askId. Defaults to a single `done` event with a fake answer. Set `[]` and drive `emitAskChunk` manually for finer control. */
     askEvents?: AskStreamEvent[];
     geminiHasKey?: boolean;
+    /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-2.5-flash`; with no key set the fake answers the same "no key stored" line main does. */
+    geminiVerifyResult?: GeminiKeyVerification;
     /**
      * Seeds `session.getCurrent()` — omitted (default) means no session is
      * active yet. `startedAt`/`settings` are optional here: most tests only
@@ -768,6 +771,10 @@ export function installFakeApi(
       geminiClearKey: async () => {
         state.geminiHasKey = false;
       },
+      geminiVerifyKey: async () =>
+        state.geminiHasKey
+          ? (initial.geminiVerifyResult ?? { ok: true, model: "gemini-2.5-flash" })
+          : { ok: false, message: "No Gemini API key is stored on this Mac." },
     },
     session: {
       getCurrent: async () => state.currentSession,

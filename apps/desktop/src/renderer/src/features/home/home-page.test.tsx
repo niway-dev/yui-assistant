@@ -102,7 +102,10 @@ describe("HomePage", () => {
     const thisMac = screen.getByRole("button", { name: "This Mac" });
     expect(thisMac).toBeEnabled();
     expect(thisMac).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(t.thisMacHint)).toBeInTheDocument();
+    // Answers is Gemini, so "nothing leaves this machine" would be a lie:
+    // the note says where each half goes.
+    expect(screen.getByText(t.thisMacGeminiHint)).toBeInTheDocument();
+    expect(screen.queryByText(t.thisMacHint)).not.toBeInTheDocument();
 
     const cloud = screen.getByRole("button", { name: /Cloud, your keys/ });
     expect(cloud).toBeDisabled();
@@ -127,7 +130,7 @@ describe("HomePage", () => {
   });
 
   it("shows the Gemini option enabled and the local option disabled, with a real reason, when no local model can run", async () => {
-    installFakeApi({ llmReasoningAvailable: false });
+    installFakeApi({ llmReasoningAvailable: false, geminiHasKey: true });
     renderHome();
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
@@ -356,6 +359,37 @@ describe("HomePage", () => {
       renderHome();
 
       expect(await screen.findByText(t.resumeEmpty)).toBeInTheDocument();
+    });
+  });
+
+  describe("the Gemini key", () => {
+    it("with no key, the Answers note says so and 'Add a key' opens Settings on that row", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ geminiHasKey: false });
+      const { onOpenSettings } = renderHome();
+
+      expect(await screen.findByText(t.answerNoKey)).toBeInTheDocument();
+      expect(screen.queryByText(t.answerModelHint)).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: t.answerAddKey }));
+      expect(onOpenSettings).toHaveBeenCalledWith("geminiKey");
+    });
+
+    it("with a key, the Answers note is the ordinary one and there is no link", async () => {
+      installFakeApi({ geminiHasKey: true });
+      renderHome();
+
+      expect(await screen.findByText(t.answerModelHint)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: t.answerAddKey })).not.toBeInTheDocument();
+    });
+
+    it("'Change defaults' opens Settings with no row named", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      const { onOpenSettings } = renderHome();
+
+      await user.click(screen.getByRole("button", { name: "Change defaults" }));
+      expect(onOpenSettings).toHaveBeenCalledWith();
     });
   });
 
