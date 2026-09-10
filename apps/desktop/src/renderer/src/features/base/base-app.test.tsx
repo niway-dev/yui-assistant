@@ -1,7 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SessionSummary } from "@shared/types";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { BaseApp } from "./base-app";
@@ -109,5 +109,17 @@ describe("BaseApp", () => {
 
     expect(navItemFor("History")).toHaveAttribute("aria-current", "page");
     expect(await screen.findByRole("heading", { name: "bob session" })).toBeInTheDocument();
+  });
+
+  it("Home's 'Add a key' opens Settings on the Gemini key row, input focused", async () => {
+    const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
+    installFakeApi({ profiles: PROFILES, geminiHasKey: false });
+    renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
+
+    await user.click(await screen.findByRole("button", { name: "Add a key" }));
+
+    expect(navItemFor("Settings")).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(screen.getByLabelText("Gemini API key")).toHaveFocus());
   });
 });

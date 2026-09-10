@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SUPPORTED_LOCALES, isLocale, useTranslations } from "@invisible-assistant/i18n";
 import {
   AUDIO_MODES,
@@ -11,6 +11,7 @@ import {
   isThemePreference,
   isTranscriptionMode,
   type CaptureDisplayOption,
+  type GeminiKeyVerification,
   type PermissionStatus,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
@@ -53,12 +54,17 @@ const REASONING_MODE_LABEL = {
 /** `""` stands for "primary display" (`captureDisplayId: null`) — `<select>` values are always strings, so `null` needs a real sentinel rather than being unrepresentable. */
 const PRIMARY_DISPLAY_VALUE = "";
 
+/** A row another screen can send a person straight to — Home's "Add a key" names the Gemini key row. */
+export type SettingsSection = "geminiKey";
+
 export interface SettingsPageProps {
   /** Re-triggers the same first-run flow, from Settings (`docs/execution-plan.md` Phase 4). */
   onReplayOnboarding: () => void;
+  /** Scrolled into view and focused once, on mount, when a link from another screen named it. */
+  focusSection?: SettingsSection | null;
 }
 
-export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
+export function SettingsPage({ onReplayOnboarding, focusSection = null }: SettingsPageProps) {
   const t = useTranslations();
   const {
     settings,
@@ -75,6 +81,12 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus | null>(null);
   const [geminiHasKey, setGeminiHasKey] = useState<boolean | null>(null);
   const [geminiKeyDraft, setGeminiKeyDraft] = useState("");
+  /** `"testing"` while the one real call is in flight; the verdict after; `null` until Test is pressed or the key changes. */
+  const [geminiVerification, setGeminiVerification] = useState<
+    "testing" | GeminiKeyVerification | null
+  >(null);
+  const geminiKeyRowRef = useRef<HTMLDivElement>(null);
+  const geminiKeyInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
@@ -82,16 +94,32 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
     void window.api.credentials.geminiHasKey().then(setGeminiHasKey);
   }, []);
 
+  // A link from another screen ("Add a key" on Home) lands on the row it
+  // named, not at the top of a long page. Once, after the key's own state
+  // has resolved, so the input it focuses is the one actually rendered.
+  useEffect(() => {
+    if (focusSection !== "geminiKey" || geminiHasKey === null) return;
+    geminiKeyRowRef.current?.scrollIntoView({ block: "center" });
+    geminiKeyInputRef.current?.focus();
+  }, [focusSection, geminiHasKey]);
+
   const saveGeminiKey = async (): Promise<void> => {
     if (geminiKeyDraft.trim().length === 0) return;
     await window.api.credentials.geminiSetKey(geminiKeyDraft.trim());
     setGeminiKeyDraft("");
     setGeminiHasKey(true);
+    setGeminiVerification(null);
   };
 
   const clearGeminiKey = async (): Promise<void> => {
     await window.api.credentials.geminiClearKey();
     setGeminiHasKey(false);
+    setGeminiVerification(null);
+  };
+
+  const testGeminiKey = async (): Promise<void> => {
+    setGeminiVerification("testing");
+    setGeminiVerification(await window.api.credentials.geminiVerifyKey());
   };
 
   return (
@@ -314,10 +342,26 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
           </Select>
         </div>
 
-        <div className={styles.row}>
+        <div className={styles.row} ref={geminiKeyRowRef}>
           <div>
             <div className={styles.label}>{t("settings.geminiApiKeyTitle")}</div>
             <p className={styles.hint}>{t("settings.geminiApiKeyHint")}</p>
+            {/* The verdict of one real call, stated here where the key was
+                pasted: a key can be well-formed and still refused. Google's
+                own message, verbatim, on failure. */}
+            {geminiVerification === "testing" ? (
+              <p className={styles.hint} role="status">
+                {t("settings.geminiApiKeyTesting")}
+              </p>
+            ) : geminiVerification?.ok ? (
+              <p className={styles.verifyOk} role="status">
+                {t("settings.geminiApiKeyWorks", { model: geminiVerification.model })}
+              </p>
+            ) : geminiVerification ? (
+              <p className={styles.verifyError} role="alert">
+                {geminiVerification.message}
+              </p>
+            ) : null}
           </div>
           <div className={styles.shortcutControls}>
             <span className={styles.accelerator}>
@@ -328,12 +372,23 @@ export function SettingsPage({ onReplayOnboarding }: SettingsPageProps) {
                   : t("settings.geminiApiKeyNotSet")}
             </span>
             {geminiHasKey ? (
-              <Button type="button" variant="secondary" onClick={() => void clearGeminiKey()}>
-                {t("settings.geminiApiKeyClear")}
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={geminiVerification === "testing"}
+                  onClick={() => void testGeminiKey()}
+                >
+                  {t("settings.geminiApiKeyTest")}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => void clearGeminiKey()}>
+                  {t("settings.geminiApiKeyClear")}
+                </Button>
+              </>
             ) : (
               <>
                 <input
+                  ref={geminiKeyInputRef}
                   type="password"
                   className={styles.accelerator}
                   value={geminiKeyDraft}

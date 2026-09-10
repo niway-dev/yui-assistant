@@ -183,6 +183,7 @@ const api: DesktopApi = {
     geminiSetKey: (apiKey: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiSetKey, apiKey),
     geminiClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiClearKey),
+    geminiVerifyKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiVerifyKey),
   },
   session: {
     getCurrent: () => ipcRenderer.invoke(IPC_CHANNELS.sessionGetCurrent),

@@ -140,6 +140,8 @@ export const IPC_CHANNELS = {
   credentialsGeminiHasKey: "credentials:gemini-has-key",
   credentialsGeminiSetKey: "credentials:gemini-set-key",
   credentialsGeminiClearKey: "credentials:gemini-clear-key",
+  /** One minimal real call with the stored key; answers only whether Google accepted it. The key never crosses back. */
+  credentialsGeminiVerifyKey: "credentials:gemini-verify-key",
   /**
    * Session lifecycle and the post-session digest loop
    * (`docs/execution-plan.md` Phase 9; D17/D24/D26). Replaces Phase 7's

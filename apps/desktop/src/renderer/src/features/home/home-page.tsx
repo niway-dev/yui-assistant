@@ -134,8 +134,8 @@ interface ProfileSummary {
 }
 
 export interface HomePageProps {
-  /** "Change defaults" — the one link on this screen that edits stored values, and it navigates away to do it. */
-  onOpenSettings: () => void;
+  /** "Change defaults" and "Add a key" — the links on this screen that edit stored values, and they navigate away to do it. `section` names the Settings row to land on. */
+  onOpenSettings: (section?: "geminiKey") => void;
   /** "All", and each resumable card: History, with that session already open when one is named. */
   onOpenHistory: (sessionId?: string) => void;
 }
@@ -180,6 +180,14 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   // returning to Home after a model becomes available reflects it without
   // an app restart.
   const [localReasoningAvailable, setLocalReasoningAvailable] = useState(false);
+  // Whether a Gemini key is stored — `null` until the read resolves, so the
+  // "add a key" note never flashes for a person who has one. Re-read on
+  // every mount: coming back from Settings after pasting one shows it.
+  const [geminiHasKey, setGeminiHasKey] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void window.api.credentials.geminiHasKey().then(setGeminiHasKey);
+  }, []);
 
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
@@ -289,7 +297,14 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   ]}
                 />
               }
-              note={t(RUNS_ON_HINT_KEY[RUNS_ON])}
+              // "Nothing leaves this machine" is false the moment Answers is
+              // Gemini, whatever "Runs on" says — the note tells the truth
+              // about the session that is about to run, not about the toggle.
+              note={
+                draft.settings.reasoningMode === "gemini"
+                  ? t("home.thisMacGeminiHint")
+                  : t(RUNS_ON_HINT_KEY[RUNS_ON])
+              }
             />
 
             <SettingRow
@@ -371,14 +386,32 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   </option>
                 </Select>
               }
-              note={t("home.answerModelHint")}
+              // Spec §5.3: no key for the provider → the note becomes the
+              // way to add one. The session still starts without it; only
+              // the asks would fail, and that is said here, before Start.
+              note={
+                draft.settings.reasoningMode === "gemini" && geminiHasKey === false ? (
+                  <>
+                    {t("home.answerNoKey")}{" "}
+                    <button
+                      type="button"
+                      className={styles.link}
+                      onClick={() => onOpenSettings("geminiKey")}
+                    >
+                      {t("home.answerAddKey")}
+                    </button>
+                  </>
+                ) : (
+                  t("home.answerModelHint")
+                )
+              }
             />
           </section>
 
           <section className={styles.card} aria-label={t("home.captureTitle")}>
             <div className={styles.cardHeader}>
               <h2 className={styles.cardHeaderTitle}>{t("home.captureTitle")}</h2>
-              <button type="button" className={styles.link} onClick={onOpenSettings}>
+              <button type="button" className={styles.link} onClick={() => onOpenSettings()}>
                 {t("home.changeDefaults")}
               </button>
             </div>
