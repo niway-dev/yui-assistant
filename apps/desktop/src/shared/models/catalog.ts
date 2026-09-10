@@ -1,24 +1,58 @@
 import rawCatalog from "./whisper-catalog.json";
 
 /**
+ * A kind of input a model can be given. Text-only entries refuse an image
+ * rather than dropping it silently.
+ */
+export type ModelInputKind = "text" | "image";
+
+export const MODEL_INPUT_KINDS: readonly ModelInputKind[] = ["text", "image"];
+
+/**
+ * The fields every catalog entry carries regardless of whether it has been
+ * measured yet — shared by the Whisper catalog and the language-model
+ * catalog (`llm-catalog.ts`).
+ */
+interface ModelEntryFields {
+  id: string;
+  file: string;
+  /** BCP-47 tags, or ["*"] for the multilingual models. */
+  languages: string[];
+  /** The runtime tag (whisper.cpp or llama.cpp) this weight file is known to run under. */
+  runtime: string;
+  license: string;
+  /** What the entry can be given. Text-only entries refuse an image rather than dropping it. */
+  accepts: readonly ModelInputKind[];
+}
+
+/**
+ * A catalog entry. `verified: false` means its size and digest have not
+ * been measured yet, so the entry carries neither field at all — not a
+ * zero, not a placeholder, not a number copied from documentation. Only
+ * `isRunnable` narrows a `ModelEntry` to the measured half that may
+ * download or run.
+ */
+export type ModelEntry =
+  | (ModelEntryFields & { verified: true; bytes: number; sha256: string })
+  | (ModelEntryFields & { verified: false });
+
+export function isRunnable(entry: ModelEntry): entry is Extract<ModelEntry, { verified: true }> {
+  return entry.verified;
+}
+
+/**
  * The single source of truth for which Whisper model weights this app
  * offers, where they come from, and what they must hash to. Both the app
  * (this module) and `scripts/setup-local-runtimes.sh` (which reads the JSON
  * directly, at bun runtime) read from this one file. Two lists of the same
  * checksums drifting apart is a download that fails with nothing useful to
  * read — see docs/adr and the plan this catalog implements.
+ *
+ * Every Whisper entry is verified: its size and digest were measured before
+ * being written here, so `verified` is always `true` and `bytes`/`sha256`
+ * are always present.
  */
-export interface WhisperModelEntry {
-  id: string;
-  file: string;
-  /** Exact size on disk. Progress is a fraction of this, so a wrong value is a lying progress bar. */
-  bytes: number;
-  sha256: string;
-  /** BCP-47 tags, or ["*"] for the multilingual models. */
-  languages: string[];
-  /** The whisper.cpp tag this weight file is known to run under. */
-  runtime: string;
-  license: string;
+export interface WhisperModelEntry extends Extract<ModelEntry, { verified: true }> {
   /** Null until the benchmark the roadmap requires has run. Never rendered as a claim. */
   benchmark: null;
 }
@@ -33,6 +67,18 @@ export interface WhisperCatalog {
 
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
+function assertAccepts(entry: Record<string, unknown>, index: number): void {
+  if (
+    !Array.isArray(entry.accepts) ||
+    entry.accepts.length === 0 ||
+    !entry.accepts.every((kind) => MODEL_INPUT_KINDS.includes(kind as ModelInputKind))
+  ) {
+    throw new Error(
+      `whisper-catalog.json: models[${index}].accepts is not a non-empty array of ${MODEL_INPUT_KINDS.join("/")}`,
+    );
+  }
+}
+
 function assertEntry(value: unknown, index: number): asserts value is WhisperModelEntry {
   if (typeof value !== "object" || value === null) {
     throw new Error(`whisper-catalog.json: models[${index}] is not an object`);
@@ -45,6 +91,9 @@ function assertEntry(value: unknown, index: number): asserts value is WhisperMod
     throw new Error(
       `whisper-catalog.json: models[${index}].file does not match "ggml-${entry.id}.bin"`,
     );
+  }
+  if (entry.verified !== true) {
+    throw new Error(`whisper-catalog.json: models[${index}].verified must be true`);
   }
   if (typeof entry.bytes !== "number" || !Number.isInteger(entry.bytes) || entry.bytes <= 0) {
     throw new Error(`whisper-catalog.json: models[${index}].bytes is not a positive integer`);
@@ -67,6 +116,7 @@ function assertEntry(value: unknown, index: number): asserts value is WhisperMod
   if (typeof entry.license !== "string" || entry.license.length === 0) {
     throw new Error(`whisper-catalog.json: models[${index}].license is not a non-empty string`);
   }
+  assertAccepts(entry, index);
   if (entry.benchmark !== null) {
     throw new Error(`whisper-catalog.json: models[${index}].benchmark must be null`);
   }

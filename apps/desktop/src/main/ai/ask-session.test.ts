@@ -15,6 +15,7 @@ import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/r
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import type { CaptureCutoff } from "@shared/types/transcription";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeAskProviderResolver, type AskProviderResolver } from "../session/session-manager";
 import { ASK_ABOUT_THE_CALL_INSTRUCTION, runAsk } from "./ask-session";
 
 async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
@@ -90,7 +91,12 @@ async function runAskAndCaptureProviderRequest(
   await drain(
     runAsk(
       { profileSlug: profile.slug, ...overrides },
-      { profilesRoot, eventLog: fakeEventLog(), resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+      {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider: fakeAskProviderResolver(resolveProvider),
+        readScreenshotAsDataUrl: vi.fn(),
+      },
       ASK_ID,
       unaborted(),
     ),
@@ -111,7 +117,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     const events = await drain(
       runAsk(
         { profileSlug: "no-such-profile", question: "hi" },
-        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+        },
         ASK_ID,
         unaborted(),
       ),
@@ -174,7 +185,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     await drain(
       runAsk(
         { profileSlug: profile.slug, question: null },
-        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+        },
         ASK_ID,
         unaborted(),
       ),
@@ -219,7 +235,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     const events = await drain(
       runAsk(
         { profileSlug: profile.slug, question: "What did we agree?" },
-        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+        },
         ASK_ID,
         unaborted(),
       ),
@@ -249,7 +270,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     const events = await drain(
       runAsk(
         { profileSlug: profile.slug, question: "What is the answer?" },
-        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+        },
         ASK_ID,
         unaborted(),
       ),
@@ -285,7 +311,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     const events = await drain(
       runAsk(
         { profileSlug: profile.slug, question: "?" },
-        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+        },
         ASK_ID,
         unaborted(),
       ),
@@ -328,7 +359,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     await drain(
       runAsk(
         { profileSlug: profile.slug, question: "Did I ask about salary?" },
-        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+        },
         ASK_ID,
         unaborted(),
       ),
@@ -370,7 +406,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           question: "What is on screen?",
           imageRef: "screenshots/foo.png",
         },
-        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl,
+        },
         ASK_ID,
         unaborted(),
       ),
@@ -415,7 +456,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     await drain(
       runAsk(
         { profileSlug: profile.slug, question: "What happened?" },
-        { profilesRoot, eventLog, resolveProvider, readScreenshotAsDataUrl: vi.fn() },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+        },
         ASK_ID,
         unaborted(),
       ),
@@ -438,7 +484,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
 
   /** A provider that answers immediately and keeps the request it was handed. */
   function recordingProvider(): {
-    resolveProvider: () => Promise<ReasoningSessionResult>;
+    resolveProvider: AskProviderResolver;
     transcript: () => string;
   } {
     let captured: ProviderRequest | undefined;
@@ -451,12 +497,12 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
       },
     };
     return {
-      resolveProvider: async () => ({
+      resolveProvider: fakeAskProviderResolver(async () => ({
         ok: true,
         port,
         modelId: "gemini-2.5-flash",
         reasoningMode: "gemini",
-      }),
+      })),
       transcript: () => {
         const content = captured?.messages[0]?.content;
         if (!Array.isArray(content)) throw new Error("unreachable");
@@ -490,7 +536,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
         {
           profilesRoot,
           eventLog,
-          resolveProvider: provider.resolveProvider,
+          resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           prepareContext: {
             prepare: async () => {
@@ -520,7 +566,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
         {
           profilesRoot,
           eventLog: fakeEventLog(),
-          resolveProvider: provider.resolveProvider,
+          resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           prepareContext: {
             prepare: async () => ({ pending: 2, reason: "2 segments still transcribing" }),
@@ -554,7 +600,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
         {
           profilesRoot,
           eventLog: fakeEventLog(),
-          resolveProvider: provider.resolveProvider,
+          resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           prepareContext: { prepare, awaitDecision: async () => "wait" },
         },
@@ -574,7 +620,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
         {
           profilesRoot,
           eventLog: cancelEventLog,
-          resolveProvider,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           prepareContext: {
             prepare: async () => ({ pending: 1, reason: "1 pending" }),
@@ -605,7 +651,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
         {
           profilesRoot,
           eventLog,
-          resolveProvider,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           prepareContext: {
             // What a close during preparation actually looks like:
@@ -639,7 +685,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
         {
           profilesRoot,
           eventLog: fakeEventLog(),
-          resolveProvider: provider.resolveProvider,
+          resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           prepareContext: { prepare, awaitDecision: async () => "proceed" },
         },
@@ -668,7 +714,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
         {
           profilesRoot,
           eventLog: fakeEventLog(),
-          resolveProvider: provider.resolveProvider,
+          resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           prepareContext: { prepare, awaitDecision: async () => "proceed" },
         },
@@ -690,7 +736,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
         {
           profilesRoot,
           eventLog: fakeEventLog(),
-          resolveProvider: provider.resolveProvider,
+          resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           prepareContext: {
             prepare: async () => ({ pending: 2, reason: "2 segments still transcribing" }),

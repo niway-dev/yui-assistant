@@ -13,11 +13,13 @@ import {
   type CreateProfileInput,
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
+  DEFAULT_LLM_MODEL_ID,
   type DesktopApi,
   type DownloadOutcome,
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type LlmModelState,
   type ModelState,
   type PermissionStatus,
   type Platform,
@@ -40,6 +42,7 @@ import {
   type SystemAudioStrategy,
   type ThreadNavigateAction,
   type TranscriptionEngineState,
+  pickAllowedSettingsFields,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
   type UpdateProfileNoteInput,
@@ -159,6 +162,10 @@ export function installFakeApi(
     models?: ModelState[];
     /** What `models.download()` resolves with, per model id. Defaults to `{ status: "done" }` for every model. */
     modelDownloadOutcomes?: Record<string, DownloadOutcome>;
+    /** Seeds `llmModels.list()` — one entry per `LLM_CATALOG` model the test cares about. Defaults to none. */
+    llmModels?: LlmModelState[];
+    /** Seeds `llmModels.available()` — the real state Home's reasoning-mode option and the language-model section both read. Defaults to `false`, matching a real, freshly-installed build. */
+    llmReasoningAvailable?: boolean;
   } = {},
 ): {
   settings: AppSettings;
@@ -247,6 +254,8 @@ export function installFakeApi(
   modelRemoveCalls: string[];
   /** Publishes a `models:progress`-shaped event to every subscriber, and updates the matching entry in `models` too — the fake's stand-in for main's own download broadcasts. */
   emitModelProgress: (progress: DownloadProgress) => void;
+  /** What `llmModels.list()` currently reflects — mutate directly to simulate a catalog/on-disk change. */
+  llmModels: LlmModelState[];
 } {
   const state = {
     settings: {
@@ -263,6 +272,7 @@ export function installFakeApi(
       // object: that module is main-only and `tsconfig.web.json` never
       // includes `src/main`.
       transcriptionModelId: "large-v3-turbo",
+      localReasoningModelId: DEFAULT_LLM_MODEL_ID,
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,
@@ -317,6 +327,7 @@ export function installFakeApi(
     modelDownloadCalls: [] as string[],
     modelCancelCalls: [] as string[],
     modelRemoveCalls: [] as string[],
+    llmModels: [...(initial.llmModels ?? [])] as LlmModelState[],
     // Referencing `threadEventListeners`/`threadNavigateListeners`/`askChunkListeners`/
     // `digestStartedListeners`/`digestFinishedListeners`/`transcriptionStateListeners`/
     // `flushRequestListeners` (declared further down, alongside every other
@@ -419,7 +430,12 @@ export function installFakeApi(
     settings: {
       get: async () => state.settings,
       update: async (patch: Partial<AppSettings>) => {
-        state.settings = { ...state.settings, ...patch };
+        // Restrict the patch to the same field allow-list the real
+        // `settings:update` handler enforces (`SETTINGS_PATCH_FIELDS`,
+        // `@shared/types`), instead of merging it blindly. A blind merge
+        // here previously accepted a field the real handler silently
+        // dropped — see task-5-review.md C1/C2.
+        state.settings = { ...state.settings, ...pickAllowedSettingsFields(patch) };
         for (const listener of listeners) listener(state.settings);
         return state.settings;
       },
@@ -855,6 +871,10 @@ export function installFakeApi(
         modelsProgressListeners.add(listener);
         return () => modelsProgressListeners.delete(listener);
       },
+    },
+    llmModels: {
+      list: async () => state.llmModels.map((model) => ({ ...model })),
+      available: async () => initial.llmReasoningAvailable ?? false,
     },
   };
 

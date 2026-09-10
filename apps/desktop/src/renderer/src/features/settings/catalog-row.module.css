@@ -1,0 +1,75 @@
+/*
+ * Shared row styling for the two model-catalog controls in this feature —
+ * `model-section.tsx` (Whisper) and `language-model-section.tsx` (LLM).
+ * Both draw the same "next session" line, a bordered list of rows, a radio
+ * plus label/meta/status text, and a warning line — genuinely one set of
+ * rules, not two features that happen to look alike (see M1, `task-5-review.md`:
+ * the two files used to carry this verbatim, in the same feature directory).
+ */
+
+.nextSession {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.content {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+}
+
+.select {
+  margin-top: 0.1875rem;
+  flex-shrink: 0;
+}
+
+.label {
+  font-weight: 500;
+}
+
+.meta {
+  margin: 0.125rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.status {
+  margin: 0.125rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.warning {
+  margin: 0.25rem 0 0;
+  color: #b45309;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.actions {
+  flex-shrink: 0;
+}
+
+/* An unverified entry's own note — visually softer than `.status`, which
+   states a filesystem fact about a runnable model; this states the absence
+   of one. Only `language-model-section.tsx` uses this today, since
+   `WHISPER_CATALOG` has no unverified axis. */
+.unverified {
+  margin: 0.125rem 0 0;
+  font-size: 0.8125rem;
+  font-style: italic;
+  color: var(--muted-foreground);
+}

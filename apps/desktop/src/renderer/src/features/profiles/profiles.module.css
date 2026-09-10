@@ -89,6 +89,24 @@
   margin-bottom: 0;
 }
 
+/*
+ * A note tied to the field immediately above it via `aria-describedby`
+ * (`profile-editor.tsx`'s model-override typo note) — a sibling *after*
+ * the `<label>.field`, not inside it (N2, task-5-rereview.md: a `<label>`'s
+ * content model is phrasing content, and nesting it there also made
+ * clicking the note activate the label). Not `.hint` (used elsewhere for
+ * unrelated top-level copy, e.g. the "Loading…" state): the negative
+ * top margin here specifically undoes `.field`'s own 0.75rem
+ * `margin-bottom` so the note still reads as attached to the input above
+ * it, and its own bottom margin keeps the *next* control from butting up
+ * against it (task-5-rereview-2.md, New 2).
+ */
+.fieldNote {
+  margin: -0.5rem 0 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
 .label {
   display: block;
   margin-bottom: 0.25rem;

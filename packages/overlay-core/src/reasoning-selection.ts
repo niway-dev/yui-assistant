@@ -5,11 +5,16 @@
  * combined mode. Plus D12's per-profile model override within whichever
  * concrete cloud model the reasoning axis resolves to.
  *
- * Neither local Whisper nor local llama exist yet in this build (Phase 11,
- * blocked on open decision O1) — this module adds the *preference/selection
- * shape* and the resolution logic, pure and testable now, not a working
- * local transcription/reasoning engine. See `docs/progress.md`'s Phase 8
- * entry for the explicit scoping.
+ * Local Whisper transcription runs for real
+ * (`apps/desktop/src/main/transcription/transcription-service.ts`). Local
+ * llama reasoning's engine exists too (Phase 11 Tasks 2-4 —
+ * `apps/desktop/src/main/reasoning/llama-process.ts`,
+ * `.../local-provider.ts`, `apps/desktop/src/main/ai/reasoning-provider.ts`'s
+ * `computeLocalReasoningAvailable`), but reports unavailable in every real
+ * build today because no `llm-catalog.json` entry is verified yet (Task 7)
+ * — this module itself adds only the *preference/selection shape* and the
+ * resolution logic, pure and testable, independent of whether either engine
+ * can actually run right now.
  */
 
 export const TRANSCRIPTION_MODES = ["local-whisper", "gemini-live"] as const;

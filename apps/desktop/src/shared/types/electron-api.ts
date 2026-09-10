@@ -26,7 +26,7 @@ import type {
   UpdateProfileDocumentInput,
   UpdateProfileNoteInput,
 } from "./profiles";
-import type { DownloadOutcome, DownloadProgress, ModelState } from "./models";
+import type { DownloadOutcome, DownloadProgress, LlmModelState, ModelState } from "./models";
 import type { Platform } from "./platform";
 import type { AppSettings } from "./settings";
 import type {
@@ -297,5 +297,29 @@ export interface DesktopApi {
     cancel(modelId: string): Promise<void>;
     remove(modelId: string): Promise<void>;
     onProgress(listener: (progress: DownloadProgress) => void): () => void;
+  };
+  /**
+   * The language-model catalog (`task-5-brief.md`).
+   * `list` returns every `LLM_CATALOG` entry, verified or not — the control
+   * draws an unverified one disabled rather than hiding it.
+   *
+   * No `download`/`remove`/`cancel`/`onProgress` here — not a design
+   * property of this surface, but a phase one: no shipped entry carries a
+   * download source yet (Task 7, deferred, `llm-catalog.ts`'s own doc
+   * comment), so nothing here can start a transfer to cancel or report
+   * progress for. Publishing that quartet now, before Task 7 defines what
+   * it downloads from, would pre-commit a narrower shape than `models`
+   * above and cost more to widen later than to add fresh. `models` is the
+   * pattern to follow once there is a real source to fetch from.
+   */
+  llmModels: {
+    list(): Promise<LlmModelState[]>;
+    /**
+     * Whether *this build* can actually run local reasoning right now,
+     * judged against the persisted selection — the same real state the
+     * reasoning-mode option on Home reads. Re-read on every call, never
+     * cached, matching `computeLocalReasoningAvailable`'s own contract.
+     */
+    available(): Promise<boolean>;
   };
 }

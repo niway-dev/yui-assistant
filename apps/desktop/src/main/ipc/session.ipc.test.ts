@@ -8,7 +8,7 @@ import {
 import { BrowserWindow, ipcMain } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IPC_CHANNELS, type CurrentSession, type SessionSettings } from "@shared/types";
-import { SessionManager } from "../session/session-manager";
+import { fakeDigestProviderResolver, SessionManager } from "../session/session-manager";
 import { registerSessionIpc } from "./session.ipc";
 
 /** Same pattern as `transcription.ipc.test.ts`: unit-test a module that calls live Electron APIs (`ipcMain.handle`, `BrowserWindow.getAllWindows`) without a live Electron process. */
@@ -69,12 +69,12 @@ function makeManager(): SessionManager {
   return new SessionManager({
     sessionsRoot,
     profilesRoot,
-    resolveProvider: async () => ({
+    resolveProvider: fakeDigestProviderResolver(async () => ({
       ok: true,
       port: { sendToProvider: () => (async function* () {})() },
       modelId: "fake",
       reasoningMode: "gemini",
-    }),
+    })),
     runDigest: async () => ({ kind: "complete", summary: "x" }),
     defaultSettings: () => DEFAULTS,
   });
@@ -173,12 +173,12 @@ describe("registerSessionIpc", () => {
     const manager = new SessionManager({
       sessionsRoot,
       profilesRoot,
-      resolveProvider: async () => ({
+      resolveProvider: fakeDigestProviderResolver(async () => ({
         ok: true,
         port: { sendToProvider: () => (async function* () {})() },
         modelId: "fake",
         reasoningMode: "gemini",
-      }),
+      })),
       runDigest,
       defaultSettings: () => DEFAULTS,
     });

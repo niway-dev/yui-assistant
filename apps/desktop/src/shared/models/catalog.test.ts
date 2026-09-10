@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { catalogEntry, modelDownloadUrl, WHISPER_CATALOG } from "./catalog";
+import { catalogEntry, isRunnable, modelDownloadUrl, WHISPER_CATALOG } from "./catalog";
 
 describe("WHISPER_CATALOG", () => {
   it("carries every field each entry needs, with no placeholder values", () => {
@@ -13,6 +13,8 @@ describe("WHISPER_CATALOG", () => {
       expect(entry.languages.length).toBeGreaterThan(0);
       expect(entry.license.length).toBeGreaterThan(0);
       expect(entry.benchmark).toBeNull();
+      expect(entry.accepts).toEqual(["text"]);
+      expect(isRunnable(entry)).toBe(true);
     }
   });
 

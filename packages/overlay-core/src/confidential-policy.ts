@@ -34,11 +34,12 @@ export interface ReasoningAccessInput {
   confidential: boolean;
   /**
    * Whether *this build* has a working local reasoning engine available
-   * right now. Phase 11 (local Whisper/llama) does not exist yet, so every
-   * caller in this repository passes `false` today — see
-   * `docs/progress.md`'s Phase 8 entry for the explicit scoping. Kept as a
-   * real parameter, not hardcoded here, so Phase 11 only has to change what
-   * it passes in, never this policy.
+   * right now. Phase 11's local reasoning now exists and computes this for
+   * real (`apps/desktop/src/main/ai/reasoning-provider.ts`'s
+   * `computeLocalReasoningAvailable`, from the catalog and the runtime
+   * binary) — this policy has no need to know how; it only ever sees the
+   * resulting boolean. Kept as a real parameter, not hardcoded here, so
+   * Phase 11 only has to change what it passes in, never this policy.
    */
   localReasoningAvailable: boolean;
 }

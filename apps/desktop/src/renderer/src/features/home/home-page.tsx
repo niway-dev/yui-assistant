@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { type MessageKey, useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { Monitor, Play, ShieldCheck, ShieldOff } from "lucide-react";
-import type {
-  AudioMode,
-  CaptureDisplayOption,
-  TranscriptionMode,
-  ReasoningMode,
+import {
+  isReasoningMode,
+  type AudioMode,
+  type CaptureDisplayOption,
+  type TranscriptionMode,
+  type ReasoningMode,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
@@ -151,11 +152,14 @@ export interface HomePageProps {
  * scrolls, and only on a window smaller than the design's minimum.
  *
  * Every row the design calls for is drawn, including the ones this build
- * cannot run yet (Cloud, Gemini Live streaming, a local answer model) —
- * shown disabled with `home.notBuilt` rather than hidden, so the product's
- * whole shape stays visible. Because Cloud cannot be selected, the model
- * lists do not swap with it yet; the day a setting backs "Runs on", each
- * mode gets its own two lists and no single combined dropdown.
+ * genuinely cannot run at all (Cloud, Gemini Live streaming) — shown
+ * disabled with `home.notBuilt` rather than hidden, so the product's whole
+ * shape stays visible. The local answer model is different in kind: it is
+ * built, so it is disabled only while `llmModels.available()` reports no
+ * local model can actually run, with that real reason as its note. Because
+ * Cloud cannot be selected, the model lists do not swap with it yet; the
+ * day a setting backs "Runs on", each mode gets its own two lists and no
+ * single combined dropdown.
  */
 export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const t = useTranslations();
@@ -169,9 +173,20 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [starting, setStarting] = useState(false);
+  // Whether *this build* can actually run local reasoning right now — the
+  // same real state (`llmModels.available()`) Settings' language-model
+  // section reads, not a hardcoded disable. Starts `false`, the honest
+  // default until the fetch resolves, and is re-fetched on every mount so
+  // returning to Home after a model becomes available reflects it without
+  // an app restart.
+  const [localReasoningAvailable, setLocalReasoningAvailable] = useState(false);
 
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
+  }, []);
+
+  useEffect(() => {
+    void window.api.llmModels.available().then(setLocalReasoningAvailable);
   }, []);
 
   useEffect(() => {
@@ -333,15 +348,26 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   className={styles.select}
                   aria-label={t("home.answerModel")}
                   value={draft.settings.reasoningMode}
-                  // No setter for reasoningMode exists yet (see
-                  // useSessionDraft): the local model is drawn disabled, so
-                  // Gemini is the only selectable option and there is nothing
-                  // for a real handler to do.
-                  onChange={() => {}}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (isReasoningMode(next)) draft.setReasoningMode(next);
+                  }}
                 >
                   <option value={"gemini" satisfies ReasoningMode}>{t("home.answerGemini")}</option>
-                  <option value={"local-llama" satisfies ReasoningMode} disabled>
-                    {`${t("home.answerLocalModel")} — ${t("home.notBuilt")}`}
+                  {/* Driven by the same real state Settings' language-model
+                      section reads (`llmModels.available()`) — not a
+                      hardcoded disable. It becomes selectable the moment a
+                      model is both verified and downloaded, with no code
+                      change here; until then it stays disabled, but for a
+                      true reason rather than "not built yet" — this option
+                      is built, there is just no model ready. */}
+                  <option
+                    value={"local-llama" satisfies ReasoningMode}
+                    disabled={!localReasoningAvailable}
+                  >
+                    {localReasoningAvailable
+                      ? t("home.answerLocalModel")
+                      : `${t("home.answerLocalModel")} — ${t("home.answerLocalModelUnavailable")}`}
                   </option>
                 </Select>
               }

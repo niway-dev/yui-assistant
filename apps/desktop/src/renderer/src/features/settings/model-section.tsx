@@ -5,23 +5,8 @@ import { useSettings } from "@renderer/app/settings-context";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
-import styles from "./model-section.module.css";
-
-const MB = 1024 * 1024;
-const GB = MB * 1024;
-
-/**
- * A size fact from the catalog's byte count, formatted for reading — never a
- * value copied from documentation. Binary units (1024-based), matching what
- * actually lands on disk.
- */
-function formatModelSize(bytes: number): string {
-  if (bytes >= GB) {
-    const value = bytes / GB;
-    return `${value < 10 ? value.toFixed(1) : Math.round(value)} GB`;
-  }
-  return `${Math.round(bytes / MB)} MB`;
-}
+import { formatModelSize } from "./model-size";
+import styles from "./catalog-row.module.css";
 
 /** Outcome of the most recent `download()` call for one model, kept only long enough to explain a checksum failure. */
 type DownloadIssue = "checksum-failed" | null;
