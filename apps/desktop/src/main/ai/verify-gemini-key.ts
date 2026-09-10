@@ -1,32 +1,41 @@
 import type { GeminiKeyVerification } from "@shared/types/credentials";
 import type { GeminiSdkClient } from "./gemini-sdk-types";
 
-/**
- * One real, minimal call — the only honest answer to "does this key work?".
- * A key can be well-formed and still be revoked, unpaid, or scoped to the
- * wrong project; nothing short of Google accepting a request tells those
- * apart. The prompt is a few tokens and the reply is capped by the prompt
- * itself, so the cost is a fraction of a cent.
- *
- * Pure over an injected client, like the adapter beside it: no test here
- * ever constructs a real `GoogleGenAI`.
- */
+export const GEMINI_KEY_TEST_TIMEOUT_MS = 15_000;
+
+/** One bounded real request, using an injected client to keep tests offline. */
 export async function verifyGeminiKey(
   client: GeminiSdkClient,
   model: string,
 ): Promise<GeminiKeyVerification> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("Gemini key test timed out. Please try again."));
+      controller.abort();
+    }, GEMINI_KEY_TEST_TIMEOUT_MS);
+  });
   try {
-    const stream = await client.models.generateContentStream({
-      model,
-      contents: [{ role: "user", parts: [{ text: "Reply with the single word: ok" }] }],
-    });
-    // Drain it: some failures (a bad key included) only surface once the
-    // first chunk is read, not when the stream is opened.
-    for await (const _chunk of stream) {
-      void _chunk;
-    }
+    const request = async (): Promise<void> => {
+      const stream = await client.models.generateContentStream({
+        model,
+        contents: [{ role: "user", parts: [{ text: "Reply with the single word: ok" }] }],
+        config: {
+          abortSignal: controller.signal,
+          maxOutputTokens: 8,
+          thinkingConfig: { thinkingBudget: 0 },
+        },
+      });
+      for await (const _chunk of stream) {
+        void _chunk;
+      }
+    };
+    await Promise.race([request(), deadline]);
     return { ok: true, model };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  } finally {
+    clearTimeout(timer);
   }
 }

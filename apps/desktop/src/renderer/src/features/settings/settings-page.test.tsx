@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   DEFAULT_LLM_MODEL_ID,
@@ -277,6 +277,38 @@ describe("SettingsPage", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "API key not valid. Please pass a valid API key.",
       );
+    });
+
+    it("discards a pending verdict after replacing the key", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ geminiHasKey: true });
+      let resolve!: (result: { ok: true; model: string }) => void;
+      vi.spyOn(window.api.credentials, "geminiVerifyKey").mockImplementation(
+        () =>
+          new Promise((done) => {
+            resolve = done;
+          }),
+      );
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await user.click(await screen.findByRole("button", { name: "Test" }));
+      await user.click(screen.getByRole("button", { name: "Remove" }));
+      await user.type(await screen.findByLabelText("Gemini API key"), "replacement-key");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await act(async () => resolve({ ok: true, model: "old-key-model" }));
+      expect(screen.queryByText(/Works/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Test" })).toBeEnabled();
+    });
+
+    it("shows IPC failures and allows retrying", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ geminiHasKey: true });
+      vi.spyOn(window.api.credentials, "geminiVerifyKey").mockRejectedValueOnce(
+        new Error("IPC unavailable"),
+      );
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await user.click(await screen.findByRole("button", { name: "Test" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("IPC unavailable");
+      expect(screen.getByRole("button", { name: "Test" })).toBeEnabled();
     });
 
     it("there is no Test without a key — nothing to test", async () => {
