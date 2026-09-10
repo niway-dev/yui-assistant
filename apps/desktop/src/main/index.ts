@@ -674,7 +674,8 @@ async function bootstrap(): Promise<void> {
     // screenshot-capture only; a future phase wiring a real live pipeline
     // may still want to revisit this seam then.
     captureScreenshot: () => {
-      void threadIpc.captureScreenshot();
+      if (router.isSessionActive()) askIpc.broadcastAnalyzeScreen();
+      else void threadIpc.captureScreenshot();
     },
     previousAnswer: () => threadIpc.navigate("previous-answer"),
     nextAnswer: () => threadIpc.navigate("next-answer"),

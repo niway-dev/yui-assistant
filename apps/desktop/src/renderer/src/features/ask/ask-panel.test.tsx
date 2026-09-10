@@ -68,11 +68,63 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     });
     renderWithProviders(<AskPanel />);
 
-    const input = (await waitForComposerReady()) as HTMLInputElement;
+    const input = (await waitForComposerReady()) as HTMLTextAreaElement;
     await user.type(input, "hello");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     expect(input.value).toBe("");
+  });
+
+  it("sends a general-chat ask without a capture cutoff and shows processing in the composer", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "What is 2 + 2?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ mode: "general", captureCutoff: null });
+    expect(screen.getByPlaceholderText("Processing your question…")).toBeDisabled();
+  });
+
+  it("sends a general Ask with Enter", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "Help me now{Enter}");
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ question: "Help me now", mode: "general" });
+  });
+
+  it("captures and sends an image when the screen-analysis shortcut fires", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "Solve this code problem");
+    act(() => state.emitAnalyzeScreen());
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.captureScreenshotForAskCalls).toBe(1);
+    expect(state.threadEvents).toHaveLength(0);
+    expect(state.askCalls[0]).toMatchObject({
+      question: "Solve this code problem",
+      imageRef: "screenshots/ask-capture.png",
+    });
   });
 
   it("shows the refusal reason when the confidential hard stop refuses the ask", async () => {
@@ -85,7 +137,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     const input = await waitForComposerReady();
     await user.type(input, "What did we agree?");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await user.click(screen.getByRole("button", { name: "Ask with my context" }));
 
     expect(await screen.findByText(/not sent.*confidential/i)).toBeInTheDocument();
   });
@@ -152,7 +204,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     const input = await waitForComposerReady();
     await user.type(input, "What did they just say?");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await user.click(screen.getByRole("button", { name: "Ask with my context" }));
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
     expect(state.askCalls[0]?.captureCutoff).not.toBeNull();

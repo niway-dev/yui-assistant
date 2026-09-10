@@ -147,6 +147,21 @@ describe("Panel — body", () => {
 });
 
 describe("Panel — composer", () => {
+  it("puts a submitted question in the thread immediately while the composer processes it", async () => {
+    const user = userEvent.setup();
+    installPanelApi({ askEvents: [] });
+    await renderPanel({ events: [] });
+
+    const composer = screen.getByPlaceholderText(t.composerPlaceholder);
+    await user.type(composer, "What did we agree?");
+    await user.click(
+      within(screen.getByTestId("panel-footer")).getByRole("button", { name: "Ask" }),
+    );
+
+    expect(await screen.findByText("What did we agree?")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Processing your question…")).toBeDisabled();
+  });
+
   it("is the existing AskPanel, asking with the panel's own placeholder", async () => {
     const user = userEvent.setup();
     const state = installPanelApi();
@@ -162,14 +177,17 @@ describe("Panel — composer", () => {
     expect(state.askCalls[0]?.question).toBe("what did they just say?");
   });
 
-  it("captures the screen from the composer's Capture button", async () => {
+  it("captures the screen and starts a Vision Ask from the composer's Capture button", async () => {
     const user = userEvent.setup();
     const state = installPanelApi();
     await renderPanel();
 
     await user.click(screen.getByRole("button", { name: t.capture }));
 
-    await waitFor(() => expect(state.captureScreenshotCalls).toBe(1));
+    await waitFor(() => expect(state.captureScreenshotForAskCalls).toBe(1));
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]?.imageRef).toBe("screenshots/ask-capture.png");
+    expect(state.threadEvents).toHaveLength(0);
   });
 
   /**

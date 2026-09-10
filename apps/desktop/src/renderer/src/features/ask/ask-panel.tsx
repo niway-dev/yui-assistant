@@ -1,9 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { PenLine } from "lucide-react";
+import { BookOpenText, Camera, PenLine } from "lucide-react";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
-import { TextField } from "@renderer/ui/text-field";
 import styles from "./ask-panel.module.css";
 import { useAsk } from "./use-ask";
 
@@ -31,23 +30,23 @@ export interface AskPanelProps {
   disabled?: boolean;
   /** Already-translated prompt for the question field — the session panel names the surface it asks about; the base app's own wording is the default. */
   placeholder?: string;
-  /**
-   * Rendered inside the composer, immediately before Ask.
-   *
-   * The panel's Capture belongs there rather than beside the composer: the
-   * design doc's composer is one control reading "pen · input · Capture ·
-   * Ask" (§8), and a Capture sitting outside the field would read as a
-   * property of the panel instead of as something you do to the question you
-   * are about to ask.
-   */
-  trailing?: ReactNode;
+  /** Lets the live thread show the submitted question before an answer exists. */
+  onPendingQuestionChange?(question: string | null): void;
 }
 
-export function AskPanel({ disabled = false, placeholder, trailing }: AskPanelProps = {}) {
+export function AskPanel({
+  disabled = false,
+  placeholder,
+  onPendingQuestionChange,
+}: AskPanelProps = {}) {
   const t = useTranslations();
   const { currentSession } = useSession();
   const { state, ask, resolvePending } = useAsk();
   const [question, setQuestion] = useState("");
+  // The capture bridge resolves before `useAsk` has entered its streaming
+  // state. Keep that small gap single-flight too: a held global shortcut must
+  // not create two screenshots/asks before the first request reaches main.
+  const captureInFlight = useRef(false);
 
   // `null` with no session active — including the brief window before
   // `SessionProvider`'s own initial `session.getCurrent()` read resolves.
@@ -73,42 +72,99 @@ export function AskPanel({ disabled = false, placeholder, trailing }: AskPanelPr
     () =>
       window.api.ask.onAskAboutTheCall(() => {
         if (isAsking || !profileSlug) return;
-        ask(profileSlug, null);
+        ask(profileSlug, null, "context");
       }),
     [ask, profileSlug, isAsking],
   );
 
-  const submit = (): void => {
+  const submit = (mode: "context" | "general" = "general"): void => {
     if (isDisabled || !profileSlug || question.trim().length === 0 || isAsking) return;
-    ask(profileSlug, question.trim());
+    const submittedQuestion = question.trim();
+    onPendingQuestionChange?.(submittedQuestion);
+    ask(profileSlug, submittedQuestion, mode);
     setQuestion("");
   };
+
+  const analyzeScreen = useCallback((): void => {
+    if (isDisabled || !profileSlug || isAsking || captureInFlight.current) return;
+    captureInFlight.current = true;
+    void window.api.thread
+      .captureScreenshotForAsk()
+      .then(
+        (captured) => {
+          if (!captured) return;
+          const instruction =
+            question.trim() ||
+            "Analyze this screen. State what matters, identify the task or problem, and give concrete next steps. If it is code, explain the issue and propose a fix step by step.";
+          onPendingQuestionChange?.(instruction);
+          ask(profileSlug, instruction, "general", captured.imageRef);
+          setQuestion("");
+        },
+        // Capturing can fail because the operating system revoked screen
+        // permission between questions. There is no Ask to surface then; keep
+        // the composer usable rather than leaving an unhandled rejection.
+        () => undefined,
+      )
+      .finally(() => {
+        captureInFlight.current = false;
+      });
+  }, [ask, isAsking, isDisabled, onPendingQuestionChange, profileSlug, question]);
+
+  useEffect(() => window.api.ask.onAnalyzeScreen(analyzeScreen), [analyzeScreen]);
+
+  useEffect(() => {
+    if (!isAsking) onPendingQuestionChange?.(null);
+  }, [isAsking, onPendingQuestionChange]);
 
   return (
     <section className={styles.panel}>
       <div className={styles.row}>
         <PenLine className={styles.pen} aria-hidden="true" />
-        <TextField
-          value={question}
+        <input
+          value={isAsking ? "" : question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !(event.metaKey || event.ctrlKey)) {
               event.preventDefault();
-              submit();
+              submit("general");
             }
           }}
-          placeholder={placeholder ?? t("ask.questionPlaceholder")}
-          disabled={isDisabled}
+          placeholder={
+            isAsking ? t("ask.processing") : (placeholder ?? t("ask.questionPlaceholder"))
+          }
+          disabled={isDisabled || isAsking}
         />
-        {trailing}
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={isDisabled || isAsking}
+          onClick={analyzeScreen}
+        >
+          <Camera size={15} aria-hidden="true" />
+          {t("panel.capture")}
+        </Button>
         <Button
           type="button"
           variant="primary"
           disabled={isDisabled || isAsking || question.trim().length === 0}
-          onClick={submit}
+          onClick={() => submit("general")}
         >
           {isAsking ? t("ask.asking") : t("ask.submit")}
         </Button>
+      </div>
+
+      <div className={styles.modeSwitch} role="group" aria-label={t("ask.modeLabel")}>
+        <Button
+          type="button"
+          variant="ghost"
+          className={styles.modeButton}
+          disabled={isDisabled || isAsking}
+          onClick={() => submit("context")}
+        >
+          <BookOpenText size={13} aria-hidden="true" />
+          {t("ask.contextMode")}
+        </Button>
+        <span className={styles.shortcutHint}>{t("ask.shortcuts")}</span>
       </div>
 
       {state.status === "streaming" && state.toolCalls.length > 0 && (

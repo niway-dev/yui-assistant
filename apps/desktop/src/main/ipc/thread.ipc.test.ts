@@ -123,6 +123,26 @@ describe("registerThreadIpc", () => {
     expect(sentTo).toEqual([{ channel: "thread:event-appended", payload: event }]);
   });
 
+  it("thread:capture-screenshot-for-ask saves an attachment without appending a standalone screen event", async () => {
+    vi.mocked(captureScreenshot).mockResolvedValue({
+      source: FAKE_SOURCE,
+      pngBuffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+    });
+    registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => screenshotsRoot,
+      getCaptureDisplayId: () => "1",
+    });
+
+    const attachment = await invoke<{ imageRef: string } | null>(
+      "thread:capture-screenshot-for-ask",
+    );
+
+    expect(attachment?.imageRef).toMatch(/^screenshots\//);
+    await expect(eventLog.readAll()).resolves.toEqual([]);
+    expect(sentTo).toEqual([]);
+  });
+
   it("thread:capture-screenshot returns null and appends nothing when no screen source is available", async () => {
     vi.mocked(captureScreenshot).mockResolvedValue(null);
     registerThreadIpc({

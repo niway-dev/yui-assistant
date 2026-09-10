@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AskPendingDecision, AskStreamEvent } from "@shared/types";
+import type { AskMode, AskPendingDecision, AskStreamEvent } from "@shared/types";
 
 export type AskStatus =
   | "idle"
@@ -92,7 +92,12 @@ export function useAsk(): {
    * that refusal is the composer's own (`AskPanel`'s `submit`), not this
    * hook's, and stays there.
    */
-  ask: (profileSlug: string, question: string | null, imageRef?: string | null) => void;
+  ask: (
+    profileSlug: string,
+    question: string | null,
+    mode?: AskMode,
+    imageRef?: string | null,
+  ) => void;
   resolvePending: (decision: AskPendingDecision) => void;
 } {
   const [state, setState] = useState<AskState>(IDLE_STATE);
@@ -116,7 +121,12 @@ export function useAsk(): {
   );
 
   const ask = useCallback(
-    (profileSlug: string, question: string | null, imageRef?: string | null): void => {
+    (
+      profileSlug: string,
+      question: string | null,
+      mode: AskMode = "context",
+      imageRef?: string | null,
+    ): void => {
       setState({ status: "streaming", text: "", message: null, toolCalls: [], pendingSegments: 0 });
       // Ask refers to conversation captured up to its activation (spec §7):
       // the cutoff is frozen right now, never from a later moment — and it is
@@ -128,10 +138,20 @@ export function useAsk(): {
       // no capture owner, a capture owner that is not capturing, or no answer
       // in time — and main then waits on nothing, the same as before this
       // composer had a window of its own.
-      void window.api.ask
-        .requestCaptureCutoff()
-        .then((captureCutoff) =>
-          window.api.ask.ask({ profileSlug, question, imageRef, captureCutoff }),
+      // General chat has no transcript by design, so it neither takes nor
+      // waits for a capture cutoff. That makes the selected source boundary
+      // visible in latency as well as in the prompt sent to the model.
+      const captureCutoff =
+        mode === "context" ? window.api.ask.requestCaptureCutoff() : Promise.resolve(null);
+      void captureCutoff
+        .then((resolvedCutoff) =>
+          window.api.ask.ask({
+            profileSlug,
+            question,
+            mode,
+            imageRef,
+            captureCutoff: resolvedCutoff,
+          }),
         )
         .then(({ askId }) => {
           activeAskId.current = askId;

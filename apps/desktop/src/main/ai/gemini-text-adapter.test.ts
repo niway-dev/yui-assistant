@@ -12,7 +12,7 @@
 import { chat, toolDefinition } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { GeminiTextAdapter } from "./gemini-text-adapter";
+import { friendlyGeminiError, GeminiTextAdapter } from "./gemini-text-adapter";
 import type {
   GeminiGenerateContentParams,
   GeminiSdkClient,
@@ -75,7 +75,17 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
     }
 
     expect(events).toContain("RUN_ERROR");
-    expect(errorMessage).toMatch(/simulated network failure/);
+    expect(errorMessage).toBe("Gemini is unavailable right now. Try again in a moment.");
+  });
+
+  it("turns Gemini's raw quota payload into a short retry message", () => {
+    const raw = new Error(
+      '{"error":{"code":429,"message":"Quota exceeded. Please retry in 35.184 seconds.","status":"RESOURCE_EXHAUSTED"}}',
+    );
+
+    expect(friendlyGeminiError(raw)).toBe(
+      "Gemini has reached its request limit. Try again in about 36 seconds.",
+    );
   });
 
   it("round-trips a real tool call through chat()'s own agent loop — the one safe tool's execute function actually runs", async () => {

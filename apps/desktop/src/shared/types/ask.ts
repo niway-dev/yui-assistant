@@ -12,10 +12,17 @@ export type { ProviderStreamEvent } from "@invisible-assistant/overlay-core/prov
 import type { ProviderStreamEvent } from "@invisible-assistant/overlay-core/provider-port";
 import type { CaptureCutoff } from "./transcription";
 
+/** The source boundary a person chose for this Ask. It is explicit rather
+ * than inferred from wording: a live assistant must never guess whether a
+ * question may expose meeting context. */
+export type AskMode = "context" | "general";
+
 export interface AskRequest {
   profileSlug: string;
   /** `null` when nobody typed one: main supplies the instruction (the `askAboutTheCall` shortcut's own flow — `docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`). Never an empty string standing in for "no question" — that would be a typed, blank question, a different thing than none at all. */
   question: string | null;
+  /** Defaults to `context` for IPC callers from older renderer builds. */
+  mode?: AskMode;
   /** A `screen` event's relative imageRef (`screenshot-ref.ts`'s own shape) — the same reference `thread:capture-screenshot` returns. `null`/omitted asks with no attached screenshot. */
   imageRef?: string | null;
   /** Frozen by the capture owner at activation (spec §7). `null`/omitted: no capture owner (main waits nothing). */

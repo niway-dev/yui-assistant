@@ -60,6 +60,12 @@ export const ASK_ABOUT_THE_CALL_INSTRUCTION =
   "Answer the most recent question directed at me in this conversation, using my material. " +
   "If nobody has asked me anything, say so in one line rather than inventing a question.";
 
+/** A deliberately context-free prompt for the explicit general-chat mode.
+ * No profile material is assembled alongside it, so this is a boundary in
+ * data flow, not merely a request the model is asked to honour. */
+export const GENERAL_CHAT_INSTRUCTIONS =
+  "You are a concise, helpful general-purpose assistant. Answer the user's question using reasoning and general knowledge. You do not have access to their meeting, notes, checklist, transcript, or screen, so never claim otherwise. State uncertainty for facts that may have changed and do not pretend to have browsed the web.";
+
 export interface AskSessionEventLog {
   append(event: SessionEvent): Promise<void>;
   readAll(): Promise<SessionEvent[]>;
@@ -144,13 +150,14 @@ export async function* runAsk(
   // substituted here, before the barrier below, so a no-text ask waits on
   // exactly the same preparation a typed one does.
   const question = request.question ?? ASK_ABOUT_THE_CALL_INSTRUCTION;
+  const mode = request.mode ?? "context";
 
   // Spec §7: a fixed barrier, a bounded wait, then the person decides. The
   // cutoff was frozen by the renderer at activation and travels through here
   // unchanged — later speech never extends the barrier, and a renewed wait
   // keeps the original cutoff rather than taking a fresh one.
   const cutoff = request.captureCutoff ?? null;
-  if (cutoff && deps.prepareContext) {
+  if (mode === "context" && cutoff && deps.prepareContext) {
     for (;;) {
       if (signal.aborted) {
         yield { type: "cancelled" };
@@ -200,15 +207,18 @@ export async function* runAsk(
     return;
   }
 
-  const [notes, history, checklist, events] = await Promise.all([
-    listNotes(deps.profilesRoot, request.profileSlug),
-    readHistory(deps.profilesRoot, request.profileSlug),
-    readChecklist(deps.profilesRoot, request.profileSlug),
-    deps.eventLog.readAll(),
-  ]);
+  const [notes, history, checklist, events] =
+    mode === "context"
+      ? await Promise.all([
+          listNotes(deps.profilesRoot, request.profileSlug),
+          readHistory(deps.profilesRoot, request.profileSlug),
+          readChecklist(deps.profilesRoot, request.profileSlug),
+          deps.eventLog.readAll(),
+        ])
+      : ([[], { content: "" }, { items: [] }, [] as SessionEvent[]] as const);
 
   const stable: PayloadStableInput = {
-    instructions: profileDoc.instructions,
+    instructions: mode === "context" ? profileDoc.instructions : GENERAL_CHAT_INSTRUCTIONS,
     notes: [
       ...notes.map((note) => ({ title: note.filename, content: note.content })),
       ...(history.content.trim().length > 0
@@ -219,7 +229,10 @@ export async function* runAsk(
   };
 
   const volatile: PayloadVolatileInput = {
-    transcript: buildTranscript(events, cutoff?.atEpochMs ?? null),
+    transcript:
+      mode === "context"
+        ? buildTranscript(events, cutoff?.atEpochMs ?? null)
+        : "(not available in general chat mode)",
     image: request.imageRef ? { ref: request.imageRef } : null,
     question,
   };
@@ -265,6 +278,7 @@ export async function* runAsk(
       kind: "ask",
       question: request.question,
       answer: finalText,
+      ...(request.imageRef ? { imageRef: request.imageRef } : {}),
     });
   }
 }

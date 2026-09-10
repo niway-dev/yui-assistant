@@ -11,14 +11,11 @@
  * - Adjacent same-speaker speech fragments merge within an 8s window
  *   (VAD emits one segment per pause, so one spoken sentence often arrives
  *   in pieces).
- * - A recent screenshot attaches to the next question within a 30s window
- *   (a screenshot and the question that uses it are one gesture).
  */
 
-import type { AskEvent, ScreenEvent, SessionEvent, Speaker } from "./session-context";
+import type { AskEvent, SessionEvent, Speaker } from "./session-context";
 
 export const DEFAULT_SPEECH_MERGE_WINDOW_MS = 8_000;
-export const DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS = 30_000;
 
 /**
  * How long one speech row may span before the merge stops extending it
@@ -36,7 +33,6 @@ export const DEFAULT_SPEECH_HARD_SPAN_MS = 120_000;
 
 export interface ThreadProjectionOptions {
   speechMergeWindowMs?: number;
-  screenshotAttachWindowMs?: number;
   speechSoftSpanMs?: number;
   speechHardSpanMs?: number;
 }
@@ -92,26 +88,13 @@ export interface ChecklistThreadRow {
 
 export type ThreadRow = SpeechThreadRow | ScreenThreadRow | AskThreadRow | ChecklistThreadRow;
 
-function toAttachedScreenshot(screen: ScreenEvent): AttachedScreenshot {
-  return { imageRef: screen.imageRef, t: screen.t };
-}
-
-function toAskRow(
-  event: AskEvent,
-  lastScreenshot: ScreenEvent | undefined,
-  windowMs: number,
-): AskThreadRow {
-  const delta = lastScreenshot ? event.t - lastScreenshot.t : Number.POSITIVE_INFINITY;
-  const attachedScreenshot =
-    lastScreenshot && delta >= 0 && delta <= windowMs
-      ? toAttachedScreenshot(lastScreenshot)
-      : undefined;
+function toAskRow(event: AskEvent): AskThreadRow {
   return {
     kind: "ask",
     question: event.question,
     answer: event.answer,
     t: event.t,
-    attachedScreenshot,
+    ...(event.imageRef ? { attachedScreenshot: { imageRef: event.imageRef, t: event.t } } : {}),
   };
 }
 
@@ -126,25 +109,21 @@ export function projectThread(
   options: ThreadProjectionOptions = {},
 ): ThreadRow[] {
   const speechMergeWindowMs = options.speechMergeWindowMs ?? DEFAULT_SPEECH_MERGE_WINDOW_MS;
-  const screenshotAttachWindowMs =
-    options.screenshotAttachWindowMs ?? DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS;
   const speechSoftSpanMs = options.speechSoftSpanMs ?? DEFAULT_SPEECH_SOFT_SPAN_MS;
   const speechHardSpanMs = options.speechHardSpanMs ?? DEFAULT_SPEECH_HARD_SPAN_MS;
 
   const sorted = [...events].sort((a, b) => a.t - b.t);
   const rows: ThreadRow[] = [];
-  let lastScreenshot: ScreenEvent | undefined;
   let lastSpeechIndex = -1;
 
   for (const event of sorted) {
     switch (event.kind) {
       case "screen": {
-        lastScreenshot = event;
         rows.push({ kind: "screen", imageRef: event.imageRef, caption: event.caption, t: event.t });
         break;
       }
       case "ask": {
-        rows.push(toAskRow(event, lastScreenshot, screenshotAttachWindowMs));
+        rows.push(toAskRow(event));
         break;
       }
       case "checklist": {

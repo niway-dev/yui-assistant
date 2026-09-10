@@ -62,6 +62,8 @@ export interface AskEvent extends BaseSessionEvent {
    */
   question: string | null;
   answer: string;
+  /** The one screenshot explicitly supplied to this Ask, if any. */
+  imageRef?: string;
 }
 
 export interface ChecklistEvent extends BaseSessionEvent {

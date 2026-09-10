@@ -164,6 +164,8 @@ export interface DesktopApi {
      * granted) — never a fabricated event.
      */
     captureScreenshot(): Promise<SessionEvent | null>;
+    /** Captures an image attachment for one Ask; no standalone `screen` event is written. */
+    captureScreenshotForAsk(): Promise<{ imageRef: string } | null>;
     /** Fired once per newly appended event — this is "live arrival" from the renderer's point of view. */
     onEventAppended(listener: (event: SessionEvent) => void): () => void;
     /**
@@ -210,6 +212,7 @@ export interface DesktopApi {
      * exists yet; wiring one up is a later task.
      */
     onAskAboutTheCall(listener: () => void): () => void;
+    onAnalyzeScreen(listener: () => void): () => void;
   };
   /**
    * Live transcription (spec §2). The renderer owns audio and submits closed

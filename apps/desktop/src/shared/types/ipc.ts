@@ -86,6 +86,8 @@ export const IPC_CHANNELS = {
   threadGetEvents: "thread:get-events",
   /** Captures a still image of the preference-selected display, saves it as a PNG, appends the resulting `screen` event, and returns it (`null` if no screen source is available at all). */
   threadCaptureScreenshot: "thread:capture-screenshot",
+  /** Captures and saves a screenshot for one Ask without creating a standalone thread event. */
+  threadCaptureScreenshotForAsk: "thread:capture-screenshot-for-ask",
   /** main -> renderer, broadcast with the single new event whenever one is appended — this is what "live arrival" means to the renderer's `useThreadEvents` hook. */
   threadEventAppended: "thread:event-appended",
   /**
@@ -131,6 +133,7 @@ export const IPC_CHANNELS = {
    * actually fires it from `src/main/index.ts`.
    */
   askAboutTheCall: "ask:about-the-call",
+  askAnalyzeScreen: "ask:analyze-screen",
   /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6: "the new
    * application should use Electron `safeStorage`... for the key material").

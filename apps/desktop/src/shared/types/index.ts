@@ -77,6 +77,7 @@ export type { ReasoningMode, TranscriptionMode } from "./ai";
 export type {
   AskCutoffReply,
   AskCutoffRequest,
+  AskMode,
   AskRequest,
   AskStartResult,
   AskStreamEvent,

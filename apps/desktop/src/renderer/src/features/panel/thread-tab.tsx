@@ -29,10 +29,13 @@ import styles from "./panel.module.css";
 export function ThreadTab({
   events,
   sessionStartedAt,
+  pendingQuestion,
 }: {
   events: readonly SessionEvent[];
   /** `CurrentSession.startedAt` — main's own timestamp, never one this window invents. */
   sessionStartedAt: number | null;
+  /** Renderer-only preview. A completed event replaces it through the normal IPC broadcast. */
+  pendingQuestion?: string | null;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -67,7 +70,15 @@ export function ThreadTab({
           {t("panel.sessionStarted", { time: formatClockTime(locale, sessionStartedAt) })}
         </p>
       )}
-      <ThreadView ref={threadRef} events={events} className={styles.threadScroll} />
+      <ThreadView
+        ref={threadRef}
+        events={
+          pendingQuestion
+            ? [...events, { kind: "ask", t: Date.now(), question: pendingQuestion, answer: "" }]
+            : events
+        }
+        className={styles.threadScroll}
+      />
     </div>
   );
 }

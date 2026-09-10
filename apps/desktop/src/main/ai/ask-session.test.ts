@@ -16,7 +16,7 @@ import type { SessionEvent } from "@invisible-assistant/overlay-core/session-con
 import type { CaptureCutoff } from "@shared/types/transcription";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeAskProviderResolver, type AskProviderResolver } from "../session/session-manager";
-import { ASK_ABOUT_THE_CALL_INSTRUCTION, runAsk } from "./ask-session";
+import { ASK_ABOUT_THE_CALL_INSTRUCTION, GENERAL_CHAT_INSTRUCTIONS, runAsk } from "./ask-session";
 
 async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const items: T[] = [];
@@ -68,7 +68,7 @@ afterEach(async () => {
  */
 async function runAskAndCaptureProviderRequest(
   overrides: Partial<Parameters<typeof runAsk>[0]> & { question: string | null },
-): Promise<{ messages: string[] }> {
+): Promise<{ messages: string[]; systemPrompt: string }> {
   const profile = await createProfile(profilesRoot, { name: "Interview" });
   let capturedRequest: ProviderRequest | undefined;
   const port: ProviderPort = {
@@ -106,7 +106,7 @@ async function runAskAndCaptureProviderRequest(
   if (!Array.isArray(content)) throw new Error("unreachable");
   const textPart = content.find((part) => part.type === "text");
   if (!textPart || textPart.type !== "text") throw new Error("unreachable");
-  return { messages: [textPart.text] };
+  return { messages: [textPart.text], systemPrompt: capturedRequest?.systemPrompt ?? "" };
 }
 
 describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6's four-step flow)", () => {
@@ -216,6 +216,19 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     const request = await runAskAndCaptureProviderRequest({ question: "what did we quote?" });
     expect(request.messages.at(-1)).toContain("what did we quote?");
     expect(request.messages.at(-1)).not.toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
+  });
+
+  it("general mode sends neither the profile instructions nor the meeting context", async () => {
+    const request = await runAskAndCaptureProviderRequest({
+      question: "What is 2 + 2?",
+      mode: "general",
+    });
+
+    expect(request.messages.at(-1)).toContain("What is 2 + 2?");
+    expect(request.messages.at(-1)).toContain("(not available in general chat mode)");
+    expect(request.messages.at(-1)).not.toContain("## Notes");
+    expect(request.messages.at(-1)).not.toContain("## Checklist");
+    expect(request.systemPrompt).toBe(GENERAL_CHAT_INSTRUCTIONS);
   });
 
   it("step 4: a confidential-gate refusal yields 'refused' and appends nothing to the durable log", async () => {
@@ -427,6 +440,9 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       mimeType: "image/png",
       base64Data: "ZmFrZS1wbmctYnl0ZXM=",
     });
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ask", imageRef: "screenshots/foo.png" }),
+    );
   });
 
   it("sorts the transcript by t so a late-appended earlier turn reads in spoken order (spec §6)", async () => {

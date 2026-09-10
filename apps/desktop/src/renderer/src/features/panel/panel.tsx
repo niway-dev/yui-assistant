@@ -1,6 +1,7 @@
+import { useState } from "react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { AudioLines, Camera, GripVertical, ListChecks, Minimize2, Sparkles } from "lucide-react";
+import { AudioLines, GripVertical, ListChecks, Minimize2, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AskPanel } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
@@ -65,6 +66,7 @@ export interface PanelProps {
  */
 export function Panel(props: PanelProps) {
   const t = useTranslations();
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
 
   const askCount = props.events.filter((event) => event.kind === "ask").length;
 
@@ -129,7 +131,11 @@ export function Panel(props: PanelProps) {
         data-testid="panel-body"
       >
         {props.tab === "thread" ? (
-          <ThreadTab events={props.events} sessionStartedAt={props.sessionStartedAt} />
+          <ThreadTab
+            events={props.events}
+            sessionStartedAt={props.sessionStartedAt}
+            pendingQuestion={pendingQuestion}
+          />
         ) : props.tab === "answers" ? (
           <AnswersTab events={props.events} />
         ) : (
@@ -140,16 +146,7 @@ export function Panel(props: PanelProps) {
       <footer className={styles.footer} data-testid="panel-footer">
         <AskPanel
           placeholder={t("panel.composerPlaceholder")}
-          trailing={
-            <Button
-              variant="ghost"
-              className={`${styles.noDrag} ${styles.composerCapture}`}
-              onClick={() => void window.api.thread.captureScreenshot()}
-            >
-              <Camera size={15} aria-hidden="true" />
-              {t("panel.capture")}
-            </Button>
-          }
+          onPendingQuestionChange={setPendingQuestion}
         />
       </footer>
     </section>

@@ -190,6 +190,7 @@ export function installFakeApi(
   /** The event array `thread.getEvents()`/`onEventAppended` reflect — mutate `threadEvents` directly plus call `emitThreadEvent` to simulate a broadcast from another source. */
   threadEvents: SessionEvent[];
   captureScreenshotCalls: number;
+  captureScreenshotForAskCalls: number;
   /** Publishes an event to every `onEventAppended` subscriber, appending it to `threadEvents` too — the fake's stand-in for a main-process broadcast this window didn't itself trigger. */
   emitThreadEvent: (event: SessionEvent) => void;
   /** Publishes a navigation action to every `onNavigate` subscriber. */
@@ -204,6 +205,8 @@ export function installFakeApi(
   emitCutoffRequest: (request: AskCutoffRequest) => void;
   /** Publishes an `askAboutTheCall`-shaped event to every `ask.onAskAboutTheCall` subscriber — the fake's stand-in for the global shortcut firing. No subscriber exists yet; this is here for the task that adds one. */
   emitAskAboutTheCall: () => void;
+  /** Publishes the panel-only screen-analysis shortcut event. */
+  emitAnalyzeScreen: () => void;
   geminiHasKey: boolean;
   /** `null` when no session is active — mutate directly, or use `session.start()`/`session.close()` through the fake API itself. */
   currentSession: CurrentSession | null;
@@ -291,6 +294,7 @@ export function installFakeApi(
     updateDocumentCalls: 0,
     threadEvents: [...(initial.threadEvents ?? [])] as SessionEvent[],
     captureScreenshotCalls: 0,
+    captureScreenshotForAskCalls: 0,
     askCalls: [] as AskRequest[],
     cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
@@ -353,6 +357,9 @@ export function installFakeApi(
     emitAskAboutTheCall: (): void => {
       for (const listener of askAboutTheCallListeners) listener();
     },
+    emitAnalyzeScreen: (): void => {
+      for (const listener of analyzeScreenListeners) listener();
+    },
     emitDigestStarted: (sessionId: string): void => {
       for (const listener of digestStartedListeners) listener(sessionId);
     },
@@ -414,6 +421,7 @@ export function installFakeApi(
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
   const cutoffRequestListeners = new Set<(request: AskCutoffRequest) => void>();
   const askAboutTheCallListeners = new Set<() => void>();
+  const analyzeScreenListeners = new Set<() => void>();
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
@@ -674,6 +682,14 @@ export function installFakeApi(
         if (event) state.emitThreadEvent(event);
         return event;
       },
+      captureScreenshotForAsk: async () => {
+        state.captureScreenshotForAskCalls += 1;
+        const event = initial.threadCaptureResult;
+        if (event === null) return null;
+        return {
+          imageRef: event?.kind === "screen" ? event.imageRef : "screenshots/ask-capture.png",
+        };
+      },
       onEventAppended: (listener) => {
         threadEventListeners.add(listener);
         return () => threadEventListeners.delete(listener);
@@ -739,6 +755,10 @@ export function installFakeApi(
       onAskAboutTheCall: (listener) => {
         askAboutTheCallListeners.add(listener);
         return () => askAboutTheCallListeners.delete(listener);
+      },
+      onAnalyzeScreen: (listener) => {
+        analyzeScreenListeners.add(listener);
+        return () => analyzeScreenListeners.delete(listener);
       },
     },
     transcription: {
