@@ -57,5 +57,10 @@ pr-summaries/
 
 # AI-generated scratch files kept locally for context but never tracked
 workspace-temp/
+# Git worktrees live here (`.claude/worktrees/<branch>`), each a full checkout
+# of this same repository. The main checkout sees every one of their files as
+# untracked, so without this line a `git add -A` run from the root would
+# commit a second copy of the tree into the tree.
+.claude/worktrees/
 # electron-vite build output (apps/desktop)
 out/
