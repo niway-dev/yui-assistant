@@ -115,6 +115,31 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     }
   };
 
+  /**
+   * The live thread's own broadcast, for the one event `runAsk` persists.
+   *
+   * `useThreadEvents()` seeds from `thread:get-events` once and then only
+   * grows on `thread:event-appended` — so an event appended to the durable
+   * log with no broadcast is invisible until something re-seeds the thread.
+   * Every other producer already broadcasts: a manual screenshot and the
+   * transcription engine both append through `ThreadIpc.appendAndBroadcast`.
+   * A completed ask went through the raw `SessionManager.eventLog.append`
+   * instead, so the answer landed in `events.jsonl` and never appeared in
+   * the panel — found by the first live Gemini session. Wrapping the log
+   * here, rather than handing this module an `appendAndBroadcast`, keeps
+   * `runAsk`'s own persistence contract untouched: it still appends once,
+   * only on a real `done`, through the log it was given.
+   */
+  const eventLog: AskSessionDeps["eventLog"] = {
+    readAll: () => options.askSessionDeps.eventLog.readAll(),
+    append: async (event) => {
+      await options.askSessionDeps.eventLog.append(event);
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send(IPC_CHANNELS.threadEventAppended, event);
+      }
+    },
+  };
+
   const transcription = options.transcription;
   const prepareContext: AskContextPreparation | undefined = transcription
     ? {
@@ -180,7 +205,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     const controller = new AbortController();
     controllers.set(askId, controller);
     try {
-      const deps = { ...options.askSessionDeps, prepareContext };
+      const deps = { ...options.askSessionDeps, eventLog, prepareContext };
       for await (const event of runAsk(request, deps, askId, controller.signal)) {
         broadcastChunk(askId, event);
       }

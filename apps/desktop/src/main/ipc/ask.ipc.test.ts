@@ -101,7 +101,9 @@ describe("registerAskIpc", () => {
       expect(sentTo.filter((s) => s.channel === "ask:chunk")).toHaveLength(2);
     });
 
-    expect(sentTo).toEqual([
+    // Scoped to this channel: a completed ask also broadcasts the durable
+    // event on `thread:event-appended` — its own test's subject, below.
+    expect(sentTo.filter((s) => s.channel === "ask:chunk")).toEqual([
       {
         channel: "ask:chunk",
         payload: { askId: result.askId, event: { type: "text-delta", text: "hi" } },
@@ -483,5 +485,74 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
       expect(chunks().at(-1)).toEqual({ type: "cancelled" });
     });
     expect(eventLog.append).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Found by the first live Gemini session: the answer reached the durable log
+ * (`events.jsonl` held `{"kind":"ask","question":"2 + 2","answer":"4"}`) but
+ * neither the thread nor the Answers tab ever showed it. `useThreadEvents()`
+ * seeds once and then only grows on `thread:event-appended` broadcasts, and
+ * nothing broadcast this one — the transcription engine appends through
+ * `ThreadIpc.appendAndBroadcast`, while a completed ask went through the raw,
+ * silent `SessionManager.eventLog.append`.
+ */
+describe("a completed ask reaches the live thread", () => {
+  it("broadcasts thread:event-appended for the ask event it persists", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: {
+        profilesRoot,
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(async () => ({
+          ok: true,
+          modelId: "gemini-2.5-flash",
+          reasoningMode: "gemini",
+          port: {
+            sendToProvider: () =>
+              (async function* () {
+                yield { type: "done" as const, text: "4", finishReason: "stop" as const };
+              })(),
+          },
+        })),
+        readScreenshotAsDataUrl: async () => null,
+      },
+    });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+
+    await vi.waitFor(() => {
+      expect(sentTo.filter((s) => s.channel === "thread:event-appended")).toHaveLength(1);
+    });
+    const [appended] = sentTo.filter((s) => s.channel === "thread:event-appended");
+    expect(appended?.payload).toMatchObject({ kind: "ask", question: "2 + 2", answer: "4" });
+    // Still persisted exactly once, through the log it was given.
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+  });
+
+  it("never broadcasts on thread:event-appended when the ask never completes", async () => {
+    const eventLog = fakeEventLog();
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: {
+        profilesRoot,
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(async () => ({
+          ok: false,
+          reason: "no",
+          reasoningMode: "gemini",
+        })),
+        readScreenshotAsDataUrl: async () => null,
+      },
+    });
+
+    await invoke("ask:ask", { profileSlug: "missing", question: "2 + 2" });
+
+    await vi.waitFor(() => {
+      expect(sentTo.filter((s) => s.channel === "ask:chunk").length).toBeGreaterThan(0);
+    });
+    expect(sentTo.filter((s) => s.channel === "thread:event-appended")).toHaveLength(0);
   });
 });
