@@ -8,7 +8,10 @@ import type {
 } from "./session-context";
 import {
   DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS,
+  DEFAULT_SPEECH_HARD_SPAN_MS,
   DEFAULT_SPEECH_MERGE_WINDOW_MS,
+  DEFAULT_SPEECH_SOFT_SPAN_MS,
+  endsSentence,
   projectThread,
   type AskThreadRow,
   type SpeechThreadRow,
@@ -256,6 +259,126 @@ describe("speech duration (spec §6)", () => {
     ]);
     expect(rows).toHaveLength(2);
   });
+});
+
+/**
+ * 12 s `them` fragments tiling the timeline from 0 — the VAD's own maximum
+ * segment length, so the arithmetic here is the arithmetic of the worked
+ * example in `docs/superpowers/specs/2026-09-09-thread-turn-boundaries-design.md`.
+ */
+const frag = (index: number, text: string): SpeechEvent => ({
+  t: index * 12_000,
+  kind: "speech",
+  speaker: "them",
+  text,
+  durationMs: 12_000,
+});
+const monologue = (count: number, endsAt: (index: number) => boolean): SpeechEvent[] =>
+  Array.from({ length: count }, (_, i) => frag(i, endsAt(i) ? `part ${i}.` : `part ${i}`));
+const speechRows = (events: readonly SessionEvent[], options = {}): SpeechThreadRow[] =>
+  projectThread(events, options).filter((r): r is SpeechThreadRow => r.kind === "speech");
+
+describe("projectThread — span budget (thread turn boundaries)", () => {
+  it("closes at or before the soft budget when the text already ends a sentence", () => {
+    // The fragment ending at 60 s ends a sentence; the next one would span 72 s.
+    const rows = speechRows(monologue(8, (i) => i === 4));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ startedAt: 0, endedAt: 60_000 });
+    expect(rows[0]!.text.endsWith("part 4.")).toBe(true);
+    expect(rows[1]!.startedAt).toBe(60_000);
+  });
+
+  it("crosses the soft budget when the text does not end a sentence, and closes at the next one", () => {
+    // Sentence ends at 36 s and 72 s. At 60 s the row does not end one, so the
+    // 60–72 fragment joins and the row closes when 72–84 would.
+    const rows = speechRows(monologue(10, (i) => i === 2 || i === 5));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ startedAt: 0, endedAt: 72_000 });
+    expect(rows[0]!.text.endsWith("part 5.")).toBe(true);
+    expect(rows[1]!.startedAt).toBe(72_000);
+  });
+
+  it("the hard cap closes a row that never ends a sentence, mid-sentence", () => {
+    const rows = speechRows(monologue(12, () => false));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ startedAt: 0, endedAt: DEFAULT_SPEECH_HARD_SPAN_MS });
+    expect(rows[1]!.startedAt).toBe(DEFAULT_SPEECH_HARD_SPAN_MS);
+  });
+
+  it("a closing quote after the punctuation still counts as a sentence end", () => {
+    const events = monologue(8, () => false);
+    events[4] = frag(4, 'he said "done."');
+    const rows = speechRows(events);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.endedAt).toBe(60_000);
+  });
+
+  it("changes nothing for a row that never passes the soft budget", () => {
+    // Five fragments reach exactly 60 s, which is not *more than* 60 s.
+    const rows = speechRows(monologue(5, () => true));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ startedAt: 0, endedAt: DEFAULT_SPEECH_SOFT_SPAN_MS });
+  });
+
+  it("is prefix-stable while events arrive in chronological order", () => {
+    const events = monologue(14, (i) => i % 3 === 2);
+    const full = projectThread(events);
+    for (let n = 1; n <= events.length; n += 1) {
+      const prefix = projectThread(events.slice(0, n));
+      // Every row but the last is exactly what the whole sequence produces;
+      // the last is the same row, possibly still growing.
+      expect(full.slice(0, prefix.length - 1)).toEqual(prefix.slice(0, -1));
+      expect((full[prefix.length - 1] as SpeechThreadRow).startedAt).toBe(
+        (prefix.at(-1) as SpeechThreadRow).startedAt,
+      );
+    }
+  });
+
+  it("re-sorts a fragment that arrives late and re-derives the rows after it", () => {
+    // A `them` fragment timed between two merged `me` fragments, appended
+    // last: the projection sorts by `t`, so the `me` row is split around it.
+    const late: SessionEvent[] = [
+      speech(0, "me", "first"),
+      speech(2000, "me", "second"),
+      speech(1000, "them", "interjection"),
+    ];
+    const chronological: SessionEvent[] = [
+      speech(0, "me", "first"),
+      speech(1000, "them", "interjection"),
+      speech(2000, "me", "second"),
+    ];
+    expect(projectThread(late)).toEqual(projectThread(chronological));
+    expect(projectThread(late).map((r) => (r as SpeechThreadRow).speaker)).toEqual([
+      "me",
+      "them",
+      "me",
+    ]);
+  });
+
+  it("respects custom soft and hard span overrides", () => {
+    const soft = speechRows(
+      monologue(5, (i) => i === 1),
+      { speechSoftSpanMs: 20_000 },
+    );
+    expect(soft[0]!.endedAt).toBe(24_000);
+
+    const hard = speechRows(
+      monologue(5, () => false),
+      { speechHardSpanMs: 30_000 },
+    );
+    expect(hard[0]!.endedAt).toBe(24_000);
+  });
+});
+
+describe("endsSentence", () => {
+  it.each(["Done.", "Really?", "Now!", "Well…", 'he said "done."', "(as noted.)", "over.» "])(
+    "is true for %j",
+    (text) => expect(endsSentence(text)).toBe(true),
+  );
+
+  it.each(["and then", "done, and", "3 of 4", ""])("is false for %j", (text) =>
+    expect(endsSentence(text)).toBe(false),
+  );
 });
 
 describe("projectThread — mixed realistic sequence", () => {

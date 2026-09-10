@@ -1,5 +1,7 @@
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { AudioLines, Camera, GripVertical, ListChecks, Minimize2, Sparkles } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { AskPanel } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
 import type { SessionEvent } from "@shared/types";
@@ -16,6 +18,13 @@ const TAB_LABEL_KEY: Record<PanelTab, MessageKey> = {
   answers: "panel.answers",
   thread: "panel.thread",
   checklist: "panel.checklist",
+};
+
+/** One icon per tab, so the strip is readable at a glance and not three words of the same weight. */
+const TAB_ICON: Record<PanelTab, LucideIcon> = {
+  answers: Sparkles,
+  thread: AudioLines,
+  checklist: ListChecks,
 };
 
 /** Only the selected tab's body is rendered, so one id is enough to tie the pair together. */
@@ -71,10 +80,13 @@ export function Panel(props: PanelProps) {
       <header className={styles.header}>
         {/* The panel's own share of the one draggable region — a leaf element,
             like the widget's, so no control ever becomes a window handle. */}
-        <div className={styles.dragHandle} data-testid="panel-drag-handle" aria-hidden="true" />
+        <div className={styles.dragHandle} data-testid="panel-drag-handle" aria-hidden="true">
+          <GripVertical className={styles.dragIcon} />
+        </div>
         <div className={styles.tabs} role="tablist">
           {PANEL_TABS.map((tab) => {
             const badge = badgeFor(tab);
+            const Icon = TAB_ICON[tab];
             return (
               <Button
                 key={tab}
@@ -87,6 +99,7 @@ export function Panel(props: PanelProps) {
                 data-testid={`panel-tab-${tab}`}
                 onClick={() => props.onSelectTab(tab)}
               >
+                <Icon className={styles.tabIcon} aria-hidden="true" />
                 <span>{t(TAB_LABEL_KEY[tab])}</span>
                 {badge !== null && (
                   <span className={styles.badge} data-testid={`panel-badge-${tab}`}>
@@ -104,7 +117,7 @@ export function Panel(props: PanelProps) {
           aria-label={t("panel.collapse")}
           onClick={props.onCollapse}
         >
-          <span aria-hidden="true">⌃</span>
+          <Minimize2 size={15} aria-hidden="true" />
         </Button>
       </header>
 
@@ -125,14 +138,19 @@ export function Panel(props: PanelProps) {
       </div>
 
       <footer className={styles.footer} data-testid="panel-footer">
-        <AskPanel placeholder={t("panel.composerPlaceholder")} />
-        <Button
-          variant="secondary"
-          className={styles.noDrag}
-          onClick={() => void window.api.thread.captureScreenshot()}
-        >
-          {t("panel.capture")}
-        </Button>
+        <AskPanel
+          placeholder={t("panel.composerPlaceholder")}
+          trailing={
+            <Button
+              variant="ghost"
+              className={`${styles.noDrag} ${styles.composerCapture}`}
+              onClick={() => void window.api.thread.captureScreenshot()}
+            >
+              <Camera size={15} aria-hidden="true" />
+              {t("panel.capture")}
+            </Button>
+          }
+        />
       </footer>
     </section>
   );

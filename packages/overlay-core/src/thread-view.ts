@@ -20,9 +20,37 @@ import type { AskEvent, ScreenEvent, SessionEvent, Speaker } from "./session-con
 export const DEFAULT_SPEECH_MERGE_WINDOW_MS = 8_000;
 export const DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS = 30_000;
 
+/**
+ * How long one speech row may span before the merge stops extending it
+ * (`docs/superpowers/specs/2026-09-09-thread-turn-boundaries-design.md`).
+ *
+ * The merge window above has no ceiling of its own: a fluent speaker never
+ * pauses for 8 s, so without these every fragment of a monologue joins the
+ * same row, indefinitely — one bubble carrying three minutes under a single
+ * time. The soft budget closes a row at the next sentence end once it would
+ * pass 60 s; the hard cap closes it regardless once it would pass 120 s, the
+ * answer for speech that never ends a sentence or lost its punctuation.
+ */
+export const DEFAULT_SPEECH_SOFT_SPAN_MS = 60_000;
+export const DEFAULT_SPEECH_HARD_SPAN_MS = 120_000;
+
 export interface ThreadProjectionOptions {
   speechMergeWindowMs?: number;
   screenshotAttachWindowMs?: number;
+  speechSoftSpanMs?: number;
+  speechHardSpanMs?: number;
+}
+
+/** Terminal punctuation, optionally followed by a closing quote or bracket. */
+const SENTENCE_END = /[.?!…]["'”’»)\]]*$/u;
+
+/**
+ * Whether a row's text is a place the soft span budget may close it. Whisper
+ * punctuates its output in both of this app's languages, so in practice this
+ * is true at every spoken sentence end.
+ */
+export function endsSentence(text: string): boolean {
+  return SENTENCE_END.test(text.trimEnd());
 }
 
 export interface SpeechThreadRow {
@@ -100,6 +128,8 @@ export function projectThread(
   const speechMergeWindowMs = options.speechMergeWindowMs ?? DEFAULT_SPEECH_MERGE_WINDOW_MS;
   const screenshotAttachWindowMs =
     options.screenshotAttachWindowMs ?? DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS;
+  const speechSoftSpanMs = options.speechSoftSpanMs ?? DEFAULT_SPEECH_SOFT_SPAN_MS;
+  const speechHardSpanMs = options.speechHardSpanMs ?? DEFAULT_SPEECH_HARD_SPAN_MS;
 
   const sorted = [...events].sort((a, b) => a.t - b.t);
   const rows: ThreadRow[] = [];
@@ -130,7 +160,20 @@ export function projectThread(
         const withinWindow =
           lastSpeech !== undefined && event.t - lastSpeech.endedAt <= speechMergeWindowMs;
 
-        if (lastSpeech && sameSpeaker && sameEchoStatus && withinWindow) {
+        // The span budget, checked *before* this fragment joins and against the
+        // row's text *without* it. So a row whose text already ends a sentence
+        // closes at or a little under the soft budget, and one that does not
+        // takes the fragment, crosses the budget, and closes at the next
+        // sentence end — or at the hard cap, mid-sentence, if none arrives.
+        // Both decisions read only the row as it stands, which is what keeps
+        // earlier rows fixed while events arrive in order.
+        const wouldSpan = lastSpeech ? eventEndedAt - lastSpeech.startedAt : 0;
+        const overBudget =
+          lastSpeech !== undefined &&
+          (wouldSpan > speechHardSpanMs ||
+            (wouldSpan > speechSoftSpanMs && endsSentence(lastSpeech.text)));
+
+        if (lastSpeech && sameSpeaker && sameEchoStatus && withinWindow && !overBudget) {
           rows[lastSpeechIndex] = {
             ...lastSpeech,
             text: `${lastSpeech.text} ${event.text}`.trim(),

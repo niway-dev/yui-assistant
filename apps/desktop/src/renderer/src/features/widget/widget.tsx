@@ -1,10 +1,22 @@
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
+import {
+  Camera,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  GripVertical,
+  PanelRight,
+  Pause,
+  Play,
+  Square,
+} from "lucide-react";
 import { Meter } from "@renderer/features/capture/meter";
 import { useCapture } from "@renderer/features/capture/use-capture";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import type { AudioMode, WidgetState } from "@shared/types";
+import { useContentHeight } from "./use-content-height";
 import { useDisplayLabel } from "./use-display-label";
 import { useProfileSummary } from "./use-profile-summary";
 import styles from "./widget.module.css";
@@ -27,6 +39,61 @@ export interface WidgetProps {
   panelShortcut: string;
   onCapture(): void;
   onOpenProfile(): void;
+  /**
+   * How tall the expanded card's content measures, reported whenever it
+   * changes so main can size the window to it. Absent in tests, where there is
+   * no layout to measure.
+   */
+  onContentHeight?: (height: number) => void;
+  /**
+   * The two window states the other surfaces render as a banner across the
+   * bottom: content protection deliberately suspended (ADR-0008) and
+   * click-through on.
+   *
+   * This window is the doc's 52px bar and nothing else, so a strip would
+   * either cover the controls or push them out of the window — and it is the
+   * surface a demo recording is most likely to be pointed at, so dropping the
+   * indicator was not an option either. It shows as a small badge instead
+   * (`ExposureBadge`), deliberately not as a coloured shell edge: this is the
+   * mode you are in while hunting visual defects, and an edge is the one thing
+   * that makes the edges impossible to judge.
+   */
+  exposure?: { captureVisible: boolean; clickThrough: boolean };
+}
+
+type ExposureState = "capture-visible" | "click-through";
+
+/**
+ * Which state the widget reports, when both can be true at once.
+ * Capture-visible wins: one is about who can see this window, the other about
+ * where clicks land, and only the first is a privacy statement.
+ */
+function exposureState(exposure: WidgetProps["exposure"]): ExposureState | undefined {
+  if (exposure?.captureVisible) return "capture-visible";
+  if (exposure?.clickThrough) return "click-through";
+  return undefined;
+}
+
+const EXPOSURE_LABEL_KEY: Record<ExposureState, MessageKey> = {
+  "capture-visible": "widget.badgeVisible",
+  "click-through": "widget.badgeClickThrough",
+};
+
+/**
+ * A badge, not a coloured edge. The edge was the first answer and it was the
+ * wrong one: capture-visible is the mode you are in *while looking for visual
+ * defects*, and a red rectangle around the whole shell is precisely what makes
+ * the shell impossible to judge. This says the same thing and leaves the
+ * design alone.
+ */
+function ExposureBadge({ state }: { state: ExposureState | undefined }) {
+  const t = useTranslations();
+  if (!state) return null;
+  return (
+    <span className={styles.exposureBadge} data-exposure={state} data-testid="widget-exposure">
+      {t(EXPOSURE_LABEL_KEY[state])}
+    </span>
+  );
 }
 
 /** The session's audio mode, named for the person rather than for the setting. */
@@ -43,7 +110,11 @@ const CHANNEL_MODE_KEY: Record<AudioMode, MessageKey> = {
  * click, not the start of a window move.
  */
 function DragHandle() {
-  return <div className={styles.dragHandle} data-testid="widget-drag-handle" aria-hidden="true" />;
+  return (
+    <div className={styles.dragHandle} data-testid="widget-drag-handle" aria-hidden="true">
+      <GripVertical className={styles.dragIcon} />
+    </div>
+  );
 }
 
 /**
@@ -56,16 +127,21 @@ function Timer({
   elapsed,
   paused,
   channelMode,
+  large = false,
 }: {
   elapsed: string;
   paused: boolean;
   channelMode?: string;
+  /** The expanded card gives the reading its own line, at 22px (doc §7.2). */
+  large?: boolean;
 }) {
   const t = useTranslations();
   return (
     <div className={styles.timer} data-testid="widget-timer" data-paused={paused || undefined}>
       <span className={styles.dot} aria-hidden="true" />
-      <span className={styles.elapsed}>{elapsed}</span>
+      <span className={[styles.elapsed, large && styles.elapsedLarge].filter(Boolean).join(" ")}>
+        {elapsed}
+      </span>
       {paused && <span className={styles.pausedTag}>{t("widget.paused")}</span>}
       {channelMode && <span className={styles.channelMode}>{channelMode}</span>}
     </div>
@@ -87,13 +163,17 @@ function PauseControl({
   const label = paused ? t("widget.resume") : t("widget.pause");
   return (
     <Button
-      variant="ghost"
+      // Pause is loud (doc §7.3): while paused, the button that resumes takes
+      // the brand fill, so the state cannot be mistaken for a glitch — and a
+      // glitch cannot be mistaken for a pause.
+      variant={paused ? "primary" : "ghost"}
       iconOnly={iconOnly}
       className={styles.noDrag}
       aria-label={label}
       onClick={paused ? onResume : onPause}
     >
-      {iconOnly ? <span aria-hidden="true">{paused ? "▶" : "❙❙"}</span> : label}
+      {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+      {!iconOnly && label}
     </Button>
   );
 }
@@ -122,23 +202,46 @@ function StopControl({
       aria-label={label}
       onClick={onStop}
     >
-      {iconOnly ? <span aria-hidden="true">■</span> : label}
+      <Square size={13} fill="currentColor" aria-hidden="true" />
+      {/* Collapsed, the count rides on the button itself. The sentence that
+          explains it does not fit a 52px bar (see `Widget` below), and a bare
+          Stop that silently discards three segments is exactly the surprise
+          the sentence exists to prevent — so the number stays, inline. */}
+      {iconOnly && processing > 0 && (
+        <span className={styles.stopCount} aria-hidden="true">
+          {processing}
+        </span>
+      )}
+      {!iconOnly && label}
     </Button>
   );
 }
 
-function CaptureControl({ onCapture, iconOnly }: { onCapture(): void; iconOnly: boolean }) {
+/**
+ * The one action the widget can genuinely complete on its own — it takes the
+ * shot and opens the panel on Answers with it attached — so it is the one
+ * control here that carries the brand fill (doc §7.4). An `Ask` button beside
+ * it could not ask anything: there is no question until something is typed.
+ */
+function CaptureControl({
+  onCapture,
+  fullWidth,
+}: {
+  onCapture(): void;
+  /** The expanded card gives it the whole row; the collapsed bar sizes it to its label. */
+  fullWidth: boolean;
+}) {
   const t = useTranslations();
   const label = t("widget.capture");
   return (
     <Button
-      variant="secondary"
-      iconOnly={iconOnly}
-      className={styles.noDrag}
+      variant="primary"
+      className={[styles.noDrag, fullWidth && styles.captureButton].filter(Boolean).join(" ")}
       aria-label={label}
       onClick={onCapture}
     >
-      {iconOnly ? <span aria-hidden="true">◳</span> : label}
+      <Camera size={15} aria-hidden="true" />
+      {label}
     </Button>
   );
 }
@@ -158,9 +261,9 @@ function PanelToggle({
   const label = panelVisible ? t("widget.hidePanel") : t("widget.showPanel");
   return (
     <Button
-      variant="ghost"
+      variant={iconOnly ? "ghost" : "secondary"}
       iconOnly={iconOnly}
-      className={styles.noDrag}
+      className={[styles.noDrag, !iconOnly && styles.panelButton].filter(Boolean).join(" ")}
       // No `aria-pressed`: the label already changes with the state, and a
       // toggle button that both renames itself and reports "pressed" says the
       // same thing twice, in opposite directions.
@@ -168,7 +271,7 @@ function PanelToggle({
       onClick={onTogglePanel}
     >
       {iconOnly ? (
-        <span aria-hidden="true">▤</span>
+        <PanelRight size={15} aria-hidden="true" />
       ) : (
         <>
           <span>{label}</span>
@@ -191,7 +294,11 @@ function StateToggle({ collapsed, onToggleState }: { collapsed: boolean; onToggl
       aria-expanded={!collapsed}
       onClick={onToggleState}
     >
-      <span aria-hidden="true">{collapsed ? "⌄" : "⌃"}</span>
+      {collapsed ? (
+        <ChevronDown size={15} aria-hidden="true" />
+      ) : (
+        <ChevronUp size={15} aria-hidden="true" />
+      )}
     </Button>
   );
 }
@@ -227,12 +334,21 @@ export function Widget(props: WidgetProps) {
   const displayLabel = useDisplayLabel(currentSession?.settings.captureDisplayId ?? null);
 
   const collapsed = props.state === "collapsed";
+  const measureCard = useContentHeight(!collapsed, props.onContentHeight ?? (() => {}));
   const channelMode = currentSession
     ? t(CHANNEL_MODE_KEY[currentSession.settings.audioMode])
     : undefined;
 
   /* The one thing the person loses by pressing Stop, next to the button that
      does it — in both states, because Stop is in both states (spec §7). */
+  /**
+   * Expanded only. The collapsed bar is 52px of window and nothing else, and
+   * a second line of prose there does not shrink the bar — it grows past the
+   * window and gets clipped, which is worse than not showing it: a half-cut
+   * sentence under a control reads as a rendering fault, not as a warning.
+   * Collapsed carries the same fact as a count on Stop itself, and Stop's
+   * accessible name says it in full on both states.
+   */
   const warning = props.processing > 0 && (
     <p className={styles.warning} role="status">
       {t("widget.stopWarning")}
@@ -241,9 +357,15 @@ export function Widget(props: WidgetProps) {
 
   if (collapsed) {
     return (
-      <div className={styles.bar} data-testid="widget" data-state="collapsed">
+      <div
+        className={styles.bar}
+        data-testid="widget"
+        data-state="collapsed"
+        data-exposure={exposureState(props.exposure)}
+      >
         <div className={styles.barRow}>
           <DragHandle />
+          <ExposureBadge state={exposureState(props.exposure)} />
           <PauseControl
             paused={props.paused}
             onPause={props.onPause}
@@ -252,7 +374,10 @@ export function Widget(props: WidgetProps) {
           />
           <StopControl processing={props.processing} onStop={props.onStop} iconOnly />
           <Timer elapsed={props.elapsed} paused={props.paused} />
-          <CaptureControl onCapture={props.onCapture} iconOnly />
+          {/* Labelled even collapsed (doc §7.1): it is the one action on this
+              bar that completes something, and a bare camera glyph beside six
+              other glyphs is exactly where a person hesitates. */}
+          <CaptureControl onCapture={props.onCapture} fullWidth={false} />
           <PanelToggle
             panelVisible={props.panelVisible}
             onTogglePanel={props.onTogglePanel}
@@ -262,22 +387,26 @@ export function Widget(props: WidgetProps) {
           <span className={styles.divider} aria-hidden="true" />
           <StateToggle collapsed onToggleState={props.onToggleState} />
         </div>
-        {warning}
       </div>
     );
   }
 
   return (
-    <div className={styles.card} data-testid="widget" data-state="expanded">
+    <div ref={measureCard} className={styles.card} data-testid="widget" data-state="expanded">
       <div className={styles.barRow}>
         <DragHandle />
+        <ExposureBadge state={exposureState(props.exposure)} />
         <PauseControl
           paused={props.paused}
           onPause={props.onPause}
           onResume={props.onResume}
           iconOnly={false}
         />
-        <StopControl processing={props.processing} onStop={props.onStop} iconOnly={false} />
+        {/* Icon-only, as the doc's own header list has it: "grip · Pause
+            (labelled) · End · collapse chevron". Two labelled buttons plus the
+            exposure badge do not fit 272px, and a header that overflows
+            sideways is what gave this card a scrollbar in both directions. */}
+        <StopControl processing={props.processing} onStop={props.onStop} iconOnly />
         <StateToggle collapsed={false} onToggleState={props.onToggleState} />
       </div>
       {warning}
@@ -303,13 +432,21 @@ export function Widget(props: WidgetProps) {
           aria-label={t("widget.openProfile")}
           onClick={props.onOpenProfile}
         >
-          <span aria-hidden="true">›</span>
+          <ChevronRight size={15} aria-hidden="true" />
         </Button>
       </section>
 
-      <div className={styles.row}>
-        <Timer elapsed={props.elapsed} paused={props.paused} channelMode={channelMode} />
+      <div className={styles.session}>
+        <Timer elapsed={props.elapsed} paused={props.paused} channelMode={channelMode} large />
       </div>
+
+      {/* Says it in words, not only in a greyed dot: stopping capture mid-call
+          must be impossible to mistake for a glitch (doc §7.3). */}
+      {props.paused && (
+        <p className={styles.pausedNote} role="status">
+          {t("widget.pausedNote", { time: props.elapsed })}
+        </p>
+      )}
 
       <div className={styles.meters}>
         <Meter label={t("widget.me")} state={captureState.mic} level={micLevel} />
@@ -322,7 +459,7 @@ export function Widget(props: WidgetProps) {
       </div>
 
       <div className={styles.actions}>
-        <CaptureControl onCapture={props.onCapture} iconOnly={false} />
+        <CaptureControl onCapture={props.onCapture} fullWidth />
       </div>
 
       <PanelToggle

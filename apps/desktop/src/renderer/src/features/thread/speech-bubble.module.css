@@ -1,38 +1,67 @@
+/*
+ * A turn in the thread (doc §8.2). Not a chat bubble: both voices are plain
+ * text against the shell, told apart by a 4px bar down the left — grey for
+ * them, violet for you. Nothing is aligned to the right, because the thread
+ * is a transcript being read top to bottom, not a conversation between the
+ * app and its user.
+ *
+ * The assistant's own turns are deliberately *not* styled like these: they
+ * take a tinted card and no bar (`ask-bubble.module.css`), because they are a
+ * different category of thing, not a third speaker.
+ */
 .bubble {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
-  max-width: 32rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius);
-  background: var(--muted);
+  gap: 0.1875rem;
+  padding: 0.125rem 0 0.125rem 0.75rem;
+  border-left: 4px solid var(--ov-line);
 }
 
 .bubble[data-speaker="me"] {
-  align-self: flex-end;
-  background: var(--secondary);
+  border-left-color: var(--primary);
 }
 
-.bubble[data-speaker="them"] {
-  align-self: flex-start;
+/* `THEM · 09:31`: the label and the block's start time, one line. */
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
 }
 
 .label {
-  font-size: 0.6875rem;
-  font-weight: 600;
+  font-size: 0.625rem;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted-foreground);
+  letter-spacing: 0.08em;
+  color: var(--ov-t3);
 }
 
+.separator {
+  font-size: 0.625rem;
+  color: var(--ov-t3);
+}
+
+/* A clock reading: mono, like every other value in the app. */
+.time {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--ov-t3);
+}
+
+/* A sentence a user has to read: t1 at 13px, never t3. */
 .text {
   margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--ov-t1);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .echoNotice {
   font-size: 0.6875rem;
-  color: var(--muted-foreground);
+  color: var(--ov-t3);
   font-style: italic;
 }

@@ -9,7 +9,7 @@ describe("the panel's sizes", () => {
    * noticing.
    */
   it("are the sizes the panel ships with", () => {
-    expect(PANEL_DEFAULT_SIZE).toEqual({ width: 680, height: 760 });
+    expect(PANEL_DEFAULT_SIZE).toEqual({ width: 680, height: 672 });
     expect(PANEL_MIN_SIZE).toEqual({ width: 360, height: 320 });
   });
 });
