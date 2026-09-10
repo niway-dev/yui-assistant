@@ -1,3 +1,8 @@
+/*
+ * The first-run flow, over the main window. A scrim rather than more glass:
+ * this sits inside an opaque window, and blurring a surface that has nothing
+ * translucent behind it only costs a compositing pass.
+ */
 .overlay {
   position: fixed;
   inset: 0;
@@ -6,7 +11,20 @@
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  background: rgb(0 0 0 / 45%);
+  background: rgb(0 0 0 / 62%);
+}
+
+/*
+ * The `Card` this overlay wraps is the one card in the app read against a
+ * scrim rather than against the page, so it takes the opaque popover ground
+ * instead of the white alpha every other card uses. At 10% white over a 62%
+ * black scrim the dialog and the page behind it are the same value, and the
+ * text of both fights for the same pixels.
+ */
+.overlay > section {
+  width: min(34rem, 100%);
+  background: var(--popover);
+  box-shadow: var(--ov-shadow);
 }
 
 .permissionStep {
@@ -18,15 +36,17 @@
 .status {
   margin: 0;
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
+/* Status as a light hue on the dark ground, never the dark hue the light
+   theme would use (doc §8). */
 .status[data-status="granted"] {
-  color: #16a34a;
+  color: var(--status-live);
 }
 
 .status[data-status="denied"] {
-  color: #dc2626;
+  color: var(--status-danger);
 }
 
 .status[data-status="not-determined"],
@@ -35,7 +55,7 @@
 }
 
 .status[data-status="unavailable"] {
-  color: var(--muted-foreground);
+  color: var(--text-tertiary);
   font-style: italic;
 }
 
@@ -49,5 +69,5 @@
   justify-content: space-between;
   margin-top: 1.25rem;
   padding-top: 0.875rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ov-line);
 }

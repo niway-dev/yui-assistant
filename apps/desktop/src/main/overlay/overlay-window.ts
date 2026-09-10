@@ -1,6 +1,7 @@
 import { app, BrowserWindow, screen } from "electron";
 import { resolveContentProtection } from "./capture-visibility";
 import { shouldEnableContentProtection } from "./content-protection-gate";
+import { glassMaterial } from "./glass-material";
 import { computeOverlayMove, type MoveDirection } from "./overlay-move";
 import { MIN_WINDOW_SIZE, type OverlayWindowStateStore } from "./overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "./platform-overlay-actions";
@@ -107,13 +108,18 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
     minWidth: minSize.width,
     minHeight: minSize.height,
     show: false,
-    // The four properties the spec calls out by name (§1): frameless,
-    // transparent, no shadow, and never fullscreen-able itself — this window
-    // sits *above* whatever else is full-screen, it never becomes the
-    // full-screen surface.
+    // Frameless and never-fullscreen-able are still the spec's own properties
+    // (§1) — this window sits *above* whatever else is full-screen, it never
+    // becomes the full-screen surface.
+    //
+    // `transparent` and `hasShadow` used to be literals here, the other two of
+    // the spec's four. They are now per-platform, because they are part of
+    // what makes the window actually frosted rather than merely tinted: on
+    // macOS and Windows the OS material needs a non-transparent window and
+    // supplies the shadow itself. `glassMaterial` is where that reasoning
+    // lives, and Linux still gets exactly the pair this line used to hold.
     frame: false,
-    transparent: true,
-    hasShadow: false,
+    ...glassMaterial(process.platform),
     fullscreenable: false,
     resizable: true,
     autoHideMenuBar: true,

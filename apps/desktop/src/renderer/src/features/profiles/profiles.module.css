@@ -27,7 +27,7 @@
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid transparent;
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--foreground);
   text-align: left;
@@ -35,22 +35,28 @@
 }
 
 .listItem:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--ov-quiet);
 }
 
+/* Selection is a state, not an action: a white-alpha lift, not the accent. */
 .listItemActive {
-  border-color: var(--border);
-  background: var(--secondary);
-  color: var(--secondary-foreground);
+  border-color: var(--ov-line);
+  background: var(--ov-card-raised);
 }
 
+/*
+ * Confidential is a constraint on where the profile may run, not a fault, so
+ * it reads as a tag on a tint of its hue rather than as red text.
+ */
 .confidentialBadge {
-  font-size: 0.6875rem;
-  font-weight: 600;
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--radius-pill);
+  background: var(--status-warn-quiet);
+  color: var(--status-warn);
+  font-size: 0.625rem;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--destructive);
+  letter-spacing: 0.06em;
 }
 
 .addNoteForm {
@@ -92,7 +98,7 @@
 
 .slugValue {
   display: block;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--muted-foreground);
 }
@@ -108,11 +114,13 @@
   width: 100%;
   min-height: 8rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--input);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--background);
+  border: 1px solid var(--ov-input-border);
+  border-radius: var(--radius-control);
+  background: var(--ov-input);
   color: var(--foreground);
   font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.55;
   resize: vertical;
 }
 
@@ -120,11 +128,13 @@
   width: 100%;
   min-height: 6rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--input);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--background);
+  border: 1px solid var(--ov-input-border);
+  border-radius: var(--radius-control);
+  background: var(--ov-input);
   color: var(--foreground);
   font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.55;
   resize: vertical;
   margin-top: 0.5rem;
 }
@@ -141,11 +151,12 @@
 }
 
 .conflictBanner {
-  border: 1px solid var(--destructive);
-  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
   padding: 0.625rem 0.75rem;
   margin-bottom: 0.75rem;
-  background: color-mix(in oklch, var(--destructive) 10%, transparent);
+  background: var(--status-danger-quiet);
+  color: var(--status-danger);
 }
 
 .conflictBanner p {
@@ -160,8 +171,9 @@
 }
 
 .noteEditor {
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid var(--ov-line);
+  border-radius: var(--radius-card);
+  background: var(--ov-card);
   padding: 0.75rem;
   margin-bottom: 0.75rem;
 }
@@ -181,7 +193,7 @@
 }
 
 .noteFilename {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.8125rem;
   font-weight: 500;
 }
@@ -190,11 +202,13 @@
   width: 100%;
   min-height: 5rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--input);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--background);
+  border: 1px solid var(--ov-input-border);
+  border-radius: var(--radius-control);
+  background: var(--ov-input);
   color: var(--foreground);
   font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.55;
   resize: vertical;
 }
 
@@ -210,17 +224,23 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in oklch, black 45%, transparent);
+  background: rgb(0 0 0 / 62%);
   z-index: 100;
 }
 
+/*
+ * Opaque, not a white alpha: a dialog is read against whatever it covers, and
+ * a translucent one over a busy page is the one surface where the elevation
+ * scale stops working.
+ */
 .confirmDialog {
   width: min(24rem, calc(100vw - 2rem));
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-  color: var(--card-foreground);
-  padding: 1.25rem;
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  padding: var(--space-card);
+  box-shadow: var(--ov-shadow);
 }
 
 .confirmTitle {

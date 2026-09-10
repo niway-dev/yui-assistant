@@ -48,7 +48,7 @@ import {
   PANEL_DEFAULT_SIZE,
   registerPanelWindow,
 } from "./windows/panel-window";
-import { resolveSessionWindowSize } from "./windows/session-window-layout";
+import { resolveSessionWindowSize, SESSION_WINDOW_FLOOR } from "./windows/session-window-layout";
 import { createWindowRouter } from "./windows/window-router";
 
 /** main -> every window, for the two subsystems (Phase 9's digest events) that broadcast without owning their own `register*Ipc` broadcast helper — see `SessionManager`'s construction below for why. */
@@ -135,8 +135,8 @@ async function bootstrap(): Promise<void> {
   // window, so it opens at a desktop-app size rather than the session
   // window's floating-widget one.
   const mainWindowState = new OverlayWindowStateStore(join(userData, "main-window.json"), {
-    width: 1100,
-    height: 760,
+    width: 1240,
+    height: 800,
   });
   // Its own file, distinct from the widget's `overlay-window.json` — the
   // panel is its own window with its own persisted bounds now (spec "Two
@@ -343,7 +343,9 @@ async function bootstrap(): Promise<void> {
     ...(process.platform === "linux" ? { icon } : {}),
     loadRenderer: loadFor("widget"),
     isQuitting: () => quitting,
-    minSize: { width: 320, height: 56 },
+    // Derived, never written twice: a floor above either of the widget's own
+    // sizes clamps `setSize` silently. See `SESSION_WINDOW_FLOOR`.
+    minSize: SESSION_WINDOW_FLOOR,
     // Never: the widget's size is derived from its state, every time, and the
     // person cannot resize it (spec "Position, size and persistence"). Only
     // its position is theirs, so only `{ x, y }` is persisted — otherwise the

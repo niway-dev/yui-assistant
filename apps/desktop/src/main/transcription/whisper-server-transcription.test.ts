@@ -89,11 +89,34 @@ describe("createWhisperServerTranscription", () => {
     expect(released).toBe(true);
   });
 
-  it("honours an aborted signal", async () => {
+  /*
+   * Regression (CI, 2026-09-09): this used to drive the real `fetch` against
+   * the local server. An already-aborted signal makes fetch reject without
+   * anyone ever reading the response body, so undici was left holding a
+   * half-open stream on a pooled socket; when `afterEach` closed the server,
+   * the socket delivered into a stream abort had already closed and raised
+   * `ERR_INVALID_STATE` as an unhandled rejection, failing the run from
+   * outside any test. The same shape as the non-200 leak fixed on 2026-09-07,
+   * one path over.
+   *
+   * What this file owns is that the signal is *forwarded* to fetch and the
+   * rejection propagates. Whether an aborted signal actually aborts is
+   * undici's contract, tested by undici, and driving a real socket to
+   * re-check it is what created the leak.
+   */
+  it("forwards the abort signal to fetch and propagates its rejection", async () => {
     const controller = new AbortController();
     controller.abort();
+    let seenSignal: AbortSignal | null | undefined;
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      seenSignal = init?.signal;
+      if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+
     await expect(
-      createWhisperServerTranscription(baseUrl).transcribe(wav, controller.signal),
+      createWhisperServerTranscription(baseUrl, fetchImpl).transcribe(wav, controller.signal),
     ).rejects.toThrow();
+    expect(seenSignal).toBe(controller.signal);
   });
 });

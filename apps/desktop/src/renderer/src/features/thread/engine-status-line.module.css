@@ -1,7 +1,10 @@
 .engineStatus {
   margin: 0;
+  /* A sentence, and the only recovery path the user is given when a runtime
+     is missing — t2 at 12px+, never t3 (doc §7). */
   font-size: 0.75rem;
-  color: var(--muted-foreground);
+  line-height: 1.5;
+  color: var(--ov-t2);
   /*
    * The runtime-missing detail is a multi-line string — what is missing, where
    * it was expected, and the setup command that installs it — and it is the

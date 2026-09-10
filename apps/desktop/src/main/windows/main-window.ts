@@ -1,10 +1,42 @@
 import { app, BrowserWindow } from "electron";
 import { resolveContentProtection } from "../overlay/capture-visibility";
+import { mainWindowMaterial } from "../overlay/glass-material";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
 
-export const MAIN_WINDOW_MIN_SIZE = { width: 720, height: 520 } as const;
+/**
+ * The Home screen is designed to fit this content size with nothing to
+ * scroll (its build spec's own minimum, and its first acceptance criterion).
+ * Below it the side column would have to fold under the settings, and Start
+ * would once again sit somewhere a person has to scroll to reach.
+ */
+export const MAIN_WINDOW_MIN_SIZE = { width: 1100, height: 720 } as const;
+
+/**
+ * The traffic lights sit inside the sidebar's own top-left padding rather
+ * than on a title bar of their own (design doc §1, "Main window — shell").
+ * The sidebar reserves the room for them; see `base.module.css`'s
+ * `.sidebar` padding, which is derived from these two numbers.
+ */
+const TRAFFIC_LIGHT_POSITION = { x: 20, y: 22 } as const;
+
+/**
+ * macOS only. `hiddenInset` keeps the native traffic lights, the native
+ * rounded corners, the native shadow and normal resizing — everything a
+ * `frame: false` window would have to re-earn — and only takes the title bar
+ * away, which is the part the sidebar replaces.
+ *
+ * Windows and Linux keep their standard frame on purpose: there are no
+ * traffic lights to inset there, and a frameless window on those platforms
+ * needs its own minimise/maximise/close controls drawn in the renderer. That
+ * is a product decision, not a styling one, and this redesign does not make
+ * it.
+ */
+function titleBarChrome(): Electron.BrowserWindowConstructorOptions {
+  if (process.platform !== "darwin") return {};
+  return { titleBarStyle: "hiddenInset", trafficLightPosition: TRAFFIC_LIGHT_POSITION };
+}
 
 export interface MainWindow {
   readonly window: BrowserWindow;
@@ -31,7 +63,14 @@ export interface RegisterMainWindowOptions {
  * invisible to screen capture, through the same gate.
  */
 export function registerMainWindow(options: RegisterMainWindowOptions): MainWindow {
-  const bounds = options.store.get();
+  const stored = options.store.get();
+  // Bounds saved by a build with a smaller minimum are lifted to this one's:
+  // a `minWidth` alone constrains resizing, not the size a window opens at.
+  const bounds = {
+    ...stored,
+    width: Math.max(stored.width, MAIN_WINDOW_MIN_SIZE.width),
+    height: Math.max(stored.height, MAIN_WINDOW_MIN_SIZE.height),
+  };
   const window = new BrowserWindow({
     ...bounds,
     minWidth: MAIN_WINDOW_MIN_SIZE.width,
@@ -39,6 +78,15 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     show: false,
     title: "Invisible Assistant",
     autoHideMenuBar: true,
+    ...titleBarChrome(),
+    /* Glass here too. The design doc gives this window an opaque
+       `--surface-page`, on the reasoning that a window which is 80% of the
+       pixels has nothing useful to show through — true of the *content*, and
+       wrong about the feel: seen next to the frosted overlay, an opaque main
+       window reads as a different product. The renderer keeps a dark wash over
+       the material so the body text still has a ground (`base.module.css`);
+       what comes through is colour and depth, not detail. */
+    ...mainWindowMaterial(process.platform),
     ...(process.platform === "linux" && options.icon ? { icon: options.icon } : {}),
     webPreferences: {
       preload: options.preloadPath,

@@ -228,18 +228,35 @@ describe("Widget — pause and stop", () => {
     expect(screen.getByText(t.paused)).toBeInTheDocument();
   });
 
-  it("reads the pending count on Stop and warns what closing discards", async () => {
+  /**
+   * Collapsed, the count is all that fits: the sentence is a second line, and
+   * a second line does not fit a 52px window — it grew the bar past its own
+   * bounds and came out clipped. Stop's accessible name still carries the
+   * whole thing, on both states.
+   */
+  it("reads the pending count on Stop, without the sentence that will not fit", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ processing: 3 }));
 
-    expect(screen.getByRole("button", { name: "Stop (3 processing)" })).toBeInTheDocument();
+    const stop = screen.getByRole("button", { name: "Stop (3 processing)" });
+    expect(stop).toBeInTheDocument();
+    expect(stop).toHaveTextContent("3");
+    expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
+  });
+
+  /** Expanded has the room, so it says it in words. */
+  it("warns what closing discards, in full, once expanded", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "expanded", processing: 3 }));
+
     expect(screen.getByText(t.stopWarning)).toBeInTheDocument();
   });
 
-  it("shows no pending warning when nothing is processing", async () => {
+  it("shows no count and no warning when nothing is processing", async () => {
     installSessionApi();
     await renderWidget(widgetProps());
 
+    expect(screen.getByRole("button", { name: t.stop })).not.toHaveTextContent(/\d/);
     expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
   });
 });
@@ -281,5 +298,59 @@ describe("Widget — callbacks", () => {
     expect(props.onCapture).toHaveBeenCalledTimes(1);
     expect(props.onTogglePanel).toHaveBeenCalledTimes(1);
     expect(props.onToggleState).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * The widget window is the doc's 52px bar and nothing else, so it cannot hold
+ * the banner the other two surfaces render across their bottom edge
+ * (`app.module.css`). It carries the same two states on its own shell instead
+ * — which is what keeps ADR-0008's promise intact on the surface a demo
+ * recording is most likely to be pointed at.
+ */
+describe("Widget — what the window is exposing", () => {
+  it("shows no badge when neither override is on", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+
+    expect(screen.queryByTestId("widget-exposure")).not.toBeInTheDocument();
+  });
+
+  it.each(["collapsed", "expanded"] as const)(
+    "marks %s as capture-visible while content protection is suspended",
+    async (state) => {
+      installSessionApi();
+      await renderWidget(
+        widgetProps({ state, exposure: { captureVisible: true, clickThrough: false } }),
+      );
+
+      expect(screen.getByTestId("widget-exposure")).toHaveAttribute(
+        "data-exposure",
+        "capture-visible",
+      );
+    },
+  );
+
+  it("marks click-through when only that is on", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ exposure: { captureVisible: false, clickThrough: true } }));
+
+    expect(screen.getByTestId("widget-exposure")).toHaveAttribute("data-exposure", "click-through");
+  });
+
+  /**
+   * Both can be true at once. Capture-visible wins: one says who can see this
+   * window and the other says where clicks land, and only the first is a
+   * privacy statement — so it is the one that must never be the state hidden
+   * behind the other.
+   */
+  it("shows capture-visible over click-through when both are on", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ exposure: { captureVisible: true, clickThrough: true } }));
+
+    expect(screen.getByTestId("widget-exposure")).toHaveAttribute(
+      "data-exposure",
+      "capture-visible",
+    );
   });
 });
