@@ -5,7 +5,13 @@ import { shouldEnableContentProtection } from "../overlay/content-protection-gat
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
 
-export const MAIN_WINDOW_MIN_SIZE = { width: 720, height: 520 } as const;
+/**
+ * The Home screen is designed to fit this content size with nothing to
+ * scroll (its build spec's own minimum, and its first acceptance criterion).
+ * Below it the side column would have to fold under the settings, and Start
+ * would once again sit somewhere a person has to scroll to reach.
+ */
+export const MAIN_WINDOW_MIN_SIZE = { width: 1100, height: 720 } as const;
 
 /**
  * The traffic lights sit inside the sidebar's own top-left padding rather
@@ -57,7 +63,14 @@ export interface RegisterMainWindowOptions {
  * invisible to screen capture, through the same gate.
  */
 export function registerMainWindow(options: RegisterMainWindowOptions): MainWindow {
-  const bounds = options.store.get();
+  const stored = options.store.get();
+  // Bounds saved by a build with a smaller minimum are lifted to this one's:
+  // a `minWidth` alone constrains resizing, not the size a window opens at.
+  const bounds = {
+    ...stored,
+    width: Math.max(stored.width, MAIN_WINDOW_MIN_SIZE.width),
+    height: Math.max(stored.height, MAIN_WINDOW_MIN_SIZE.height),
+  };
   const window = new BrowserWindow({
     ...bounds,
     minWidth: MAIN_WINDOW_MIN_SIZE.width,
