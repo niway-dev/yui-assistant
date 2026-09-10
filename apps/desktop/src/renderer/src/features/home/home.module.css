@@ -1,92 +1,153 @@
 /*
- * Home — "Start a session." (doc §2). The screen answers one question: what
- * will this session do? Everything on it is a per-session override, so the
- * layout puts the decision that changes the others — "Runs on" — first and
- * outside a card, then the material, then the two models, then capture, then
- * the one button.
+ * Home — "Start a session". Two rows, then two columns:
+ *
+ *   header   flex: none   title block · Start
+ *   body     flex: 1      scrolls only on a window smaller than the design's
+ *     ├─ main column      card A (four setting rows) · card B (capture)
+ *     └─ side column      pick up where you left off · confirmations
+ *
+ * Start is in the header so it is reachable without scrolling at every
+ * window size. At the design's minimum (1100 × 720 content) the whole screen
+ * fits with no vertical scrollbar; the body's scroll container exists for
+ * smaller windows and long profile lists, not as the normal case.
+ *
+ * Every fill in here is a white alpha over the main window's own wash, never
+ * a hex grey, and nothing carries a `backdrop-filter`: the window's material
+ * already blurs, and a blur inside a blur is mud.
  */
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-stack);
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .header {
-  padding: 0.25rem 0 0.25rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  flex: 0 0 auto;
+  padding: 1.5rem 1.5rem 0.875rem;
+  /* The header is empty chrome around a heading and one button; it doubles as
+     the window's drag strip, and the button re-declares `no-drag`. */
+  -webkit-app-region: drag;
 }
 
-/* An uppercase micro label: t3 is correct here precisely because it is not a
-   sentence (doc §7). */
-.eyebrow {
-  margin: 0;
-  color: var(--text-tertiary);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.header button {
+  -webkit-app-region: no-drag;
+}
+
+.titleBlock {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .title {
-  margin: 0.5rem 0 0;
-  font-size: 1.75rem;
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.2;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.016em;
 }
 
-/* A sentence the user has to read: t2 at 13px minimum, never t3. */
+/* A sentence the user has to read: t2 at 13px, never t3. */
 .description {
-  margin: 0.625rem 0 0;
-  max-width: 38rem;
+  margin: 0.25rem 0 0;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
-  line-height: 1.6;
-}
-
-/*
- * "Runs on" is the first decision and sits on the page itself rather than in
- * a card — it governs what the cards below are allowed to contain (doc §2.1),
- * so it reads as a mode switch, not as one more setting.
- */
-.runsOn {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0 0.25rem;
-}
-
-.runsOnLabel {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.runsOnHint {
-  flex: 1 1 auto;
-  margin: 0;
-  max-width: 22rem;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
   line-height: 1.5;
 }
 
-.row {
+.needProfile {
+  margin: 0.375rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+/* A failed start, next to the button that failed — deliberately not muted
+   like `.needProfile`: that one is guidance, this one is a fault. */
+.error {
+  margin: 0.375rem 0 0;
+  color: var(--destructive);
+  font-size: 0.8125rem;
+}
+
+/*
+ * 40px tall, 18px sides, radius 9 — the one primary action on the screen, and
+ * the only place on this page the brand fill appears.
+ */
+.startButton {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding-inline: 1.125rem;
+  border-radius: 9px;
+  font-size: 0.9375rem;
+}
+
+.startIcon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+}
+
+.body {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 1rem;
-  padding: 0.75rem 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 1.5rem 1.25rem;
+}
+
+/* `min-width: 0` is load-bearing: without it a long note refuses to shrink
+   and pushes the side column off-screen. */
+.mainColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  flex: 0 0 250px;
+}
+
+.card {
+  padding: 0.125rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+/*
+ * Card A's row grammar: label 96px, control 200px, note takes the rest. The
+ * same three columns on all four rows is what keeps the card one glance
+ * tall. The spec's 112/240 was measured at 1100 wide before the sidebar and
+ * the side column took their share; here the note would have been 118px
+ * and every sentence four lines, so the two fixed columns give back what
+ * the note needs.
+ */
+.row {
+  display: grid;
+  grid-template-columns: 96px 200px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.6875rem 0;
   border-bottom: 1px solid var(--ov-line);
 }
 
 .row:first-child {
-  padding-top: 0;
+  padding-top: 0.8125rem;
 }
 
-.row:last-child {
-  padding-bottom: 0;
+.row:last-child,
+.captureRow:last-child {
   border-bottom: none;
 }
 
@@ -95,66 +156,41 @@
   font-weight: 500;
 }
 
-.hint {
-  margin: 0.1875rem 0 0;
-  max-width: 26rem;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-  line-height: 1.5;
+.control {
+  min-width: 0;
 }
 
-/*
- * Two cards, side by side (doc §2.3). A streaming transcript and a bursty
- * answer are two different jobs with two different cost profiles; one "AI
- * model" dropdown would hide that they are not the same purchase.
- */
-.models {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.875rem;
-}
-
-.modelCard {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: var(--space-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card);
-}
-
-.modelHead {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.modelIcon {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 auto;
-  color: var(--ov-accent);
-  stroke-width: 1.75;
-}
-
-.modelTitle {
+.note {
   margin: 0;
+  min-width: 0;
+  color: var(--muted-foreground);
   font-size: 0.8125rem;
-  font-weight: 600;
+  line-height: 1.45;
 }
 
-.modelHint {
-  margin: 0;
-  min-height: 2.25em;
+.hint {
+  margin: 0.25rem 0 0;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
-  line-height: 1.5;
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
-.modelSelect {
-  width: 100%;
-  margin-top: auto;
+/* Card B: label (and any consequence under it) on the left, control on the right. */
+.captureRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6875rem 0;
+  border-bottom: 1px solid var(--ov-line);
+}
+
+.captureLabel {
+  min-width: 0;
+}
+
+.captureControl {
+  min-width: 0;
 }
 
 .cardHeader {
@@ -162,27 +198,52 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-bottom: 0.25rem;
+  padding: 0.8125rem 0 0.25rem;
 }
 
+/* An uppercase micro label: t3 is correct here precisely because it is not a
+   sentence. */
 .cardHeaderTitle {
   margin: 0;
   color: var(--text-tertiary);
   font-size: 0.6875rem;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+}
+
+/* A text link, not a second button: one primary action per screen. */
+.link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: default;
+  transition: color var(--dur-hover) var(--ease);
+}
+
+.link:hover {
+  color: var(--foreground);
+}
+
+/* Every select on this screen fills its column, 40 tall. */
+.select {
+  width: 100%;
+  min-height: 40px;
 }
 
 /*
  * A segmented control, not a dropdown: a not-yet-built option stays visible
  * instead of hiding inside a closed list. Selection is a state rather than an
  * action, so the selected segment takes a white-alpha lift and not the accent
- * (doc §3 — the accent is reserved for what you press).
+ * — the accent is reserved for what you press.
  */
 .segmented {
-  display: inline-flex;
-  flex: 0 0 auto;
+  display: flex;
+  width: 100%;
+  min-height: 32px;
   padding: 2px;
   gap: 2px;
   border: 1px solid var(--ov-input-border);
@@ -191,7 +252,13 @@
 }
 
 .segmentedButton {
-  padding: 0.3125rem 0.6875rem;
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.5rem;
   border: none;
   border-radius: calc(var(--radius-control) - 3px);
   background: transparent;
@@ -199,6 +266,7 @@
   font: inherit;
   font-size: 0.75rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: default;
   transition:
     background-color var(--dur-hover) var(--ease),
@@ -219,49 +287,103 @@
   opacity: 0.4;
 }
 
-/* The "not built yet" note rides inside its own segment, so it must not grow
-   the control: it is a caption, not a second label. */
-.note {
-  margin-left: 0.375rem;
+.sideHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.125rem 0;
+}
+
+.sideTitle {
+  margin: 0;
   color: var(--text-tertiary);
   font-size: 0.6875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
-.needProfile {
+.resumeEmpty {
   margin: 0;
-  color: var(--muted-foreground);
+  padding: 0.8125rem 0.9375rem;
+  border: 1px dashed var(--ov-line);
+  border-radius: 12px;
+  color: var(--text-tertiary);
   font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
-/* A failed start, next to the button that failed — deliberately not muted
-   like `.needProfile`: that one is guidance, this one is a fault. */
-.error {
-  margin: 0;
-  color: var(--destructive);
-  font-size: 0.8125rem;
+/* A previous session, as a card you can press. Selection is a state, so
+   hover is a white-alpha lift and never the accent. */
+.resumeCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+  width: 100%;
+  padding: 0.8125rem 0.9375rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  transition:
+    background-color var(--dur-hover) var(--ease),
+    border-color var(--dur-hover) var(--ease);
 }
 
-.startRow {
+.resumeCard:hover {
+  background: var(--ov-card-raised);
+  border-color: var(--border-strong);
+}
+
+.resumeTitle {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A date and a length are values: mono, tabular. */
+.resumeMeta {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+/* A borderless fill, not a card: these are statements, not a control group. */
+.confirmations {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.9375rem;
+  border-radius: 12px;
+  background: var(--ov-quiet);
+}
+
+.confirmation {
   display: flex;
   align-items: center;
-  gap: 0.875rem;
-  padding-top: 0.25rem;
-}
-
-/*
- * 46px and violet (doc §2.5). The one primary action on the screen, and the
- * only place on this page the brand fill appears.
- */
-.startButton {
-  min-height: 46px;
-  padding-inline: 1.5rem;
-  font-size: 0.875rem;
-}
-
-/* The consequence, stated next to the button rather than discovered after
-   pressing it. */
-.startConsequence {
+  gap: 0.5rem;
   margin: 0;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
+}
+
+/* The debug override that makes the windows capturable: the promise is off,
+   and the line says so in the warn colour rather than pretending. */
+.confirmation[data-exposed] {
+  color: var(--ov-warn-text);
+}
+
+.confirmationIcon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  stroke-width: 1.75;
 }

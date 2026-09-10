@@ -1,25 +1,27 @@
-import { useEffect, useState } from "react";
-import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
-import { AudioLines, Sparkles } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { type MessageKey, useLocale, useTranslations } from "@invisible-assistant/i18n";
+import { Monitor, Play, ShieldCheck, ShieldOff } from "lucide-react";
 import type {
   AudioMode,
   CaptureDisplayOption,
   TranscriptionMode,
   ReasoningMode,
 } from "@shared/types";
+import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
+import { useSessionHistory } from "@renderer/features/history/use-session-history";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
-import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
 import styles from "./home.module.css";
+import { formatSessionDate, sessionMinutes } from "./session-meta";
 import { useSessionDraft } from "./use-session-draft";
 
 interface SegmentedOption<T extends string> {
   value: T;
   label: string;
   disabled?: boolean;
-  /** Shown for a disabled option, folded into the button's own accessible name — one query proves both the label and the "not built yet" note. */
+  /** Why a disabled option is disabled, folded into the button's accessible name and its tooltip — the segment itself stays the width of its label. */
   note?: string;
 }
 
@@ -49,13 +51,58 @@ function Segmented<T extends string>({
           className={styles.segmentedButton}
           aria-pressed={option.value === value}
           aria-label={option.note ? `${option.label} — ${option.note}` : undefined}
+          title={option.note}
           disabled={option.disabled}
           onClick={() => onChange(option.value)}
         >
           {option.label}
-          {option.note && <span className={styles.note}>{option.note}</span>}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Card A's row grammar, identical on all four rows — a fixed label, a
+ * fixed-width control, and a note that takes the rest. The consistency is
+ * the whole reason the screen is short: one row per decision, no stacked
+ * cards, nothing to scroll past to reach Start.
+ */
+function SettingRow({
+  label,
+  control,
+  note,
+}: {
+  label: string;
+  control: ReactNode;
+  note?: ReactNode;
+}) {
+  return (
+    <div className={styles.row}>
+      <div className={styles.label}>{label}</div>
+      <div className={styles.control}>{control}</div>
+      <p className={styles.note}>{note}</p>
+    </div>
+  );
+}
+
+/** Card B's rows: the label (and any consequence under it) on the left, the control on the right. */
+function CaptureRow({
+  label,
+  hint,
+  control,
+}: {
+  label: string;
+  hint?: ReactNode;
+  control: ReactNode;
+}) {
+  return (
+    <div className={styles.captureRow}>
+      <div className={styles.captureLabel}>
+        <div className={styles.label}>{label}</div>
+        {hint && <p className={styles.hint}>{hint}</p>}
+      </div>
+      <div className={styles.captureControl}>{control}</div>
     </div>
   );
 }
@@ -71,33 +118,52 @@ const NO_DISPLAY_VALUE = "";
 type RunsOn = "thisMac" | "cloud";
 const RUNS_ON: RunsOn = "thisMac";
 
-/** Each mode states its own consequence (doc §2.1); the screen shows the selected one's. */
+/** Each mode states its own consequence; the row's note shows the selected one's. */
 const RUNS_ON_HINT_KEY: Record<RunsOn, MessageKey> = {
   thisMac: "home.thisMacHint",
   cloud: "home.cloudHint",
 };
 
+/** How many finished sessions the side column offers by name; the rest are behind "All". */
+const RESUMABLE_COUNT = 2;
+
 interface ProfileSummary {
-  documents: number;
+  notes: number;
   items: number;
 }
 
+export interface HomePageProps {
+  /** "Change defaults" — the one link on this screen that edits stored values, and it navigates away to do it. */
+  onOpenSettings: () => void;
+  /** "All", and each resumable card: History, with that session already open when one is named. */
+  onOpenHistory: (sessionId?: string) => void;
+}
+
 /**
- * Home — "Start a session." (spec "Home — Start a session."). One screen
- * that configures the call and one button that starts it, replacing the
- * old two-step "Start session" then "Start capture" flow.
+ * Home — "Start a session". One job: start a session with the right
+ * settings. Everything on it is either a per-session override, seeded from
+ * Settings and never written back (`useSessionDraft`), or a way back into a
+ * previous session.
+ *
+ * Start lives in the header, not at the bottom of a scroll: a person who
+ * opens this window already intends to start, and making them scroll past
+ * configuration to reach the button inverts the priority. The body is what
+ * scrolls, and only on a window smaller than the design's minimum.
  *
  * Every row the design calls for is drawn, including the ones this build
- * cannot run yet (Cloud transcription/reasoning, Gemini Live streaming) —
+ * cannot run yet (Cloud, Gemini Live streaming, a local answer model) —
  * shown disabled with `home.notBuilt` rather than hidden, so the product's
- * whole shape stays visible. The capture rows edit `useSessionDraft()`'s own
- * copy of the defaults, never `useSettings()` itself — see that hook's own
- * doc comment for why.
+ * whole shape stays visible. Because Cloud cannot be selected, the model
+ * lists do not swap with it yet; the day a setting backs "Runs on", each
+ * mode gets its own two lists and no single combined dropdown.
  */
-export function HomePage() {
+export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const t = useTranslations();
+  const locale = useLocale();
   const { profiles } = useProfiles();
+  const { sessions } = useSessionHistory();
   const { start, error } = useSession();
+  const { captureVisible } = useCaptureVisibility();
   const draft = useSessionDraft();
 
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
@@ -119,7 +185,7 @@ export function HomePage() {
       const items = snapshot.checklist.text
         .split("\n")
         .filter((line) => line.trim().length > 0).length;
-      setSummary({ documents: snapshot.notes.length, items });
+      setSummary({ notes: snapshot.notes.length, items });
     });
     return () => {
       cancelled = true;
@@ -129,6 +195,16 @@ export function HomePage() {
   const primaryDisplay = displays.find((display) => display.isPrimary) ?? displays[0];
   const effectiveDisplayId =
     draft.settings.captureDisplayId ?? primaryDisplay?.id ?? NO_DISPLAY_VALUE;
+  const effectiveDisplay = displays.find((display) => display.id === effectiveDisplayId);
+
+  // Only sessions that ended can be picked up; an open one is the session
+  // running right now, and the widget owns that.
+  const resumable = sessions
+    .filter((session) => session.endedAt !== null)
+    .slice(0, RESUMABLE_COUNT);
+
+  const profileName = (slug: string): string =>
+    profiles.find((profile) => profile.slug === slug)?.name ?? slug;
 
   const handleStart = async (): Promise<void> => {
     if (!draft.profileSlug || starting) return;
@@ -145,161 +221,22 @@ export function HomePage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        <p className={styles.eyebrow}>{t("home.eyebrow")}</p>
-        <h1 className={styles.title}>{t("home.title")}</h1>
-        <p className={styles.description}>{t("home.description")}</p>
-      </div>
-
-      {/* First, and outside a card: the mode governs what the lists below are
-          allowed to contain, so it is a decision about the others rather than
-          one more setting among them (doc §2.1). */}
-      <div className={styles.runsOn}>
-        <span className={styles.runsOnLabel}>{t("home.runsOn")}</span>
-        <Segmented
-          ariaLabel={t("home.runsOn")}
-          value={RUNS_ON}
-          // No real setting backs this yet — Cloud is drawn disabled so the
-          // product's future shape stays visible, and "This Mac" is the
-          // only selectable (already-selected) option, so there is nothing
-          // for a real handler to do today.
-          onChange={() => {}}
-          options={[
-            { value: "thisMac", label: t("home.thisMac") },
-            { value: "cloud", label: t("home.cloud"), disabled: true, note: t("home.notBuilt") },
-          ]}
-        />
-        {/* The consequence of the *selected* mode, not a fixed sentence: each
-            mode has its own, and showing the other one's would describe a
-            session the app is not about to run. */}
-        <p className={styles.runsOnHint}>{t(RUNS_ON_HINT_KEY[RUNS_ON])}</p>
-      </div>
-
-      <Card>
-        <div className={styles.row}>
-          <div>
-            <div className={styles.label}>{t("home.profile")}</div>
-            {summary && (
-              <p className={styles.hint}>
-                {t("home.profileSummary", { documents: summary.documents, items: summary.items })}
-              </p>
-            )}
-          </div>
-          <Select
-            aria-label={t("home.profile")}
-            value={draft.profileSlug}
-            disabled={profiles.length === 0}
-            onChange={(event) => draft.setProfileSlug(event.target.value)}
-          >
-            {profiles.map((profile) => (
-              <option key={profile.slug} value={profile.slug}>
-                {profile.name}
-              </option>
-            ))}
-          </Select>
+      <header className={styles.header}>
+        <div className={styles.titleBlock}>
+          <h1 className={styles.title}>{t("home.title")}</h1>
+          <p className={styles.description}>{t("home.description")}</p>
+          {!draft.profileSlug && <p className={styles.needProfile}>{t("home.needProfile")}</p>}
+          {/* `useSession().start` swallows a failed `session:start` into
+              `error` (session-context.tsx) — without this the button would
+              simply re-enable itself and say nothing, which is the worst
+              possible answer on the app's primary action. No message key: the
+              text is whatever main actually reported, never copy invented here. */}
+          {error && <p className={styles.error}>{error}</p>}
         </div>
-      </Card>
-
-      {/* Two cards, side by side (doc §2.3): a streaming transcript and a
-          bursty answer are two different jobs with two different cost
-          profiles. One "AI model" dropdown would hide that. */}
-      <div className={styles.models}>
-        <section className={styles.modelCard}>
-          <div className={styles.modelHead}>
-            <AudioLines className={styles.modelIcon} aria-hidden="true" />
-            <h2 className={styles.modelTitle}>{t("home.transcriptModel")}</h2>
-          </div>
-          <p className={styles.modelHint}>{t("home.transcriptModelHint")}</p>
-          <Select
-            className={styles.modelSelect}
-            aria-label={t("home.transcriptModel")}
-            value={draft.settings.transcriptionMode}
-            // No setter for transcriptionMode exists yet (see useSessionDraft):
-            // Gemini Live is drawn disabled, so Local Whisper is the only
-            // selectable option and there is nothing for a real handler to do.
-            onChange={() => {}}
-          >
-            <option value={"local-whisper" satisfies TranscriptionMode}>
-              {t("home.transcriptLocalWhisper")}
-            </option>
-            <option value={"gemini-live" satisfies TranscriptionMode} disabled>
-              {`${t("home.transcriptGeminiLive")} — ${t("home.notBuilt")}`}
-            </option>
-          </Select>
-        </section>
-
-        <section className={styles.modelCard}>
-          <div className={styles.modelHead}>
-            <Sparkles className={styles.modelIcon} aria-hidden="true" />
-            <h2 className={styles.modelTitle}>{t("home.answerModel")}</h2>
-          </div>
-          <p className={styles.modelHint}>{t("home.answerModelHint")}</p>
-          <Select
-            className={styles.modelSelect}
-            aria-label={t("home.answerModel")}
-            value={draft.settings.reasoningMode}
-            // No setter for reasoningMode exists yet (see useSessionDraft):
-            // the local model is drawn disabled, so Gemini is the only
-            // selectable option and there is nothing for a real handler to do.
-            onChange={() => {}}
-          >
-            <option value={"gemini" satisfies ReasoningMode}>{t("home.answerGemini")}</option>
-            <option value={"local-llama" satisfies ReasoningMode} disabled>
-              {`${t("home.answerLocalModel")} — ${t("home.notBuilt")}`}
-            </option>
-          </Select>
-        </section>
-      </div>
-
-      <Card>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.cardHeaderTitle}>{t("home.captureTitle")}</h2>
-          <Button type="button" variant="ghost" disabled>
-            {t("home.changeDefaults")}
-          </Button>
-        </div>
-
-        <div className={styles.row}>
-          <div className={styles.label}>{t("home.audio")}</div>
-          <Segmented<AudioMode>
-            ariaLabel={t("home.audio")}
-            value={draft.settings.audioMode}
-            onChange={draft.setAudioMode}
-            options={[
-              { value: "microphone", label: t("settings.audioModeMicrophone") },
-              { value: "system", label: t("settings.audioModeSystem") },
-              { value: "both", label: t("settings.audioModeBoth") },
-            ]}
-          />
-        </div>
-
-        <div className={styles.row}>
-          <div className={styles.label}>{t("home.screen")}</div>
-          <Select
-            aria-label={t("home.screen")}
-            value={effectiveDisplayId}
-            onChange={(event) => draft.setCaptureDisplayId(event.target.value || null)}
-          >
-            {displays.map((display) => (
-              <option key={display.id} value={display.id}>
-                {display.label}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className={styles.row}>
-          <div>
-            <div className={styles.label}>{t("home.language")}</div>
-            <p className={styles.hint}>{t("home.languageHint")}</p>
-          </div>
-          <Select aria-label={t("home.language")} value="auto" onChange={() => {}}>
-            <option value="auto">{t("home.languageAuto")}</option>
-          </Select>
-        </div>
-      </Card>
-
-      <div className={styles.startRow}>
+        {/* The one primary action on the screen, and the only place on this
+            page the brand fill appears. No key chord beside it: there is no
+            global binding for Start yet, and a `<kbd>` for a shortcut that
+            does not exist would be the interface lying. */}
         <Button
           type="button"
           variant="primary"
@@ -307,20 +244,235 @@ export function HomePage() {
           disabled={!draft.profileSlug || starting}
           onClick={() => void handleStart()}
         >
+          <Play className={styles.startIcon} aria-hidden="true" />
           {starting ? t("home.starting") : t("home.start")}
         </Button>
-        {/* The consequence, stated next to the button rather than discovered
-            after pressing it (doc §2.5). No key chord is drawn beside it:
-            there is no global binding for Start, and a `<kbd>` for a shortcut
-            that does not exist would be the interface lying. */}
-        <p className={styles.startConsequence}>{t("home.startConsequence")}</p>
-        {!draft.profileSlug && <p className={styles.needProfile}>{t("home.needProfile")}</p>}
-        {/* `useSession().start` swallows a failed `session:start` into
-            `error` (session-context.tsx) — without this the button would
-            simply re-enable itself and say nothing, which is the worst
-            possible answer on the app's primary action. No message key: the
-            text is whatever main actually reported, never copy invented here. */}
-        {error && <p className={styles.error}>{error}</p>}
+      </header>
+
+      <div className={styles.body}>
+        <div className={styles.mainColumn}>
+          <section className={styles.card} aria-label={t("home.title")}>
+            <SettingRow
+              label={t("home.runsOn")}
+              control={
+                <Segmented
+                  ariaLabel={t("home.runsOn")}
+                  value={RUNS_ON}
+                  // No real setting backs this yet — Cloud is drawn disabled so
+                  // the product's future shape stays visible, and "This Mac" is
+                  // the only selectable (already-selected) option, so there is
+                  // nothing for a real handler to do today.
+                  onChange={() => {}}
+                  options={[
+                    { value: "thisMac", label: t("home.thisMac") },
+                    {
+                      value: "cloud",
+                      label: t("home.cloud"),
+                      disabled: true,
+                      note: t("home.notBuilt"),
+                    },
+                  ]}
+                />
+              }
+              note={t(RUNS_ON_HINT_KEY[RUNS_ON])}
+            />
+
+            <SettingRow
+              label={t("home.profile")}
+              control={
+                <Select
+                  className={styles.select}
+                  aria-label={t("home.profile")}
+                  value={draft.profileSlug}
+                  disabled={profiles.length === 0}
+                  onChange={(event) => draft.setProfileSlug(event.target.value)}
+                >
+                  {profiles.map((profile) => (
+                    <option key={profile.slug} value={profile.slug}>
+                      {profile.name}
+                    </option>
+                  ))}
+                </Select>
+              }
+              note={
+                summary && t("home.profileSummary", { notes: summary.notes, items: summary.items })
+              }
+            />
+
+            {/* Transcript and Answers are two purchases — streaming and
+                latency-bound versus bursty and quality-bound — so they stay
+                two rows with their own copy, never one "AI model". */}
+            <SettingRow
+              label={t("home.transcriptModel")}
+              control={
+                <Select
+                  className={styles.select}
+                  aria-label={t("home.transcriptModel")}
+                  value={draft.settings.transcriptionMode}
+                  // No setter for transcriptionMode exists yet (see
+                  // useSessionDraft): Gemini Live is drawn disabled, so Local
+                  // Whisper is the only selectable option and there is nothing
+                  // for a real handler to do.
+                  onChange={() => {}}
+                >
+                  <option value={"local-whisper" satisfies TranscriptionMode}>
+                    {t("home.transcriptLocalWhisper")}
+                  </option>
+                  <option value={"gemini-live" satisfies TranscriptionMode} disabled>
+                    {`${t("home.transcriptGeminiLive")} — ${t("home.notBuilt")}`}
+                  </option>
+                </Select>
+              }
+              note={t("home.transcriptModelHint")}
+            />
+
+            <SettingRow
+              label={t("home.answerModel")}
+              control={
+                <Select
+                  className={styles.select}
+                  aria-label={t("home.answerModel")}
+                  value={draft.settings.reasoningMode}
+                  // No setter for reasoningMode exists yet (see
+                  // useSessionDraft): the local model is drawn disabled, so
+                  // Gemini is the only selectable option and there is nothing
+                  // for a real handler to do.
+                  onChange={() => {}}
+                >
+                  <option value={"gemini" satisfies ReasoningMode}>{t("home.answerGemini")}</option>
+                  <option value={"local-llama" satisfies ReasoningMode} disabled>
+                    {`${t("home.answerLocalModel")} — ${t("home.notBuilt")}`}
+                  </option>
+                </Select>
+              }
+              note={t("home.answerModelHint")}
+            />
+          </section>
+
+          <section className={styles.card} aria-label={t("home.captureTitle")}>
+            <div className={styles.cardHeader}>
+              <h2 className={styles.cardHeaderTitle}>{t("home.captureTitle")}</h2>
+              <button type="button" className={styles.link} onClick={onOpenSettings}>
+                {t("home.changeDefaults")}
+              </button>
+            </div>
+
+            <CaptureRow
+              label={t("home.audio")}
+              // A consequence, stated plainly and only while it applies — never
+              // a red "may cause unexpected behavior".
+              hint={
+                draft.settings.audioMode === "microphone"
+                  ? t("home.audioMicrophoneNote")
+                  : undefined
+              }
+              control={
+                <Segmented<AudioMode>
+                  ariaLabel={t("home.audio")}
+                  value={draft.settings.audioMode}
+                  onChange={draft.setAudioMode}
+                  options={[
+                    // Short labels: the three sit in one 220px control, and
+                    // the row's own label already says "Audio".
+                    { value: "microphone", label: t("home.audioMicrophone") },
+                    { value: "system", label: t("home.audioSystem") },
+                    { value: "both", label: t("home.audioBoth") },
+                  ]}
+                />
+              }
+            />
+
+            <CaptureRow
+              label={t("home.screen")}
+              control={
+                <Select
+                  className={styles.select}
+                  aria-label={t("home.screen")}
+                  value={effectiveDisplayId}
+                  onChange={(event) => draft.setCaptureDisplayId(event.target.value || null)}
+                >
+                  {displays.map((display) => (
+                    <option key={display.id} value={display.id}>
+                      {display.label}
+                    </option>
+                  ))}
+                </Select>
+              }
+            />
+
+            <CaptureRow
+              label={t("home.language")}
+              hint={t("home.languageHint")}
+              control={
+                <Select
+                  className={styles.select}
+                  aria-label={t("home.language")}
+                  value="auto"
+                  onChange={() => {}}
+                >
+                  <option value="auto">{t("home.languageAuto")}</option>
+                </Select>
+              }
+            />
+          </section>
+        </div>
+
+        <aside className={styles.side} aria-label={t("home.resumeTitle")}>
+          <div className={styles.sideHeader}>
+            <h2 className={styles.sideTitle}>{t("home.resumeTitle")}</h2>
+            <button type="button" className={styles.link} onClick={() => onOpenHistory()}>
+              {t("home.resumeAll")}
+            </button>
+          </div>
+
+          {resumable.length === 0 ? (
+            <p className={styles.resumeEmpty}>{t("home.resumeEmpty")}</p>
+          ) : (
+            resumable.map((session) => (
+              <button
+                key={session.sessionId}
+                type="button"
+                className={styles.resumeCard}
+                onClick={() => onOpenHistory(session.sessionId)}
+              >
+                <span className={styles.resumeTitle}>{profileName(session.profileSlug)}</span>
+                <span className={styles.resumeMeta}>
+                  {formatSessionDate(locale, session.startedAt)}
+                  {" · "}
+                  {t("home.resumeMinutes", {
+                    minutes: sessionMinutes(
+                      session.startedAt,
+                      session.endedAt ?? session.startedAt,
+                    ),
+                  })}
+                </span>
+              </button>
+            ))
+          )}
+
+          {/* What pressing Start will do, stated where the person decides to
+              trust it. The second line is the product's core promise; it is
+              the truth even in the one case it is not — the debug override
+              that makes the windows capturable says so here. */}
+          <div className={styles.confirmations}>
+            <p className={styles.confirmation}>
+              <Monitor className={styles.confirmationIcon} aria-hidden="true" />
+              <span>
+                {effectiveDisplay
+                  ? t("home.opensOn", { display: effectiveDisplay.label })
+                  : t("home.opensOnPrimary")}
+              </span>
+            </p>
+            <p className={styles.confirmation} data-exposed={captureVisible || undefined}>
+              {captureVisible ? (
+                <ShieldOff className={styles.confirmationIcon} aria-hidden="true" />
+              ) : (
+                <ShieldCheck className={styles.confirmationIcon} aria-hidden="true" />
+              )}
+              <span>{t(captureVisible ? "home.visibleToCapture" : "home.hiddenFromCapture")}</span>
+            </p>
+          </div>
+        </aside>
       </div>
     </div>
   );

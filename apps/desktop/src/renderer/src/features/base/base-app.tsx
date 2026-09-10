@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { HistoryPage } from "@renderer/features/history/history-page";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
 import { HomePage } from "@renderer/features/home/home-page";
@@ -20,10 +20,17 @@ export interface BaseAppProps {
 
 /**
  * The base app frame (`docs/execution-plan.md` two-surface session flow,
- * Task 8): a sidebar and a scrolling content column, replacing the old
- * tabbed header on the main surface. Local `page` state is enough here, same
- * as the tab state it replaces — a router would earn its place once the app
- * has deep links or more than a handful of screens.
+ * Task 8): a sidebar and a content column, replacing the old tabbed header
+ * on the main surface. Local `page` state is enough here, same as the tab
+ * state it replaces — a router would earn its place once the app has deep
+ * links or more than a handful of screens.
+ *
+ * Home is the one page that lays itself out to fill the column (its header
+ * stays put and only its body scrolls), so it is mounted without the
+ * centred, scrolling `.content` wrapper the other pages share. Home also
+ * links out — "Change defaults" to Settings, and a previous session to
+ * History with that session open — through the two callbacks it takes,
+ * rather than by knowing about `BasePage` at all.
  *
  * Badge counts come from the same `useProfiles`/`useSessionHistory` hooks
  * `ProfilesPage`/`HistoryPage` already use — a second, independent fetch,
@@ -31,30 +38,45 @@ export interface BaseAppProps {
  */
 export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
   const [page, setPage] = useState<BasePage>("home");
+  /** The session History opens on, when Home named one; cleared by any other navigation. */
+  const [historySessionId, setHistorySessionId] = useState<string | null>(null);
   const { profiles } = useProfiles();
   const { sessions } = useSessionHistory();
+
+  const navigate = useCallback((next: BasePage) => {
+    setHistorySessionId(null);
+    setPage(next);
+  }, []);
+
+  const openSettings = useCallback(() => navigate("settings"), [navigate]);
+  const openHistory = useCallback((sessionId?: string) => {
+    setHistorySessionId(sessionId ?? null);
+    setPage("history");
+  }, []);
 
   return (
     <div className={styles.grid}>
       <Sidebar
         page={page}
-        onNavigate={setPage}
+        onNavigate={navigate}
         counts={{ profiles: profiles.length, history: sessions.length }}
       />
-      <main className={styles.main}>
-        <div className={styles.content}>
-          {page === "home" ? (
-            <HomePage />
-          ) : page === "profiles" ? (
-            <ProfilesPage />
-          ) : page === "history" ? (
-            <HistoryPage />
-          ) : page === "settings" ? (
-            <SettingsPage onReplayOnboarding={onReplayOnboarding} />
-          ) : (
-            <ShortcutsPage />
-          )}
-        </div>
+      <main className={styles.main} data-layout={page === "home" ? "fill" : undefined}>
+        {page === "home" ? (
+          <HomePage onOpenSettings={openSettings} onOpenHistory={openHistory} />
+        ) : (
+          <div className={styles.content}>
+            {page === "profiles" ? (
+              <ProfilesPage />
+            ) : page === "history" ? (
+              <HistoryPage initialSessionId={historySessionId} />
+            ) : page === "settings" ? (
+              <SettingsPage onReplayOnboarding={onReplayOnboarding} />
+            ) : (
+              <ShortcutsPage />
+            )}
+          </div>
+        )}
       </main>
     </div>
   );
