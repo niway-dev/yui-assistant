@@ -16,8 +16,15 @@ async function waitForComposerReady(): Promise<HTMLElement> {
 }
 
 describe("AskPanel (D15: a single entry point for asking)", () => {
-  it("submits a question against the session's profile and shows the streamed preview", async () => {
+  /**
+   * The composer reports the exchange upward and renders none of it. It used
+   * to print the streaming answer under the input, which grew the footer token
+   * by token and pushed the composer up the window mid-answer — the panel is a
+   * fixed viewport, and an answer must never change where its controls are.
+   */
+  it("reports the question and the streaming answer upward instead of rendering them", async () => {
     const user = userEvent.setup();
+    const pending: ({ question: string; answer: string } | null)[] = [];
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
       askEvents: [
@@ -25,15 +32,39 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
         { type: "text-delta", text: "answer is 42." },
       ],
     });
-    renderWithProviders(<AskPanel />);
+    const { container } = renderWithProviders(
+      <AskPanel onPendingAskChange={(next) => pending.push(next)} />,
+    );
 
     const input = await waitForComposerReady();
     await user.type(input, "What is the answer?");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() =>
-      expect(screen.getByTestId("ask-preview")).toHaveTextContent("The answer is 42."),
+      expect(pending.at(-1)).toEqual({
+        question: "What is the answer?",
+        answer: "The answer is 42.",
+      }),
     );
+    expect(container).not.toHaveTextContent("The answer is 42.");
+  });
+
+  it("stops reporting a pending ask once the exchange is no longer in flight", async () => {
+    const user = userEvent.setup();
+    const pending: ({ question: string; answer: string } | null)[] = [];
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [{ type: "refused", reason: "This profile is marked confidential." }],
+    });
+    renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "What did we agree?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    // A refused ask leaves no row behind: the thread must not keep showing a
+    // question that was never sent.
+    await waitFor(() => expect(pending.at(-1)).toBeNull());
   });
 
   /**

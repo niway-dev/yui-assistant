@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { AudioLines, GripVertical, ListChecks, Minimize2, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { AskPanel } from "@renderer/features/ask/ask-panel";
+import { AskPanel, type PendingAsk } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
 import type { SessionEvent } from "@shared/types";
 import { AnswersTab } from "./answers-tab";
@@ -66,7 +66,17 @@ export interface PanelProps {
  */
 export function Panel(props: PanelProps) {
   const t = useTranslations();
-  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  // The in-flight exchange, owned here so the thread can render it and the
+  // composer stays a fixed height. `t` is stamped once, when the ask starts:
+  // re-reading the clock on every streamed token would change the row's key
+  // and remount the bubble mid-answer.
+  const [pendingAsk, setPendingAsk] = useState<(PendingAsk & { t: number }) | null>(null);
+  const onPendingAskChange = useCallback((pending: PendingAsk | null): void => {
+    setPendingAsk((previous) => {
+      if (!pending) return null;
+      return { ...pending, t: previous?.t ?? Date.now() };
+    });
+  }, []);
 
   const askCount = props.events.filter((event) => event.kind === "ask").length;
 
@@ -134,7 +144,7 @@ export function Panel(props: PanelProps) {
           <ThreadTab
             events={props.events}
             sessionStartedAt={props.sessionStartedAt}
-            pendingQuestion={pendingQuestion}
+            pendingAsk={pendingAsk}
           />
         ) : props.tab === "answers" ? (
           <AnswersTab events={props.events} />
@@ -146,7 +156,7 @@ export function Panel(props: PanelProps) {
       <footer className={styles.footer} data-testid="panel-footer">
         <AskPanel
           placeholder={t("panel.composerPlaceholder")}
-          onPendingQuestionChange={setPendingQuestion}
+          onPendingAskChange={onPendingAskChange}
         />
       </footer>
     </section>

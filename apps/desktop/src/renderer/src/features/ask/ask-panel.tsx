@@ -30,19 +30,33 @@ export interface AskPanelProps {
   disabled?: boolean;
   /** Already-translated prompt for the question field — the session panel names the surface it asks about; the base app's own wording is the default. */
   placeholder?: string;
-  /** Lets the live thread show the submitted question before an answer exists. */
-  onPendingQuestionChange?(question: string | null): void;
+  /**
+   * Lets the live thread own the in-flight exchange. The composer reports the
+   * question the moment it is sent and the answer as it streams; it renders
+   * neither itself. A growing preview inside the composer pushed the whole
+   * footer up mid-answer, which is exactly the movement a fixed panel viewport
+   * exists to prevent.
+   */
+  onPendingAskChange?(pending: PendingAsk | null): void;
+}
+
+export interface PendingAsk {
+  question: string;
+  /** Empty until the first token arrives. */
+  answer: string;
 }
 
 export function AskPanel({
   disabled = false,
   placeholder,
-  onPendingQuestionChange,
+  onPendingAskChange,
 }: AskPanelProps = {}) {
   const t = useTranslations();
   const { currentSession } = useSession();
   const { state, ask, resolvePending } = useAsk();
   const [question, setQuestion] = useState("");
+  /** What the in-flight ask asked, kept so the thread can show it while the answer streams. */
+  const [askedQuestion, setAskedQuestion] = useState<string | null>(null);
   // The capture bridge resolves before `useAsk` has entered its streaming
   // state. Keep that small gap single-flight too: a held global shortcut must
   // not create two screenshots/asks before the first request reaches main.
@@ -55,6 +69,7 @@ export function AskPanel({
   // it looking submittable and having `submit` silently no-op.
   const profileSlug = currentSession?.profileSlug ?? null;
   const isAsking = state.status === "streaming" || state.status === "context-incomplete";
+  const streamedText = state.status === "streaming" ? state.text : "";
   const isDisabled = disabled || profileSlug === null;
 
   // The `askAboutTheCall` global shortcut (spec
@@ -80,7 +95,7 @@ export function AskPanel({
   const submit = (mode: "context" | "general" = "general"): void => {
     if (isDisabled || !profileSlug || question.trim().length === 0 || isAsking) return;
     const submittedQuestion = question.trim();
-    onPendingQuestionChange?.(submittedQuestion);
+    setAskedQuestion(submittedQuestion);
     ask(profileSlug, submittedQuestion, mode);
     setQuestion("");
   };
@@ -96,7 +111,7 @@ export function AskPanel({
           const instruction =
             question.trim() ||
             "Analyze this screen. State what matters, identify the task or problem, and give concrete next steps. If it is code, explain the issue and propose a fix step by step.";
-          onPendingQuestionChange?.(instruction);
+          setAskedQuestion(instruction);
           ask(profileSlug, instruction, "general", captured.imageRef);
           setQuestion("");
         },
@@ -108,7 +123,7 @@ export function AskPanel({
       .finally(() => {
         captureInFlight.current = false;
       });
-  }, [ask, isAsking, isDisabled, onPendingQuestionChange, profileSlug, question]);
+  }, [ask, isAsking, isDisabled, profileSlug, question]);
 
   useEffect(() => window.api.ask.onAnalyzeScreen(analyzeScreen), [analyzeScreen]);
 
@@ -122,9 +137,17 @@ export function AskPanel({
     void window.api.thread.captureScreenshot();
   };
 
+  // One effect owns the whole report, rather than each call site pushing part
+  // of it: the thread's in-flight row must appear, grow and disappear in step
+  // with `useAsk`'s real state, and a question set imperatively but cleared by
+  // a separate effect is how a stale row survives a failed ask.
   useEffect(() => {
-    if (!isAsking) onPendingQuestionChange?.(null);
-  }, [isAsking, onPendingQuestionChange]);
+    if (!isAsking || askedQuestion === null) {
+      onPendingAskChange?.(null);
+      return;
+    }
+    onPendingAskChange?.({ question: askedQuestion, answer: streamedText });
+  }, [askedQuestion, isAsking, onPendingAskChange, streamedText]);
 
   return (
     <section className={styles.panel}>
@@ -191,11 +214,9 @@ export function AskPanel({
       {state.status === "streaming" && state.toolCalls.length > 0 && (
         <p className={styles.notice}>{t("ask.toolCallNotice")}</p>
       )}
-      {state.status === "streaming" && state.text.length > 0 && (
-        <p className={styles.preview} data-testid="ask-preview">
-          {state.text}
-        </p>
-      )}
+      {/* The streaming answer is not rendered here. It belongs to the thread's
+          in-flight row (`onPendingAskChange`), where it grows inside a scroll
+          container instead of pushing the composer up the window. */}
       {state.status === "refused" && state.message && (
         <p className={styles.refused}>{t("ask.refused", { reason: state.message })}</p>
       )}

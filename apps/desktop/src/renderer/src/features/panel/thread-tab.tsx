@@ -29,13 +29,19 @@ import styles from "./panel.module.css";
 export function ThreadTab({
   events,
   sessionStartedAt,
-  pendingQuestion,
+  pendingAsk,
 }: {
   events: readonly SessionEvent[];
   /** `CurrentSession.startedAt` — main's own timestamp, never one this window invents. */
   sessionStartedAt: number | null;
-  /** Renderer-only preview. A completed event replaces it through the normal IPC broadcast. */
-  pendingQuestion?: string | null;
+  /**
+   * The in-flight exchange, rendered as an ordinary row so the question and
+   * the answer arriving under it read the same as every completed one. It is
+   * renderer-only: the durable event replaces it through the normal IPC
+   * broadcast, and it carries no `mode`, so no source badge claims anything
+   * about a request that has not finished.
+   */
+  pendingAsk?: { question: string; answer: string; t: number } | null;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -73,8 +79,16 @@ export function ThreadTab({
       <ThreadView
         ref={threadRef}
         events={
-          pendingQuestion
-            ? [...events, { kind: "ask", t: Date.now(), question: pendingQuestion, answer: "" }]
+          pendingAsk
+            ? [
+                ...events,
+                {
+                  kind: "ask",
+                  t: pendingAsk.t,
+                  question: pendingAsk.question,
+                  answer: pendingAsk.answer,
+                },
+              ]
             : events
         }
         className={styles.threadScroll}
