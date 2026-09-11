@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { BookOpenText, Camera, PenLine } from "lucide-react";
+import { BookOpenText, Camera, ImagePlus, PenLine } from "lucide-react";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import styles from "./ask-panel.module.css";
@@ -112,6 +112,16 @@ export function AskPanel({
 
   useEffect(() => window.api.ask.onAnalyzeScreen(analyzeScreen), [analyzeScreen]);
 
+  // The deliberate manual capture the roadmap keeps: a `screen` event that
+  // belongs to nobody's question, filed in the thread as a record. It is the
+  // only remaining caller of `thread.captureScreenshot` during a session now
+  // that Capture and the global shortcut both run a Vision Ask, so removing
+  // this control would quietly retire the standalone event with it.
+  const saveScreenshot = (): void => {
+    if (isDisabled) return;
+    void window.api.thread.captureScreenshot();
+  };
+
   useEffect(() => {
     if (!isAsking) onPendingQuestionChange?.(null);
   }, [isAsking, onPendingQuestionChange]);
@@ -134,6 +144,17 @@ export function AskPanel({
           }
           disabled={isDisabled || isAsking}
         />
+        <Button
+          type="button"
+          variant="ghost"
+          iconOnly
+          aria-label={t("panel.saveScreenshot")}
+          title={t("panel.saveScreenshot")}
+          disabled={isDisabled}
+          onClick={saveScreenshot}
+        >
+          <ImagePlus size={15} aria-hidden="true" />
+        </Button>
         <Button
           type="button"
           variant="ghost"

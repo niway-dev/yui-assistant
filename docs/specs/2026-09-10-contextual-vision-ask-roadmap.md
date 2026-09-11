@@ -1,10 +1,21 @@
 # Contextual vision Ask — roadmap
 
-> **Status: roadmap reviewed; P0/P1 implementation landed in the working tree, 2026-09-10.** Captures the next product slice
-> after live Ask: a screenshot that a cloud model can actually inspect, and
-> concise, useful context for a question raised in a live conversation. It is
+> **Status, 2026-09-10: P0 and P1 implemented on `feat/contextual-vision-ask`.
+> P2–P4 remain proposed backlog.** Captures the product slice after live Ask: a
+> screenshot that a cloud model can actually inspect, and concise, useful
+> context for a question raised in a live conversation. P2 onward is
 > deliberately not an implementation plan; benchmarks and provider tests are
-> required before it ships.
+> required before any of it ships.
+>
+> **Where the build diverged from this document.** P1 shipped an explicit
+> `AskMode` switch — Enter sends a General Ask, an "Ask with my context"
+> control sends a context Ask — rather than the wording-based router described
+> below under _Live rescue_. That router is a P2 concern and was not built; the
+> explicit control is its correction path, available from the start rather than
+> added after a misroute. The mode is enforced as a data-flow boundary in
+> `ask-session.ts`, not as an instruction the model is asked to honour: a
+> General Ask assembles no notes, history, checklist or transcript, and never
+> requests a capture cutoff.
 
 ## Why this exists
 
@@ -126,13 +137,22 @@ misleading thread item.
 
 ## Delivery slices
 
-1. **P0 — Correct Vision Ask.** Capture-to-Ask contract, explicit image
-   attachment, cloud-image integration test, exact durable association, and
-   removal of the 30-second heuristic. This fixes the current false claim
-   that the assistant can see a screenshot.
-2. **P1 — Fast screen rescue.** Enter for General Ask; Command/Ctrl+Enter for
-   capture-and-analyze, including the supplied visual instruction and visible
-   source badge.
+1. **P0 — Correct Vision Ask. Done.** `thread:capture-screenshot-for-ask`
+   saves an attachment without writing a standalone `screen` event; `AskEvent`
+   carries its own `imageRef` and the projection attaches only that; the
+   30-second heuristic and its `screenshotAttachWindowMs` option are deleted.
+   `gemini-provider.test.ts` pins the last hop — the SDK receives the
+   screenshot as `inlineData` bytes, never as prose naming a file.
+2. **P1 — Fast screen rescue. Done, with one deviation.** Enter sends a
+   General Ask. Command/Ctrl+Return is the existing global shortcut, which now
+   broadcasts `ask:analyze-screen` during a session instead of filing a
+   standalone capture, and the composer's Capture control does the same;
+   `saveScreenshot` keeps the deliberate standalone capture reachable. The
+   supplied visual instruction ships. **The source badge does not** — the
+   thread shows the attached image inside its own Ask bubble, which makes the
+   screenshot visible but does not yet label `Live call` or `Profile history`.
+   That badge moves to P2, where a Live rescue first makes the distinction
+   worth drawing.
 3. **P2 — Compact Live Context Pack.** Cutoff-aware recent/relevant retrieval,
    intent routing for unambiguous call questions, explicit override, and
    measured payload/latency budgets.

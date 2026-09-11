@@ -286,7 +286,6 @@
     "processing": "Processing your question…",
     "modeLabel": "Ask mode",
     "contextMode": "Ask with my context",
-    "generalMode": "General chat",
     "shortcuts": "Enter: ask · ⌘/Ctrl + Enter: analyze screen",
     "refused": "Not sent: {reason}",
     "error": "{message}",
@@ -408,6 +407,7 @@
     "sessionStarted": "{time} · session started",
     "comingSoon": "This tab is coming in the next update.",
     "composerPlaceholder": "Ask about the call, your notes, or the screen",
-    "capture": "Capture"
+    "capture": "Capture",
+    "saveScreenshot": "Save a screenshot to the thread"
   }
 }

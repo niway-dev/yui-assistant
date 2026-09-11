@@ -286,7 +286,6 @@
     "processing": "Procesando tu pregunta…",
     "modeLabel": "Modo de pregunta",
     "contextMode": "Preguntar con mi contexto",
-    "generalMode": "Chat general",
     "shortcuts": "Enter: preguntar · ⌘/Ctrl + Enter: analizar pantalla",
     "refused": "No enviado: {reason}",
     "error": "{message}",
@@ -408,6 +407,7 @@
     "sessionStarted": "{time} · sesión iniciada",
     "comingSoon": "Esta pestaña llega en la próxima actualización.",
     "composerPlaceholder": "Pregunta sobre la llamada, tus notas o la pantalla",
-    "capture": "Capturar"
+    "capture": "Capturar",
+    "saveScreenshot": "Guardar una captura en el hilo"
   }
 }

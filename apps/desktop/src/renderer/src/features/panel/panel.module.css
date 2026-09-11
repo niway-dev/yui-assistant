@@ -200,11 +200,3 @@
   flex: 1 1 auto;
   min-width: 0;
 }
-
-/* Inside the composer, so it must not look like a second primary next to Ask:
-   quiet fill, same height, no border of its own. */
-.composerCapture {
-  flex: 0 0 auto;
-  min-height: 28px;
-  color: var(--ov-t2);
-}

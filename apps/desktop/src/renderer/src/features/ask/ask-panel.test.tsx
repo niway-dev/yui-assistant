@@ -127,6 +127,29 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     });
   });
 
+  /**
+   * Capture and the global shortcut both run a Vision Ask now, so this is the
+   * only surviving way to file a screenshot the roadmap still calls a
+   * standalone `screen` event. Without a test, retiring the whole durable
+   * event kind is a one-line accident nobody notices.
+   */
+  it("files a standalone screen event, asking nothing, from the save-screenshot control", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    await waitForComposerReady();
+    await user.click(screen.getByRole("button", { name: "Save a screenshot to the thread" }));
+
+    await waitFor(() => expect(state.threadEvents).toHaveLength(1));
+    expect(state.threadEvents[0]).toMatchObject({ kind: "screen" });
+    expect(state.askCalls).toHaveLength(0);
+    expect(state.captureScreenshotForAskCalls).toBe(0);
+  });
+
   it("shows the refusal reason when the confidential hard stop refuses the ask", async () => {
     const user = userEvent.setup();
     installFakeApi({
