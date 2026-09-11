@@ -30,6 +30,14 @@ export interface GeminiProviderConfig {
   /** Scopes the one safe tool to this profile's own notes — never a general filesystem tool. */
   profilesRoot: string;
   profileSlug: string;
+  /**
+   * Whether `searchProfileNotes` is offered to the model at all. Required,
+   * not defaulted: a general Ask promises no profile material leaves the
+   * machine, and a tool the model may call is a door that promise has to
+   * close explicitly. A caller that forgets should fail to compile, not
+   * silently register the tool.
+   */
+  withProfileNotesTool: boolean;
 }
 
 function buildSearchProfileNotesTool(profilesRoot: string, profileSlug: string) {
@@ -80,7 +88,9 @@ function toModelMessage(message: ProviderMessage): ModelMessage {
  * is wired to invoke, and only when it has genuinely allowed the call.
  */
 export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort {
-  const tool = buildSearchProfileNotesTool(config.profilesRoot, config.profileSlug);
+  const tools = config.withProfileNotesTool
+    ? [buildSearchProfileNotesTool(config.profilesRoot, config.profileSlug)]
+    : [];
 
   return {
     async *sendToProvider(
@@ -93,7 +103,7 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
         adapter,
         systemPrompts: [request.systemPrompt],
         messages: request.messages.map(toModelMessage),
-        tools: [tool],
+        tools,
         ...(signal ? { abortController: abortControllerFromSignal(signal) } : {}),
       });
 
@@ -135,7 +145,9 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
           yield {
             type: "tool-result",
             toolCallId: event.toolCallId,
-            toolName: tool.name,
+            // Looked up by call id like `tool-call` above, not read off a
+            // single tool constant: there may be no tool registered at all.
+            toolName: toolNamesByCallId.get(event.toolCallId) ?? "",
             output: "content" in event ? event.content : undefined,
           };
         } else if (event.type === "RUN_FINISHED") {

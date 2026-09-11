@@ -17,7 +17,11 @@ import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/r
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import type { CaptureCutoff } from "@shared/types/transcription";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeAskProviderResolver, type AskProviderResolver } from "../session/session-manager";
+import {
+  fakeAskProviderResolver,
+  type AskProviderResolver,
+  type ReasoningProviderProfile,
+} from "../session/session-manager";
 import { ASK_ABOUT_THE_CALL_INSTRUCTION, GENERAL_CHAT_INSTRUCTIONS, runAsk } from "./ask-session";
 
 async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
@@ -79,7 +83,7 @@ async function runAskAndCaptureProviderRequest(
     /** Seeds the session log the transcript is built from. */
     events?: readonly SessionEvent[];
   },
-): Promise<{ messages: string[]; systemPrompt: string }> {
+): Promise<{ messages: string[]; systemPrompt: string; sourceMode: string | undefined }> {
   const { seedProfile, events = [], ...request } = overrides;
   // Unique per call: a test that runs the same question through two modes
   // would otherwise collide on the slug.
@@ -97,8 +101,10 @@ async function runAskAndCaptureProviderRequest(
       })();
     },
   };
+  // Typed with the profile parameter so `mock.calls` keeps what the resolver
+  // was asked for; a zero-argument `vi.fn` records an empty tuple.
   const resolveProvider = vi.fn(
-    async (): Promise<ReasoningSessionResult> => ({
+    async (_profile: ReasoningProviderProfile): Promise<ReasoningSessionResult> => ({
       ok: true,
       port,
       modelId: "gemini-2.5-flash",
@@ -124,7 +130,14 @@ async function runAskAndCaptureProviderRequest(
   if (!Array.isArray(content)) throw new Error("unreachable");
   const textPart = content.find((part) => part.type === "text");
   if (!textPart || textPart.type !== "text") throw new Error("unreachable");
-  return { messages: [textPart.text], systemPrompt: capturedRequest?.systemPrompt ?? "" };
+  // What the resolver was asked for, alongside what the provider then
+  // received: the notes tool is registered (or not) at resolution time, so a
+  // test about the boundary has to see this argument as well as the prompt.
+  return {
+    messages: [textPart.text],
+    systemPrompt: capturedRequest?.systemPrompt ?? "",
+    sourceMode: resolveProvider.mock.calls.at(0)?.[0]?.sourceMode,
+  };
 }
 
 describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6's four-step flow)", () => {
@@ -289,6 +302,9 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(general.messages.at(-1)).toContain("(not available in general chat mode)");
     expect(general.systemPrompt).toBe(GENERAL_CHAT_INSTRUCTIONS);
     for (const secret of secrets) expect(whole(general)).not.toContain(secret);
+    // The prompt is only half the boundary. The resolver builds the provider
+    // that decides whether a notes tool exists, so it must be told too.
+    expect(general.sourceMode).toBe("general");
 
     const withContext = await runAskAndCaptureProviderRequest({
       question: "What is 2 + 2?",
@@ -298,6 +314,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     });
 
     for (const secret of secrets) expect(whole(withContext)).toContain(secret);
+    expect(withContext.sourceMode).toBe("context");
   });
 
   /**

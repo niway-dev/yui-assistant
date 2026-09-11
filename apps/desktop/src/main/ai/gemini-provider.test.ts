@@ -47,7 +47,12 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
       ]);
     const client: GeminiSdkClient = { models: { generateContentStream } };
 
-    const port = createGeminiProvider({ client, profilesRoot, profileSlug: profile.slug });
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
     const events = port.sendToProvider({
       model: "gemini-2.5-flash",
       systemPrompt: "You are a test assistant.",
@@ -70,7 +75,12 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
       },
     };
 
-    const port = createGeminiProvider({ client, profilesRoot, profileSlug: profile.slug });
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
     const events = port.sendToProvider({
       model: "gemini-2.5-flash",
       systemPrompt: "instructions",
@@ -112,7 +122,12 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
       },
     };
 
-    const port = createGeminiProvider({ client, profilesRoot, profileSlug: profile.slug });
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
     await collectProviderResponse(
       port.sendToProvider({
         model: "gemini-2.5-flash",
@@ -136,6 +151,53 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
     // The bytes travel as bytes. A base64 blob leaking into a text part would
     // both blow the token budget and defeat the point of sending an image.
     for (const part of parts) expect(part.text ?? "").not.toContain("ZmFrZS1wbmctYnl0ZXM=");
+  });
+
+  /**
+   * A general Ask promises that no profile material leaves the machine.
+   * `ask-session.ts` keeps that for everything it assembles, but a tool the
+   * model may call is a second door: with `searchProfileNotes` registered,
+   * the model could read by tool call what the prompt withheld. This pins
+   * the door shut at the wire — the SDK request carries no tools at all.
+   */
+  it("offers the SDK no tools when the notes tool is withheld, and exactly one when it is not", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const captured: GeminiGenerateContentParams[] = [];
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          captured.push(params);
+          return streamOf([
+            { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] },
+          ]);
+        },
+      },
+    };
+    const request = {
+      model: "gemini-2.5-flash",
+      systemPrompt: "instructions",
+      messages: [{ role: "user" as const, content: "hi" }],
+    };
+
+    const withheld = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+    });
+    await collectProviderResponse(withheld.sendToProvider(request));
+    expect(captured.at(0)?.config?.tools).toBeUndefined();
+
+    const offered = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
+    await collectProviderResponse(offered.sendToProvider(request));
+    expect(captured.at(1)?.config?.tools?.at(0)?.functionDeclarations).toEqual([
+      expect.objectContaining({ name: "searchProfileNotes" }),
+    ]);
   });
 
   it("proves the tool-call round trip end to end: a scripted response that requests searchProfileNotes is actually invoked, and the real note content comes back", async () => {
@@ -171,7 +233,12 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
     };
     const client: GeminiSdkClient = { models: { generateContentStream } };
 
-    const port = createGeminiProvider({ client, profilesRoot, profileSlug: profile.slug });
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
     const events = port.sendToProvider({
       model: "gemini-2.5-flash",
       systemPrompt: "instructions",

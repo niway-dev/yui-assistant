@@ -200,6 +200,10 @@ export async function* runAsk(
     slug: request.profileSlug,
     confidential: profileDoc.confidential,
     model: profileDoc.model,
+    // The boundary travels with the request: a general Ask must resolve to
+    // a provider with no notes tool, or the model can read by tool call what
+    // this function refused to assemble.
+    sourceMode: mode,
   });
 
   if (!result.ok) {

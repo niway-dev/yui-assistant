@@ -46,6 +46,14 @@ export interface ReasoningProviderRequest {
   confidential: boolean;
   /** `profile.md`'s frontmatter `model:` override (D12) — for `local-llama` this is a catalog entry `id`. */
   model?: string | null;
+  /**
+   * The Ask's source boundary. A `general` Ask promises that no profile
+   * material leaves the machine, and `ask-session.ts` keeps that promise for
+   * everything it assembles itself — but a tool the model can call is a
+   * second door, so the boundary has to reach the place the tool is
+   * registered. Absent for a digest, which is never general.
+   */
+  sourceMode?: "context" | "general";
 }
 
 export interface ResolveReasoningProviderDeps {
@@ -257,6 +265,7 @@ export async function resolveReasoningProvider(
           client,
           profilesRoot: deps.profilesRoot,
           profileSlug: profile.slug,
+          withProfileNotesTool: profile.sourceMode !== "general",
         });
       },
       buildLocalPort: (_token) => {

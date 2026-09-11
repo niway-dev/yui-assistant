@@ -228,7 +228,12 @@ async function bootstrap(): Promise<void> {
   // `resolveProviderForAsk`/`resolveProviderForDigest` below for which
   // value each path passes and why.
   const resolveProviderWithMode = (
-    profile: { slug: string; confidential: boolean; model?: string | null },
+    profile: {
+      slug: string;
+      confidential: boolean;
+      model?: string | null;
+      sourceMode?: "context" | "general";
+    },
     reasoningMode: ReasoningMode,
   ) =>
     resolveReasoningProvider(profile, {
