@@ -62,7 +62,21 @@ export interface AskEvent extends BaseSessionEvent {
    */
   question: string | null;
   answer: string;
+  /** The one screenshot explicitly supplied to this Ask, if any. */
+  imageRef?: string;
+  /**
+   * Which source boundary produced this answer — the record of what the
+   * provider was actually given, written at the moment it was given. Absent
+   * on events logged before the boundary existed, and a renderer must read
+   * that absence as "unknown", never as `general`: claiming an old answer
+   * used nothing is exactly the kind of false assurance the source badges
+   * exist to prevent.
+   */
+  mode?: AskSourceMode;
 }
+
+/** Mirrors `AskRequest["mode"]` in the desktop app's shared types; this package cannot import from there, so the two are kept in step by `ask-session.ts`, their only writer. */
+export type AskSourceMode = "context" | "general";
 
 export interface ChecklistEvent extends BaseSessionEvent {
   kind: "checklist";

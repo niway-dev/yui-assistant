@@ -44,8 +44,14 @@ const FIXTURE_EVENTS: SessionEvent[] = [
     imageRef: "screenshots/shot-1.png",
     caption: "architecture diagram",
   },
-  { t: 25_000, kind: "ask", question: "what is D22?", answer: "the length-based cut" }, // screenshot attaches (5s < 30s window)
-  { t: 90_000, kind: "ask", question: "what is D23?", answer: "" }, // too far from the screenshot (60s > 30s) — no attachment; also pending (empty answer)
+  {
+    t: 25_000,
+    kind: "ask",
+    question: "what is D22?",
+    answer: "the length-based cut",
+    imageRef: "screenshots/shot-1.png",
+  }, // explicit Vision Ask attachment
+  { t: 90_000, kind: "ask", question: "what is D23?", answer: "" }, // carries no imageRef — no attachment; also pending (empty answer)
   { t: 95_000, kind: "checklist", itemId: "c1", status: "done" },
 ];
 

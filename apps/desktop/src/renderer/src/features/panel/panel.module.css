@@ -187,11 +187,24 @@
  * Pinned to the bottom on every tab (doc §8): you can ask from anywhere
  * without changing tab.
  */
+/*
+ * The composer never takes the thread's room. It used to have no ceiling at
+ * all: a streaming answer rendered inside it grew the footer until the body
+ * above collapsed to nothing, so the person could no longer see the thread
+ * they were asking about. The answer now streams into the thread instead; this
+ * cap is the structural guarantee behind that, so a long refusal or error line
+ * scrolls inside the footer rather than reopening the same collapse.
+ */
 .footer {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
   flex: 0 0 auto;
+  /* `vh`, not `%`: the panel is its own window, so the viewport is exact,
+     and this cap cannot silently become `none` if a wrapper ever loses its
+     definite height. */
+  max-height: 40vh;
+  overflow-y: auto;
   border-top: 1px solid var(--ov-line);
   padding-top: 0.625rem;
 }
@@ -199,12 +212,4 @@
 .footer > section {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-/* Inside the composer, so it must not look like a second primary next to Ask:
-   quiet fill, same height, no border of its own. */
-.composerCapture {
-  flex: 0 0 auto;
-  min-height: 28px;
-  color: var(--ov-t2);
 }

@@ -1,9 +1,11 @@
 import { memo } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
+import { AnswerMarkdown } from "./answer-markdown";
 import { rowKey } from "./row-key";
 import { RowMeta } from "./row-meta";
 import { ScreenshotImage } from "./screenshot-image";
+import { SourceBadges } from "./source-badges";
 import styles from "./ask-bubble.module.css";
 import { useRenderCount } from "./use-render-count";
 
@@ -56,9 +58,15 @@ function AskBubbleImpl({ row, focused, locale }: AskBubbleProps) {
           exchange (`session-context.ts`), and stamping the answer with the
           question's time would claim a second one the event never captured. */}
       <RowMeta label={t("thread.speakerAssistant")} author="assistant" />
-      <p className={isCompleted ? styles.answer : styles.pending}>
-        {isCompleted ? row.answer : t("thread.answerPending")}
-      </p>
+      {isCompleted ? (
+        <AnswerMarkdown text={row.answer} />
+      ) : (
+        <p className={styles.pending}>{t("thread.answerPending")}</p>
+      )}
+      {/* Only under a finished answer: while one is still streaming there is
+          no request to report on, and a badge that appeared before the
+          material had been sent would be a promise rather than a record. */}
+      {isCompleted && <SourceBadges row={row} />}
     </div>
   );
 }
@@ -70,6 +78,7 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.answer === next.row.answer &&
     prev.row.t === next.row.t &&
     prev.row.attachedScreenshot?.imageRef === next.row.attachedScreenshot?.imageRef &&
+    prev.row.mode === next.row.mode &&
     prev.focused === next.focused
   );
 }

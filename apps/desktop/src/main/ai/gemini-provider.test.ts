@@ -13,7 +13,11 @@ import { createProfile, writeNote } from "@invisible-assistant/overlay-core/prof
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createGeminiProvider } from "./gemini-provider";
-import type { GeminiSdkClient, GeminiStreamChunk } from "./gemini-sdk-types";
+import type {
+  GeminiGenerateContentParams,
+  GeminiSdkClient,
+  GeminiStreamChunk,
+} from "./gemini-sdk-types";
 
 async function* streamOf(chunks: GeminiStreamChunk[]): AsyncGenerator<GeminiStreamChunk> {
   for (const chunk of chunks) yield chunk;
@@ -43,7 +47,12 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
       ]);
     const client: GeminiSdkClient = { models: { generateContentStream } };
 
-    const port = createGeminiProvider({ client, profilesRoot, profileSlug: profile.slug });
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
     const events = port.sendToProvider({
       model: "gemini-2.5-flash",
       systemPrompt: "You are a test assistant.",
@@ -56,7 +65,7 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
     expect(result.toolCalls).toEqual([]);
   });
 
-  it("surfaces an error event (not a thrown exception) when the SDK call fails", async () => {
+  it("surfaces an SDK failure as an error event carrying an actionable message, never the raw provider text", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const client: GeminiSdkClient = {
       models: {
@@ -66,14 +75,129 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
       },
     };
 
-    const port = createGeminiProvider({ client, profilesRoot, profileSlug: profile.slug });
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
     const events = port.sendToProvider({
       model: "gemini-2.5-flash",
       systemPrompt: "instructions",
       messages: [{ role: "user", content: "hi" }],
     });
 
-    await expect(collectProviderResponse(events)).rejects.toThrow(/simulated failure/);
+    // A live call is the worst possible place to read a provider stack trace.
+    // `friendlyGeminiError` is the seam that decides what a person sees, so
+    // this asserts the boundary holds all the way out through the port.
+    await expect(collectProviderResponse(events)).rejects.toThrow(
+      "Gemini is unavailable right now. Try again in a moment.",
+    );
+  });
+
+  /**
+   * The roadmap's P0 acceptance criterion
+   * (`docs/specs/2026-09-10-contextual-vision-ask-roadmap.md`): a Vision Ask
+   * must reach the provider as real image bytes. Every earlier layer already
+   * had coverage, but nothing asserted the last hop, which is precisely where
+   * the product's old false claim lived — a screenshot named in prose to a
+   * model that never received it. This pins the wire shape the SDK sees.
+   */
+  it("sends a Vision Ask's image to the SDK as inline bytes, not as prose naming a file", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+
+    let capturedParams: GeminiGenerateContentParams | undefined;
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          capturedParams = params;
+          return streamOf([
+            {
+              candidates: [
+                { content: { parts: [{ text: "A failing test." }] }, finishReason: "STOP" },
+              ],
+            },
+          ]);
+        },
+      },
+    };
+
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
+    await collectProviderResponse(
+      port.sendToProvider({
+        model: "gemini-2.5-flash",
+        systemPrompt: "instructions",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "What is wrong on this screen?" },
+              { type: "image", mimeType: "image/png", base64Data: "ZmFrZS1wbmctYnl0ZXM=" },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const parts = capturedParams?.contents.at(0)?.parts ?? [];
+    expect(parts).toContainEqual({
+      inlineData: { mimeType: "image/png", data: "ZmFrZS1wbmctYnl0ZXM=" },
+    });
+    // The bytes travel as bytes. A base64 blob leaking into a text part would
+    // both blow the token budget and defeat the point of sending an image.
+    for (const part of parts) expect(part.text ?? "").not.toContain("ZmFrZS1wbmctYnl0ZXM=");
+  });
+
+  /**
+   * A general Ask promises that no profile material leaves the machine.
+   * `ask-session.ts` keeps that for everything it assembles, but a tool the
+   * model may call is a second door: with `searchProfileNotes` registered,
+   * the model could read by tool call what the prompt withheld. This pins
+   * the door shut at the wire — the SDK request carries no tools at all.
+   */
+  it("offers the SDK no tools when the notes tool is withheld, and exactly one when it is not", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const captured: GeminiGenerateContentParams[] = [];
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          captured.push(params);
+          return streamOf([
+            { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] },
+          ]);
+        },
+      },
+    };
+    const request = {
+      model: "gemini-2.5-flash",
+      systemPrompt: "instructions",
+      messages: [{ role: "user" as const, content: "hi" }],
+    };
+
+    const withheld = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+    });
+    await collectProviderResponse(withheld.sendToProvider(request));
+    expect(captured.at(0)?.config?.tools).toBeUndefined();
+
+    const offered = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
+    await collectProviderResponse(offered.sendToProvider(request));
+    expect(captured.at(1)?.config?.tools?.at(0)?.functionDeclarations).toEqual([
+      expect.objectContaining({ name: "searchProfileNotes" }),
+    ]);
   });
 
   it("proves the tool-call round trip end to end: a scripted response that requests searchProfileNotes is actually invoked, and the real note content comes back", async () => {
@@ -109,7 +233,12 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
     };
     const client: GeminiSdkClient = { models: { generateContentStream } };
 
-    const port = createGeminiProvider({ client, profilesRoot, profileSlug: profile.slug });
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
     const events = port.sendToProvider({
       model: "gemini-2.5-flash",
       systemPrompt: "instructions",

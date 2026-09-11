@@ -1,8 +1,9 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { AudioLines, Camera, GripVertical, ListChecks, Minimize2, Sparkles } from "lucide-react";
+import { AudioLines, GripVertical, ListChecks, Minimize2, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { AskPanel } from "@renderer/features/ask/ask-panel";
+import { AskPanel, type PendingAsk } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
 import type { SessionEvent } from "@shared/types";
 import { AnswersTab } from "./answers-tab";
@@ -65,6 +66,61 @@ export interface PanelProps {
  */
 export function Panel(props: PanelProps) {
   const t = useTranslations();
+  // The in-flight exchange, owned here so the thread can render it and the
+  // composer stays a fixed height. `t` is stamped once, when the ask starts:
+  // re-reading the clock on every streamed token would change the row's key
+  // and remount the bubble mid-answer. Mirrored in a ref so the callback can
+  // tell a new ask from the continuation of the current one without being
+  // recreated on every token.
+  const [pendingAsk, setPendingAsk] = useState<(PendingAsk & { t: number }) | null>(null);
+  const pendingRef = useRef<(PendingAsk & { t: number }) | null>(null);
+  const [askStartCount, setAskStartCount] = useState(0);
+  const onPendingAskChange = useCallback((pending: PendingAsk | null): void => {
+    const previous = pendingRef.current;
+    let next: (PendingAsk & { t: number }) | null;
+    if (!pending) {
+      // The composer has moved on. A settled answer stays until its durable
+      // event arrives (the effect below), because "the provider finished" and
+      // "the log has it" are different moments, and the row must not blink
+      // out in between — nor vanish for good if the save fails.
+      next = previous?.settled ? previous : null;
+    } else {
+      const isNewAsk = !previous || (previous.settled && !pending.settled);
+      next = { ...pending, t: isNewAsk && previous ? Date.now() : (previous?.t ?? Date.now()) };
+      if (isNewAsk) setAskStartCount((count) => count + 1);
+    }
+    pendingRef.current = next;
+    setPendingAsk(next);
+  }, []);
+
+  // The durable event replaces the provisional row: once the log holds an ask
+  // that says the same thing, from this ask's own moment or later, the copy
+  // the composer reported has done its job.
+  useEffect(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    const landed = props.events.some(
+      (event) =>
+        event.kind === "ask" &&
+        event.t >= pending.t &&
+        event.question === pending.question &&
+        event.answer === pending.answer,
+    );
+    if (!landed) return;
+    pendingRef.current = null;
+    setPendingAsk(null);
+  }, [props.events, pendingAsk]);
+
+  // Asking takes you to the thread. The composer is reachable from every tab,
+  // but the exchange it starts lives in one place; from Answers or Checklist
+  // the answer would otherwise stream somewhere the person cannot see.
+  const tabRef = useRef(props.tab);
+  tabRef.current = props.tab;
+  const selectTabRef = useRef(props.onSelectTab);
+  selectTabRef.current = props.onSelectTab;
+  useEffect(() => {
+    if (askStartCount > 0 && tabRef.current !== "thread") selectTabRef.current("thread");
+  }, [askStartCount]);
 
   const askCount = props.events.filter((event) => event.kind === "ask").length;
 
@@ -129,7 +185,11 @@ export function Panel(props: PanelProps) {
         data-testid="panel-body"
       >
         {props.tab === "thread" ? (
-          <ThreadTab events={props.events} sessionStartedAt={props.sessionStartedAt} />
+          <ThreadTab
+            events={props.events}
+            sessionStartedAt={props.sessionStartedAt}
+            pendingAsk={pendingAsk}
+          />
         ) : props.tab === "answers" ? (
           <AnswersTab events={props.events} />
         ) : (
@@ -140,16 +200,7 @@ export function Panel(props: PanelProps) {
       <footer className={styles.footer} data-testid="panel-footer">
         <AskPanel
           placeholder={t("panel.composerPlaceholder")}
-          trailing={
-            <Button
-              variant="ghost"
-              className={`${styles.noDrag} ${styles.composerCapture}`}
-              onClick={() => void window.api.thread.captureScreenshot()}
-            >
-              <Camera size={15} aria-hidden="true" />
-              {t("panel.capture")}
-            </Button>
-          }
+          onPendingAskChange={onPendingAskChange}
         />
       </footer>
     </section>

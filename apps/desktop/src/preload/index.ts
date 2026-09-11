@@ -121,6 +121,7 @@ const api: DesktopApi = {
   thread: {
     getEvents: () => ipcRenderer.invoke(IPC_CHANNELS.threadGetEvents),
     captureScreenshot: () => ipcRenderer.invoke(IPC_CHANNELS.threadCaptureScreenshot),
+    captureScreenshotForAsk: () => ipcRenderer.invoke(IPC_CHANNELS.threadCaptureScreenshotForAsk),
     onEventAppended: (listener: (event: SessionEvent) => void) => {
       const handler = (_event: unknown, appended: SessionEvent): void => listener(appended);
       ipcRenderer.on(IPC_CHANNELS.threadEventAppended, handler);
@@ -156,6 +157,11 @@ const api: DesktopApi = {
       const handler = (): void => listener();
       ipcRenderer.on(IPC_CHANNELS.askAboutTheCall, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.askAboutTheCall, handler);
+    },
+    onAnalyzeScreen: (listener: () => void) => {
+      const handler = (): void => listener();
+      ipcRenderer.on(IPC_CHANNELS.askAnalyzeScreen, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.askAnalyzeScreen, handler);
     },
   },
   transcription: {

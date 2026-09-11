@@ -42,6 +42,23 @@ export interface GeminiTextAdapterConfig {
 }
 
 /**
+ * Gemini returns quota failures as a nested JSON string. That is useful to a
+ * log, but hostile in a live-call UI; turn the known, recoverable 429 into an
+ * action a person can take and never leak the provider payload to them.
+ */
+export function friendlyGeminiError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  if (/\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i.test(raw)) {
+    const retry = /retry(?:\s+in\s+|Delay[^0-9]*)(\d+(?:\.\d+)?)\s*(?:seconds?|s)\b/i.exec(raw);
+    const seconds = retry?.[1] ? Math.max(1, Math.ceil(Number(retry[1]))) : null;
+    return seconds
+      ? `Gemini has reached its request limit. Try again in about ${seconds} seconds.`
+      : "Gemini has reached its request limit. Try again shortly, or check your plan and billing.";
+  }
+  return "Gemini is unavailable right now. Try again in a moment.";
+}
+
+/**
  * `chat()`'s engine threads the SAME tool array a caller passed to `chat({tools: [...]})`
  * down into `options.tools` on every `chatStream` call (this is how the
  * engine re-invokes the adapter with the same tools available on a
@@ -186,8 +203,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
       yield* this.processStream(stream, { runId, threadId, messageId, logger });
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "An unknown error occurred calling Gemini.";
+      const message = friendlyGeminiError(error);
       logger.errors("gemini.chatStream fatal", { error, source: "gemini.chatStream" });
       yield {
         type: EventType.RUN_ERROR,

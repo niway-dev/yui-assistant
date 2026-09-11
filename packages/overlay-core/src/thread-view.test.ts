@@ -7,7 +7,6 @@ import type {
   SpeechEvent,
 } from "./session-context";
 import {
-  DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS,
   DEFAULT_SPEECH_HARD_SPAN_MS,
   DEFAULT_SPEECH_MERGE_WINDOW_MS,
   DEFAULT_SPEECH_SOFT_SPAN_MS,
@@ -35,11 +34,12 @@ const screen = (t: number, imageRef: string, caption?: string): ScreenEvent => (
   imageRef,
   ...(caption ? { caption } : {}),
 });
-const ask = (t: number, question: string | null, answer: string): AskEvent => ({
+const ask = (t: number, question: string | null, answer: string, imageRef?: string): AskEvent => ({
   t,
   kind: "ask",
   question,
   answer,
+  ...(imageRef ? { imageRef } : {}),
 });
 const checklist = (t: number, itemId: string, status: string): ChecklistEvent => ({
   t,
@@ -166,27 +166,31 @@ describe("projectThread — screen rows", () => {
   });
 });
 
-describe("projectThread — screenshot attaches to the next question", () => {
-  it("attaches a screenshot within the 30s window", () => {
-    const rows = projectThread([screen(0, "shot1"), ask(5000, "what is this?", "a diagram")]);
-    const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
-    expect(askRow.attachedScreenshot).toEqual({ imageRef: "shot1", t: 0 });
-  });
-
-  it("attaches exactly at the 30s boundary (inclusive)", () => {
+describe("projectThread — screenshot belongs to its explicit Ask", () => {
+  it("attaches only an image reference carried by the Ask", () => {
     const rows = projectThread([
-      screen(0, "shot1"),
-      ask(DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS, "q", "a"),
+      screen(0, "unrelated"),
+      ask(5000, "what is this?", "a diagram", "screenshots/ask.png"),
     ]);
     const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
-    expect(askRow.attachedScreenshot).toEqual({ imageRef: "shot1", t: 0 });
+    expect(askRow.attachedScreenshot).toEqual({ imageRef: "screenshots/ask.png", t: 5000 });
   });
 
-  it("does not attach a screenshot past the 30s window", () => {
-    const rows = projectThread([
-      screen(0, "shot1"),
-      ask(DEFAULT_SCREENSHOT_ATTACH_WINDOW_MS + 1, "q", "a"),
-    ]);
+  it("passes the recorded source mode through, and leaves it absent when the event has none", () => {
+    const [withMode] = projectThread([
+      { t: 1000, kind: "ask", question: "q", answer: "a", mode: "general" },
+    ]) as AskThreadRow[];
+    expect(withMode?.mode).toBe("general");
+
+    // An event logged before the mode existed. The projection must not invent
+    // one: the source badges read this field, and a default would make them
+    // assert something about a request nobody recorded.
+    const [legacy] = projectThread([ask(1000, "q", "a")]) as AskThreadRow[];
+    expect(legacy?.mode).toBeUndefined();
+  });
+
+  it("never claims a preceding standalone screenshot belongs to an Ask", () => {
+    const rows = projectThread([screen(0, "shot1"), ask(5000, "q", "a")]);
     const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
     expect(askRow.attachedScreenshot).toBeUndefined();
   });
@@ -205,20 +209,6 @@ describe("projectThread — screenshot attaches to the next question", () => {
   it("passes a null question (asked about the call) through unchanged, never substituting an empty string", () => {
     const rows = projectThread([ask(1000, null, "nothing yet")]);
     expect((rows[0] as AskThreadRow).question).toBeNull();
-  });
-
-  it("attaches the most recent of several preceding screenshots, not an older one", () => {
-    const rows = projectThread([screen(0, "shot1"), screen(5000, "shot2"), ask(6000, "q", "a")]);
-    const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
-    expect(askRow.attachedScreenshot).toEqual({ imageRef: "shot2", t: 5000 });
-  });
-
-  it("respects a custom screenshotAttachWindowMs override", () => {
-    const rows = projectThread([screen(0, "shot1"), ask(5000, "q", "a")], {
-      screenshotAttachWindowMs: 1000,
-    });
-    const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
-    expect(askRow.attachedScreenshot).toBeUndefined();
   });
 });
 
@@ -389,7 +379,7 @@ describe("projectThread — mixed realistic sequence", () => {
       speech(3000, "me", "Sure, so it was a"),
       speech(4100, "me", "migration project."),
       screen(10_000, "shot1", "architecture diagram"),
-      ask(12_000, "what does this diagram show?", "the migration's target architecture"),
+      ask(12_000, "what does this diagram show?", "the migration's target architecture", "shot1"),
       checklist(12_500, "mention-metrics", "done"),
     ];
 
@@ -416,7 +406,7 @@ describe("projectThread — mixed realistic sequence", () => {
         question: "what does this diagram show?",
         answer: "the migration's target architecture",
         t: 12_000,
-        attachedScreenshot: { imageRef: "shot1", t: 10_000 },
+        attachedScreenshot: { imageRef: "shot1", t: 12_000 },
       },
       { kind: "checklist", itemId: "mention-metrics", status: "done", t: 12_500 },
     ]);

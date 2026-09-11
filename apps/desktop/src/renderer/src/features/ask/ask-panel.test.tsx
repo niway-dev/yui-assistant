@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
-import { AskPanel } from "./ask-panel";
+import { AskPanel, type PendingAsk } from "./ask-panel";
 
 const t = messages.en.ask;
 
@@ -16,8 +16,15 @@ async function waitForComposerReady(): Promise<HTMLElement> {
 }
 
 describe("AskPanel (D15: a single entry point for asking)", () => {
-  it("submits a question against the session's profile and shows the streamed preview", async () => {
+  /**
+   * The composer reports the exchange upward and renders none of it. It used
+   * to print the streaming answer under the input, which grew the footer token
+   * by token and pushed the composer up the window mid-answer — the panel is a
+   * fixed viewport, and an answer must never change where its controls are.
+   */
+  it("reports the question and the streaming answer upward instead of rendering them", async () => {
     const user = userEvent.setup();
+    const pending: (PendingAsk | null)[] = [];
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
       askEvents: [
@@ -25,15 +32,90 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
         { type: "text-delta", text: "answer is 42." },
       ],
     });
-    renderWithProviders(<AskPanel />);
+    const { container } = renderWithProviders(
+      <AskPanel onPendingAskChange={(next) => pending.push(next)} />,
+    );
 
     const input = await waitForComposerReady();
     await user.type(input, "What is the answer?");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() =>
-      expect(screen.getByTestId("ask-preview")).toHaveTextContent("The answer is 42."),
+      expect(pending.at(-1)).toEqual({
+        question: "What is the answer?",
+        answer: "The answer is 42.",
+        settled: false,
+      }),
     );
+    expect(container).not.toHaveTextContent("The answer is 42.");
+  });
+
+  it("stops reporting a pending ask once the exchange is no longer in flight", async () => {
+    const user = userEvent.setup();
+    const pending: (PendingAsk | null)[] = [];
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [{ type: "refused", reason: "This profile is marked confidential." }],
+    });
+    renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "What did we agree?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    // A refused ask leaves no row behind: the thread must not keep showing a
+    // question that was never sent.
+    await waitFor(() => expect(pending.at(-1)).toBeNull());
+  });
+
+  /**
+   * The "about the call" shortcut types nothing, and used to report nothing:
+   * its answer streamed under whatever question was typed last, or nowhere at
+   * all as the session's first ask. `null` is a real question here, exactly
+   * as `AskEvent.question` records it, and must be reported as one.
+   */
+  it("reports the about-the-call shortcut as an in-flight ask with a null question", async () => {
+    const pending: ({ question: string | null; answer: string } | null)[] = [];
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [{ type: "text-delta", text: "They asked about latency." }],
+    });
+    renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+    await waitForComposerReady();
+
+    act(() => state.emitAskAboutTheCall());
+
+    await waitFor(() =>
+      expect(pending.at(-1)).toEqual({
+        question: null,
+        answer: "They asked about latency.",
+        settled: false,
+      }),
+    );
+  });
+
+  /**
+   * "The provider finished" and "the log has it" are different moments. The
+   * composer keeps reporting the final text as settled so the thread can hold
+   * the row until the durable event replaces it, instead of blinking it out.
+   */
+  it("keeps reporting a finished answer as settled rather than dropping it on done", async () => {
+    const user = userEvent.setup();
+    const pending: ({ question: string | null; answer: string; settled: boolean } | null)[] = [];
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [{ type: "done", text: "Four.", finishReason: "stop" }],
+    });
+    renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "2 + 2?{Enter}");
+
+    await waitFor(() =>
+      expect(pending.at(-1)).toEqual({ question: "2 + 2?", answer: "Four.", settled: true }),
+    );
+    // And it stays that way: the composer never follows `done` with a null.
+    expect(pending.filter((entry) => entry === null)).toHaveLength(1); // the initial mount only
   });
 
   /**
@@ -68,11 +150,86 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     });
     renderWithProviders(<AskPanel />);
 
-    const input = (await waitForComposerReady()) as HTMLInputElement;
+    const input = (await waitForComposerReady()) as HTMLTextAreaElement;
     await user.type(input, "hello");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     expect(input.value).toBe("");
+  });
+
+  it("sends a general-chat ask without a capture cutoff and shows processing in the composer", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "What is 2 + 2?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ mode: "general", captureCutoff: null });
+    expect(screen.getByPlaceholderText("Processing your question…")).toBeDisabled();
+  });
+
+  it("sends a general Ask with Enter", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "Help me now{Enter}");
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ question: "Help me now", mode: "general" });
+  });
+
+  it("captures and sends an image when the screen-analysis shortcut fires", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "Solve this code problem");
+    act(() => state.emitAnalyzeScreen());
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.captureScreenshotForAskCalls).toBe(1);
+    expect(state.threadEvents).toHaveLength(0);
+    expect(state.askCalls[0]).toMatchObject({
+      question: "Solve this code problem",
+      imageRef: "screenshots/ask-capture.png",
+    });
+  });
+
+  /**
+   * Capture and the global shortcut both run a Vision Ask now, so this is the
+   * only surviving way to file a screenshot the roadmap still calls a
+   * standalone `screen` event. Without a test, retiring the whole durable
+   * event kind is a one-line accident nobody notices.
+   */
+  it("files a standalone screen event, asking nothing, from the save-screenshot control", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    await waitForComposerReady();
+    await user.click(screen.getByRole("button", { name: "Save a screenshot to the thread" }));
+
+    await waitFor(() => expect(state.threadEvents).toHaveLength(1));
+    expect(state.threadEvents[0]).toMatchObject({ kind: "screen" });
+    expect(state.askCalls).toHaveLength(0);
+    expect(state.captureScreenshotForAskCalls).toBe(0);
   });
 
   it("shows the refusal reason when the confidential hard stop refuses the ask", async () => {
@@ -85,7 +242,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     const input = await waitForComposerReady();
     await user.type(input, "What did we agree?");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await user.click(screen.getByRole("button", { name: "Ask with my context" }));
 
     expect(await screen.findByText(/not sent.*confidential/i)).toBeInTheDocument();
   });
@@ -152,7 +309,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     const input = await waitForComposerReady();
     await user.type(input, "What did they just say?");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await user.click(screen.getByRole("button", { name: "Ask with my context" }));
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
     expect(state.askCalls[0]?.captureCutoff).not.toBeNull();

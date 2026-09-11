@@ -273,6 +273,15 @@
     "screenshotLoading": "Loading screenshot…",
     "screenshotUnavailable": "Screenshot unavailable",
     "answerPending": "Waiting for an answer…",
+    "sourcesLabel": "What this answer used",
+    "sourceScreen": "Screen",
+    "sourceScreenTitle": "The assistant was sent the screenshot shown above.",
+    "sourceLiveCall": "Live call",
+    "sourceLiveCallTitle": "The assistant was sent this call's transcript up to the moment you asked.",
+    "sourceProfile": "Profile",
+    "sourceProfileTitle": "The assistant was sent this profile's instructions, notes, checklist and history.",
+    "sourceGeneral": "General",
+    "sourceGeneralTitle": "Your question only. No transcript, notes, checklist or history left this machine.",
     "checklistItem": "Checklist item {itemId}",
     "captureButton": "Capture screenshot",
     "capturing": "Capturing…",
@@ -283,6 +292,10 @@
     "questionPlaceholder": "Ask something grounded in this profile's notes and the thread so far…",
     "submit": "Ask",
     "asking": "Asking…",
+    "processing": "Processing your question…",
+    "modeLabel": "Ask mode",
+    "contextMode": "Ask with my context",
+    "shortcuts": "Enter: ask · ⌘/Ctrl + Enter: analyze screen",
     "refused": "Not sent: {reason}",
     "error": "{message}",
     "toolCallNotice": "Searching your notes…",
@@ -403,6 +416,7 @@
     "sessionStarted": "{time} · session started",
     "comingSoon": "This tab is coming in the next update.",
     "composerPlaceholder": "Ask about the call, your notes, or the screen",
-    "capture": "Capture"
+    "capture": "Capture",
+    "saveScreenshot": "Save a screenshot to the thread"
   }
 }

@@ -90,9 +90,19 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     return event;
   };
 
+  const captureForAsk = async (): Promise<{ imageRef: string } | null> => {
+    const screenshotsRoot = options.getScreenshotsRoot();
+    if (!screenshotsRoot) return null;
+    const captured = await captureScreenshot(options.getCaptureDisplayId());
+    if (!captured) return null;
+    const saved = await saveScreenshotPng(screenshotsRoot, captured.pngBuffer, Date.now());
+    return { imageRef: saved.imageRef };
+  };
+
   ipcMain.handle(IPC_CHANNELS.threadGetEvents, () => options.eventLog.readAll());
 
   ipcMain.handle(IPC_CHANNELS.threadCaptureScreenshot, () => captureAndAppend());
+  ipcMain.handle(IPC_CHANNELS.threadCaptureScreenshotForAsk, () => captureForAsk());
 
   ipcMain.handle(IPC_CHANNELS.threadGetScreenshot, (_event, imageRef: unknown) => {
     if (typeof imageRef !== "string") {

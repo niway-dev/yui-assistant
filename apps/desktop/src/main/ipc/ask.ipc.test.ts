@@ -288,6 +288,21 @@ describe("registerAskIpc — the askAboutTheCall relay (main -> the panel window
     expect(sentTo).toEqual([]);
   });
 
+  it("sends screen analysis to the panel window only", () => {
+    const panel = fakePanelWindow();
+    const askIpc = registerAskIpc({
+      askSessionDeps: scriptedDeps(),
+      getPanelWindow: () => panel.window,
+    });
+
+    askIpc.broadcastAnalyzeScreen();
+
+    expect(panel.sentToPanel).toEqual([
+      { channel: IPC_CHANNELS.askAnalyzeScreen, payload: undefined },
+    ]);
+    expect(sentTo).toEqual([]);
+  });
+
   it("resolves the panel window fresh on every call, never a value captured once", () => {
     const first = fakePanelWindow();
     const second = fakePanelWindow();

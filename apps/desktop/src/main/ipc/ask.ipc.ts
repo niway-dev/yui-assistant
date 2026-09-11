@@ -44,6 +44,7 @@ export interface AskIpc {
    * to run one with no typed question; it never runs an ask itself.
    */
   broadcastAskAboutTheCall(): void;
+  broadcastAnalyzeScreen(): void;
 }
 
 const VALID_DECISIONS = new Set<string>(["wait", "proceed", "cancel"]);
@@ -62,6 +63,12 @@ function isValidAskRequest(value: unknown): value is AskRequest {
     if (typeof candidate["question"] !== "string" || candidate["question"].trim().length === 0)
       return false;
   }
+  if (
+    candidate["mode"] !== undefined &&
+    candidate["mode"] !== "context" &&
+    candidate["mode"] !== "general"
+  )
+    return false;
   // `undefined` is as absent as a missing key: `AskRequest.imageRef` is
   // optional, and Electron's structured clone *preserves* a key whose value is
   // `undefined` rather than dropping it — so `{ imageRef: undefined }`, which
@@ -257,6 +264,9 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     },
     broadcastAskAboutTheCall: () => {
       options.getPanelWindow()?.webContents.send(IPC_CHANNELS.askAboutTheCall);
+    },
+    broadcastAnalyzeScreen: () => {
+      options.getPanelWindow()?.webContents.send(IPC_CHANNELS.askAnalyzeScreen);
     },
   };
 }

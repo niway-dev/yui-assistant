@@ -61,6 +61,107 @@ function installPanelApi(overrides: Parameters<typeof installFakeApi>[0] = {}) {
   });
 }
 
+/**
+ * A harness whose `events` prop can be changed from the test, standing in
+ * for main's `thread:event-appended` broadcast reaching the panel's owner.
+ */
+function LiveEventsHarness({
+  handle,
+  initialTab = "thread",
+}: {
+  handle: { setEvents?: (events: SessionEvent[]) => void };
+  initialTab?: PanelTab;
+}) {
+  const [events, setEvents] = useState<SessionEvent[]>([]);
+  const [tab, setTab] = useState<PanelTab>(initialTab);
+  handle.setEvents = setEvents;
+  return (
+    <Panel
+      tab={tab}
+      onSelectTab={setTab}
+      onCollapse={vi.fn()}
+      events={events}
+      sessionStartedAt={STARTED_AT}
+      checklist={null}
+    />
+  );
+}
+
+/**
+ * The layout defect these guard: the streaming answer used to render inside
+ * the composer, which lives in the footer. The footer never shrinks and the
+ * body can shrink to nothing, so a long answer pushed the composer to the top
+ * of the window and the thread out of existence. jsdom measures no pixels;
+ * what it can prove is the containment that makes the pixels come out right —
+ * the answer is a child of the scroll container, never of the footer.
+ */
+describe("Panel — the in-flight exchange", () => {
+  const LONG_ANSWER = "A line of the answer. ".repeat(200).trim();
+
+  it("streams the answer inside the thread's scroll container, never inside the footer", async () => {
+    const user = userEvent.setup();
+    installPanelApi({ askEvents: [{ type: "text-delta", text: LONG_ANSWER }] });
+    await renderPanel({ events: [] });
+
+    await user.type(screen.getByPlaceholderText(t.composerPlaceholder), "Explain this{Enter}");
+
+    const thread = await screen.findByTestId("thread-view");
+    await waitFor(() => expect(thread).toHaveTextContent("A line of the answer."));
+    expect(screen.getByTestId("panel-footer")).not.toHaveTextContent("A line of the answer.");
+    // The question is in the same row as its answer, not in the footer either.
+    expect(within(thread).getByText("Explain this")).toBeInTheDocument();
+  });
+
+  it("switches to the Thread tab when an ask starts from another tab", async () => {
+    const user = userEvent.setup();
+    installPanelApi({ askEvents: [{ type: "text-delta", text: "Streaming…" }] });
+    await renderPanel({ events: [], initialTab: "answers" });
+    expect(screen.getByRole("tab", { name: new RegExp(`^${t.answers}`) })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.type(screen.getByPlaceholderText(t.composerPlaceholder), "Where am I?{Enter}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: t.thread })).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(await screen.findByTestId("thread-view")).toHaveTextContent("Streaming…");
+  });
+
+  it("keeps a finished answer on screen until its durable event lands, then shows exactly one copy", async () => {
+    const user = userEvent.setup();
+    installPanelApi({ askEvents: [{ type: "done", text: "Four.", finishReason: "stop" }] });
+    const handle: { setEvents?: (events: SessionEvent[]) => void } = {};
+    renderWithProviders(<LiveEventsHarness handle={handle} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await user.type(screen.getByPlaceholderText(t.composerPlaceholder), "2 + 2?{Enter}");
+    await waitFor(() => expect(screen.getAllByText("Four.")).toHaveLength(1));
+
+    // Main emits `done` before it writes the event. Nothing has landed yet,
+    // and the answer must not blink out in the gap.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getAllByText("Four.")).toHaveLength(1);
+
+    // The durable event arrives: the provisional row yields to it, and there
+    // is never a frame with two copies or with none.
+    act(() =>
+      handle.setEvents?.([
+        { t: Date.now() + 1, kind: "ask", question: "2 + 2?", answer: "Four.", mode: "general" },
+      ]),
+    );
+    expect(screen.getAllByText("Four.")).toHaveLength(1);
+    // Only the durable row carries a source badge; its presence proves the
+    // copy on screen is the log's, not the composer's.
+    expect(screen.getByRole("list", { name: messages.en.thread.sourcesLabel })).toBeInTheDocument();
+  });
+});
+
 describe("Panel — header", () => {
   it("renders the three tabs the spec names, with Thread selected", async () => {
     installPanelApi();
@@ -147,6 +248,21 @@ describe("Panel — body", () => {
 });
 
 describe("Panel — composer", () => {
+  it("puts a submitted question in the thread immediately while the composer processes it", async () => {
+    const user = userEvent.setup();
+    installPanelApi({ askEvents: [] });
+    await renderPanel({ events: [] });
+
+    const composer = screen.getByPlaceholderText(t.composerPlaceholder);
+    await user.type(composer, "What did we agree?");
+    await user.click(
+      within(screen.getByTestId("panel-footer")).getByRole("button", { name: "Ask" }),
+    );
+
+    expect(await screen.findByText("What did we agree?")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Processing your question…")).toBeDisabled();
+  });
+
   it("is the existing AskPanel, asking with the panel's own placeholder", async () => {
     const user = userEvent.setup();
     const state = installPanelApi();
@@ -162,14 +278,17 @@ describe("Panel — composer", () => {
     expect(state.askCalls[0]?.question).toBe("what did they just say?");
   });
 
-  it("captures the screen from the composer's Capture button", async () => {
+  it("captures the screen and starts a Vision Ask from the composer's Capture button", async () => {
     const user = userEvent.setup();
     const state = installPanelApi();
     await renderPanel();
 
     await user.click(screen.getByRole("button", { name: t.capture }));
 
-    await waitFor(() => expect(state.captureScreenshotCalls).toBe(1));
+    await waitFor(() => expect(state.captureScreenshotForAskCalls).toBe(1));
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]?.imageRef).toBe("screenshots/ask-capture.png");
+    expect(state.threadEvents).toHaveLength(0);
   });
 
   /**

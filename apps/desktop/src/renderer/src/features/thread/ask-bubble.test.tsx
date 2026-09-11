@@ -140,3 +140,109 @@ describe("AskBubble attribution", () => {
     expect(screen.getByText(messages.en.thread.answerPending)).toBeInTheDocument();
   });
 });
+
+/**
+ * Every provider answers in Markdown, and the thread used to print it
+ * verbatim — literal asterisks and fences in the one surface read mid-call.
+ */
+describe("AskBubble markdown", () => {
+  it("renders an answer's markdown instead of printing its syntax", () => {
+    installFakeApi();
+    const row = {
+      ...COMPLETED,
+      answer: "**What matters:**\n\n```ts\nconst sum = 1;\n```",
+    } satisfies AskThreadRow;
+    const { container } = renderWithProviders(<AskBubble row={row} focused={false} locale="en" />);
+
+    expect(container.querySelector("strong")).toHaveTextContent("What matters:");
+    expect(container.querySelector("pre code")).toHaveTextContent("const sum = 1;");
+    expect(container).not.toHaveTextContent("**");
+    expect(container).not.toHaveTextContent("```");
+  });
+
+  /**
+   * A model's answer is untrusted input rendered in a privileged renderer.
+   * `react-markdown` escapes embedded HTML by default, and that default is the
+   * boundary — this fails the day someone adds `rehype-raw` to "fix" a table.
+   */
+  it("never turns HTML inside an answer into live elements", () => {
+    installFakeApi();
+    const row = {
+      ...COMPLETED,
+      answer: 'Look: <img src="x" onerror="alert(1)"> and <script>alert(2)</script>',
+    } satisfies AskThreadRow;
+    const { container } = renderWithProviders(<AskBubble row={row} focused={false} locale="en" />);
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+  });
+});
+
+/**
+ * The roadmap's *Privacy boundary*: "Source badges in the answer make the
+ * material used visible after the fact." These assert the badges report the
+ * durable record rather than inferring anything from the answer's wording.
+ */
+describe("AskBubble source badges", () => {
+  const sources = { name: messages.en.thread.sourcesLabel };
+  const withMode = (mode: "context" | "general", extra: Partial<AskThreadRow> = {}) =>
+    ({ ...COMPLETED, mode, ...extra }) satisfies AskThreadRow;
+
+  it("reports the call and the profile for a context ask", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={withMode("context")} focused={false} locale="en" />);
+
+    const badges = screen.getByRole("list", sources);
+    expect(badges).toHaveTextContent(messages.en.thread.sourceLiveCall);
+    expect(badges).toHaveTextContent(messages.en.thread.sourceProfile);
+    expect(badges).not.toHaveTextContent(messages.en.thread.sourceGeneral);
+  });
+
+  it("reports a general ask as having used nothing but the question", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={withMode("general")} focused={false} locale="en" />);
+
+    const badges = screen.getByRole("list", sources);
+    expect(badges).toHaveTextContent(messages.en.thread.sourceGeneral);
+    expect(badges).not.toHaveTextContent(messages.en.thread.sourceLiveCall);
+    expect(badges).not.toHaveTextContent(messages.en.thread.sourceProfile);
+  });
+
+  it("reports the screen only when the ask actually carried one", () => {
+    installFakeApi();
+    const vision = withMode("general", {
+      attachedScreenshot: { imageRef: "screenshots/a.png", t: 1 },
+    });
+    renderWithProviders(<AskBubble row={vision} focused={false} locale="en" />);
+    expect(screen.getByRole("list", sources)).toHaveTextContent(messages.en.thread.sourceScreen);
+  });
+
+  it("does not report a screen for an ask that carried none", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={withMode("general")} focused={false} locale="en" />);
+    expect(screen.getByRole("list", sources)).not.toHaveTextContent(
+      messages.en.thread.sourceScreen,
+    );
+  });
+
+  /**
+   * "We did not record it" and "it used nothing" are different claims, and a
+   * badge may only ever make the second one. An Ask logged before `mode`
+   * existed must therefore stay silent rather than default to `General`.
+   */
+  it("says nothing at all for an ask logged before the mode was recorded", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={COMPLETED} focused={false} locale="en" />);
+
+    expect(screen.queryByRole("list", sources)).not.toBeInTheDocument();
+  });
+
+  it("says nothing while the answer is still pending — there is no request to report yet", () => {
+    installFakeApi();
+    renderWithProviders(
+      <AskBubble row={{ ...PENDING, mode: "context" }} focused={false} locale="en" />,
+    );
+
+    expect(screen.queryByRole("list", sources)).not.toBeInTheDocument();
+  });
+});

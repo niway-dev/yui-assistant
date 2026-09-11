@@ -1,9 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { PenLine } from "lucide-react";
+import { BookOpenText, Camera, ImagePlus, PenLine } from "lucide-react";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
-import { TextField } from "@renderer/ui/text-field";
 import styles from "./ask-panel.module.css";
 import { useAsk } from "./use-ask";
 
@@ -32,22 +31,48 @@ export interface AskPanelProps {
   /** Already-translated prompt for the question field — the session panel names the surface it asks about; the base app's own wording is the default. */
   placeholder?: string;
   /**
-   * Rendered inside the composer, immediately before Ask.
-   *
-   * The panel's Capture belongs there rather than beside the composer: the
-   * design doc's composer is one control reading "pen · input · Capture ·
-   * Ask" (§8), and a Capture sitting outside the field would read as a
-   * property of the panel instead of as something you do to the question you
-   * are about to ask.
+   * Lets the live thread own the in-flight exchange. The composer reports the
+   * question the moment it is sent and the answer as it streams; it renders
+   * neither itself. A growing preview inside the composer pushed the whole
+   * footer up mid-answer, which is exactly the movement a fixed panel viewport
+   * exists to prevent.
    */
-  trailing?: ReactNode;
+  onPendingAskChange?(pending: PendingAsk | null): void;
 }
 
-export function AskPanel({ disabled = false, placeholder, trailing }: AskPanelProps = {}) {
+export interface PendingAsk {
+  /** `null` for the no-text "about the call" shortcut, exactly as `AskEvent.question` records it. */
+  question: string | null;
+  /** Empty until the first token arrives. */
+  answer: string;
+  /**
+   * `true` once the provider has finished: the text is final, but the
+   * durable event has not necessarily been written and broadcast yet. The
+   * thread keeps a settled row on screen until that event replaces it, so an
+   * answer never blinks out between "done" and "saved" — and never vanishes
+   * at all if the save fails.
+   */
+  settled: boolean;
+}
+
+export function AskPanel({
+  disabled = false,
+  placeholder,
+  onPendingAskChange,
+}: AskPanelProps = {}) {
   const t = useTranslations();
   const { currentSession } = useSession();
   const { state, ask, resolvePending } = useAsk();
   const [question, setQuestion] = useState("");
+  // What the in-flight ask asked, kept so the thread can show it while the
+  // answer streams. An object rather than a bare string because `null` is a
+  // legitimate question (the "about the call" shortcut types nothing) and
+  // must be distinguishable from "nothing in flight".
+  const [inFlight, setInFlight] = useState<{ question: string | null } | null>(null);
+  // The capture bridge resolves before `useAsk` has entered its streaming
+  // state. Keep that small gap single-flight too: a held global shortcut must
+  // not create two screenshots/asks before the first request reaches main.
+  const captureInFlight = useRef(false);
 
   // `null` with no session active — including the brief window before
   // `SessionProvider`'s own initial `session.getCurrent()` read resolves.
@@ -73,52 +98,153 @@ export function AskPanel({ disabled = false, placeholder, trailing }: AskPanelPr
     () =>
       window.api.ask.onAskAboutTheCall(() => {
         if (isAsking || !profileSlug) return;
-        ask(profileSlug, null);
+        // Recorded like any other ask, or the thread would show this
+        // answer streaming under whatever was typed last time — or not at
+        // all, when it is the first question of the session.
+        setInFlight({ question: null });
+        ask(profileSlug, null, "context");
       }),
     [ask, profileSlug, isAsking],
   );
 
-  const submit = (): void => {
+  const submit = (mode: "context" | "general" = "general"): void => {
     if (isDisabled || !profileSlug || question.trim().length === 0 || isAsking) return;
-    ask(profileSlug, question.trim());
+    const submittedQuestion = question.trim();
+    setInFlight({ question: submittedQuestion });
+    ask(profileSlug, submittedQuestion, mode);
     setQuestion("");
   };
+
+  const analyzeScreen = useCallback((): void => {
+    if (isDisabled || !profileSlug || isAsking || captureInFlight.current) return;
+    captureInFlight.current = true;
+    void window.api.thread
+      .captureScreenshotForAsk()
+      .then(
+        (captured) => {
+          if (!captured) return;
+          const instruction =
+            question.trim() ||
+            "Analyze this screen. State what matters, identify the task or problem, and give concrete next steps. If it is code, explain the issue and propose a fix step by step.";
+          setInFlight({ question: instruction });
+          ask(profileSlug, instruction, "general", captured.imageRef);
+          setQuestion("");
+        },
+        // Capturing can fail because the operating system revoked screen
+        // permission between questions. There is no Ask to surface then; keep
+        // the composer usable rather than leaving an unhandled rejection.
+        () => undefined,
+      )
+      .finally(() => {
+        captureInFlight.current = false;
+      });
+  }, [ask, isAsking, isDisabled, profileSlug, question]);
+
+  useEffect(() => window.api.ask.onAnalyzeScreen(analyzeScreen), [analyzeScreen]);
+
+  // The deliberate manual capture the roadmap keeps: a `screen` event that
+  // belongs to nobody's question, filed in the thread as a record. It is the
+  // only remaining caller of `thread.captureScreenshot` during a session now
+  // that Capture and the global shortcut both run a Vision Ask, so removing
+  // this control would quietly retire the standalone event with it.
+  const saveScreenshot = (): void => {
+    if (isDisabled) return;
+    void window.api.thread.captureScreenshot();
+  };
+
+  // One effect owns the whole report, rather than each call site pushing part
+  // of it: the thread's in-flight row must appear, grow and disappear in step
+  // with `useAsk`'s real state, and a question set imperatively but cleared by
+  // a separate effect is how a stale row survives a failed ask.
+  useEffect(() => {
+    if (!inFlight) {
+      onPendingAskChange?.(null);
+      return;
+    }
+    switch (state.status) {
+      case "streaming":
+      case "context-incomplete":
+        onPendingAskChange?.({ question: inFlight.question, answer: state.text, settled: false });
+        return;
+      case "done":
+        onPendingAskChange?.({ question: inFlight.question, answer: state.text, settled: true });
+        return;
+      default:
+        // Refused, cancelled or failed: nothing was, or will be, written. The
+        // row must go, and the next ask must start from a clean slate.
+        setInFlight(null);
+        onPendingAskChange?.(null);
+    }
+  }, [inFlight, onPendingAskChange, state.status, state.text]);
 
   return (
     <section className={styles.panel}>
       <div className={styles.row}>
         <PenLine className={styles.pen} aria-hidden="true" />
-        <TextField
-          value={question}
+        <input
+          value={isAsking ? "" : question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !(event.metaKey || event.ctrlKey)) {
               event.preventDefault();
-              submit();
+              submit("general");
             }
           }}
-          placeholder={placeholder ?? t("ask.questionPlaceholder")}
-          disabled={isDisabled}
+          placeholder={
+            isAsking ? t("ask.processing") : (placeholder ?? t("ask.questionPlaceholder"))
+          }
+          disabled={isDisabled || isAsking}
         />
-        {trailing}
+        <Button
+          type="button"
+          variant="ghost"
+          iconOnly
+          aria-label={t("panel.saveScreenshot")}
+          title={t("panel.saveScreenshot")}
+          disabled={isDisabled}
+          onClick={saveScreenshot}
+        >
+          <ImagePlus size={15} aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={isDisabled || isAsking}
+          onClick={analyzeScreen}
+        >
+          <Camera size={15} aria-hidden="true" />
+          {t("panel.capture")}
+        </Button>
         <Button
           type="button"
           variant="primary"
           disabled={isDisabled || isAsking || question.trim().length === 0}
-          onClick={submit}
+          onClick={() => submit("general")}
         >
           {isAsking ? t("ask.asking") : t("ask.submit")}
         </Button>
       </div>
 
+      <div className={styles.modeSwitch} role="group" aria-label={t("ask.modeLabel")}>
+        <Button
+          type="button"
+          variant="ghost"
+          className={styles.modeButton}
+          disabled={isDisabled || isAsking}
+          onClick={() => submit("context")}
+        >
+          <BookOpenText size={13} aria-hidden="true" />
+          {t("ask.contextMode")}
+        </Button>
+        <span className={styles.shortcutHint}>{t("ask.shortcuts")}</span>
+      </div>
+
       {state.status === "streaming" && state.toolCalls.length > 0 && (
         <p className={styles.notice}>{t("ask.toolCallNotice")}</p>
       )}
-      {state.status === "streaming" && state.text.length > 0 && (
-        <p className={styles.preview} data-testid="ask-preview">
-          {state.text}
-        </p>
-      )}
+      {/* The streaming answer is not rendered here. It belongs to the thread's
+          in-flight row (`onPendingAskChange`), where it grows inside a scroll
+          container instead of pushing the composer up the window. */}
       {state.status === "refused" && state.message && (
         <p className={styles.refused}>{t("ask.refused", { reason: state.message })}</p>
       )}

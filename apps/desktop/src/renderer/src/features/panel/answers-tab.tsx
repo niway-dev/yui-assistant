@@ -1,5 +1,6 @@
 import { useTranslations } from "@invisible-assistant/i18n";
 import { isAskEvent } from "@invisible-assistant/overlay-core/session-context";
+import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
 import type { SessionEvent } from "@shared/types";
 import styles from "./answers-tab.module.css";
 
@@ -41,7 +42,7 @@ export function AnswersTab({ events }: AnswersTabProps) {
       {asks.map((ask) => (
         <li key={`ask-${ask.t}`} className={styles.row} data-testid="answers-row">
           <p className={styles.question}>{ask.question ?? t("panel.aboutTheCall")}</p>
-          <p className={styles.answer}>{ask.answer}</p>
+          <AnswerMarkdown text={ask.answer} />
         </li>
       ))}
     </ul>

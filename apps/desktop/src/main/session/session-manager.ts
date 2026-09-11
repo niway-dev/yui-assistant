@@ -88,6 +88,8 @@ export interface ReasoningProviderProfile {
   slug: string;
   confidential: boolean;
   model?: string | null;
+  /** The Ask's source boundary. `general` must reach the provider builder, which decides whether the notes tool exists at all; absent for a digest. */
+  sourceMode?: "context" | "general";
 }
 
 /** What both resolver builders below share: the core call, taking `reasoningMode` as an explicit argument rather than deriving it themselves. */
