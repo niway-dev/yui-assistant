@@ -4,6 +4,7 @@ import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view
 import { rowKey } from "./row-key";
 import { RowMeta } from "./row-meta";
 import { ScreenshotImage } from "./screenshot-image";
+import { SourceBadges } from "./source-badges";
 import styles from "./ask-bubble.module.css";
 import { useRenderCount } from "./use-render-count";
 
@@ -59,6 +60,10 @@ function AskBubbleImpl({ row, focused, locale }: AskBubbleProps) {
       <p className={isCompleted ? styles.answer : styles.pending}>
         {isCompleted ? row.answer : t("thread.answerPending")}
       </p>
+      {/* Only under a finished answer: while one is still streaming there is
+          no request to report on, and a badge that appeared before the
+          material had been sent would be a promise rather than a record. */}
+      {isCompleted && <SourceBadges row={row} />}
     </div>
   );
 }
@@ -70,6 +75,7 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.answer === next.row.answer &&
     prev.row.t === next.row.t &&
     prev.row.attachedScreenshot?.imageRef === next.row.attachedScreenshot?.imageRef &&
+    prev.row.mode === next.row.mode &&
     prev.focused === next.focused
   );
 }

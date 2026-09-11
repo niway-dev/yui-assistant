@@ -176,6 +176,19 @@ describe("projectThread — screenshot belongs to its explicit Ask", () => {
     expect(askRow.attachedScreenshot).toEqual({ imageRef: "screenshots/ask.png", t: 5000 });
   });
 
+  it("passes the recorded source mode through, and leaves it absent when the event has none", () => {
+    const [withMode] = projectThread([
+      { t: 1000, kind: "ask", question: "q", answer: "a", mode: "general" },
+    ]) as AskThreadRow[];
+    expect(withMode?.mode).toBe("general");
+
+    // An event logged before the mode existed. The projection must not invent
+    // one: the source badges read this field, and a default would make them
+    // assert something about a request nobody recorded.
+    const [legacy] = projectThread([ask(1000, "q", "a")]) as AskThreadRow[];
+    expect(legacy?.mode).toBeUndefined();
+  });
+
   it("never claims a preceding standalone screenshot belongs to an Ask", () => {
     const rows = projectThread([screen(0, "shot1"), ask(5000, "q", "a")]);
     const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;

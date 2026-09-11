@@ -118,14 +118,18 @@ instructions and static notes retain the stable-prefix rule from ADR-0007.
 | History lookup | Typed question and the explicitly selected profile evidence.              |
 
 The existing confidential-profile hard stop remains authoritative: no cloud
-request is made for that profile. Source badges in the answer (for example,
-`Screen`, `Live call`, `Profile history`) make the material used visible after
-the fact.
+request is made for that profile. Source badges in the answer make the material
+used visible after the fact. They ship as of P1, reading `AskEvent.mode` and
+the Ask's own `imageRef`: `Screen`, `Live call`, `Profile`, `General`. Each is
+recorded by `ask-session.ts` as it builds the request, so a badge reports the
+boundary that was enforced rather than restating an intention.
 
 ## Durable model and projection
 
-Add an optional image reference to the durable `ask` event. A completed Vision
-Ask persists its own `imageRef`; the thread projection renders it directly.
+Add an optional image reference to the durable `ask` event, and an optional
+`mode` recording the source boundary the request was held to. A completed
+Vision Ask persists its own `imageRef`; the thread projection renders it
+directly, and the source badges read `mode`.
 Remove the 30-second `lastScreenshot` attachment heuristic from new
 projections. Existing standalone screen events remain standalone rather than
 being retroactively claimed by a later question.
@@ -148,11 +152,12 @@ misleading thread item.
    broadcasts `ask:analyze-screen` during a session instead of filing a
    standalone capture, and the composer's Capture control does the same;
    `saveScreenshot` keeps the deliberate standalone capture reachable. The
-   supplied visual instruction ships. **The source badge does not** — the
-   thread shows the attached image inside its own Ask bubble, which makes the
-   screenshot visible but does not yet label `Live call` or `Profile history`.
-   That badge moves to P2, where a Live rescue first makes the distinction
-   worth drawing.
+   supplied visual instruction ships, as do the source badges: a completed
+   answer reports `Screen`, `Live call` + `Profile`, or `General`, read from
+   `AskEvent.mode` rather than inferred, with an answer logged before that
+   field existed reporting nothing at all. `Live call` and `Profile` are two
+   badges though a context Ask always sends both, because P2 and P3 are
+   expected to separate them.
 3. **P2 — Compact Live Context Pack.** Cutoff-aware recent/relevant retrieval,
    intent routing for unambiguous call questions, explicit override, and
    measured payload/latency budgets.

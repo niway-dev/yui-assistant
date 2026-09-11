@@ -49,7 +49,9 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
     case "ask":
       return (
         (record.question === null || typeof record.question === "string") &&
-        typeof record.answer === "string"
+        typeof record.answer === "string" &&
+        (record.imageRef === undefined || typeof record.imageRef === "string") &&
+        (record.mode === undefined || record.mode === "context" || record.mode === "general")
       );
     case "checklist":
       return typeof record.itemId === "string" && typeof record.status === "string";

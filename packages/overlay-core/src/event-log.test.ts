@@ -49,6 +49,14 @@ describe("isValidSessionEvent", () => {
     ["speech with echo: false", { t: 1, kind: "speech", speaker: "them", text: "x", echo: false }],
     ["screen missing imageRef", { t: 1, kind: "screen" }],
     ["ask missing answer", { t: 1, kind: "ask", question: "q" }],
+    // The source badges read `mode` directly. An unrecognised value would
+    // reach them as neither of the two cases they know, so it is rejected at
+    // the log boundary rather than rendered as a silent absence.
+    ["ask with an unknown mode", { t: 1, kind: "ask", question: "q", answer: "a", mode: "all" }],
+    [
+      "ask with a non-string imageRef",
+      { t: 1, kind: "ask", question: "q", answer: "a", imageRef: 7 },
+    ],
     ["checklist missing status", { t: 1, kind: "checklist", itemId: "c1" }],
   ])("rejects %s", (_label, value) => {
     expect(isValidSessionEvent(value)).toBe(false);

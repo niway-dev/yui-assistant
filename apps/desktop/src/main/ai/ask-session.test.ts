@@ -300,6 +300,51 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     for (const secret of secrets) expect(whole(withContext)).toContain(secret);
   });
 
+  /**
+   * The source badges are a report, not a guess, so the boundary the request
+   * was actually held to has to be written down beside the answer — including
+   * for a caller that never spelled `mode` out and took the default.
+   */
+  it("records the source mode it enforced on the durable ask event, default included", async () => {
+    const record = async (mode?: "context" | "general"): Promise<unknown> => {
+      const profile = await createProfile(profilesRoot, { name: `Interview ${mode ?? "default"}` });
+      const eventLog = fakeEventLog();
+      const port: ProviderPort = {
+        sendToProvider: () =>
+          (async function* () {
+            yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+          })(),
+      };
+      await drain(
+        runAsk(
+          { profileSlug: profile.slug, question: "q", ...(mode ? { mode } : {}) },
+          {
+            profilesRoot,
+            eventLog,
+            resolveProvider: fakeAskProviderResolver(
+              vi.fn(
+                async (): Promise<ReasoningSessionResult> => ({
+                  ok: true,
+                  port,
+                  modelId: "gemini-2.5-flash",
+                  reasoningMode: "gemini",
+                }),
+              ),
+            ),
+            readScreenshotAsDataUrl: vi.fn(),
+          },
+          ASK_ID,
+          unaborted(),
+        ),
+      );
+      return vi.mocked(eventLog.append).mock.calls.at(0)?.[0];
+    };
+
+    expect(await record("general")).toMatchObject({ kind: "ask", mode: "general" });
+    expect(await record("context")).toMatchObject({ kind: "ask", mode: "context" });
+    expect(await record()).toMatchObject({ kind: "ask", mode: "context" });
+  });
+
   it("step 4: a confidential-gate refusal yields 'refused' and appends nothing to the durable log", async () => {
     const profile = await createProfile(profilesRoot, {
       name: "Confidential meeting",
@@ -510,7 +555,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       base64Data: "ZmFrZS1wbmctYnl0ZXM=",
     });
     expect(eventLog.append).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "ask", imageRef: "screenshots/foo.png" }),
+      expect.objectContaining({ kind: "ask", imageRef: "screenshots/foo.png", mode: "context" }),
     );
   });
 

@@ -1,0 +1,38 @@
+/*
+ * The material an answer was given, reported under it. These sit inside the
+ * answer card, so they read as a footnote to it rather than as controls:
+ * small, uppercase and quiet, matching `row-meta`'s label rather than any
+ * button in the app. Nothing here is clickable — a badge states a fact about
+ * a request that has already happened.
+ */
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.badge {
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ov-line);
+  font-size: 0.625rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ov-t3);
+  cursor: help;
+}
+
+/*
+ * `general` is the one badge that says material was withheld, so it is the
+ * one badge that must not look like an afterthought: it carries the brand
+ * hue, the same way `row-meta` marks the assistant.
+ */
+.badge[data-source="general"] {
+  border-color: var(--ov-accent);
+  color: var(--ov-accent);
+}

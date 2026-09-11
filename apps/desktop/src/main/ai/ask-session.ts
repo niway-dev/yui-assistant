@@ -279,6 +279,10 @@ export async function* runAsk(
       question: request.question,
       answer: finalText,
       ...(request.imageRef ? { imageRef: request.imageRef } : {}),
+      // `mode`, not `request.mode`: the default applied above is the boundary
+      // the provider was actually held to, and the badge must report that,
+      // not whether the caller happened to spell it out.
+      mode,
     });
   }
 }
