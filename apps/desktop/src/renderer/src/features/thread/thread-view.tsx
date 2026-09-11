@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import {
@@ -15,6 +15,9 @@ import styles from "./thread-view.module.css";
 
 /** A fixed step, not "one full page" — a shortcut press is a nudge, not a jump. */
 const SCROLL_STEP_PX = 240;
+
+/** How close to the bottom still counts as "at the bottom" — a few pixels of rounding, or a half-rendered row, must not release the stick. */
+const STICK_TO_BOTTOM_THRESHOLD_PX = 48;
 
 export interface ThreadViewHandle {
   scrollBy(direction: "up" | "down"): void;
@@ -87,6 +90,29 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
     [rows],
   );
 
+  // A live thread is read from the bottom: a new turn, a streamed token and a
+  // just-asked question all have to be on screen without anyone reaching for
+  // the scrollbar. But someone who has scrolled up is reading something, and
+  // yanking them back mid-sentence is worse than a missed row — so the stick
+  // is released as soon as they leave the bottom and re-armed when they
+  // return, rather than being unconditional.
+  const stickToBottom = useRef(true);
+  const rememberScrollIntent = (): void => {
+    const container = containerRef.current;
+    if (!container) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    stickToBottom.current = distanceFromBottom <= STICK_TO_BOTTOM_THRESHOLD_PX;
+  };
+
+  // Layout, not passive: the scroll lands in the same frame the new row does,
+  // so the thread never paints one frame at the old offset and jumps after.
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container || !stickToBottom.current) return;
+    container.scrollTop = container.scrollHeight;
+  }, [rows]);
+
   const focusAsk = (key: string): void => {
     setFocusedAskKey(key);
     const target = containerRef.current?.querySelector<HTMLElement>(`[data-row-key="${key}"]`);
@@ -129,6 +155,7 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
       ref={containerRef}
       className={[styles.thread, className].filter(Boolean).join(" ")}
       data-testid="thread-view"
+      onScroll={rememberScrollIntent}
     >
       {rows.length === 0 ? (
         <p className={styles.empty}>{t("thread.empty")}</p>
