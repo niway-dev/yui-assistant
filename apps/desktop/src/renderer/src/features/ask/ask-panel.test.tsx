@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
-import { AskPanel } from "./ask-panel";
+import { AskPanel, type PendingAsk } from "./ask-panel";
 
 const t = messages.en.ask;
 
@@ -24,7 +24,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
    */
   it("reports the question and the streaming answer upward instead of rendering them", async () => {
     const user = userEvent.setup();
-    const pending: ({ question: string; answer: string } | null)[] = [];
+    const pending: (PendingAsk | null)[] = [];
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
       askEvents: [
@@ -44,6 +44,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
       expect(pending.at(-1)).toEqual({
         question: "What is the answer?",
         answer: "The answer is 42.",
+        settled: false,
       }),
     );
     expect(container).not.toHaveTextContent("The answer is 42.");
@@ -51,7 +52,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
   it("stops reporting a pending ask once the exchange is no longer in flight", async () => {
     const user = userEvent.setup();
-    const pending: ({ question: string; answer: string } | null)[] = [];
+    const pending: (PendingAsk | null)[] = [];
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
       askEvents: [{ type: "refused", reason: "This profile is marked confidential." }],
@@ -65,6 +66,56 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     // A refused ask leaves no row behind: the thread must not keep showing a
     // question that was never sent.
     await waitFor(() => expect(pending.at(-1)).toBeNull());
+  });
+
+  /**
+   * The "about the call" shortcut types nothing, and used to report nothing:
+   * its answer streamed under whatever question was typed last, or nowhere at
+   * all as the session's first ask. `null` is a real question here, exactly
+   * as `AskEvent.question` records it, and must be reported as one.
+   */
+  it("reports the about-the-call shortcut as an in-flight ask with a null question", async () => {
+    const pending: ({ question: string | null; answer: string } | null)[] = [];
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [{ type: "text-delta", text: "They asked about latency." }],
+    });
+    renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+    await waitForComposerReady();
+
+    act(() => state.emitAskAboutTheCall());
+
+    await waitFor(() =>
+      expect(pending.at(-1)).toEqual({
+        question: null,
+        answer: "They asked about latency.",
+        settled: false,
+      }),
+    );
+  });
+
+  /**
+   * "The provider finished" and "the log has it" are different moments. The
+   * composer keeps reporting the final text as settled so the thread can hold
+   * the row until the durable event replaces it, instead of blinking it out.
+   */
+  it("keeps reporting a finished answer as settled rather than dropping it on done", async () => {
+    const user = userEvent.setup();
+    const pending: ({ question: string | null; answer: string; settled: boolean } | null)[] = [];
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [{ type: "done", text: "Four.", finishReason: "stop" }],
+    });
+    renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "2 + 2?{Enter}");
+
+    await waitFor(() =>
+      expect(pending.at(-1)).toEqual({ question: "2 + 2?", answer: "Four.", settled: true }),
+    );
+    // And it stays that way: the composer never follows `done` with a null.
+    expect(pending.filter((entry) => entry === null)).toHaveLength(1); // the initial mount only
   });
 
   /**

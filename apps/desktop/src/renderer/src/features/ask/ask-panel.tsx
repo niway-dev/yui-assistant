@@ -41,9 +41,18 @@ export interface AskPanelProps {
 }
 
 export interface PendingAsk {
-  question: string;
+  /** `null` for the no-text "about the call" shortcut, exactly as `AskEvent.question` records it. */
+  question: string | null;
   /** Empty until the first token arrives. */
   answer: string;
+  /**
+   * `true` once the provider has finished: the text is final, but the
+   * durable event has not necessarily been written and broadcast yet. The
+   * thread keeps a settled row on screen until that event replaces it, so an
+   * answer never blinks out between "done" and "saved" — and never vanishes
+   * at all if the save fails.
+   */
+  settled: boolean;
 }
 
 export function AskPanel({
@@ -55,8 +64,11 @@ export function AskPanel({
   const { currentSession } = useSession();
   const { state, ask, resolvePending } = useAsk();
   const [question, setQuestion] = useState("");
-  /** What the in-flight ask asked, kept so the thread can show it while the answer streams. */
-  const [askedQuestion, setAskedQuestion] = useState<string | null>(null);
+  // What the in-flight ask asked, kept so the thread can show it while the
+  // answer streams. An object rather than a bare string because `null` is a
+  // legitimate question (the "about the call" shortcut types nothing) and
+  // must be distinguishable from "nothing in flight".
+  const [inFlight, setInFlight] = useState<{ question: string | null } | null>(null);
   // The capture bridge resolves before `useAsk` has entered its streaming
   // state. Keep that small gap single-flight too: a held global shortcut must
   // not create two screenshots/asks before the first request reaches main.
@@ -69,7 +81,6 @@ export function AskPanel({
   // it looking submittable and having `submit` silently no-op.
   const profileSlug = currentSession?.profileSlug ?? null;
   const isAsking = state.status === "streaming" || state.status === "context-incomplete";
-  const streamedText = state.status === "streaming" ? state.text : "";
   const isDisabled = disabled || profileSlug === null;
 
   // The `askAboutTheCall` global shortcut (spec
@@ -87,6 +98,10 @@ export function AskPanel({
     () =>
       window.api.ask.onAskAboutTheCall(() => {
         if (isAsking || !profileSlug) return;
+        // Recorded like any other ask, or the thread would show this
+        // answer streaming under whatever was typed last time — or not at
+        // all, when it is the first question of the session.
+        setInFlight({ question: null });
         ask(profileSlug, null, "context");
       }),
     [ask, profileSlug, isAsking],
@@ -95,7 +110,7 @@ export function AskPanel({
   const submit = (mode: "context" | "general" = "general"): void => {
     if (isDisabled || !profileSlug || question.trim().length === 0 || isAsking) return;
     const submittedQuestion = question.trim();
-    setAskedQuestion(submittedQuestion);
+    setInFlight({ question: submittedQuestion });
     ask(profileSlug, submittedQuestion, mode);
     setQuestion("");
   };
@@ -111,7 +126,7 @@ export function AskPanel({
           const instruction =
             question.trim() ||
             "Analyze this screen. State what matters, identify the task or problem, and give concrete next steps. If it is code, explain the issue and propose a fix step by step.";
-          setAskedQuestion(instruction);
+          setInFlight({ question: instruction });
           ask(profileSlug, instruction, "general", captured.imageRef);
           setQuestion("");
         },
@@ -142,12 +157,25 @@ export function AskPanel({
   // with `useAsk`'s real state, and a question set imperatively but cleared by
   // a separate effect is how a stale row survives a failed ask.
   useEffect(() => {
-    if (!isAsking || askedQuestion === null) {
+    if (!inFlight) {
       onPendingAskChange?.(null);
       return;
     }
-    onPendingAskChange?.({ question: askedQuestion, answer: streamedText });
-  }, [askedQuestion, isAsking, onPendingAskChange, streamedText]);
+    switch (state.status) {
+      case "streaming":
+      case "context-incomplete":
+        onPendingAskChange?.({ question: inFlight.question, answer: state.text, settled: false });
+        return;
+      case "done":
+        onPendingAskChange?.({ question: inFlight.question, answer: state.text, settled: true });
+        return;
+      default:
+        // Refused, cancelled or failed: nothing was, or will be, written. The
+        // row must go, and the next ask must start from a clean slate.
+        setInFlight(null);
+        onPendingAskChange?.(null);
+    }
+  }, [inFlight, onPendingAskChange, state.status, state.text]);
 
   return (
     <section className={styles.panel}>

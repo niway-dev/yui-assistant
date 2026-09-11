@@ -41,7 +41,7 @@ export function ThreadTab({
    * broadcast, and it carries no `mode`, so no source badge claims anything
    * about a request that has not finished.
    */
-  pendingAsk?: { question: string; answer: string; t: number } | null;
+  pendingAsk?: { question: string | null; answer: string; t: number } | null;
 }) {
   const t = useTranslations();
   const locale = useLocale();
