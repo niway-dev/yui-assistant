@@ -24,12 +24,6 @@
   font-weight: 600;
 }
 
-.answer {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 .empty {
   margin: auto;
   padding: 1rem;

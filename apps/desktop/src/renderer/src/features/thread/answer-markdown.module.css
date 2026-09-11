@@ -1,0 +1,147 @@
+/*
+ * Typography for a rendered answer. Sized to the surrounding answer text
+ * rather than to a document: this is a paragraph in a panel, not an article,
+ * so headings step down gently and nothing gets a display size.
+ *
+ * The first and last child lose their outer margin, so a rendered answer
+ * occupies exactly the box an unrendered one did and no bubble grows a stray
+ * band of padding.
+ */
+.markdown {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--ov-t1);
+  word-break: break-word;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote,
+.markdown pre,
+.markdown table {
+  margin: 0 0 0.5rem;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: 0.75rem 0 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ov-t1);
+}
+
+/* The one size step. A model's `#` and `###` mean "more important" relative to
+   each other, not "page title" — so only the top level is allowed to grow. */
+.markdown h1 {
+  font-size: 0.875rem;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 1.125rem;
+}
+
+.markdown li {
+  margin: 0.125rem 0;
+}
+
+.markdown li::marker {
+  color: var(--ov-t3);
+}
+
+.markdown strong {
+  font-weight: 600;
+  color: var(--ov-t1);
+}
+
+.markdown em {
+  font-style: italic;
+}
+
+/* Inline code: a tint and a hairline, never a box tall enough to break the
+   line rhythm of the paragraph it sits in. */
+.markdown code {
+  padding: 0.0625rem 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--ov-input);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+/*
+ * A fenced block is the reason this component exists. It scrolls on its own
+ * `x` axis so a long line never widens the panel — the window is a fixed
+ * viewport, and no answer may change its width.
+ */
+.markdown pre {
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--ov-line);
+  background: var(--ov-input);
+  overflow-x: auto;
+}
+
+.markdown pre code {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+.markdown blockquote {
+  padding-left: 0.625rem;
+  border-left: 2px solid var(--ov-line);
+  color: var(--ov-t2);
+}
+
+.markdown table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  border-collapse: collapse;
+  overflow-x: auto;
+  font-size: 0.75rem;
+}
+
+.markdown th,
+.markdown td {
+  padding: 0.1875rem 0.5rem;
+  border: 1px solid var(--ov-line);
+  text-align: left;
+}
+
+.markdown th {
+  font-weight: 600;
+  color: var(--ov-t2);
+}
+
+.markdown hr {
+  margin: 0.625rem 0;
+  border: 0;
+  border-top: 1px solid var(--ov-line);
+}
+
+/* A model's link, shown but inert — see `answer-markdown.tsx`. */
+.link {
+  color: var(--ov-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: help;
+}
