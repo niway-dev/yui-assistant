@@ -4,7 +4,9 @@ import { join } from "node:path";
 import {
   createProfile,
   readChecklist,
+  readHistory,
   writeChecklist,
+  writeHistory,
   writeNote,
 } from "@invisible-assistant/overlay-core/profile";
 import type {
@@ -26,6 +28,9 @@ async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
 
 /** Every ask now carries an id and an abort signal; the cases below exercise neither. */
 const ASK_ID = "ask-1";
+
+/** Keeps `runAskAndCaptureProviderRequest`'s throwaway profiles from colliding. */
+let capturedRequestCount = 0;
 
 function unaborted(): AbortSignal {
   return new AbortController().signal;
@@ -67,9 +72,22 @@ afterEach(async () => {
  * `ProviderRequest.messages`, flattened to each turn's text content.
  */
 async function runAskAndCaptureProviderRequest(
-  overrides: Partial<Parameters<typeof runAsk>[0]> & { question: string | null },
+  overrides: Partial<Parameters<typeof runAsk>[0]> & {
+    question: string | null;
+    /** Writes notes/history/checklist before the ask runs, so a test asserting what a mode omits has something real to omit. */
+    seedProfile?: (slug: string) => Promise<void>;
+    /** Seeds the session log the transcript is built from. */
+    events?: readonly SessionEvent[];
+  },
 ): Promise<{ messages: string[]; systemPrompt: string }> {
-  const profile = await createProfile(profilesRoot, { name: "Interview" });
+  const { seedProfile, events = [], ...request } = overrides;
+  // Unique per call: a test that runs the same question through two modes
+  // would otherwise collide on the slug.
+  capturedRequestCount += 1;
+  const profile = await createProfile(profilesRoot, { name: `Interview ${capturedRequestCount}` });
+  await seedProfile?.(profile.slug);
+  const eventLog = fakeEventLog();
+  for (const event of events) await eventLog.append(event);
   let capturedRequest: ProviderRequest | undefined;
   const port: ProviderPort = {
     sendToProvider: (request) => {
@@ -90,10 +108,10 @@ async function runAskAndCaptureProviderRequest(
 
   await drain(
     runAsk(
-      { profileSlug: profile.slug, ...overrides },
+      { profileSlug: profile.slug, ...request },
       {
         profilesRoot,
-        eventLog: fakeEventLog(),
+        eventLog,
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
       },
@@ -218,17 +236,68 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(request.messages.at(-1)).not.toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
   });
 
-  it("general mode sends neither the profile instructions nor the meeting context", async () => {
-    const request = await runAskAndCaptureProviderRequest({
+  /**
+   * The roadmap's privacy boundary: "A General Ask sends no transcript, notes,
+   * checklist, or history." Asserting absence against an empty profile proves
+   * nothing, so this seeds every kind of material first and runs the same
+   * question through both modes — the context run is what makes the general
+   * run's absences mean something.
+   */
+  it("general mode sends no notes, history, checklist or transcript, where context mode sends all four", async () => {
+    const seed = async (slug: string): Promise<void> => {
+      await writeNote(profilesRoot, slug, "cv.md", "Nine years on payment systems.\n", null);
+      // `createProfile` already writes an empty history.md, so this is a
+      // revisioned replace of an existing document, not a create.
+      const history = await readHistory(profilesRoot, slug);
+      await writeHistory(
+        profilesRoot,
+        slug,
+        "Previously discussed the migration plan.\n",
+        history.revision,
+      );
+      const checklist = await readChecklist(profilesRoot, slug);
+      await writeChecklist(
+        profilesRoot,
+        slug,
+        [{ id: "mention-metrics", text: "Mention the latency metrics" }],
+        checklist.revision,
+      );
+    };
+    const transcript: SessionEvent[] = [
+      { t: 1_000, kind: "speech", speaker: "them", text: "Tell me about your background." },
+    ];
+    // Notes, history and the checklist ride the stable prefix; the transcript
+    // rides the volatile suffix. A leak in either direction is a leak, so the
+    // assertions below search the whole request rather than one half of it.
+    const secrets = [
+      "Nine years on payment systems",
+      "Previously discussed the migration plan",
+      "Mention the latency metrics",
+      "Tell me about your background",
+    ];
+    const whole = (request: { messages: string[]; systemPrompt: string }): string =>
+      [request.systemPrompt, ...request.messages].join("\n");
+
+    const general = await runAskAndCaptureProviderRequest({
       question: "What is 2 + 2?",
       mode: "general",
+      seedProfile: seed,
+      events: transcript,
     });
 
-    expect(request.messages.at(-1)).toContain("What is 2 + 2?");
-    expect(request.messages.at(-1)).toContain("(not available in general chat mode)");
-    expect(request.messages.at(-1)).not.toContain("## Notes");
-    expect(request.messages.at(-1)).not.toContain("## Checklist");
-    expect(request.systemPrompt).toBe(GENERAL_CHAT_INSTRUCTIONS);
+    expect(general.messages.at(-1)).toContain("What is 2 + 2?");
+    expect(general.messages.at(-1)).toContain("(not available in general chat mode)");
+    expect(general.systemPrompt).toBe(GENERAL_CHAT_INSTRUCTIONS);
+    for (const secret of secrets) expect(whole(general)).not.toContain(secret);
+
+    const withContext = await runAskAndCaptureProviderRequest({
+      question: "What is 2 + 2?",
+      mode: "context",
+      seedProfile: seed,
+      events: transcript,
+    });
+
+    for (const secret of secrets) expect(whole(withContext)).toContain(secret);
   });
 
   it("step 4: a confidential-gate refusal yields 'refused' and appends nothing to the durable log", async () => {

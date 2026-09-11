@@ -9,7 +9,10 @@ import { ThreadView, type ThreadViewHandle } from "./thread-view";
 const MIXED_EVENTS: SessionEvent[] = [
   { t: 1, kind: "speech", speaker: "them", text: "hello" },
   { t: 2, kind: "screen", imageRef: "screenshots/a.png" },
-  { t: 3, kind: "ask", question: "q1", answer: "a1" },
+  // A Vision Ask carries its own attachment. The two images this fixture
+  // renders are therefore the standalone capture and this Ask's own image —
+  // no projection rule infers the second from the first.
+  { t: 3, kind: "ask", question: "q1", answer: "a1", imageRef: "screenshots/b.png" },
   { t: 4, kind: "checklist", itemId: "c1", status: "done" },
 ];
 
