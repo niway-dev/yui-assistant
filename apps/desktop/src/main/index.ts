@@ -232,7 +232,7 @@ async function bootstrap(): Promise<void> {
       slug: string;
       confidential: boolean;
       model?: string | null;
-      sourceMode?: "context" | "general";
+      notesTool?: boolean;
     },
     reasoningMode: ReasoningMode,
   ) =>
@@ -412,6 +412,7 @@ async function bootstrap(): Promise<void> {
           ? readScreenshotAsDataUrl(screenshotsRoot, imageRef)
           : Promise.resolve(null);
       },
+      getLocale: () => settings.get().locale,
     },
     transcription: {
       ipc: transcriptionIpc,

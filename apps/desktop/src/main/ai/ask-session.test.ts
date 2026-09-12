@@ -22,7 +22,13 @@ import {
   type AskProviderResolver,
   type ReasoningProviderProfile,
 } from "../session/session-manager";
-import { ASK_ABOUT_THE_CALL_INSTRUCTION, GENERAL_CHAT_INSTRUCTIONS, runAsk } from "./ask-session";
+import {
+  ANALYZE_SCREEN_INSTRUCTION,
+  ASSIST_ME_INSTRUCTION,
+  GENERAL_ASK_NOTE,
+  coreInstructions,
+} from "@invisible-assistant/overlay-core/core-instructions";
+import { runAsk } from "./ask-session";
 
 async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const items: T[] = [];
@@ -82,9 +88,11 @@ async function runAskAndCaptureProviderRequest(
     seedProfile?: (slug: string) => Promise<void>;
     /** Seeds the session log the transcript is built from. */
     events?: readonly SessionEvent[];
+    /** Overrides the app locale `getLocale` reports; defaults to `"en"`. */
+    locale?: string;
   },
-): Promise<{ messages: string[]; systemPrompt: string; sourceMode: string | undefined }> {
-  const { seedProfile, events = [], ...request } = overrides;
+): Promise<{ messages: string[]; systemPrompt: string; notesTool: boolean | undefined }> {
+  const { seedProfile, events = [], locale, ...request } = overrides;
   // Unique per call: a test that runs the same question through two modes
   // would otherwise collide on the slug.
   capturedRequestCount += 1;
@@ -120,6 +128,7 @@ async function runAskAndCaptureProviderRequest(
         eventLog,
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => locale ?? "en",
       },
       ASK_ID,
       unaborted(),
@@ -136,7 +145,7 @@ async function runAskAndCaptureProviderRequest(
   return {
     messages: [textPart.text],
     systemPrompt: capturedRequest?.systemPrompt ?? "",
-    sourceMode: resolveProvider.mock.calls.at(0)?.[0]?.sourceMode,
+    notesTool: resolveProvider.mock.calls.at(0)?.[0]?.notesTool,
   };
 }
 
@@ -153,6 +162,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           eventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
         },
         ASK_ID,
         unaborted(),
@@ -169,13 +179,21 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
   /**
    * `AskRequest.question` is `string | null` (the `askAboutTheCall` shortcut
    * asks with none typed at all — `docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`).
-   * `null` is substituted with `ASK_ABOUT_THE_CALL_INSTRUCTION` before it ever
-   * reaches the provider — never coerced into an empty string, and never
-   * treated as a reason to stop the way a missing profile is.
+   * `null` with no action defaults to `assist-me` (`effectiveAction`), whose
+   * instruction is substituted before anything ever reaches the provider —
+   * never coerced into an empty string, and never treated as a reason to
+   * stop the way a missing profile is. An explicit `action: "assist-me"`
+   * takes the same path.
    */
   it("sends the instruction verbatim when no question was typed", async () => {
-    const request = await runAskAndCaptureProviderRequest({ question: null });
-    expect(request.messages.at(-1)).toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
+    const legacy = await runAskAndCaptureProviderRequest({ question: null });
+    expect(legacy.messages.at(-1)).toContain(`## Question\n${ASSIST_ME_INSTRUCTION}`);
+
+    const explicit = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+    });
+    expect(explicit.messages.at(-1)).toContain(`## Question\n${ASSIST_ME_INSTRUCTION}`);
   });
 
   /**
@@ -221,6 +239,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           eventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
         },
         ASK_ID,
         unaborted(),
@@ -231,7 +250,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     if (!Array.isArray(content)) throw new Error("unreachable");
     const textPart = content.find((part) => part.type === "text");
     if (!textPart || textPart.type !== "text") throw new Error("unreachable");
-    expect(textPart.text).toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
+    expect(textPart.text).toContain(ASSIST_ME_INSTRUCTION);
 
     expect(eventLog.append).toHaveBeenCalledTimes(1);
     expect(eventLog.append).toHaveBeenCalledWith(
@@ -246,7 +265,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
   it("passes a typed question through untouched", async () => {
     const request = await runAskAndCaptureProviderRequest({ question: "what did we quote?" });
     expect(request.messages.at(-1)).toContain("what did we quote?");
-    expect(request.messages.at(-1)).not.toContain(ASK_ABOUT_THE_CALL_INSTRUCTION);
+    expect(request.messages.at(-1)).not.toContain(ASSIST_ME_INSTRUCTION);
   });
 
   /**
@@ -299,12 +318,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     });
 
     expect(general.messages.at(-1)).toContain("What is 2 + 2?");
-    expect(general.messages.at(-1)).toContain("(not available in general chat mode)");
-    expect(general.systemPrompt).toBe(GENERAL_CHAT_INSTRUCTIONS);
+    expect(general.messages.at(-1)).toContain("(not included for this request)");
+    expect(general.systemPrompt).toContain(GENERAL_ASK_NOTE);
     for (const secret of secrets) expect(whole(general)).not.toContain(secret);
     // The prompt is only half the boundary. The resolver builds the provider
     // that decides whether a notes tool exists, so it must be told too.
-    expect(general.sourceMode).toBe("general");
+    expect(general.notesTool).toBe(false);
 
     const withContext = await runAskAndCaptureProviderRequest({
       question: "What is 2 + 2?",
@@ -314,7 +333,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     });
 
     for (const secret of secrets) expect(whole(withContext)).toContain(secret);
-    expect(withContext.sourceMode).toBe("context");
+    expect(withContext.notesTool).toBe(true);
   });
 
   /**
@@ -349,6 +368,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
               ),
             ),
             readScreenshotAsDataUrl: vi.fn(),
+            getLocale: () => "en",
           },
           ASK_ID,
           unaborted(),
@@ -357,9 +377,27 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       return vi.mocked(eventLog.append).mock.calls.at(0)?.[0];
     };
 
-    expect(await record("general")).toMatchObject({ kind: "ask", mode: "general" });
-    expect(await record("context")).toMatchObject({ kind: "ask", mode: "context" });
-    expect(await record()).toMatchObject({ kind: "ask", mode: "context" });
+    expect(await record("general")).toMatchObject({
+      kind: "ask",
+      mode: "general",
+      action: "ask",
+      askId: ASK_ID,
+      sources: { profile: false, transcript: "none", image: false },
+    });
+    expect(await record("context")).toMatchObject({
+      kind: "ask",
+      mode: "context",
+      action: "ask",
+      askId: ASK_ID,
+      sources: { profile: true, transcript: "bounded", image: false },
+    });
+    expect(await record()).toMatchObject({
+      kind: "ask",
+      mode: "context",
+      action: "ask",
+      askId: ASK_ID,
+      sources: { profile: true, transcript: "bounded", image: false },
+    });
   });
 
   it("step 4: a confidential-gate refusal yields 'refused' and appends nothing to the durable log", async () => {
@@ -384,6 +422,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           eventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
         },
         ASK_ID,
         unaborted(),
@@ -419,6 +458,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           eventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
         },
         ASK_ID,
         unaborted(),
@@ -460,6 +500,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           eventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
         },
         ASK_ID,
         unaborted(),
@@ -508,6 +549,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           eventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
         },
         ASK_ID,
         unaborted(),
@@ -515,7 +557,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     );
 
     expect(capturedRequest?.model).toBe("gemini-2.5-flash");
+    expect(capturedRequest?.systemPrompt?.startsWith(coreInstructions("en"))).toBe(true);
+    expect(capturedRequest?.systemPrompt).toContain("## Profile instructions\n");
+    expect(capturedRequest?.systemPrompt).toContain(profile.instructions);
+    expect(capturedRequest?.systemPrompt).toContain("## Notes");
     expect(capturedRequest?.systemPrompt).toContain("Years of experience: 8");
+    expect(capturedRequest?.systemPrompt).toContain("## Checklist");
     expect(capturedRequest?.systemPrompt).toContain("Ask about salary");
     const userContent = capturedRequest?.messages[0]?.content;
     expect(JSON.stringify(userContent)).toContain("Did I ask about salary?");
@@ -555,6 +602,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           eventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl,
+          getLocale: () => "en",
         },
         ASK_ID,
         unaborted(),
@@ -608,6 +656,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           eventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
         },
         ASK_ID,
         unaborted(),
@@ -620,6 +669,94 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     const textPart = content[0];
     if (textPart?.type !== "text") throw new Error("unreachable");
     expect(textPart.text).toContain("them: first\nme: second");
+  });
+
+  it("assist-me: profile material and bounded transcript, no image, notes tool on", async () => {
+    const { messages, systemPrompt, notesTool } = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: "keep it short",
+      events: [
+        { kind: "speech", t: 1, speaker: "them", text: "what is your rate?" },
+        { kind: "speech", t: 2, speaker: "me", text: "let me check" },
+      ],
+    });
+    expect(notesTool).toBe(true);
+    expect(systemPrompt).toContain("## Profile instructions");
+    expect(messages[0]).toContain("them: what is your rate?");
+    expect(messages[0]).toContain(`${ASSIST_ME_INSTRUCTION}\n\nThe person adds: keep it short`);
+    expect(messages[0]).not.toContain("## Screenshot");
+  });
+
+  it("analyze-screen: profile instructions but no notes, no transcript, notes tool off, image attached", async () => {
+    const { messages, systemPrompt, notesTool } = await runAskAndCaptureProviderRequest({
+      action: "analyze-screen",
+      question: null,
+      imageRef: "screenshots/x.png",
+      seedProfile: async (slug) => {
+        await writeNote(profilesRoot, slug, "facts.md", "secret", null);
+      },
+      events: [{ kind: "speech", t: 1, speaker: "them", text: "spoken" }],
+    });
+    expect(notesTool).toBe(false);
+    expect(systemPrompt).toContain("## Profile instructions");
+    expect(systemPrompt).not.toContain("secret");
+    expect(messages[0]).toContain("(not included for this request)");
+    expect(messages[0]).not.toContain("spoken");
+    expect(messages[0]).toContain(`## Question\n${ANALYZE_SCREEN_INSTRUCTION}`);
+  });
+
+  it("general ask appends the general note and no profile section", async () => {
+    const { systemPrompt } = await runAskAndCaptureProviderRequest({
+      question: "what is TCP?",
+      mode: "general",
+    });
+    expect(systemPrompt).toContain(GENERAL_ASK_NOTE);
+    expect(systemPrompt).not.toContain("## Profile instructions");
+  });
+
+  it("the explanation language follows the app locale", async () => {
+    const { systemPrompt } = await runAskAndCaptureProviderRequest({
+      question: "q",
+      mode: "general",
+      locale: "es",
+    });
+    expect(systemPrompt).toContain("Write explanations in Spanish");
+  });
+
+  it("bounds the transcript to the last turns instead of the whole session", async () => {
+    const events = Array.from({ length: 60 }, (_, i) => ({
+      kind: "speech" as const,
+      t: 1_000 + i * 1_000,
+      speaker: (i % 2 ? "me" : "them") as "me" | "them",
+      text: `turn ${i}`,
+    }));
+    const { messages } = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      events,
+    });
+    expect(messages[0]).toContain("turn 59");
+    expect(messages[0]).not.toContain("turn 0\n");
+    expect(messages[0]).toContain("(earlier conversation omitted:");
+  });
+
+  it("explain is refused in this block", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "x" },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: fakeAskProviderResolver(vi.fn()),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+    expect(events).toEqual([{ type: "error", message: "Explain solution is not available yet." }]);
   });
 });
 
@@ -685,6 +822,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           eventLog,
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
           prepareContext: {
             prepare: async () => {
               order.push("prepare");
@@ -715,6 +853,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           eventLog: fakeEventLog(),
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
           prepareContext: {
             prepare: async () => ({ pending: 2, reason: "2 segments still transcribing" }),
             awaitDecision: async () => "proceed",
@@ -749,6 +888,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           eventLog: fakeEventLog(),
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
           prepareContext: { prepare, awaitDecision: async () => "wait" },
         },
         ASK_ID,
@@ -769,6 +909,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           eventLog: cancelEventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
           prepareContext: {
             prepare: async () => ({ pending: 1, reason: "1 pending" }),
             awaitDecision: async () => "cancel",
@@ -800,6 +941,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           eventLog,
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
           prepareContext: {
             // What a close during preparation actually looks like:
             // `waitForSettled` reports a cancelled wait as `pending: 0`,
@@ -834,6 +976,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           eventLog: fakeEventLog(),
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
           prepareContext: { prepare, awaitDecision: async () => "proceed" },
         },
         ASK_ID,
@@ -863,6 +1006,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           eventLog: fakeEventLog(),
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
           prepareContext: { prepare, awaitDecision: async () => "proceed" },
         },
         ASK_ID,
@@ -885,6 +1029,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           eventLog: fakeEventLog(),
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
           prepareContext: {
             prepare: async () => ({ pending: 2, reason: "2 segments still transcribing" }),
             awaitDecision: async () => "proceed",

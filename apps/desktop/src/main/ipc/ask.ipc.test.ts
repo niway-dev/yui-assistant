@@ -89,6 +89,7 @@ describe("registerAskIpc", () => {
         },
       })),
       readScreenshotAsDataUrl: async () => null,
+      getLocale: () => "en",
     };
 
     registerAskIpc({ askSessionDeps: deps, getPanelWindow: () => null });
@@ -131,6 +132,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -148,6 +150,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(vi.fn()),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -169,6 +172,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(vi.fn()),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -188,6 +192,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(vi.fn()),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -226,6 +231,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -266,6 +272,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -292,6 +299,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -312,6 +320,7 @@ describe("registerAskIpc — the askAboutTheCall relay (main -> the panel window
       eventLog: fakeEventLog(),
       resolveProvider: fakeAskProviderResolver(vi.fn()),
       readScreenshotAsDataUrl: async () => null,
+      getLocale: () => "en",
     };
   }
 
@@ -405,6 +414,7 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
         },
       })),
       readScreenshotAsDataUrl: async () => null,
+      getLocale: () => "en",
     };
   }
 
@@ -594,6 +604,7 @@ describe("a completed ask reaches the live thread", () => {
           },
         })),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -621,6 +632,7 @@ describe("a completed ask reaches the live thread", () => {
           reasoningMode: "gemini",
         })),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
