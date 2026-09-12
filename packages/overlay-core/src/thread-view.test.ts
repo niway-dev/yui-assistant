@@ -189,6 +189,29 @@ describe("projectThread — screenshot belongs to its explicit Ask", () => {
     expect(legacy?.mode).toBeUndefined();
   });
 
+  it("passes askId, action, sources and evidenceRef through to the ask row", () => {
+    const rows = projectThread([
+      {
+        kind: "ask",
+        t: 1,
+        question: "q",
+        answer: "a",
+        askId: "id1",
+        action: "analyze-screen",
+        sources: { profile: true, transcript: "none", image: true },
+        evidenceRef: "evidence/id1.json",
+        imageRef: "screenshots/s.png",
+      },
+    ]);
+    expect(rows[0]).toMatchObject({
+      kind: "ask",
+      askId: "id1",
+      action: "analyze-screen",
+      sources: { image: true },
+      evidenceRef: "evidence/id1.json",
+    });
+  });
+
   it("never claims a preceding standalone screenshot belongs to an Ask", () => {
     const rows = projectThread([screen(0, "shot1"), ask(5000, "q", "a")]);
     const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;

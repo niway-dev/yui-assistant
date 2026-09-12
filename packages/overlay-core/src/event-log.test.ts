@@ -61,6 +61,22 @@ describe("isValidSessionEvent", () => {
   ])("rejects %s", (_label, value) => {
     expect(isValidSessionEvent(value)).toBe(false);
   });
+
+  it("accepts the 2026-09 ask fields when present and well-formed, and rejects malformed ones", () => {
+    const base = { kind: "ask", t: 1, question: null, answer: "a" };
+    expect(
+      isValidSessionEvent({
+        ...base,
+        askId: "x",
+        action: "assist-me",
+        sources: { profile: true, transcript: "bounded", image: false },
+        evidenceRef: "evidence/x.json",
+      }),
+    ).toBe(true);
+    expect(isValidSessionEvent({ ...base, action: "recap" })).toBe(false);
+    expect(isValidSessionEvent({ ...base, sources: { profile: "yes" } })).toBe(false);
+    expect(isValidSessionEvent({ ...base, askId: 5 })).toBe(false);
+  });
 });
 
 describe("parseEventLog", () => {

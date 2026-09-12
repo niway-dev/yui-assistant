@@ -15,7 +15,13 @@
 
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { SessionEvent, SessionEventKind } from "./session-context";
+import {
+  ASK_ACTION_KINDS,
+  type AskActionKind,
+  type AskSources,
+  type SessionEvent,
+  type SessionEventKind,
+} from "./session-context";
 
 const VALID_KINDS: ReadonlySet<SessionEventKind> = new Set([
   "speech",
@@ -23,6 +29,16 @@ const VALID_KINDS: ReadonlySet<SessionEventKind> = new Set([
   "ask",
   "checklist",
 ]);
+
+function isAskSources(value: unknown): value is AskSources {
+  if (typeof value !== "object" || value === null) return false;
+  const s = value as Record<string, unknown>;
+  return (
+    typeof s.profile === "boolean" &&
+    (s.transcript === "none" || s.transcript === "bounded") &&
+    typeof s.image === "boolean"
+  );
+}
 
 /** Runtime shape check — this package has no schema-validation dependency by design (see README). */
 export function isValidSessionEvent(value: unknown): value is SessionEvent {
@@ -51,7 +67,12 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
         (record.question === null || typeof record.question === "string") &&
         typeof record.answer === "string" &&
         (record.imageRef === undefined || typeof record.imageRef === "string") &&
-        (record.mode === undefined || record.mode === "context" || record.mode === "general")
+        (record.mode === undefined || record.mode === "context" || record.mode === "general") &&
+        (record.askId === undefined || typeof record.askId === "string") &&
+        (record.action === undefined ||
+          ASK_ACTION_KINDS.includes(record.action as AskActionKind)) &&
+        (record.evidenceRef === undefined || typeof record.evidenceRef === "string") &&
+        (record.sources === undefined || isAskSources(record.sources))
       );
     case "checklist":
       return typeof record.itemId === "string" && typeof record.status === "string";
