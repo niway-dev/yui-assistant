@@ -15,7 +15,9 @@ describe("useAsk", () => {
 
     expect(result.current.state.status).toBe("idle");
 
-    act(() => result.current.ask("interview", "What is my salary figure?"));
+    act(() =>
+      result.current.ask({ profileSlug: "interview", question: "What is my salary figure?" }),
+    );
 
     expect(result.current.state.status).toBe("streaming");
     expect(result.current.state.text).toBe("");
@@ -31,7 +33,7 @@ describe("useAsk", () => {
     });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "What is the answer?"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "What is the answer?" }));
 
     await waitFor(() => expect(result.current.state.status).toBe("done"));
     expect(result.current.state.text).toBe("The answer is 42.");
@@ -43,7 +45,9 @@ describe("useAsk", () => {
     });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("confidential-meeting", "What did we agree?"));
+    act(() =>
+      result.current.ask({ profileSlug: "confidential-meeting", question: "What did we agree?" }),
+    );
 
     await waitFor(() => expect(result.current.state.status).toBe("refused"));
     expect(result.current.state.message).toContain("confidential");
@@ -53,7 +57,7 @@ describe("useAsk", () => {
     installFakeApi({ askEvents: [{ type: "error", message: "provider unavailable" }] });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "?"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "?" }));
 
     await waitFor(() => expect(result.current.state.status).toBe("error"));
     expect(result.current.state.message).toBe("provider unavailable");
@@ -70,7 +74,7 @@ describe("useAsk", () => {
     vi.spyOn(window.api.ask, "ask").mockRejectedValue(new Error("ask:ask expects a valid request"));
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "?"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "?" }));
 
     await waitFor(() => expect(result.current.state.status).toBe("error"));
     expect(result.current.state.message).toContain("ask:ask expects");
@@ -96,7 +100,7 @@ describe("useAsk", () => {
     });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "?"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "?" }));
 
     await waitFor(() => expect(result.current.state.status).toBe("done"));
     expect(result.current.state.toolCalls).toEqual([
@@ -108,7 +112,7 @@ describe("useAsk", () => {
     const state = installFakeApi({ askEvents: [] });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "first question"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "first question" }));
     await waitFor(() => expect(result.current.state.status).toBe("streaming"));
 
     act(() =>
@@ -125,10 +129,10 @@ describe("useAsk", () => {
     installFakeApi({ askEvents: [{ type: "error", message: "first failure" }] });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "first"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "first" }));
     await waitFor(() => expect(result.current.state.status).toBe("error"));
 
-    act(() => result.current.ask("interview", "second"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "second" }));
     expect(result.current.state.status).toBe("streaming");
     expect(result.current.state.message).toBeNull();
   });
@@ -145,7 +149,7 @@ describe("useAsk", () => {
     });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "q"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
     await waitFor(() =>
       expect(state.askCalls[0]?.captureCutoff).toEqual({
@@ -160,7 +164,7 @@ describe("useAsk", () => {
     const markCutoff = vi.spyOn(captureEngine, "markCutoff");
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "q"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
     expect(state.askCalls[0]?.captureCutoff).toBeNull();
@@ -183,7 +187,7 @@ describe("useAsk", () => {
     });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "q"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
     expect(order).toEqual(["cutoff", "ask"]);
@@ -196,7 +200,7 @@ describe("useAsk", () => {
     );
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "q"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
     await waitFor(() => expect(result.current.state.status).toBe("error"));
     expect(result.current.state.message).toContain("ask:request-cutoff");
@@ -216,7 +220,7 @@ describe("useAsk", () => {
     });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", null));
+    act(() => result.current.ask({ profileSlug: "interview", question: null }));
 
     expect(result.current.state.status).toBe("streaming");
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
@@ -233,7 +237,7 @@ describe("useAsk", () => {
     });
     const { result } = renderHook(() => useAsk());
 
-    act(() => result.current.ask("interview", "q"));
+    act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
     await waitFor(() =>
       expect(result.current.state).toMatchObject({
@@ -248,5 +252,27 @@ describe("useAsk", () => {
       expect(state.resolvePendingCalls).toEqual([{ askId: "fake-ask-1", decision: "proceed" }]),
     );
     expect(result.current.state.status).toBe("streaming");
+  });
+
+  it("requests a cutoff for assist-me and context asks, but not for general or analyze-screen", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      askEvents: [],
+    });
+    const { result } = renderHook(() => useAsk());
+    act(() => result.current.ask({ profileSlug: "p", action: "assist-me", question: null }));
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]!.captureCutoff).not.toBeNull();
+
+    act(() =>
+      result.current.ask({
+        profileSlug: "p",
+        action: "analyze-screen",
+        question: null,
+        imageRef: "screenshots/a.png",
+      }),
+    );
+    await waitFor(() => expect(state.askCalls).toHaveLength(2));
+    expect(state.askCalls[1]!.captureCutoff).toBeNull();
   });
 });

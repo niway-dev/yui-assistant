@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { BookOpenText, Camera, ImagePlus, PenLine } from "lucide-react";
+import { BookOpenText, Camera, ImagePlus, ListChecks, PenLine, Sparkles } from "lucide-react";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
+import type { AskAction } from "@shared/types/ask";
 import styles from "./ask-panel.module.css";
 import { useAsk } from "./use-ask";
 
@@ -43,6 +44,8 @@ export interface AskPanelProps {
 export interface PendingAsk {
   /** `null` for the no-text "about the call" shortcut, exactly as `AskEvent.question` records it. */
   question: string | null;
+  /** The named action that produced this exchange (spec 2026-09-11 §4). */
+  action: AskAction;
   /** Empty until the first token arrives. */
   answer: string;
   /**
@@ -68,11 +71,17 @@ export function AskPanel({
   // answer streams. An object rather than a bare string because `null` is a
   // legitimate question (the "about the call" shortcut types nothing) and
   // must be distinguishable from "nothing in flight".
-  const [inFlight, setInFlight] = useState<{ question: string | null } | null>(null);
+  const [inFlight, setInFlight] = useState<{ question: string | null; action: AskAction } | null>(
+    null,
+  );
   // The capture bridge resolves before `useAsk` has entered its streaming
   // state. Keep that small gap single-flight too: a held global shortcut must
   // not create two screenshots/asks before the first request reaches main.
   const captureInFlight = useRef(false);
+  // Set at the start of an Analyze screen attempt and cleared at the start of
+  // every send, so a capture failure's message never lingers past the next
+  // action the person takes.
+  const [captureFailed, setCaptureFailed] = useState(false);
 
   // `null` with no session active — including the brief window before
   // `SessionProvider`'s own initial `session.getCurrent()` read resolves.
@@ -94,46 +103,60 @@ export function AskPanel({
   // the person did not click into — they asked to be told, not to type.
   // Re-subscribes whenever `profileSlug`/`isAsking` change so the listener's
   // closure is never stale.
+  const assistMe = useCallback((): void => {
+    if (isDisabled || !profileSlug || isAsking) return;
+    const typed = question.trim().length > 0 ? question.trim() : null;
+    setCaptureFailed(false);
+    setInFlight({ question: typed, action: "assist-me" });
+    ask({ profileSlug, action: "assist-me", question: typed });
+    setQuestion("");
+  }, [ask, isAsking, isDisabled, profileSlug, question]);
+
   useEffect(
     () =>
       window.api.ask.onAskAboutTheCall(() => {
         if (isAsking || !profileSlug) return;
-        // Recorded like any other ask, or the thread would show this
-        // answer streaming under whatever was typed last time — or not at
-        // all, when it is the first question of the session.
-        setInFlight({ question: null });
-        ask(profileSlug, null, "context");
+        assistMe();
       }),
-    [ask, profileSlug, isAsking],
+    [assistMe, profileSlug, isAsking],
   );
 
   const submit = (mode: "context" | "general" = "general"): void => {
     if (isDisabled || !profileSlug || question.trim().length === 0 || isAsking) return;
     const submittedQuestion = question.trim();
-    setInFlight({ question: submittedQuestion });
-    ask(profileSlug, submittedQuestion, mode);
+    setCaptureFailed(false);
+    setInFlight({ question: submittedQuestion, action: "ask" });
+    ask({ profileSlug, action: "ask", question: submittedQuestion, mode });
     setQuestion("");
   };
 
   const analyzeScreen = useCallback((): void => {
     if (isDisabled || !profileSlug || isAsking || captureInFlight.current) return;
     captureInFlight.current = true;
+    setCaptureFailed(false);
     void window.api.thread
       .captureScreenshotForAsk()
       .then(
         (captured) => {
-          if (!captured) return;
-          const instruction =
-            question.trim() ||
-            "Analyze this screen. State what matters, identify the task or problem, and give concrete next steps. If it is code, explain the issue and propose a fix step by step.";
-          setInFlight({ question: instruction });
-          ask(profileSlug, instruction, "general", captured.imageRef);
+          if (!captured) {
+            setCaptureFailed(true);
+            return;
+          }
+          const typed = question.trim().length > 0 ? question.trim() : null;
+          setCaptureFailed(false);
+          setInFlight({ question: typed, action: "analyze-screen" });
+          ask({
+            profileSlug,
+            action: "analyze-screen",
+            question: typed,
+            imageRef: captured.imageRef,
+          });
           setQuestion("");
         },
         // Capturing can fail because the operating system revoked screen
         // permission between questions. There is no Ask to surface then; keep
         // the composer usable rather than leaving an unhandled rejection.
-        () => undefined,
+        () => setCaptureFailed(true),
       )
       .finally(() => {
         captureInFlight.current = false;
@@ -164,10 +187,20 @@ export function AskPanel({
     switch (state.status) {
       case "streaming":
       case "context-incomplete":
-        onPendingAskChange?.({ question: inFlight.question, answer: state.text, settled: false });
+        onPendingAskChange?.({
+          question: inFlight.question,
+          action: inFlight.action,
+          answer: state.text,
+          settled: false,
+        });
         return;
       case "done":
-        onPendingAskChange?.({ question: inFlight.question, answer: state.text, settled: true });
+        onPendingAskChange?.({
+          question: inFlight.question,
+          action: inFlight.action,
+          answer: state.text,
+          settled: true,
+        });
         return;
       default:
         // Refused, cancelled or failed: nothing was, or will be, written. The
@@ -179,6 +212,32 @@ export function AskPanel({
 
   return (
     <section className={styles.panel}>
+      <div className={styles.actions} role="group" aria-label={t("ask.actionsLabel")}>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={isDisabled || isAsking}
+          onClick={assistMe}
+          title={t("ask.assistMeTitle")}
+        >
+          <Sparkles size={14} aria-hidden="true" />
+          {t("ask.assistMe")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={isDisabled || isAsking}
+          onClick={analyzeScreen}
+          title={t("ask.analyzeScreenTitle")}
+        >
+          <Camera size={14} aria-hidden="true" />
+          {t("ask.analyzeScreen")}
+        </Button>
+        <Button type="button" variant="ghost" disabled title={t("ask.recapUnavailable")}>
+          <ListChecks size={14} aria-hidden="true" />
+          {t("ask.recap")}
+        </Button>
+      </div>
       <div className={styles.row}>
         <PenLine className={styles.pen} aria-hidden="true" />
         <input
@@ -208,15 +267,6 @@ export function AskPanel({
         </Button>
         <Button
           type="button"
-          variant="ghost"
-          disabled={isDisabled || isAsking}
-          onClick={analyzeScreen}
-        >
-          <Camera size={15} aria-hidden="true" />
-          {t("panel.capture")}
-        </Button>
-        <Button
-          type="button"
           variant="primary"
           disabled={isDisabled || isAsking || question.trim().length === 0}
           onClick={() => submit("general")}
@@ -238,6 +288,12 @@ export function AskPanel({
         </Button>
         <span className={styles.shortcutHint}>{t("ask.shortcuts")}</span>
       </div>
+
+      {captureFailed && (
+        <p className={styles.error} role="alert">
+          {t("ask.captureFailed")}
+        </p>
+      )}
 
       {state.status === "streaming" && state.toolCalls.length > 0 && (
         <p className={styles.notice}>{t("ask.toolCallNotice")}</p>

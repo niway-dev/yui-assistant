@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AskMode, AskPendingDecision, AskStreamEvent } from "@shared/types";
+import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
+import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types";
 
 export type AskStatus =
   | "idle"
@@ -92,12 +93,7 @@ export function useAsk(): {
    * that refusal is the composer's own (`AskPanel`'s `submit`), not this
    * hook's, and stays there.
    */
-  ask: (
-    profileSlug: string,
-    question: string | null,
-    mode?: AskMode,
-    imageRef?: string | null,
-  ) => void;
+  ask: (request: Omit<AskRequest, "captureCutoff">) => void;
   resolvePending: (decision: AskPendingDecision) => void;
 } {
   const [state, setState] = useState<AskState>(IDLE_STATE);
@@ -120,59 +116,46 @@ export function useAsk(): {
     [],
   );
 
-  const ask = useCallback(
-    (
-      profileSlug: string,
-      question: string | null,
-      mode: AskMode = "context",
-      imageRef?: string | null,
-    ): void => {
-      setState({ status: "streaming", text: "", message: null, toolCalls: [], pendingSegments: 0 });
-      // Ask refers to conversation captured up to its activation (spec §7):
-      // the cutoff is frozen right now, never from a later moment — and it is
-      // frozen by the capture owner, which is a different window from this
-      // one. This hook renders in the panel window, which holds no capture
-      // rigs at all, so it asks main to broker the freeze from the window that
-      // does (`main/ipc/ask-cutoff.ipc.ts`) and passes back exactly what it
-      // gets. `null` means there was honestly nothing to freeze — no session,
-      // no capture owner, a capture owner that is not capturing, or no answer
-      // in time — and main then waits on nothing, the same as before this
-      // composer had a window of its own.
-      // General chat has no transcript by design, so it neither takes nor
-      // waits for a capture cutoff. That makes the selected source boundary
-      // visible in latency as well as in the prompt sent to the model.
-      const captureCutoff =
-        mode === "context" ? window.api.ask.requestCaptureCutoff() : Promise.resolve(null);
-      void captureCutoff
-        .then((resolvedCutoff) =>
-          window.api.ask.ask({
-            profileSlug,
-            question,
-            mode,
-            imageRef,
-            captureCutoff: resolvedCutoff,
-          }),
-        )
-        .then(({ askId }) => {
-          activeAskId.current = askId;
-        })
-        // Either call can reject before anything streams — a request main
-        // refuses, or a handler that throws. Without this the hook would sit
-        // on `streaming` for good and the panel would read "Asking…" forever
-        // with no way back (found by Phase 11's manual session).
-        .catch((error: unknown) => {
-          activeAskId.current = null;
-          setState({
-            status: "error",
-            text: "",
-            message: error instanceof Error ? error.message : String(error),
-            toolCalls: [],
-            pendingSegments: 0,
-          });
+  const ask = useCallback((request: Omit<AskRequest, "captureCutoff">): void => {
+    setState({ status: "streaming", text: "", message: null, toolCalls: [], pendingSegments: 0 });
+    // Ask refers to conversation captured up to its activation (spec §7):
+    // the cutoff is frozen right now, never from a later moment — and it is
+    // frozen by the capture owner, which is a different window from this
+    // one. This hook renders in the panel window, which holds no capture
+    // rigs at all, so it asks main to broker the freeze from the window that
+    // does (`main/ipc/ask-cutoff.ipc.ts`) and passes back exactly what it
+    // gets. `null` means there was honestly nothing to freeze — no session,
+    // no capture owner, a capture owner that is not capturing, or no answer
+    // in time — and main then waits on nothing, the same as before this
+    // composer had a window of its own.
+    // Which action/mode combination waits for a cutoff at all is decided
+    // by the pure source policy, not by this hook — the same policy main
+    // itself enforces, so what the composer waits on always matches what
+    // main is actually going to read.
+    const policy = resolveSourcePolicy(effectiveAction(request), request.mode ?? "context");
+    const captureCutoff = policy.waitForCutoff
+      ? window.api.ask.requestCaptureCutoff()
+      : Promise.resolve(null);
+    void captureCutoff
+      .then((resolvedCutoff) => window.api.ask.ask({ ...request, captureCutoff: resolvedCutoff }))
+      .then(({ askId }) => {
+        activeAskId.current = askId;
+      })
+      // Either call can reject before anything streams — a request main
+      // refuses, or a handler that throws. Without this the hook would sit
+      // on `streaming` for good and the panel would read "Asking…" forever
+      // with no way back (found by Phase 11's manual session).
+      .catch((error: unknown) => {
+        activeAskId.current = null;
+        setState({
+          status: "error",
+          text: "",
+          message: error instanceof Error ? error.message : String(error),
+          toolCalls: [],
+          pendingSegments: 0,
         });
-    },
-    [],
-  );
+      });
+  }, []);
 
   const resolvePending = useCallback((decision: AskPendingDecision): void => {
     const askId = activeAskId.current;

@@ -4,6 +4,7 @@ import { EngineStatusLine } from "@renderer/features/thread/engine-status-line";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { ThreadView, type ThreadViewHandle } from "@renderer/features/thread/thread-view";
 import type { SessionEvent } from "@shared/types";
+import type { AskAction } from "@shared/types/ask";
 import styles from "./panel.module.css";
 
 /**
@@ -41,7 +42,7 @@ export function ThreadTab({
    * broadcast, and it carries no `mode`, so no source badge claims anything
    * about a request that has not finished.
    */
-  pendingAsk?: { question: string | null; answer: string; t: number } | null;
+  pendingAsk?: { question: string | null; action: AskAction; answer: string; t: number } | null;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -86,6 +87,7 @@ export function ThreadTab({
                   kind: "ask",
                   t: pendingAsk.t,
                   question: pendingAsk.question,
+                  action: pendingAsk.action,
                   answer: pendingAsk.answer,
                 },
               ]

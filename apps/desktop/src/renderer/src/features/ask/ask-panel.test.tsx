@@ -43,6 +43,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     await waitFor(() =>
       expect(pending.at(-1)).toEqual({
         question: "What is the answer?",
+        action: "ask",
         answer: "The answer is 42.",
         settled: false,
       }),
@@ -88,6 +89,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     await waitFor(() =>
       expect(pending.at(-1)).toEqual({
         question: null,
+        action: "assist-me",
         answer: "They asked about latency.",
         settled: false,
       }),
@@ -112,7 +114,12 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     await user.type(input, "2 + 2?{Enter}");
 
     await waitFor(() =>
-      expect(pending.at(-1)).toEqual({ question: "2 + 2?", answer: "Four.", settled: true }),
+      expect(pending.at(-1)).toEqual({
+        question: "2 + 2?",
+        action: "ask",
+        answer: "Four.",
+        settled: true,
+      }),
     );
     // And it stays that way: the composer never follows `done` with a null.
     expect(pending.filter((entry) => entry === null)).toHaveLength(1); // the initial mount only
@@ -185,7 +192,11 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     const input = await waitForComposerReady();
     await user.type(input, "Help me now{Enter}");
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
-    expect(state.askCalls[0]).toMatchObject({ question: "Help me now", mode: "general" });
+    expect(state.askCalls[0]).toMatchObject({
+      action: "ask",
+      question: "Help me now",
+      mode: "general",
+    });
   });
 
   it("captures and sends an image when the screen-analysis shortcut fires", async () => {
@@ -204,6 +215,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(state.captureScreenshotForAskCalls).toBe(1);
     expect(state.threadEvents).toHaveLength(0);
     expect(state.askCalls[0]).toMatchObject({
+      action: "analyze-screen",
       question: "Solve this code problem",
       imageRef: "screenshots/ask-capture.png",
     });
@@ -317,6 +329,80 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
       atEpochMs: expect.any(Number),
       lastFrameIndexByChannel: { mic: expect.any(Number), system: expect.any(Number) },
     });
+  });
+
+  it("the Assist me button sends an assist-me action with the typed text and clears the composer", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+    const input = await waitForComposerReady();
+    await user.type(input, "supporting facts please");
+    await user.click(screen.getByRole("button", { name: "Assist me" }));
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({
+      action: "assist-me",
+      question: "supporting facts please",
+    });
+    expect(state.askCalls[0]!.imageRef ?? null).toBeNull();
+    expect(state.captureScreenshotForAskCalls).toBe(0);
+    expect(input).toHaveValue("");
+  });
+
+  it("the Analyze screen button captures once and sends analyze-screen with a null question", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+    await waitForComposerReady();
+    await user.click(screen.getByRole("button", { name: "Analyze screen" }));
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.captureScreenshotForAskCalls).toBe(1);
+    expect(state.askCalls[0]).toMatchObject({
+      action: "analyze-screen",
+      question: null,
+      imageRef: "screenshots/ask-capture.png",
+    });
+  });
+
+  it("a failed capture shows the failure and sends nothing", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      threadCaptureResult: null,
+    });
+    renderWithProviders(<AskPanel />);
+    await waitForComposerReady();
+    await user.click(screen.getByRole("button", { name: "Analyze screen" }));
+    await screen.findByText(messages.en.ask.captureFailed);
+    expect(state.askCalls).toHaveLength(0);
+  });
+
+  it("the about-the-call shortcut runs assist-me and reports a pending row with that action", async () => {
+    const pending: (PendingAsk | null)[] = [];
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel onPendingAskChange={(p) => pending.push(p)} />);
+    await waitForComposerReady();
+    act(() => state.emitAskAboutTheCall());
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ action: "assist-me", question: null });
+    expect(pending.at(-1)).toMatchObject({ action: "assist-me", question: null, settled: false });
+  });
+
+  it("Recap is present but disabled with its reason in this block", async () => {
+    installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
+    renderWithProviders(<AskPanel />);
+    await waitForComposerReady();
+    const recap = screen.getByRole("button", { name: "Recap" });
+    expect(recap).toBeDisabled();
+    expect(recap).toHaveAttribute("title", messages.en.ask.recapUnavailable);
   });
 
   describe("no active session", () => {
