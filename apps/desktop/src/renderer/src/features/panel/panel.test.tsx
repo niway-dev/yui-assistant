@@ -11,6 +11,7 @@ import { Panel, type PanelProps, type PanelTab } from "./panel";
 /** `renderWithProviders` always renders in `en` — read the copy through the same
  * catalog the component does, so a wording change cannot leave a stale test passing. */
 const t = messages.en.panel;
+const askT = messages.en.ask;
 
 /** Two asks and one speech turn: the Answers badge counts asks, and only asks. */
 const EVENTS: SessionEvent[] = [
@@ -278,12 +279,12 @@ describe("Panel — composer", () => {
     expect(state.askCalls[0]?.question).toBe("what did they just say?");
   });
 
-  it("captures the screen and starts a Vision Ask from the composer's Capture button", async () => {
+  it("captures the screen and starts a Vision Ask from the composer's Analyze screen button", async () => {
     const user = userEvent.setup();
     const state = installPanelApi();
     await renderPanel();
 
-    await user.click(screen.getByRole("button", { name: t.capture }));
+    await user.click(screen.getByRole("button", { name: askT.analyzeScreen }));
 
     await waitFor(() => expect(state.captureScreenshotForAskCalls).toBe(1));
     await waitFor(() => expect(state.askCalls).toHaveLength(1));

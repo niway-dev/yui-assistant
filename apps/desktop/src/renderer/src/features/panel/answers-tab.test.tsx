@@ -40,6 +40,15 @@ const NO_TEXT_ASK = {
   answer: "Nobody has asked you anything yet in this call.",
 } as const;
 
+/** A no-text ask whose action was recorded as `analyze-screen`. */
+const NO_TEXT_ANALYZE_SCREEN_ASK = {
+  t: 61_000,
+  kind: "ask",
+  question: null,
+  answer: "the slide shows Q3 revenue",
+  action: "analyze-screen",
+} as const;
+
 function renderAnswersTab(events: readonly SessionEvent[]): void {
   installFakeApi();
   renderWithProviders(<AnswersTab events={events} />);
@@ -72,6 +81,14 @@ describe("AnswersTab", () => {
     const row = screen.getByTestId("answers-row");
     expect(row).toHaveTextContent(NO_TEXT_ASK.answer);
     expect(row).toHaveTextContent(t.aboutTheCall);
+  });
+
+  it("labels a no-text ask with the recorded action's row label", () => {
+    renderAnswersTab([NO_TEXT_ANALYZE_SCREEN_ASK]);
+
+    const row = screen.getByTestId("answers-row");
+    expect(row).toHaveTextContent(NO_TEXT_ANALYZE_SCREEN_ASK.answer);
+    expect(row).toHaveTextContent(t.analyzeScreenRow);
   });
 
   it("still shows a typed question that happens to open with similar words to the about-the-call label", () => {

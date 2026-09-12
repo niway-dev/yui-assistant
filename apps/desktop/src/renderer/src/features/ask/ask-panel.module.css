@@ -4,6 +4,15 @@
   gap: 0.5rem;
 }
 
+/* The quick-actions row sits above the composer: what a person presses, not
+ * a second form to fill in. */
+.actions {
+  display: flex;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.375rem;
+}
+
 /*
  * The composer reads as one field with controls inside it, not as three
  * separate widgets in a row (doc §8): the row itself is the input surface,

@@ -6322,3 +6322,129 @@ than added ad hoc to one field.
 Desktop went **744 → 749** tests (net **+5**) against `a334a03`: the new C1 selection-fallback test, the
 I2 fake-allow-list test, and M3's three smuggle-guard cases. overlay-core is untouched (`413`, unchanged)
 — its one edit in this pass is a doc-comment word change in `reasoning-session.ts`.
+
+---
+
+## Assist block 1 — named actions, the product prompt core, and a bounded transcript
+
+**Date:** 2026-09-11
+**Status:** built and gated; the live-provider smoke is **not run** (see below).
+
+Implements sections 3, 4, 5.1, 5.4, 8 and 10 of
+`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-design.md`, which
+is the contract this block argues from. Blocks 2 (Explain solution) and 3
+(manual Recap) are separate plans and are **not** in this branch.
+
+### Why this block exists
+
+A live test on 2026-09-10/11 sent a spreadsheet and a coding challenge to Gemini
+through the Vision Ask path. The model described both instead of solving them,
+and only solved after the person typed "solve it" by hand. Reading the code
+explained it: the profile's own `profile.md` body **was** the entire system
+prompt, and the seed that shipped in it was a memory-assistant text about
+restraint ("you never speak on your own", "keep answers short", "say that's not
+in your notes"). A Vision Ask additionally ran in general mode, so it got a
+generic-assistant prompt plus an instruction that literally asked the model to
+_analyze_ and _explain_. Nothing in the request ever asked for a solution.
+
+### What was built
+
+- **`packages/overlay-core/src/core-instructions.ts`** — the product-owned
+  prompt layer: `CORE_INSTRUCTIONS_TEMPLATE` (answer first, no preamble, a
+  two-part answer shape, one output contract per task kind, grounding rules,
+  and the precedence sentence), the three action instructions, the general-mode
+  note, `composeInstructions()` and `actionQuestion()`. `{{language}}` is the
+  only substitution and comes from the app locale — a setting, not conversation
+  state, so `payload.ts`'s N8 rule still holds and the prefix stays cacheable.
+  Every string is byte-identical to the spec; a script check and two reviewers
+  verified that independently.
+- **`base-instructions.ts`** — the old seed is preserved verbatim as
+  `LEGACY_BASE_INSTRUCTIONS_V1` (migration compares against it by equality, so
+  a single edited character would break it). `PROFILE_INSTRUCTIONS_SEED` is the
+  new seed: voice and preferences only, telling the person to put facts in
+  notes. `BASE_INSTRUCTIONS` stays as a compatibility alias.
+- **`packages/overlay-core/src/bounded-transcript.ts`** — replaces
+  `ask-session.ts`'s unbounded `buildTranscript`, which sent the whole session
+  from its first word on every Ask. Merges consecutive same-speaker speech into
+  turns, then applies, in order: the capture cutoff, a recap checkpoint filter
+  (block 3 fills that in), a 15-minute window, a 40-turn cap and a
+  16,000-character trim; marks the last three turns as the focus and states how
+  many earlier turns were omitted. A lone speaker talking past the budget has
+  their turn truncated from the front, keeping the recent tail.
+- **`apps/desktop/src/shared/source-policy.ts`** — `resolveSourcePolicy(action,
+mode)`, the one place that decides what a request may read. It replaces
+  `AskMode` as the enforcement point (`mode` survives only for the typed Ask)
+  and now also drives the `searchProfileNotes` tool registration, renamed from
+  `sourceMode` to an explicit `notesTool` boolean through
+  `reasoning-provider.ts`, `session-manager.ts` and `index.ts`.
+- **`runAsk`** now resolves the action, honours every field of the policy
+  (profile instructions, profile material, transcript, image, cutoff barrier),
+  composes the core above the profile text, and records `askId`, `action`,
+  `mode` and the `sources` it actually used on the durable event. Reads are
+  genuinely conditional, not read-then-discard — that is the privacy property,
+  and the final review traced it end to end.
+- **`AskEvent`** gains `askId`, `action`, `sources` and `evidenceRef` (the last
+  is declared for block 2 and written by nothing here), all optional, all
+  validated, all absent on older events.
+- **`profile-migration.ts`** — on every launch, a profile whose body is exactly
+  the legacy seed gets the new one. A profile the person edited, even by one
+  appended line, is never touched. Idempotent, revision-checked.
+- **The composer** gains a quick-action row: **Assist me**, **Analyze screen**,
+  and a **Recap** button that ships disabled with its reason (block 3). Assist
+  me never captures a screen; Analyze screen captures once and sends the image
+  with the typed text or none. Command/Ctrl+Enter in the composer now runs
+  Analyze screen, which the visible shortcut hint had been advertising while
+  the key did nothing. A failed capture says so and sends no Ask.
+- **Source badges** read the recorded `sources` when present and fall back to
+  the legacy `mode` mapping otherwise; an event with neither still shows no
+  badge at all. `Profile` now means notes, checklist and history — an Analyze
+  screen answer shows `Screen` alone rather than claiming material that never
+  left the machine.
+
+### Evidence
+
+| gate                                      | result                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| `bun run lint` (oxlint `--deny-warnings`) | `Found 0 warnings and 0 errors.`                                   |
+| `oxfmt --check .`                         | `All matched files use the correct format.`                        |
+| `turbo run check-types`                   | `Tasks: 11 successful, 11 total`                                   |
+| desktop suite                             | `Test Files 104 passed, 1 skipped` / `Tests 872 passed, 2 skipped` |
+| overlay-core suite                        | `453 passed`                                                       |
+| i18n parity                               | `2 passed`                                                         |
+| `bun run verify`                          | exit 0                                                             |
+| `bun run --cwd apps/desktop build`        | exit 0 (main, preload and renderer bundles)                        |
+
+Desktop went 851 → 872 tests across the block (+21); overlay-core 450 → 453.
+
+Every task was implemented by a fresh Sonnet subagent and reviewed by a second
+one against its own brief; the whole branch was then reviewed on Opus 5, which
+found three Medium and three Low issues. All were fixed in one wave and
+re-reviewed: the dead Command/Ctrl+Enter chord, the Profile badge over-claiming
+on an Analyze screen answer, the single-turn escape from the character cap, a
+compile-time assertion tying the two mirrored action unions together, a
+compatibility comment on `BASE_INSTRUCTIONS`, and one dead translation key.
+
+### Not verified
+
+**No live provider call was made in this block.** Every test runs against fake
+providers, so nothing here demonstrates that the new prompt actually makes the
+model solve a spreadsheet or a coding challenge — that is the whole point of
+the change and it remains unproven until the fixture trials in
+`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-test-plan.md`
+sections 3 and 5 are run by hand against Gemini, three runs per case, baseline
+against candidate. The manual smoke this plan asked for (start a session, press
+each action, read the badges) needs a real session with microphone and screen
+permission and a configured API key, and was not performed.
+
+macOS only, as every phase in this file since Phase 0: Windows and Linux get
+the CI matrix, not hands-on verification.
+
+### Not in this block
+
+- **Explain solution** — spec §5.2 and §6, block 2. `runAsk` refuses the
+  `explain` action with a fixed message until then.
+- **Manual Recap** — spec §5.3 and §7, block 3. The button is visible and
+  disabled so the surface is discoverable before it works; the bounded
+  transcript already accepts the checkpoint that block will produce.
+- **Evidence snapshots** — the `evidenceRef` field exists and is validated, but
+  nothing writes one yet (block 2).

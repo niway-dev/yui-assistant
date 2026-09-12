@@ -73,10 +73,40 @@ export interface AskEvent extends BaseSessionEvent {
    * exist to prevent.
    */
   mode?: AskSourceMode;
+  /** All four absent on events written before 2026-09-11. */
+  askId?: string;
+  action?: AskActionKind;
+  sources?: AskSources;
+  /** `evidence/<askId>.json` relative to the session folder; absent when the snapshot could not be written. */
+  evidenceRef?: string;
 }
 
 /** Mirrors `AskRequest["mode"]` in the desktop app's shared types; this package cannot import from there, so the two are kept in step by `ask-session.ts`, their only writer. */
 export type AskSourceMode = "context" | "general";
+
+/** Mirrors the desktop app's `AskAction`; this package cannot import it. Kept in step by `ask-session.ts`, the only writer. */
+export type AskActionKind = "ask" | "assist-me" | "analyze-screen" | "explain";
+export const ASK_ACTION_KINDS: readonly AskActionKind[] = [
+  "ask",
+  "assist-me",
+  "analyze-screen",
+  "explain",
+];
+
+/** What material the request was allowed to read, recorded by main as it built the request. */
+export interface AskSources {
+  /**
+   * Whether the profile's MATERIAL — notes, checklist and history — was
+   * assembled into the request. This does not track the instructions layer:
+   * a profile's own instructions may still have been composed into the
+   * system prompt (`policy.profileInstructions`) without this flag being
+   * set, because an action like `analyze-screen` sends instructions but not
+   * material.
+   */
+  profile: boolean;
+  transcript: "none" | "bounded";
+  image: boolean;
+}
 
 export interface ChecklistEvent extends BaseSessionEvent {
   kind: "checklist";

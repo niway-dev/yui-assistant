@@ -17,16 +17,24 @@ import type { CaptureCutoff } from "./transcription";
  * question may expose meeting context. */
 export type AskMode = "context" | "general";
 
+export const ASK_ACTIONS = ["ask", "assist-me", "analyze-screen", "explain"] as const;
+/** The named action a request runs (spec 2026-09-11 §4). `ask` is the typed composer request and the only action `mode` applies to. */
+export type AskAction = (typeof ASK_ACTIONS)[number];
+
 export interface AskRequest {
   profileSlug: string;
+  /** Absent means `ask`, except that a legacy `question: null` with no action is treated as `assist-me` (`source-policy.ts`'s `effectiveAction`). */
+  action?: AskAction;
   /** `null` when nobody typed one: main supplies the instruction (the `askAboutTheCall` shortcut's own flow — `docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`). Never an empty string standing in for "no question" — that would be a typed, blank question, a different thing than none at all. */
   question: string | null;
   /** Defaults to `context` for IPC callers from older renderer builds. */
   mode?: AskMode;
-  /** A `screen` event's relative imageRef (`screenshot-ref.ts`'s own shape) — the same reference `thread:capture-screenshot` returns. `null`/omitted asks with no attached screenshot. */
+  /** A `screen` event's relative imageRef (`screenshot-ref.ts`'s own shape) — the same reference `thread:capture-screenshot` returns. `null`/omitted asks with no attached screenshot. Required for `analyze-screen`; forbidden for `assist-me` and `explain`. */
   imageRef?: string | null;
   /** Frozen by the capture owner at activation (spec §7). `null`/omitted: no capture owner (main waits nothing). */
   captureCutoff?: CaptureCutoff | null;
+  /** Required for `explain`: the `askId` of the completed answer being explained. */
+  parentAskId?: string;
 }
 
 /**

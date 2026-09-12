@@ -31,10 +31,18 @@ import type {
   ProviderContentPart,
   ProviderRequest,
 } from "@invisible-assistant/overlay-core/provider-port";
+import type { AskSources, SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import {
-  isSpeechEvent,
-  type SessionEvent,
-} from "@invisible-assistant/overlay-core/session-context";
+  ANALYZE_SCREEN_INSTRUCTION,
+  ASSIST_ME_INSTRUCTION,
+  actionQuestion,
+  composeInstructions,
+} from "@invisible-assistant/overlay-core/core-instructions";
+import {
+  BOUNDED_TRANSCRIPT_DEFAULTS,
+  buildBoundedTranscript,
+} from "@invisible-assistant/overlay-core/bounded-transcript";
+import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import type { CaptureCutoff } from "@shared/types/transcription";
 import type { AskProviderResolver } from "../session/session-manager";
@@ -45,26 +53,6 @@ import type { AskProviderResolver } from "../session/session-manager";
  * until the benchmark measures it — nothing here has been timed yet.
  */
 export const ASK_PREPARATION_LIMIT_MS = 3_000;
-
-/**
- * Stands in for `AskRequest.question` when nobody typed one — the
- * `askAboutTheCall` shortcut's own flow
- * (`docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`). The
- * second sentence is load-bearing: without it a model with no real question
- * in front of it invents a plausible one and answers that, which reads
- * exactly like a real answer instead of the honest "nothing was asked" it
- * should give. Exported so its own test can assert it verbatim rather than
- * retyping it.
- */
-export const ASK_ABOUT_THE_CALL_INSTRUCTION =
-  "Answer the most recent question directed at me in this conversation, using my material. " +
-  "If nobody has asked me anything, say so in one line rather than inventing a question.";
-
-/** A deliberately context-free prompt for the explicit general-chat mode.
- * No profile material is assembled alongside it, so this is a boundary in
- * data flow, not merely a request the model is asked to honour. */
-export const GENERAL_CHAT_INSTRUCTIONS =
-  "You are a concise, helpful general-purpose assistant. Answer the user's question using reasoning and general knowledge. You do not have access to their meeting, notes, checklist, transcript, or screen, so never claim otherwise. State uncertainty for facts that may have changed and do not pretend to have browsed the web.";
 
 export interface AskSessionEventLog {
   append(event: SessionEvent): Promise<void>;
@@ -104,6 +92,8 @@ export interface AskSessionDeps {
   readScreenshotAsDataUrl: (imageRef: string) => Promise<string | null>;
   /** Absent in tests that do not exercise the cutoff; absent at runtime only if no transcription subsystem is wired. */
   prepareContext?: AskContextPreparation;
+  /** The app locale, read at ask time; drives the explanation language in the core instructions. */
+  getLocale: () => string;
 }
 
 const DATA_URL_PATTERN = /^data:([^;]+);base64,(.+)$/;
@@ -114,22 +104,6 @@ function parseDataUrl(dataUrl: string): ProviderContentPart | null {
   const [, mimeType, base64Data] = match;
   if (!mimeType || !base64Data) return null;
   return { type: "image", mimeType, base64Data };
-}
-
-/**
- * Spec §7: the transcript is the conversation captured up to the ask's own
- * activation. The filter is what makes that true of the *payload* and not only
- * of the barrier — a transcription that lands early for speech after the
- * cutoff is still speech after the cutoff, and never reaches the model.
- */
-function buildTranscript(events: SessionEvent[], cutoffEpochMs: number | null): string {
-  const lines = [...events]
-    .sort((a, b) => a.t - b.t)
-    .filter((event) => cutoffEpochMs === null || event.t <= cutoffEpochMs)
-    .filter(isSpeechEvent)
-    .filter((event) => !event.echo)
-    .map((event) => `${event.speaker}: ${event.text}`);
-  return lines.length > 0 ? lines.join("\n") : "(nothing captured yet in this session)";
 }
 
 /**
@@ -145,19 +119,25 @@ export async function* runAsk(
   askId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
-  // `AskRequest.question` is `string | null`: the `askAboutTheCall` shortcut
-  // asks with none typed at all, and the instruction stands in for it —
-  // substituted here, before the barrier below, so a no-text ask waits on
-  // exactly the same preparation a typed one does.
-  const question = request.question ?? ASK_ABOUT_THE_CALL_INSTRUCTION;
+  const action = effectiveAction(request);
   const mode = request.mode ?? "context";
+  const policy = resolveSourcePolicy(action, mode);
+
+  if (action === "explain") {
+    yield { type: "error", message: "Explain solution is not available yet." };
+    return;
+  }
+  if (policy.image === "required" && !request.imageRef) {
+    yield { type: "error", message: "Analyze screen needs a screenshot." };
+    return;
+  }
 
   // Spec §7: a fixed barrier, a bounded wait, then the person decides. The
   // cutoff was frozen by the renderer at activation and travels through here
   // unchanged — later speech never extends the barrier, and a renewed wait
   // keeps the original cutoff rather than taking a fresh one.
   const cutoff = request.captureCutoff ?? null;
-  if (mode === "context" && cutoff && deps.prepareContext) {
+  if (policy.waitForCutoff && cutoff && deps.prepareContext) {
     for (;;) {
       if (signal.aborted) {
         yield { type: "cancelled" };
@@ -200,10 +180,11 @@ export async function* runAsk(
     slug: request.profileSlug,
     confidential: profileDoc.confidential,
     model: profileDoc.model,
-    // The boundary travels with the request: a general Ask must resolve to
-    // a provider with no notes tool, or the model can read by tool call what
-    // this function refused to assemble.
-    sourceMode: mode,
+    // The boundary travels with the request: a request the policy excludes
+    // profile material from must resolve to a provider with no notes tool,
+    // or the model can read by tool call what this function refused to
+    // assemble.
+    notesTool: policy.profileMaterial,
   });
 
   if (!result.ok) {
@@ -212,17 +193,28 @@ export async function* runAsk(
   }
 
   const [notes, history, checklist, events] =
-    mode === "context"
+    policy.profileMaterial || policy.transcript === "bounded"
       ? await Promise.all([
-          listNotes(deps.profilesRoot, request.profileSlug),
-          readHistory(deps.profilesRoot, request.profileSlug),
-          readChecklist(deps.profilesRoot, request.profileSlug),
-          deps.eventLog.readAll(),
+          policy.profileMaterial
+            ? listNotes(deps.profilesRoot, request.profileSlug)
+            : Promise.resolve([]),
+          policy.profileMaterial
+            ? readHistory(deps.profilesRoot, request.profileSlug)
+            : Promise.resolve({ content: "" }),
+          policy.profileMaterial
+            ? readChecklist(deps.profilesRoot, request.profileSlug)
+            : Promise.resolve({ items: [] }),
+          policy.transcript === "bounded"
+            ? deps.eventLog.readAll()
+            : Promise.resolve([] as SessionEvent[]),
         ])
       : ([[], { content: "" }, { items: [] }, [] as SessionEvent[]] as const);
 
   const stable: PayloadStableInput = {
-    instructions: mode === "context" ? profileDoc.instructions : GENERAL_CHAT_INSTRUCTIONS,
+    instructions: composeInstructions({
+      locale: deps.getLocale(),
+      profileInstructions: policy.profileInstructions ? profileDoc.instructions : null,
+    }),
     notes: [
       ...notes.map((note) => ({ title: note.filename, content: note.content })),
       ...(history.content.trim().length > 0
@@ -232,20 +224,33 @@ export async function* runAsk(
     checklist: checklist.items.map((item) => ({ id: item.id, text: item.text })),
   };
 
+  const transcript =
+    policy.transcript === "bounded"
+      ? buildBoundedTranscript(events, {
+          ...BOUNDED_TRANSCRIPT_DEFAULTS,
+          cutoffMs: cutoff?.atEpochMs ?? null,
+        }).text
+      : "(not included for this request)";
+
+  const question =
+    action === "assist-me"
+      ? actionQuestion(ASSIST_ME_INSTRUCTION, request.question)
+      : action === "analyze-screen"
+        ? actionQuestion(ANALYZE_SCREEN_INSTRUCTION, request.question)
+        : (request.question ?? "");
+
+  const imageRef = policy.image === "forbidden" ? null : (request.imageRef ?? null);
   const volatile: PayloadVolatileInput = {
-    transcript:
-      mode === "context"
-        ? buildTranscript(events, cutoff?.atEpochMs ?? null)
-        : "(not available in general chat mode)",
-    image: request.imageRef ? { ref: request.imageRef } : null,
+    transcript,
+    image: imageRef ? { ref: imageRef } : null,
     question,
   };
 
   const assembled = assemblePayload(stable, volatile);
 
   const content: ProviderContentPart[] = [{ type: "text", text: assembled.volatileSuffix }];
-  if (request.imageRef) {
-    const dataUrl = await deps.readScreenshotAsDataUrl(request.imageRef);
+  if (imageRef) {
+    const dataUrl = await deps.readScreenshotAsDataUrl(imageRef);
     const imagePart = dataUrl ? parseDataUrl(dataUrl) : null;
     if (imagePart) content.push(imagePart);
   }
@@ -268,25 +273,34 @@ export async function* runAsk(
   // An ask the session close aborted mid-stream is a cancelled ask: step 4's
   // "no `ask` event is ever written" covers it exactly like a provider error.
   if (!sawError && finalText !== null && !signal.aborted) {
-    // `question` above is what the *provider* received — for a no-text ask,
-    // that's `ASK_ABOUT_THE_CALL_INSTRUCTION`, a prompt-engineering device,
-    // never something the person typed. The durable event records what was
-    // actually asked instead: `request.question` unchanged, `null` for "asked
-    // about the call". What the model receives and what the log records are
-    // two different things, and conflating them is exactly what made the
+    // `question` above is what the *provider* received — for an
+    // action-driven ask with no typed text, that's the action's own
+    // instruction (e.g. `ASSIST_ME_INSTRUCTION`), a prompt-engineering
+    // device, never something the person typed. The durable event records
+    // what was actually asked instead: `request.question` unchanged, `null`
+    // for "no text typed". What the model receives and what the log records
+    // are two different things, and conflating them is exactly what made the
     // Answers tab and the thread's ask bubble have to duplicate this
     // instruction's text just to detect and hide it — the fix belongs here,
     // at the source, not in every renderer that reads the log.
+    const sources: AskSources = {
+      profile: policy.profileMaterial,
+      transcript: policy.transcript,
+      image: imageRef !== null,
+    };
     await deps.eventLog.append({
       t: Date.now(),
       kind: "ask",
+      askId,
+      action,
       question: request.question,
       answer: finalText,
-      ...(request.imageRef ? { imageRef: request.imageRef } : {}),
+      ...(imageRef ? { imageRef } : {}),
       // `mode`, not `request.mode`: the default applied above is the boundary
       // the provider was actually held to, and the badge must report that,
       // not whether the caller happened to spell it out.
       mode,
+      sources,
     });
   }
 }

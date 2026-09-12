@@ -34,6 +34,10 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   return handler({}, ...args) as Promise<T>;
 }
 
+function invokeAsk(request: unknown): Promise<unknown> {
+  return invoke("ask:ask", request);
+}
+
 let profilesRoot: string;
 let sentTo: { channel: string; payload: unknown }[];
 
@@ -85,6 +89,7 @@ describe("registerAskIpc", () => {
         },
       })),
       readScreenshotAsDataUrl: async () => null,
+      getLocale: () => "en",
     };
 
     registerAskIpc({ askSessionDeps: deps, getPanelWindow: () => null });
@@ -127,6 +132,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -134,6 +140,66 @@ describe("registerAskIpc", () => {
     await expect(invoke("ask:ask", { question: "hi" })).rejects.toThrow(/ask:ask expects/);
     await expect(invoke("ask:ask", null)).rejects.toThrow(/ask:ask expects/);
     expect(resolveProvider).not.toHaveBeenCalled();
+  });
+
+  it("rejects an assist-me request that carries an image", async () => {
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider: fakeAskProviderResolver(vi.fn()),
+        readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
+      },
+    });
+
+    await expect(
+      invokeAsk({
+        profileSlug: "interview",
+        action: "assist-me",
+        question: null,
+        imageRef: "screenshots/a.png",
+      }),
+    ).rejects.toThrow(/assist-me/);
+  });
+
+  it("rejects analyze-screen without an image and explain without a parent", async () => {
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider: fakeAskProviderResolver(vi.fn()),
+        readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
+      },
+    });
+
+    await expect(
+      invokeAsk({ profileSlug: "interview", action: "analyze-screen", question: null }),
+    ).rejects.toThrow(/imageRef/);
+    await expect(
+      invokeAsk({ profileSlug: "interview", action: "explain", question: null }),
+    ).rejects.toThrow(/parentAskId/);
+  });
+
+  it("rejects an unknown action and a blank typed question", async () => {
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider: fakeAskProviderResolver(vi.fn()),
+        readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
+      },
+    });
+
+    await expect(
+      invokeAsk({ profileSlug: "interview", action: "recap", question: null } as never),
+    ).rejects.toThrow(/action/);
+    await expect(invokeAsk({ profileSlug: "interview", question: "  " })).rejects.toThrow();
   });
 
   /**
@@ -165,6 +231,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -205,6 +272,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -231,6 +299,7 @@ describe("registerAskIpc", () => {
         eventLog: fakeEventLog(),
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -251,6 +320,7 @@ describe("registerAskIpc — the askAboutTheCall relay (main -> the panel window
       eventLog: fakeEventLog(),
       resolveProvider: fakeAskProviderResolver(vi.fn()),
       readScreenshotAsDataUrl: async () => null,
+      getLocale: () => "en",
     };
   }
 
@@ -344,6 +414,7 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
         },
       })),
       readScreenshotAsDataUrl: async () => null,
+      getLocale: () => "en",
     };
   }
 
@@ -533,6 +604,7 @@ describe("a completed ask reaches the live thread", () => {
           },
         })),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 
@@ -560,6 +632,7 @@ describe("a completed ask reaches the live thread", () => {
           reasoningMode: "gemini",
         })),
         readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
       },
     });
 

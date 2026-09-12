@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
 import { AnswerMarkdown } from "./answer-markdown";
+import { askRowLabelKey } from "./ask-row-label";
 import { rowKey } from "./row-key";
 import { RowMeta } from "./row-meta";
 import { ScreenshotImage } from "./screenshot-image";
@@ -34,12 +35,12 @@ function AskBubbleImpl({ row, focused, locale }: AskBubbleProps) {
 
   const classes = [styles.card, focused && styles.focused].filter(Boolean).join(" ");
 
-  // `row.question === null` is the `askAboutTheCall` shortcut's no-text ask
-  // (`AskEvent.question`, `ask-session.ts`) — the person never typed anything,
-  // so there is no question text to show; "About the call" says what the ask
-  // was about instead. Reuses `panel.aboutTheCall`, the same key the Answers
-  // tab renders for the same event.
-  const questionText = row.question ?? t("panel.aboutTheCall");
+  // `row.question === null` is a no-text ask (`AskEvent.question`,
+  // `ask-session.ts`) — the person never typed anything, so there is no
+  // question text to show; the row is labelled by the action that produced
+  // it instead, via the same `askRowLabelKey` helper the Answers tab uses
+  // for the same event.
+  const questionText = row.question ?? t(askRowLabelKey(row.action));
 
   return (
     <div
@@ -79,6 +80,8 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.t === next.row.t &&
     prev.row.attachedScreenshot?.imageRef === next.row.attachedScreenshot?.imageRef &&
     prev.row.mode === next.row.mode &&
+    prev.row.action === next.row.action &&
+    prev.row.sources === next.row.sources &&
     prev.focused === next.focused
   );
 }

@@ -13,7 +13,14 @@
  *   in pieces).
  */
 
-import type { AskEvent, AskSourceMode, SessionEvent, Speaker } from "./session-context";
+import type {
+  AskActionKind,
+  AskEvent,
+  AskSourceMode,
+  AskSources,
+  SessionEvent,
+  Speaker,
+} from "./session-context";
 
 export const DEFAULT_SPEECH_MERGE_WINDOW_MS = 8_000;
 
@@ -79,6 +86,10 @@ export interface AskThreadRow {
   attachedScreenshot?: AttachedScreenshot;
   /** Passed through from `AskEvent.mode`; `undefined` for an answer logged before the boundary was recorded. */
   mode?: AskSourceMode;
+  askId?: string;
+  action?: AskActionKind;
+  sources?: AskSources;
+  evidenceRef?: string;
 }
 
 export interface ChecklistThreadRow {
@@ -98,6 +109,10 @@ function toAskRow(event: AskEvent): AskThreadRow {
     t: event.t,
     ...(event.imageRef ? { attachedScreenshot: { imageRef: event.imageRef, t: event.t } } : {}),
     ...(event.mode ? { mode: event.mode } : {}),
+    ...(event.askId ? { askId: event.askId } : {}),
+    ...(event.action ? { action: event.action } : {}),
+    ...(event.sources ? { sources: event.sources } : {}),
+    ...(event.evidenceRef ? { evidenceRef: event.evidenceRef } : {}),
   };
 }
 

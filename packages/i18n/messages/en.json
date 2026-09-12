@@ -179,8 +179,8 @@
       "description": "Moves the widget and the panel to the screen your cursor is on."
     },
     "askAboutTheCall": {
-      "label": "Answer what I was just asked",
-      "description": "Answers the last question asked of you in the call, from your material."
+      "label": "Assist me",
+      "description": "Answers what the other person just asked, from the conversation and your profile."
     }
   },
   "tray": {
@@ -277,9 +277,9 @@
     "sourceScreen": "Screen",
     "sourceScreenTitle": "The assistant was sent the screenshot shown above.",
     "sourceLiveCall": "Live call",
-    "sourceLiveCallTitle": "The assistant was sent this call's transcript up to the moment you asked.",
+    "sourceLiveCallTitle": "The assistant was sent the recent part of this call's conversation, up to the moment you asked.",
     "sourceProfile": "Profile",
-    "sourceProfileTitle": "The assistant was sent this profile's instructions, notes, checklist and history.",
+    "sourceProfileTitle": "The assistant was sent this profile's notes, checklist and history.",
     "sourceGeneral": "General",
     "sourceGeneralTitle": "Your question only. No transcript, notes, checklist or history left this machine.",
     "checklistItem": "Checklist item {itemId}",
@@ -295,7 +295,15 @@
     "processing": "Processing your question…",
     "modeLabel": "Ask mode",
     "contextMode": "Ask with my context",
-    "shortcuts": "Enter: ask · ⌘/Ctrl + Enter: analyze screen",
+    "shortcuts": "Enter: ask · ⌘/Ctrl + Enter: analyze screen · ⌘/Ctrl + Shift + A: assist me",
+    "actionsLabel": "Quick actions",
+    "assistMe": "Assist me",
+    "assistMeTitle": "Answer what the other person just asked, from the conversation and your profile. No screenshot is taken.",
+    "analyzeScreen": "Analyze screen",
+    "analyzeScreenTitle": "Capture the screen now and solve what is on it. Type first to add intent.",
+    "recap": "Recap",
+    "recapUnavailable": "Recap arrives in a later update.",
+    "captureFailed": "Could not capture the screen. Check screen permission and try again.",
     "refused": "Not sent: {reason}",
     "error": "{message}",
     "toolCallNotice": "Searching your notes…",
@@ -411,12 +419,12 @@
     "answersEmpty": "Nothing asked yet.",
     "thread": "Thread",
     "checklist": "Checklist",
-    "aboutTheCall": "About the call",
+    "aboutTheCall": "Assist me",
+    "analyzeScreenRow": "Analyze screen",
     "collapse": "Hide the panel",
     "sessionStarted": "{time} · session started",
     "comingSoon": "This tab is coming in the next update.",
     "composerPlaceholder": "Ask about the call, your notes, or the screen",
-    "capture": "Capture",
     "saveScreenshot": "Save a screenshot to the thread"
   }
 }

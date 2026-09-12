@@ -179,8 +179,8 @@
       "description": "Mueve el widget y el panel a la pantalla donde está el cursor."
     },
     "askAboutTheCall": {
-      "label": "Responder lo que me acaban de preguntar",
-      "description": "Responde la última pregunta que te hicieron en la llamada, con tu material."
+      "label": "Ayúdame",
+      "description": "Responde lo que acaban de preguntarte, con la conversación y tu perfil."
     }
   },
   "tray": {
@@ -277,9 +277,9 @@
     "sourceScreen": "Pantalla",
     "sourceScreenTitle": "Al asistente se le envió la captura que se ve arriba.",
     "sourceLiveCall": "Llamada",
-    "sourceLiveCallTitle": "Al asistente se le envió la transcripción de esta llamada hasta el momento en que preguntaste.",
+    "sourceLiveCallTitle": "Al asistente se le envió la parte reciente de la conversación de esta llamada, hasta el momento en que preguntaste.",
     "sourceProfile": "Perfil",
-    "sourceProfileTitle": "Al asistente se le enviaron las instrucciones, notas, lista y el historial de este perfil.",
+    "sourceProfileTitle": "Al asistente se le enviaron las notas, la lista de control y el historial de este perfil.",
     "sourceGeneral": "General",
     "sourceGeneralTitle": "Solo tu pregunta. Ni transcripción, ni notas, ni lista, ni historial salieron de este equipo.",
     "checklistItem": "Elemento de la lista {itemId}",
@@ -295,7 +295,15 @@
     "processing": "Procesando tu pregunta…",
     "modeLabel": "Modo de pregunta",
     "contextMode": "Preguntar con mi contexto",
-    "shortcuts": "Enter: preguntar · ⌘/Ctrl + Enter: analizar pantalla",
+    "shortcuts": "Enter: preguntar · ⌘/Ctrl + Enter: analizar pantalla · ⌘/Ctrl + Shift + A: ayúdame",
+    "actionsLabel": "Acciones rápidas",
+    "assistMe": "Ayúdame",
+    "assistMeTitle": "Responde lo que acaban de preguntarte, con la conversación y tu perfil. No captura la pantalla.",
+    "analyzeScreen": "Analizar pantalla",
+    "analyzeScreenTitle": "Captura la pantalla ahora y resuelve lo que muestra. Escribe antes para añadir intención.",
+    "recap": "Resumen",
+    "recapUnavailable": "El resumen llega en una próxima actualización.",
+    "captureFailed": "No se pudo capturar la pantalla. Revisa el permiso de pantalla e inténtalo de nuevo.",
     "refused": "No enviado: {reason}",
     "error": "{message}",
     "toolCallNotice": "Buscando en tus notas…",
@@ -411,12 +419,12 @@
     "answersEmpty": "Todavía no has preguntado nada.",
     "thread": "Hilo",
     "checklist": "Lista",
-    "aboutTheCall": "Sobre la llamada",
+    "aboutTheCall": "Ayúdame",
+    "analyzeScreenRow": "Analizar pantalla",
     "collapse": "Ocultar el panel",
     "sessionStarted": "{time} · sesión iniciada",
     "comingSoon": "Esta pestaña llega en la próxima actualización.",
     "composerPlaceholder": "Pregunta sobre la llamada, tus notas o la pantalla",
-    "capture": "Capturar",
     "saveScreenshot": "Guardar una captura en el hilo"
   }
 }

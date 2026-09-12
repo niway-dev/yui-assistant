@@ -74,7 +74,9 @@ export {
   TRANSCRIPTION_MODES,
 } from "./ai";
 export type { ReasoningMode, TranscriptionMode } from "./ai";
+export { ASK_ACTIONS } from "./ask";
 export type {
+  AskAction,
   AskCutoffReply,
   AskCutoffRequest,
   AskMode,
