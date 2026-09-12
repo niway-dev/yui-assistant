@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AskPendingDecision } from "@shared/types";
 import type { RecapStreamEvent } from "@shared/types/recap";
 
-export type RecapStatus = "idle" | "running" | "context-incomplete" | "done" | "failed";
+export type RecapStatus =
+  | "idle"
+  | "running"
+  | "context-incomplete"
+  | "done"
+  | "failed"
+  | "cancelled";
 
 export interface RecapState {
   status: RecapStatus;
@@ -26,7 +32,12 @@ function applyRecapEvent(previous: RecapState, event: RecapStreamEvent): RecapSt
     case "failed":
       return { ...previous, status: "failed", message: event.message };
     case "cancelled":
-      return { ...previous, status: "idle", message: null };
+      // Distinct from `idle`, on purpose (this block's own fix): collapsing
+      // straight back to `idle` left a person who cancelled a recap with no
+      // feedback at all, indistinguishable from a button that did nothing —
+      // `ask-panel.tsx` renders this status as a short notice, the same
+      // treatment `use-ask.ts`'s own `cancelled` gets.
+      return { ...previous, status: "cancelled", message: null };
     default:
       return previous;
   }

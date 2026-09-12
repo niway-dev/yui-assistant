@@ -4,6 +4,7 @@ import {
   RECAP_INSTRUCTIONS,
   chunkTurns,
   latestRecap,
+  latestRecapAt,
   recapLead,
   recapUserContent,
   renderChunk,
@@ -64,5 +65,39 @@ describe("recap helpers", () => {
     expect(latestRecap([])).toBeNull();
     expect(recapLead(events[0]!.text)).toBe("First.");
     expect(recapLead("no headings here")).toBe("no headings here");
+  });
+
+  it("latestRecapAt excludes any recap whose coverage ends after the cutoff", () => {
+    const events = [
+      {
+        kind: "recap" as const,
+        t: 5,
+        recapId: "r1",
+        coverageStartMs: 0,
+        coverageEndMs: 4,
+        text: "## Summary\nFirst.",
+        modelId: "m",
+        chunks: 1,
+      },
+      {
+        kind: "recap" as const,
+        t: 9,
+        recapId: "r2",
+        coverageStartMs: 0,
+        coverageEndMs: 8,
+        text: "## Summary\nSecond.",
+        modelId: "m",
+        chunks: 1,
+      },
+    ];
+    // The newer recap's coverage ends after the cutoff — excluded, falls back to the older one.
+    expect(latestRecapAt(events, 6)?.recapId).toBe("r1");
+    // The newer recap's coverage ends exactly at the cutoff — inclusive.
+    expect(latestRecapAt(events, 8)?.recapId).toBe("r2");
+    // Both end after the cutoff — no qualifying recap at all.
+    expect(latestRecapAt(events, 1)).toBeNull();
+    // A `null` cutoff falls back to the latest recap outright.
+    expect(latestRecapAt(events, null)?.recapId).toBe("r2");
+    expect(latestRecapAt([], 100)).toBeNull();
   });
 });

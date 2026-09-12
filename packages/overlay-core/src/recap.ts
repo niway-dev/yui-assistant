@@ -40,6 +40,40 @@ export function latestRecap(events: readonly SessionEvent[]): RecapEvent | null 
   return latest;
 }
 
+/**
+ * The latest recap whose coverage ends at or before `cutoffMs` — `null`
+ * cutoff (no capture owner, nothing to freeze) falls back to
+ * {@link latestRecap} outright, matching a request with no cutoff at all
+ * seeing the whole log.
+ *
+ * A request's cutoff is what it is frozen at (spec §7): `buildBoundedTranscript`
+ * already bounds the raw turns by it, but a recap's own *summary* text has no
+ * bound of its own unless a caller applies one before handing it in as a
+ * checkpoint. Without this, a recap job finishing between a live request's
+ * cutoff and the moment that request's own barrier resolves would let the
+ * request's payload gain a "recap up to <a time after its own cutoff>"
+ * section — content past its declared freeze point, silently. Choosing the
+ * latest *qualifying* recap, rather than only ever using the newest one or
+ * falling back to raw turns whenever the newest is too new, keeps the
+ * checkpoint optimisation wherever an older recap still qualifies.
+ */
+export function latestRecapAt(
+  events: readonly SessionEvent[],
+  cutoffMs: number | null,
+): RecapEvent | null {
+  if (cutoffMs === null) return latestRecap(events);
+  let latest: RecapEvent | null = null;
+  for (const event of events) {
+    if (
+      isRecapEvent(event) &&
+      event.coverageEndMs <= cutoffMs &&
+      (!latest || event.coverageEndMs > latest.coverageEndMs)
+    )
+      latest = event;
+  }
+  return latest;
+}
+
 export function renderChunk(turns: readonly TranscriptTurn[]): string {
   return turns.map((turn) => `${turn.speaker}: ${turn.text}`).join("\n");
 }

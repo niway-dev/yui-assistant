@@ -64,6 +64,19 @@ describe("useRecap", () => {
     expect(result.current.state.message).toBe("Nothing to recap yet.");
   });
 
+  it("moves to a distinct cancelled state on a cancelled event, rather than back to idle silently", async () => {
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      recapEvents: [{ type: "cancelled" }],
+    });
+    const { result } = renderHook(() => useRecap(), { wrapper });
+
+    act(() => result.current.generate());
+
+    await waitFor(() => expect(result.current.state.status).toBe("cancelled"));
+    expect(result.current.state.status).not.toBe("idle");
+  });
+
   it("moves to done on a done event", async () => {
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },

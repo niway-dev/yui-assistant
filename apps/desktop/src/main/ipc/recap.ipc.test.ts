@@ -177,6 +177,72 @@ describe("registerRecapIpc", () => {
     );
   });
 
+  it("a hung provider ends through its deadline and frees the single-flight slot for a new job", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    await eventLog.append({
+      t: 1_000,
+      kind: "speech",
+      speaker: "them",
+      text: "Hello there.",
+      channel: "system",
+      echo: false,
+    } as unknown as SessionEvent);
+
+    // A provider whose stream never yields anything — `withDeadlines`
+    // (`ask-deadlines.ts`, via `runProviderStream`) is what ends this, not
+    // the provider itself, so short injected deadlines are enough to prove
+    // the job terminates and the slot clears without waiting on real time.
+    registerRecapIpc({
+      recapDeps: {
+        profilesRoot,
+        eventLog,
+        resolveProvider: fakeRecapProviderResolver(async () => ({
+          ok: true,
+          modelId: "gemini-2.5-flash",
+          reasoningMode: "gemini",
+          port: {
+            sendToProvider: () =>
+              (async function* () {
+                await new Promise(() => {});
+                // biome-ignore-next: unreachable, satisfies the generator's yield type
+                yield { type: "done" as const, text: "", finishReason: "stop" as const };
+              })(),
+          },
+        })),
+        deadlines: { firstChunkMs: 10, overallMs: 20 },
+      },
+      getCurrentSession: () => ({
+        sessionId: "s1",
+        profileSlug: profile.slug,
+        startedAt: 0,
+        settings: { captureDisplayId: null, reasoningMode: "gemini" } as never,
+      }),
+    });
+
+    const first = await invoke<{ recapId: string; alreadyRunning: boolean }>("recap:generate", {
+      captureCutoff: null,
+    });
+    expect(first.alreadyRunning).toBe(false);
+
+    // The job ends on its own deadline — wait for its terminal broadcast.
+    await vi.waitFor(
+      () => {
+        const events = sentTo.filter((s) => s.channel === "recap:event");
+        expect(events.length).toBeGreaterThan(0);
+      },
+      { timeout: 2_000 },
+    );
+
+    // The slot is free: a second call starts a genuinely new job rather
+    // than reporting the dead one as still running.
+    const second = await invoke<{ recapId: string; alreadyRunning: boolean }>("recap:generate", {
+      captureCutoff: null,
+    });
+    expect(second.alreadyRunning).toBe(false);
+    expect(second.recapId).not.toBe(first.recapId);
+  });
+
   it("recap:resolve-pending forwards a decision", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const eventLog = fakeEventLog();

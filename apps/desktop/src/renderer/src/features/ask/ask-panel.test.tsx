@@ -523,5 +523,19 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
       await waitFor(() => expect(recapButton).toBeDisabled());
       await screen.findByText("Recapping… (1/2)");
     });
+
+    it("shows a visible notice when a recap is cancelled, rather than silently returning to idle", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        currentSession: { sessionId: "s1", profileSlug: "interview" },
+        recapEvents: [{ type: "cancelled" }],
+      });
+      renderWithProviders(<AskPanel />);
+
+      await waitForComposerReady();
+      await user.click(screen.getByRole("button", { name: t.recap }));
+
+      await screen.findByText(t.cancelled);
+    });
   });
 });

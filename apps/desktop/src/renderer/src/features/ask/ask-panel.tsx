@@ -418,6 +418,7 @@ export function AskPanel({
         <p className={styles.error}>{t("ask.recapFailed", { message: recap.state.message })}</p>
       )}
       {recap.state.status === "done" && <p className={styles.notice}>{t("ask.recapDone")}</p>}
+      {recap.state.status === "cancelled" && <p className={styles.notice}>{t("ask.cancelled")}</p>}
       {recap.state.status === "context-incomplete" && (
         <div className={styles.notice} role="alert">
           <p>{recap.state.message}</p>

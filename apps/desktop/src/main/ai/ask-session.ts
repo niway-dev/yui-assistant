@@ -49,7 +49,7 @@ import {
   BOUNDED_TRANSCRIPT_DEFAULTS,
   buildBoundedTranscript,
 } from "@invisible-assistant/overlay-core/bounded-transcript";
-import { latestRecap } from "@invisible-assistant/overlay-core/recap";
+import { latestRecapAt } from "@invisible-assistant/overlay-core/recap";
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import type { CaptureCutoff } from "@shared/types/transcription";
@@ -292,7 +292,17 @@ export async function* runAsk(
   // coverage, instead of the last fifteen minutes of raw transcript alone —
   // `buildBoundedTranscript` filters out any turn its own `checkpoint`
   // already covers (`bounded-transcript.ts`).
-  const recap = policy.transcript === "bounded" ? latestRecap(events) : null;
+  //
+  // `latestRecapAt`, not `latestRecap`: a request is frozen at its own
+  // cutoff (spec §7), and `buildBoundedTranscript` already bounds the raw
+  // turns by it below — a recap whose coverage ends *after* that cutoff
+  // must be excluded from the checkpoint too, or its summary would smuggle
+  // in speech past the request's own declared freeze point. An older
+  // recap that still ends at or before the cutoff remains a perfectly good
+  // checkpoint, which is why this selects the latest *qualifying* one
+  // rather than dropping the checkpoint whenever the newest is too new.
+  const recap =
+    policy.transcript === "bounded" ? latestRecapAt(events, cutoff?.atEpochMs ?? null) : null;
   const boundedTranscript =
     policy.transcript === "bounded"
       ? buildBoundedTranscript(events, {
