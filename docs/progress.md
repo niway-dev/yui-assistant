@@ -6651,11 +6651,26 @@ rather than rebuilding the request.
 | `bun run lint` (oxlint `--deny-warnings`) | `Found 0 warnings and 0 errors.`                                   |
 | `oxfmt --check .`                         | clean                                                              |
 | `turbo run check-types`                   | 11/11                                                              |
-| desktop suite                             | `Test Files 114 passed, 1 skipped` / `Tests 974 passed, 2 skipped` |
-| overlay-core suite                        | `457 passed`                                                       |
+| desktop suite                             | `Test Files 114 passed, 1 skipped` / `Tests 981 passed, 2 skipped` |
+| overlay-core suite                        | `458 passed`                                                       |
 | `bun run verify`                          | exit 0                                                             |
 
-Desktop went 957 → 974 tests (+17). Five commits.
+Desktop went 957 → 981 tests (+24). Six commits.
+
+**What the final review caught, and why it mattered.** The replay resolved its
+provider with the profile's model **as it is now**, while the snapshot's own
+`modelId` was written and read by nobody — so changing models between an answer
+and its explanation meant one model explaining another's work, which is exactly
+the drift this feature exists to prevent. Confidentiality still comes from the
+current profile, deliberately: a profile marked confidential since the answer
+must not send anything to a cloud. The model must not work that way, and now
+does not; both the model used and the snapshot's are logged, so a substitution
+is visible rather than silent. The same review found that the transcript
+rendered an explanation at its own chronological position rather than under its
+answer, and that its test could not have caught that; that nothing stopped a
+second explanation for one answer from reaching the durable log; and that the
+one genuinely specific limitation message reached only the composer banner while
+the row showed a vague one.
 
 ### Two things worth recording
 
