@@ -315,6 +315,7 @@
     "keepWaiting": "Keep waiting",
     "answerNow": "Answer with available context",
     "cancel": "Cancel",
+    "cancelRun": "Cancel",
     "cancelled": "Cancelled."
   },
   "session": {

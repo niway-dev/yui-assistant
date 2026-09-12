@@ -191,6 +191,13 @@ export interface DesktopApi {
     /** Answers a `context-incomplete` event for that ask. */
     resolvePending(askId: string, decision: AskPendingDecision): Promise<void>;
     /**
+     * Ends one in-flight ask on purpose — the composer's Cancel button, not
+     * {@link resolvePending}'s "cancel" decision (that one answers a
+     * pending-speech question; this one aborts the run itself). An id for a
+     * run that already finished is a no-op, never a rejection.
+     */
+    cancel(askId: string): Promise<void>;
+    /**
      * The cutoff for the Ask being activated right now (spec §7), brokered by
      * main from the window that owns capture. The composer window holds no
      * capture rigs of its own, so it can never freeze this itself — it asks,

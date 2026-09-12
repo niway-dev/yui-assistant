@@ -148,6 +148,7 @@ const api: DesktopApi = {
     },
     resolvePending: (askId: string, decision: AskPendingDecision) =>
       ipcRenderer.invoke(IPC_CHANNELS.askResolvePending, { askId, decision }),
+    cancel: (askId: string) => ipcRenderer.invoke(IPC_CHANNELS.askCancel, { askId }),
     requestCaptureCutoff: () => ipcRenderer.invoke(IPC_CHANNELS.askRequestCutoff),
     onCutoffRequest: (listener: (request: AskCutoffRequest) => void) => {
       const handler = (_event: unknown, request: AskCutoffRequest): void => listener(request);

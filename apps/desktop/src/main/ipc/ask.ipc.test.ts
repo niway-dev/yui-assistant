@@ -525,6 +525,51 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     expect(service.waitForSettled).not.toHaveBeenCalled();
   });
 
+  it("ask:cancel aborts the run for that askId: it yields cancelled and appends nothing", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const ipc = {
+      requestFlush: vi.fn(),
+      // Nobody confirms the flush, so preparation hangs until cancelled.
+      awaitFlushComplete: vi.fn(async () => null),
+      broadcastState: vi.fn(),
+    };
+    const service = { waitForSettled: vi.fn(), currentRunId: () => "run" };
+    const eventLog = fakeEventLog();
+
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: { ...scriptedDeps(), eventLog },
+      transcription: {
+        ipc: ipc as never,
+        service: service as never,
+        getCurrentSessionId: () => "s1",
+      },
+    });
+
+    const { askId } = await invoke<{ askId: string }>(IPC_CHANNELS.askAsk, {
+      profileSlug: profile.slug,
+      question: "q",
+      captureCutoff: { atEpochMs: 1, lastFrameIndexByChannel: { mic: 5, system: null } },
+    });
+
+    await vi.waitFor(() => {
+      expect(chunks().map((event) => event.type)).toContain("context-incomplete");
+    });
+
+    await invoke(IPC_CHANNELS.askCancel, { askId });
+
+    await vi.waitFor(() => {
+      expect(chunks().at(-1)).toEqual({ type: "cancelled" });
+    });
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("ask:cancel for an id nobody recognizes (a run that already finished, or never existed) is a no-op, not an error", async () => {
+    registerAskIpc({ getPanelWindow: () => null, askSessionDeps: scriptedDeps() });
+
+    await expect(invoke(IPC_CHANNELS.askCancel, { askId: "no-such-ask" })).resolves.toBeUndefined();
+  });
+
   it("session close aborts an ask still preparing: it yields cancelled and appends nothing", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const ipc = {

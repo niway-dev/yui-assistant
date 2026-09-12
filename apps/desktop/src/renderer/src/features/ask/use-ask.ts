@@ -95,6 +95,13 @@ export function useAsk(): {
    */
   ask: (request: Omit<AskRequest, "captureCutoff">) => void;
   resolvePending: (decision: AskPendingDecision) => void;
+  /**
+   * Ends the active ask on purpose — the composer's Cancel button, not
+   * {@link resolvePending}'s "cancel" decision (that one answers a
+   * pending-speech question; this one aborts the run itself). A no-op with
+   * no active ask.
+   */
+  cancel: () => void;
 } {
   const [state, setState] = useState<AskState>(IDLE_STATE);
   // Which in-flight `askId` this hook's own broadcasts should apply to — an
@@ -164,5 +171,18 @@ export function useAsk(): {
     void window.api.ask.resolvePending(askId, decision);
   }, []);
 
-  return { state, ask, resolvePending };
+  const cancel = useCallback((): void => {
+    const askId = activeAskId.current;
+    if (!askId) return;
+    // Return the composer to a usable state right away rather than waiting
+    // for main's own `cancelled` broadcast to complete the round trip — the
+    // person asked to stop, not to wait for confirmation that stopping
+    // worked. A `cancelled` broadcast that still arrives for this askId (the
+    // ordinary case) is filtered out below since it is no longer active.
+    activeAskId.current = null;
+    setState((previous) => ({ ...previous, status: "cancelled" }));
+    void window.api.ask.cancel(askId);
+  }, []);
+
+  return { state, ask, resolvePending, cancel };
 }

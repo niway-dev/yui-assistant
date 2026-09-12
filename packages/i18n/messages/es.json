@@ -315,6 +315,7 @@
     "keepWaiting": "Seguir esperando",
     "answerNow": "Responder con lo disponible",
     "cancel": "Cancelar",
+    "cancelRun": "Cancelar",
     "cancelled": "Cancelado."
   },
   "session": {

@@ -200,6 +200,8 @@ export function installFakeApi(
   emitThreadNavigate: (action: ThreadNavigateAction) => void;
   /** Every request `ask.ask()` received, in order — pins what the renderer actually sent. */
   askCalls: AskRequest[];
+  /** Every askId `ask.cancel()` received, in order — pins that the composer's Cancel button asked to end the right run. */
+  cancelCalls: string[];
   /** Publishes one `ask:chunk`-shaped event to every `ask.onChunk` subscriber, for a given askId — the fake's manual-control counterpart to the auto-delivered `askEvents` default. */
   emitAskChunk: (askId: string, event: AskStreamEvent) => void;
   /** Every cutoff `ask.provideCutoff()` received, in order — pins what the capture owner actually froze. */
@@ -301,6 +303,7 @@ export function installFakeApi(
     captureScreenshotCalls: 0,
     captureScreenshotForAskCalls: 0,
     askCalls: [] as AskRequest[],
+    cancelCalls: [] as string[],
     cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
     defaultSessionSettings: DEFAULT_SESSION_SETTINGS,
@@ -745,6 +748,9 @@ export function installFakeApi(
       },
       resolvePending: async (askId, decision) => {
         state.resolvePendingCalls = [...state.resolvePendingCalls, { askId, decision }];
+      },
+      cancel: async (askId) => {
+        state.cancelCalls = [...state.cancelCalls, askId];
       },
       // Main's broker, faked at its own boundary: the composer window never
       // sees the capture owner, only the answer main relayed back from it.

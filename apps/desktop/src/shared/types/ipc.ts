@@ -183,6 +183,14 @@ export const IPC_CHANNELS = {
   transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
   /** Ask's "recent speech still processing" decision: wait / proceed / cancel. */
   askResolvePending: "ask:resolve-pending",
+  /**
+   * Ends one in-flight ask on purpose — the composer's own Cancel button,
+   * distinct from `ask:resolve-pending`'s "cancel" decision (that one answers
+   * a pending-speech question; this one aborts the run itself). Takes the
+   * `askId` the run started with; an id for a run that already finished is a
+   * no-op, never an error.
+   */
+  askCancel: "ask:cancel",
   /** main -> all windows: the current session changed (started or closed) — both session windows' providers follow it without a remount. */
   sessionChanged: "session:changed",
   /** renderer (widget window) -> main: which state the widget is in, so main can size its window to it (spec "Position, size and persistence"). */

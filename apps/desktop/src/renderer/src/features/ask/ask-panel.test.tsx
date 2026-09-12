@@ -51,6 +51,34 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(container).not.toHaveTextContent("The answer is 42.");
   });
 
+  /**
+   * A hung ask (the deadlines a previous task added end it eventually, but
+   * the person should not have to wait for that) must be endable on purpose.
+   * `askEvents: []` never delivers a terminal event, so the composer stays
+   * in `streaming` until the Cancel button is clicked.
+   */
+  it("offers a Cancel button only while asking, and clicking it returns the composer to a usable state", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    expect(screen.queryByRole("button", { name: t.cancelRun })).not.toBeInTheDocument();
+
+    await user.type(input, "What is the plan?");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    const cancelButton = await screen.findByRole("button", { name: t.cancelRun });
+    await user.click(cancelButton);
+
+    await waitFor(() => expect(input).not.toBeDisabled());
+    expect(screen.queryByRole("button", { name: t.cancelRun })).not.toBeInTheDocument();
+    expect(state.cancelCalls).toHaveLength(1);
+  });
+
   it("stops reporting a pending ask once the exchange is no longer in flight", async () => {
     const user = userEvent.setup();
     const pending: (PendingAsk | null)[] = [];

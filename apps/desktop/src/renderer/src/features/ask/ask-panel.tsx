@@ -65,7 +65,7 @@ export function AskPanel({
 }: AskPanelProps = {}) {
   const t = useTranslations();
   const { currentSession } = useSession();
-  const { state, ask, resolvePending } = useAsk();
+  const { state, ask, resolvePending, cancel } = useAsk();
   const [question, setQuestion] = useState("");
   // What the in-flight ask asked, kept so the thread can show it while the
   // answer streams. An object rather than a bare string because `null` is a
@@ -305,6 +305,18 @@ export function AskPanel({
       {/* The streaming answer is not rendered here. It belongs to the thread's
           in-flight row (`onPendingAskChange`), where it grows inside a scroll
           container instead of pushing the composer up the window. */}
+      {/* Only while actually streaming: `context-incomplete` already offers its
+          own cancel — the pending-speech decision, not a run cancellation —
+          just below, and showing both at once would be two differently-scoped
+          Cancel buttons on screen together. */}
+      {state.status === "streaming" && (
+        <div className={styles.notice}>
+          <span>{t("ask.processing")}</span>
+          <Button type="button" variant="secondary" onClick={cancel}>
+            {t("ask.cancelRun")}
+          </Button>
+        </div>
+      )}
       {state.status === "refused" && state.message && (
         <p className={styles.refused}>{t("ask.refused", { reason: state.message })}</p>
       )}

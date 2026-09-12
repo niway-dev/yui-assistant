@@ -266,6 +266,17 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     decisions.get(candidate.askId)?.(candidate.decision as AskPendingDecision);
   });
 
+  ipcMain.handle(IPC_CHANNELS.askCancel, (_event, payload: unknown) => {
+    const candidate = payload as { askId?: unknown } | null;
+    if (typeof candidate?.askId !== "string") {
+      throw new Error("ask:cancel expects { askId: string }");
+    }
+    // A run that already finished (or never existed) has no entry left in
+    // `controllers` — that is ordinary, not exceptional, so this is a no-op
+    // rather than a thrown error.
+    controllers.get(candidate.askId)?.abort();
+  });
+
   return {
     abortAll: () => {
       for (const controller of controllers.values()) controller.abort();
