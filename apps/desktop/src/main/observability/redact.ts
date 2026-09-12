@@ -26,6 +26,12 @@ const API_KEY = /AIza[0-9A-Za-z_-]{10,}/g;
  * count rather than as text — and a new structural field that is missing from
  * this list shows up as `<key>Chars`, which is visible and one line to fix,
  * instead of leaking silently.
+ *
+ * `reason` is for short, static, developer-authored strings only (e.g. "no
+ * local model is ready to run yet") — never a model's own words. It is the
+ * one entry here a future call site could plausibly misuse to smuggle
+ * model-generated text into a log; do not pass an LLM response, or any part
+ * of one, under this key.
  */
 export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   "action",
