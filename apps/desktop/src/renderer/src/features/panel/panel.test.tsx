@@ -383,4 +383,48 @@ describe("Panel — Explain solution", () => {
     });
     expect(state.askCalls[0]!.captureCutoff).toBeNull();
   });
+
+  /**
+   * A failed explain must be findable on the row it was about — the
+   * composer's own generic error banner carries no link back to which
+   * answer it was explaining, and this is exactly the case a screen full of
+   * older answers makes that ambiguity real.
+   */
+  it("shows the unavailable message on the parent row when Explain fails, and clears it when a new ask starts", async () => {
+    const user = userEvent.setup();
+    const state = installPanelApi({ askEvents: [{ type: "error", message: "boom" }] });
+    const explainRow: SessionEvent = {
+      kind: "ask",
+      t: 1,
+      question: "q",
+      answer: "a",
+      askId: "a1",
+      evidenceRef: "evidence/a1.json",
+      action: "ask",
+    };
+    await renderPanel({ events: [explainRow] });
+
+    await user.click(
+      await screen.findByRole("button", { name: messages.en.thread.explainSolution }),
+    );
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+
+    const thread = await screen.findByTestId("thread-view");
+    await waitFor(() =>
+      expect(within(thread).getByText(messages.en.thread.explainUnavailable)).toBeInTheDocument(),
+    );
+    // Still shown only under its own row, and the control is gone rather
+    // than inviting a click on a request that just failed.
+    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
+
+    // A new ask starting (any ask, not necessarily another explain) clears
+    // the stale failure — the row's state must not lie once something else
+    // is in flight.
+    await user.type(screen.getByPlaceholderText(t.composerPlaceholder), "2 + 2?{Enter}");
+    await waitFor(() =>
+      expect(
+        within(thread).queryByText(messages.en.thread.explainUnavailable),
+      ).not.toBeInTheDocument(),
+    );
+  });
 });

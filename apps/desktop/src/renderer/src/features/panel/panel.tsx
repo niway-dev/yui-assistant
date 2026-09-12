@@ -80,6 +80,10 @@ export function Panel(props: PanelProps) {
   // instance through — see `AskPanel`'s `explainRequestRef` doc comment for
   // why this has to be one instance rather than a second hook.
   const explainRequestRef = useRef<((parentAskId: string) => void) | null>(null);
+  // Which row's own explain run just failed (`AskPanel`'s `onExplanationFailed`)
+  // — at most one at a time, since a new ask (explain or otherwise) starting
+  // clears it below, exactly like `askStartCount` marks a fresh exchange.
+  const [failedExplainParentAskId, setFailedExplainParentAskId] = useState<string | null>(null);
   const onPendingAskChange = useCallback((pending: PendingAsk | null): void => {
     const previous = pendingRef.current;
     let next: (PendingAsk & { t: number }) | null;
@@ -92,11 +96,25 @@ export function Panel(props: PanelProps) {
     } else {
       const isNewAsk = !previous || (previous.settled && !pending.settled);
       next = { ...pending, t: isNewAsk && previous ? Date.now() : (previous?.t ?? Date.now()) };
-      if (isNewAsk) setAskStartCount((count) => count + 1);
+      if (isNewAsk) {
+        setAskStartCount((count) => count + 1);
+        setFailedExplainParentAskId(null);
+      }
     }
     pendingRef.current = next;
     setPendingAsk(next);
   }, []);
+
+  // A retried explain that succeeds replaces the failure with the same
+  // durable event any other explain lands through — no separate success path
+  // needed, just clearing the stale failure once that row has one.
+  useEffect(() => {
+    if (!failedExplainParentAskId) return;
+    const landed = props.events.some(
+      (event) => event.kind === "explanation" && event.parentAskId === failedExplainParentAskId,
+    );
+    if (landed) setFailedExplainParentAskId(null);
+  }, [props.events, failedExplainParentAskId]);
 
   // The durable event replaces the provisional row: once the log holds an ask
   // that says the same thing, from this ask's own moment or later, the copy
@@ -208,6 +226,7 @@ export function Panel(props: PanelProps) {
                 ? { parentAskId: pendingAsk.parentAskId, text: pendingAsk.answer }
                 : null
             }
+            failedExplainParentAskId={failedExplainParentAskId}
           />
         ) : props.tab === "answers" ? (
           <AnswersTab events={props.events} />
@@ -221,6 +240,7 @@ export function Panel(props: PanelProps) {
           placeholder={t("panel.composerPlaceholder")}
           onPendingAskChange={onPendingAskChange}
           explainRequestRef={explainRequestRef}
+          onExplanationFailed={setFailedExplainParentAskId}
         />
       </footer>
     </section>

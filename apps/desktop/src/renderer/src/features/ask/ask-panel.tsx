@@ -48,6 +48,15 @@ export interface AskPanelProps {
    * publishes the imperative function the thread calls to start one.
    */
   explainRequestRef?: MutableRefObject<((parentAskId: string) => void) | null>;
+  /**
+   * Reports an explain run's genuine failure (`error`/`refused`, not a
+   * deliberate cancel), once, carrying the `askId` of the row it was
+   * about — fired instead of folding a "failed" state into `PendingAsk`
+   * itself, so a terminal failure can never be confused with an ordinary
+   * `null` "nothing in flight" report downstream. `Panel` holds it until a
+   * new ask starts or the row's own durable explanation lands.
+   */
+  onExplanationFailed?: (parentAskId: string) => void;
 }
 
 export interface PendingAsk {
@@ -74,6 +83,7 @@ export function AskPanel({
   placeholder,
   onPendingAskChange,
   explainRequestRef,
+  onExplanationFailed,
 }: AskPanelProps = {}) {
   const t = useTranslations();
   const { currentSession } = useSession();
@@ -238,11 +248,23 @@ export function AskPanel({
         return;
       default:
         // Refused, cancelled or failed: nothing was, or will be, written. The
-        // row must go, and the next ask must start from a clean slate.
+        // row must go, and the next ask must start from a clean slate. An
+        // explain that actually failed (`error`/`refused`, not a deliberate
+        // `cancelled`) is reported once here, while `inFlight.parentAskId`
+        // still identifies which row it was about — the composer clears
+        // `inFlight` in the very next lines, so this is the last moment that
+        // link exists.
+        if (
+          inFlight.action === "explain" &&
+          inFlight.parentAskId &&
+          (state.status === "error" || state.status === "refused")
+        ) {
+          onExplanationFailed?.(inFlight.parentAskId);
+        }
         setInFlight(null);
         onPendingAskChange?.(null);
     }
-  }, [inFlight, onPendingAskChange, state.status, state.text]);
+  }, [inFlight, onExplanationFailed, onPendingAskChange, state.status, state.text]);
 
   return (
     <section className={styles.panel}>

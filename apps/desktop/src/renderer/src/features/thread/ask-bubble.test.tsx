@@ -361,6 +361,21 @@ describe("AskBubble explain", () => {
     expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
   });
 
+  it("shows explainUnavailable in the explanation slot when explanationFailed, and hides the control", () => {
+    installFakeApi();
+    renderWithProviders(
+      <AskBubble
+        row={EXPLAIN_BASE}
+        focused={false}
+        locale="en"
+        onExplain={vi.fn()}
+        explanationFailed
+      />,
+    );
+    expect(screen.getByText(messages.en.thread.explainUnavailable)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
+  });
+
   it("renders a pending explanation block while it streams", () => {
     installFakeApi();
     renderWithProviders(

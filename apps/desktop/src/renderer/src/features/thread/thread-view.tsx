@@ -44,6 +44,8 @@ export interface ThreadViewProps {
   onExplain?: (askId: string) => void;
   /** The in-flight explanation's text, and which row's `askId` it belongs to — rendered under that one parent row only, never the newest one (spec 2026-09-11 §5.2). */
   pendingExplanation?: { parentAskId: string; text: string } | null;
+  /** Which row's own explain run just failed, if any (`AskBubble`'s own `explanationFailed`). */
+  failedExplainParentAskId?: string | null;
 }
 
 type AskRow = Extract<ThreadRow, { kind: "ask" }>;
@@ -72,7 +74,7 @@ type AskRow = Extract<ThreadRow, { kind: "ask" }>;
  * never call the handle at all.
  */
 export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function ThreadView(
-  { events, options, className, onExplain, pendingExplanation },
+  { events, options, className, onExplain, pendingExplanation, failedExplainParentAskId },
   ref,
 ) {
   const t = useTranslations();
@@ -178,6 +180,11 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
                 ? pendingExplanation.text
                 : undefined
             }
+            explanationFailed={
+              row.kind === "ask" &&
+              failedExplainParentAskId != null &&
+              failedExplainParentAskId === row.askId
+            }
           />
         ))
       )}
@@ -191,12 +198,14 @@ function ThreadRowView({
   focused,
   onExplain,
   pendingExplanation,
+  explanationFailed,
 }: {
   row: ThreadRow;
   locale: string;
   focused: boolean;
   onExplain?: (askId: string) => void;
   pendingExplanation?: string;
+  explanationFailed: boolean;
 }) {
   switch (row.kind) {
     case "speech":
@@ -211,6 +220,7 @@ function ThreadRowView({
           locale={locale}
           onExplain={onExplain}
           pendingExplanation={pendingExplanation}
+          explanationFailed={explanationFailed}
         />
       );
     case "checklist":

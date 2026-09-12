@@ -4,6 +4,7 @@ import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view
 import { Button } from "@renderer/ui/button";
 import { AnswerMarkdown } from "./answer-markdown";
 import { askRowLabelKey } from "./ask-row-label";
+import { ExplanationBlock } from "./explanation-block";
 import { rowKey } from "./row-key";
 import { RowMeta } from "./row-meta";
 import { ScreenshotImage } from "./screenshot-image";
@@ -26,6 +27,15 @@ interface AskBubbleProps {
    * line), and a non-empty string is the text streamed so far.
    */
   pendingExplanation?: string | null;
+  /**
+   * `true` when this row's own explain run just ended in `error`/`refused`.
+   * Rendered in the same slot the pending line uses, so the person sees the
+   * failure on the answer it belongs to rather than only in the composer's
+   * generic error banner — which stays visible too, but carries no link back
+   * to which row it was about. The control stays hidden while this is
+   * `true`, and returns once the caller clears it, so a retry is possible.
+   */
+  explanationFailed?: boolean;
 }
 
 /**
@@ -38,7 +48,14 @@ interface AskBubbleProps {
  * *completed* asks are ever navigable (`thread-view.tsx`'s
  * `focusPreviousAnswer`/`focusNextAnswer`), matching that same distinction.
  */
-function AskBubbleImpl({ row, focused, locale, onExplain, pendingExplanation }: AskBubbleProps) {
+function AskBubbleImpl({
+  row,
+  focused,
+  locale,
+  onExplain,
+  pendingExplanation,
+  explanationFailed,
+}: AskBubbleProps) {
   const t = useTranslations();
   const renderCount = useRenderCount();
   const isCompleted = row.answer.length > 0;
@@ -78,25 +95,28 @@ function AskBubbleImpl({ row, focused, locale, onExplain, pendingExplanation }: 
           no request to report on, and a badge that appeared before the
           material had been sent would be a promise rather than a record. */}
       {isCompleted && <SourceBadges row={row} />}
-      {isCompleted && (row.explanation || pendingExplanation) && (
-        <div className={styles.explanation} data-testid="explanation">
-          <p className={styles.explanationLabel}>{t("thread.explanationLabel")}</p>
-          {row.explanation ? (
-            <AnswerMarkdown text={row.explanation.text} />
-          ) : pendingExplanation ? (
-            <AnswerMarkdown text={pendingExplanation} />
-          ) : (
-            <p className={styles.pending}>{t("thread.explanationPending")}</p>
-          )}
-        </div>
-      )}
+      {isCompleted &&
+        (row.explanation || pendingExplanation !== undefined || explanationFailed) && (
+          <div className={styles.explanation} data-testid="explanation">
+            {row.explanation ? (
+              <ExplanationBlock text={row.explanation.text} />
+            ) : explanationFailed ? (
+              <p className={styles.pending}>{t("thread.explainUnavailable")}</p>
+            ) : pendingExplanation ? (
+              <ExplanationBlock text={pendingExplanation} />
+            ) : (
+              <p className={styles.pending}>{t("thread.explanationPending")}</p>
+            )}
+          </div>
+        )}
       {isCompleted &&
         onExplain &&
         row.askId &&
         row.evidenceRef &&
         row.action !== "explain" &&
         !row.explanation &&
-        pendingExplanation === undefined && (
+        pendingExplanation === undefined &&
+        !explanationFailed && (
           <Button
             type="button"
             variant="ghost"
@@ -122,8 +142,10 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.sources === next.row.sources &&
     prev.row.evidenceRef === next.row.evidenceRef &&
     prev.row.explanation === next.row.explanation &&
+    prev.row.askId === next.row.askId &&
     prev.onExplain === next.onExplain &&
     prev.pendingExplanation === next.pendingExplanation &&
+    prev.explanationFailed === next.explanationFailed &&
     prev.focused === next.focused
   );
 }

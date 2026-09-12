@@ -33,6 +33,7 @@ export function ThreadTab({
   pendingAsk,
   onExplain,
   pendingExplanation,
+  failedExplainParentAskId,
 }: {
   events: readonly SessionEvent[];
   /** `CurrentSession.startedAt` — main's own timestamp, never one this window invents. */
@@ -52,6 +53,8 @@ export function ThreadTab({
   /** Forwarded to `ThreadView` — see its own doc comment. */
   onExplain?: (askId: string) => void;
   pendingExplanation?: { parentAskId: string; text: string } | null;
+  /** Which row's own explain run just failed, if any — forwarded to `ThreadView`. */
+  failedExplainParentAskId?: string | null;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -105,6 +108,7 @@ export function ThreadTab({
         className={styles.threadScroll}
         onExplain={onExplain}
         pendingExplanation={pendingExplanation}
+        failedExplainParentAskId={failedExplainParentAskId}
       />
     </div>
   );

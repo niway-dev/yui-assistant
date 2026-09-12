@@ -2,6 +2,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { isAskEvent, isExplanationEvent } from "@invisible-assistant/overlay-core/session-context";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
 import { askRowLabelKey } from "@renderer/features/thread/ask-row-label";
+import { ExplanationBlock } from "@renderer/features/thread/explanation-block";
 import type { SessionEvent } from "@shared/types";
 import styles from "./answers-tab.module.css";
 
@@ -52,8 +53,7 @@ export function AnswersTab({ events }: AnswersTabProps) {
             <AnswerMarkdown text={ask.answer} />
             {explanation && (
               <div className={styles.explanation} data-testid="explanation">
-                <p className={styles.explanationLabel}>{t("thread.explanationLabel")}</p>
-                <AnswerMarkdown text={explanation.text} />
+                <ExplanationBlock text={explanation.text} />
               </div>
             )}
           </li>
