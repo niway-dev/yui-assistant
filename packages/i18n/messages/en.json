@@ -312,7 +312,6 @@
     "analyzeScreen": "Analyze screen",
     "analyzeScreenTitle": "Capture the screen now and solve what is on it. Type first to add intent.",
     "recap": "Recap",
-    "recapUnavailable": "Recap arrives in a later update.",
     "captureFailed": "Could not capture the screen. Check screen permission and try again.",
     "refused": "Not sent: {reason}",
     "error": "{message}",
@@ -323,7 +322,10 @@
     "cancel": "Cancel",
     "cancelRun": "Cancel",
     "cancelled": "Cancelled.",
-    "sessionEnded": "The session ended before the answer arrived."
+    "sessionEnded": "The session ended before the answer arrived.",
+    "recapRunning": "Recapping… ({chunk}/{chunks})",
+    "recapFailed": "Recap failed: {message}",
+    "recapDone": "Recap saved."
   },
   "session": {
     "profileLabel": "Profile",
@@ -437,6 +439,10 @@
     "sessionStarted": "{time} · session started",
     "comingSoon": "This tab is coming in the next update.",
     "composerPlaceholder": "Ask about the call, your notes, or the screen",
-    "saveScreenshot": "Save a screenshot to the thread"
+    "saveScreenshot": "Save a screenshot to the thread",
+    "recaps": "Recaps",
+    "recapsEmpty": "No recap yet. Press Recap to summarise the conversation so far.",
+    "recapCoverage": "{start}–{end}",
+    "recapExpand": "Details"
   }
 }

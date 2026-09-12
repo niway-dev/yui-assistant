@@ -471,15 +471,6 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(pending.at(-1)).toMatchObject({ action: "assist-me", question: null, settled: false });
   });
 
-  it("Recap is present but disabled with its reason in this block", async () => {
-    installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "interview" } });
-    renderWithProviders(<AskPanel />);
-    await waitForComposerReady();
-    const recap = screen.getByRole("button", { name: "Recap" });
-    expect(recap).toBeDisabled();
-    expect(recap).toHaveAttribute("title", messages.en.ask.recapUnavailable);
-  });
-
   describe("no active session", () => {
     /**
      * "With no session there is no ask, which the panel only renders during
@@ -510,6 +501,27 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
       act(() => state.emitAskAboutTheCall());
 
       expect(state.askCalls).toHaveLength(0);
+    });
+  });
+
+  describe("Recap", () => {
+    it("clicking Recap calls recap.generate once, disables the button while running, and shows the chunk progress", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        currentSession: { sessionId: "s1", profileSlug: "interview" },
+        recapEvents: [{ type: "progress", chunk: 1, chunks: 2 }],
+      });
+      renderWithProviders(<AskPanel />);
+
+      await waitForComposerReady();
+      const recapButton = screen.getByRole("button", { name: t.recap });
+      expect(recapButton).not.toBeDisabled();
+
+      await user.click(recapButton);
+
+      expect(state.recapCalls).toHaveLength(1);
+      await waitFor(() => expect(recapButton).toBeDisabled());
+      await screen.findByText("Recapping… (1/2)");
     });
   });
 });

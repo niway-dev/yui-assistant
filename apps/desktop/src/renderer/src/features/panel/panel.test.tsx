@@ -197,6 +197,28 @@ describe("Panel — header", () => {
     expect(screen.queryByTestId("panel-badge-checklist")).not.toBeInTheDocument();
   });
 
+  it("has a fourth Recaps tab, badged with the recap count", async () => {
+    installPanelApi();
+    await renderPanel({
+      events: [
+        ...EVENTS,
+        {
+          t: 200_000,
+          kind: "recap",
+          recapId: "r1",
+          coverageStartMs: 0,
+          coverageEndMs: 200_000,
+          text: "## Summary\nA recap.",
+          modelId: "gemini-2.5-flash",
+          chunks: 1,
+        },
+      ],
+    });
+
+    expect(screen.getByTestId("panel-tab-recaps")).toBeInTheDocument();
+    expect(screen.getByTestId("panel-badge-recaps")).toHaveTextContent("1");
+  });
+
   it("offers the drag handle and the collapse button", async () => {
     const user = userEvent.setup();
     const onCollapse = vi.fn();

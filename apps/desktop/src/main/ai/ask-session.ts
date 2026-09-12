@@ -49,6 +49,7 @@ import {
   BOUNDED_TRANSCRIPT_DEFAULTS,
   buildBoundedTranscript,
 } from "@invisible-assistant/overlay-core/bounded-transcript";
+import { latestRecap } from "@invisible-assistant/overlay-core/recap";
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import type { CaptureCutoff } from "@shared/types/transcription";
@@ -286,11 +287,18 @@ export async function* runAsk(
     checklist: checklist.items.map((item) => ({ id: item.id, text: item.text })),
   };
 
+  // The checkpoint (this block's own point): once a manual Recap exists,
+  // a live-call request sends its text plus only the speech after its
+  // coverage, instead of the last fifteen minutes of raw transcript alone —
+  // `buildBoundedTranscript` filters out any turn its own `checkpoint`
+  // already covers (`bounded-transcript.ts`).
+  const recap = policy.transcript === "bounded" ? latestRecap(events) : null;
   const boundedTranscript =
     policy.transcript === "bounded"
       ? buildBoundedTranscript(events, {
           ...BOUNDED_TRANSCRIPT_DEFAULTS,
           cutoffMs: cutoff?.atEpochMs ?? null,
+          checkpoint: recap ? { text: recap.text, coverageEndMs: recap.coverageEndMs } : null,
         })
       : null;
   const transcript = boundedTranscript ? boundedTranscript.text : "(not included for this request)";

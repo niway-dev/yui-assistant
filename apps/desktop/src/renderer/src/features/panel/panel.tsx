@@ -1,17 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { AudioLines, GripVertical, ListChecks, Minimize2, Sparkles } from "lucide-react";
+import {
+  AudioLines,
+  GripVertical,
+  ListChecks,
+  Minimize2,
+  NotebookText,
+  Sparkles,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { isRecapEvent } from "@invisible-assistant/overlay-core/session-context";
 import { AskPanel, type PendingAsk } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
 import type { SessionEvent } from "@shared/types";
 import { AnswersTab } from "./answers-tab";
 import styles from "./panel.module.css";
+import { RecapsTab } from "./recaps-tab";
 import { ThreadTab } from "./thread-tab";
 
 /** Left to right, as the header shows them (spec "The panel"). */
-export const PANEL_TABS = ["answers", "thread", "checklist"] as const;
+export const PANEL_TABS = ["answers", "thread", "checklist", "recaps"] as const;
 
 export type PanelTab = (typeof PANEL_TABS)[number];
 
@@ -19,6 +28,7 @@ const TAB_LABEL_KEY: Record<PanelTab, MessageKey> = {
   answers: "panel.answers",
   thread: "panel.thread",
   checklist: "panel.checklist",
+  recaps: "panel.recaps",
 };
 
 /** One icon per tab, so the strip is readable at a glance and not three words of the same weight. */
@@ -26,6 +36,7 @@ const TAB_ICON: Record<PanelTab, LucideIcon> = {
   answers: Sparkles,
   thread: AudioLines,
   checklist: ListChecks,
+  recaps: NotebookText,
 };
 
 /** Only the selected tab's body is rendered, so one id is enough to tie the pair together. */
@@ -168,11 +179,13 @@ export function Panel(props: PanelProps) {
   }, [askStartCount]);
 
   const askCount = props.events.filter((event) => event.kind === "ask").length;
+  const recapCount = props.events.filter(isRecapEvent).length;
 
   const badgeFor = (tab: PanelTab): string | null => {
     if (tab === "answers") return String(askCount);
     if (tab === "checklist" && props.checklist)
       return `${props.checklist.done}/${props.checklist.total}`;
+    if (tab === "recaps") return String(recapCount);
     return null;
   };
 
@@ -245,6 +258,8 @@ export function Panel(props: PanelProps) {
           />
         ) : props.tab === "answers" ? (
           <AnswersTab events={props.events} />
+        ) : props.tab === "recaps" ? (
+          <RecapsTab events={props.events} />
         ) : (
           <p className={styles.comingSoon}>{t("panel.comingSoon")}</p>
         )}

@@ -811,6 +811,30 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(messages[0]).not.toContain("turn 0\n");
     expect(messages[0]).toContain("(earlier conversation omitted:");
   });
+
+  it("with a recap in the log, sends the recap plus only the speech after its coverage", async () => {
+    const { messages } = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      events: [
+        { kind: "speech", t: 1_000, speaker: "them", text: "before the recap" },
+        {
+          kind: "recap",
+          t: 2_000,
+          recapId: "r1",
+          coverageStartMs: 0,
+          coverageEndMs: 2_000,
+          text: "## Summary\nWhat was covered.",
+          modelId: "gemini-2.5-flash",
+          chunks: 1,
+        },
+        { kind: "speech", t: 3_000, speaker: "me", text: "after" },
+      ],
+    });
+    expect(messages[0]).toContain("## Earlier conversation (recap up to");
+    expect(messages[0]).toContain("me: after");
+    expect(messages[0]).not.toContain("before the recap");
+  });
 });
 
 describe("runAsk explain", () => {

@@ -1,0 +1,23 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  border: 1px dashed var(--border);
+  background: var(--muted);
+  align-self: center;
+  max-width: 90%;
+}
+
+.lead {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.coverage {
+  margin: 0;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}

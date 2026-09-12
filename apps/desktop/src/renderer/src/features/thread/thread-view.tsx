@@ -8,6 +8,7 @@ import {
 } from "@invisible-assistant/overlay-core/thread-view";
 import { AskBubble } from "./ask-bubble";
 import { ChecklistNotice } from "./checklist-notice";
+import { RecapCard } from "./recap-card";
 import { rowKey } from "./row-key";
 import { ScreenshotThumbnail } from "./screenshot-thumbnail";
 import { SpeechBubble } from "./speech-bubble";
@@ -244,8 +245,7 @@ function ThreadRowView({
     case "checklist":
       return <ChecklistNotice row={row} />;
     case "recap":
-      // No-op: the Recap row's UI is task 5's — this block ships no caller.
-      return null;
+      return <RecapCard row={row} />;
     default: {
       const exhaustive: never = row;
       throw new Error(`thread-view.tsx: unhandled row kind: ${JSON.stringify(exhaustive)}`);
