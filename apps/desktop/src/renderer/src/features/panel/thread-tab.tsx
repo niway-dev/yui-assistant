@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
+import type { PendingAsk } from "@renderer/features/ask/ask-panel";
 import { EngineStatusLine } from "@renderer/features/thread/engine-status-line";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { ThreadView, type ThreadViewHandle } from "@renderer/features/thread/thread-view";
 import type { SessionEvent } from "@shared/types";
-import type { AskAction } from "@shared/types/ask";
 import styles from "./panel.module.css";
 
 /**
@@ -31,6 +31,10 @@ export function ThreadTab({
   events,
   sessionStartedAt,
   pendingAsk,
+  onExplain,
+  pendingExplanation,
+  failedExplainParentAskId,
+  failedExplainMessage,
 }: {
   events: readonly SessionEvent[];
   /** `CurrentSession.startedAt` — main's own timestamp, never one this window invents. */
@@ -41,8 +45,19 @@ export function ThreadTab({
    * renderer-only: the durable event replaces it through the normal IPC
    * broadcast, and it carries no `mode`, so no source badge claims anything
    * about a request that has not finished.
+   *
+   * Not synthesized when `action === "explain"` — an explanation is not a
+   * row of its own, it renders under its parent answer via
+   * `pendingExplanation` instead.
    */
-  pendingAsk?: { question: string | null; action: AskAction; answer: string; t: number } | null;
+  pendingAsk?: (PendingAsk & { t: number }) | null;
+  /** Forwarded to `ThreadView` — see its own doc comment. */
+  onExplain?: (askId: string) => void;
+  pendingExplanation?: { parentAskId: string; text: string } | null;
+  /** Which row's own explain run just failed, if any — forwarded to `ThreadView`. */
+  failedExplainParentAskId?: string | null;
+  /** The specific failure message for the row named above, if any — forwarded to `ThreadView`. */
+  failedExplainMessage?: string | null;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -80,7 +95,7 @@ export function ThreadTab({
       <ThreadView
         ref={threadRef}
         events={
-          pendingAsk
+          pendingAsk && pendingAsk.action !== "explain"
             ? [
                 ...events,
                 {
@@ -94,6 +109,10 @@ export function ThreadTab({
             : events
         }
         className={styles.threadScroll}
+        onExplain={onExplain}
+        pendingExplanation={pendingExplanation}
+        failedExplainParentAskId={failedExplainParentAskId}
+        failedExplainMessage={failedExplainMessage}
       />
     </div>
   );

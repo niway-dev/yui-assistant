@@ -102,6 +102,7 @@ describe("registerAskIpc", () => {
       })),
       readScreenshotAsDataUrl: async () => null,
       getLocale: () => "en",
+      getSessionDir: () => null,
     };
 
     registerAskIpc({ askSessionDeps: deps, getPanelWindow: () => null });
@@ -145,6 +146,7 @@ describe("registerAskIpc", () => {
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 
@@ -175,6 +177,7 @@ describe("registerAskIpc", () => {
         }),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 
@@ -201,6 +204,7 @@ describe("registerAskIpc", () => {
         resolveProvider: fakeAskProviderResolver(vi.fn()),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 
@@ -223,6 +227,7 @@ describe("registerAskIpc", () => {
         resolveProvider: fakeAskProviderResolver(vi.fn()),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 
@@ -243,6 +248,7 @@ describe("registerAskIpc", () => {
         resolveProvider: fakeAskProviderResolver(vi.fn()),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 
@@ -282,6 +288,7 @@ describe("registerAskIpc", () => {
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 
@@ -323,6 +330,7 @@ describe("registerAskIpc", () => {
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 
@@ -350,6 +358,7 @@ describe("registerAskIpc", () => {
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 
@@ -371,6 +380,7 @@ describe("registerAskIpc — the askAboutTheCall relay (main -> the panel window
       resolveProvider: fakeAskProviderResolver(vi.fn()),
       readScreenshotAsDataUrl: async () => null,
       getLocale: () => "en",
+      getSessionDir: () => null,
     };
   }
 
@@ -465,6 +475,7 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
       })),
       readScreenshotAsDataUrl: async () => null,
       getLocale: () => "en",
+      getSessionDir: () => null,
     };
   }
 
@@ -700,6 +711,7 @@ describe("a completed ask reaches the live thread", () => {
         })),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 
@@ -728,6 +740,7 @@ describe("a completed ask reaches the live thread", () => {
         })),
         readScreenshotAsDataUrl: async () => null,
         getLocale: () => "en",
+        getSessionDir: () => null,
       },
     });
 

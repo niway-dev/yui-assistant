@@ -86,3 +86,60 @@ describe("renderTranscriptMarkdown", () => {
     expect(md).toContain("**Them**");
   });
 });
+
+describe("explanation rendering", () => {
+  it("renders an explanation right after its ask, even with events interleaved chronologically between them", () => {
+    // A real log interleaves speech and screen events between an ask and a
+    // later explanation. `> Explanation: …` must still land immediately
+    // after its parent's `**A**:` line, not at its own chronological
+    // position between the ask and the interleaved speech below — that is
+    // exactly what a `toContain` check on two isolated events could never
+    // catch (the bug this test replaces would still pass it).
+    const events: SessionEvent[] = [
+      { kind: "ask", t: 1, question: "q", answer: "a", askId: "a1" },
+      { kind: "speech", t: 2, speaker: "them", text: "meanwhile, in the conversation" },
+      {
+        kind: "explanation",
+        t: 3,
+        explanationId: "e1",
+        parentAskId: "a1",
+        text: "because",
+        modelId: "m",
+      },
+    ];
+    const md = renderTranscriptMarkdown(SESSION, events);
+    const answerIdx = md.indexOf("**A**: a");
+    const speechIdx = md.indexOf("meanwhile, in the conversation");
+    const explanationIdx = md.indexOf("> Explanation: because");
+
+    expect(answerIdx).toBeGreaterThan(-1);
+    expect(speechIdx).toBeGreaterThan(-1);
+    expect(explanationIdx).toBeGreaterThan(-1);
+    // Under its parent ask, before the chronologically-earlier speech line.
+    expect(explanationIdx).toBeGreaterThan(answerIdx);
+    expect(explanationIdx).toBeLessThan(speechIdx);
+  });
+
+  it("renders an orphan explanation (no matching parent ask in the log) at its own chronological position instead of dropping it", () => {
+    const events: SessionEvent[] = [
+      { kind: "speech", t: 1, speaker: "them", text: "opening remark" },
+      {
+        kind: "explanation",
+        t: 2,
+        explanationId: "e1",
+        parentAskId: "gone",
+        text: "orphaned reasoning",
+        modelId: "m",
+      },
+      { kind: "speech", t: 3, speaker: "me", text: "closing remark" },
+    ];
+    const md = renderTranscriptMarkdown(SESSION, events);
+    const openingIdx = md.indexOf("opening remark");
+    const explanationIdx = md.indexOf("orphaned reasoning");
+    const closingIdx = md.indexOf("closing remark");
+
+    expect(explanationIdx).toBeGreaterThan(openingIdx);
+    expect(explanationIdx).toBeLessThan(closingIdx);
+    expect(md).toContain("gone");
+  });
+});

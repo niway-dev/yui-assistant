@@ -90,6 +90,7 @@ export interface AskThreadRow {
   action?: AskActionKind;
   sources?: AskSources;
   evidenceRef?: string;
+  explanation?: { text: string; t: number };
 }
 
 export interface ChecklistThreadRow {
@@ -146,6 +147,15 @@ export function projectThread(
       }
       case "checklist": {
         rows.push({ kind: "checklist", itemId: event.itemId, status: event.status, t: event.t });
+        break;
+      }
+      case "explanation": {
+        const parentIndex = rows.findIndex(
+          (row) => row.kind === "ask" && row.askId === event.parentAskId,
+        );
+        if (parentIndex === -1) break; // an orphan explanation has no row to live under
+        const parent = rows[parentIndex] as AskThreadRow;
+        rows[parentIndex] = { ...parent, explanation: { text: event.text, t: event.t } };
         break;
       }
       case "speech": {

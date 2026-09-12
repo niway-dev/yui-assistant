@@ -428,6 +428,7 @@ async function bootstrap(): Promise<void> {
           : Promise.resolve(null);
       },
       getLocale: () => settings.get().locale,
+      getSessionDir: () => sessionManager.getSessionDir(),
     },
     transcription: {
       ipc: transcriptionIpc,

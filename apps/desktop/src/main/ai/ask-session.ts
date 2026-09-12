@@ -31,10 +31,17 @@ import type {
   ProviderContentPart,
   ProviderRequest,
 } from "@invisible-assistant/overlay-core/provider-port";
-import type { AskSources, SessionEvent } from "@invisible-assistant/overlay-core/session-context";
+import type {
+  AskEvent,
+  AskSources,
+  ExplanationEvent,
+  SessionEvent,
+} from "@invisible-assistant/overlay-core/session-context";
+import { isAskEvent, isExplanationEvent } from "@invisible-assistant/overlay-core/session-context";
 import {
   ANALYZE_SCREEN_INSTRUCTION,
   ASSIST_ME_INSTRUCTION,
+  EXPLAIN_INSTRUCTION,
   actionQuestion,
   composeInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
@@ -47,6 +54,12 @@ import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/typ
 import type { CaptureCutoff } from "@shared/types/transcription";
 import { log, logError, startTimer } from "../observability/log";
 import type { AskProviderResolver } from "../session/session-manager";
+import {
+  evidenceRefFor,
+  readEvidence,
+  writeEvidence,
+  type AskEvidenceSnapshot,
+} from "./evidence-store";
 import {
   ASK_FIRST_CHUNK_TIMEOUT_MS,
   ASK_NO_TERMINAL_MESSAGE,
@@ -105,6 +118,8 @@ export interface AskSessionDeps {
   getLocale: () => string;
   /** Overrides the two `withDeadlines` timeouts; defaults to the exported constants. Tests inject milliseconds so nothing sleeps for real seconds. */
   deadlines?: { firstChunkMs: number; overallMs: number };
+  /** The current session's folder, or `null` with no session — `SessionManager.getSessionDir()`. The evidence snapshot is written here; a `null` session dir means no snapshot and no `evidenceRef`. */
+  getSessionDir: () => string | null;
 }
 
 const DATA_URL_PATTERN = /^data:([^;]+);base64,(.+)$/;
@@ -144,18 +159,24 @@ export async function* runAsk(
   askId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
-  // One clock for the whole run (spec §4.1): every event below reports `ms`
-  // from this same origin, so "time to first token" and "total time" are
-  // directly comparable in the log a person hands over after a hang.
-  const elapsed = startTimer();
   const action = effectiveAction(request);
+
+  if (action === "explain") {
+    yield* runExplain(request, deps, askId, signal);
+    return;
+  }
+
+  // One clock for the rest of this run (spec §4.1): every event below
+  // reports `ms` from this same origin, so "time to first token" and "total
+  // time" are directly comparable in the log a person hands over after a
+  // hang. Computed only past the explain branch above — `runExplain` starts
+  // its own timer, so nothing here is used on that path, and anyone adding
+  // policy enforcement above this point would otherwise believe it covers
+  // Explain too.
+  const elapsed = startTimer();
   const mode = request.mode ?? "context";
   const policy = resolveSourcePolicy(action, mode);
 
-  if (action === "explain") {
-    yield { type: "error", message: "Explain solution is not available yet." };
-    return;
-  }
   if (policy.image === "required" && !request.imageRef) {
     yield { type: "error", message: "Analyze screen needs a screenshot." };
     return;
@@ -367,6 +388,8 @@ export async function* runAsk(
   });
 
   let sawFirstChunk = false;
+  const toolInputs = new Map<string, unknown>();
+  const toolResults: AskEvidenceSnapshot["toolResults"] = [];
   for await (const event of stream) {
     if (!sawFirstChunk) {
       sawFirstChunk = true;
@@ -374,6 +397,14 @@ export async function* runAsk(
     }
     if (event.type === "tool-call") {
       log("debug", "ask.tool_call", { askId, toolName: event.toolName });
+      toolInputs.set(event.toolCallId, event.input);
+    }
+    if (event.type === "tool-result") {
+      toolResults.push({
+        toolName: event.toolName,
+        input: toolInputs.get(event.toolCallId),
+        output: event.output,
+      });
     }
     yield event;
     if (event.type === "done") {
@@ -437,6 +468,33 @@ export async function* runAsk(
       transcript: policy.transcript,
       image: imageRef !== null,
     };
+
+    // Written *before* the `ask` event is appended, so a reader can never see
+    // an event whose `evidenceRef` points at nothing. A failed snapshot must
+    // never cost the person their answer — it only costs the later
+    // explanation its evidence, so this degrades to no `evidenceRef` rather
+    // than surfacing an error here.
+    let evidenceRef: string | undefined;
+    const sessionDir = deps.getSessionDir();
+    if (sessionDir) {
+      try {
+        await writeEvidence(sessionDir, {
+          version: 1,
+          askId,
+          action,
+          modelId: result.modelId,
+          systemPrompt: assembled.stablePrefix,
+          volatileSuffix: assembled.volatileSuffix,
+          imageRef,
+          toolResults,
+          locale: deps.getLocale(),
+        });
+        evidenceRef = evidenceRefFor(askId);
+      } catch (error) {
+        logError("ask-session:evidence", error, { askId });
+      }
+    }
+
     await deps.eventLog.append({
       t: Date.now(),
       kind: "ask",
@@ -450,6 +508,241 @@ export async function* runAsk(
       // not whether the caller happened to spell it out.
       mode,
       sources,
+      ...(evidenceRef ? { evidenceRef } : {}),
+    });
+  }
+}
+
+const EVIDENCE_UNAVAILABLE = "The original answer's evidence is no longer available.";
+const SCREENSHOT_UNAVAILABLE =
+  "The original screenshot is no longer available, so this explanation cannot see what the original answer saw.";
+const EXPLANATION_ALREADY_EXISTS = "This answer already has an explanation.";
+
+/**
+ * The `explain` action (spec 2026-09-11 §5.2): replays the exact prompt and
+ * evidence a completed ask used, and asks the model to reason further about
+ * an answer it already gave — it never regenerates or replaces that answer.
+ * No new evidence snapshot is written here; `runAsk`'s snapshot is the only
+ * one an explanation ever reads. Follows `runAsk`'s own streaming shape
+ * (run-scoped abort controller, `withDeadlines`, exactly-one-terminal-event)
+ * so a stalled provider cannot hang this path any more than it can that one.
+ */
+async function* runExplain(
+  request: AskRequest,
+  deps: AskSessionDeps,
+  explanationId: string,
+  signal: AbortSignal,
+): AsyncGenerator<AskStreamEvent, void, unknown> {
+  const elapsed = startTimer();
+  const sessionDir = deps.getSessionDir();
+  const parentAskId = request.parentAskId ?? "";
+  const existingEvents = await deps.eventLog.readAll();
+  const parent = existingEvents.find(
+    (event): event is AskEvent => isAskEvent(event) && event.askId === parentAskId,
+  );
+  // Durable data, not just the renderer's row: nothing upstream of this
+  // prevents a second explain request for the same parent from reaching
+  // here, and the projection would silently last-win two `explanation`
+  // events onto one row. Refused before any provider call, so a retried or
+  // double-clicked explain never spends a token it cannot keep.
+  const alreadyExplained = existingEvents.some(
+    (event): event is ExplanationEvent =>
+      isExplanationEvent(event) && event.parentAskId === parentAskId,
+  );
+  if (alreadyExplained) {
+    log("warn", "explain.refused", { explanationId, parentAskId, reason: "already-explained" });
+    yield { type: "error", message: EXPLANATION_ALREADY_EXISTS };
+    return;
+  }
+  const snapshot =
+    sessionDir && parent?.evidenceRef ? await readEvidence(sessionDir, parentAskId) : null;
+  if (!parent || !snapshot) {
+    yield { type: "error", message: EVIDENCE_UNAVAILABLE };
+    return;
+  }
+
+  const profileDoc = await readProfileDocument(deps.profilesRoot, request.profileSlug);
+  if (!profileDoc) {
+    yield { type: "error", message: `No profile found at slug "${request.profileSlug}".` };
+    return;
+  }
+
+  // The snapshot stores `imageRef`, not the image bytes: the file it points
+  // at may be gone by the time an explanation is requested. Replaying the
+  // prompt silently without its image would have the model reason about
+  // something it can no longer see while sounding just as confident as if it
+  // could — an explicit limitation is the only honest response here.
+  // `imageRef` is not content-addressed, though: a file replaced at the same
+  // path (not deleted, just overwritten) is read back and replayed as the
+  // original, undetected — only the missing-file case below is caught.
+  let imagePart: ProviderContentPart | null = null;
+  if (snapshot.imageRef) {
+    const dataUrl = await deps.readScreenshotAsDataUrl(snapshot.imageRef);
+    imagePart = dataUrl ? parseDataUrl(dataUrl) : null;
+    if (!imagePart) {
+      yield { type: "error", message: SCREENSHOT_UNAVAILABLE };
+      return;
+    }
+  }
+
+  // Confidentiality must keep coming from the current profile — a profile
+  // marked confidential since the original ask must not send anything to a
+  // cloud provider. The model is the opposite: it must come from the
+  // snapshot, or a profile's model change between the ask and the explain
+  // would let a different model narrate an answer it never produced. Only
+  // the fallback (an older snapshot with no recorded model) reaches for the
+  // profile's current model.
+  const explainModel = snapshot.modelId || profileDoc.model;
+  const result = await deps.resolveProvider({
+    slug: request.profileSlug,
+    confidential: profileDoc.confidential,
+    model: explainModel,
+    // The replay never re-exposes profile material through a tool call — the
+    // original evidence already carries every tool result the answer used,
+    // baked into `snapshot.toolResults` below.
+    notesTool: false,
+  });
+  if (!result.ok) {
+    log("warn", "explain.refused", { explanationId, parentAskId, reason: result.reason });
+    yield { type: "refused", reason: result.reason };
+    return;
+  }
+
+  const originalContent: ProviderContentPart[] = [{ type: "text", text: snapshot.volatileSuffix }];
+  if (imagePart) originalContent.push(imagePart);
+  const toolSection =
+    snapshot.toolResults.length === 0
+      ? ""
+      : `\n\n## Notes consulted for the original answer\n${snapshot.toolResults
+          .map((r) => `- ${r.toolName}(${JSON.stringify(r.input)}): ${JSON.stringify(r.output)}`)
+          .join("\n")}`;
+
+  const providerRequest: ProviderRequest = {
+    model: result.modelId,
+    systemPrompt: snapshot.systemPrompt,
+    messages: [
+      { role: "user", content: originalContent },
+      { role: "assistant", content: parent.answer },
+      {
+        role: "user",
+        content: `${actionQuestion(EXPLAIN_INSTRUCTION, request.question)}${toolSection}`,
+      },
+    ],
+  };
+
+  log("info", "explain.started", {
+    explanationId,
+    parentAskId,
+    model: result.modelId,
+    snapshotModel: snapshot.modelId || null,
+    reasoningMode: result.reasoningMode,
+    hasImage: imagePart !== null,
+  });
+
+  let finalText: string | null = null;
+  let sawError = false;
+  let sawTerminal = false;
+  let timedOutKind: DeadlineKind | null = null;
+  let doneUsage: Extract<AskStreamEvent, { type: "done" }>["usage"] | undefined;
+
+  // Same reasoning as `runAsk`'s own run controller: a deadline here must be
+  // able to abort the provider's HTTP request without the caller's own
+  // controller (the Explain button's future cancellation point) ever
+  // learning a timeout, rather than a hang, is what ended the run.
+  const runController = new AbortController();
+  if (signal.aborted) runController.abort();
+  else signal.addEventListener("abort", () => runController.abort(), { once: true });
+
+  const deadlines = deps.deadlines ?? {
+    firstChunkMs: ASK_FIRST_CHUNK_TIMEOUT_MS,
+    overallMs: ASK_OVERALL_TIMEOUT_MS,
+  };
+
+  const stream = withDeadlines(result.port.sendToProvider(providerRequest, runController.signal), {
+    firstChunkMs: deadlines.firstChunkMs,
+    overallMs: deadlines.overallMs,
+    onTimeout: (kind) => {
+      timedOutKind = kind;
+      runController.abort();
+    },
+    signal: runController.signal,
+  });
+
+  let sawFirstChunk = false;
+  for await (const event of stream) {
+    if (!sawFirstChunk) {
+      sawFirstChunk = true;
+      log("info", "explain.first_chunk", { explanationId, ms: elapsed() });
+    }
+    yield event;
+    if (event.type === "done") {
+      finalText = event.text;
+      doneUsage = event.usage;
+    }
+    if (event.type === "error") {
+      sawError = true;
+      logError("ask-session:explain.failed", new Error(event.message), {
+        explanationId,
+        parentAskId,
+        ms: elapsed(),
+        phase: "provider",
+      });
+    }
+    if (event.type === "done" || event.type === "error") sawTerminal = true;
+  }
+
+  // Exactly one terminal event leaves this generator on every path — see
+  // `runAsk`'s identical block above for why the loop can end here with
+  // neither `done` nor `error`: the caller's signal aborted, a deadline
+  // fired, or the provider's own stream simply ended without a terminal
+  // event of its own.
+  if (!sawTerminal) {
+    if (signal.aborted) {
+      log("warn", "explain.cancelled", {
+        explanationId,
+        parentAskId,
+        ms: elapsed(),
+        cause: cancelCause(signal),
+      });
+      yield { type: "cancelled" };
+    } else if (timedOutKind !== null) {
+      log("error", "explain.timeout", {
+        explanationId,
+        parentAskId,
+        ms: elapsed(),
+        kind: timedOutKind,
+      });
+      yield { type: "error", message: ASK_TIMEOUT_MESSAGE };
+    } else {
+      log("error", "explain.failed", {
+        explanationId,
+        parentAskId,
+        ms: elapsed(),
+        phase: "no-terminal",
+      });
+      yield { type: "error", message: ASK_NO_TERMINAL_MESSAGE };
+    }
+    return;
+  }
+
+  if (!sawError && finalText !== null && !signal.aborted) {
+    log("info", "explain.finished", {
+      explanationId,
+      parentAskId,
+      ms: elapsed(),
+      answerChars: finalText.length,
+      inputTokens: doneUsage?.inputTokens ?? null,
+      outputTokens: doneUsage?.outputTokens ?? null,
+      totalTokens: doneUsage?.totalTokens ?? null,
+      cachedTokens: doneUsage?.cachedTokens ?? null,
+    });
+    await deps.eventLog.append({
+      t: Date.now(),
+      kind: "explanation",
+      explanationId,
+      parentAskId,
+      text: finalText,
+      modelId: result.modelId,
     });
   }
 }

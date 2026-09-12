@@ -351,3 +351,107 @@ describe("Panel — the askAboutTheCall shortcut", () => {
     expect(composer).not.toHaveFocus();
   });
 });
+
+/**
+ * The explain control is threaded from the thread's own row, through
+ * `ThreadTab`, to `AskPanel`'s imperative `explain` — the composer's single
+ * `useAsk` instance runs it, exactly like any other ask.
+ */
+describe("Panel — Explain solution", () => {
+  it("Explain solution on a thread answer sends an explain action for that askId", async () => {
+    const user = userEvent.setup();
+    const state = installPanelApi({ askEvents: [] });
+    const explainRow: SessionEvent = {
+      kind: "ask",
+      t: 1,
+      question: "q",
+      answer: "a",
+      askId: "a1",
+      evidenceRef: "evidence/a1.json",
+      action: "ask",
+    };
+    await renderPanel({ events: [explainRow] });
+
+    await user.click(
+      await screen.findByRole("button", { name: messages.en.thread.explainSolution }),
+    );
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({
+      action: "explain",
+      parentAskId: "a1",
+      question: null,
+    });
+    expect(state.askCalls[0]!.captureCutoff).toBeNull();
+  });
+
+  /**
+   * A failed explain must be findable on the row it was about — the
+   * composer's own generic error banner carries no link back to which
+   * answer it was explaining, and this is exactly the case a screen full of
+   * older answers makes that ambiguity real.
+   */
+  it("shows the specific failure message on the parent row when Explain fails, and clears it when a new ask starts", async () => {
+    const user = userEvent.setup();
+    // The specific message (what `SCREENSHOT_UNAVAILABLE` actually reads) is
+    // what must reach the row — the vague `thread.explainUnavailable` is
+    // only a fallback for a failure that carries no message at all.
+    const specificMessage =
+      "The original screenshot is no longer available, so this explanation cannot see what the original answer saw.";
+    const state = installPanelApi({ askEvents: [{ type: "error", message: specificMessage }] });
+    const explainRow: SessionEvent = {
+      kind: "ask",
+      t: 1,
+      question: "q",
+      answer: "a",
+      askId: "a1",
+      evidenceRef: "evidence/a1.json",
+      action: "ask",
+    };
+    await renderPanel({ events: [explainRow] });
+
+    await user.click(
+      await screen.findByRole("button", { name: messages.en.thread.explainSolution }),
+    );
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+
+    const thread = await screen.findByTestId("thread-view");
+    await waitFor(() => expect(within(thread).getByText(specificMessage)).toBeInTheDocument());
+    expect(within(thread).queryByText(messages.en.thread.explainUnavailable)).toBeNull();
+    // Still shown only under its own row, and the control is gone rather
+    // than inviting a click on a request that just failed.
+    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
+
+    // A new ask starting (any ask, not necessarily another explain) clears
+    // the stale failure — the row's state must not lie once something else
+    // is in flight.
+    await user.type(screen.getByPlaceholderText(t.composerPlaceholder), "2 + 2?{Enter}");
+    await waitFor(() =>
+      expect(within(thread).queryByText(specificMessage)).not.toBeInTheDocument(),
+    );
+  });
+
+  it("falls back to the generic explainUnavailable message when the failure carries none", async () => {
+    const user = userEvent.setup();
+    const state = installPanelApi({ askEvents: [{ type: "error", message: "" }] });
+    const explainRow: SessionEvent = {
+      kind: "ask",
+      t: 1,
+      question: "q",
+      answer: "a",
+      askId: "a1",
+      evidenceRef: "evidence/a1.json",
+      action: "ask",
+    };
+    await renderPanel({ events: [explainRow] });
+
+    await user.click(
+      await screen.findByRole("button", { name: messages.en.thread.explainSolution }),
+    );
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+
+    const thread = await screen.findByTestId("thread-view");
+    await waitFor(() =>
+      expect(within(thread).getByText(messages.en.thread.explainUnavailable)).toBeInTheDocument(),
+    );
+  });
+});

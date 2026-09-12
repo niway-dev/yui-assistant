@@ -1,8 +1,10 @@
 import { memo } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
+import { Button } from "@renderer/ui/button";
 import { AnswerMarkdown } from "./answer-markdown";
 import { askRowLabelKey } from "./ask-row-label";
+import { ExplanationBlock } from "./explanation-block";
 import { rowKey } from "./row-key";
 import { RowMeta } from "./row-meta";
 import { ScreenshotImage } from "./screenshot-image";
@@ -16,6 +18,34 @@ interface AskBubbleProps {
   focused: boolean;
   /** A prop rather than `useLocale()`, for the reason `speech-bubble.tsx` gives. */
   locale: string;
+  /** Requests the additional reasoning behind this row's answer (spec 2026-09-11 §5.2). Absent when nothing above owns an `explain` ask (e.g. the History detail view, or a session with no `useAsk` instance to run it through). */
+  onExplain?: (askId: string) => void;
+  /**
+   * The provisional explanation text for *this* row while one streams —
+   * `undefined` means no explain is in flight for this row at all,
+   * `null`/`""` means it is in flight with no text yet (renders the pending
+   * line), and a non-empty string is the text streamed so far.
+   */
+  pendingExplanation?: string | null;
+  /**
+   * `true` when this row's own explain run just ended in `error`/`refused`.
+   * Rendered in the same slot the pending line uses, so the person sees the
+   * failure on the answer it belongs to rather than only in the composer's
+   * generic error banner — which stays visible too, but carries no link back
+   * to which row it was about. The control stays hidden while this is
+   * `true`, and returns once the caller clears it, so a retry is possible.
+   */
+  explanationFailed?: boolean;
+  /**
+   * The specific failure message (e.g. `SCREENSHOT_UNAVAILABLE`'s text) when
+   * `explanationFailed` is `true`. Rendered in the same slot in place of the
+   * generic `thread.explainUnavailable` — the specific message is what
+   * actually explains why, and the generic one is what nobody sees once
+   * they've scrolled away from the composer's own banner. Falls back to the
+   * generic string when absent (e.g. a `refused` explain, whose reason is
+   * not meant for this slot).
+   */
+  explanationFailedMessage?: string | null;
 }
 
 /**
@@ -28,7 +58,15 @@ interface AskBubbleProps {
  * *completed* asks are ever navigable (`thread-view.tsx`'s
  * `focusPreviousAnswer`/`focusNextAnswer`), matching that same distinction.
  */
-function AskBubbleImpl({ row, focused, locale }: AskBubbleProps) {
+function AskBubbleImpl({
+  row,
+  focused,
+  locale,
+  onExplain,
+  pendingExplanation,
+  explanationFailed,
+  explanationFailedMessage,
+}: AskBubbleProps) {
   const t = useTranslations();
   const renderCount = useRenderCount();
   const isCompleted = row.answer.length > 0;
@@ -68,6 +106,39 @@ function AskBubbleImpl({ row, focused, locale }: AskBubbleProps) {
           no request to report on, and a badge that appeared before the
           material had been sent would be a promise rather than a record. */}
       {isCompleted && <SourceBadges row={row} />}
+      {isCompleted &&
+        (row.explanation || pendingExplanation !== undefined || explanationFailed) && (
+          <div className={styles.explanation} data-testid="explanation">
+            {row.explanation ? (
+              <ExplanationBlock text={row.explanation.text} />
+            ) : explanationFailed ? (
+              <p className={styles.pending}>
+                {explanationFailedMessage || t("thread.explainUnavailable")}
+              </p>
+            ) : pendingExplanation ? (
+              <ExplanationBlock text={pendingExplanation} />
+            ) : (
+              <p className={styles.pending}>{t("thread.explanationPending")}</p>
+            )}
+          </div>
+        )}
+      {isCompleted &&
+        onExplain &&
+        row.askId &&
+        row.evidenceRef &&
+        row.action !== "explain" &&
+        !row.explanation &&
+        pendingExplanation === undefined &&
+        !explanationFailed && (
+          <Button
+            type="button"
+            variant="ghost"
+            className={styles.explainButton}
+            onClick={() => onExplain(row.askId!)}
+          >
+            {t("thread.explainSolution")}
+          </Button>
+        )}
     </div>
   );
 }
@@ -82,6 +153,13 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.mode === next.row.mode &&
     prev.row.action === next.row.action &&
     prev.row.sources === next.row.sources &&
+    prev.row.evidenceRef === next.row.evidenceRef &&
+    prev.row.explanation === next.row.explanation &&
+    prev.row.askId === next.row.askId &&
+    prev.onExplain === next.onExplain &&
+    prev.pendingExplanation === next.pendingExplanation &&
+    prev.explanationFailed === next.explanationFailed &&
+    prev.explanationFailedMessage === next.explanationFailedMessage &&
     prev.focused === next.focused
   );
 }

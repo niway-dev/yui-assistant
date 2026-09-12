@@ -13,8 +13,10 @@
 import {
   isAskEvent,
   isChecklistEvent,
+  isExplanationEvent,
   isScreenEvent,
   isSpeechEvent,
+  type ExplanationEvent,
   type SessionEvent,
 } from "./session-context";
 
@@ -56,6 +58,30 @@ export function renderTranscriptMarkdown(
     return `${lines.join("\n")}\n`;
   }
 
+  // Spec §5.2: an explanation renders under its parent ask, not at its own
+  // chronological position — real logs interleave speech and screen events
+  // between an ask and a later explanation, so rendering in strict `t` order
+  // (like every other event kind here) could put `> Explanation: …` pages
+  // away from the answer it belongs to, with nothing tying the two together.
+  // Explanations are pulled out of the main sweep below and attached to
+  // their parent `askId` instead; only an orphan (no ask with that `askId`
+  // anywhere in this log — the parent was pruned, or the id is stale) falls
+  // back to its own chronological position, because dropping it silently
+  // would lose a real record for a reason a reader has no way to see.
+  const explanationsByParent = new Map<string, ExplanationEvent[]>();
+  const orphanExplanations = new Set<ExplanationEvent>();
+  for (const event of sorted) {
+    if (!isExplanationEvent(event)) continue;
+    const hasParent = sorted.some((e) => isAskEvent(e) && e.askId === event.parentAskId);
+    if (hasParent) {
+      const list = explanationsByParent.get(event.parentAskId) ?? [];
+      list.push(event);
+      explanationsByParent.set(event.parentAskId, list);
+    } else {
+      orphanExplanations.add(event);
+    }
+  }
+
   for (const event of sorted) {
     if (isSpeechEvent(event)) {
       const who = event.speaker === "me" ? "Me" : "Them";
@@ -72,10 +98,18 @@ export function renderTranscriptMarkdown(
       const questionText = event.question ?? "About the call";
       lines.push(`**Q** _(${formatTimestamp(event.t)})_: ${questionText}`);
       lines.push(`**A**: ${event.answer}`);
+      for (const explanation of (event.askId && explanationsByParent.get(event.askId)) || []) {
+        lines.push(`> Explanation: ${explanation.text}`);
+      }
     } else if (isChecklistEvent(event)) {
       lines.push(
         `**Checklist** _(${formatTimestamp(event.t)})_: ${event.itemId} — ${event.status}`,
       );
+    } else if (isExplanationEvent(event) && orphanExplanations.has(event)) {
+      // No parent ask exists anywhere in this log — render at the orphan's
+      // own chronological position, with the parent id it names so a reader
+      // can still tell what it was about, rather than vanish.
+      lines.push(`> Explanation _(orphan, parent ${event.parentAskId} not found)_: ${event.text}`);
     }
     lines.push("");
   }

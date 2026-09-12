@@ -435,3 +435,33 @@ describe("projectThread — mixed realistic sequence", () => {
     ]);
   });
 });
+
+describe("explanation projection", () => {
+  it("folds an explanation under its parent ask row and drops an orphan", () => {
+    const rows = projectThread([
+      { kind: "ask", t: 1, question: "q", answer: "a", askId: "a1" },
+      {
+        kind: "explanation",
+        t: 2,
+        explanationId: "e1",
+        parentAskId: "a1",
+        text: "because",
+        modelId: "m",
+      },
+      {
+        kind: "explanation",
+        t: 3,
+        explanationId: "e2",
+        parentAskId: "missing",
+        text: "orphan",
+        modelId: "m",
+      },
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: "ask",
+      askId: "a1",
+      explanation: { text: "because", t: 2 },
+    });
+  });
+});

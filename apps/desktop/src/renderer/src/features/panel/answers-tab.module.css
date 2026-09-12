@@ -24,6 +24,12 @@
   font-weight: 600;
 }
 
+.explanation {
+  margin-top: 0.25rem;
+  border-left: 2px solid var(--border);
+  padding-left: 0.5rem;
+}
+
 .empty {
   margin: auto;
   padding: 1rem;

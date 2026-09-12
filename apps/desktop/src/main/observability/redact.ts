@@ -39,6 +39,7 @@ export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   "profileSlug",
   "reasoningMode",
   "model",
+  "snapshotModel",
   "finishReason",
   "phase",
   "kind",

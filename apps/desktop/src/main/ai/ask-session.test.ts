@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -27,11 +27,13 @@ import {
 import {
   ANALYZE_SCREEN_INSTRUCTION,
   ASSIST_ME_INSTRUCTION,
+  EXPLAIN_INSTRUCTION,
   GENERAL_ASK_NOTE,
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
 import { runAsk } from "./ask-session";
 import { ASK_NO_TERMINAL_MESSAGE, ASK_TIMEOUT_MESSAGE } from "./ask-deadlines";
+import { readEvidence, writeEvidence } from "./evidence-store";
 
 /** Deadlines short enough to fire within a test's lifetime with no real sleep. */
 const TEST_DEADLINES = { firstChunkMs: 5, overallMs: 5 };
@@ -135,6 +137,7 @@ async function runAskAndCaptureProviderRequest(
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => locale ?? "en",
+        getSessionDir: () => profilesRoot,
       },
       ASK_ID,
       unaborted(),
@@ -169,6 +172,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -246,6 +250,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -375,6 +380,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
             ),
             readScreenshotAsDataUrl: vi.fn(),
             getLocale: () => "en",
+            getSessionDir: () => profilesRoot,
           },
           ASK_ID,
           unaborted(),
@@ -445,6 +451,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           ),
           readScreenshotAsDataUrl: vi.fn(async () => "data:image/png;base64,AA=="),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -481,6 +488,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -517,6 +525,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -559,6 +568,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -608,6 +618,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -661,6 +672,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl,
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -715,6 +727,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -797,24 +810,586 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(messages[0]).not.toContain("turn 0\n");
     expect(messages[0]).toContain("(earlier conversation omitted:");
   });
+});
 
-  it("explain is refused in this block", async () => {
+describe("runAsk explain", () => {
+  async function seededParent(
+    sessionDir: string,
+    eventLog: ReturnType<typeof fakeEventLog>,
+    withImage: boolean,
+  ) {
+    await writeEvidence(sessionDir, {
+      version: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      modelId: "m",
+      systemPrompt: "SYS",
+      volatileSuffix: "VOL",
+      imageRef: withImage ? "screenshots/x.png" : null,
+      toolResults: [
+        { toolName: "searchProfileNotes", input: { query: "q" }, output: { matches: [] } },
+      ],
+      locale: "en",
+    });
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      question: null,
+      answer: "ORIGINAL",
+      evidenceRef: "evidence/parent.json",
+    });
+  }
+
+  it("replays the original prompt, the answer, and the explain instruction; appends an explanation event; leaves the parent untouched", async () => {
     const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, true);
+    let seen: ProviderRequest | null = null;
+    const port: ProviderPort = {
+      sendToProvider: (request) => {
+        seen = request;
+        return fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]).sendToProvider(
+          request,
+          new AbortController().signal,
+        );
+      },
+    };
+    const readScreenshotAsDataUrl = vi.fn(async () => "data:image/png;base64,QUJD");
+    const resolveProvider = vi.fn(async () => ({
+      ok: true as const,
+      port,
+      modelId: "m2",
+      reasoningMode: "gemini" as const,
+    }));
+
     const events = await drain(
       runAsk(
-        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "x" },
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
         {
           profilesRoot,
-          eventLog: fakeEventLog(),
-          resolveProvider: fakeAskProviderResolver(vi.fn()),
-          readScreenshotAsDataUrl: vi.fn(),
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl,
           getLocale: () => "en",
+          getSessionDir: () => sessionDir,
         },
-        ASK_ID,
+        "exp-1",
         unaborted(),
       ),
     );
-    expect(events).toEqual([{ type: "error", message: "Explain solution is not available yet." }]);
+
+    expect(events.map((e) => e.type)).toEqual(["done"]);
+    expect(resolveProvider).toHaveBeenCalledWith(expect.objectContaining({ notesTool: false }));
+    expect(seen!.systemPrompt).toBe("SYS");
+    expect(seen!.messages).toHaveLength(3);
+    expect(seen!.messages[0]).toMatchObject({ role: "user" });
+    expect(JSON.stringify(seen!.messages[0]!.content)).toContain("VOL");
+    expect(JSON.stringify(seen!.messages[0]!.content)).toContain("QUJD");
+    expect(seen!.messages[1]).toEqual({ role: "assistant", content: "ORIGINAL" });
+    expect(seen!.messages[2]!.content).toContain(EXPLAIN_INSTRUCTION);
+    expect(seen!.messages[2]!.content).toContain('searchProfileNotes({"query":"q"})');
+    const appended = eventLog.append.mock.calls.at(-1)![0];
+    expect(appended).toMatchObject({
+      kind: "explanation",
+      explanationId: "exp-1",
+      parentAskId: "parent",
+      text: "BECAUSE",
+      modelId: "m2",
+    });
+    expect(eventLog.append.mock.calls[0]![0]).toMatchObject({ answer: "ORIGINAL" });
+  });
+
+  it("resolves with the snapshot's model even when the profile now names a different one", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P", model: "current-model" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await writeEvidence(sessionDir, {
+      version: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      modelId: "original-model",
+      systemPrompt: "SYS",
+      volatileSuffix: "VOL",
+      imageRef: null,
+      toolResults: [],
+      locale: "en",
+    });
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      question: null,
+      answer: "ORIGINAL",
+      evidenceRef: "evidence/parent.json",
+    });
+    const resolveProvider = vi.fn(async () => ({
+      ok: true as const,
+      port: fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]),
+      modelId: "original-model",
+      reasoningMode: "gemini" as const,
+    }));
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-model",
+        unaborted(),
+      ),
+    );
+
+    expect(resolveProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "original-model" }),
+    );
+  });
+
+  it("falls back to the profile's current model when the snapshot has none", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P", model: "current-model" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await writeEvidence(sessionDir, {
+      version: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      // Simulates an older snapshot written before `modelId` existed.
+      modelId: "",
+      systemPrompt: "SYS",
+      volatileSuffix: "VOL",
+      imageRef: null,
+      toolResults: [],
+      locale: "en",
+    });
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      question: null,
+      answer: "ORIGINAL",
+      evidenceRef: "evidence/parent.json",
+    });
+    const resolveProvider = vi.fn(async () => ({
+      ok: true as const,
+      port: fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]),
+      modelId: "current-model",
+      reasoningMode: "gemini" as const,
+    }));
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-fallback",
+        unaborted(),
+      ),
+    );
+
+    expect(resolveProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "current-model" }),
+    );
+  });
+
+  it("logs both the model actually used and the snapshot's own model on explain.started, so a substitution is visible", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P", model: "current-model" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await writeEvidence(sessionDir, {
+      version: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      modelId: "original-model",
+      systemPrompt: "SYS",
+      volatileSuffix: "VOL",
+      imageRef: null,
+      toolResults: [],
+      locale: "en",
+    });
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      question: null,
+      answer: "ORIGINAL",
+      evidenceRef: "evidence/parent.json",
+    });
+    const records: LogRecord[] = [];
+    clearSinks();
+    setLogLevel("debug");
+    registerSink({ name: "explain-model-log-collector", write: (r) => records.push(r) });
+
+    try {
+      await drain(
+        runAsk(
+          { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+          {
+            profilesRoot,
+            eventLog,
+            resolveProvider: fakeAskProviderResolver(
+              async () =>
+                ({
+                  ok: true,
+                  port: fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]),
+                  modelId: "original-model",
+                  reasoningMode: "gemini",
+                }) as const,
+            ),
+            readScreenshotAsDataUrl: vi.fn(),
+            getLocale: () => "en",
+            getSessionDir: () => sessionDir,
+          },
+          "exp-log",
+          unaborted(),
+        ),
+      );
+    } finally {
+      clearSinks();
+    }
+
+    const started = records.find((r) => r.event === "explain.started");
+    expect(started?.fields).toMatchObject({
+      model: "original-model",
+      snapshotModel: "original-model",
+    });
+  });
+
+  it("refuses a second explain for a parent that already has one, and appends nothing", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    await eventLog.append({
+      kind: "explanation",
+      t: 2,
+      explanationId: "exp-first",
+      parentAskId: "parent",
+      text: "already explained",
+      modelId: "m",
+    });
+    const resolveProvider = vi.fn();
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-second",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: "This answer already has an explanation." }]);
+    expect(resolveProvider).not.toHaveBeenCalled();
+    // Only the seeded parent `ask` and the pre-existing `explanation` — nothing new.
+    expect(eventLog.append).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborting the incoming signal mid-stream yields cancelled and appends nothing — a cancel must never read as a row failure", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+
+    const controller = new AbortController();
+    const releaseBox: { current: (() => void) | null } = { current: null };
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          await new Promise<void>((resolve) => {
+            releaseBox.current = resolve;
+          });
+          yield { type: "done" as const, text: "should not arrive", finishReason: "stop" as const };
+        })(),
+    };
+
+    const events: unknown[] = [];
+    const iterator = runAsk(
+      { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+      {
+        profilesRoot,
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(
+          async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+        ),
+        readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => "en",
+        getSessionDir: () => sessionDir,
+        deadlines: TEST_DEADLINES,
+      },
+      "exp-abort",
+      controller.signal,
+    );
+
+    for await (const event of (async function* () {
+      let count = 0;
+      for await (const event of iterator) {
+        yield event;
+        count += 1;
+        if (count === 1) {
+          controller.abort();
+          releaseBox.current?.();
+        }
+      }
+    })()) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([{ type: "text-delta", text: "partial" }, { type: "cancelled" }]);
+    // Only the seeded parent `ask` event — the cancelled explain appends nothing.
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+  });
+
+  it("errors, and appends nothing, when the parent or its evidence is missing", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    const deps = {
+      profilesRoot,
+      eventLog,
+      resolveProvider: fakeAskProviderResolver(vi.fn()),
+      readScreenshotAsDataUrl: vi.fn(),
+      getLocale: () => "en",
+      getSessionDir: () => sessionDir,
+    };
+    const noParent = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "ghost" },
+        deps,
+        "e",
+        unaborted(),
+      ),
+    );
+    expect(noParent).toEqual([
+      { type: "error", message: "The original answer's evidence is no longer available." },
+    ]);
+    await eventLog.append({ kind: "ask", t: 1, askId: "p2", question: "q", answer: "a" }); // legacy, no evidenceRef
+    const noEvidence = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "p2" },
+        deps,
+        "e2",
+        unaborted(),
+      ),
+    );
+    expect(noEvidence).toEqual([
+      { type: "error", message: "The original answer's evidence is no longer available." },
+    ]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+  });
+
+  it("never waits on the cutoff and passes a typed refinement through", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    const prepare = vi.fn();
+    let seen: ProviderRequest | null = null;
+    const port: ProviderPort = {
+      sendToProvider: (request, signal) => {
+        seen = request;
+        return fakePort([{ type: "done", text: "x", finishReason: "stop" }]).sendToProvider(
+          request,
+          signal,
+        );
+      },
+    };
+    await drain(
+      runAsk(
+        {
+          profileSlug: profile.slug,
+          action: "explain",
+          question: "in Spanish",
+          parentAskId: "parent",
+          captureCutoff: { atEpochMs: 5, lastFrameIndexByChannel: { mic: 1, system: 1 } },
+        },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(
+            async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+          prepareContext: { prepare, awaitDecision: vi.fn() },
+        },
+        "e3",
+        unaborted(),
+      ),
+    );
+    expect(prepare).not.toHaveBeenCalled();
+    expect(seen!.messages[2]!.content).toContain("The person adds: in Spanish");
+  });
+
+  it("errors, and calls no provider, when the original screenshot is no longer available", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, true);
+    const resolveProvider = vi.fn();
+    const readScreenshotAsDataUrl = vi.fn(async () => null);
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl,
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-missing-image",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([
+      {
+        type: "error",
+        message:
+          "The original screenshot is no longer available, so this explanation cannot see what the original answer saw.",
+      },
+    ]);
+    expect(resolveProvider).not.toHaveBeenCalled();
+    expect(eventLog.append).toHaveBeenCalledTimes(1); // only the seeded parent `ask` event
+  });
+
+  it("a provider that never yields ends the explanation within the first-chunk deadline rather than hanging", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          await new Promise(() => {});
+          // eslint-disable-next-line no-unreachable
+          yield { type: "done" as const, text: "unreachable", finishReason: "stop" as const };
+        })(),
+    };
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(
+            async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+          deadlines: TEST_DEADLINES,
+        },
+        "exp-timeout",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: ASK_TIMEOUT_MESSAGE }]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1); // only the seeded parent `ask` event
+  });
+
+  it("a stream that ends with no terminal event still terminates", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          // Ends here — no `done`, no `error`.
+        })(),
+    };
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(
+            async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+          deadlines: TEST_DEADLINES,
+        },
+        "exp-no-terminal",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([
+      { type: "text-delta", text: "partial" },
+      { type: "error", message: ASK_NO_TERMINAL_MESSAGE },
+    ]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1); // only the seeded parent `ask` event
+  });
+
+  it("leaves the parent ask event byte-identical after an explanation runs", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    const parentBefore = JSON.stringify(eventLog.append.mock.calls[0]![0]);
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]).sendToProvider(
+          {} as ProviderRequest,
+          new AbortController().signal,
+        ),
+    };
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(
+            async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-identical",
+        unaborted(),
+      ),
+    );
+
+    expect(JSON.stringify(eventLog.append.mock.calls[0]![0])).toBe(parentBefore);
   });
 });
 
@@ -881,6 +1456,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             prepare: async () => {
               order.push("prepare");
@@ -912,6 +1488,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             prepare: async () => ({ pending: 2, reason: "2 segments still transcribing" }),
             awaitDecision: async () => "proceed",
@@ -947,6 +1524,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: { prepare, awaitDecision: async () => "wait" },
         },
         ASK_ID,
@@ -968,6 +1546,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             prepare: async () => ({ pending: 1, reason: "1 pending" }),
             awaitDecision: async () => "cancel",
@@ -1000,6 +1579,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             // What a close during preparation actually looks like:
             // `waitForSettled` reports a cancelled wait as `pending: 0`,
@@ -1035,6 +1615,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: { prepare, awaitDecision: async () => "proceed" },
         },
         ASK_ID,
@@ -1065,6 +1646,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: { prepare, awaitDecision: async () => "proceed" },
         },
         ASK_ID,
@@ -1088,6 +1670,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             prepare: async () => ({ pending: 2, reason: "2 segments still transcribing" }),
             awaitDecision: async () => "proceed",
@@ -1132,6 +1715,7 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           deadlines: TEST_DEADLINES,
         },
         ASK_ID,
@@ -1227,6 +1811,7 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => "en",
+        getSessionDir: () => profilesRoot,
         deadlines: TEST_DEADLINES,
       },
       ASK_ID,
@@ -1328,6 +1913,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -1380,6 +1966,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -1415,6 +2002,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -1454,6 +2042,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           deadlines: TEST_DEADLINES,
         },
         ASK_ID,
@@ -1497,6 +2086,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => "en",
+        getSessionDir: () => profilesRoot,
         deadlines: TEST_DEADLINES,
       },
       ASK_ID,
@@ -1553,6 +2143,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -1565,5 +2156,87 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
     expect(failed?.fields?.phase).toBe("provider");
     expect(failed?.fields?.message).toBeUndefined();
     expect(failed?.err?.message).toBe("provider exploded: quota exceeded");
+  });
+});
+
+describe("evidence snapshot", () => {
+  it("writes the evidence snapshot before appending the ask event, and records evidenceRef", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const port = fakePort([
+      {
+        type: "tool-result",
+        toolCallId: "c1",
+        toolName: "searchProfileNotes",
+        output: { matches: [] },
+      },
+      { type: "done", text: "answer", finishReason: "stop" },
+    ]);
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "assist-me", question: null },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(async () => ({
+            ok: true,
+            port,
+            modelId: "m",
+            reasoningMode: "gemini",
+          })),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+    const snapshot = await readEvidence(sessionDir, ASK_ID);
+    expect(snapshot).toMatchObject({
+      askId: ASK_ID,
+      action: "assist-me",
+      modelId: "m",
+      imageRef: null,
+      locale: "en",
+    });
+    expect(snapshot!.systemPrompt).toContain("## Profile instructions");
+    expect(snapshot!.toolResults).toEqual([
+      { toolName: "searchProfileNotes", input: undefined, output: { matches: [] } },
+    ]);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({ evidenceRef: "evidence/ask-1.json" }),
+    );
+  });
+
+  it("completes without evidenceRef when the snapshot cannot be written", async () => {
+    // getSessionDir returns a path inside a regular file, so mkdir fails.
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    const blocker = join(profilesRoot, "blocker");
+    await writeFile(blocker, "x");
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q", mode: "general" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(async () => ({
+            ok: true,
+            port: fakePort([{ type: "done", text: "a", finishReason: "stop" }]),
+            modelId: "m",
+            reasoningMode: "gemini",
+          })),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => join(blocker, "inner"),
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+    const appended = eventLog.append.mock.calls[0]![0] as { evidenceRef?: string };
+    expect(appended.evidenceRef).toBeUndefined();
   });
 });
