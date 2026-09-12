@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { formatClock } from "@invisible-assistant/overlay-core/bounded-transcript";
 import { createProfile } from "@invisible-assistant/overlay-core/profile";
 import { RECAP_INSTRUCTIONS } from "@invisible-assistant/overlay-core/recap";
 import type {
@@ -9,6 +10,8 @@ import type {
 } from "@invisible-assistant/overlay-core/provider-port";
 import type { RecapEvent, SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LogRecord } from "@shared/types/log";
+import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { fakeRecapProviderResolver } from "../session/session-manager";
 import { runRecap } from "./recap-session";
 
@@ -180,6 +183,45 @@ describe("runRecap", () => {
     });
   });
 
+  it("says 'Nothing new to recap since HH:MM.' when a predecessor exists, rather than the no-predecessor message (item 4, 2026-09-11 fix wave)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    await eventLog.append(speech(1000, "them", "old"));
+    await eventLog.append({
+      kind: "recap",
+      t: 1500,
+      recapId: "r0",
+      coverageStartMs: 1000,
+      coverageEndMs: 1000,
+      text: "## Summary\nOld.",
+      modelId: "m",
+      chunks: 1,
+    });
+
+    const nothing = await drain(
+      runRecap(
+        profile.slug,
+        null,
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeRecapProviderResolver(async () => ({
+            ok: true,
+            port: fakePort([]),
+            modelId: "m",
+            reasoningMode: "local-llama",
+          })),
+        },
+        "r1",
+        unaborted(),
+      ),
+    );
+
+    expect(nothing).toEqual([
+      { type: "failed", message: `Nothing new to recap since ${formatClock(1000)}.` },
+    ]);
+  });
+
   it("fails without a provider call when nothing new was said, when the provider is refused, and on a mid-chunk error; appends nothing", async () => {
     const profile = await createProfile(profilesRoot, { name: "P" });
     const eventLog = fakeEventLog();
@@ -276,6 +318,48 @@ describe("runRecap", () => {
 
     expect(prepare).toHaveBeenCalledWith(cutoff, expect.anything());
     expect(requests[0]!.messages[0]!.content).not.toContain("after");
+  });
+
+  it("treats a `proceed` decision as `wait`, never advancing past unsettled speech (item 2, 2026-09-11 fix wave)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    await eventLog.append(speech(1000, "them", "hi"));
+    const prepare = vi.fn(async () => ({ pending: 1, reason: "still transcribing" }));
+    let decisionCalls = 0;
+    const awaitDecision = vi.fn(async () => {
+      decisionCalls += 1;
+      // A stale client sending `proceed` must not be trusted: the barrier
+      // loops back to `prepare` exactly as it would for `wait`. Only the
+      // second decision, `cancel`, is allowed to end the run.
+      return decisionCalls === 1 ? ("proceed" as const) : ("cancel" as const);
+    });
+    const cutoff = { atEpochMs: 5000, lastFrameIndexByChannel: { mic: 1, system: 1 } };
+
+    const events = await drain(
+      runRecap(
+        profile.slug,
+        cutoff,
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeRecapProviderResolver(async () => ({
+            ok: true,
+            port: fakePort([]),
+            modelId: "m",
+            reasoningMode: "local-llama",
+          })),
+          prepareContext: { prepare, awaitDecision },
+        },
+        "r",
+        unaborted(),
+      ),
+    );
+
+    // Two full prepare/decide rounds, never a provider call: `proceed` looped
+    // the barrier instead of breaking out of it.
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(events.at(-1)).toEqual({ type: "cancelled" });
+    expect(events.every((e) => e.type !== "progress")).toBe(true);
   });
 
   it("a stalled chunk ends the job within the deadline rather than hanging, and persists nothing", async () => {
@@ -383,5 +467,149 @@ describe("runRecap", () => {
     expect(events).toEqual([{ type: "failed", message: "confidential profile" }]);
     expect(resolve).toHaveBeenCalledTimes(1);
     expect(eventLog.append.mock.calls).toHaveLength(1); // the "hi" speech event only
+  });
+});
+
+describe("runRecap — the Recap lifecycle log (item 3, 2026-09-11 fix wave)", () => {
+  let collectorCount = 0;
+  function collector(): LogRecord[] {
+    const records: LogRecord[] = [];
+    collectorCount += 1;
+    registerSink({
+      name: `recap-session-collector-${collectorCount}`,
+      write: (r) => records.push(r),
+    });
+    return records;
+  }
+
+  beforeEach(() => {
+    clearSinks();
+    setLogLevel("debug");
+  });
+  afterEach(() => {
+    clearSinks();
+  });
+
+  /**
+   * The one job in the app that makes several provider calls per press was
+   * previously invisible in the log. A successful two-chunk recap must now
+   * emit `recap.started`, one `recap.chunk_finished` per chunk, and
+   * `recap.finished`, all sharing `recapId` — and never leak the
+   * conversation's own text, which redaction-by-allowlist would otherwise
+   * only catch by accident.
+   */
+  it("logs recap.started, two recap.chunk_finished, and recap.finished, with no conversation text in any field", async () => {
+    const records = collector();
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    const secretSpeech = "Blorvath-secret-turn-51203";
+    for (let i = 0; i < 6; i++)
+      await eventLog.append(
+        speech(1000 + i * 1000, i % 2 ? "me" : "them", `${secretSpeech}-${i} ${"w".repeat(3000)}`),
+      );
+    const secretAnswer = "Nectaris-secret-recap-88410";
+
+    const port: ProviderPort = {
+      sendToProvider: (request) =>
+        fakePort([
+          {
+            type: "done",
+            text: `## Summary\n${secretAnswer}`,
+            finishReason: "stop",
+            usage: { inputTokens: 20, outputTokens: 8, totalTokens: 28, cachedTokens: 0 },
+          },
+        ]).sendToProvider(request),
+    };
+
+    const events = await drain(
+      runRecap(
+        profile.slug,
+        null,
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeRecapProviderResolver(async () => ({
+            ok: true,
+            port,
+            modelId: "gemini-2.5-flash",
+            reasoningMode: "gemini",
+          })),
+        },
+        "recap-log-test",
+        unaborted(),
+      ),
+    );
+    expect(events.at(-1)).toEqual({ type: "done" });
+
+    const eventNames = records.map((r) => r.event);
+    expect(eventNames).toEqual([
+      "recap.started",
+      "recap.chunk_finished",
+      "recap.chunk_finished",
+      "recap.finished",
+    ]);
+
+    const started = records.find((r) => r.event === "recap.started");
+    const finished = records.find((r) => r.event === "recap.finished");
+    expect(started?.fields).toMatchObject({
+      recapId: "recap-log-test",
+      chunks: 2,
+      model: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+      reusedPredecessor: false,
+    });
+    expect(typeof started?.fields?.turns).toBe("number");
+    for (const chunkRecord of records.filter((r) => r.event === "recap.chunk_finished")) {
+      expect(chunkRecord.fields?.recapId).toBe("recap-log-test");
+      expect(chunkRecord.fields).toMatchObject({
+        inputTokens: 20,
+        outputTokens: 8,
+        totalTokens: 28,
+        // `0`, not `null`: the provider genuinely reported zero cached
+        // tokens this run, and that is a real value, not an absence.
+        cachedTokens: 0,
+      });
+    }
+    expect(finished?.fields).toMatchObject({ recapId: "recap-log-test", chunks: 2 });
+    expect(typeof finished?.fields?.ms).toBe("number");
+
+    const whole = JSON.stringify(records);
+    expect(whole).not.toContain(secretSpeech);
+    expect(whole).not.toContain(secretAnswer);
+  });
+
+  it("logs null (not zero) chunk token fields when the provider reports no usage", async () => {
+    const records = collector();
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    await eventLog.append(speech(1000, "them", "hi"));
+    const port = fakePort([{ type: "done", text: "## Summary\nx", finishReason: "stop" }]);
+
+    await drain(
+      runRecap(
+        profile.slug,
+        null,
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeRecapProviderResolver(async () => ({
+            ok: true,
+            port,
+            modelId: "m",
+            reasoningMode: "local-llama",
+          })),
+        },
+        "r",
+        unaborted(),
+      ),
+    );
+
+    const chunkFinished = records.find((r) => r.event === "recap.chunk_finished");
+    expect(chunkFinished?.fields).toMatchObject({
+      inputTokens: null,
+      outputTokens: null,
+      totalTokens: null,
+      cachedTokens: null,
+    });
   });
 });

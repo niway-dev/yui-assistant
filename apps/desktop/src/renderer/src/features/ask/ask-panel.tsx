@@ -295,7 +295,12 @@ export function AskPanel({
         <Button
           type="button"
           variant="ghost"
-          disabled={isDisabled || isAsking || recap.state.status === "running"}
+          disabled={
+            isDisabled ||
+            isAsking ||
+            recap.state.status === "running" ||
+            recap.state.status === "context-incomplete"
+          }
           onClick={recap.generate}
           title={t("ask.recap")}
         >
@@ -422,11 +427,12 @@ export function AskPanel({
       {recap.state.status === "context-incomplete" && (
         <div className={styles.notice} role="alert">
           <p>{recap.state.message}</p>
+          {/* No "answer now" here, on purpose: a recap that proceeds past
+              unsettled speech loses that speech from both the recap and every
+              later bounded transcript (item 2, 2026-09-11 fix wave) — the
+              barrier offers wait or cancel only. */}
           <Button type="button" variant="secondary" onClick={() => recap.resolvePending("wait")}>
             {t("ask.keepWaiting")}
-          </Button>
-          <Button type="button" variant="primary" onClick={() => recap.resolvePending("proceed")}>
-            {t("ask.answerNow")}
           </Button>
           <Button type="button" variant="secondary" onClick={() => recap.resolvePending("cancel")}>
             {t("ask.cancel")}

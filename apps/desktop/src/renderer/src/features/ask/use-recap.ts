@@ -74,15 +74,19 @@ export function useRecap(): {
     void window.api.ask
       .requestCaptureCutoff()
       .then((captureCutoff) => window.api.recap.generate({ captureCutoff }))
-      .then(({ recapId, alreadyRunning }) => {
+      .then(({ recapId }) => {
         activeRecapId.current = recapId;
         // A recap already running (single flight, `recap.ipc.ts`) is not a
         // failure of this call — it is the same run this hook now follows.
-        if (alreadyRunning) {
-          setState((previous) =>
-            previous.status === "idle" ? { ...previous, status: "running" } : previous,
-          );
-        }
+        // Crucially, this call's own local `setState({ status: "running" })`
+        // above must NOT be trusted here: the owning run may be sitting in
+        // `context-incomplete`, showing the person a pending prompt, and
+        // overwriting that with a bare "running" would silently destroy the
+        // prompt they are being asked to answer (item 1, 2026-09-11 fix
+        // wave). The state that matters belongs to whichever run owns the
+        // slot; this hook's own broadcast subscription (`onEvent`, above)
+        // will bring it current the moment the owning run's next event
+        // arrives, so nothing further is done here.
       })
       .catch((error: unknown) => {
         activeRecapId.current = null;

@@ -15,7 +15,7 @@
  * deadline instead of hanging with earlier chunks' work already spent.
  */
 
-import { mergeTurns } from "@invisible-assistant/overlay-core/bounded-transcript";
+import { formatClock, mergeTurns } from "@invisible-assistant/overlay-core/bounded-transcript";
 import {
   RECAP_CHUNK_MAX_CHARS,
   RECAP_INSTRUCTIONS,
@@ -27,9 +27,10 @@ import {
 import { readProfileDocument } from "@invisible-assistant/overlay-core/profile";
 import type { ProviderRequest } from "@invisible-assistant/overlay-core/provider-port";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
+import type { AskStreamEvent } from "@shared/types/ask";
 import type { RecapStreamEvent } from "@shared/types/recap";
 import type { CaptureCutoff } from "@shared/types/transcription";
-import { logError } from "../observability/log";
+import { log, logError, startTimer } from "../observability/log";
 import type { RecapProviderResolver } from "../session/session-manager";
 import type { AskContextPreparation, AskSessionEventLog } from "./ask-session";
 import { runProviderStream } from "./provider-stream";
@@ -58,6 +59,11 @@ export async function* runRecap(
   recapId: string,
   signal: AbortSignal,
 ): AsyncGenerator<RecapStreamEvent, void, unknown> {
+  // One timer for the whole run, including the barrier wait: every `ms` this
+  // function logs shares the same origin, matching `ask-session.ts`'s own
+  // convention.
+  const elapsed = startTimer();
+
   // Same barrier as an Ask (spec §7.1 step 1): a fixed wait, then the person
   // decides whether to proceed with what has arrived so far.
   if (cutoff && deps.prepareContext) {
@@ -82,7 +88,19 @@ export async function* runRecap(
         yield { type: "cancelled" };
         return;
       }
-      if (decision === "proceed") break;
+      // No `proceed` case, on purpose (item 2, 2026-09-11 fix wave): a recap
+      // that proceeds past speech still in flight records `coverageEndMs` at
+      // the last turn it actually read. A segment that arrives moments later
+      // carries an EARLIER timestamp — it was spoken before, it just landed
+      // after — and every later bounded transcript then drops it for being
+      // `<= coverageEndMs`, while the recap never read it either. That speech
+      // is gone from both, and clamping the coverage cannot fix it: the
+      // filter compares timestamps, and the late arrival's is already below
+      // any frontier a recap could pick. Recap is not latency-critical the
+      // way Ask is, so any decision other than `cancel` — including a stale
+      // client's `proceed` — is treated as `wait` and loops the barrier
+      // again, rather than trusting the renderer to never send it. Ask keeps
+      // its own three options unchanged; this loop is Recap-only.
     }
   }
 
@@ -95,7 +113,16 @@ export async function* runRecap(
     (turn) => !predecessor || turn.endMs > predecessor.coverageEndMs,
   );
   if (turns.length === 0) {
-    yield { type: "failed", message: "Nothing to recap yet." };
+    // Spec §7.1 step 3: someone who recaps twice in a quiet minute has a
+    // predecessor recap already on record — telling them nothing was said
+    // all call is false. Only the no-predecessor case gets the blunter
+    // message.
+    yield {
+      type: "failed",
+      message: predecessor
+        ? `Nothing new to recap since ${formatClock(predecessor.coverageEndMs)}.`
+        : "Nothing to recap yet.",
+    };
     return;
   }
 
@@ -119,6 +146,15 @@ export async function* runRecap(
   const chunks = chunkTurns(turns, RECAP_CHUNK_MAX_CHARS);
   let running: string | null = predecessor?.text ?? null;
 
+  log("info", "recap.started", {
+    recapId,
+    turns: turns.length,
+    chunks: chunks.length,
+    model: result.modelId,
+    reasoningMode: result.reasoningMode,
+    reusedPredecessor: predecessor !== null,
+  });
+
   for (let i = 0; i < chunks.length; i++) {
     // Checked once per chunk boundary, not only inside the call below: a
     // session closed between two chunks must stop the loop before the next
@@ -138,6 +174,7 @@ export async function* runRecap(
     let chunkText: string | null = null;
     let chunkError: string | null = null;
     let cancelled = false;
+    let chunkUsage: Extract<AskStreamEvent, { type: "done" }>["usage"] | undefined;
 
     for await (const event of runProviderStream({
       port: result.port,
@@ -154,8 +191,10 @@ export async function* runRecap(
         }
       },
     })) {
-      if (event.type === "done") chunkText = event.text;
-      else if (event.type === "error") chunkError = event.message;
+      if (event.type === "done") {
+        chunkText = event.text;
+        chunkUsage = event.usage;
+      } else if (event.type === "error") chunkError = event.message;
       else if (event.type === "cancelled") cancelled = true;
     }
 
@@ -177,18 +216,37 @@ export async function* runRecap(
       return;
     }
     running = chunkText.trim();
+    log("info", "recap.chunk_finished", {
+      recapId,
+      chunk: i + 1,
+      chunks: chunks.length,
+      inputTokens: chunkUsage?.inputTokens ?? null,
+      outputTokens: chunkUsage?.outputTokens ?? null,
+      totalTokens: chunkUsage?.totalTokens ?? null,
+      cachedTokens: chunkUsage?.cachedTokens ?? null,
+    });
   }
+
+  const coverageStartMs = predecessor ? predecessor.coverageStartMs : turns[0]!.startMs;
+  const coverageEndMs = turns[turns.length - 1]!.endMs;
 
   await deps.eventLog.append({
     t: (deps.now ?? Date.now)(),
     kind: "recap",
     recapId,
-    coverageStartMs: predecessor ? predecessor.coverageStartMs : turns[0]!.startMs,
-    coverageEndMs: turns[turns.length - 1]!.endMs,
+    coverageStartMs,
+    coverageEndMs,
     ...(predecessor ? { predecessorRecapId: predecessor.recapId } : {}),
     text: running!,
     modelId: result.modelId,
     chunks: chunks.length,
+  });
+  log("info", "recap.finished", {
+    recapId,
+    chunks: chunks.length,
+    ms: elapsed(),
+    coverageStartMs,
+    coverageEndMs,
   });
   yield { type: "done" };
 }

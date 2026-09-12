@@ -141,6 +141,8 @@ export function installFakeApi(
     recapEvents?: RecapStreamEvent[];
     /** When given, emitted as a `recap` event through `state.emitThreadEvent` right after `recapEvents` finishes — the fake's stand-in for `runRecap`'s own durable persistence. */
     recapResult?: SessionEvent;
+    /** What `recap.generate()` reports back as `alreadyRunning` — the single-flight slot already held by another run. Defaults to `false`. */
+    recapAlreadyRunning?: boolean;
     geminiHasKey?: boolean;
     /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-2.5-flash`; with no key set the fake answers the same "no key stored" line main does. */
     geminiVerifyResult?: GeminiKeyVerification;
@@ -808,7 +810,7 @@ export function installFakeApi(
           }
           if (initial.recapResult) state.emitThreadEvent(initial.recapResult);
         }, 0);
-        return { recapId, alreadyRunning: false };
+        return { recapId, alreadyRunning: initial.recapAlreadyRunning ?? false };
       },
       onEvent: (listener) => {
         recapEventListeners.add(listener);

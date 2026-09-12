@@ -29,6 +29,20 @@ describe("recap helpers", () => {
     expect(chunks.flat()).toEqual(turns);
     expect(chunkTurns([turn(0, "x".repeat(500))], 100)).toHaveLength(1); // an oversized single turn still ships
   });
+  it("returns an empty array for no turns", () => {
+    expect(chunkTurns([], 100)).toEqual([]);
+  });
+  it("keeps a turn in the current chunk when its rendered length lands exactly on the budget", () => {
+    // Both turns render as "them: xxx" — 6 chars of prefix, 3 of text, plus
+    // the trailing newline `chunkTurns` counts per line: a 10-char line each.
+    // After the first turn, `size` is 10; the second turn's line brings it to
+    // exactly 20, matching `maxChars`. `size + line > maxChars` is false at
+    // the boundary, so the second turn must stay in the same chunk rather
+    // than starting a new one.
+    const turns = [turn(0, "xxx"), turn(2, "xxx")];
+    const chunks = chunkTurns(turns, 20);
+    expect(chunks).toEqual([turns]);
+  });
   it("renders a chunk one line per turn and builds the user content", () => {
     expect(renderChunk([turn(0, "a"), turn(1, "b")])).toBe("them: a\nme: b");
     expect(recapUserContent(null, "them: a")).toBe(

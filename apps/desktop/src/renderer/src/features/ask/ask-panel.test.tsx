@@ -537,5 +537,36 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
       await screen.findByText(t.cancelled);
     });
+
+    it("disables the Recap button while a pending decision is showing, and a click there does not clear the prompt (item 1, 2026-09-11 fix wave)", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        currentSession: { sessionId: "s1", profileSlug: "interview" },
+        recapEvents: [
+          { type: "context-incomplete", pendingSegments: 2, reason: "still transcribing" },
+        ],
+      });
+      renderWithProviders(<AskPanel />);
+
+      await waitForComposerReady();
+      const recapButton = screen.getByRole("button", { name: t.recap });
+      await user.click(recapButton);
+
+      const prompt = await screen.findByText("still transcribing");
+      await waitFor(() => expect(recapButton).toBeDisabled());
+      expect(state.recapCalls).toHaveLength(1);
+
+      // Disabled, so a click here is a no-op: it must not fire a second
+      // `recap.generate` call and must not clear the pending prompt.
+      await user.click(recapButton);
+      expect(state.recapCalls).toHaveLength(1);
+      expect(prompt).toBeInTheDocument();
+
+      // The barrier offers no "answer now" for Recap (item 2): only wait and
+      // cancel.
+      expect(screen.queryByRole("button", { name: t.answerNow })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: t.keepWaiting })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: t.cancel })).toBeInTheDocument();
+    });
   });
 });

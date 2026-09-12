@@ -77,6 +77,26 @@ describe("useRecap", () => {
     expect(result.current.state.status).not.toBe("idle");
   });
 
+  it("does not overwrite the owning run's state when the resolved generate() call reports alreadyRunning (item 1, 2026-09-11 fix wave)", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      recapEvents: [
+        { type: "context-incomplete", pendingSegments: 1, reason: "still transcribing" },
+      ],
+      recapAlreadyRunning: true,
+    });
+    const { result } = renderHook(() => useRecap(), { wrapper });
+
+    act(() => result.current.generate());
+
+    // The owning run's own broadcast (`context-incomplete`) must be what the
+    // hook ends up showing — not a bare "running" written by this second
+    // call's resolved `alreadyRunning` branch, which would otherwise
+    // silently destroy the pending prompt the owning run is showing.
+    await waitFor(() => expect(result.current.state.status).toBe("context-incomplete"));
+    expect(state.recapCalls).toHaveLength(1);
+  });
+
   it("moves to done on a done event", async () => {
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
