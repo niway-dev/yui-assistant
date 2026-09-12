@@ -123,6 +123,15 @@ newline-delimited JSON file per day, greppable and safe to read.
 - Rotation: files older than `LOG_RETENTION_DAYS` (7) are deleted at startup. A
   file that passes `MAX_LOG_BYTES` (5 MB) gets a `-2`, `-3` suffix.
 - Every sink call is wrapped so a throwing sink cannot break the caller.
+- The filename is chosen once per flush, not per record, so a record queued in
+  the last couple of seconds before midnight lands in the next day's file.
+  Intentional: every record carries its own ISO `t`, so sorting by that always
+  reconstructs the true order, and splitting a batch across two files would be
+  more code for no diagnostic gain.
+- A record that cannot be serialized is skipped and counted on its own, and the
+  flush reports `log.serialize_failed` with that count. One malformed record
+  never discards the batch around it; the overflow count and this one are
+  separate numbers.
 
 ### 3.4 Level
 
@@ -142,19 +151,42 @@ with `fn: "ErrorBoundary"`, showing a short fallback instead of a blank window.
 `window.onerror` and `unhandledrejection` are forwarded the same way, and main
 registers `uncaughtException`/`unhandledRejection` handlers of its own.
 
-### 3.6 Redaction is enforced, not requested
+### 3.6 Redaction is enforced by an allowlist, not requested
 
-`redactFields(fields)` runs inside `log()` before any sink sees the record:
+`redactFields(fields, homeDir)` runs inside `log()` before any sink sees a
+record. It defaults to deny:
 
-- A key matching `/question|answer|text|transcript|prompt|instruction|content|note|body|caption/i`
-  is replaced by `<field>Chars` carrying the string's length. The text never
-  reaches a sink even if a call site passes it.
-- A string value matching an absolute path under the user's home is reduced to
-  its basename.
-- A value matching a Gemini API key shape is replaced by `[redacted]`.
+- A string is kept verbatim **only** when its key is in `SAFE_STRING_KEYS` —
+  the structural vocabulary this app actually logs (`action`, `mode`,
+  `profileSlug`, `reasoningMode`, `model`, `finishReason`, `phase`, `kind`,
+  `cause`, `reason`, `decision`, `toolName`, `displayId`, `fn`, `event`,
+  `appVersion`, `platform`, `arch`, `electron`, `origin`, `surface`, `file`,
+  `level`, `sessionId`, `askId`, `imageRef`). Those values are still scrubbed
+  of API keys and home paths, and capped at `MAX_FIELD_CHARS` (200) as a size
+  guard.
+- Every other string becomes `<key>Chars` carrying its length; the text is
+  dropped. A field nobody thought about is logged as a harmless count.
+- A value that is not a primitive — an object smuggled through a cast — is
+  replaced by `[object]`.
 
-This is a backstop for the convention, not a substitute for it, and it has its
-own test.
+An earlier draft of this spec used the opposite shape, a denylist of
+content-ish key names with truncation for everything else. A review proved it
+leaked: `{ detail: "<transcript>" }` wrote 200 verbatim characters of a private
+conversation, and so did a string stored under a key that already ended in
+`Chars`. Truncation is a size guard; it was never redaction. A denylist of
+content words cannot be completed, so the default had to flip. The failure
+direction now favours privacy: a new structural field that nobody allowlisted
+shows up as a count, which is visible and one line to fix, instead of leaking
+silently.
+
+**The one residual risk, named rather than implied.** `err.message` and
+`err.stack` remain free text, because an error with no text cannot be debugged.
+Both are scrubbed of paths and API keys and both are capped
+(`MAX_MESSAGE_CHARS` 300, `MAX_STACK_CHARS` 4,000). A provider error that
+echoes part of a prompt back in its message would therefore put up to 300
+characters of that prompt in a local file. That is accepted: the file never
+leaves the machine unless the person sends it, and the alternative — errors
+without messages — would defeat the purpose of the whole subsystem.
 
 ## 4. The Ask lifecycle
 

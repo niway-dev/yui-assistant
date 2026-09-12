@@ -34,10 +34,17 @@ fields)` and `logError(fn, error, fields)` write newline-delimited JSON to
 convention and its `fn` naming. The renderer forwards over IPC so one process
 owns one file. The file is the artifact a person hands to a developer.
 
-**2. Logs carry structure, never content.** No transcript, question, answer,
-profile text, screenshot or home path. A `redactFields` pass enforces it
-mechanically before any sink sees a record, because a convention that depends
-on every future call site is not a guarantee.
+**2. Logs carry structure, never content, by allowlist.** A string field is
+kept verbatim only when its key belongs to the structural vocabulary this app
+logs; every other string is reduced to its length before any sink sees the
+record. The first draft of this decision used a denylist of content-ish key
+names and truncated the rest, and a review proved that leaks 200 verbatim
+characters of a conversation under any field name the list had not
+anticipated. A denylist of content words cannot be completed, so the default
+denies. The single exception is an error's `message` and `stack`, which stay
+free text because an error without text cannot be debugged; both are scrubbed
+and hard-capped, and that residual risk is named in the spec rather than left
+implied.
 
 **3. Telemetry is opt-in and defaults to off.** PostHog is constructed only
 when a project key was baked at build time, the person enabled
