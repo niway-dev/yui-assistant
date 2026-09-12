@@ -55,7 +55,17 @@ export function isLogRecordInput(
   const err = candidate["err"];
   if (err !== undefined) {
     if (typeof err !== "object" || err === null) return false;
-    if (typeof (err as Record<string, unknown>)["message"] !== "string") return false;
+    const errCandidate = err as Record<string, unknown>;
+    if (typeof errCandidate["message"] !== "string") return false;
+    // `name`/`stack` are optional, but when present must be strings — a
+    // renderer is untrusted input, and a non-string `stack` reaching
+    // `redactMessage` (which only ever expects a string) would throw inside
+    // the `ipcMain.on` listener that calls this, breaking logging's own rule
+    // that it never throws back at its caller.
+    if (errCandidate["name"] !== undefined && typeof errCandidate["name"] !== "string")
+      return false;
+    if (errCandidate["stack"] !== undefined && typeof errCandidate["stack"] !== "string")
+      return false;
   }
   return true;
 }

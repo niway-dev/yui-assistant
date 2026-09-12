@@ -316,7 +316,8 @@
     "answerNow": "Answer with available context",
     "cancel": "Cancel",
     "cancelRun": "Cancel",
-    "cancelled": "Cancelled."
+    "cancelled": "Cancelled.",
+    "sessionEnded": "The session ended before the answer arrived."
   },
   "session": {
     "profileLabel": "Profile",

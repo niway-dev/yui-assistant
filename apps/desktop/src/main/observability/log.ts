@@ -8,7 +8,13 @@
  */
 import { homedir } from "node:os";
 import { LOG_LEVELS, type LogFields, type LogLevel, type LogRecord } from "@shared/types/log";
-import { MAX_MESSAGE_CHARS, MAX_STACK_CHARS, redactFields, redactMessage } from "./redact";
+import {
+  MAX_FIELD_CHARS,
+  MAX_MESSAGE_CHARS,
+  MAX_STACK_CHARS,
+  redactFields,
+  redactMessage,
+} from "./redact";
 
 export interface LogSink {
   name: string;
@@ -100,6 +106,11 @@ export function emitForwarded(record: Omit<LogRecord, "t" | "pid">): void {
   if (!enabled(record.level)) return;
   emit({
     ...record,
+    // A renderer's own `event` string is untrusted input exactly like
+    // `err.message`/`err.stack` below — scrubbed and capped the same way,
+    // at the same `MAX_FIELD_CHARS` bound the rest of this module's free
+    // text uses, rather than trusted verbatim.
+    event: redactMessage(record.event, HOME, MAX_FIELD_CHARS),
     t: new Date().toISOString(),
     pid: process.pid,
     ...(record.fields ? { fields: redactFields(record.fields, HOME) } : {}),
@@ -110,6 +121,9 @@ export function emitForwarded(record: Omit<LogRecord, "t" | "pid">): void {
             message: redactMessage(record.err.message, HOME, MAX_MESSAGE_CHARS),
             ...(record.err.stack
               ? { stack: redactMessage(record.err.stack, HOME, MAX_STACK_CHARS) }
+              : {}),
+            ...(record.err.name
+              ? { name: redactMessage(record.err.name, HOME, MAX_FIELD_CHARS) }
               : {}),
           },
         }

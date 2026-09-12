@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "@invisible-assistant/i18n";
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types";
 
@@ -122,6 +123,14 @@ export function useAsk(): {
   // a cancel meant for one run can never reach into the next.
   const cancelRequested = useRef(false);
 
+  const t = useTranslations();
+  // Read inside the `session:changed` subscriber below rather than closed
+  // over at subscribe time — the subscription is set up once (`[]`
+  // dependencies) but must always see the *current* status, not whichever
+  // one was live the moment it was installed.
+  const statusRef = useRef(state.status);
+  statusRef.current = state.status;
+
   useEffect(
     () =>
       window.api.ask.onChunk(({ askId, event }) => {
@@ -129,6 +138,26 @@ export function useAsk(): {
         setState((previous) => applyAskEvent(previous, event));
       }),
     [],
+  );
+
+  // Spec §5.5: an active session disappearing mid-stream (main died, or the
+  // session closed from elsewhere) must not leave the composer stuck on
+  // `streaming` forever with no way out but a Cancel button that fires an
+  // IPC into a process that no longer has this ask running.
+  useEffect(
+    () =>
+      window.api.session.onChanged((session) => {
+        if (session !== null || statusRef.current !== "streaming") return;
+        activeAskId.current = null;
+        setState({
+          status: "error",
+          text: "",
+          message: t("ask.sessionEnded"),
+          toolCalls: [],
+          pendingSegments: 0,
+        });
+      }),
+    [t],
   );
 
   const ask = useCallback((request: Omit<AskRequest, "captureCutoff">): void => {

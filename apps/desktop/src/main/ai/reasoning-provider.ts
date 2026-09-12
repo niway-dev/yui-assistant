@@ -37,7 +37,7 @@ import {
 } from "@shared/models/llm-catalog";
 import { createGeminiProvider } from "./gemini-provider";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
-import { logError } from "../observability/log";
+import { log } from "../observability/log";
 import { createLocalProvider } from "../reasoning/local-provider";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import type { CredentialsStore } from "./credentials-store";
@@ -297,13 +297,7 @@ export async function resolveReasoningProvider(
           // only makes the substitution visible somewhere, since it would
           // otherwise be silent in both the ordinary-Gemini-id case and the
           // genuine-typo case alike.
-          logError(
-            "reasoning-provider:local-model-override",
-            new Error(
-              `profile "${profile.slug}"'s model override "${trimmedOverride}" is not a ` +
-                `local catalog entry — running "${modelId}" instead`,
-            ),
-          );
+          log("warn", "provider.model_override", { profileSlug: profile.slug, model: modelId });
         }
         return {
           ok: true,

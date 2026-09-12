@@ -65,4 +65,23 @@ describe("ErrorBoundary", () => {
     expect(record!.fields?.fn).toBe("ErrorBoundary");
     expect(record!.err?.message).toBe("render exploded");
   });
+
+  // The component stack is React's own diagnosis of *where* in the tree the
+  // crash happened — it must reach the log, not be dropped by the
+  // allowlist redactor the way a plain `fields.componentStack` would be.
+  it("forwards a record whose err.stack carries both the error's own stack and the component stack", () => {
+    const state = installFakeApi();
+
+    renderWithProviders(
+      <StrictMode>
+        <TranslatedErrorBoundary>
+          <Boom />
+        </TranslatedErrorBoundary>
+      </StrictMode>,
+    );
+
+    const [record] = state.logRecords;
+    expect(record!.err?.stack).toContain("render exploded");
+    expect(record!.err?.stack).toContain("Boom");
+  });
 });

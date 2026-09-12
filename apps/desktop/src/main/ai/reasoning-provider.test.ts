@@ -257,8 +257,12 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
   // comment): a mismatched override still resolves successfully — this is
   // the one place a person (today: whoever reads the app's structured logs)
   // can learn the substitution happened, without changing what actually ran.
-  it("logs an error, naming the profile and the mismatched override, whenever the override falls back", async () => {
+  // It is an ordinary, expected substitution, not a failure — so it logs at
+  // `warn`, with only structural fields, never a synthesised `Error`.
+  it("logs a warning, naming the profile and the model actually run, whenever the override falls back", async () => {
     const records = collector();
+    const firstCatalogEntry = LLM_CATALOG.models[0];
+    if (!firstCatalogEntry) throw new Error("test setup: LLM_CATALOG has no entries");
     await resolveReasoningProvider(
       { slug: "interview", confidential: true, model: "gemini-2.5-pro" },
       {
@@ -267,17 +271,17 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         globalReasoningMode: "gemini",
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
+        localReasoningModelId: firstCatalogEntry.id,
       },
     );
 
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({
-      level: "error",
-      fields: { fn: "reasoning-provider:local-model-override" },
+      level: "warn",
+      event: "provider.model_override",
+      fields: { profileSlug: "interview", model: firstCatalogEntry.id },
     });
-    expect(records[0]!.err?.message).toContain("interview");
-    expect(records[0]!.err?.message).toContain("gemini-2.5-pro");
+    expect(records[0]!.err).toBeUndefined();
   });
 
   it("never logs when the profile carries no override, or one that names a real local catalog entry", async () => {

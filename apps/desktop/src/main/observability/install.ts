@@ -21,6 +21,9 @@ export interface InstalledLogging {
   dispose(): Promise<void>;
 }
 
+/** Bounds how long `before-quit` waits on the flush before quitting anyway — a slow or full disk must never hang the app on the way out. */
+export const BEFORE_QUIT_FLUSH_TIMEOUT_MS = 1000;
+
 /** `OVERLAY_LOG_LEVEL` wins when it names a real level; otherwise dev is `debug`, production is `info`. */
 export function resolveLogLevel(env: NodeJS.ProcessEnv, isDev: boolean): LogLevel {
   const fromEnv = env["OVERLAY_LOG_LEVEL"];
@@ -55,7 +58,7 @@ export function installLogging(options: {
    * `app` takes it the same way rather than each module importing Electron
    * for itself.
    */
-  app: Pick<App, "on">;
+  app: Pick<App, "on" | "quit">;
 }): InstalledLogging {
   if (installed) {
     // Visible in the file rather than silently doubling every sink, timer
@@ -93,8 +96,26 @@ export function installLogging(options: {
     dispose: () => fileSink.dispose(),
   };
 
-  options.app.on("before-quit", () => {
-    void installed?.dispose();
+  // `before-quit` cannot itself await a promise, so the naive `void
+  // dispose()` this replaced never gave the file sink a chance to flush —
+  // up to two seconds of the most diagnostic records there are (the ones
+  // written immediately before a crash or a quit) were lost. Instead: the
+  // first pass through this handler prevents the default quit, awaits the
+  // flush (bounded, so a slow or full disk can never hang the app), and
+  // then calls `app.quit()` itself; the re-entry flag lets that second
+  // `quit()` pass through the handler as an ordinary, un-prevented quit.
+  let quitting = false;
+  options.app.on("before-quit", (event) => {
+    if (quitting) return;
+    quitting = true;
+    event.preventDefault();
+    const bound = new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, BEFORE_QUIT_FLUSH_TIMEOUT_MS);
+      timer.unref?.();
+    });
+    void Promise.race([installed?.dispose() ?? Promise.resolve(), bound]).then(() => {
+      options.app.quit();
+    });
   });
 
   return installed;

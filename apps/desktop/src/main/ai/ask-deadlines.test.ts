@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { withDeadlines, type DeadlineKind } from "./ask-deadlines";
 
 /**
@@ -113,6 +113,48 @@ describe("withDeadlines", () => {
     expect(items).toEqual([]);
   });
 
+  /**
+   * On timeout the source's own iterator was previously just abandoned —
+   * fine while every real source happens to cancel its own resources (an
+   * HTTP request) through the caller's own `AbortController`, but a future
+   * source that cleans up in its own `finally` should still get the chance
+   * to via `iterator.return()`.
+   */
+  it("closes the source iterator via return() when a timeout ends iteration", async () => {
+    const clock = fakeClock();
+    const returnSpy = vi.fn(async () => ({ done: true as const, value: undefined }));
+    const source: AsyncIterable<string> = {
+      [Symbol.asyncIterator]() {
+        return {
+          next: () => new Promise<IteratorResult<string>>(() => {}),
+          return: returnSpy,
+        };
+      },
+    };
+    const controller = new AbortController();
+
+    const wrapped = withDeadlines(source, {
+      firstChunkMs: 20,
+      overallMs: 100,
+      onTimeout: () => {},
+      signal: controller.signal,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      now: clock.now,
+    });
+
+    const drain = (async () => {
+      for await (const _item of wrapped) {
+        // never yields
+      }
+    })();
+
+    await clock.advance(20);
+    await drain;
+
+    expect(returnSpy).toHaveBeenCalledOnce();
+  });
+
   it("fires onTimeout('overall') after one item, and the already-yielded item was delivered", async () => {
     const clock = fakeClock();
     const source = controlledSource<string>();
@@ -146,6 +188,53 @@ describe("withDeadlines", () => {
 
     expect(timeouts).toEqual(["overall"]);
     expect(items).toEqual(["chunk-1"]);
+  });
+
+  /**
+   * The overall budget is a WALL-CLOCK deadline, not an inter-chunk one: a
+   * source that keeps emitting small chunks well inside `firstChunkMs` of
+   * each other, but for longer than `overallMs` in total since the stream
+   * started, must still time out. Before this fix the overall timer was
+   * re-armed on every chunk, so a stream this sparse never timed out.
+   */
+  it("fires onTimeout('overall') on wall-clock time even when chunks keep arriving faster than the per-chunk gap", async () => {
+    const clock = fakeClock();
+    const source = controlledSource<string>();
+    const timeouts: DeadlineKind[] = [];
+    const controller = new AbortController();
+
+    const wrapped = withDeadlines(source.iterable, {
+      firstChunkMs: 20,
+      overallMs: 100,
+      onTimeout: (kind) => timeouts.push(kind),
+      signal: controller.signal,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      now: clock.now,
+    });
+
+    const items: string[] = [];
+    const drain = (async () => {
+      for await (const item of wrapped) items.push(item);
+    })();
+
+    source.push("chunk-1");
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+
+    // Every 30ms, well under `firstChunkMs`/an inter-chunk timer, but the
+    // overall wall-clock budget of 100ms from the stream's start still
+    // expires partway through.
+    for (let round = 0; round < 5; round += 1) {
+      await clock.advance(30);
+      source.push(`chunk-${round + 2}`);
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    }
+
+    await drain;
+
+    expect(timeouts).toEqual(["overall"]);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThan(6);
   });
 
   it("fires neither timeout and delivers everything when the source completes normally", async () => {

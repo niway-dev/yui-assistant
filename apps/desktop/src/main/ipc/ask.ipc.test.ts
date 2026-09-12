@@ -8,9 +8,19 @@ import { BrowserWindow, ipcMain } from "electron";
 import { IPC_CHANNELS, type FlushRequest } from "@shared/types";
 import type { AskStreamEvent } from "@shared/types/ask";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LogRecord } from "@shared/types/log";
 import type { AskSessionDeps } from "../ai/ask-session";
+import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { fakeAskProviderResolver } from "../session/session-manager";
 import { registerAskIpc } from "./ask.ipc";
+
+function collector(): LogRecord[] {
+  const records: LogRecord[] = [];
+  clearSinks();
+  setLogLevel("debug");
+  registerSink({ name: "collector", write: (r) => records.push(r) });
+  return records;
+}
 
 /** Same established pattern `thread.ipc.test.ts`/`profiles.ipc.test.ts` already use. */
 vi.mock("electron", () => ({
@@ -57,6 +67,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(profilesRoot, { recursive: true, force: true });
+  clearSinks();
+  setLogLevel("info");
 });
 
 function fakeEventLog() {
@@ -140,6 +152,44 @@ describe("registerAskIpc", () => {
     await expect(invoke("ask:ask", { question: "hi" })).rejects.toThrow(/ask:ask expects/);
     await expect(invoke("ask:ask", null)).rejects.toThrow(/ask:ask expects/);
     expect(resolveProvider).not.toHaveBeenCalled();
+  });
+
+  /**
+   * The catch in `runAndBroadcast` is a defensive last resort for a
+   * genuinely unexpected exception — `runAsk` itself turns every expected
+   * failure into a yielded event, so this is the one path a real hang like
+   * 2026-09-11's would take. Before this fix it broadcast the error and
+   * logged nothing, leaving that class of failure just as undiagnosable
+   * after this observability block as before it.
+   */
+  it("logs an error record before broadcasting when the provider resolver throws unexpectedly", async () => {
+    const records = collector();
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider: fakeAskProviderResolver(async () => {
+          throw new Error("filesystem exploded reading the profile");
+        }),
+        readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
+      },
+    });
+
+    const { askId } = (await invokeAsk({ profileSlug: profile.slug, question: "hi" })) as {
+      askId: string;
+    };
+
+    await vi.waitFor(() => {
+      expect(sentTo.some((s) => s.channel === "ask:chunk")).toBe(true);
+    });
+
+    const errorRecords = records.filter((r) => r.level === "error");
+    expect(errorRecords).toHaveLength(1);
+    expect(errorRecords[0]!.err?.message).toContain("filesystem exploded reading the profile");
+    expect(errorRecords[0]!.fields?.askId).toBe(askId);
   });
 
   it("rejects an assist-me request that carries an image", async () => {

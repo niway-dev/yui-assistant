@@ -9,6 +9,7 @@ import {
   type AskContextPreparation,
   type AskSessionDeps,
 } from "../ai/ask-session";
+import { logError } from "../observability/log";
 import type { TranscriptionService } from "../transcription/transcription-service";
 import type { TranscriptionIpc } from "./transcription.ipc";
 
@@ -231,6 +232,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
       // (e.g. a filesystem error reading the profile), and still reports it
       // on the same channel rather than leaving the renderer's pending state
       // hanging forever.
+      logError("ask.ipc:runAndBroadcast", error, { askId });
       const message = error instanceof Error ? error.message : "An unknown error occurred.";
       broadcastChunk(askId, { type: "error", message });
     } finally {

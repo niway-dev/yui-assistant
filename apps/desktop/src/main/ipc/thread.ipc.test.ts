@@ -145,7 +145,7 @@ describe("registerThreadIpc", () => {
     expect(sentTo).toEqual([]);
   });
 
-  it("thread:capture-screenshot logs capture.failed with the display id and rethrows when the capture itself throws", async () => {
+  it("thread:capture-screenshot logs the display id and the real error text under err.message, and rethrows when the capture itself throws", async () => {
     clearSinks();
     setLogLevel("debug");
     const records: LogRecord[] = [];
@@ -159,13 +159,13 @@ describe("registerThreadIpc", () => {
 
     await expect(invoke("thread:capture-screenshot")).rejects.toThrow("desktopCapturer exploded");
 
-    const capturedFailed = records.find((r) => r.event === "capture.failed");
+    const capturedFailed = records.find((r) => r.level === "error");
     expect(capturedFailed).toBeDefined();
     expect(capturedFailed?.fields?.displayId).toBe("1");
-    // The error's own text never survives verbatim — "message" is not a
-    // structural key, so redaction turns it into its length instead.
-    expect(capturedFailed?.fields?.messageChars).toBe("desktopCapturer exploded".length);
-    expect(JSON.stringify(records)).not.toContain("desktopCapturer exploded");
+    expect(capturedFailed?.fields?.fn).toBe("thread.ipc:capture.failed");
+    // `err.message` is the sanctioned free-text channel: the real error
+    // text must survive there, not be dropped to a `messageChars` count.
+    expect(capturedFailed?.err?.message).toBe("desktopCapturer exploded");
     clearSinks();
   });
 

@@ -316,7 +316,8 @@
     "answerNow": "Responder con lo disponible",
     "cancel": "Cancelar",
     "cancelRun": "Cancelar",
-    "cancelled": "Cancelado."
+    "cancelled": "Cancelado.",
+    "sessionEnded": "La sesión terminó antes de que llegara la respuesta."
   },
   "session": {
     "profileLabel": "Perfil",

@@ -4,13 +4,30 @@ import { join } from "node:path";
 import type { App } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearSinks, log, setLogLevel } from "./log";
-import { installLogging, resetLoggingForTests, resolveLogLevel } from "./install";
+import {
+  BEFORE_QUIT_FLUSH_TIMEOUT_MS,
+  installLogging,
+  resetLoggingForTests,
+  resolveLogLevel,
+} from "./install";
 
 const dirsToClean: string[] = [];
 
-/** A `Pick<App, "on">` double — real `App` needs Electron, which `install.test.ts` runs without. */
-function fakeApp(): Pick<App, "on"> {
-  return { on: vi.fn() } as unknown as Pick<App, "on">;
+/** A `Pick<App, "on" | "quit">` double — real `App` needs Electron, which `install.test.ts` runs without. */
+function fakeApp(): Pick<App, "on" | "quit"> & {
+  emitBeforeQuit(event: { preventDefault: () => void }): void;
+} {
+  const handlers = new Map<string, (...args: never[]) => void>();
+  return {
+    on: vi.fn((channel: string, handler: (...args: never[]) => void) => {
+      handlers.set(channel, handler);
+    }) as unknown as Pick<App, "on">["on"],
+    quit: vi.fn(),
+    emitBeforeQuit(event: { preventDefault: () => void }) {
+      const handler = handlers.get("before-quit");
+      handler?.(event as never);
+    },
+  };
 }
 
 beforeEach(() => {
@@ -119,5 +136,50 @@ describe("installLogging", () => {
     expect(afterSecond).toBe(afterFirst);
 
     await first.dispose();
+  });
+
+  describe("before-quit", () => {
+    it("prevents the default quit, awaits the flush, and only then quits", async () => {
+      const userData = await mkdtemp(join(tmpdir(), "userdata-"));
+      dirsToClean.push(userData);
+      const app = fakeApp();
+      const installed = installLogging({
+        userData,
+        isDev: false,
+        env: {},
+        appVersion: "1.2.3",
+        app,
+      });
+      const disposeSpy = vi.spyOn(installed, "dispose");
+
+      const event = { preventDefault: vi.fn() };
+      app.emitBeforeQuit(event);
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+      expect(app.quit).not.toHaveBeenCalled();
+
+      await vi.waitFor(() => expect(app.quit).toHaveBeenCalledOnce());
+      expect(disposeSpy).toHaveBeenCalledOnce();
+    });
+
+    it("still quits within the bound when the flush never settles", async () => {
+      const userData = await mkdtemp(join(tmpdir(), "userdata-"));
+      dirsToClean.push(userData);
+      const app = fakeApp();
+      const installed = installLogging({
+        userData,
+        isDev: false,
+        env: {},
+        appVersion: "1.2.3",
+        app,
+      });
+      vi.spyOn(installed, "dispose").mockReturnValue(new Promise(() => {}));
+
+      const event = { preventDefault: vi.fn() };
+      app.emitBeforeQuit(event);
+
+      await vi.waitFor(() => expect(app.quit).toHaveBeenCalledOnce(), {
+        timeout: BEFORE_QUIT_FLUSH_TIMEOUT_MS + 500,
+      });
+    });
   });
 });

@@ -1334,10 +1334,11 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
       ),
     );
 
+    // Order-sensitive, not `arrayContaining`: the claim is that these three
+    // happen in this sequence — started, then the first token, then
+    // finished — not merely that all three appear somewhere.
     const events = records.map((r) => r.event);
-    expect(events).toEqual(
-      expect.arrayContaining(["ask.started", "ask.first_chunk", "ask.finished"]),
-    );
+    expect(events).toEqual(["provider.resolved", "ask.started", "ask.first_chunk", "ask.finished"]);
     const started = records.find((r) => r.event === "ask.started");
     const firstChunk = records.find((r) => r.event === "ask.first_chunk");
     const finished = records.find((r) => r.event === "ask.finished");
@@ -1516,5 +1517,53 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
     expect(collected).toEqual([{ type: "text-delta", text: "partial" }, { type: "cancelled" }]);
     const cancelled = records.find((r) => r.event === "ask.cancelled");
     expect(cancelled?.fields).toMatchObject({ askId: ASK_ID, cause: "user" });
+  });
+
+  /**
+   * `message` is deliberately not on `SAFE_STRING_KEYS`, so a provider error
+   * routed there would land in the log as a useless `messageChars` count —
+   * exactly the defect the 2026-09-11 incident review found. `err.message`
+   * is the sanctioned free-text channel: this asserts the real text lands
+   * there, since that is the whole point of logging a failure at all.
+   */
+  it("a failing ask records the provider's own error message under err.message, not as a redacted field", async () => {
+    const records = collector();
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "error" as const, message: "provider exploded: quota exceeded" };
+        })(),
+    };
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "?" },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    const failed = records.find((r) => r.level === "error");
+    expect(failed).toBeDefined();
+    expect(failed?.fields?.askId).toBe(ASK_ID);
+    expect(failed?.fields?.phase).toBe("provider");
+    expect(failed?.fields?.message).toBeUndefined();
+    expect(failed?.err?.message).toBe("provider exploded: quota exceeded");
   });
 });

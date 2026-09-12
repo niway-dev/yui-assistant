@@ -33,9 +33,11 @@ interface ErrorBoundaryState {
  * and reports the crash once through `logError`, tagged `"ErrorBoundary"` so
  * it reads unambiguously in the log next to any other `fn`.
  *
- * `componentStack` is passed as a field on purpose: it is a stack trace, so
- * it is truncated by the redactor exactly like `err.stack` is — that is
- * correct, not a bug, per the redaction contract (`MAX_STACK_CHARS`).
+ * The component stack is APPENDED to the forwarded `err.stack` — the
+ * sanctioned, capped free-text channel — rather than passed as a `fields`
+ * entry: redaction is an allowlist (`SAFE_STRING_KEYS`), so a plain field
+ * named `componentStack` would be dropped to a useless `componentStackChars`
+ * count, losing the single most useful datum for a React crash.
  *
  * A plain class component because `getDerivedStateFromError`/
  * `componentDidCatch` have no hook equivalent — this is the one place in the
@@ -50,7 +52,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    logError("ErrorBoundary", error, { componentStack: info.componentStack ?? "" });
+    const componentStack = info.componentStack ?? "";
+    // `error.stack` is the sanctioned, scrubbed-and-capped free-text
+    // channel — appending here, rather than adding `componentStack` to the
+    // allowlist, keeps it inside that channel instead of losing it to
+    // `redactFields`'s default-deny.
+    if (componentStack) {
+      error.stack = `${error.stack ?? ""}\n--- component stack ---${componentStack}`;
+    }
+    logError("ErrorBoundary", error);
   }
 
   render(): ReactNode {

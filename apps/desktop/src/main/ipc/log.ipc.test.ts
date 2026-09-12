@@ -69,6 +69,45 @@ describe("registerLogIpc", () => {
     expect(ipc.droppedCount()).toBe(3);
   });
 
+  /**
+   * A renderer is untrusted input exactly like every other IPC payload —
+   * before this fix `isLogRecordInput` only checked `err.message`, so a
+   * non-string `err.stack` reached `redactMessage` (which only ever expects
+   * a string) and threw INSIDE this `ipcMain.on` listener, breaking
+   * logging's own rule that it never throws back at its caller.
+   */
+  it("rejects a record whose err.stack is not a string, rather than throwing", () => {
+    const records = collector();
+    const ipc = registerLogIpc({
+      getSurfaceForWebContents: (wc) => (wc === WIDGET_SENDER ? "widget" : null),
+    });
+    const handler = getHandler();
+
+    expect(() =>
+      handler(
+        { sender: WIDGET_SENDER },
+        { level: "error", event: "boom", err: { message: "oops", stack: 42 } },
+      ),
+    ).not.toThrow();
+
+    expect(records).toHaveLength(0);
+    expect(ipc.droppedCount()).toBe(1);
+  });
+
+  it("caps a very long forwarded event string instead of writing it verbatim", () => {
+    const records = collector();
+    registerLogIpc({
+      getSurfaceForWebContents: (wc) => (wc === WIDGET_SENDER ? "widget" : null),
+    });
+    const handler = getHandler();
+    const longEvent = "x".repeat(5000);
+
+    handler({ sender: WIDGET_SENDER }, { level: "info", event: longEvent });
+
+    expect(records).toHaveLength(1);
+    expect(records[0]!.event.length).toBeLessThan(5000);
+  });
+
   it("drops a record from a WebContents it cannot map to a known surface", () => {
     const records = collector();
     const ipc = registerLogIpc({

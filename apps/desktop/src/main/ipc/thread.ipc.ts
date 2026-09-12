@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain } from "electron";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { IPC_CHANNELS, type ThreadNavigateAction } from "@shared/types";
 import { captureScreenshot, type CapturedScreenshot } from "../capture/screenshot-capture";
-import { log } from "../observability/log";
+import { logError } from "../observability/log";
 import type { SessionEventLog } from "../session/session-manager";
 import { readScreenshotAsDataUrl, saveScreenshotPng } from "../thread/screenshot-store";
 
@@ -79,18 +79,17 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
    * Electron/OS failure (e.g. a `desktopCapturer.getSources()` rejection),
    * logs it with the display it was aimed at, and rethrows unchanged so the
    * caller's existing behaviour (an ordinary rejected IPC invoke) is
-   * untouched. `displayId`, not the error text, identifies *where*; the
-   * error's own message/stack is never a field this module hands to `log`.
+   * untouched. `displayId` identifies *where*; the error's own message/stack
+   * travels through `logError`'s sanctioned `err.message`/`err.stack`
+   * channel, scrubbed and capped, rather than as a `message` field (which
+   * `redactFields` would otherwise turn into a useless `messageChars` count).
    */
   const captureScreenshotLogged = async (): Promise<CapturedScreenshot | null> => {
     const displayId = options.getCaptureDisplayId();
     try {
       return await captureScreenshot(displayId);
     } catch (error) {
-      log("error", "capture.failed", {
-        displayId,
-        message: error instanceof Error ? error.message : String(error),
-      });
+      logError("thread.ipc:capture.failed", error, { displayId });
       throw error;
     }
   };

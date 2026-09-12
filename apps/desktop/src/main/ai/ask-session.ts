@@ -45,7 +45,7 @@ import {
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import type { CaptureCutoff } from "@shared/types/transcription";
-import { log, startTimer } from "../observability/log";
+import { log, logError, startTimer } from "../observability/log";
 import type { AskProviderResolver } from "../session/session-manager";
 import {
   ASK_FIRST_CHUNK_TIMEOUT_MS,
@@ -391,11 +391,10 @@ export async function* runAsk(
     }
     if (event.type === "error") {
       sawError = true;
-      log("error", "ask.failed", {
+      logError("ask-session:ask.failed", new Error(event.message), {
         askId,
         ms: elapsed(),
         phase: "provider",
-        message: event.message,
       });
     }
     if (event.type === "done" || event.type === "error") sawTerminal = true;
