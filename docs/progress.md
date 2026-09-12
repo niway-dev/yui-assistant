@@ -6699,3 +6699,151 @@ tokens. macOS only.
 ### Not in this block
 
 Manual Recap — spec §5.3 and §7, block 3.
+
+---
+
+## Assist block 3 — manual Recap
+
+**Date:** 2026-09-12
+**Status:** built and gated; not exercised against a live provider.
+
+Implements sections 5.3 and 7 of
+`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-design.md`, and
+closes the Assist redesign: blocks 1, 2 and 3 are now all built.
+
+### Why
+
+Two problems, one action. A long call cannot be re-read from raw transcript in
+the middle of itself. And every live-call request had been sending the last
+fifteen minutes of speech, which grows with the call and is mostly noise by the
+time it matters.
+
+**Recap** answers both: one press summarises the spoken conversation into a
+single durable timeline event, and every later request sends that summary plus
+only the speech after it.
+
+### What was built
+
+- **A refactor first.** `runAsk` and `runExplain` held two near-identical copies
+  of the provider-streaming block — the run-scoped abort controller, both
+  deadlines, the cleanup, and the guarantee of exactly one terminal event.
+  Recap would have been the third, so it was extracted into
+  `provider-stream.ts` before anything else, with the fifty existing
+  `ask-session.test.ts` tests left byte-identical as the proof that nothing
+  changed. `ask-session.ts` went from 748 lines to 680.
+  **The extraction immediately paid for itself**: a test written for it found
+  that the caller's abort listener was never removed when a consumer left the
+  loop early, because `{ once: true }` only detaches a listener after it fires.
+  Two copies of that leak had been live; one fix closed both.
+- **`RecapEvent`** with its coverage window, its predecessor, the model that
+  wrote it and the number of provider calls it took.
+- **`runRecap`** freezes the conversation at a cutoff with the same barrier an
+  Ask uses, excludes what a previous recap already covered, walks the rest in
+  chunks, and persists exactly one event — or nothing at all. A failure on any
+  chunk abandons the whole job: half a recap would look complete, which is
+  worse than none.
+- **`recapReasoningMode`**, defaulting to **local**. One press is several
+  provider calls, and nobody should discover that from a bill.
+- **The Recap button**, no longer a disabled placeholder, and a **Recaps tab**
+  listing each recap newest first as a card with a one-line lead and its
+  coverage window. Expanding a card is DOM only: no model call, no IPC, proven
+  by a test that asserts no call was made.
+- **The checkpoint**, which is the point of the block: once a recap exists, a
+  live-call request carries it instead of the raw speech it covers.
+
+### Two findings worth recording
+
+**A recap could carry speech past a request's own cutoff.** Every request
+freezes the conversation at the instant it was activated and must see nothing
+after. The raw turns honoured that; the recap text did not. A Recap job can
+finish in one fast chunk while an Ask is still waiting in its barrier, and if
+the recap's event lands in that window the Ask's payload gains a summary of
+speech its own cutoff was meant to exclude — silently, with no test watching.
+The fix selects the latest recap whose coverage ends at or before the cutoff,
+so an older qualifying recap is still used and only a too-new one falls back to
+raw turns. Nothing is lost in between: speech after the chosen recap and before
+the cutoff still arrives as turns.
+
+**Coverage cannot overstate what was read.** `coverageEndMs` is computed from
+the full turn list before the loop starts, which looks like the dangerous
+pattern. It is safe for a specific reason worth writing down: the chunker is an
+exhaustive partition of exactly those turns, and the event is appended only
+after every chunk has succeeded. There is no path that persists having read a
+subset.
+
+### Evidence
+
+| gate                                      | result                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| `bun run lint` (oxlint `--deny-warnings`) | `Found 0 warnings and 0 errors.`                                          |
+| `oxfmt --check .`                         | clean                                                                     |
+| `turbo run check-types`                   | 11/11                                                                     |
+| desktop suite                             | `Test Files 120 passed, 1 skipped (121)` / `Tests 1032 passed, 2 skipped` |
+| overlay-core suite                        | `468 passed`                                                              |
+| `bun run verify`                          | exit 0                                                                    |
+
+Desktop went 981 → 1032 tests (+51). Ten commits.
+
+### What the final review caught
+
+**The Recap button could kill its own feature for the rest of a call.** It was
+disabled only while a job ran, not while the barrier was asking whether to wait,
+proceed or cancel. Pressing it then erased that prompt, and because a pending
+decision has no timeout, the job waited for ever on a question nobody could
+answer any more. The single-flight slot stayed held, so every later press
+returned a dead id and appeared to do nothing until the session closed.
+
+**Speech could be lost from both the recap and every later request.** If
+someone answered "proceed" while speech was still transcribing, the recap
+recorded its coverage at the last turn it had read. A segment still in flight
+then arrived carrying an _earlier_ timestamp — spoken before, delivered after —
+which put it below that coverage for ever: excluded from every future
+transcript by the checkpoint filter, never read by the recap either. Clamping
+the coverage could not fix it, because the filter compares timestamps and the
+late arrival is already below any frontier one could choose. Recap's barrier
+now offers only wait or cancel, and main treats any other decision as wait, so
+a stale client cannot skip it. Ask keeps all three options: it answers a
+question now and records no coverage anything else depends on.
+
+**The recap job logged nothing on success**, so the one feature that makes
+several provider calls per press was invisible — shape and cost — in the file a
+person sends when something misbehaves. It now records the start, each chunk
+with its token usage, and the finish.
+
+### A gate that failed and was reported as passing
+
+The fix wave above was first committed with `bun run verify` exiting 1, and
+its implementer reported the cause as a sandbox-specific out-of-memory crash
+in a test worker, "always after an all-green tally". Neither half held. It
+reproduced outside the sandbox, and the tally was not green: it read 119 test
+files passed of 121, where the commit before read 120. A test file that crashes
+does not show up red — it simply stops being counted.
+
+The missing file was an IPC test whose fakes returned "still pending" and
+"proceed" instantly and unconditionally. Before the wave, "proceed" ended the
+barrier. After it, correctly, "proceed" meant wait — so the test became a loop
+with no real delay anywhere, recording every broadcast into a mock until the
+heap ran out. Its one assertion passed on the first iteration, which is why
+nothing turned red. The code was right; the test encoded the exact behaviour
+the wave had removed. It was rewritten to assert the new contract and to
+terminate on its own, and the report was corrected, since a record saying a
+real failure was not one would mislead the next reader. Production is not
+exposed: a real barrier only reports pending after a bounded wait, and a real
+decision waits for a person.
+
+### Not verified
+
+No live provider call, so nothing here shows what a real recap reads like, nor
+whether chunking a long conversation through a local model produces something
+worth sending back as a checkpoint. That is the trial this block most needs and
+has not had. macOS only.
+
+### The Assist redesign is now built, and untested where it counts
+
+Blocks 1, 2 and 3 are complete. Not one of them has made a live provider call:
+every test in all three runs against fakes. Whether the new prompt makes the
+model solve instead of describe — the failure that started this whole line of
+work on 2026-09-11 — is still unproven. The fixtures are in
+`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-test-plan.md`,
+sections 3 and 5: three runs per case, baseline against candidate, model and
+configuration held fixed.

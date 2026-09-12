@@ -31,7 +31,7 @@ separate branches; both rebase on block 1.
 
 - [x] Block 1 implemented and gated (branch `feat/assist-block-1`, 10 commits; live-provider trials still pending)
 - [x] Block 2 implemented and gated (branch `feat/assist-block-2-explain`, 7 commits; stacked on observability block A; live trials still pending)
-- [ ] Block 3 merged
+- [x] Block 3 implemented and gated (branch `feat/assist-block-3-recap`, stacked on #43; live trials still pending)
 - [ ] Live-provider trials recorded (test plan §5) on the merged result
 
 ## Execution rules for every block
