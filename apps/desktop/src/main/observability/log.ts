@@ -20,6 +20,11 @@ let activeLevel: LogLevel = "info";
 const HOME = homedir();
 
 export function registerSink(sink: LogSink): void {
+  // `installLogging` can legitimately run more than once in a process (macOS
+  // `activate` re-runs `bootstrap()`), and a duplicate sink of the same name
+  // means every record is written twice — so a second sink under a name
+  // already registered is ignored rather than stacked.
+  if (sinks.some((existing) => existing.name === sink.name)) return;
   sinks.push(sink);
 }
 

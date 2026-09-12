@@ -3,9 +3,13 @@ import type { LogRecord } from "@shared/types/log";
 import { clearSinks, log, logError, registerSink, setLogLevel, startTimer } from "./log";
 import { MAX_MESSAGE_CHARS } from "./redact";
 
+let collectorCount = 0;
+
+/** Each call registers a sink under its own name — `registerSink` now dedupes by name, so two collectors in one test need distinct ones. */
 function collector() {
   const records: LogRecord[] = [];
-  registerSink({ name: "collector", write: (r) => records.push(r) });
+  collectorCount += 1;
+  registerSink({ name: `collector-${collectorCount}`, write: (r) => records.push(r) });
   return records;
 }
 
@@ -75,6 +79,16 @@ describe("log", () => {
     log("warn", "ask.cancelled");
     expect(a).toHaveLength(1);
     expect(b).toHaveLength(1);
+  });
+
+  it("keeps the first sink and ignores a second one registered under the same name", () => {
+    const first: LogRecord[] = [];
+    const second: LogRecord[] = [];
+    registerSink({ name: "file", write: (r) => first.push(r) });
+    registerSink({ name: "file", write: (r) => second.push(r) });
+    log("info", "app.started");
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(0);
   });
 });
 

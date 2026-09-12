@@ -34,7 +34,6 @@ import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { installLogging } from "./observability/install";
-import { logError } from "./observability/log";
 import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
@@ -135,15 +134,11 @@ async function bootstrap(): Promise<void> {
   const userData = app.getPath("userData");
 
   // First thing after `userData` is known, so everything later in boot can
-  // log. `installLogging` is idempotent-in-effect for our purposes (a second
-  // `bootstrap()` call only happens after the app already tore down its
-  // windows), so it is safe to call here unconditionally.
-  const logging = installLogging({ userData, isDev: is.dev, appVersion: app.getVersion() });
-  process.on("uncaughtException", (error) => logError("process:uncaughtException", error));
-  process.on("unhandledRejection", (reason) => logError("process:unhandledRejection", reason));
-  app.on("before-quit", () => {
-    void logging.dispose();
-  });
+  // log. `bootstrap()` itself re-runs on macOS `activate` once every window
+  // has closed, so `installLogging` guards its own one-time work (the
+  // sinks, the process-level crash handlers, `before-quit`) behind a
+  // module-level flag — see its own doc comment.
+  installLogging({ userData, isDev: is.dev, appVersion: app.getVersion(), app });
 
   // The one place `process.platform` is read to resolve a shortcut default —
   // everything downstream (SettingsStore's fallback, the initial

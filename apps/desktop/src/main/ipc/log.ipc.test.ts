@@ -6,14 +6,16 @@ import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { registerLogIpc } from "./log.ipc";
 
 /** Same established pattern `ask-cutoff.ipc.test.ts` already uses. */
-vi.mock("electron", () => ({ ipcMain: { on: vi.fn() } }));
+vi.mock("electron", () => ({ ipcMain: { on: vi.fn(), removeAllListeners: vi.fn() } }));
 
 type Handler = (event: { sender: unknown }, payload: unknown) => void;
 
+/** The most recently registered handler — real `ipcMain.removeAllListeners` clears every earlier one, so the live handler is always the last `.on` call, not the first. */
 function getHandler(): Handler {
-  const call = vi
+  const calls = vi
     .mocked(ipcMain.on)
-    .mock.calls.find(([channel]) => channel === IPC_CHANNELS.logRecord);
+    .mock.calls.filter(([channel]) => channel === IPC_CHANNELS.logRecord);
+  const call = calls.at(-1);
   if (!call) throw new Error(`no handler registered for ${IPC_CHANNELS.logRecord}`);
   return call[1] as Handler;
 }
@@ -78,5 +80,17 @@ describe("registerLogIpc", () => {
 
     expect(records).toHaveLength(0);
     expect(ipc.droppedCount()).toBe(1);
+  });
+
+  it("replaces rather than stacks its listener when called a second time", () => {
+    const records = collector();
+    registerLogIpc({ getSurfaceForWebContents: () => null });
+    registerLogIpc({ getSurfaceForWebContents: (wc) => (wc === WIDGET_SENDER ? "widget" : null) });
+
+    expect(ipcMain.removeAllListeners).toHaveBeenCalledWith(IPC_CHANNELS.logRecord);
+    // Only the second handler's mapping is live — a stacked first listener
+    // would still drop this, since its mapping always returns null.
+    getHandler()({ sender: WIDGET_SENDER }, { level: "info", event: "widget.mounted" });
+    expect(records).toHaveLength(1);
   });
 });

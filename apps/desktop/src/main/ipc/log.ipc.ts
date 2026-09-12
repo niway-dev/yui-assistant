@@ -27,6 +27,12 @@ export interface RegisterLogIpcOptions {
 export function registerLogIpc(options: RegisterLogIpcOptions): { droppedCount(): number } {
   let dropped = 0;
 
+  // `bootstrap()` re-runs on macOS `activate` once every window has closed,
+  // which calls this again with a closure over the new windows — replace the
+  // previous listener (whose closure references windows that may be
+  // destroyed) rather than stacking a second one alongside it.
+  ipcMain.removeAllListeners(IPC_CHANNELS.logRecord);
+
   ipcMain.on(IPC_CHANNELS.logRecord, (event, payload: unknown) => {
     const surface = options.getSurfaceForWebContents(event.sender);
     if (surface === null || !isLogRecordInput(payload)) {

@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
@@ -15,11 +16,17 @@ describe("ErrorBoundary", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
+  // `main.tsx` mounts the real tree inside `StrictMode`, where React 18 can
+  // double-invoke a class component's error path in development — every
+  // test here renders under it too, so "reports exactly once" pins what
+  // actually ships, not a weaker guarantee a StrictMode-free render would.
   it("renders the translated fallback instead of a blank window when a child throws", () => {
     renderWithProviders(
-      <TranslatedErrorBoundary>
-        <Boom />
-      </TranslatedErrorBoundary>,
+      <StrictMode>
+        <TranslatedErrorBoundary>
+          <Boom />
+        </TranslatedErrorBoundary>
+      </StrictMode>,
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong.");
@@ -30,22 +37,26 @@ describe("ErrorBoundary", () => {
 
   it("renders children normally when nothing throws", () => {
     renderWithProviders(
-      <TranslatedErrorBoundary>
-        <div>all good</div>
-      </TranslatedErrorBoundary>,
+      <StrictMode>
+        <TranslatedErrorBoundary>
+          <div>all good</div>
+        </TranslatedErrorBoundary>
+      </StrictMode>,
     );
 
     expect(screen.getByText("all good")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("reports the crash exactly once through logError, tagged ErrorBoundary", () => {
+  it("reports the crash exactly once through logError, tagged ErrorBoundary, even under StrictMode", () => {
     const state = installFakeApi();
 
     renderWithProviders(
-      <TranslatedErrorBoundary>
-        <Boom />
-      </TranslatedErrorBoundary>,
+      <StrictMode>
+        <TranslatedErrorBoundary>
+          <Boom />
+        </TranslatedErrorBoundary>
+      </StrictMode>,
     );
 
     expect(state.logRecords).toHaveLength(1);

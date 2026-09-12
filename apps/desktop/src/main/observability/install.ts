@@ -3,11 +3,18 @@
  * §3.3, ADR-0013). This is the only place `setLogLevel`, `registerSink` and
  * the file sink are wired together — call `installLogging` once, at the top
  * of `bootstrap()`, so everything logged after it lands in the same file.
+ *
+ * `bootstrap()` itself is not once-only: `app.on("activate")` re-runs it
+ * whenever every window has been closed (an ordinary macOS path — close all
+ * windows, click the Dock icon). `installLogging` guards its own one-time
+ * work with a module-level flag so a second `bootstrap()` reuses the first
+ * installation instead of doubling every sink, timer and listener it owns.
  */
 import { join } from "node:path";
+import type { App } from "electron";
 import { isLogLevel, type LogLevel } from "@shared/types/log";
 import { createFileSink, pruneOldLogs, LOG_RETENTION_DAYS } from "./file-sink";
-import { log, registerSink, setLogLevel, type LogSink } from "./log";
+import { log, logError, registerSink, setLogLevel, type LogSink } from "./log";
 
 export interface InstalledLogging {
   logsDir: string;
@@ -29,12 +36,34 @@ const consoleSink: LogSink = {
   },
 };
 
+/** The one installation for this process's lifetime — `null` until `installLogging` first runs. */
+let installed: InstalledLogging | null = null;
+
+/** The two process-level handlers `installLogging` registers exactly once — kept so `resetLoggingForTests` can remove them and leave `process`'s listener count exactly as it found it. */
+let uncaughtExceptionHandler: ((error: Error) => void) | null = null;
+let unhandledRejectionHandler: ((reason: unknown) => void) | null = null;
+
 export function installLogging(options: {
   userData: string;
   isDev: boolean;
   env?: NodeJS.ProcessEnv;
   appVersion: string;
+  /**
+   * Takes the real `app` (or a test double with the same two methods) as a
+   * dependency rather than importing `electron` here: `install.test.ts` runs
+   * under plain Node, and every other subsystem in `src/main` that needs
+   * `app` takes it the same way rather than each module importing Electron
+   * for itself.
+   */
+  app: Pick<App, "on">;
 }): InstalledLogging {
+  if (installed) {
+    // Visible in the file rather than silently doubling every sink, timer
+    // and process-level listener the first installation already owns.
+    log("info", "app.activated");
+    return installed;
+  }
+
   const env = options.env ?? process.env;
   setLogLevel(resolveLogLevel(env, options.isDev));
 
@@ -54,8 +83,30 @@ export function installLogging(options: {
     electron: process.versions.electron,
   });
 
-  return {
+  uncaughtExceptionHandler = (error) => logError("process:uncaughtException", error);
+  unhandledRejectionHandler = (reason) => logError("process:unhandledRejection", reason);
+  process.on("uncaughtException", uncaughtExceptionHandler);
+  process.on("unhandledRejection", unhandledRejectionHandler);
+
+  installed = {
     logsDir,
     dispose: () => fileSink.dispose(),
   };
+
+  options.app.on("before-quit", () => {
+    void installed?.dispose();
+  });
+
+  return installed;
+}
+
+/** Test-only: clears the module-level installation and removes the process-level handlers it added, so each test gets a fresh one and `process`'s listener count is left exactly as it found it. Does not touch `log.ts`'s own sinks/level — callers still need `clearSinks()`/`setLogLevel()` for that. */
+export function resetLoggingForTests(): void {
+  installed = null;
+  if (uncaughtExceptionHandler)
+    process.removeListener("uncaughtException", uncaughtExceptionHandler);
+  if (unhandledRejectionHandler)
+    process.removeListener("unhandledRejection", unhandledRejectionHandler);
+  uncaughtExceptionHandler = null;
+  unhandledRejectionHandler = null;
 }
