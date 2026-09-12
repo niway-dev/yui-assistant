@@ -29,7 +29,7 @@
 Block 2 and block 3 are independent of each other and may run in parallel on
 separate branches; both rebase on block 1.
 
-- [ ] Block 1 merged
+- [x] Block 1 implemented and gated (branch `feat/assist-block-1`, 10 commits; live-provider trials still pending)
 - [ ] Block 2 merged
 - [ ] Block 3 merged
 - [ ] Live-provider trials recorded (test plan §5) on the merged result
