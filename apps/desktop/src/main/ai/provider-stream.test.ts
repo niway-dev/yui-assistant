@@ -200,4 +200,100 @@ describe("runProviderStream", () => {
     // hang after the generator that installed it has finished.
     expect(() => controller.abort()).not.toThrow();
   });
+
+  /**
+   * A manual async iterable (not a generator function) so its own `return`
+   * can be a spy — a generator function's `.return()` is synthesized by the
+   * runtime and cannot be observed directly. `next` resolves once with an
+   * event and then hangs forever; only `return()` (triggered by a consumer
+   * leaving the loop early) ever settles the stream after that.
+   */
+  function controlledSourcePort() {
+    const returnSpy = vi.fn(async () => ({ done: true as const, value: undefined }));
+    let pulls = 0;
+    const port: Pick<ProviderPort, "sendToProvider"> = {
+      sendToProvider: () => ({
+        [Symbol.asyncIterator]() {
+          return {
+            next: async (): Promise<IteratorResult<ProviderStreamEvent>> => {
+              pulls += 1;
+              if (pulls === 1) {
+                return { done: false, value: { type: "text-delta", text: "partial" } };
+              }
+              return new Promise<IteratorResult<ProviderStreamEvent>>(() => {});
+            },
+            return: returnSpy,
+          };
+        },
+      }),
+    };
+    return { port, returnSpy };
+  }
+
+  it("a consumer that breaks out early closes the source stream, clears both deadline timers, and detaches the abort listener", async () => {
+    const { port, returnSpy } = controlledSourcePort();
+    const controller = new AbortController();
+    const addSpy = vi.spyOn(controller.signal, "addEventListener");
+    const removeSpy = vi.spyOn(controller.signal, "removeEventListener");
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+
+    const received: AskStreamEvent[] = [];
+    for await (const event of runProviderStream({
+      port,
+      providerRequest: REQUEST,
+      signal: controller.signal,
+    })) {
+      received.push(event);
+      break;
+    }
+
+    expect(received).toEqual([{ type: "text-delta", text: "partial" }]);
+    // The source's own stream was closed, not just abandoned.
+    expect(returnSpy).toHaveBeenCalledOnce();
+    // Every timer `withDeadlines` armed (here: just the first-chunk timer,
+    // disarmed the moment the first event arrived) was cleared — none is
+    // left pending to fire after this test's fake timers, if any, advance.
+    const armed = setTimeoutSpy.mock.calls.length;
+    const cleared = clearTimeoutSpy.mock.calls.length;
+    expect(cleared).toBe(armed);
+    // The caller-signal abort listener installed at the start of the run was
+    // removed in `runProviderStream`'s own `finally`, not left dangling on a
+    // signal that may live far longer than this one run.
+    expect(addSpy).toHaveBeenCalledExactlyOnceWith("abort", expect.any(Function), {
+      once: true,
+    });
+    expect(removeSpy).toHaveBeenCalledExactlyOnceWith("abort", expect.any(Function));
+  });
+
+  it("a consumer that throws out of its loop also closes the source stream, clears both deadline timers, and detaches the abort listener", async () => {
+    const { port, returnSpy } = controlledSourcePort();
+    const controller = new AbortController();
+    const addSpy = vi.spyOn(controller.signal, "addEventListener");
+    const removeSpy = vi.spyOn(controller.signal, "removeEventListener");
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+
+    const boom = new Error("consumer blew up");
+    await expect(
+      (async () => {
+        for await (const _event of runProviderStream({
+          port,
+          providerRequest: REQUEST,
+          signal: controller.signal,
+        })) {
+          throw boom;
+        }
+      })(),
+    ).rejects.toBe(boom);
+
+    expect(returnSpy).toHaveBeenCalledOnce();
+    const armed = setTimeoutSpy.mock.calls.length;
+    const cleared = clearTimeoutSpy.mock.calls.length;
+    expect(cleared).toBe(armed);
+    expect(addSpy).toHaveBeenCalledExactlyOnceWith("abort", expect.any(Function), {
+      once: true,
+    });
+    expect(removeSpy).toHaveBeenCalledExactlyOnceWith("abort", expect.any(Function));
+  });
 });

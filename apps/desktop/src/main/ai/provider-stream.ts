@@ -58,9 +58,18 @@ export interface ProviderStreamOptions {
  * Runs one provider request end to end, yielding `AskStreamEvent`s as they
  * occur, and guaranteeing exactly one terminal event (`done`, `error`, or the
  * `cancelled`/timeout/no-terminal fallback) leaves this generator on every
- * path. Cleans up its own timers (`withDeadlines`'s `finally`) and its abort
- * listener (`{ once: true }`, so nothing here can call it twice) regardless
- * of how the loop ends.
+ * path that runs to completion. Cleans up on every exit path — a normal
+ * finish, a consumer that breaks or throws out of its own `for await` loop
+ * early (which the language closes onto this generator as an implicit
+ * `return`, propagated in turn onto `withDeadlines`'s own `for await`, whose
+ * `finally` clears both deadline timers and returns the provider's source
+ * iterator — see `ask-deadlines.ts`), or this generator's own early return
+ * when `signal` is already aborted before anything starts. The `finally`
+ * below is what removes the caller-signal abort listener on all of those
+ * paths too: without it, a consumer that stops pulling early (without ever
+ * aborting `signal`) would leave that listener attached to `signal` for as
+ * long as `signal` itself lives, since `{ once: true }` alone only removes a
+ * listener once it actually fires.
  */
 export async function* runProviderStream(
   options: ProviderStreamOptions,
@@ -76,50 +85,57 @@ export async function* runProviderStream(
   // controller ever knowing a timeout, rather than a hang, is what ended the
   // run. Two controllers by design, not duplication.
   const runController = new AbortController();
+  const onCallerAbort = () => runController.abort();
   if (signal.aborted) runController.abort();
-  else signal.addEventListener("abort", () => runController.abort(), { once: true });
+  else signal.addEventListener("abort", onCallerAbort, { once: true });
 
-  const deadlines = options.deadlines ?? {
-    firstChunkMs: ASK_FIRST_CHUNK_TIMEOUT_MS,
-    overallMs: ASK_OVERALL_TIMEOUT_MS,
-  };
+  try {
+    const deadlines = options.deadlines ?? {
+      firstChunkMs: ASK_FIRST_CHUNK_TIMEOUT_MS,
+      overallMs: ASK_OVERALL_TIMEOUT_MS,
+    };
 
-  const stream = withDeadlines(port.sendToProvider(providerRequest, runController.signal), {
-    firstChunkMs: deadlines.firstChunkMs,
-    overallMs: deadlines.overallMs,
-    onTimeout: (kind) => {
-      timedOutKind = kind;
-      onTimeout?.(kind);
-      runController.abort();
-    },
-    signal: runController.signal,
-  });
+    const stream = withDeadlines(port.sendToProvider(providerRequest, runController.signal), {
+      firstChunkMs: deadlines.firstChunkMs,
+      overallMs: deadlines.overallMs,
+      onTimeout: (kind) => {
+        timedOutKind = kind;
+        onTimeout?.(kind);
+        runController.abort();
+      },
+      signal: runController.signal,
+    });
 
-  let sawFirstChunk = false;
-  for await (const event of stream) {
-    if (!sawFirstChunk) {
-      sawFirstChunk = true;
-      onFirstChunk?.();
+    let sawFirstChunk = false;
+    for await (const event of stream) {
+      if (!sawFirstChunk) {
+        sawFirstChunk = true;
+        onFirstChunk?.();
+      }
+      yield event;
+      if (event.type === "done" || event.type === "error") sawTerminal = true;
     }
-    yield event;
-    if (event.type === "done" || event.type === "error") sawTerminal = true;
-  }
 
-  // Exactly one terminal event leaves this generator on every path: the loop
-  // above only stops without a terminal `done`/`error` when the caller's
-  // signal was aborted (session close), a deadline fired (the provider never
-  // started or never finished), or the provider's stream simply ended
-  // without ever yielding one of its own.
-  if (!sawTerminal) {
-    if (signal.aborted) {
-      onNoProviderTerminal?.("cancelled");
-      yield { type: "cancelled" };
-    } else if (timedOutKind !== null) {
-      onNoProviderTerminal?.("timeout");
-      yield { type: "error", message: ASK_TIMEOUT_MESSAGE };
-    } else {
-      onNoProviderTerminal?.("no-terminal");
-      yield { type: "error", message: ASK_NO_TERMINAL_MESSAGE };
+    // Exactly one terminal event leaves this generator on every path: the
+    // loop above only stops without a terminal `done`/`error` when the
+    // caller's signal was aborted (session close), a deadline fired (the
+    // provider never started or never finished), or the provider's stream
+    // simply ended without ever yielding one of its own.
+    if (!sawTerminal) {
+      if (signal.aborted) {
+        onNoProviderTerminal?.("cancelled");
+        yield { type: "cancelled" };
+      } else if (timedOutKind !== null) {
+        onNoProviderTerminal?.("timeout");
+        yield { type: "error", message: ASK_TIMEOUT_MESSAGE };
+      } else {
+        onNoProviderTerminal?.("no-terminal");
+        yield { type: "error", message: ASK_NO_TERMINAL_MESSAGE };
+      }
     }
+  } finally {
+    // Runs on every exit path, including a consumer breaking or throwing out
+    // of its own loop early — see the doc comment above.
+    signal.removeEventListener("abort", onCallerAbort);
   }
 }

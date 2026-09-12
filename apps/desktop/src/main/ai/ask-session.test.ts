@@ -12,6 +12,7 @@ import {
 import type {
   ProviderPort,
   ProviderRequest,
+  ProviderStreamEvent,
 } from "@invisible-assistant/overlay-core/provider-port";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
@@ -2238,5 +2239,66 @@ describe("evidence snapshot", () => {
     );
     const appended = eventLog.append.mock.calls[0]![0] as { evidenceRef?: string };
     expect(appended.evidenceRef).toBeUndefined();
+  });
+});
+
+describe("runAsk — consumer leaves the stream early (full nesting to withDeadlines)", () => {
+  it("closes the provider's stream when the caller breaks out of runAsk's own loop", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    const sourceReturn = vi.fn(async () => ({ done: true as const, value: undefined }));
+    // A manual async iterable, not a generator function, so `return` can be a
+    // spy: proves the abrupt-completion propagation reaches all the way down
+    // to `withDeadlines`'s own source (`ask-deadlines.ts`'s `iterator?.return?.()`
+    // in its `finally`), through `runProviderStream`, through `runAsk`'s own
+    // loop, to the consumer below that never reads past the first event.
+    let pulls = 0;
+    const port: ProviderPort = {
+      sendToProvider: () => ({
+        [Symbol.asyncIterator]() {
+          return {
+            next: async (): Promise<IteratorResult<ProviderStreamEvent>> => {
+              pulls += 1;
+              if (pulls === 1) {
+                return { done: false, value: { type: "text-delta", text: "partial" } };
+              }
+              // Never resolves on its own past the first pull — only a
+              // `return()` call (triggered by the consumer leaving early)
+              // ends this stream.
+              return new Promise<IteratorResult<ProviderStreamEvent>>(() => {});
+            },
+            return: sourceReturn,
+          };
+        },
+      }),
+    };
+
+    const iterator = runAsk(
+      { profileSlug: profile.slug, question: "q", mode: "general" },
+      {
+        profilesRoot,
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(async () => ({
+          ok: true,
+          port,
+          modelId: "m",
+          reasoningMode: "gemini",
+        })),
+        readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => "en",
+        getSessionDir: () => profilesRoot,
+      },
+      ASK_ID,
+      unaborted(),
+    );
+
+    const received: unknown[] = [];
+    for await (const event of iterator) {
+      received.push(event);
+      break;
+    }
+
+    expect(received).toEqual([{ type: "text-delta", text: "partial" }]);
+    expect(sourceReturn).toHaveBeenCalledOnce();
   });
 });

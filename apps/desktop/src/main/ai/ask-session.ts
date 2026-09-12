@@ -657,6 +657,20 @@ async function* runExplain(
     }
   }
 
+  // No terminal `done`/`error` ever reached the loop above: `cancelled`, a
+  // timeout, or a no-terminal error was yielded by `runProviderStream` in
+  // its place, and nothing below persists an explanation. This mirrors the
+  // pre-extraction code's own explicit `return` on that path — a structural
+  // exit, not a byproduct of `finalText` happening to still be `null` below.
+  // Keep this `return` even though the `finalText !== null` check further
+  // down would currently skip the same block on its own: that guard exists
+  // for a different reason (no `done` was ever seen) and must not become the
+  // only thing standing between a synthetic fallback and a persisted
+  // explanation.
+  if (!sawError && finalText === null) {
+    return;
+  }
+
   if (!sawError && finalText !== null && !signal.aborted) {
     log("info", "explain.finished", {
       explanationId,
