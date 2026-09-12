@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -32,6 +32,7 @@ import {
 } from "@invisible-assistant/overlay-core/core-instructions";
 import { runAsk } from "./ask-session";
 import { ASK_NO_TERMINAL_MESSAGE, ASK_TIMEOUT_MESSAGE } from "./ask-deadlines";
+import { readEvidence } from "./evidence-store";
 
 /** Deadlines short enough to fire within a test's lifetime with no real sleep. */
 const TEST_DEADLINES = { firstChunkMs: 5, overallMs: 5 };
@@ -135,6 +136,7 @@ async function runAskAndCaptureProviderRequest(
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => locale ?? "en",
+        getSessionDir: () => profilesRoot,
       },
       ASK_ID,
       unaborted(),
@@ -169,6 +171,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -246,6 +249,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -375,6 +379,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
             ),
             readScreenshotAsDataUrl: vi.fn(),
             getLocale: () => "en",
+            getSessionDir: () => profilesRoot,
           },
           ASK_ID,
           unaborted(),
@@ -445,6 +450,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           ),
           readScreenshotAsDataUrl: vi.fn(async () => "data:image/png;base64,AA=="),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -481,6 +487,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -517,6 +524,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -559,6 +567,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -608,6 +617,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -661,6 +671,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl,
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -715,6 +726,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -809,6 +821,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           resolveProvider: fakeAskProviderResolver(vi.fn()),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -881,6 +894,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             prepare: async () => {
               order.push("prepare");
@@ -912,6 +926,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             prepare: async () => ({ pending: 2, reason: "2 segments still transcribing" }),
             awaitDecision: async () => "proceed",
@@ -947,6 +962,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: { prepare, awaitDecision: async () => "wait" },
         },
         ASK_ID,
@@ -968,6 +984,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             prepare: async () => ({ pending: 1, reason: "1 pending" }),
             awaitDecision: async () => "cancel",
@@ -1000,6 +1017,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             // What a close during preparation actually looks like:
             // `waitForSettled` reports a cancelled wait as `pending: 0`,
@@ -1035,6 +1053,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: { prepare, awaitDecision: async () => "proceed" },
         },
         ASK_ID,
@@ -1065,6 +1084,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: { prepare, awaitDecision: async () => "proceed" },
         },
         ASK_ID,
@@ -1088,6 +1108,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
           resolveProvider: fakeAskProviderResolver(provider.resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           prepareContext: {
             prepare: async () => ({ pending: 2, reason: "2 segments still transcribing" }),
             awaitDecision: async () => "proceed",
@@ -1132,6 +1153,7 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           deadlines: TEST_DEADLINES,
         },
         ASK_ID,
@@ -1227,6 +1249,7 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => "en",
+        getSessionDir: () => profilesRoot,
         deadlines: TEST_DEADLINES,
       },
       ASK_ID,
@@ -1328,6 +1351,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -1380,6 +1404,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -1415,6 +1440,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -1454,6 +1480,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
           deadlines: TEST_DEADLINES,
         },
         ASK_ID,
@@ -1497,6 +1524,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => "en",
+        getSessionDir: () => profilesRoot,
         deadlines: TEST_DEADLINES,
       },
       ASK_ID,
@@ -1553,6 +1581,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
           resolveProvider: fakeAskProviderResolver(resolveProvider),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
         },
         ASK_ID,
         unaborted(),
@@ -1565,5 +1594,87 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
     expect(failed?.fields?.phase).toBe("provider");
     expect(failed?.fields?.message).toBeUndefined();
     expect(failed?.err?.message).toBe("provider exploded: quota exceeded");
+  });
+});
+
+describe("evidence snapshot", () => {
+  it("writes the evidence snapshot before appending the ask event, and records evidenceRef", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const port = fakePort([
+      {
+        type: "tool-result",
+        toolCallId: "c1",
+        toolName: "searchProfileNotes",
+        output: { matches: [] },
+      },
+      { type: "done", text: "answer", finishReason: "stop" },
+    ]);
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "assist-me", question: null },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(async () => ({
+            ok: true,
+            port,
+            modelId: "m",
+            reasoningMode: "gemini",
+          })),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+    const snapshot = await readEvidence(sessionDir, ASK_ID);
+    expect(snapshot).toMatchObject({
+      askId: ASK_ID,
+      action: "assist-me",
+      modelId: "m",
+      imageRef: null,
+      locale: "en",
+    });
+    expect(snapshot!.systemPrompt).toContain("## Profile instructions");
+    expect(snapshot!.toolResults).toEqual([
+      { toolName: "searchProfileNotes", input: undefined, output: { matches: [] } },
+    ]);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({ evidenceRef: "evidence/ask-1.json" }),
+    );
+  });
+
+  it("completes without evidenceRef when the snapshot cannot be written", async () => {
+    // getSessionDir returns a path inside a regular file, so mkdir fails.
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    const blocker = join(profilesRoot, "blocker");
+    await writeFile(blocker, "x");
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q", mode: "general" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(async () => ({
+            ok: true,
+            port: fakePort([{ type: "done", text: "a", finishReason: "stop" }]),
+            modelId: "m",
+            reasoningMode: "gemini",
+          })),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => join(blocker, "inner"),
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+    const appended = eventLog.append.mock.calls[0]![0] as { evidenceRef?: string };
+    expect(appended.evidenceRef).toBeUndefined();
   });
 });

@@ -403,4 +403,10 @@ export class SessionManager {
     if (!this.current) return null;
     return join(sessionDir(this.deps.sessionsRoot, this.current.sessionId), SCREENSHOTS_DIR_NAME);
   }
+
+  /** The current session's folder, or `null` with no session — the same shape as `getScreenshotsRoot()`. */
+  getSessionDir(): string | null {
+    if (!this.current) return null;
+    return sessionDir(this.deps.sessionsRoot, this.current.sessionId);
+  }
 }

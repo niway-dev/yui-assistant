@@ -47,6 +47,7 @@ import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/typ
 import type { CaptureCutoff } from "@shared/types/transcription";
 import { log, logError, startTimer } from "../observability/log";
 import type { AskProviderResolver } from "../session/session-manager";
+import { evidenceRefFor, writeEvidence, type AskEvidenceSnapshot } from "./evidence-store";
 import {
   ASK_FIRST_CHUNK_TIMEOUT_MS,
   ASK_NO_TERMINAL_MESSAGE,
@@ -105,6 +106,8 @@ export interface AskSessionDeps {
   getLocale: () => string;
   /** Overrides the two `withDeadlines` timeouts; defaults to the exported constants. Tests inject milliseconds so nothing sleeps for real seconds. */
   deadlines?: { firstChunkMs: number; overallMs: number };
+  /** The current session's folder, or `null` with no session — `SessionManager.getSessionDir()`. The evidence snapshot is written here; a `null` session dir means no snapshot and no `evidenceRef`. */
+  getSessionDir: () => string | null;
 }
 
 const DATA_URL_PATTERN = /^data:([^;]+);base64,(.+)$/;
@@ -367,6 +370,8 @@ export async function* runAsk(
   });
 
   let sawFirstChunk = false;
+  const toolInputs = new Map<string, unknown>();
+  const toolResults: AskEvidenceSnapshot["toolResults"] = [];
   for await (const event of stream) {
     if (!sawFirstChunk) {
       sawFirstChunk = true;
@@ -374,6 +379,14 @@ export async function* runAsk(
     }
     if (event.type === "tool-call") {
       log("debug", "ask.tool_call", { askId, toolName: event.toolName });
+      toolInputs.set(event.toolCallId, event.input);
+    }
+    if (event.type === "tool-result") {
+      toolResults.push({
+        toolName: event.toolName,
+        input: toolInputs.get(event.toolCallId),
+        output: event.output,
+      });
     }
     yield event;
     if (event.type === "done") {
@@ -437,6 +450,33 @@ export async function* runAsk(
       transcript: policy.transcript,
       image: imageRef !== null,
     };
+
+    // Written *before* the `ask` event is appended, so a reader can never see
+    // an event whose `evidenceRef` points at nothing. A failed snapshot must
+    // never cost the person their answer — it only costs the later
+    // explanation its evidence, so this degrades to no `evidenceRef` rather
+    // than surfacing an error here.
+    let evidenceRef: string | undefined;
+    const sessionDir = deps.getSessionDir();
+    if (sessionDir) {
+      try {
+        await writeEvidence(sessionDir, {
+          version: 1,
+          askId,
+          action,
+          modelId: result.modelId,
+          systemPrompt: assembled.stablePrefix,
+          volatileSuffix: assembled.volatileSuffix,
+          imageRef,
+          toolResults,
+          locale: deps.getLocale(),
+        });
+        evidenceRef = evidenceRefFor(askId);
+      } catch (error) {
+        logError("ask-session:evidence", error, { askId });
+      }
+    }
+
     await deps.eventLog.append({
       t: Date.now(),
       kind: "ask",
@@ -450,6 +490,7 @@ export async function* runAsk(
       // not whether the caller happened to spell it out.
       mode,
       sources,
+      ...(evidenceRef ? { evidenceRef } : {}),
     });
   }
 }
