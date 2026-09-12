@@ -46,6 +46,14 @@ import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import type { CaptureCutoff } from "@shared/types/transcription";
 import type { AskProviderResolver } from "../session/session-manager";
+import {
+  ASK_FIRST_CHUNK_TIMEOUT_MS,
+  ASK_NO_TERMINAL_MESSAGE,
+  ASK_OVERALL_TIMEOUT_MS,
+  ASK_TIMEOUT_MESSAGE,
+  withDeadlines,
+  type DeadlineKind,
+} from "./ask-deadlines";
 
 /**
  * Spec §7: "Three seconds is the provisional automatic preparation limit, not
@@ -94,6 +102,8 @@ export interface AskSessionDeps {
   prepareContext?: AskContextPreparation;
   /** The app locale, read at ask time; drives the explanation language in the core instructions. */
   getLocale: () => string;
+  /** Overrides the two `withDeadlines` timeouts; defaults to the exported constants. Tests inject milliseconds so nothing sleeps for real seconds. */
+  deadlines?: { firstChunkMs: number; overallMs: number };
 }
 
 const DATA_URL_PATTERN = /^data:([^;]+);base64,(.+)$/;
@@ -263,11 +273,55 @@ export async function* runAsk(
 
   let finalText: string | null = null;
   let sawError = false;
+  let sawTerminal = false;
+  let timedOutKind: DeadlineKind | null = null;
 
-  for await (const event of result.port.sendToProvider(providerRequest)) {
+  // `runAsk` owns a controller of its own, chained to the incoming `signal`,
+  // rather than reaching into the caller's controller (`ask.ipc.ts`'s
+  // per-ask entry, which stays the cancellation point a later task wires to
+  // a Cancel button). This is what lets a deadline abort the provider's HTTP
+  // request without the caller's controller ever knowing a timeout fired —
+  // two controllers by design, not duplication.
+  const runController = new AbortController();
+  if (signal.aborted) runController.abort();
+  else signal.addEventListener("abort", () => runController.abort(), { once: true });
+
+  const deadlines = deps.deadlines ?? {
+    firstChunkMs: ASK_FIRST_CHUNK_TIMEOUT_MS,
+    overallMs: ASK_OVERALL_TIMEOUT_MS,
+  };
+
+  const stream = withDeadlines(result.port.sendToProvider(providerRequest, runController.signal), {
+    firstChunkMs: deadlines.firstChunkMs,
+    overallMs: deadlines.overallMs,
+    onTimeout: (kind) => {
+      timedOutKind = kind;
+      runController.abort();
+    },
+    signal: runController.signal,
+  });
+
+  for await (const event of stream) {
     yield event;
     if (event.type === "done") finalText = event.text;
     if (event.type === "error") sawError = true;
+    if (event.type === "done" || event.type === "error") sawTerminal = true;
+  }
+
+  // Exactly one terminal event leaves this function on every path: the loop
+  // above only stops without a terminal `done`/`error` when the caller's
+  // signal was aborted (session close), a deadline fired (the provider never
+  // started or never finished), or the provider's stream simply ended
+  // without ever yielding one of its own — the defect this task exists to
+  // close.
+  if (!sawTerminal) {
+    if (signal.aborted) {
+      yield { type: "cancelled" };
+    } else if (timedOutKind !== null) {
+      yield { type: "error", message: ASK_TIMEOUT_MESSAGE };
+    } else {
+      yield { type: "error", message: ASK_NO_TERMINAL_MESSAGE };
+    }
   }
 
   // An ask the session close aborted mid-stream is a cancelled ask: step 4's

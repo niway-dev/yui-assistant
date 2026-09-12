@@ -29,6 +29,10 @@ import {
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
 import { runAsk } from "./ask-session";
+import { ASK_NO_TERMINAL_MESSAGE, ASK_TIMEOUT_MESSAGE } from "./ask-deadlines";
+
+/** Deadlines short enough to fire within a test's lifetime with no real sleep. */
+const TEST_DEADLINES = { firstChunkMs: 5, overallMs: 5 };
 
 async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const items: T[] = [];
@@ -1098,5 +1102,164 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
       reason: "2 segments still transcribing",
     });
     expect(events.at(-1)?.type).toBe("done");
+  });
+});
+
+describe("runAsk — the signal reaches the provider, and exactly one terminal event always leaves", () => {
+  async function runWithPort(
+    port: ProviderPort,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<{ events: unknown[]; eventLog: ReturnType<typeof fakeEventLog> }> {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "?" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          deadlines: TEST_DEADLINES,
+        },
+        ASK_ID,
+        options.signal ?? unaborted(),
+      ),
+    );
+
+    return { events, eventLog };
+  }
+
+  it("passes a defined signal through to the provider — the Phase 8 regression this task fixes", async () => {
+    let capturedSignal: AbortSignal | undefined;
+    const port: ProviderPort = {
+      sendToProvider: (_request, signal) => {
+        capturedSignal = signal;
+        return (async function* () {
+          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+        })();
+      },
+    };
+
+    await runWithPort(port);
+
+    expect(capturedSignal).toBeDefined();
+  });
+
+  it("a port that never yields produces exactly one error carrying ASK_TIMEOUT_MESSAGE, and appends nothing", async () => {
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          // Never yields, never ends.
+          await new Promise(() => {});
+          // eslint-disable-next-line no-unreachable
+          yield { type: "done" as const, text: "unreachable", finishReason: "stop" as const };
+        })(),
+    };
+
+    const { events, eventLog } = await runWithPort(port);
+
+    expect(events).toEqual([{ type: "error", message: ASK_TIMEOUT_MESSAGE }]);
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("a port that ends without a terminal event produces exactly one error carrying ASK_NO_TERMINAL_MESSAGE, and appends nothing", async () => {
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          // Ends here — no `done`, no `error`.
+        })(),
+    };
+
+    const { events, eventLog } = await runWithPort(port);
+
+    expect(events).toEqual([
+      { type: "text-delta", text: "partial" },
+      { type: "error", message: ASK_NO_TERMINAL_MESSAGE },
+    ]);
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("aborting the incoming signal mid-stream yields cancelled and appends nothing", async () => {
+    const controller = new AbortController();
+    const releaseBox: { current: (() => void) | null } = { current: null };
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          await new Promise<void>((resolve) => {
+            releaseBox.current = resolve;
+          });
+          yield { type: "done" as const, text: "should not arrive", finishReason: "stop" as const };
+        })(),
+    };
+
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    const events: unknown[] = [];
+    const iterator = runAsk(
+      { profileSlug: profile.slug, question: "?" },
+      {
+        profilesRoot,
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(resolveProvider),
+        readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => "en",
+        deadlines: TEST_DEADLINES,
+      },
+      ASK_ID,
+      controller.signal,
+    );
+
+    for await (const event of (async function* () {
+      let count = 0;
+      for await (const event of iterator) {
+        yield event;
+        count += 1;
+        if (count === 1) {
+          controller.abort();
+          releaseBox.current?.();
+        }
+      }
+    })()) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([{ type: "text-delta", text: "partial" }, { type: "cancelled" }]);
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("the happy path still yields exactly one done", async () => {
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+        })(),
+    };
+
+    const { events, eventLog } = await runWithPort(port);
+
+    expect(events).toEqual([{ type: "done", text: "ok", finishReason: "stop" }]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
   });
 });
