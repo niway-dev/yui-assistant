@@ -60,14 +60,7 @@ import {
   writeEvidence,
   type AskEvidenceSnapshot,
 } from "./evidence-store";
-import {
-  ASK_FIRST_CHUNK_TIMEOUT_MS,
-  ASK_NO_TERMINAL_MESSAGE,
-  ASK_OVERALL_TIMEOUT_MS,
-  ASK_TIMEOUT_MESSAGE,
-  withDeadlines,
-  type DeadlineKind,
-} from "./ask-deadlines";
+import { runProviderStream } from "./provider-stream";
 
 /**
  * Spec §7: "Three seconds is the provisional automatic preparation limit, not
@@ -359,42 +352,32 @@ export async function* runAsk(
 
   let finalText: string | null = null;
   let sawError = false;
-  let sawTerminal = false;
-  let timedOutKind: DeadlineKind | null = null;
 
-  // `runAsk` owns a controller of its own, chained to the incoming `signal`,
-  // rather than reaching into the caller's controller (`ask.ipc.ts`'s
-  // per-ask entry, which stays the cancellation point a later task wires to
-  // a Cancel button). This is what lets a deadline abort the provider's HTTP
-  // request without the caller's controller ever knowing a timeout fired —
-  // two controllers by design, not duplication.
-  const runController = new AbortController();
-  if (signal.aborted) runController.abort();
-  else signal.addEventListener("abort", () => runController.abort(), { once: true });
-
-  const deadlines = deps.deadlines ?? {
-    firstChunkMs: ASK_FIRST_CHUNK_TIMEOUT_MS,
-    overallMs: ASK_OVERALL_TIMEOUT_MS,
-  };
-
-  const stream = withDeadlines(result.port.sendToProvider(providerRequest, runController.signal), {
-    firstChunkMs: deadlines.firstChunkMs,
-    overallMs: deadlines.overallMs,
-    onTimeout: (kind) => {
-      timedOutKind = kind;
-      runController.abort();
-    },
-    signal: runController.signal,
-  });
-
-  let sawFirstChunk = false;
   const toolInputs = new Map<string, unknown>();
   const toolResults: AskEvidenceSnapshot["toolResults"] = [];
-  for await (const event of stream) {
-    if (!sawFirstChunk) {
-      sawFirstChunk = true;
-      log("info", "ask.first_chunk", { askId, ms: elapsed() });
-    }
+  // Set by `onNoProviderTerminal` right before `runProviderStream` yields its
+  // own `cancelled`/timeout/no-terminal fallback — so the loop below can tell
+  // that synthetic event apart from a genuine provider `error` and skip the
+  // `ask-session:ask.failed` `logError` call it already made via that hook.
+  let sawNoProviderTerminalFallback = false;
+  for await (const event of runProviderStream({
+    port: result.port,
+    providerRequest,
+    signal,
+    deadlines: deps.deadlines,
+    onFirstChunk: () => log("info", "ask.first_chunk", { askId, ms: elapsed() }),
+    onTimeout: (kind) => log("error", "ask.timeout", { askId, ms: elapsed(), kind }),
+    onNoProviderTerminal: (reason) => {
+      sawNoProviderTerminalFallback = true;
+      if (reason === "cancelled") {
+        log("warn", "ask.cancelled", { askId, ms: elapsed(), cause: cancelCause(signal) });
+      } else if (reason === "no-terminal") {
+        log("error", "ask.failed", { askId, ms: elapsed(), phase: "no-terminal" });
+      }
+      // The "timeout" reason is already logged by `onTimeout` above, at the
+      // moment the timer actually fired rather than after the loop drains.
+    },
+  })) {
     if (event.type === "tool-call") {
       log("debug", "ask.tool_call", { askId, toolName: event.toolName });
       toolInputs.set(event.toolCallId, event.input);
@@ -420,33 +403,13 @@ export async function* runAsk(
         cachedTokens: event.usage?.cachedTokens ?? null,
       });
     }
-    if (event.type === "error") {
+    if (event.type === "error" && !sawNoProviderTerminalFallback) {
       sawError = true;
       logError("ask-session:ask.failed", new Error(event.message), {
         askId,
         ms: elapsed(),
         phase: "provider",
       });
-    }
-    if (event.type === "done" || event.type === "error") sawTerminal = true;
-  }
-
-  // Exactly one terminal event leaves this function on every path: the loop
-  // above only stops without a terminal `done`/`error` when the caller's
-  // signal was aborted (session close), a deadline fired (the provider never
-  // started or never finished), or the provider's stream simply ended
-  // without ever yielding one of its own — the defect this task exists to
-  // close.
-  if (!sawTerminal) {
-    if (signal.aborted) {
-      log("warn", "ask.cancelled", { askId, ms: elapsed(), cause: cancelCause(signal) });
-      yield { type: "cancelled" };
-    } else if (timedOutKind !== null) {
-      log("error", "ask.timeout", { askId, ms: elapsed(), kind: timedOutKind });
-      yield { type: "error", message: ASK_TIMEOUT_MESSAGE };
-    } else {
-      log("error", "ask.failed", { askId, ms: elapsed(), phase: "no-terminal" });
-      yield { type: "error", message: ASK_NO_TERMINAL_MESSAGE };
     }
   }
 
@@ -641,45 +604,49 @@ async function* runExplain(
 
   let finalText: string | null = null;
   let sawError = false;
-  let sawTerminal = false;
-  let timedOutKind: DeadlineKind | null = null;
   let doneUsage: Extract<AskStreamEvent, { type: "done" }>["usage"] | undefined;
+  // Set by `onNoProviderTerminal` right before `runProviderStream` yields its
+  // own `cancelled`/timeout/no-terminal fallback — so the loop below can tell
+  // that synthetic event apart from a genuine provider `error` and skip the
+  // `ask-session:explain.failed` `logError` call it already made via that
+  // hook.
+  let sawNoProviderTerminalFallback = false;
 
-  // Same reasoning as `runAsk`'s own run controller: a deadline here must be
-  // able to abort the provider's HTTP request without the caller's own
-  // controller (the Explain button's future cancellation point) ever
-  // learning a timeout, rather than a hang, is what ended the run.
-  const runController = new AbortController();
-  if (signal.aborted) runController.abort();
-  else signal.addEventListener("abort", () => runController.abort(), { once: true });
-
-  const deadlines = deps.deadlines ?? {
-    firstChunkMs: ASK_FIRST_CHUNK_TIMEOUT_MS,
-    overallMs: ASK_OVERALL_TIMEOUT_MS,
-  };
-
-  const stream = withDeadlines(result.port.sendToProvider(providerRequest, runController.signal), {
-    firstChunkMs: deadlines.firstChunkMs,
-    overallMs: deadlines.overallMs,
-    onTimeout: (kind) => {
-      timedOutKind = kind;
-      runController.abort();
+  for await (const event of runProviderStream({
+    port: result.port,
+    providerRequest,
+    signal,
+    deadlines: deps.deadlines,
+    onFirstChunk: () => log("info", "explain.first_chunk", { explanationId, ms: elapsed() }),
+    onTimeout: (kind) =>
+      log("error", "explain.timeout", { explanationId, parentAskId, ms: elapsed(), kind }),
+    onNoProviderTerminal: (reason) => {
+      sawNoProviderTerminalFallback = true;
+      if (reason === "cancelled") {
+        log("warn", "explain.cancelled", {
+          explanationId,
+          parentAskId,
+          ms: elapsed(),
+          cause: cancelCause(signal),
+        });
+      } else if (reason === "no-terminal") {
+        log("error", "explain.failed", {
+          explanationId,
+          parentAskId,
+          ms: elapsed(),
+          phase: "no-terminal",
+        });
+      }
+      // The "timeout" reason is already logged by `onTimeout` above, at the
+      // moment the timer actually fired rather than after the loop drains.
     },
-    signal: runController.signal,
-  });
-
-  let sawFirstChunk = false;
-  for await (const event of stream) {
-    if (!sawFirstChunk) {
-      sawFirstChunk = true;
-      log("info", "explain.first_chunk", { explanationId, ms: elapsed() });
-    }
+  })) {
     yield event;
     if (event.type === "done") {
       finalText = event.text;
       doneUsage = event.usage;
     }
-    if (event.type === "error") {
+    if (event.type === "error" && !sawNoProviderTerminalFallback) {
       sawError = true;
       logError("ask-session:explain.failed", new Error(event.message), {
         explanationId,
@@ -688,41 +655,6 @@ async function* runExplain(
         phase: "provider",
       });
     }
-    if (event.type === "done" || event.type === "error") sawTerminal = true;
-  }
-
-  // Exactly one terminal event leaves this generator on every path — see
-  // `runAsk`'s identical block above for why the loop can end here with
-  // neither `done` nor `error`: the caller's signal aborted, a deadline
-  // fired, or the provider's own stream simply ended without a terminal
-  // event of its own.
-  if (!sawTerminal) {
-    if (signal.aborted) {
-      log("warn", "explain.cancelled", {
-        explanationId,
-        parentAskId,
-        ms: elapsed(),
-        cause: cancelCause(signal),
-      });
-      yield { type: "cancelled" };
-    } else if (timedOutKind !== null) {
-      log("error", "explain.timeout", {
-        explanationId,
-        parentAskId,
-        ms: elapsed(),
-        kind: timedOutKind,
-      });
-      yield { type: "error", message: ASK_TIMEOUT_MESSAGE };
-    } else {
-      log("error", "explain.failed", {
-        explanationId,
-        parentAskId,
-        ms: elapsed(),
-        phase: "no-terminal",
-      });
-      yield { type: "error", message: ASK_NO_TERMINAL_MESSAGE };
-    }
-    return;
   }
 
   if (!sawError && finalText !== null && !signal.aborted) {
