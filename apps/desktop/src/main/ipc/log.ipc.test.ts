@@ -1,0 +1,82 @@
+import { ipcMain } from "electron";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IPC_CHANNELS } from "@shared/types";
+import type { LogRecord } from "@shared/types/log";
+import { clearSinks, registerSink, setLogLevel } from "../observability/log";
+import { registerLogIpc } from "./log.ipc";
+
+/** Same established pattern `ask-cutoff.ipc.test.ts` already uses. */
+vi.mock("electron", () => ({ ipcMain: { on: vi.fn() } }));
+
+type Handler = (event: { sender: unknown }, payload: unknown) => void;
+
+function getHandler(): Handler {
+  const call = vi
+    .mocked(ipcMain.on)
+    .mock.calls.find(([channel]) => channel === IPC_CHANNELS.logRecord);
+  if (!call) throw new Error(`no handler registered for ${IPC_CHANNELS.logRecord}`);
+  return call[1] as Handler;
+}
+
+function collector(): LogRecord[] {
+  const records: LogRecord[] = [];
+  registerSink({ name: "collector", write: (r) => records.push(r) });
+  return records;
+}
+
+const WIDGET_SENDER = { name: "widget" } as unknown as Electron.WebContents;
+const OTHER_SENDER = { name: "unowned" } as unknown as Electron.WebContents;
+
+beforeEach(() => {
+  clearSinks();
+  setLogLevel("debug");
+  vi.mocked(ipcMain.on).mockClear();
+});
+
+afterEach(() => {
+  clearSinks();
+  setLogLevel("info");
+});
+
+describe("registerLogIpc", () => {
+  it("accepts a well-formed record and stamps origin from the sending window's surface", () => {
+    const records = collector();
+    registerLogIpc({
+      getSurfaceForWebContents: (wc) => (wc === WIDGET_SENDER ? "widget" : null),
+    });
+    const handler = getHandler();
+
+    handler({ sender: WIDGET_SENDER }, { level: "info", event: "widget.mounted" });
+
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ level: "info", event: "widget.mounted", origin: "widget" });
+  });
+
+  it("drops a malformed record silently, counting it", () => {
+    const records = collector();
+    const ipc = registerLogIpc({
+      getSurfaceForWebContents: (wc) => (wc === WIDGET_SENDER ? "widget" : null),
+    });
+    const handler = getHandler();
+
+    handler({ sender: WIDGET_SENDER }, { level: "not-a-level", event: "widget.mounted" });
+    handler({ sender: WIDGET_SENDER }, "not an object");
+    handler({ sender: WIDGET_SENDER }, { event: "missing-level" });
+
+    expect(records).toHaveLength(0);
+    expect(ipc.droppedCount()).toBe(3);
+  });
+
+  it("drops a record from a WebContents it cannot map to a known surface", () => {
+    const records = collector();
+    const ipc = registerLogIpc({
+      getSurfaceForWebContents: (wc) => (wc === WIDGET_SENDER ? "widget" : null),
+    });
+    const handler = getHandler();
+
+    handler({ sender: OTHER_SENDER }, { level: "info", event: "whatever" });
+
+    expect(records).toHaveLength(0);
+    expect(ipc.droppedCount()).toBe(1);
+  });
+});

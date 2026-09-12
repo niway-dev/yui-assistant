@@ -21,6 +21,7 @@ import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerLlmModelsIpc } from "./ipc/llm-models.ipc";
+import { registerLogIpc } from "./ipc/log.ipc";
 import { registerModelsIpc } from "./ipc/models.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
@@ -513,6 +514,20 @@ async function bootstrap(): Promise<void> {
         screen.getPrimaryDisplay().workArea,
         PANEL_DEFAULT_SIZE,
       ),
+  });
+
+  // The renderer log bridge (spec 2026-09-12 §3.4, ADR-0013): maps a
+  // forwarded record's sending `WebContents` to the surface that owns it, so
+  // `origin` names the real window rather than trusting the renderer's own
+  // claim. Registered here, once all three windows exist, for the same
+  // reason `registerAskCutoffIpc` below is.
+  registerLogIpc({
+    getSurfaceForWebContents: (webContents) => {
+      if (webContents === mainWindow.window.webContents) return "main";
+      if (webContents === overlay.window.webContents) return "widget";
+      if (webContents === panel.window.webContents) return "panel";
+      return null;
+    },
   });
 
   // The Ask cutoff, brokered (spec §7). The composer is in the panel window

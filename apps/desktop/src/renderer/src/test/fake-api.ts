@@ -20,6 +20,9 @@ import {
   type FlushComplete,
   type FlushRequest,
   type LlmModelState,
+  type LogFields,
+  type LogLevel,
+  type LogRecord,
   type ModelState,
   type PermissionStatus,
   type Platform,
@@ -262,6 +265,8 @@ export function installFakeApi(
   emitModelProgress: (progress: DownloadProgress) => void;
   /** What `llmModels.list()` currently reflects — mutate directly to simulate a catalog/on-disk change. */
   llmModels: LlmModelState[];
+  /** Every record `log.record()` was called with, in order — the renderer log bridge's own call log. */
+  logRecords: { level: LogLevel; event: string; fields?: LogFields; err?: LogRecord["err"] }[];
 } {
   const state = {
     settings: {
@@ -335,6 +340,13 @@ export function installFakeApi(
     modelCancelCalls: [] as string[],
     modelRemoveCalls: [] as string[],
     llmModels: [...(initial.llmModels ?? [])] as LlmModelState[],
+    /** Every record `log.record()` was called with, in order — pins what a component actually forwarded. */
+    logRecords: [] as {
+      level: LogLevel;
+      event: string;
+      fields?: LogFields;
+      err?: LogRecord["err"];
+    }[],
     // Referencing `threadEventListeners`/`threadNavigateListeners`/`askChunkListeners`/
     // `digestStartedListeners`/`digestFinishedListeners`/`transcriptionStateListeners`/
     // `flushRequestListeners` (declared further down, alongside every other
@@ -902,6 +914,11 @@ export function installFakeApi(
     llmModels: {
       list: async () => state.llmModels.map((model) => ({ ...model })),
       available: async () => initial.llmReasoningAvailable ?? false,
+    },
+    log: {
+      record: (input) => {
+        state.logRecords = [...state.logRecords, input];
+      },
     },
   };
 

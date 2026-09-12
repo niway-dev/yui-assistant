@@ -235,6 +235,13 @@ export const IPC_CHANNELS = {
    * disagree about whether `local-llama` is actually usable right now.
    */
   llmModelsAvailable: "llm-models:available",
+  /**
+   * renderer -> main, fire-and-forget (spec 2026-09-12 §3, ADR-0013): a
+   * renderer's own `log`/`logError`/window-error record, forwarded so one
+   * process (main) owns the one log file. Always `ipcRenderer.send`, never
+   * `invoke` — a renderer must never await a log.
+   */
+  logRecord: "log:record",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

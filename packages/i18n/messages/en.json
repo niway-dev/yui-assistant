@@ -1,4 +1,8 @@
 {
+  "app": {
+    "errorTitle": "Something went wrong.",
+    "errorBody": "This panel stopped responding. Closing and reopening it usually fixes it."
+  },
   "common": {
     "appName": "Invisible Assistant",
     "save": "Save",
