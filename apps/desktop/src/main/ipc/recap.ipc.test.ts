@@ -243,7 +243,21 @@ describe("registerRecapIpc", () => {
     expect(second.recapId).not.toBe(first.recapId);
   });
 
-  it("recap:resolve-pending forwards a decision", async () => {
+  it("recap:resolve-pending forwards a decision to the running job's barrier, and a 'proceed' no longer ends it — only 'cancel' does", async () => {
+    // This test used to fake `awaitDecision` as an unconditional, instant
+    // "proceed" against an always-pending `prepare`. Before item 2
+    // (2026-09-11 fix wave) `proceed` broke the barrier loop, so that
+    // terminated in one iteration. After item 2, Recap treats every
+    // non-`cancel` decision as `wait` — with both fakes instantaneous, the
+    // old shape became a zero-delay infinite loop (prepare → pending →
+    // broadcast → decide "proceed" → repeat) that only a V8 heap ceiling
+    // ever stopped, and the test's own assertion happened to pass on the
+    // very first iteration so it never went red. This version instead
+    // proves the new contract and terminates deterministically: the fake
+    // answers "proceed" once, then "cancel" — asserting `proceed` did not
+    // end the run (a second `context-incomplete` broadcast, no provider
+    // call) and that `cancel` then does (a `cancelled` broadcast, nothing
+    // persisted).
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const eventLog = fakeEventLog();
     await eventLog.append({
@@ -255,31 +269,39 @@ describe("registerRecapIpc", () => {
       echo: false,
     } as unknown as SessionEvent);
 
-    let capturedDecision: string | null = null;
+    let providerCalls = 0;
+    let decisionCalls = 0;
     registerRecapIpc({
       recapDeps: {
         profilesRoot,
         eventLog,
-        resolveProvider: fakeRecapProviderResolver(async () => ({
-          ok: true,
-          modelId: "gemini-2.5-flash",
-          reasoningMode: "gemini",
-          port: {
-            sendToProvider: () =>
-              (async function* () {
-                yield {
-                  type: "done" as const,
-                  text: "## Summary\nOk.",
-                  finishReason: "stop" as const,
-                };
-              })(),
-          },
-        })),
+        resolveProvider: fakeRecapProviderResolver(async () => {
+          providerCalls += 1;
+          return {
+            ok: true,
+            modelId: "gemini-2.5-flash",
+            reasoningMode: "gemini",
+            port: {
+              sendToProvider: () =>
+                (async function* () {
+                  yield {
+                    type: "done" as const,
+                    text: "## Summary\nOk.",
+                    finishReason: "stop" as const,
+                  };
+                })(),
+            },
+          };
+        }),
         prepareContext: {
           prepare: async () => ({ pending: 1, reason: "still processing" }),
           awaitDecision: async (_recapId, _signal) => {
-            capturedDecision = "proceed";
-            return "proceed";
+            decisionCalls += 1;
+            // The IPC round trip through `buildContextPreparation`'s own
+            // `decisions` map (what `recap:resolve-pending` really feeds) is
+            // covered elsewhere; this fake stands in for a person's answer
+            // arriving over that same channel.
+            return decisionCalls === 1 ? ("proceed" as const) : ("cancel" as const);
           },
         },
       },
@@ -295,10 +317,34 @@ describe("registerRecapIpc", () => {
       captureCutoff: { atEpochMs: 1_000, channel: "system" } as never,
     });
 
+    // Proves the channel itself forwards a decision for a live recapId
+    // without throwing — the real forwarding into `awaitDecision` via the
+    // `decisions` map is exercised in `context-preparation.test.ts`.
     await invoke("recap:resolve-pending", { recapId, decision: "proceed" });
 
     await vi.waitFor(() => {
-      expect(capturedDecision).toBe("proceed");
+      expect(decisionCalls).toBeGreaterThanOrEqual(2);
     });
+
+    const contextIncomplete = sentTo.filter(
+      (s) =>
+        s.channel === "recap:event" &&
+        (s.payload as { event: { type: string } }).event.type === "context-incomplete",
+    );
+    expect(contextIncomplete).toHaveLength(2);
+    expect(providerCalls).toBe(0); // proceed never let the barrier fall through to a provider call
+
+    await vi.waitFor(() => {
+      const cancelled = sentTo.filter(
+        (s) =>
+          s.channel === "recap:event" &&
+          (s.payload as { event: { type: string } }).event.type === "cancelled",
+      );
+      expect(cancelled).toHaveLength(1);
+    });
+    // Only the seeded speech event was ever appended — no `recap` event.
+    expect(
+      eventLog.append.mock.calls.filter(([e]) => (e as SessionEvent).kind === "recap"),
+    ).toHaveLength(0);
   });
 });
