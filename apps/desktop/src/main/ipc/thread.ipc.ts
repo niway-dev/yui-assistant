@@ -1,7 +1,8 @@
 import { BrowserWindow, ipcMain } from "electron";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { IPC_CHANNELS, type ThreadNavigateAction } from "@shared/types";
-import { captureScreenshot } from "../capture/screenshot-capture";
+import { captureScreenshot, type CapturedScreenshot } from "../capture/screenshot-capture";
+import { log } from "../observability/log";
 import type { SessionEventLog } from "../session/session-manager";
 import { readScreenshotAsDataUrl, saveScreenshotPng } from "../thread/screenshot-store";
 
@@ -71,11 +72,34 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     broadcastEvent(event);
   };
 
+  /**
+   * `captureScreenshot` itself doesn't throw for the ordinary "no source
+   * available" case (it returns `null`, matching `getScreenSource`'s own
+   * documented behaviour) — this only catches the unexpected case, a real
+   * Electron/OS failure (e.g. a `desktopCapturer.getSources()` rejection),
+   * logs it with the display it was aimed at, and rethrows unchanged so the
+   * caller's existing behaviour (an ordinary rejected IPC invoke) is
+   * untouched. `displayId`, not the error text, identifies *where*; the
+   * error's own message/stack is never a field this module hands to `log`.
+   */
+  const captureScreenshotLogged = async (): Promise<CapturedScreenshot | null> => {
+    const displayId = options.getCaptureDisplayId();
+    try {
+      return await captureScreenshot(displayId);
+    } catch (error) {
+      log("error", "capture.failed", {
+        displayId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+  };
+
   const captureAndAppend = async (): Promise<SessionEvent | null> => {
     const screenshotsRoot = options.getScreenshotsRoot();
     if (!screenshotsRoot) return null; // no active session — nothing to capture into
 
-    const captured = await captureScreenshot(options.getCaptureDisplayId());
+    const captured = await captureScreenshotLogged();
     if (!captured) return null;
 
     const t = Date.now();
@@ -93,7 +117,7 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
   const captureForAsk = async (): Promise<{ imageRef: string } | null> => {
     const screenshotsRoot = options.getScreenshotsRoot();
     if (!screenshotsRoot) return null;
-    const captured = await captureScreenshot(options.getCaptureDisplayId());
+    const captured = await captureScreenshotLogged();
     if (!captured) return null;
     const saved = await saveScreenshotPng(screenshotsRoot, captured.pngBuffer, Date.now());
     return { imageRef: saved.imageRef };

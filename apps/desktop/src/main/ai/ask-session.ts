@@ -45,6 +45,7 @@ import {
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import type { CaptureCutoff } from "@shared/types/transcription";
+import { log, startTimer } from "../observability/log";
 import type { AskProviderResolver } from "../session/session-manager";
 import {
   ASK_FIRST_CHUNK_TIMEOUT_MS,
@@ -117,6 +118,20 @@ function parseDataUrl(dataUrl: string): ProviderContentPart | null {
 }
 
 /**
+ * `ask.ipc.ts` is the one place that decides *why* a run's signal was
+ * aborted — a Cancel button (`ask:cancel`, `controller.abort("user")`) versus
+ * a session close (`abortAll()`, `controller.abort("session-closed")`) — and
+ * passes that through as the signal's own `reason` rather than main having
+ * to invent a second channel to carry it. Anything else (no reason, or an
+ * older/foreign abort with a `DOMException` reason) is treated as
+ * `"session-closed"`, the more common real-world cause and the safer default
+ * for a log a person may hand to support.
+ */
+function cancelCause(signal: AbortSignal): "user" | "session-closed" {
+  return signal.reason === "user" ? "user" : "session-closed";
+}
+
+/**
  * Runs one Ask end to end, yielding `AskStreamEvent`s as they occur. The
  * caller (`ask.ipc.ts`) is responsible for broadcasting each yielded event
  * over IPC — this generator itself never touches Electron. `askId` identifies
@@ -129,6 +144,10 @@ export async function* runAsk(
   askId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
+  // One clock for the whole run (spec §4.1): every event below reports `ms`
+  // from this same origin, so "time to first token" and "total time" are
+  // directly comparable in the log a person hands over after a hang.
+  const elapsed = startTimer();
   const action = effectiveAction(request);
   const mode = request.mode ?? "context";
   const policy = resolveSourcePolicy(action, mode);
@@ -150,6 +169,7 @@ export async function* runAsk(
   if (policy.waitForCutoff && cutoff && deps.prepareContext) {
     for (;;) {
       if (signal.aborted) {
+        log("warn", "ask.cancelled", { askId, ms: elapsed(), cause: cancelCause(signal) });
         yield { type: "cancelled" };
         return;
       }
@@ -162,17 +182,28 @@ export async function* runAsk(
       // session still read its profile, built a transcript and called the
       // provider, and the ask emitted a stray `context-incomplete` first.
       if (signal.aborted) {
+        log("warn", "ask.cancelled", { askId, ms: elapsed(), cause: cancelCause(signal) });
         yield { type: "cancelled" };
         return;
       }
-      if (outcome.pending === 0) break;
+      if (outcome.pending === 0) {
+        log("debug", "ask.barrier", { askId, pending: 0, ms: elapsed(), decision: null });
+        break;
+      }
       yield {
         type: "context-incomplete",
         pendingSegments: outcome.pending,
         reason: outcome.reason ?? "Recent speech is still processing",
       };
       const decision = await deps.prepareContext.awaitDecision(askId, signal);
+      log("debug", "ask.barrier", { askId, pending: outcome.pending, ms: elapsed(), decision });
       if (decision === "cancel" || signal.aborted) {
+        // A person answering "cancel" in the pending-speech dialog is a user
+        // cancellation even on a `signal` that never itself got aborted —
+        // `cancelCause` only has a signal to read, so this path decides the
+        // cause directly rather than asking it to guess from an unset reason.
+        const cause = signal.aborted ? cancelCause(signal) : "user";
+        log("warn", "ask.cancelled", { askId, ms: elapsed(), cause });
         yield { type: "cancelled" };
         return;
       }
@@ -198,9 +229,16 @@ export async function* runAsk(
   });
 
   if (!result.ok) {
+    log("warn", "ask.refused", { askId, reason: result.reason });
     yield { type: "refused", reason: result.reason };
     return;
   }
+  log("debug", "provider.resolved", {
+    askId,
+    reasoningMode: result.reasoningMode,
+    model: result.modelId,
+    notesTool: policy.profileMaterial,
+  });
 
   const [notes, history, checklist, events] =
     policy.profileMaterial || policy.transcript === "bounded"
@@ -234,13 +272,14 @@ export async function* runAsk(
     checklist: checklist.items.map((item) => ({ id: item.id, text: item.text })),
   };
 
-  const transcript =
+  const boundedTranscript =
     policy.transcript === "bounded"
       ? buildBoundedTranscript(events, {
           ...BOUNDED_TRANSCRIPT_DEFAULTS,
           cutoffMs: cutoff?.atEpochMs ?? null,
-        }).text
-      : "(not included for this request)";
+        })
+      : null;
+  const transcript = boundedTranscript ? boundedTranscript.text : "(not included for this request)";
 
   const question =
     action === "assist-me"
@@ -259,17 +298,43 @@ export async function* runAsk(
   const assembled = assemblePayload(stable, volatile);
 
   const content: ProviderContentPart[] = [{ type: "text", text: assembled.volatileSuffix }];
+  let imagePart: ProviderContentPart | null = null;
   if (imageRef) {
     const dataUrl = await deps.readScreenshotAsDataUrl(imageRef);
-    const imagePart = dataUrl ? parseDataUrl(dataUrl) : null;
+    imagePart = dataUrl ? parseDataUrl(dataUrl) : null;
     if (imagePart) content.push(imagePart);
   }
+  // Bytes of the *decoded* image, never the data: URL string's own length —
+  // base64 inflates size by roughly a third, and the data: URL prefix isn't
+  // image data at all, so either would misreport what actually crossed into
+  // the request.
+  const imageBytes =
+    imagePart && imagePart.type === "image"
+      ? Buffer.from(imagePart.base64Data, "base64").length
+      : null;
 
   const providerRequest: ProviderRequest = {
     model: result.modelId,
     systemPrompt: assembled.stablePrefix,
     messages: [{ role: "user", content }],
   };
+
+  log("info", "ask.started", {
+    askId,
+    action,
+    mode,
+    profileSlug: request.profileSlug,
+    confidential: profileDoc.confidential,
+    reasoningMode: result.reasoningMode,
+    model: result.modelId,
+    notesTool: policy.profileMaterial,
+    hasImage: imageBytes !== null,
+    imageBytes,
+    systemPromptChars: assembled.stablePrefix.length,
+    userMessageChars: assembled.volatileSuffix.length,
+    transcriptTurns: boundedTranscript?.includedTurns ?? null,
+    transcriptOmitted: boundedTranscript?.omittedTurns ?? null,
+  });
 
   let finalText: string | null = null;
   let sawError = false;
@@ -301,10 +366,38 @@ export async function* runAsk(
     signal: runController.signal,
   });
 
+  let sawFirstChunk = false;
   for await (const event of stream) {
+    if (!sawFirstChunk) {
+      sawFirstChunk = true;
+      log("info", "ask.first_chunk", { askId, ms: elapsed() });
+    }
+    if (event.type === "tool-call") {
+      log("debug", "ask.tool_call", { askId, toolName: event.toolName });
+    }
     yield event;
-    if (event.type === "done") finalText = event.text;
-    if (event.type === "error") sawError = true;
+    if (event.type === "done") {
+      finalText = event.text;
+      log("info", "ask.finished", {
+        askId,
+        ms: elapsed(),
+        answerChars: event.text.length,
+        finishReason: event.finishReason,
+        inputTokens: event.usage?.inputTokens ?? null,
+        outputTokens: event.usage?.outputTokens ?? null,
+        totalTokens: event.usage?.totalTokens ?? null,
+        cachedTokens: event.usage?.cachedTokens ?? null,
+      });
+    }
+    if (event.type === "error") {
+      sawError = true;
+      log("error", "ask.failed", {
+        askId,
+        ms: elapsed(),
+        phase: "provider",
+        message: event.message,
+      });
+    }
     if (event.type === "done" || event.type === "error") sawTerminal = true;
   }
 
@@ -316,10 +409,13 @@ export async function* runAsk(
   // close.
   if (!sawTerminal) {
     if (signal.aborted) {
+      log("warn", "ask.cancelled", { askId, ms: elapsed(), cause: cancelCause(signal) });
       yield { type: "cancelled" };
     } else if (timedOutKind !== null) {
+      log("error", "ask.timeout", { askId, ms: elapsed(), kind: timedOutKind });
       yield { type: "error", message: ASK_TIMEOUT_MESSAGE };
     } else {
+      log("error", "ask.failed", { askId, ms: elapsed(), phase: "no-terminal" });
       yield { type: "error", message: ASK_NO_TERMINAL_MESSAGE };
     }
   }

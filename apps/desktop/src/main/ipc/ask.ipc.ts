@@ -273,13 +273,15 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     }
     // A run that already finished (or never existed) has no entry left in
     // `controllers` — that is ordinary, not exceptional, so this is a no-op
-    // rather than a thrown error.
-    controllers.get(candidate.askId)?.abort();
+    // rather than a thrown error. `"user"` travels as the abort reason so
+    // `runAsk`'s `ask.cancelled` log can tell this apart from a session
+    // close — the only two causes the spec's log contract names.
+    controllers.get(candidate.askId)?.abort("user");
   });
 
   return {
     abortAll: () => {
-      for (const controller of controllers.values()) controller.abort();
+      for (const controller of controllers.values()) controller.abort("session-closed");
     },
     broadcastAskAboutTheCall: () => {
       options.getPanelWindow()?.webContents.send(IPC_CHANNELS.askAboutTheCall);

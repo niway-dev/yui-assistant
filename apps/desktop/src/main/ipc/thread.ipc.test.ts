@@ -5,7 +5,9 @@ import { BrowserWindow, ipcMain } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import type { ResolvedScreenSource } from "../capture/display-sources";
+import type { LogRecord } from "@shared/types/log";
 import { captureScreenshot } from "../capture/screenshot-capture";
+import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import type { SessionEventLog } from "../session/session-manager";
 import { resolveScreenshotsRoot } from "../thread/screenshot-store";
 import { registerThreadIpc } from "./thread.ipc";
@@ -141,6 +143,30 @@ describe("registerThreadIpc", () => {
     expect(attachment?.imageRef).toMatch(/^screenshots\//);
     await expect(eventLog.readAll()).resolves.toEqual([]);
     expect(sentTo).toEqual([]);
+  });
+
+  it("thread:capture-screenshot logs capture.failed with the display id and rethrows when the capture itself throws", async () => {
+    clearSinks();
+    setLogLevel("debug");
+    const records: LogRecord[] = [];
+    registerSink({ name: "capture-failed-collector", write: (r) => records.push(r) });
+    vi.mocked(captureScreenshot).mockRejectedValue(new Error("desktopCapturer exploded"));
+    registerThreadIpc({
+      eventLog,
+      getScreenshotsRoot: () => screenshotsRoot,
+      getCaptureDisplayId: () => "1",
+    });
+
+    await expect(invoke("thread:capture-screenshot")).rejects.toThrow("desktopCapturer exploded");
+
+    const capturedFailed = records.find((r) => r.event === "capture.failed");
+    expect(capturedFailed).toBeDefined();
+    expect(capturedFailed?.fields?.displayId).toBe("1");
+    // The error's own text never survives verbatim — "message" is not a
+    // structural key, so redaction turns it into its length instead.
+    expect(capturedFailed?.fields?.messageChars).toBe("desktopCapturer exploded".length);
+    expect(JSON.stringify(records)).not.toContain("desktopCapturer exploded");
+    clearSinks();
   });
 
   it("thread:capture-screenshot returns null and appends nothing when no screen source is available", async () => {
