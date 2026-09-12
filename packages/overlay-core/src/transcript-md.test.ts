@@ -86,3 +86,22 @@ describe("renderTranscriptMarkdown", () => {
     expect(md).toContain("**Them**");
   });
 });
+
+describe("explanation rendering", () => {
+  it("renders an explanation under its ask", () => {
+    const events: SessionEvent[] = [
+      { kind: "ask", t: 1, question: "q", answer: "a", askId: "a1" },
+      {
+        kind: "explanation",
+        t: 2,
+        explanationId: "e1",
+        parentAskId: "a1",
+        text: "because",
+        modelId: "m",
+      },
+    ];
+    const md = renderTranscriptMarkdown(SESSION, events);
+    expect(md).toContain("**A**: a");
+    expect(md).toContain("> Explanation: because");
+  });
+});

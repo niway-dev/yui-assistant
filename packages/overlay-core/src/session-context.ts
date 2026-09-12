@@ -114,7 +114,16 @@ export interface ChecklistEvent extends BaseSessionEvent {
   status: string;
 }
 
-export type SessionEvent = SpeechEvent | ScreenEvent | AskEvent | ChecklistEvent;
+/** The on-demand explanation of one completed ask (spec 2026-09-11 §5.2). A separate event: the parent ask is never rewritten. */
+export interface ExplanationEvent extends BaseSessionEvent {
+  kind: "explanation";
+  explanationId: string;
+  parentAskId: string;
+  text: string;
+  modelId: string;
+}
+
+export type SessionEvent = SpeechEvent | ScreenEvent | AskEvent | ChecklistEvent | ExplanationEvent;
 
 export type SessionEventKind = SessionEvent["kind"];
 
@@ -132,6 +141,10 @@ export function isAskEvent(event: SessionEvent): event is AskEvent {
 
 export function isChecklistEvent(event: SessionEvent): event is ChecklistEvent {
   return event.kind === "checklist";
+}
+
+export function isExplanationEvent(event: SessionEvent): event is ExplanationEvent {
+  return event.kind === "explanation";
 }
 
 /**

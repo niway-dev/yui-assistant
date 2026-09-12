@@ -293,3 +293,21 @@ describe("durationMs validation", () => {
     ).toBe(false);
   });
 });
+
+describe("explanation event validation", () => {
+  it("accepts a well-formed explanation event and rejects a malformed one", () => {
+    expect(
+      isValidSessionEvent({
+        kind: "explanation",
+        t: 1,
+        explanationId: "e1",
+        parentAskId: "a1",
+        text: "why",
+        modelId: "m",
+      }),
+    ).toBe(true);
+    expect(isValidSessionEvent({ kind: "explanation", t: 1, parentAskId: "a1", text: "why" })).toBe(
+      false,
+    );
+  });
+});

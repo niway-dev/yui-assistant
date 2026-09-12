@@ -13,6 +13,7 @@
 import {
   isAskEvent,
   isChecklistEvent,
+  isExplanationEvent,
   isScreenEvent,
   isSpeechEvent,
   type SessionEvent,
@@ -76,6 +77,8 @@ export function renderTranscriptMarkdown(
       lines.push(
         `**Checklist** _(${formatTimestamp(event.t)})_: ${event.itemId} — ${event.status}`,
       );
+    } else if (isExplanationEvent(event)) {
+      lines.push(`> Explanation: ${event.text}`);
     }
     lines.push("");
   }

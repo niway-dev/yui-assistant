@@ -28,6 +28,7 @@ const VALID_KINDS: ReadonlySet<SessionEventKind> = new Set([
   "screen",
   "ask",
   "checklist",
+  "explanation",
 ]);
 
 function isAskSources(value: unknown): value is AskSources {
@@ -76,6 +77,13 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
       );
     case "checklist":
       return typeof record.itemId === "string" && typeof record.status === "string";
+    case "explanation":
+      return (
+        typeof record.explanationId === "string" &&
+        typeof record.parentAskId === "string" &&
+        typeof record.text === "string" &&
+        typeof record.modelId === "string"
+      );
     default:
       return false;
   }
