@@ -13,6 +13,7 @@ import type { CurrentSession, SessionSettings } from "@shared/types";
 import {
   buildAskProviderResolver,
   buildDigestProviderResolver,
+  buildRecapProviderResolver,
   fakeDigestProviderResolver,
   resolveEffectiveReasoningMode,
   SessionManager,
@@ -87,6 +88,21 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     });
 
     await resolveProviderForDigest({ slug: "session-a-profile", confidential: false });
+
+    expect(calls).toEqual(["local-llama"]);
+  });
+
+  it("buildRecapProviderResolver resolves against the recap reasoning mode alone — its deps type has no getCurrentSession to call either", async () => {
+    const calls: SessionSettings["reasoningMode"][] = [];
+    const resolveProviderForRecap = buildRecapProviderResolver({
+      getRecapReasoningMode: () => "local-llama",
+      resolveProviderWithMode: async (_profile, reasoningMode) => {
+        calls.push(reasoningMode);
+        return OK_RESULT;
+      },
+    });
+
+    await resolveProviderForRecap({ slug: "session-a-profile", confidential: false });
 
     expect(calls).toEqual(["local-llama"]);
   });

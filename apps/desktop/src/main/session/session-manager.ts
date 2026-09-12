@@ -122,6 +122,7 @@ interface ReasoningProviderResolverDeps {
  */
 declare const ASK_PROVIDER_RESOLVER_BRAND: unique symbol;
 declare const DIGEST_PROVIDER_RESOLVER_BRAND: unique symbol;
+declare const RECAP_PROVIDER_RESOLVER_BRAND: unique symbol;
 
 export type AskProviderResolver = ((
   profile: ReasoningProviderProfile,
@@ -133,6 +134,20 @@ export type DigestProviderResolver = ((
   profile: ReasoningProviderProfile,
 ) => Promise<ReasoningSessionResult>) & {
   readonly [DIGEST_PROVIDER_RESOLVER_BRAND]: true;
+};
+
+/**
+ * The recap job's own brand, built the same way as
+ * {@link DigestProviderResolver}: `buildRecapProviderResolver`'s `deps` type
+ * below has no `getCurrentSession` field either, for the exact same reason
+ * `buildDigestProviderResolver`'s doc comment gives — a recap run must
+ * resolve against `settings.recapReasoningMode`, never whatever session
+ * happens to be live when the run executes.
+ */
+export type RecapProviderResolver = ((
+  profile: ReasoningProviderProfile,
+) => Promise<ReasoningSessionResult>) & {
+  readonly [RECAP_PROVIDER_RESOLVER_BRAND]: true;
 };
 
 /**
@@ -158,6 +173,12 @@ export function fakeDigestProviderResolver(
   fn: (profile: ReasoningProviderProfile) => Promise<ReasoningSessionResult>,
 ): DigestProviderResolver {
   return fn as DigestProviderResolver;
+}
+
+export function fakeRecapProviderResolver(
+  fn: (profile: ReasoningProviderProfile) => Promise<ReasoningSessionResult>,
+): RecapProviderResolver {
+  return fn as RecapProviderResolver;
 }
 
 /**
@@ -200,6 +221,21 @@ export function buildDigestProviderResolver(
 ): DigestProviderResolver {
   return ((profile) =>
     deps.resolveProviderWithMode(profile, deps.getGlobalReasoningMode())) as DigestProviderResolver;
+}
+
+/**
+ * The recap job's own resolver: `deps.getRecapReasoningMode()`
+ * (`settings.recapReasoningMode`), and nothing else — mirrors
+ * {@link buildDigestProviderResolver} exactly, including that its own `deps`
+ * parameter type has no `getCurrentSession` field to call. `index.ts`'s
+ * `bootstrap()` is the one real caller.
+ */
+export function buildRecapProviderResolver(deps: {
+  getRecapReasoningMode: () => ReasoningMode;
+  resolveProviderWithMode: ReasoningProviderResolverDeps["resolveProviderWithMode"];
+}): RecapProviderResolver {
+  return ((profile) =>
+    deps.resolveProviderWithMode(profile, deps.getRecapReasoningMode())) as RecapProviderResolver;
 }
 
 export interface SessionEventLog {
