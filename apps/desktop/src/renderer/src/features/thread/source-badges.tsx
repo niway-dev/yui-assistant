@@ -8,12 +8,12 @@ type AskSource = "screen" | "live-call" | "profile" | "general";
 /**
  * What an answer was allowed to read, derived from the durable record alone.
  *
- * This is a report, never a guess. Every source comes from what
- * `ask-session.ts` wrote on the event at the moment it built the request, so a
- * badge cannot drift from what the provider actually received. An Ask logged
- * before `mode` existed yields nothing at all — "we did not write it down" and
- * "it used nothing" are different claims, and a badge may only ever make the
- * second.
+ * This is a report, never a guess. When the row carries `sources` (recorded
+ * by `ask-session.ts` as the exact set the request was allowed to read), that
+ * is the only source of truth for the badges. Older answers have no
+ * `sources` at all and fall back to the legacy `mode`-based mapping below —
+ * "we did not write it down" and "it used nothing" are different claims, and
+ * a badge may only ever make the second.
  *
  * `live-call` and `profile` always come together today, because a context Ask
  * sends both. They are two sources rather than one because they are two
@@ -22,6 +22,14 @@ type AskSource = "screen" | "live-call" | "profile" | "general";
  * let a question reach one without the other.
  */
 function askSources(row: AskThreadRow): AskSource[] {
+  if (row.sources) {
+    const sources: AskSource[] = [];
+    if (row.sources.image) sources.push("screen");
+    if (row.sources.transcript === "bounded") sources.push("live-call");
+    if (row.sources.profile) sources.push("profile");
+    if (sources.length === 0) sources.push("general");
+    return sources;
+  }
   const sources: AskSource[] = [];
   if (row.attachedScreenshot) sources.push("screen");
   if (row.mode === "context") sources.push("live-call", "profile");

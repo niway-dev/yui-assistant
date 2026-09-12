@@ -1,6 +1,7 @@
 import { useTranslations } from "@invisible-assistant/i18n";
 import { isAskEvent } from "@invisible-assistant/overlay-core/session-context";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
+import { askRowLabelKey } from "@renderer/features/thread/ask-row-label";
 import type { SessionEvent } from "@shared/types";
 import styles from "./answers-tab.module.css";
 
@@ -19,11 +20,11 @@ export interface AnswersTabProps {
  * wholesale (no focus ring, no screenshot attachment, no live-pending state
  * — every event here is already durable and complete).
  *
- * A no-text ask (the `askAboutTheCall` shortcut) stores `question: null` on
- * its durable event (`ask-session.ts` records what was actually asked, which
- * for this path is nothing) — rendered here as `panel.aboutTheCall` rather
- * than the instruction main sent the provider, which this component never
- * sees at all.
+ * A no-text ask stores `question: null` on its durable event (`ask-session.ts`
+ * records what was actually asked, which for this path is nothing) — labelled
+ * here by the action that produced it via `askRowLabelKey`, the same helper
+ * `AskBubble` uses for the same event, rather than the instruction main sent
+ * the provider, which this component never sees at all.
  */
 export function AnswersTab({ events }: AnswersTabProps) {
   const t = useTranslations();
@@ -41,7 +42,7 @@ export function AnswersTab({ events }: AnswersTabProps) {
     <ul className={styles.list} data-testid="answers-list">
       {asks.map((ask) => (
         <li key={`ask-${ask.t}`} className={styles.row} data-testid="answers-row">
-          <p className={styles.question}>{ask.question ?? t("panel.aboutTheCall")}</p>
+          <p className={styles.question}>{ask.question ?? t(askRowLabelKey(ask.action))}</p>
           <AnswerMarkdown text={ask.answer} />
         </li>
       ))}

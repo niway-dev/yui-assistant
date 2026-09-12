@@ -1,5 +1,5 @@
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import { installFakeApi } from "@renderer/test/fake-api";
@@ -244,5 +244,61 @@ describe("AskBubble source badges", () => {
     );
 
     expect(screen.queryByRole("list", sources)).not.toBeInTheDocument();
+  });
+
+  it("derives badges from sources when present: analyze-screen shows Screen and Profile only", () => {
+    installFakeApi();
+    renderWithProviders(
+      <AskBubble
+        row={{
+          kind: "ask",
+          t: 1,
+          question: null,
+          answer: "a",
+          action: "analyze-screen",
+          sources: { profile: true, transcript: "none", image: true },
+          attachedScreenshot: { imageRef: "screenshots/x.png", t: 1 },
+        }}
+        focused={false}
+        locale="en"
+      />,
+    );
+    const badges = screen.getByRole("list", sources);
+    expect(
+      within(badges)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([messages.en.thread.sourceScreen, messages.en.thread.sourceProfile]);
+  });
+
+  it("keeps the legacy mode mapping when sources are absent", () => {
+    installFakeApi();
+    renderWithProviders(
+      <AskBubble
+        row={{ kind: "ask", t: 1, question: "q", answer: "a", mode: "context" }}
+        focused={false}
+        locale="en"
+      />,
+    );
+    const badges = screen.getByRole("list", sources);
+    expect(
+      within(badges)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([messages.en.thread.sourceLiveCall, messages.en.thread.sourceProfile]);
+  });
+});
+
+describe("AskBubble row label", () => {
+  it("labels a no-text row by its action", () => {
+    installFakeApi();
+    renderWithProviders(
+      <AskBubble
+        row={{ kind: "ask", t: 1, question: null, answer: "a", action: "analyze-screen" }}
+        focused={false}
+        locale="en"
+      />,
+    );
+    expect(screen.getByText(t.analyzeScreenRow)).toBeInTheDocument();
   });
 });
