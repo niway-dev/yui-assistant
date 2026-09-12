@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
+import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 import { app, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
@@ -178,6 +179,11 @@ async function bootstrap(): Promise<void> {
   // there is no reason for the window to appear before they exist.
   const profilesRoot = join(userData, "profiles");
   await bootstrapDefaultProfiles(profilesRoot);
+
+  // Spec 2026-09-11 §8: profiles still carrying the old seed verbatim get the
+  // new one; edited profiles are never touched. Comparison-based, so it needs
+  // no version file and is safe to run on every launch.
+  await migrateLegacySeedInstructions(profilesRoot);
 
   // docs/execution-plan.md Phase 8: reasoning end to end. `safeStorage` is
   // the real Electron module here — the only place this build ever
