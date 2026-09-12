@@ -35,8 +35,8 @@ describe("migrateLegacySeedInstructions", () => {
     expect((await readProfileDocument(root, legacy.slug))?.instructions).toBe(
       PROFILE_INSTRUCTIONS_SEED,
     );
-    expect((await readProfileDocument(root, edited.slug))?.instructions).toContain(
-      "Always answer in Spanish.",
+    expect((await readProfileDocument(root, edited.slug))?.instructions).toBe(
+      `${LEGACY_BASE_INSTRUCTIONS_V1}\nAlways answer in Spanish.`,
     );
     expect((await readProfileDocument(root, fresh.slug))?.instructions).toBe(
       PROFILE_INSTRUCTIONS_SEED,

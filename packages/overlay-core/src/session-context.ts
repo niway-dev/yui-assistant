@@ -95,6 +95,14 @@ export const ASK_ACTION_KINDS: readonly AskActionKind[] = [
 
 /** What material the request was allowed to read, recorded by main as it built the request. */
 export interface AskSources {
+  /**
+   * Whether the profile's MATERIAL — notes, checklist and history — was
+   * assembled into the request. This does not track the instructions layer:
+   * a profile's own instructions may still have been composed into the
+   * system prompt (`policy.profileInstructions`) without this flag being
+   * set, because an action like `analyze-screen` sends instructions but not
+   * material.
+   */
   profile: boolean;
   transcript: "none" | "bounded";
   image: boolean;

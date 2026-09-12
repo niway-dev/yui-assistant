@@ -400,6 +400,58 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     });
   });
 
+  /**
+   * `analyze-screen` sends the profile's instructions but never its notes,
+   * checklist or history (`resolveSourcePolicy`'s `profileMaterial: false`
+   * for this action). The `sources.profile` badge flag must reflect that
+   * material boundary, not the instructions layer, or the Profile badge
+   * over-claims what actually travelled with the question.
+   */
+  it("records sources.profile as false for analyze-screen, since only instructions (not material) were sent", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Analyze screen profile" });
+    const eventLog = fakeEventLog();
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+        })(),
+    };
+    await drain(
+      runAsk(
+        {
+          profileSlug: profile.slug,
+          action: "analyze-screen",
+          question: null,
+          imageRef: "screenshots/x.png",
+        },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(
+            vi.fn(
+              async (): Promise<ReasoningSessionResult> => ({
+                ok: true,
+                port,
+                modelId: "gemini-2.5-flash",
+                reasoningMode: "gemini",
+              }),
+            ),
+          ),
+          readScreenshotAsDataUrl: vi.fn(async () => "data:image/png;base64,AA=="),
+          getLocale: () => "en",
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(vi.mocked(eventLog.append).mock.calls.at(0)?.[0]).toMatchObject({
+      kind: "ask",
+      action: "analyze-screen",
+      sources: { profile: false, transcript: "none", image: true },
+    });
+  });
+
   it("step 4: a confidential-gate refusal yields 'refused' and appends nothing to the durable log", async () => {
     const profile = await createProfile(profilesRoot, {
       name: "Confidential meeting",

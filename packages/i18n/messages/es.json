@@ -279,7 +279,7 @@
     "sourceLiveCall": "Llamada",
     "sourceLiveCallTitle": "Al asistente se le envió la parte reciente de la conversación de esta llamada, hasta el momento en que preguntaste.",
     "sourceProfile": "Perfil",
-    "sourceProfileTitle": "Al asistente se le enviaron las instrucciones, notas, lista y el historial de este perfil.",
+    "sourceProfileTitle": "Al asistente se le enviaron las notas, la lista de control y el historial de este perfil.",
     "sourceGeneral": "General",
     "sourceGeneralTitle": "Solo tu pregunta. Ni transcripción, ni notas, ni lista, ni historial salieron de este equipo.",
     "checklistItem": "Elemento de la lista {itemId}",
@@ -425,7 +425,6 @@
     "sessionStarted": "{time} · sesión iniciada",
     "comingSoon": "Esta pestaña llega en la próxima actualización.",
     "composerPlaceholder": "Pregunta sobre la llamada, tus notas o la pantalla",
-    "capture": "Capturar",
     "saveScreenshot": "Guardar una captura en el hilo"
   }
 }

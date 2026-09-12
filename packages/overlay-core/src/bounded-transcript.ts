@@ -47,6 +47,17 @@ export interface BoundedTranscript {
 
 export const EMPTY_TRANSCRIPT_PLACEHOLDER = "(nothing captured yet in this session)";
 export const FOCUS_MARKER = "--- most recent ---";
+/**
+ * Prefixed to a single turn's text when it alone exceeds `maxChars` and the
+ * char-trim loop below has nothing left to drop a whole turn of (`turns.length`
+ * is already 1). The trim loop only removes whole turns, so one uninterrupted
+ * speaker producing more text than the budget would otherwise escape it
+ * entirely. This marker plays the same role as the `(earlier conversation
+ * omitted: ...)` line above the turns, but inside a single turn's own text,
+ * cutting from the FRONT and keeping the tail — the most recent words are the
+ * ones that matter in a live call.
+ */
+export const TURN_TRUNCATION_MARKER = "(earlier words in this turn omitted) ";
 
 export function formatClock(epochMs: number): string {
   const d = new Date(epochMs);
@@ -101,6 +112,27 @@ export function buildBoundedTranscript(
   if (turns.length > options.maxTurns) turns = turns.slice(turns.length - options.maxTurns);
   while (turns.length > 1 && renderTurns(turns, options.focusTurns).length > options.maxChars) {
     turns = turns.slice(1);
+  }
+
+  // The loop above only drops whole turns, so a single uninterrupted speaker
+  // producing more text than `maxChars` survives it unbounded (turns.length
+  // stays 1, the loop's guard never fires). Truncate that lone turn's text
+  // from the front instead — this is a data-loss guard, not a turn-count one,
+  // so `omittedTurns` (below) is correctly still 0: no whole turn was
+  // dropped.
+  if (turns.length === 1) {
+    const rendered = renderTurns(turns, options.focusTurns);
+    if (rendered.length > options.maxChars) {
+      const turn = turns[0]!;
+      const overhead = rendered.length - turn.text.length;
+      const budgetForText = Math.max(
+        0,
+        options.maxChars - overhead - TURN_TRUNCATION_MARKER.length,
+      );
+      const truncatedText =
+        TURN_TRUNCATION_MARKER + turn.text.slice(turn.text.length - budgetForText);
+      turns = [{ ...turn, text: truncatedText }];
+    }
   }
 
   const omittedTurns = total - turns.length;

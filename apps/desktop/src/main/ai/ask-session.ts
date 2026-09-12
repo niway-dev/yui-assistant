@@ -284,7 +284,7 @@ export async function* runAsk(
     // instruction's text just to detect and hide it — the fix belongs here,
     // at the source, not in every renderer that reads the log.
     const sources: AskSources = {
-      profile: policy.profileInstructions,
+      profile: policy.profileMaterial,
       transcript: policy.transcript,
       image: imageRef !== null,
     };

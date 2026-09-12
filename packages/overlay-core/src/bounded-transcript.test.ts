@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BOUNDED_TRANSCRIPT_DEFAULTS,
+  TURN_TRUNCATION_MARKER,
   buildBoundedTranscript,
   formatClock,
   mergeTurns,
@@ -96,6 +97,28 @@ describe("buildBoundedTranscript", () => {
     expect(byChars.includedTurns).toBeLessThan(10);
     expect(byChars.text.length).toBeLessThanOrEqual(120 + 80); // the omitted line is added after trimming
     expect(byChars.text).toContain("turn-9");
+  });
+
+  /**
+   * A single uninterrupted speaker merges into one turn (`mergeTurns`), and
+   * the char-trim loop above only drops whole turns — guarded by
+   * `turns.length > 1` — so it never fires when exactly one turn remains.
+   * Without a front-truncation fallback that one turn's unbounded length
+   * silently exceeds `maxChars`, exactly the unbounded-payload problem this
+   * module exists to prevent.
+   */
+  it("truncates a single turn that alone exceeds maxChars, keeping the tail and marking the cut", () => {
+    const longText = Array.from({ length: 500 }, (_, i) => `word${i}`).join(" ");
+    const events: SessionEvent[] = [speech(T0, "them", longText)];
+
+    const result = buildBoundedTranscript(events, { ...opts, maxChars: 200, focusTurns: 0 });
+
+    expect(result.text.length).toBeLessThanOrEqual(200);
+    expect(result.text).toContain(TURN_TRUNCATION_MARKER);
+    expect(result.text.endsWith(longText.slice(-20))).toBe(true);
+    // No whole turn was dropped — only this one turn's text was cut down.
+    expect(result.omittedTurns).toBe(0);
+    expect(result.includedTurns).toBe(1);
   });
 
   it("prepends a recap checkpoint and drops turns it already covers", () => {

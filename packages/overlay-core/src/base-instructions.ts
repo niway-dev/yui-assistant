@@ -34,4 +34,5 @@ export const PROFILE_INSTRUCTIONS_SEED = `Describe here who you are and how you 
 Facts you want the assistant to use during calls (prices, dates, names) go in
 the notes of this profile, not here.`;
 
+/** Compatibility alias for `PROFILE_INSTRUCTIONS_SEED` — `createProfile`'s documented default, still referenced by other blocks. New code should prefer `PROFILE_INSTRUCTIONS_SEED` directly. */
 export const BASE_INSTRUCTIONS = PROFILE_INSTRUCTIONS_SEED;

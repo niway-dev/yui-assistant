@@ -217,6 +217,28 @@ describe("AskBubble source badges", () => {
     expect(screen.getByRole("list", sources)).toHaveTextContent(messages.en.thread.sourceScreen);
   });
 
+  /**
+   * `analyze-screen` sends the profile's instructions but never its notes,
+   * checklist or history (`ask-session.ts` now records `sources.profile`
+   * from `policy.profileMaterial`). The badge row must show Screen only —
+   * showing Profile here would claim material that never travelled.
+   */
+  it("shows the Screen badge only for an analyze-screen answer with sources.profile false", () => {
+    installFakeApi();
+    const row = {
+      ...COMPLETED,
+      attachedScreenshot: { imageRef: "screenshots/a.png", t: 1 },
+      sources: { profile: false, transcript: "none", image: true },
+    } satisfies AskThreadRow;
+    renderWithProviders(<AskBubble row={row} focused={false} locale="en" />);
+
+    const badges = screen.getByRole("list", sources);
+    expect(badges).toHaveTextContent(messages.en.thread.sourceScreen);
+    expect(badges).not.toHaveTextContent(messages.en.thread.sourceProfile);
+    expect(badges).not.toHaveTextContent(messages.en.thread.sourceLiveCall);
+    expect(badges).not.toHaveTextContent(messages.en.thread.sourceGeneral);
+  });
+
   it("does not report a screen for an ask that carried none", () => {
     installFakeApi();
     renderWithProviders(<AskBubble row={withMode("general")} focused={false} locale="en" />);

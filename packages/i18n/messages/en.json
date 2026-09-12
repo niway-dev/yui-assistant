@@ -279,7 +279,7 @@
     "sourceLiveCall": "Live call",
     "sourceLiveCallTitle": "The assistant was sent the recent part of this call's conversation, up to the moment you asked.",
     "sourceProfile": "Profile",
-    "sourceProfileTitle": "The assistant was sent this profile's instructions, notes, checklist and history.",
+    "sourceProfileTitle": "The assistant was sent this profile's notes, checklist and history.",
     "sourceGeneral": "General",
     "sourceGeneralTitle": "Your question only. No transcript, notes, checklist or history left this machine.",
     "checklistItem": "Checklist item {itemId}",
@@ -425,7 +425,6 @@
     "sessionStarted": "{time} · session started",
     "comingSoon": "This tab is coming in the next update.",
     "composerPlaceholder": "Ask about the call, your notes, or the screen",
-    "capture": "Capture",
     "saveScreenshot": "Save a screenshot to the thread"
   }
 }

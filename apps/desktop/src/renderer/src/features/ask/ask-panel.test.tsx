@@ -199,6 +199,53 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     });
   });
 
+  /**
+   * The composer's own visible hint (`ask.shortcuts`) advertises "⌘/Ctrl +
+   * Enter: analyze screen" — this exercises that exact chord through the
+   * input, not just the global shortcut, and confirms plain Enter still
+   * behaves as a general Ask.
+   */
+  it("runs Analyze screen on Cmd/Ctrl+Enter in the composer", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "Solve this code problem");
+    await user.type(input, "{Control>}{Enter}{/Control}");
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.captureScreenshotForAskCalls).toBe(1);
+    expect(state.askCalls[0]).toMatchObject({
+      action: "analyze-screen",
+      question: "Solve this code problem",
+      imageRef: "screenshots/ask-capture.png",
+    });
+  });
+
+  it("still sends a plain Ask on Enter alone, unaffected by the Cmd/Ctrl+Enter chord", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "A different question{Enter}");
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.captureScreenshotForAskCalls).toBe(0);
+    expect(state.askCalls[0]).toMatchObject({
+      action: "ask",
+      question: "A different question",
+      mode: "general",
+    });
+  });
+
   it("captures and sends an image when the screen-analysis shortcut fires", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({

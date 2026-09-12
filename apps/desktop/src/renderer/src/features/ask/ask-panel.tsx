@@ -244,10 +244,14 @@ export function AskPanel({
           value={isAsking ? "" : question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !(event.metaKey || event.ctrlKey)) {
+            if (event.key !== "Enter") return;
+            if (event.metaKey || event.ctrlKey) {
               event.preventDefault();
-              submit("general");
+              analyzeScreen();
+              return;
             }
+            event.preventDefault();
+            submit("general");
           }}
           placeholder={
             isAsking ? t("ask.processing") : (placeholder ?? t("ask.questionPlaceholder"))
