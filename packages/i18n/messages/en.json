@@ -289,7 +289,11 @@
     "checklistItem": "Checklist item {itemId}",
     "captureButton": "Capture screenshot",
     "capturing": "Capturing…",
-    "captureUnavailable": "No screen source is available to capture."
+    "captureUnavailable": "No screen source is available to capture.",
+    "explainSolution": "Explain solution",
+    "explanationLabel": "Explanation",
+    "explanationPending": "Preparing the explanation…",
+    "explainUnavailable": "Explanation unavailable for this answer."
   },
   "ask": {
     "title": "Ask",

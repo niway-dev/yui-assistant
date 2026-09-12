@@ -351,3 +351,36 @@ describe("Panel — the askAboutTheCall shortcut", () => {
     expect(composer).not.toHaveFocus();
   });
 });
+
+/**
+ * The explain control is threaded from the thread's own row, through
+ * `ThreadTab`, to `AskPanel`'s imperative `explain` — the composer's single
+ * `useAsk` instance runs it, exactly like any other ask.
+ */
+describe("Panel — Explain solution", () => {
+  it("Explain solution on a thread answer sends an explain action for that askId", async () => {
+    const user = userEvent.setup();
+    const state = installPanelApi({ askEvents: [] });
+    const explainRow: SessionEvent = {
+      kind: "ask",
+      t: 1,
+      question: "q",
+      answer: "a",
+      askId: "a1",
+      evidenceRef: "evidence/a1.json",
+      action: "ask",
+    };
+    await renderPanel({ events: [explainRow] });
+
+    await user.click(
+      await screen.findByRole("button", { name: messages.en.thread.explainSolution }),
+    );
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({
+      action: "explain",
+      parentAskId: "a1",
+      question: null,
+    });
+    expect(state.askCalls[0]!.captureCutoff).toBeNull();
+  });
+});

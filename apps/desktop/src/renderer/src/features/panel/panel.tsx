@@ -75,6 +75,11 @@ export function Panel(props: PanelProps) {
   const [pendingAsk, setPendingAsk] = useState<(PendingAsk & { t: number }) | null>(null);
   const pendingRef = useRef<(PendingAsk & { t: number }) | null>(null);
   const [askStartCount, setAskStartCount] = useState(0);
+  // The seam an Explain control (`AskBubble`'s `onExplain`, threaded through
+  // `ThreadTab`/`ThreadView`) reaches into the composer's own `useAsk`
+  // instance through — see `AskPanel`'s `explainRequestRef` doc comment for
+  // why this has to be one instance rather than a second hook.
+  const explainRequestRef = useRef<((parentAskId: string) => void) | null>(null);
   const onPendingAskChange = useCallback((pending: PendingAsk | null): void => {
     const previous = pendingRef.current;
     let next: (PendingAsk & { t: number }) | null;
@@ -99,13 +104,21 @@ export function Panel(props: PanelProps) {
   useEffect(() => {
     const pending = pendingRef.current;
     if (!pending) return;
-    const landed = props.events.some(
-      (event) =>
-        event.kind === "ask" &&
-        event.t >= pending.t &&
-        event.question === pending.question &&
-        event.answer === pending.answer,
-    );
+    const landed =
+      pending.action === "explain"
+        ? props.events.some(
+            (event) =>
+              event.kind === "explanation" &&
+              event.parentAskId === pending.parentAskId &&
+              event.text === pending.answer,
+          )
+        : props.events.some(
+            (event) =>
+              event.kind === "ask" &&
+              event.t >= pending.t &&
+              event.question === pending.question &&
+              event.answer === pending.answer,
+          );
     if (!landed) return;
     pendingRef.current = null;
     setPendingAsk(null);
@@ -189,6 +202,12 @@ export function Panel(props: PanelProps) {
             events={props.events}
             sessionStartedAt={props.sessionStartedAt}
             pendingAsk={pendingAsk}
+            onExplain={(id) => explainRequestRef.current?.(id)}
+            pendingExplanation={
+              pendingAsk?.action === "explain" && pendingAsk.parentAskId
+                ? { parentAskId: pendingAsk.parentAskId, text: pendingAsk.answer }
+                : null
+            }
           />
         ) : props.tab === "answers" ? (
           <AnswersTab events={props.events} />
@@ -201,6 +220,7 @@ export function Panel(props: PanelProps) {
         <AskPanel
           placeholder={t("panel.composerPlaceholder")}
           onPendingAskChange={onPendingAskChange}
+          explainRequestRef={explainRequestRef}
         />
       </footer>
     </section>

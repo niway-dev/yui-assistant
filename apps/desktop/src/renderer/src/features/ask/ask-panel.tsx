@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { MutableRefObject } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { BookOpenText, Camera, ImagePlus, ListChecks, PenLine, Sparkles } from "lucide-react";
 import { useSession } from "@renderer/features/session/session-context";
@@ -39,6 +40,14 @@ export interface AskPanelProps {
    * exists to prevent.
    */
   onPendingAskChange?(pending: PendingAsk | null): void;
+  /**
+   * The composer owns the single `useAsk` instance, so a request to explain
+   * an existing answer — an ask like any other — must run through this
+   * instance rather than a second one that would fight over the `ask:chunk`
+   * stream (a single active id filters it). On mount this component
+   * publishes the imperative function the thread calls to start one.
+   */
+  explainRequestRef?: MutableRefObject<((parentAskId: string) => void) | null>;
 }
 
 export interface PendingAsk {
@@ -46,6 +55,8 @@ export interface PendingAsk {
   question: string | null;
   /** The named action that produced this exchange (spec 2026-09-11 §4). */
   action: AskAction;
+  /** Set only for an `explain` ask: the `askId` of the answer being explained. */
+  parentAskId?: string;
   /** Empty until the first token arrives. */
   answer: string;
   /**
@@ -62,6 +73,7 @@ export function AskPanel({
   disabled = false,
   placeholder,
   onPendingAskChange,
+  explainRequestRef,
 }: AskPanelProps = {}) {
   const t = useTranslations();
   const { currentSession } = useSession();
@@ -71,9 +83,11 @@ export function AskPanel({
   // answer streams. An object rather than a bare string because `null` is a
   // legitimate question (the "about the call" shortcut types nothing) and
   // must be distinguishable from "nothing in flight".
-  const [inFlight, setInFlight] = useState<{ question: string | null; action: AskAction } | null>(
-    null,
-  );
+  const [inFlight, setInFlight] = useState<{
+    question: string | null;
+    action: AskAction;
+    parentAskId?: string;
+  } | null>(null);
   // The capture bridge resolves before `useAsk` has entered its streaming
   // state. Keep that small gap single-flight too: a held global shortcut must
   // not create two screenshots/asks before the first request reaches main.
@@ -165,6 +179,24 @@ export function AskPanel({
 
   useEffect(() => window.api.ask.onAnalyzeScreen(analyzeScreen), [analyzeScreen]);
 
+  // The imperative seam the thread calls to run Explain through this one
+  // `useAsk` instance (see `AskPanelProps.explainRequestRef`'s doc comment).
+  // Guarded exactly like every other entry point above — a disabled composer
+  // or one already streaming refuses silently rather than stacking a second
+  // run onto the active one.
+  useEffect(() => {
+    if (!explainRequestRef) return;
+    explainRequestRef.current = (parentAskId: string) => {
+      if (isDisabled || !profileSlug || isAsking) return;
+      setCaptureFailed(false);
+      setInFlight({ question: null, action: "explain", parentAskId });
+      ask({ profileSlug, action: "explain", question: null, parentAskId });
+    };
+    return () => {
+      explainRequestRef.current = null;
+    };
+  }, [ask, explainRequestRef, isAsking, isDisabled, profileSlug]);
+
   // The deliberate manual capture the roadmap keeps: a `screen` event that
   // belongs to nobody's question, filed in the thread as a record. It is the
   // only remaining caller of `thread.captureScreenshot` during a session now
@@ -190,6 +222,7 @@ export function AskPanel({
         onPendingAskChange?.({
           question: inFlight.question,
           action: inFlight.action,
+          parentAskId: inFlight.parentAskId,
           answer: state.text,
           settled: false,
         });
@@ -198,6 +231,7 @@ export function AskPanel({
         onPendingAskChange?.({
           question: inFlight.question,
           action: inFlight.action,
+          parentAskId: inFlight.parentAskId,
           answer: state.text,
           settled: true,
         });

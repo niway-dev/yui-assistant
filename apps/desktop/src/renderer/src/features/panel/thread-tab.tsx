@@ -31,6 +31,8 @@ export function ThreadTab({
   events,
   sessionStartedAt,
   pendingAsk,
+  onExplain,
+  pendingExplanation,
 }: {
   events: readonly SessionEvent[];
   /** `CurrentSession.startedAt` — main's own timestamp, never one this window invents. */
@@ -41,8 +43,15 @@ export function ThreadTab({
    * renderer-only: the durable event replaces it through the normal IPC
    * broadcast, and it carries no `mode`, so no source badge claims anything
    * about a request that has not finished.
+   *
+   * Not synthesized when `action === "explain"` — an explanation is not a
+   * row of its own, it renders under its parent answer via
+   * `pendingExplanation` instead.
    */
   pendingAsk?: { question: string | null; action: AskAction; answer: string; t: number } | null;
+  /** Forwarded to `ThreadView` — see its own doc comment. */
+  onExplain?: (askId: string) => void;
+  pendingExplanation?: { parentAskId: string; text: string } | null;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -80,7 +89,7 @@ export function ThreadTab({
       <ThreadView
         ref={threadRef}
         events={
-          pendingAsk
+          pendingAsk && pendingAsk.action !== "explain"
             ? [
                 ...events,
                 {
@@ -94,6 +103,8 @@ export function ThreadTab({
             : events
         }
         className={styles.threadScroll}
+        onExplain={onExplain}
+        pendingExplanation={pendingExplanation}
       />
     </div>
   );

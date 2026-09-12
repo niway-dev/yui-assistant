@@ -1,6 +1,6 @@
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
-import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -308,6 +308,71 @@ describe("AskBubble source badges", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual([messages.en.thread.sourceLiveCall, messages.en.thread.sourceProfile]);
+  });
+});
+
+/**
+ * The control that requests the additional reasoning behind an answer
+ * (spec 2026-09-11 §5.2). Its four conditions guard against the likeliest
+ * defect: the answer must be complete, evidenced and not itself an
+ * explanation, and it must not already carry one.
+ */
+describe("AskBubble explain", () => {
+  const EXPLAIN_BASE = {
+    kind: "ask",
+    t: 1,
+    question: "q",
+    answer: "a",
+    askId: "a1",
+    evidenceRef: "evidence/a1.json",
+    action: "ask",
+  } satisfies AskThreadRow;
+
+  it("offers Explain solution only for a completed, evidenced, non-explain row without an explanation", () => {
+    installFakeApi();
+    const onExplain = vi.fn();
+    const { unmount: unmount1 } = renderWithProviders(
+      <AskBubble row={EXPLAIN_BASE} focused={false} locale="en" onExplain={onExplain} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: messages.en.thread.explainSolution }));
+    expect(onExplain).toHaveBeenCalledWith("a1");
+    unmount1();
+
+    const { unmount: unmount2 } = renderWithProviders(
+      <AskBubble
+        row={{ ...EXPLAIN_BASE, explanation: { text: "because", t: 2 } }}
+        focused={false}
+        locale="en"
+        onExplain={onExplain}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
+    expect(screen.getByText("because")).toBeInTheDocument();
+    unmount2();
+
+    renderWithProviders(
+      <AskBubble
+        row={{ ...EXPLAIN_BASE, evidenceRef: undefined }}
+        focused={false}
+        locale="en"
+        onExplain={onExplain}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
+  });
+
+  it("renders a pending explanation block while it streams", () => {
+    installFakeApi();
+    renderWithProviders(
+      <AskBubble
+        row={{ kind: "ask", t: 1, question: "q", answer: "a", askId: "a1", evidenceRef: "e" }}
+        focused={false}
+        locale="en"
+        pendingExplanation="partial"
+      />,
+    );
+    expect(screen.getByText("partial")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
   });
 });
 

@@ -105,6 +105,24 @@ describe("AnswersTab", () => {
     expect(row).toHaveTextContent(typedButSimilar.question);
   });
 
+  it("renders an explanation under its answer, with the explanationLabel heading", () => {
+    const askWithId = { ...EARLIER_TYPED_ASK, askId: "a1" } as const;
+    const explanationEvent = {
+      t: 26_000,
+      kind: "explanation",
+      explanationId: "e1",
+      parentAskId: "a1",
+      text: "because of the retry budget",
+      modelId: "m1",
+    } as const;
+
+    renderAnswersTab([askWithId, explanationEvent]);
+
+    const row = screen.getByTestId("answers-row");
+    expect(row).toHaveTextContent(messages.en.thread.explanationLabel);
+    expect(row).toHaveTextContent(explanationEvent.text);
+  });
+
   it("shows panel.answersEmpty, not panel.comingSoon, when nothing has been asked", () => {
     renderAnswersTab([SPEECH]);
 

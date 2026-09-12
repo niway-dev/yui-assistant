@@ -40,6 +40,10 @@ export interface ThreadViewProps {
    * identical props.
    */
   className?: string;
+  /** Requests the additional reasoning behind one row's answer (`AskBubble`'s own `onExplain`). Threaded straight through — this component has no opinion on which row owns the request. */
+  onExplain?: (askId: string) => void;
+  /** The in-flight explanation's text, and which row's `askId` it belongs to — rendered under that one parent row only, never the newest one (spec 2026-09-11 §5.2). */
+  pendingExplanation?: { parentAskId: string; text: string } | null;
 }
 
 type AskRow = Extract<ThreadRow, { kind: "ask" }>;
@@ -68,7 +72,7 @@ type AskRow = Extract<ThreadRow, { kind: "ask" }>;
  * never call the handle at all.
  */
 export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function ThreadView(
-  { events, options, className },
+  { events, options, className, onExplain, pendingExplanation },
   ref,
 ) {
   const t = useTranslations();
@@ -166,6 +170,14 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
             row={row}
             locale={locale}
             focused={row.kind === "ask" && rowKey(row) === focusedAskKey}
+            onExplain={onExplain}
+            pendingExplanation={
+              row.kind === "ask" &&
+              pendingExplanation &&
+              pendingExplanation.parentAskId === row.askId
+                ? pendingExplanation.text
+                : undefined
+            }
           />
         ))
       )}
@@ -177,10 +189,14 @@ function ThreadRowView({
   row,
   locale,
   focused,
+  onExplain,
+  pendingExplanation,
 }: {
   row: ThreadRow;
   locale: string;
   focused: boolean;
+  onExplain?: (askId: string) => void;
+  pendingExplanation?: string;
 }) {
   switch (row.kind) {
     case "speech":
@@ -188,7 +204,15 @@ function ThreadRowView({
     case "screen":
       return <ScreenshotThumbnail row={row} locale={locale} />;
     case "ask":
-      return <AskBubble row={row} focused={focused} locale={locale} />;
+      return (
+        <AskBubble
+          row={row}
+          focused={focused}
+          locale={locale}
+          onExplain={onExplain}
+          pendingExplanation={pendingExplanation}
+        />
+      );
     case "checklist":
       return <ChecklistNotice row={row} />;
     default: {

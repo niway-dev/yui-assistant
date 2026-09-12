@@ -1,5 +1,5 @@
 import { useTranslations } from "@invisible-assistant/i18n";
-import { isAskEvent } from "@invisible-assistant/overlay-core/session-context";
+import { isAskEvent, isExplanationEvent } from "@invisible-assistant/overlay-core/session-context";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
 import { askRowLabelKey } from "@renderer/features/thread/ask-row-label";
 import type { SessionEvent } from "@shared/types";
@@ -34,18 +34,31 @@ export function AnswersTab({ events }: AnswersTabProps) {
     .slice()
     .sort((a, b) => a.t - b.t);
 
+  // Keyed by `parentAskId` — the durable link an explanation carries back to
+  // the answer it explains (`session-context.ts`'s `ExplanationEvent`).
+  const explanations = new Map(events.filter(isExplanationEvent).map((e) => [e.parentAskId, e]));
+
   if (asks.length === 0) {
     return <p className={styles.empty}>{t("panel.answersEmpty")}</p>;
   }
 
   return (
     <ul className={styles.list} data-testid="answers-list">
-      {asks.map((ask) => (
-        <li key={`ask-${ask.t}`} className={styles.row} data-testid="answers-row">
-          <p className={styles.question}>{ask.question ?? t(askRowLabelKey(ask.action))}</p>
-          <AnswerMarkdown text={ask.answer} />
-        </li>
-      ))}
+      {asks.map((ask) => {
+        const explanation = ask.askId ? explanations.get(ask.askId) : undefined;
+        return (
+          <li key={`ask-${ask.t}`} className={styles.row} data-testid="answers-row">
+            <p className={styles.question}>{ask.question ?? t(askRowLabelKey(ask.action))}</p>
+            <AnswerMarkdown text={ask.answer} />
+            {explanation && (
+              <div className={styles.explanation} data-testid="explanation">
+                <p className={styles.explanationLabel}>{t("thread.explanationLabel")}</p>
+                <AnswerMarkdown text={explanation.text} />
+              </div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

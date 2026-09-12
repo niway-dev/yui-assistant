@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
+import { Button } from "@renderer/ui/button";
 import { AnswerMarkdown } from "./answer-markdown";
 import { askRowLabelKey } from "./ask-row-label";
 import { rowKey } from "./row-key";
@@ -16,6 +17,15 @@ interface AskBubbleProps {
   focused: boolean;
   /** A prop rather than `useLocale()`, for the reason `speech-bubble.tsx` gives. */
   locale: string;
+  /** Requests the additional reasoning behind this row's answer (spec 2026-09-11 §5.2). Absent when nothing above owns an `explain` ask (e.g. the History detail view, or a session with no `useAsk` instance to run it through). */
+  onExplain?: (askId: string) => void;
+  /**
+   * The provisional explanation text for *this* row while one streams —
+   * `undefined` means no explain is in flight for this row at all,
+   * `null`/`""` means it is in flight with no text yet (renders the pending
+   * line), and a non-empty string is the text streamed so far.
+   */
+  pendingExplanation?: string | null;
 }
 
 /**
@@ -28,7 +38,7 @@ interface AskBubbleProps {
  * *completed* asks are ever navigable (`thread-view.tsx`'s
  * `focusPreviousAnswer`/`focusNextAnswer`), matching that same distinction.
  */
-function AskBubbleImpl({ row, focused, locale }: AskBubbleProps) {
+function AskBubbleImpl({ row, focused, locale, onExplain, pendingExplanation }: AskBubbleProps) {
   const t = useTranslations();
   const renderCount = useRenderCount();
   const isCompleted = row.answer.length > 0;
@@ -68,6 +78,34 @@ function AskBubbleImpl({ row, focused, locale }: AskBubbleProps) {
           no request to report on, and a badge that appeared before the
           material had been sent would be a promise rather than a record. */}
       {isCompleted && <SourceBadges row={row} />}
+      {isCompleted && (row.explanation || pendingExplanation) && (
+        <div className={styles.explanation} data-testid="explanation">
+          <p className={styles.explanationLabel}>{t("thread.explanationLabel")}</p>
+          {row.explanation ? (
+            <AnswerMarkdown text={row.explanation.text} />
+          ) : pendingExplanation ? (
+            <AnswerMarkdown text={pendingExplanation} />
+          ) : (
+            <p className={styles.pending}>{t("thread.explanationPending")}</p>
+          )}
+        </div>
+      )}
+      {isCompleted &&
+        onExplain &&
+        row.askId &&
+        row.evidenceRef &&
+        row.action !== "explain" &&
+        !row.explanation &&
+        pendingExplanation === undefined && (
+          <Button
+            type="button"
+            variant="ghost"
+            className={styles.explainButton}
+            onClick={() => onExplain(row.askId!)}
+          >
+            {t("thread.explainSolution")}
+          </Button>
+        )}
     </div>
   );
 }
@@ -82,6 +120,10 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.mode === next.row.mode &&
     prev.row.action === next.row.action &&
     prev.row.sources === next.row.sources &&
+    prev.row.evidenceRef === next.row.evidenceRef &&
+    prev.row.explanation === next.row.explanation &&
+    prev.onExplain === next.onExplain &&
+    prev.pendingExplanation === next.pendingExplanation &&
     prev.focused === next.focused
   );
 }
