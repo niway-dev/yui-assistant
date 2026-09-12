@@ -6538,7 +6538,22 @@ error, fields)` and `startTimer()`, fanning out to registered sinks. A record
 | i18n parity                               | `2 passed`                                                         |
 | `bun run verify`                          | exit 0                                                             |
 
-Desktop went 872 → 946 tests across the block (+74). Twelve commits, 49 files.
+Desktop went 872 → 957 tests across the block (+85). Fourteen commits.
+
+A final whole-branch review then found that the **error channel was empty**, and
+both findings came from this spec's own vagueness rather than from its
+execution. An unexpected exception in `ask.ipc.ts`'s catch — the path a
+provider throwing synchronously or an iterator rejecting mid-stream takes,
+which is exactly the class the 2026-09-11 incident belongs to — logged nothing
+at all. And `ask.failed`/`capture.failed` passed the error text as an ordinary
+field, so the allowlist did its job and turned it into `messageChars: 412`: a
+log saying an ask failed after 41 seconds for 412 unknown characters of reason.
+Error messages and stacks have their own scrubbed, capped channel precisely for
+this, and nothing was using it. The same review found the "overall" deadline was
+re-armed per chunk, making it an inter-chunk deadline rather than a wall-clock
+budget — a stream dripping one empty delta every 119 seconds would never have
+ended, so the claim that a failure can no longer last for ever was not yet true.
+All three, plus six smaller items, were fixed in one wave and re-reviewed.
 
 Each task was implemented by a fresh subagent and reviewed by a second against
 its own brief. Two reviews found defects in the **plan's own design** rather
