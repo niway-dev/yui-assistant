@@ -143,3 +143,23 @@ describe("explanation rendering", () => {
     expect(md).toContain("gone");
   });
 });
+
+describe("recap rendering", () => {
+  it("renders a heading with the coverage clock range followed by the recap text", () => {
+    const events: SessionEvent[] = [
+      {
+        kind: "recap",
+        t: 5,
+        recapId: "r1",
+        coverageStartMs: 1_000,
+        coverageEndMs: 61_000,
+        text: "## Summary\nThey agreed on X.",
+        modelId: "m",
+        chunks: 1,
+      },
+    ];
+    const md = renderTranscriptMarkdown(SESSION, events);
+    expect(md).toContain("## Recap (");
+    expect(md).toContain("They agreed on X.");
+  });
+});

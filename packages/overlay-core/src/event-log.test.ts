@@ -311,3 +311,31 @@ describe("explanation event validation", () => {
     );
   });
 });
+
+describe("recap event validation", () => {
+  it("accepts a well-formed recap event and rejects one missing coverageEndMs", () => {
+    expect(
+      isValidSessionEvent({
+        kind: "recap",
+        t: 1,
+        recapId: "r1",
+        coverageStartMs: 0,
+        coverageEndMs: 100,
+        text: "## Summary\nx",
+        modelId: "m",
+        chunks: 1,
+      }),
+    ).toBe(true);
+    expect(
+      isValidSessionEvent({
+        kind: "recap",
+        t: 1,
+        recapId: "r1",
+        coverageStartMs: 0,
+        text: "## Summary\nx",
+        modelId: "m",
+        chunks: 1,
+      }),
+    ).toBe(false);
+  });
+});

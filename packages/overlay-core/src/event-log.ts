@@ -29,7 +29,10 @@ const VALID_KINDS: ReadonlySet<SessionEventKind> = new Set([
   "ask",
   "checklist",
   "explanation",
+  "recap",
 ]);
+
+const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function isAskSources(value: unknown): value is AskSources {
   if (typeof value !== "object" || value === null) return false;
@@ -83,6 +86,17 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
         typeof record.parentAskId === "string" &&
         typeof record.text === "string" &&
         typeof record.modelId === "string"
+      );
+    case "recap":
+      return (
+        typeof record.recapId === "string" &&
+        isFiniteNumber(record.coverageStartMs) &&
+        isFiniteNumber(record.coverageEndMs) &&
+        (record.predecessorRecapId === undefined ||
+          typeof record.predecessorRecapId === "string") &&
+        typeof record.text === "string" &&
+        typeof record.modelId === "string" &&
+        isFiniteNumber(record.chunks)
       );
     default:
       return false;

@@ -243,6 +243,9 @@ function ThreadRowView({
       );
     case "checklist":
       return <ChecklistNotice row={row} />;
+    case "recap":
+      // No-op: the Recap row's UI is task 5's — this block ships no caller.
+      return null;
     default: {
       const exhaustive: never = row;
       throw new Error(`thread-view.tsx: unhandled row kind: ${JSON.stringify(exhaustive)}`);

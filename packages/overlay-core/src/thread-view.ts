@@ -100,7 +100,21 @@ export interface ChecklistThreadRow {
   t: number;
 }
 
-export type ThreadRow = SpeechThreadRow | ScreenThreadRow | AskThreadRow | ChecklistThreadRow;
+export interface RecapThreadRow {
+  kind: "recap";
+  recapId: string;
+  coverageStartMs: number;
+  coverageEndMs: number;
+  text: string;
+  t: number;
+}
+
+export type ThreadRow =
+  | SpeechThreadRow
+  | ScreenThreadRow
+  | AskThreadRow
+  | ChecklistThreadRow
+  | RecapThreadRow;
 
 function toAskRow(event: AskEvent): AskThreadRow {
   return {
@@ -147,6 +161,17 @@ export function projectThread(
       }
       case "checklist": {
         rows.push({ kind: "checklist", itemId: event.itemId, status: event.status, t: event.t });
+        break;
+      }
+      case "recap": {
+        rows.push({
+          kind: "recap",
+          recapId: event.recapId,
+          coverageStartMs: event.coverageStartMs,
+          coverageEndMs: event.coverageEndMs,
+          text: event.text,
+          t: event.t,
+        });
         break;
       }
       case "explanation": {

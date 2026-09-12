@@ -26,6 +26,8 @@ export function rowKey(row: ThreadRow): string {
       return `ask-${row.t}`;
     case "checklist":
       return `checklist-${row.t}-${row.itemId}`;
+    case "recap":
+      return `recap-${row.recapId}`;
     default: {
       const exhaustive: never = row;
       throw new Error(`row-key: unhandled row kind: ${JSON.stringify(exhaustive)}`);

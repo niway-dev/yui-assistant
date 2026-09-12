@@ -10,10 +10,12 @@
  * UI projection — this module is that same idea's Markdown-shaped sibling.
  */
 
+import { formatClock } from "./bounded-transcript";
 import {
   isAskEvent,
   isChecklistEvent,
   isExplanationEvent,
+  isRecapEvent,
   isScreenEvent,
   isSpeechEvent,
   type ExplanationEvent,
@@ -105,6 +107,11 @@ export function renderTranscriptMarkdown(
       lines.push(
         `**Checklist** _(${formatTimestamp(event.t)})_: ${event.itemId} — ${event.status}`,
       );
+    } else if (isRecapEvent(event)) {
+      lines.push(
+        `## Recap (${formatClock(event.coverageStartMs)}–${formatClock(event.coverageEndMs)})`,
+      );
+      lines.push(event.text);
     } else if (isExplanationEvent(event) && orphanExplanations.has(event)) {
       // No parent ask exists anywhere in this log — render at the orphan's
       // own chronological position, with the parent id it names so a reader
