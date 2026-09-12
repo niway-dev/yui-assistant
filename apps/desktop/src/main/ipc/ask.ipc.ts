@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { BrowserWindow, ipcMain } from "electron";
 import { IPC_CHANNELS, isCaptureCutoff } from "@shared/types";
+import { ASK_ACTIONS } from "@shared/types/ask";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import {
   runAsk,
@@ -92,6 +93,13 @@ function isValidAskRequest(value: unknown): value is AskRequest {
   ) {
     return false;
   }
+  const action = candidate["action"];
+  if (action !== undefined && !(ASK_ACTIONS as readonly string[]).includes(action as string))
+    return false;
+  const hasImage = typeof candidate["imageRef"] === "string";
+  if ((action === "assist-me" || action === "explain") && hasImage) return false;
+  if (action === "analyze-screen" && !hasImage) return false;
+  if (action === "explain" && typeof candidate["parentAskId"] !== "string") return false;
   return true;
 }
 
@@ -234,7 +242,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
   ipcMain.handle(IPC_CHANNELS.askAsk, (_event, request: unknown) => {
     if (!isValidAskRequest(request)) {
       throw new Error(
-        "ask:ask expects { profileSlug: string, question: string | null, imageRef?: string | null, captureCutoff?: CaptureCutoff | null }",
+        "ask:ask expects { profileSlug, question: string | null, action?: 'ask' | 'assist-me' | 'analyze-screen' | 'explain', imageRef? (required for analyze-screen, forbidden for assist-me/explain), parentAskId? (required for explain), captureCutoff? }",
       );
     }
     const askId = randomBytes(8).toString("hex");
