@@ -46,6 +46,8 @@ export interface ThreadViewProps {
   pendingExplanation?: { parentAskId: string; text: string } | null;
   /** Which row's own explain run just failed, if any (`AskBubble`'s own `explanationFailed`). */
   failedExplainParentAskId?: string | null;
+  /** The specific failure message for the row named above (e.g. `SCREENSHOT_UNAVAILABLE`'s text) — rendered in place of the generic `thread.explainUnavailable` when present. */
+  failedExplainMessage?: string | null;
 }
 
 type AskRow = Extract<ThreadRow, { kind: "ask" }>;
@@ -74,7 +76,15 @@ type AskRow = Extract<ThreadRow, { kind: "ask" }>;
  * never call the handle at all.
  */
 export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function ThreadView(
-  { events, options, className, onExplain, pendingExplanation, failedExplainParentAskId },
+  {
+    events,
+    options,
+    className,
+    onExplain,
+    pendingExplanation,
+    failedExplainParentAskId,
+    failedExplainMessage,
+  },
   ref,
 ) {
   const t = useTranslations();
@@ -185,6 +195,11 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
               failedExplainParentAskId != null &&
               failedExplainParentAskId === row.askId
             }
+            explanationFailedMessage={
+              row.kind === "ask" && failedExplainParentAskId === row.askId
+                ? failedExplainMessage
+                : undefined
+            }
           />
         ))
       )}
@@ -199,6 +214,7 @@ function ThreadRowView({
   onExplain,
   pendingExplanation,
   explanationFailed,
+  explanationFailedMessage,
 }: {
   row: ThreadRow;
   locale: string;
@@ -206,6 +222,7 @@ function ThreadRowView({
   onExplain?: (askId: string) => void;
   pendingExplanation?: string;
   explanationFailed: boolean;
+  explanationFailedMessage?: string | null;
 }) {
   switch (row.kind) {
     case "speech":
@@ -221,6 +238,7 @@ function ThreadRowView({
           onExplain={onExplain}
           pendingExplanation={pendingExplanation}
           explanationFailed={explanationFailed}
+          explanationFailedMessage={explanationFailedMessage}
         />
       );
     case "checklist":

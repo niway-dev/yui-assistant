@@ -50,13 +50,14 @@ export interface AskPanelProps {
   explainRequestRef?: MutableRefObject<((parentAskId: string) => void) | null>;
   /**
    * Reports an explain run's genuine failure (`error`/`refused`, not a
-   * deliberate cancel), once, carrying the `askId` of the row it was
-   * about — fired instead of folding a "failed" state into `PendingAsk`
-   * itself, so a terminal failure can never be confused with an ordinary
-   * `null` "nothing in flight" report downstream. `Panel` holds it until a
-   * new ask starts or the row's own durable explanation lands.
+   * deliberate cancel), once, carrying the `askId` of the row it was about
+   * and the specific failure message (e.g. `SCREENSHOT_UNAVAILABLE`) —
+   * fired instead of folding a "failed" state into `PendingAsk` itself, so
+   * a terminal failure can never be confused with an ordinary `null`
+   * "nothing in flight" report downstream. `Panel` holds it until a new ask
+   * starts or the row's own durable explanation lands.
    */
-  onExplanationFailed?: (parentAskId: string) => void;
+  onExplanationFailed?: (parentAskId: string, message: string | null) => void;
 }
 
 export interface PendingAsk {
@@ -259,7 +260,7 @@ export function AskPanel({
           inFlight.parentAskId &&
           (state.status === "error" || state.status === "refused")
         ) {
-          onExplanationFailed?.(inFlight.parentAskId);
+          onExplanationFailed?.(inFlight.parentAskId, state.message);
         }
         setInFlight(null);
         onPendingAskChange?.(null);

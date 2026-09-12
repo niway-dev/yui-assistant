@@ -80,10 +80,24 @@ export function Panel(props: PanelProps) {
   // instance through — see `AskPanel`'s `explainRequestRef` doc comment for
   // why this has to be one instance rather than a second hook.
   const explainRequestRef = useRef<((parentAskId: string) => void) | null>(null);
-  // Which row's own explain run just failed (`AskPanel`'s `onExplanationFailed`)
-  // — at most one at a time, since a new ask (explain or otherwise) starting
-  // clears it below, exactly like `askStartCount` marks a fresh exchange.
-  const [failedExplainParentAskId, setFailedExplainParentAskId] = useState<string | null>(null);
+  // Which row's own explain run just failed, and with what specific message
+  // (`AskPanel`'s `onExplanationFailed`) — at most one at a time, since a new
+  // ask (explain or otherwise) starting clears it below, exactly like
+  // `askStartCount` marks a fresh exchange.
+  const [failedExplain, setFailedExplain] = useState<{
+    parentAskId: string;
+    message: string | null;
+  } | null>(null);
+  // Stable identity, on purpose: `AskPanel`'s own effect depends on this
+  // callback, and a fresh arrow function on every Panel render would rerun
+  // that effect every time, which calls `onPendingAskChange` with a new
+  // object every time, which sets state here, which rerenders Panel, which
+  // creates a new arrow — an infinite render loop from a single
+  // non-memoized prop, not merely a wasted render.
+  const onExplanationFailed = useCallback(
+    (parentAskId: string, message: string | null) => setFailedExplain({ parentAskId, message }),
+    [],
+  );
   const onPendingAskChange = useCallback((pending: PendingAsk | null): void => {
     const previous = pendingRef.current;
     let next: (PendingAsk & { t: number }) | null;
@@ -98,7 +112,7 @@ export function Panel(props: PanelProps) {
       next = { ...pending, t: isNewAsk && previous ? Date.now() : (previous?.t ?? Date.now()) };
       if (isNewAsk) {
         setAskStartCount((count) => count + 1);
-        setFailedExplainParentAskId(null);
+        setFailedExplain(null);
       }
     }
     pendingRef.current = next;
@@ -109,12 +123,12 @@ export function Panel(props: PanelProps) {
   // durable event any other explain lands through — no separate success path
   // needed, just clearing the stale failure once that row has one.
   useEffect(() => {
-    if (!failedExplainParentAskId) return;
+    if (!failedExplain) return;
     const landed = props.events.some(
-      (event) => event.kind === "explanation" && event.parentAskId === failedExplainParentAskId,
+      (event) => event.kind === "explanation" && event.parentAskId === failedExplain.parentAskId,
     );
-    if (landed) setFailedExplainParentAskId(null);
-  }, [props.events, failedExplainParentAskId]);
+    if (landed) setFailedExplain(null);
+  }, [props.events, failedExplain]);
 
   // The durable event replaces the provisional row: once the log holds an ask
   // that says the same thing, from this ask's own moment or later, the copy
@@ -226,7 +240,8 @@ export function Panel(props: PanelProps) {
                 ? { parentAskId: pendingAsk.parentAskId, text: pendingAsk.answer }
                 : null
             }
-            failedExplainParentAskId={failedExplainParentAskId}
+            failedExplainParentAskId={failedExplain?.parentAskId ?? null}
+            failedExplainMessage={failedExplain?.message ?? null}
           />
         ) : props.tab === "answers" ? (
           <AnswersTab events={props.events} />
@@ -240,7 +255,7 @@ export function Panel(props: PanelProps) {
           placeholder={t("panel.composerPlaceholder")}
           onPendingAskChange={onPendingAskChange}
           explainRequestRef={explainRequestRef}
-          onExplanationFailed={setFailedExplainParentAskId}
+          onExplanationFailed={onExplanationFailed}
         />
       </footer>
     </section>

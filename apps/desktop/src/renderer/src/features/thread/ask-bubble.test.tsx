@@ -376,6 +376,22 @@ describe("AskBubble explain", () => {
     expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
   });
 
+  it("shows the specific explanationFailedMessage instead of the generic explainUnavailable", () => {
+    installFakeApi();
+    renderWithProviders(
+      <AskBubble
+        row={EXPLAIN_BASE}
+        focused={false}
+        locale="en"
+        onExplain={vi.fn()}
+        explanationFailed
+        explanationFailedMessage="The original screenshot is no longer available."
+      />,
+    );
+    expect(screen.getByText("The original screenshot is no longer available.")).toBeInTheDocument();
+    expect(screen.queryByText(messages.en.thread.explainUnavailable)).toBeNull();
+  });
+
   it("renders a pending explanation block while it streams", () => {
     installFakeApi();
     renderWithProviders(

@@ -17,6 +17,7 @@ import type { AskAction } from "@shared/types/ask";
 export interface AskEvidenceSnapshot {
   version: 1;
   askId: string;
+  /** Recorded for diagnostics — a person reading a snapshot by hand — not read back by `runExplain`; the replay does not brand itself by the original action. */
   action: AskAction;
   modelId: string;
   /** The assembled system prompt exactly as sent — `assemblePayload`'s `stablePrefix`. */
@@ -25,6 +26,7 @@ export interface AskEvidenceSnapshot {
   volatileSuffix: string;
   imageRef: string | null;
   toolResults: { toolName: string; input: unknown; output: unknown }[];
+  /** Recorded for diagnostics only — not read back by `runExplain`. Do not assume the replay honours this locale: it is already baked into `systemPrompt` above, so a later locale change here would be misleading if anyone made it drive behavior. */
   locale: string;
 }
 

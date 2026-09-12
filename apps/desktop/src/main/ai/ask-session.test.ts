@@ -902,6 +902,268 @@ describe("runAsk explain", () => {
     expect(eventLog.append.mock.calls[0]![0]).toMatchObject({ answer: "ORIGINAL" });
   });
 
+  it("resolves with the snapshot's model even when the profile now names a different one", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P", model: "current-model" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await writeEvidence(sessionDir, {
+      version: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      modelId: "original-model",
+      systemPrompt: "SYS",
+      volatileSuffix: "VOL",
+      imageRef: null,
+      toolResults: [],
+      locale: "en",
+    });
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      question: null,
+      answer: "ORIGINAL",
+      evidenceRef: "evidence/parent.json",
+    });
+    const resolveProvider = vi.fn(async () => ({
+      ok: true as const,
+      port: fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]),
+      modelId: "original-model",
+      reasoningMode: "gemini" as const,
+    }));
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-model",
+        unaborted(),
+      ),
+    );
+
+    expect(resolveProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "original-model" }),
+    );
+  });
+
+  it("falls back to the profile's current model when the snapshot has none", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P", model: "current-model" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await writeEvidence(sessionDir, {
+      version: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      // Simulates an older snapshot written before `modelId` existed.
+      modelId: "",
+      systemPrompt: "SYS",
+      volatileSuffix: "VOL",
+      imageRef: null,
+      toolResults: [],
+      locale: "en",
+    });
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      question: null,
+      answer: "ORIGINAL",
+      evidenceRef: "evidence/parent.json",
+    });
+    const resolveProvider = vi.fn(async () => ({
+      ok: true as const,
+      port: fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]),
+      modelId: "current-model",
+      reasoningMode: "gemini" as const,
+    }));
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-fallback",
+        unaborted(),
+      ),
+    );
+
+    expect(resolveProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "current-model" }),
+    );
+  });
+
+  it("logs both the model actually used and the snapshot's own model on explain.started, so a substitution is visible", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P", model: "current-model" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await writeEvidence(sessionDir, {
+      version: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      modelId: "original-model",
+      systemPrompt: "SYS",
+      volatileSuffix: "VOL",
+      imageRef: null,
+      toolResults: [],
+      locale: "en",
+    });
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      question: null,
+      answer: "ORIGINAL",
+      evidenceRef: "evidence/parent.json",
+    });
+    const records: LogRecord[] = [];
+    clearSinks();
+    setLogLevel("debug");
+    registerSink({ name: "explain-model-log-collector", write: (r) => records.push(r) });
+
+    try {
+      await drain(
+        runAsk(
+          { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+          {
+            profilesRoot,
+            eventLog,
+            resolveProvider: fakeAskProviderResolver(
+              async () =>
+                ({
+                  ok: true,
+                  port: fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]),
+                  modelId: "original-model",
+                  reasoningMode: "gemini",
+                }) as const,
+            ),
+            readScreenshotAsDataUrl: vi.fn(),
+            getLocale: () => "en",
+            getSessionDir: () => sessionDir,
+          },
+          "exp-log",
+          unaborted(),
+        ),
+      );
+    } finally {
+      clearSinks();
+    }
+
+    const started = records.find((r) => r.event === "explain.started");
+    expect(started?.fields).toMatchObject({
+      model: "original-model",
+      snapshotModel: "original-model",
+    });
+  });
+
+  it("refuses a second explain for a parent that already has one, and appends nothing", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    await eventLog.append({
+      kind: "explanation",
+      t: 2,
+      explanationId: "exp-first",
+      parentAskId: "parent",
+      text: "already explained",
+      modelId: "m",
+    });
+    const resolveProvider = vi.fn();
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-second",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: "This answer already has an explanation." }]);
+    expect(resolveProvider).not.toHaveBeenCalled();
+    // Only the seeded parent `ask` and the pre-existing `explanation` — nothing new.
+    expect(eventLog.append).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborting the incoming signal mid-stream yields cancelled and appends nothing — a cancel must never read as a row failure", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+
+    const controller = new AbortController();
+    const releaseBox: { current: (() => void) | null } = { current: null };
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          await new Promise<void>((resolve) => {
+            releaseBox.current = resolve;
+          });
+          yield { type: "done" as const, text: "should not arrive", finishReason: "stop" as const };
+        })(),
+    };
+
+    const events: unknown[] = [];
+    const iterator = runAsk(
+      { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+      {
+        profilesRoot,
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(
+          async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+        ),
+        readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => "en",
+        getSessionDir: () => sessionDir,
+        deadlines: TEST_DEADLINES,
+      },
+      "exp-abort",
+      controller.signal,
+    );
+
+    for await (const event of (async function* () {
+      let count = 0;
+      for await (const event of iterator) {
+        yield event;
+        count += 1;
+        if (count === 1) {
+          controller.abort();
+          releaseBox.current?.();
+        }
+      }
+    })()) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([{ type: "text-delta", text: "partial" }, { type: "cancelled" }]);
+    // Only the seeded parent `ask` event — the cancelled explain appends nothing.
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+  });
+
   it("errors, and appends nothing, when the parent or its evidence is missing", async () => {
     const profile = await createProfile(profilesRoot, { name: "P" });
     const sessionDir = await mkdtemp(join(tmpdir(), "session-"));

@@ -6590,3 +6590,97 @@ macOS only, as every phase in this file since Phase 0.
 
 PostHog, the telemetry opt-in toggle and `deviceId` — spec section 6 and
 ADR-0013, block B. `registerSink` is the seam it plugs into.
+
+---
+
+## Assist block 2 — Explain solution
+
+**Date:** 2026-09-12
+**Status:** built and gated; not exercised against a live provider.
+
+Implements sections 5.2 and 6 of
+`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-design.md`.
+Block 3 (manual Recap) is a separate plan and is not here.
+
+### Why
+
+The product prompt tells the model to lead with the result and stop, because
+an overlay is read in the middle of a conversation. That is right for the
+moment of asking and wrong for the moment afterwards, when the person wants to
+know why the answer was what it was. Explain solution is that second moment: it
+generates **only** the additional reasoning, and it never touches the answer
+that already exists.
+
+The hard part is not generating an explanation. It is generating one that is
+about the same thing the original answer was about. By the time anyone asks,
+the profile may have been edited, the conversation has moved on, and the screen
+shows something else entirely. So the explanation replays an immutable snapshot
+rather than rebuilding the request.
+
+### What was built
+
+- **`ExplanationEvent`** — its own durable event with `explanationId`,
+  `parentAskId`, `text` and `modelId`. The thread projection folds it onto its
+  parent ask row; an orphan whose parent is absent is dropped rather than
+  rendered loose. `transcript-md.ts` renders it under its parent.
+- **`evidence-store.ts`** — every completed ask now writes
+  `evidence/<askId>.json` inside its session folder: the exact assembled system
+  prompt and user text that went to the provider, the model id, the action, the
+  image reference, the locale, and every tool result with its input correlated
+  by call id. Written atomically and **before** the `ask` event is appended, so
+  a reader never sees an event whose `evidenceRef` points at nothing. A failed
+  snapshot costs the person nothing: the ask completes without `evidenceRef`
+  and simply cannot be explained later.
+- **`runExplain`** — resolves the provider with the notes tool off, replays
+  three messages (the original user content, the original answer as an
+  assistant turn, then the explain instruction with the tool results appended),
+  and appends an `explanation` event on success. It reuses `runAsk`'s
+  run-scoped abort controller, its two deadlines and its exactly-one-terminal
+  guarantee, so an explanation cannot hang where an ask no longer can.
+- **The control** appears on a completed answer that has both an `askId` and an
+  `evidenceRef`, is not itself an explanation, and has none yet. A row failing
+  any of those shows nothing at all rather than a disabled button, because a
+  thread row is not the place to explain a capability nobody asked about. The
+  explanation streams under its own parent, and a failure is shown on the row
+  it belongs to rather than only in the composer.
+
+### Evidence
+
+| gate                                      | result                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| `bun run lint` (oxlint `--deny-warnings`) | `Found 0 warnings and 0 errors.`                                   |
+| `oxfmt --check .`                         | clean                                                              |
+| `turbo run check-types`                   | 11/11                                                              |
+| desktop suite                             | `Test Files 114 passed, 1 skipped` / `Tests 974 passed, 2 skipped` |
+| overlay-core suite                        | `457 passed`                                                       |
+| `bun run verify`                          | exit 0                                                             |
+
+Desktop went 957 → 974 tests (+17). Five commits.
+
+### Two things worth recording
+
+**The plan was stale and would have re-introduced a hang.** Its sketch of
+`runExplain` called the provider bare — no deadlines, no abort chain, no
+terminal-event guarantee — because it was written before observability block A
+existed. Implementing it literally would have put back, in the Explain path,
+precisely the defect that block had just removed from the Ask path one PR
+earlier. The dispatch carried the correction; the ruling is in that block's
+ledger.
+
+**The image is the one thing a replay still takes from the present.**
+The snapshot stores `imageRef`, not the bytes, so the screenshot is re-read
+from the session folder at replay time. A file that has gone produces an
+explicit limitation and no provider call, rather than an image-free replay that
+would sound just as confident about something it could not see. This is named
+in spec §6.1 rather than left implied.
+
+### Not verified
+
+No live provider call. Every test runs against fakes, so nothing here shows
+what the model actually produces when asked to explain its own earlier answer —
+which is the only thing that will tell us whether the feature is worth its
+tokens. macOS only.
+
+### Not in this block
+
+Manual Recap — spec §5.3 and §7, block 3.

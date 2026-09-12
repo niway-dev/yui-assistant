@@ -34,9 +34,10 @@ import type {
 import type {
   AskEvent,
   AskSources,
+  ExplanationEvent,
   SessionEvent,
 } from "@invisible-assistant/overlay-core/session-context";
-import { isAskEvent } from "@invisible-assistant/overlay-core/session-context";
+import { isAskEvent, isExplanationEvent } from "@invisible-assistant/overlay-core/session-context";
 import {
   ANALYZE_SCREEN_INSTRUCTION,
   ASSIST_ME_INSTRUCTION,
@@ -158,18 +159,24 @@ export async function* runAsk(
   askId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
-  // One clock for the whole run (spec §4.1): every event below reports `ms`
-  // from this same origin, so "time to first token" and "total time" are
-  // directly comparable in the log a person hands over after a hang.
-  const elapsed = startTimer();
   const action = effectiveAction(request);
-  const mode = request.mode ?? "context";
-  const policy = resolveSourcePolicy(action, mode);
 
   if (action === "explain") {
     yield* runExplain(request, deps, askId, signal);
     return;
   }
+
+  // One clock for the rest of this run (spec §4.1): every event below
+  // reports `ms` from this same origin, so "time to first token" and "total
+  // time" are directly comparable in the log a person hands over after a
+  // hang. Computed only past the explain branch above — `runExplain` starts
+  // its own timer, so nothing here is used on that path, and anyone adding
+  // policy enforcement above this point would otherwise believe it covers
+  // Explain too.
+  const elapsed = startTimer();
+  const mode = request.mode ?? "context";
+  const policy = resolveSourcePolicy(action, mode);
+
   if (policy.image === "required" && !request.imageRef) {
     yield { type: "error", message: "Analyze screen needs a screenshot." };
     return;
@@ -509,6 +516,7 @@ export async function* runAsk(
 const EVIDENCE_UNAVAILABLE = "The original answer's evidence is no longer available.";
 const SCREENSHOT_UNAVAILABLE =
   "The original screenshot is no longer available, so this explanation cannot see what the original answer saw.";
+const EXPLANATION_ALREADY_EXISTS = "This answer already has an explanation.";
 
 /**
  * The `explain` action (spec 2026-09-11 §5.2): replays the exact prompt and
@@ -528,9 +536,24 @@ async function* runExplain(
   const elapsed = startTimer();
   const sessionDir = deps.getSessionDir();
   const parentAskId = request.parentAskId ?? "";
-  const parent = (await deps.eventLog.readAll()).find(
+  const existingEvents = await deps.eventLog.readAll();
+  const parent = existingEvents.find(
     (event): event is AskEvent => isAskEvent(event) && event.askId === parentAskId,
   );
+  // Durable data, not just the renderer's row: nothing upstream of this
+  // prevents a second explain request for the same parent from reaching
+  // here, and the projection would silently last-win two `explanation`
+  // events onto one row. Refused before any provider call, so a retried or
+  // double-clicked explain never spends a token it cannot keep.
+  const alreadyExplained = existingEvents.some(
+    (event): event is ExplanationEvent =>
+      isExplanationEvent(event) && event.parentAskId === parentAskId,
+  );
+  if (alreadyExplained) {
+    log("warn", "explain.refused", { explanationId, parentAskId, reason: "already-explained" });
+    yield { type: "error", message: EXPLANATION_ALREADY_EXISTS };
+    return;
+  }
   const snapshot =
     sessionDir && parent?.evidenceRef ? await readEvidence(sessionDir, parentAskId) : null;
   if (!parent || !snapshot) {
@@ -549,6 +572,9 @@ async function* runExplain(
   // prompt silently without its image would have the model reason about
   // something it can no longer see while sounding just as confident as if it
   // could — an explicit limitation is the only honest response here.
+  // `imageRef` is not content-addressed, though: a file replaced at the same
+  // path (not deleted, just overwritten) is read back and replayed as the
+  // original, undetected — only the missing-file case below is caught.
   let imagePart: ProviderContentPart | null = null;
   if (snapshot.imageRef) {
     const dataUrl = await deps.readScreenshotAsDataUrl(snapshot.imageRef);
@@ -559,10 +585,18 @@ async function* runExplain(
     }
   }
 
+  // Confidentiality must keep coming from the current profile — a profile
+  // marked confidential since the original ask must not send anything to a
+  // cloud provider. The model is the opposite: it must come from the
+  // snapshot, or a profile's model change between the ask and the explain
+  // would let a different model narrate an answer it never produced. Only
+  // the fallback (an older snapshot with no recorded model) reaches for the
+  // profile's current model.
+  const explainModel = snapshot.modelId || profileDoc.model;
   const result = await deps.resolveProvider({
     slug: request.profileSlug,
     confidential: profileDoc.confidential,
-    model: profileDoc.model,
+    model: explainModel,
     // The replay never re-exposes profile material through a tool call — the
     // original evidence already carries every tool result the answer used,
     // baked into `snapshot.toolResults` below.
@@ -600,6 +634,7 @@ async function* runExplain(
     explanationId,
     parentAskId,
     model: result.modelId,
+    snapshotModel: snapshot.modelId || null,
     reasoningMode: result.reasoningMode,
     hasImage: imagePart !== null,
   });

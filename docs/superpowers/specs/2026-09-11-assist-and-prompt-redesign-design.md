@@ -431,6 +431,16 @@ export interface AskEvidenceSnapshot {
 }
 ```
 
+**The one thing the snapshot does not hold is the image itself.** It stores
+`imageRef`, so a replay re-reads the screenshot from the session folder as it
+stands at that moment. Everything else in a replay comes from the snapshot and
+cannot drift; the image is the single piece of evidence still taken from the
+present, and Explain must say so plainly when that file has gone. `imageRef` is
+also not content-addressed: a file replaced at the same path — not deleted,
+just overwritten with different bytes — is read back and replayed as though it
+were the original, with no limitation shown; only the missing-file case is
+detected.
+
 `apps/desktop/src/main/ai/evidence-store.ts`: `writeEvidence(sessionDir, snapshot)`,
 `readEvidence(sessionDir, askId): Promise<AskEvidenceSnapshot | null>`.
 Written atomically (tmp + rename). If the write fails, the ask completes

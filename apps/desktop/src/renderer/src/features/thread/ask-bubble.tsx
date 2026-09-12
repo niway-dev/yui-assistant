@@ -36,6 +36,16 @@ interface AskBubbleProps {
    * `true`, and returns once the caller clears it, so a retry is possible.
    */
   explanationFailed?: boolean;
+  /**
+   * The specific failure message (e.g. `SCREENSHOT_UNAVAILABLE`'s text) when
+   * `explanationFailed` is `true`. Rendered in the same slot in place of the
+   * generic `thread.explainUnavailable` — the specific message is what
+   * actually explains why, and the generic one is what nobody sees once
+   * they've scrolled away from the composer's own banner. Falls back to the
+   * generic string when absent (e.g. a `refused` explain, whose reason is
+   * not meant for this slot).
+   */
+  explanationFailedMessage?: string | null;
 }
 
 /**
@@ -55,6 +65,7 @@ function AskBubbleImpl({
   onExplain,
   pendingExplanation,
   explanationFailed,
+  explanationFailedMessage,
 }: AskBubbleProps) {
   const t = useTranslations();
   const renderCount = useRenderCount();
@@ -101,7 +112,9 @@ function AskBubbleImpl({
             {row.explanation ? (
               <ExplanationBlock text={row.explanation.text} />
             ) : explanationFailed ? (
-              <p className={styles.pending}>{t("thread.explainUnavailable")}</p>
+              <p className={styles.pending}>
+                {explanationFailedMessage || t("thread.explainUnavailable")}
+              </p>
             ) : pendingExplanation ? (
               <ExplanationBlock text={pendingExplanation} />
             ) : (
@@ -146,6 +159,7 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.onExplain === next.onExplain &&
     prev.pendingExplanation === next.pendingExplanation &&
     prev.explanationFailed === next.explanationFailed &&
+    prev.explanationFailedMessage === next.explanationFailedMessage &&
     prev.focused === next.focused
   );
 }

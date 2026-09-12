@@ -390,9 +390,49 @@ describe("Panel — Explain solution", () => {
    * answer it was explaining, and this is exactly the case a screen full of
    * older answers makes that ambiguity real.
    */
-  it("shows the unavailable message on the parent row when Explain fails, and clears it when a new ask starts", async () => {
+  it("shows the specific failure message on the parent row when Explain fails, and clears it when a new ask starts", async () => {
     const user = userEvent.setup();
-    const state = installPanelApi({ askEvents: [{ type: "error", message: "boom" }] });
+    // The specific message (what `SCREENSHOT_UNAVAILABLE` actually reads) is
+    // what must reach the row — the vague `thread.explainUnavailable` is
+    // only a fallback for a failure that carries no message at all.
+    const specificMessage =
+      "The original screenshot is no longer available, so this explanation cannot see what the original answer saw.";
+    const state = installPanelApi({ askEvents: [{ type: "error", message: specificMessage }] });
+    const explainRow: SessionEvent = {
+      kind: "ask",
+      t: 1,
+      question: "q",
+      answer: "a",
+      askId: "a1",
+      evidenceRef: "evidence/a1.json",
+      action: "ask",
+    };
+    await renderPanel({ events: [explainRow] });
+
+    await user.click(
+      await screen.findByRole("button", { name: messages.en.thread.explainSolution }),
+    );
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+
+    const thread = await screen.findByTestId("thread-view");
+    await waitFor(() => expect(within(thread).getByText(specificMessage)).toBeInTheDocument());
+    expect(within(thread).queryByText(messages.en.thread.explainUnavailable)).toBeNull();
+    // Still shown only under its own row, and the control is gone rather
+    // than inviting a click on a request that just failed.
+    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
+
+    // A new ask starting (any ask, not necessarily another explain) clears
+    // the stale failure — the row's state must not lie once something else
+    // is in flight.
+    await user.type(screen.getByPlaceholderText(t.composerPlaceholder), "2 + 2?{Enter}");
+    await waitFor(() =>
+      expect(within(thread).queryByText(specificMessage)).not.toBeInTheDocument(),
+    );
+  });
+
+  it("falls back to the generic explainUnavailable message when the failure carries none", async () => {
+    const user = userEvent.setup();
+    const state = installPanelApi({ askEvents: [{ type: "error", message: "" }] });
     const explainRow: SessionEvent = {
       kind: "ask",
       t: 1,
@@ -412,19 +452,6 @@ describe("Panel — Explain solution", () => {
     const thread = await screen.findByTestId("thread-view");
     await waitFor(() =>
       expect(within(thread).getByText(messages.en.thread.explainUnavailable)).toBeInTheDocument(),
-    );
-    // Still shown only under its own row, and the control is gone rather
-    // than inviting a click on a request that just failed.
-    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
-
-    // A new ask starting (any ask, not necessarily another explain) clears
-    // the stale failure — the row's state must not lie once something else
-    // is in flight.
-    await user.type(screen.getByPlaceholderText(t.composerPlaceholder), "2 + 2?{Enter}");
-    await waitFor(() =>
-      expect(
-        within(thread).queryByText(messages.en.thread.explainUnavailable),
-      ).not.toBeInTheDocument(),
     );
   });
 });
