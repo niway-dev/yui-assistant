@@ -84,9 +84,36 @@ export function createFileSink(logsDir: string, options?: { now?: () => Date }):
       });
     }
     if (records.length === 0) return;
+
+    // Serialize each record on its own: a single circular reference or
+    // BigInt must not throw before `JSON.stringify` reaches the rest of the
+    // batch and silently discard every other record in it.
+    const lines: string[] = [];
+    let serializeFailed = 0;
+    for (const r of records) {
+      try {
+        lines.push(JSON.stringify(r));
+      } catch {
+        serializeFailed += 1;
+      }
+    }
+    if (serializeFailed > 0) {
+      lines.push(
+        JSON.stringify({
+          t: new Date().toISOString(),
+          level: "warn",
+          event: "log.serialize_failed",
+          pid: process.pid,
+          origin: "main",
+          fields: { count: serializeFailed },
+        } satisfies LogRecord),
+      );
+    }
+    if (lines.length === 0) return;
+
     try {
       await mkdir(logsDir, { recursive: true });
-      const body = `${records.map((r) => JSON.stringify(r)).join("\n")}\n`;
+      const body = `${lines.join("\n")}\n`;
       const baseName = logFileName(now());
       const filePath = await targetFilePath(baseName, Buffer.byteLength(body));
       await appendFile(filePath, body);

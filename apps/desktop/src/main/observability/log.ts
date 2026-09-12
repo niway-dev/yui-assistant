@@ -8,7 +8,7 @@
  */
 import { homedir } from "node:os";
 import { LOG_LEVELS, type LogFields, type LogLevel, type LogRecord } from "@shared/types/log";
-import { redactFields, redactMessage } from "./redact";
+import { MAX_MESSAGE_CHARS, MAX_STACK_CHARS, redactFields, redactMessage } from "./redact";
 
 export interface LogSink {
   name: string;
@@ -75,8 +75,10 @@ export function logError(fn: string, error: unknown, fields?: LogFields): void {
     origin: "main",
     fields: redactFields({ ...fields, fn }, HOME),
     err: {
-      message: redactMessage(isError ? error.message : String(error), HOME),
-      ...(isError && error.stack ? { stack: redactMessage(error.stack, HOME) } : {}),
+      message: redactMessage(isError ? error.message : String(error), HOME, MAX_MESSAGE_CHARS),
+      ...(isError && error.stack
+        ? { stack: redactMessage(error.stack, HOME, MAX_STACK_CHARS) }
+        : {}),
       ...(isError ? { name: error.name } : {}),
     },
   });
@@ -100,8 +102,10 @@ export function emitForwarded(record: Omit<LogRecord, "t" | "pid">): void {
       ? {
           err: {
             ...record.err,
-            message: redactMessage(record.err.message, HOME),
-            ...(record.err.stack ? { stack: redactMessage(record.err.stack, HOME) } : {}),
+            message: redactMessage(record.err.message, HOME, MAX_MESSAGE_CHARS),
+            ...(record.err.stack
+              ? { stack: redactMessage(record.err.stack, HOME, MAX_STACK_CHARS) }
+              : {}),
           },
         }
       : {}),

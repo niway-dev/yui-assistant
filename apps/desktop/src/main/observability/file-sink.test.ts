@@ -77,6 +77,34 @@ describe("file sink", () => {
     await sink.dispose();
   });
 
+  it("writes every other record when one has a circular reference, and reports the failure once", async () => {
+    const sink = createFileSink(dir);
+    const circular: Record<string, unknown> = {
+      t: "2026-09-12T00:00:00.000Z",
+      level: "info",
+      event: "bad",
+      pid: 1,
+      origin: "main",
+    };
+    circular.fields = { self: circular };
+    sink.write(record("before"));
+    sink.write(circular as unknown as LogRecord);
+    sink.write(record("after"));
+    await sink.flush();
+    const file = (await readdir(dir))[0]!;
+    const lines = (await readFile(join(dir, file), "utf8"))
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(lines.some((r) => r.event === "before")).toBe(true);
+    expect(lines.some((r) => r.event === "after")).toBe(true);
+    expect(lines.some((r) => r.event === "bad")).toBe(false);
+    const failure = lines.find((r) => r.event === "log.serialize_failed");
+    expect(failure).toBeDefined();
+    expect(failure.fields.count).toBe(1);
+    await sink.dispose();
+  });
+
   it("flushes what is queued on dispose", async () => {
     const sink = createFileSink(dir);
     sink.write(record("last"));

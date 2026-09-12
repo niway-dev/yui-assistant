@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogRecord } from "@shared/types/log";
 import { clearSinks, log, logError, registerSink, setLogLevel, startTimer } from "./log";
+import { MAX_MESSAGE_CHARS } from "./redact";
 
 function collector() {
   const records: LogRecord[] = [];
@@ -31,14 +32,21 @@ describe("log", () => {
     expect(Date.parse(records[0]!.t)).not.toBeNaN();
   });
 
-  it("drops a record below the active level before building fields", () => {
+  it("emits nothing for a record below the active level", () => {
     const records = collector();
     setLogLevel("warn");
-    const build = vi.fn(() => "x");
-    log("info", "ask.started", { action: build() as string });
+    log("info", "ask.started", { action: "assist-me" });
     expect(records).toHaveLength(0);
     log("error", "ask.failed");
     expect(records).toHaveLength(1);
+  });
+
+  it("never calls a sink for a record below the active level", () => {
+    setLogLevel("warn");
+    const write = vi.fn();
+    registerSink({ name: "spy", write });
+    log("info", "ask.started", { action: "assist-me" });
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("redacts through the same path every sink sees", () => {
@@ -85,6 +93,12 @@ describe("logError", () => {
     logError("runAsk", "just a string");
     expect(records[0]!.err).toMatchObject({ message: "just a string" });
     expect(records[0]!.err!.stack).toBeUndefined();
+  });
+
+  it("caps a long error message at MAX_MESSAGE_CHARS", () => {
+    const records = collector();
+    logError("runAsk", new Error("z".repeat(5_000)));
+    expect(records[0]!.err!.message.length).toBeLessThanOrEqual(MAX_MESSAGE_CHARS + 1);
   });
 });
 
