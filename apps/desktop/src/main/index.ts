@@ -21,6 +21,7 @@ import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerLlmModelsIpc } from "./ipc/llm-models.ipc";
+import { registerLogIpc } from "./ipc/log.ipc";
 import { registerModelsIpc } from "./ipc/models.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
@@ -32,6 +33,7 @@ import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
+import { installLogging } from "./observability/install";
 import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
@@ -130,6 +132,13 @@ function whenReadyToShow(window: BrowserWindow): Promise<void> {
  */
 async function bootstrap(): Promise<void> {
   const userData = app.getPath("userData");
+
+  // First thing after `userData` is known, so everything later in boot can
+  // log. `bootstrap()` itself re-runs on macOS `activate` once every window
+  // has closed, so `installLogging` guards its own one-time work (the
+  // sinks, the process-level crash handlers, `before-quit`) behind a
+  // module-level flag — see its own doc comment.
+  installLogging({ userData, isDev: is.dev, appVersion: app.getVersion(), app });
 
   // The one place `process.platform` is read to resolve a shortcut default —
   // everything downstream (SettingsStore's fallback, the initial
@@ -500,6 +509,20 @@ async function bootstrap(): Promise<void> {
         screen.getPrimaryDisplay().workArea,
         PANEL_DEFAULT_SIZE,
       ),
+  });
+
+  // The renderer log bridge (spec 2026-09-12 §3.4, ADR-0013): maps a
+  // forwarded record's sending `WebContents` to the surface that owns it, so
+  // `origin` names the real window rather than trusting the renderer's own
+  // claim. Registered here, once all three windows exist, for the same
+  // reason `registerAskCutoffIpc` below is.
+  registerLogIpc({
+    getSurfaceForWebContents: (webContents) => {
+      if (webContents === mainWindow.window.webContents) return "main";
+      if (webContents === overlay.window.webContents) return "widget";
+      if (webContents === panel.window.webContents) return "panel";
+      return null;
+    },
   });
 
   // The Ask cutoff, brokered (spec §7). The composer is in the panel window

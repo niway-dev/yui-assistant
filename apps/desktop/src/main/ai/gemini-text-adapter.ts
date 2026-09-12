@@ -35,7 +35,55 @@ import type {
   GeminiContentPart,
   GeminiFunctionDeclaration,
   GeminiSdkClient,
+  GeminiUsageMetadata,
 } from "./gemini-sdk-types";
+
+/**
+ * Maps Gemini's own usage report onto `@tanstack/ai`'s "tanstack-shaped"
+ * `TokenUsage` (identified by `isTanstackUsage` — a plain object carrying
+ * `promptTokens` — as opposed to the AG-UI spec's `SpecTokenUsage[]` array
+ * form). The engine's `normalizeStreamChunk` converts this into the spec
+ * form on the way out, so a caller reading the resulting `RUN_FINISHED`
+ * event sees `usage` in the array shape, not this one.
+ *
+ * `undefined` when Gemini reported nothing on any chunk, or when it reported
+ * some counts but not all three core ones — never a zero-filled or
+ * partially-fabricated object: "no usage reported" and "usage of zero" are
+ * different claims at field level too (`provider-port.ts`'s own
+ * `ProviderUsage` doc comment), so a missing `promptTokenCount` /
+ * `candidatesTokenCount` / `totalTokenCount` is never coerced to `0`.
+ * `totalTokenCount` specifically is never derived from the other two either —
+ * Gemini's total can include thinking tokens billed separately, so a summed
+ * total would read as authoritative while being fabricated. A missing total
+ * means no usage report at all, not a guessed one.
+ */
+function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
+  | {
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+      promptTokensDetails?: { cachedTokens: number };
+    }
+  | undefined {
+  if (!metadata) return undefined;
+  const { promptTokenCount, candidatesTokenCount, totalTokenCount, cachedContentTokenCount } =
+    metadata;
+  if (
+    typeof promptTokenCount !== "number" ||
+    typeof candidatesTokenCount !== "number" ||
+    typeof totalTokenCount !== "number"
+  ) {
+    return undefined;
+  }
+  return {
+    promptTokens: promptTokenCount,
+    completionTokens: candidatesTokenCount,
+    totalTokens: totalTokenCount,
+    ...(cachedContentTokenCount !== undefined
+      ? { promptTokensDetails: { cachedTokens: cachedContentTokenCount } }
+      : {}),
+  };
+}
 
 export interface GeminiTextAdapterConfig {
   client: GeminiSdkClient;
@@ -219,6 +267,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
   private async *processStream(
     stream: AsyncIterable<{
       candidates?: Array<{ content?: { parts?: unknown[] }; finishReason?: string }>;
+      usageMetadata?: GeminiUsageMetadata;
     }>,
     ctx: { runId: string; threadId: string; messageId: string; logger: TextOptions["logger"] },
   ): AsyncIterable<AdapterYieldChunk> {
@@ -228,9 +277,15 @@ export class GeminiTextAdapter implements AnyTextAdapter {
     let accumulatedContent = "";
     const toolCallOrder: string[] = [];
     const toolCallData = new Map<string, { name: string; args: Record<string, unknown> }>();
+    // Gemini's usage counts are cumulative per chunk, not additive across
+    // chunks — keep the LAST chunk that carries one, per the provider's own
+    // documented behavior.
+    let lastUsageMetadata: GeminiUsageMetadata | undefined;
 
     for await (const chunk of stream) {
       logger.provider("provider=gemini", { chunk });
+
+      if (chunk.usageMetadata) lastUsageMetadata = chunk.usageMetadata;
 
       if (!hasEmittedRunStarted) {
         hasEmittedRunStarted = true;
@@ -327,6 +382,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
           };
         }
 
+        const usage = toTanstackUsage(lastUsageMetadata);
         yield {
           type: EventType.RUN_FINISHED,
           runId,
@@ -334,6 +390,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
           model: this.model,
           timestamp: Date.now(),
           finishReason: toolCallOrder.length > 0 ? "tool_calls" : "stop",
+          ...(usage !== undefined ? { usage } : {}),
         };
       }
     }

@@ -6448,3 +6448,145 @@ the CI matrix, not hands-on verification.
   transcript already accepts the checkpoint that block will produce.
 - **Evidence snapshots** — the `evidenceRef` field exists and is validated, but
   nothing writes one yet (block 2).
+
+---
+
+## Observability block A — the hang, the log, and the Ask lifecycle
+
+**Date:** 2026-09-12
+**Status:** built and gated; the live manual smoke is **not run** (see below).
+
+Implements sections 3, 4 and 5 of
+`docs/superpowers/specs/2026-09-12-observability-and-telemetry-design.md`.
+Decision record: `docs/adr/0013-observability-and-opt-in-telemetry.md`. Block B
+(PostHog, the opt-in toggle, `deviceId`) is a separate plan and is not here.
+
+### The incident this answers
+
+On 2026-09-11 at 21:58:02 an **Analyze screen** ran in session
+`2026-09-12T02-57-27-006Z-f13d2648` and the composer never stopped loading. The
+session folder holds the screenshot and no `ask` event; the post-session digest
+completed against Gemini two minutes later, so neither the key nor the network
+was at fault. Reading the code explained why the failure was both unbounded and
+undiagnosable: `runAsk` never passed its `AbortSignal` to `sendToProvider`
+(a defect dating to Phase 8, `62f251e`), so nothing could cancel an in-flight
+request — session close included; no timeout existed anywhere in the provider
+path; the composer offered no cancel while streaming; the whole `src/main/ai`
+tree held one `console.warn`, invisible in a packaged app; and `usageMetadata`
+was never read, so no spend was recorded.
+
+The measured payload of that request was about 2,000 input tokens — prompt core
+~803, analyze instruction ~73, profile instructions ~90, image ~1,032 by
+Gemini's tiling — roughly US$0.0006 on `gemini-2.5-flash`. No retry loop exists
+anywhere, so a hang could never become a storm. The cost risk was negligible;
+the blindness was not.
+
+### What was built
+
+- **`ask-deadlines.ts`** — `withDeadlines` races a provider stream against a
+  first-chunk deadline (20 s) and an overall one (120 s), arming the second
+  only once the first item arrives. `runAsk` now creates a run-scoped
+  `AbortController` chained to its caller's signal and passes **that** to
+  `sendToProvider`, so a deadline genuinely cancels the HTTP request instead of
+  abandoning a generator over one.
+- **Exactly one terminal event.** `runAsk` yields exactly one of `done`,
+  `error`, `refused` or `cancelled` on all thirteen of its exit paths,
+  including the path where the provider's stream ends without a terminal event
+  of its own — which previously returned silently and left the UI streaming for
+  ever.
+- **`observability/log.ts`** — `log(level, event, fields)`, `logError(fn,
+error, fields)` and `startTimer()`, fanning out to registered sinks. A record
+  below the active level is never built; a sink that throws cannot reach its
+  caller; nothing on a request path awaits a write.
+- **`observability/redact.ts`** — redaction by **allowlist**, running inside
+  `log()` before any sink sees a record. A string survives verbatim only under
+  a key in `SAFE_STRING_KEYS`; every other string becomes `<key>Chars` with its
+  length; a non-primitive smuggled through a cast becomes `[object]`. Error
+  messages and stacks are the only free text anywhere, scrubbed of paths and
+  API keys and capped at 300 and 4,000 characters.
+- **`observability/file-sink.ts`** — a bounded queue (1,000) flushed on a 2 s
+  timer, at 100 records and on quit, appending one JSON line per record to
+  `<userData>/logs/desktop-<date>.jsonl`, rotating by size, pruning after 7
+  days. Overflow drops the oldest and reports the count; a record that cannot
+  be serialized is skipped and counted on its own rather than discarding the
+  batch around it.
+- **Boot installation** that is genuinely idempotent, with the process-level
+  `uncaughtException`/`unhandledRejection` handlers and the `before-quit` flush
+  moved inside the guard, plus a renderer bridge (`log:record`, fire-and-forget)
+  whose `origin` is derived from the sending window rather than trusted from
+  the payload, and a reporting `ErrorBoundary`.
+- **Cancel from the composer**, distinct from the pending-speech decision, with
+  an early click recorded and honoured the moment the ask id arrives.
+- **Token usage** on the provider's `done` event, read from Gemini's
+  `usageMetadata` with the last reporting chunk winning. Absent when the
+  provider reported nothing — never zero-filled, and never derived by summing,
+  because Gemini's total can include thinking tokens.
+- **The Ask lifecycle**: `ask.started`, `ask.barrier`, `ask.first_chunk`,
+  `ask.tool_call`, `ask.finished`, `ask.failed`, `ask.timeout`, `ask.cancelled`,
+  `ask.refused`, `provider.resolved` and `capture.failed`, all sharing one
+  timer origin per run.
+
+### Evidence
+
+| gate                                      | result                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| `bun run lint` (oxlint `--deny-warnings`) | `Found 0 warnings and 0 errors.`                                   |
+| `oxfmt --check .`                         | clean                                                              |
+| `turbo run check-types`                   | `Tasks: 11 successful, 11 total`                                   |
+| desktop suite                             | `Test Files 113 passed, 1 skipped` / `Tests 946 passed, 2 skipped` |
+| overlay-core suite                        | `454 passed`                                                       |
+| i18n parity                               | `2 passed`                                                         |
+| `bun run verify`                          | exit 0                                                             |
+
+Desktop went 872 → 957 tests across the block (+85). Fourteen commits.
+
+A final whole-branch review then found that the **error channel was empty**, and
+both findings came from this spec's own vagueness rather than from its
+execution. An unexpected exception in `ask.ipc.ts`'s catch — the path a
+provider throwing synchronously or an iterator rejecting mid-stream takes,
+which is exactly the class the 2026-09-11 incident belongs to — logged nothing
+at all. And `ask.failed`/`capture.failed` passed the error text as an ordinary
+field, so the allowlist did its job and turned it into `messageChars: 412`: a
+log saying an ask failed after 41 seconds for 412 unknown characters of reason.
+Error messages and stacks have their own scrubbed, capped channel precisely for
+this, and nothing was using it. The same review found the "overall" deadline was
+re-armed per chunk, making it an inter-chunk deadline rather than a wall-clock
+budget — a stream dripping one empty delta every 119 seconds would never have
+ended, so the claim that a failure can no longer last for ever was not yet true.
+All three, plus six smaller items, were fixed in one wave and re-reviewed.
+
+Each task was implemented by a fresh subagent and reviewed by a second against
+its own brief. Two reviews found defects in the **plan's own design** rather
+than in its execution, and both were worth the round:
+
+1. The first redaction design was a denylist of content-ish field names with
+   truncation for everything else. A review proved it leaked: a transcript
+   under a field named `detail` wrote 200 verbatim characters of a private
+   conversation, and so did a string stored under a key already ending in
+   `Chars`. Truncation is a size guard and was never redaction; a denylist of
+   content words cannot be completed. The default was inverted to deny.
+2. `installLogging` was not idempotent, and a comment asserted it was.
+   `bootstrap()` re-runs on the ordinary macOS activate-after-close-all path,
+   which registered a second file sink — every subsequent line written twice
+   into the very file this block exists to produce — while process crash
+   handlers accumulated a pair per cycle.
+
+### Not verified
+
+**The manual smoke did not run.** Launching the app to watch a real record land
+in a real file was blocked by the app's own single-instance lock: an Electron
+process from the 2026-09-11 test session was still running from 21:57, so a
+fresh `bun run dev` handed off to that older build instead of starting the new
+one. Quitting the app and relaunching is all it takes, and the checks to run
+are listed in this block's plan under Task 9. Nothing in this entry claims a
+record was observed on disk.
+
+No live provider call was made either. The token-usage mapping is proven
+against a fake SDK stream, not against Gemini's real `usageMetadata`.
+
+macOS only, as every phase in this file since Phase 0.
+
+### Not in this block
+
+PostHog, the telemetry opt-in toggle and `deviceId` — spec section 6 and
+ADR-0013, block B. `registerSink` is the seam it plugs into.

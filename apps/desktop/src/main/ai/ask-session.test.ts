@@ -17,6 +17,8 @@ import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/r
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import type { CaptureCutoff } from "@shared/types/transcription";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LogRecord } from "@shared/types/log";
+import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import {
   fakeAskProviderResolver,
   type AskProviderResolver,
@@ -29,6 +31,10 @@ import {
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
 import { runAsk } from "./ask-session";
+import { ASK_NO_TERMINAL_MESSAGE, ASK_TIMEOUT_MESSAGE } from "./ask-deadlines";
+
+/** Deadlines short enough to fire within a test's lifetime with no real sleep. */
+const TEST_DEADLINES = { firstChunkMs: 5, overallMs: 5 };
 
 async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const items: T[] = [];
@@ -1098,5 +1104,466 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
       reason: "2 segments still transcribing",
     });
     expect(events.at(-1)?.type).toBe("done");
+  });
+});
+
+describe("runAsk — the signal reaches the provider, and exactly one terminal event always leaves", () => {
+  async function runWithPort(
+    port: ProviderPort,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<{ events: unknown[]; eventLog: ReturnType<typeof fakeEventLog> }> {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "?" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          deadlines: TEST_DEADLINES,
+        },
+        ASK_ID,
+        options.signal ?? unaborted(),
+      ),
+    );
+
+    return { events, eventLog };
+  }
+
+  it("passes a defined signal through to the provider — the Phase 8 regression this task fixes", async () => {
+    let capturedSignal: AbortSignal | undefined;
+    const port: ProviderPort = {
+      sendToProvider: (_request, signal) => {
+        capturedSignal = signal;
+        return (async function* () {
+          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+        })();
+      },
+    };
+
+    await runWithPort(port);
+
+    expect(capturedSignal).toBeDefined();
+  });
+
+  it("a port that never yields produces exactly one error carrying ASK_TIMEOUT_MESSAGE, and appends nothing", async () => {
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          // Never yields, never ends.
+          await new Promise(() => {});
+          // eslint-disable-next-line no-unreachable
+          yield { type: "done" as const, text: "unreachable", finishReason: "stop" as const };
+        })(),
+    };
+
+    const { events, eventLog } = await runWithPort(port);
+
+    expect(events).toEqual([{ type: "error", message: ASK_TIMEOUT_MESSAGE }]);
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("a port that ends without a terminal event produces exactly one error carrying ASK_NO_TERMINAL_MESSAGE, and appends nothing", async () => {
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          // Ends here — no `done`, no `error`.
+        })(),
+    };
+
+    const { events, eventLog } = await runWithPort(port);
+
+    expect(events).toEqual([
+      { type: "text-delta", text: "partial" },
+      { type: "error", message: ASK_NO_TERMINAL_MESSAGE },
+    ]);
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("aborting the incoming signal mid-stream yields cancelled and appends nothing", async () => {
+    const controller = new AbortController();
+    const releaseBox: { current: (() => void) | null } = { current: null };
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          await new Promise<void>((resolve) => {
+            releaseBox.current = resolve;
+          });
+          yield { type: "done" as const, text: "should not arrive", finishReason: "stop" as const };
+        })(),
+    };
+
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    const events: unknown[] = [];
+    const iterator = runAsk(
+      { profileSlug: profile.slug, question: "?" },
+      {
+        profilesRoot,
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(resolveProvider),
+        readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => "en",
+        deadlines: TEST_DEADLINES,
+      },
+      ASK_ID,
+      controller.signal,
+    );
+
+    for await (const event of (async function* () {
+      let count = 0;
+      for await (const event of iterator) {
+        yield event;
+        count += 1;
+        if (count === 1) {
+          controller.abort();
+          releaseBox.current?.();
+        }
+      }
+    })()) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([{ type: "text-delta", text: "partial" }, { type: "cancelled" }]);
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("the happy path still yields exactly one done", async () => {
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+        })(),
+    };
+
+    const { events, eventLog } = await runWithPort(port);
+
+    expect(events).toEqual([{ type: "done", text: "ok", finishReason: "stop" }]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
+  let collectorCount = 0;
+  function collector(): LogRecord[] {
+    const records: LogRecord[] = [];
+    collectorCount += 1;
+    registerSink({
+      name: `ask-session-collector-${collectorCount}`,
+      write: (r) => records.push(r),
+    });
+    return records;
+  }
+
+  beforeEach(() => {
+    clearSinks();
+    setLogLevel("debug");
+  });
+  afterEach(() => {
+    clearSinks();
+  });
+
+  /**
+   * The standing guarantee this whole subsystem exists to give: a complete
+   * happy-path ask logs `ask.started` -> `ask.first_chunk` -> `ask.finished`,
+   * every one carrying the same `askId` and the token fields present, and
+   * none of the collected records — serialized together — contains either
+   * the question or the answer text. Both strings are distinctive on
+   * purpose, so this cannot pass by the log merely containing ordinary
+   * words that happen to overlap.
+   */
+  it("logs ask.started -> ask.first_chunk -> ask.finished with a shared askId, token fields present, and never the question or answer text", async () => {
+    const records = collector();
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const question = "Zorbnaxx-secret-question-77219";
+    const answer = "Quibberflax-secret-answer-40851";
+    const port = fakePort([
+      { type: "text-delta", text: "partial " },
+      {
+        type: "done",
+        text: answer,
+        finishReason: "stop",
+        usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, cachedTokens: 2 },
+      },
+    ]);
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    // Order-sensitive, not `arrayContaining`: the claim is that these three
+    // happen in this sequence — started, then the first token, then
+    // finished — not merely that all three appear somewhere.
+    const events = records.map((r) => r.event);
+    expect(events).toEqual(["provider.resolved", "ask.started", "ask.first_chunk", "ask.finished"]);
+    const started = records.find((r) => r.event === "ask.started");
+    const firstChunk = records.find((r) => r.event === "ask.first_chunk");
+    const finished = records.find((r) => r.event === "ask.finished");
+    expect(started?.fields?.askId).toBe(ASK_ID);
+    expect(firstChunk?.fields?.askId).toBe(ASK_ID);
+    expect(finished?.fields?.askId).toBe(ASK_ID);
+    expect(finished?.fields).toMatchObject({
+      inputTokens: 10,
+      outputTokens: 5,
+      totalTokens: 15,
+      cachedTokens: 2,
+      finishReason: "stop",
+    });
+
+    const whole = JSON.stringify(records);
+    expect(whole).not.toContain(question);
+    expect(whole).not.toContain(answer);
+  });
+
+  it("logs null (not zero) token fields when the provider reports no usage", async () => {
+    const records = collector();
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const port = fakePort([{ type: "done", text: "ok", finishReason: "stop" }]);
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    const finished = records.find((r) => r.event === "ask.finished");
+    expect(finished?.fields).toMatchObject({
+      inputTokens: null,
+      outputTokens: null,
+      totalTokens: null,
+      cachedTokens: null,
+    });
+  });
+
+  it("a refused ask logs ask.refused and never ask.finished", async () => {
+    const records = collector();
+    const profile = await createProfile(profilesRoot, { name: "Confidential", confidential: true });
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: false,
+        reason: "This profile is marked confidential...",
+        reasoningMode: "local-llama",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "What did we agree?" },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(records.map((r) => r.event)).toEqual(["ask.refused"]);
+    expect(records[0]?.fields?.askId).toBe(ASK_ID);
+  });
+
+  it("a timeout logs ask.timeout with its kind", async () => {
+    const records = collector();
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          await new Promise(() => {});
+          // eslint-disable-next-line no-unreachable
+          yield { type: "done" as const, text: "unreachable", finishReason: "stop" as const };
+        })(),
+    };
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "?" },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          deadlines: TEST_DEADLINES,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    const timeout = records.find((r) => r.event === "ask.timeout");
+    expect(timeout).toBeDefined();
+    expect(timeout?.fields).toMatchObject({ askId: ASK_ID, kind: "first-chunk" });
+  });
+
+  it("a cancelled ask logs ask.cancelled with its cause", async () => {
+    const records = collector();
+    const controller = new AbortController();
+    const releaseBox: { current: (() => void) | null } = { current: null };
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          await new Promise<void>((resolve) => {
+            releaseBox.current = resolve;
+          });
+        })(),
+    };
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    const iterator = runAsk(
+      { profileSlug: profile.slug, question: "?" },
+      {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider: fakeAskProviderResolver(resolveProvider),
+        readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => "en",
+        deadlines: TEST_DEADLINES,
+      },
+      ASK_ID,
+      controller.signal,
+    );
+
+    const collected: unknown[] = [];
+    let count = 0;
+    for await (const event of iterator) {
+      collected.push(event);
+      count += 1;
+      if (count === 1) {
+        controller.abort("user");
+        releaseBox.current?.();
+      }
+    }
+
+    expect(collected).toEqual([{ type: "text-delta", text: "partial" }, { type: "cancelled" }]);
+    const cancelled = records.find((r) => r.event === "ask.cancelled");
+    expect(cancelled?.fields).toMatchObject({ askId: ASK_ID, cause: "user" });
+  });
+
+  /**
+   * `message` is deliberately not on `SAFE_STRING_KEYS`, so a provider error
+   * routed there would land in the log as a useless `messageChars` count —
+   * exactly the defect the 2026-09-11 incident review found. `err.message`
+   * is the sanctioned free-text channel: this asserts the real text lands
+   * there, since that is the whole point of logging a failure at all.
+   */
+  it("a failing ask records the provider's own error message under err.message, not as a redacted field", async () => {
+    const records = collector();
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "error" as const, message: "provider exploded: quota exceeded" };
+        })(),
+    };
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "?" },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    const failed = records.find((r) => r.level === "error");
+    expect(failed).toBeDefined();
+    expect(failed?.fields?.askId).toBe(ASK_ID);
+    expect(failed?.fields?.phase).toBe("provider");
+    expect(failed?.fields?.message).toBeUndefined();
+    expect(failed?.err?.message).toBe("provider exploded: quota exceeded");
   });
 });

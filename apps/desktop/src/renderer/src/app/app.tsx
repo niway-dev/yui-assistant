@@ -7,6 +7,7 @@ import { WidgetSurface } from "@renderer/features/widget-surface/widget-surface"
 import type { AppSurface } from "@shared/types";
 import { useCaptureVisibility } from "./capture-visibility-context";
 import { useClickThrough } from "./click-through-context";
+import { TranslatedErrorBoundary } from "./error-boundary";
 import { useSettings } from "./settings-context";
 import styles from "./app.module.css";
 
@@ -75,7 +76,9 @@ export function App({ surface }: { surface: AppSurface }) {
   if (surface === "widget") {
     return (
       <div className={styles.shell}>
-        <WidgetSurface />
+        <TranslatedErrorBoundary>
+          <WidgetSurface />
+        </TranslatedErrorBoundary>
       </div>
     );
   }
@@ -83,7 +86,9 @@ export function App({ surface }: { surface: AppSurface }) {
   if (surface === "panel") {
     return (
       <div className={styles.shell}>
-        <PanelSurface />
+        <TranslatedErrorBoundary>
+          <PanelSurface />
+        </TranslatedErrorBoundary>
         {banners}
       </div>
     );
@@ -91,7 +96,9 @@ export function App({ surface }: { surface: AppSurface }) {
 
   return (
     <div className={styles.shell}>
-      <BaseApp onReplayOnboarding={() => setReplayOnboarding(true)} />
+      <TranslatedErrorBoundary>
+        <BaseApp onReplayOnboarding={() => setReplayOnboarding(true)} />
+      </TranslatedErrorBoundary>
       {banners}
       {showOnboarding && <OnboardingFlow onFinish={finishOnboarding} />}
     </div>

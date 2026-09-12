@@ -183,6 +183,14 @@ export const IPC_CHANNELS = {
   transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
   /** Ask's "recent speech still processing" decision: wait / proceed / cancel. */
   askResolvePending: "ask:resolve-pending",
+  /**
+   * Ends one in-flight ask on purpose — the composer's own Cancel button,
+   * distinct from `ask:resolve-pending`'s "cancel" decision (that one answers
+   * a pending-speech question; this one aborts the run itself). Takes the
+   * `askId` the run started with; an id for a run that already finished is a
+   * no-op, never an error.
+   */
+  askCancel: "ask:cancel",
   /** main -> all windows: the current session changed (started or closed) — both session windows' providers follow it without a remount. */
   sessionChanged: "session:changed",
   /** renderer (widget window) -> main: which state the widget is in, so main can size its window to it (spec "Position, size and persistence"). */
@@ -235,6 +243,13 @@ export const IPC_CHANNELS = {
    * disagree about whether `local-llama` is actually usable right now.
    */
   llmModelsAvailable: "llm-models:available",
+  /**
+   * renderer -> main, fire-and-forget (spec 2026-09-12 §3, ADR-0013): a
+   * renderer's own `log`/`logError`/window-error record, forwarded so one
+   * process (main) owns the one log file. Always `ipcRenderer.send`, never
+   * `invoke` — a renderer must never await a log.
+   */
+  logRecord: "log:record",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

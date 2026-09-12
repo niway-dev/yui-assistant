@@ -3,6 +3,7 @@ import "./assets/base.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { resolveSurface } from "@shared/types";
+import { installGlobalErrorReporting } from "./lib/log";
 import { App } from "./app/app";
 import { CaptureVisibilityProvider } from "./app/capture-visibility-context";
 import { ClickThroughProvider } from "./app/click-through-context";
@@ -26,6 +27,12 @@ import { SessionProvider } from "./features/session/session-context";
  * (Alt/Ctrl on a Mac, or ⌥/⌘ on Windows/Linux) for a frame either.
  */
 async function bootstrap(): Promise<void> {
+  // Reports a crash that never reaches React at all — thrown outside render,
+  // or a rejected promise nobody awaited — so this surface still leaves a
+  // trace instead of vanishing silently. `ErrorBoundary` (`app/app.tsx`)
+  // covers the render-time half.
+  installGlobalErrorReporting();
+
   // Which of the app's three windows this bundle is running in — main puts it
   // in the URL it loads (`src/main/windows/load-renderer.ts`), and this is
   // the only place the renderer reads it.

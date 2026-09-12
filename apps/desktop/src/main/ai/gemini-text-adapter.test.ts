@@ -168,4 +168,103 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
     const firstCallTools = generateContentStream.mock.calls[0]?.[0]?.config?.tools;
     expect(firstCallTools?.[0]?.functionDeclarations?.[0]?.name).toBe("searchProfileNotes");
   });
+
+  it("reports the token usage carried on the LAST chunk that has one (Gemini's counts are cumulative)", async () => {
+    const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
+      streamOf([
+        {
+          candidates: [{ content: { parts: [{ text: "The " }] } }],
+          usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 1, totalTokenCount: 6 },
+        },
+        {
+          candidates: [{ content: { parts: [{ text: "answer is 42." }] }, finishReason: "STOP" }],
+          usageMetadata: {
+            promptTokenCount: 5,
+            candidatesTokenCount: 4,
+            totalTokenCount: 9,
+            cachedContentTokenCount: 2,
+          },
+        },
+      ]),
+    );
+    const client: GeminiSdkClient = { models: { generateContentStream } };
+    const adapter = new GeminiTextAdapter({ client }, "gemini-2.5-flash");
+
+    const stream = chat({
+      adapter,
+      systemPrompts: ["You are a helpful test assistant."],
+      messages: [{ role: "user", content: "What is the answer?" }],
+    });
+
+    let runFinishedUsage: unknown;
+    for await (const event of stream) {
+      if (event.type === "RUN_FINISHED" && "usage" in event) runFinishedUsage = event.usage;
+    }
+
+    // `chat()`'s own async generator carries the adapter's `TokenUsage`
+    // shape through as-is on this direct-consumption path (no normalization
+    // to the AG-UI spec's array form happens here) — the counts from the
+    // LAST chunk, not the sum of both.
+    expect(runFinishedUsage).toEqual({
+      promptTokens: 5,
+      completionTokens: 4,
+      totalTokens: 9,
+      promptTokensDetails: { cachedTokens: 2 },
+    });
+  });
+
+  it("carries no usage on RUN_FINISHED when no chunk ever reports usageMetadata", async () => {
+    const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
+      streamOf([{ candidates: [{ content: { parts: [{ text: "hi" }] }, finishReason: "STOP" }] }]),
+    );
+    const client: GeminiSdkClient = { models: { generateContentStream } };
+    const adapter = new GeminiTextAdapter({ client }, "gemini-2.5-flash");
+
+    const stream = chat({
+      adapter,
+      systemPrompts: ["You are a helpful test assistant."],
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    let sawRunFinished = false;
+    for await (const event of stream) {
+      if (event.type === "RUN_FINISHED") {
+        sawRunFinished = true;
+        expect("usage" in event ? event.usage : undefined).toBeUndefined();
+      }
+    }
+    expect(sawRunFinished).toBe(true);
+  });
+
+  it("reports no usage at all when usageMetadata is missing totalTokenCount — never derives it from the other two", async () => {
+    const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
+      streamOf([
+        {
+          candidates: [{ content: { parts: [{ text: "hi" }] }, finishReason: "STOP" }],
+          // `totalTokenCount` deliberately absent: Gemini's real total can
+          // include thinking tokens billed separately from prompt +
+          // candidates, so a summed total would be a fabricated number
+          // presented as authoritative.
+          usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 4 },
+        },
+      ]),
+    );
+    const client: GeminiSdkClient = { models: { generateContentStream } };
+    const adapter = new GeminiTextAdapter({ client }, "gemini-2.5-flash");
+
+    const stream = chat({
+      adapter,
+      systemPrompts: ["You are a helpful test assistant."],
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    let sawRunFinished = false;
+    for await (const event of stream) {
+      if (event.type === "RUN_FINISHED") {
+        sawRunFinished = true;
+        expect("usage" in event).toBe(false);
+      }
+    }
+    expect(sawRunFinished).toBe(true);
+  });
 });

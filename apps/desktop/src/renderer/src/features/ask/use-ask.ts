@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "@invisible-assistant/i18n";
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types";
 
@@ -95,6 +96,13 @@ export function useAsk(): {
    */
   ask: (request: Omit<AskRequest, "captureCutoff">) => void;
   resolvePending: (decision: AskPendingDecision) => void;
+  /**
+   * Ends the active ask on purpose — the composer's Cancel button, not
+   * {@link resolvePending}'s "cancel" decision (that one answers a
+   * pending-speech question; this one aborts the run itself). A no-op with
+   * no active ask.
+   */
+  cancel: () => void;
 } {
   const [state, setState] = useState<AskState>(IDLE_STATE);
   // Which in-flight `askId` this hook's own broadcasts should apply to — an
@@ -106,6 +114,22 @@ export function useAsk(): {
   // race, not overlooked" class `use-thread-events.ts` already documents for
   // its own seed/broadcast ordering.
   const activeAskId = useRef<string | null>(null);
+  // Set by `cancel()` when it runs before `ask()`'s own IPC round trip (plus,
+  // when one applies, the capture-cutoff wait it precedes) has resolved and
+  // recorded an `askId` — the window a fast click can land in, since the
+  // Cancel button appears the instant `ask()` sets `streaming`, synchronously,
+  // well before that round trip settles. Honoured the moment the id arrives
+  // rather than silently dropped, and reset at the start of every `ask()` so
+  // a cancel meant for one run can never reach into the next.
+  const cancelRequested = useRef(false);
+
+  const t = useTranslations();
+  // Read inside the `session:changed` subscriber below rather than closed
+  // over at subscribe time — the subscription is set up once (`[]`
+  // dependencies) but must always see the *current* status, not whichever
+  // one was live the moment it was installed.
+  const statusRef = useRef(state.status);
+  statusRef.current = state.status;
 
   useEffect(
     () =>
@@ -116,7 +140,28 @@ export function useAsk(): {
     [],
   );
 
+  // Spec §5.5: an active session disappearing mid-stream (main died, or the
+  // session closed from elsewhere) must not leave the composer stuck on
+  // `streaming` forever with no way out but a Cancel button that fires an
+  // IPC into a process that no longer has this ask running.
+  useEffect(
+    () =>
+      window.api.session.onChanged((session) => {
+        if (session !== null || statusRef.current !== "streaming") return;
+        activeAskId.current = null;
+        setState({
+          status: "error",
+          text: "",
+          message: t("ask.sessionEnded"),
+          toolCalls: [],
+          pendingSegments: 0,
+        });
+      }),
+    [t],
+  );
+
   const ask = useCallback((request: Omit<AskRequest, "captureCutoff">): void => {
+    cancelRequested.current = false;
     setState({ status: "streaming", text: "", message: null, toolCalls: [], pendingSegments: 0 });
     // Ask refers to conversation captured up to its activation (spec §7):
     // the cutoff is frozen right now, never from a later moment — and it is
@@ -140,6 +185,15 @@ export function useAsk(): {
       .then((resolvedCutoff) => window.api.ask.ask({ ...request, captureCutoff: resolvedCutoff }))
       .then(({ askId }) => {
         activeAskId.current = askId;
+        // A cancel arrived before this askId existed — honour it now rather
+        // than having silently dropped it (found in review: the Cancel
+        // button appears the instant `ask()` sets `streaming`, well before
+        // this round trip, including any capture-cutoff wait, resolves).
+        if (cancelRequested.current) {
+          cancelRequested.current = false;
+          activeAskId.current = null;
+          void window.api.ask.cancel(askId);
+        }
       })
       // Either call can reject before anything streams — a request main
       // refuses, or a handler that throws. Without this the hook would sit
@@ -164,5 +218,28 @@ export function useAsk(): {
     void window.api.ask.resolvePending(askId, decision);
   }, []);
 
-  return { state, ask, resolvePending };
+  const cancel = useCallback((): void => {
+    const askId = activeAskId.current;
+    if (!askId) {
+      // The `ask:ask` round trip (plus any capture-cutoff wait) has not
+      // resolved yet, so there is no id to cancel — but the composer is
+      // already showing `streaming` and its Cancel button, so the click is a
+      // real intent, not a stray one. Record it: `ask()`'s own `.then()`
+      // honours it the moment an askId exists, rather than the click being
+      // silently swallowed.
+      cancelRequested.current = true;
+      setState((previous) => ({ ...previous, status: "cancelled" }));
+      return;
+    }
+    // Return the composer to a usable state right away rather than waiting
+    // for main's own `cancelled` broadcast to complete the round trip — the
+    // person asked to stop, not to wait for confirmation that stopping
+    // worked. A `cancelled` broadcast that still arrives for this askId (the
+    // ordinary case) is filtered out below since it is no longer active.
+    activeAskId.current = null;
+    setState((previous) => ({ ...previous, status: "cancelled" }));
+    void window.api.ask.cancel(askId);
+  }, []);
+
+  return { state, ask, resolvePending, cancel };
 }

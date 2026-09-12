@@ -27,6 +27,7 @@ import type {
   UpdateProfileNoteInput,
 } from "./profiles";
 import type { GeminiKeyVerification } from "./credentials";
+import type { LogFields, LogLevel, LogRecord } from "./log";
 import type { DownloadOutcome, DownloadProgress, LlmModelState, ModelState } from "./models";
 import type { Platform } from "./platform";
 import type { AppSettings } from "./settings";
@@ -190,6 +191,13 @@ export interface DesktopApi {
     /** Answers a `context-incomplete` event for that ask. */
     resolvePending(askId: string, decision: AskPendingDecision): Promise<void>;
     /**
+     * Ends one in-flight ask on purpose — the composer's Cancel button, not
+     * {@link resolvePending}'s "cancel" decision (that one answers a
+     * pending-speech question; this one aborts the run itself). An id for a
+     * run that already finished is a no-op, never a rejection.
+     */
+    cancel(askId: string): Promise<void>;
+    /**
      * The cutoff for the Ask being activated right now (spec §7), brokered by
      * main from the window that owns capture. The composer window holds no
      * capture rigs of its own, so it can never freeze this itself — it asks,
@@ -327,5 +335,19 @@ export interface DesktopApi {
      * cached, matching `computeLocalReasoningAvailable`'s own contract.
      */
     available(): Promise<boolean>;
+  };
+  /**
+   * Forwards this renderer's own structured log records to main, which owns
+   * the one log file (spec 2026-09-12 §3, ADR-0013). Fire-and-forget by
+   * design: `record` returns `void`, not a `Promise`, so nothing here can
+   * ever be awaited.
+   */
+  log: {
+    record(input: {
+      level: LogLevel;
+      event: string;
+      fields?: LogFields;
+      err?: LogRecord["err"];
+    }): void;
   };
 }

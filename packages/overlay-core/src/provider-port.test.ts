@@ -90,6 +90,32 @@ describe("provider-port", () => {
       );
     });
 
+    it("carries usage on the result when the done event reports it, and omits it — not zero-fills it — when the done event does not", async () => {
+      const withUsage: ProviderStreamEvent[] = [
+        {
+          type: "done",
+          text: "hi",
+          finishReason: "stop",
+          usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, cachedTokens: 2 },
+        },
+      ];
+      const withoutUsage: ProviderStreamEvent[] = [
+        { type: "done", text: "hi", finishReason: "stop" },
+      ];
+
+      const resultWithUsage = await collectProviderResponse(fromArray(withUsage));
+      expect(resultWithUsage.usage).toEqual({
+        inputTokens: 10,
+        outputTokens: 5,
+        totalTokens: 15,
+        cachedTokens: 2,
+      });
+
+      const resultWithoutUsage = await collectProviderResponse(fromArray(withoutUsage));
+      expect(resultWithoutUsage.usage).toBeUndefined();
+      expect("usage" in resultWithoutUsage).toBe(false);
+    });
+
     it("throws if the stream ends without a terminal event (a malformed adapter)", async () => {
       const events: ProviderStreamEvent[] = [{ type: "text-delta", text: "only this" }];
 

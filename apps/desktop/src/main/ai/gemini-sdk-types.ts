@@ -31,8 +31,21 @@ export interface GeminiCandidate {
   finishReason?: string;
 }
 
+/**
+ * Gemini's own usage report, carried on each streamed chunk. The counts are
+ * cumulative across the whole response — the LAST chunk that carries this
+ * field is the authoritative one, not a sum across chunks.
+ */
+export interface GeminiUsageMetadata {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  totalTokenCount?: number;
+  cachedContentTokenCount?: number;
+}
+
 export interface GeminiStreamChunk {
   candidates?: GeminiCandidate[];
+  usageMetadata?: GeminiUsageMetadata;
 }
 
 export interface GeminiFunctionDeclaration {

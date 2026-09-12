@@ -1,4 +1,8 @@
 {
+  "app": {
+    "errorTitle": "Something went wrong.",
+    "errorBody": "This panel stopped responding. Closing and reopening it usually fixes it."
+  },
   "common": {
     "appName": "Invisible Assistant",
     "save": "Save",
@@ -311,7 +315,9 @@
     "keepWaiting": "Keep waiting",
     "answerNow": "Answer with available context",
     "cancel": "Cancel",
-    "cancelled": "Cancelled."
+    "cancelRun": "Cancel",
+    "cancelled": "Cancelled.",
+    "sessionEnded": "The session ended before the answer arrived."
   },
   "session": {
     "profileLabel": "Profile",

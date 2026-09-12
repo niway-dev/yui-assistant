@@ -12,13 +12,23 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LogRecord } from "@shared/types/log";
 import { LLM_CATALOG, type ModelEntry } from "@shared/models/llm-catalog";
+import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { createGeminiProvider } from "./gemini-provider";
 import { createLocalProvider } from "../reasoning/local-provider";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import { computeLocalReasoningAvailable, resolveReasoningProvider } from "./reasoning-provider";
 import type { CredentialsStore } from "./credentials-store";
+
+function collector(): LogRecord[] {
+  const records: LogRecord[] = [];
+  clearSinks();
+  setLogLevel("debug");
+  registerSink({ name: "collector", write: (r) => records.push(r) });
+  return records;
+}
 
 vi.mock("./gemini-sdk-client", () => ({
   createGeminiSdkClient: vi.fn(() => ({ models: { generateContentStream: vi.fn() } })),
@@ -46,6 +56,11 @@ beforeEach(() => {
   vi.mocked(createGeminiSdkClient).mockClear();
   vi.mocked(createGeminiProvider).mockClear();
   vi.mocked(createLocalProvider).mockClear();
+});
+
+afterEach(() => {
+  clearSinks();
+  setLogLevel("info");
 });
 
 describe("resolveReasoningProvider — the confidential hard stop, at the real apps/desktop composition level", () => {
@@ -240,63 +255,61 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
 
   // The silent half of `resolveLocalModelId`'s fallback (its own doc
   // comment): a mismatched override still resolves successfully — this is
-  // the one place a person (today: whoever reads the main process's own
-  // console) can learn the substitution happened, without changing what
-  // actually ran.
-  it("warns, naming the profile and the mismatched override, whenever the override falls back", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await resolveReasoningProvider(
-        { slug: "interview", confidential: true, model: "gemini-2.5-pro" },
-        {
-          credentialsStore: fakeCredentialsStore(null),
-          profilesRoot: "/profiles",
-          globalReasoningMode: "gemini",
-          localReasoningAvailable: true,
-          localReasoningBaseUrl: "http://127.0.0.1:9999",
-          localReasoningModelId: LLM_CATALOG.models[0]!.id,
-        },
-      );
+  // the one place a person (today: whoever reads the app's structured logs)
+  // can learn the substitution happened, without changing what actually ran.
+  // It is an ordinary, expected substitution, not a failure — so it logs at
+  // `warn`, with only structural fields, never a synthesised `Error`.
+  it("logs a warning, naming the profile and the model actually run, whenever the override falls back", async () => {
+    const records = collector();
+    const firstCatalogEntry = LLM_CATALOG.models[0];
+    if (!firstCatalogEntry) throw new Error("test setup: LLM_CATALOG has no entries");
+    await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: "gemini-2.5-pro" },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: firstCatalogEntry.id,
+      },
+    );
 
-      expect(warn).toHaveBeenCalledTimes(1);
-      const [message] = warn.mock.calls[0] ?? [];
-      expect(String(message)).toContain("interview");
-      expect(String(message)).toContain("gemini-2.5-pro");
-    } finally {
-      warn.mockRestore();
-    }
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      level: "warn",
+      event: "provider.model_override",
+      fields: { profileSlug: "interview", model: firstCatalogEntry.id },
+    });
+    expect(records[0]!.err).toBeUndefined();
   });
 
-  it("never warns when the profile carries no override, or one that names a real local catalog entry", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await resolveReasoningProvider(
-        { slug: "interview", confidential: true, model: null },
-        {
-          credentialsStore: fakeCredentialsStore(null),
-          profilesRoot: "/profiles",
-          globalReasoningMode: "gemini",
-          localReasoningAvailable: true,
-          localReasoningBaseUrl: "http://127.0.0.1:9999",
-          localReasoningModelId: LLM_CATALOG.models[0]!.id,
-        },
-      );
-      await resolveReasoningProvider(
-        { slug: "interview", confidential: true, model: "llama-3.1-8b-instruct" },
-        {
-          credentialsStore: fakeCredentialsStore(null),
-          profilesRoot: "/profiles",
-          globalReasoningMode: "gemini",
-          localReasoningAvailable: true,
-          localReasoningBaseUrl: "http://127.0.0.1:9999",
-          localReasoningModelId: LLM_CATALOG.models[0]!.id,
-        },
-      );
+  it("never logs when the profile carries no override, or one that names a real local catalog entry", async () => {
+    const records = collector();
+    await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
+      },
+    );
+    await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: "llama-3.1-8b-instruct" },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
+      },
+    );
 
-      expect(warn).not.toHaveBeenCalled();
-    } finally {
-      warn.mockRestore();
-    }
+    expect(records).toHaveLength(0);
   });
 
   it("routes a non-confidential profile to local reasoning too, when the global preference resolves to local-llama", async () => {

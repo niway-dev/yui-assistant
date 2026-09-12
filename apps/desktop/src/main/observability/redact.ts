@@ -1,0 +1,144 @@
+/**
+ * The mechanical backstop behind the "logs carry structure, never content"
+ * rule (ADR-0013). The convention is that call sites pass counts; this runs
+ * anyway, before any sink sees a record, because a convention that depends on
+ * every future call site is not a guarantee.
+ *
+ * Redaction is an ALLOWLIST, not a denylist. A denylist of content-ish key
+ * names can never be complete — `detail`, `summary`, `message`, `response`
+ * all leaked past the previous denylist. Here a string survives verbatim only
+ * under a name in `SAFE_STRING_KEYS`; every other string becomes its length.
+ */
+import { basename } from "node:path";
+import type { LogFields } from "@shared/types/log";
+
+export const MAX_FIELD_CHARS = 200;
+export const MAX_MESSAGE_CHARS = 300;
+export const MAX_STACK_CHARS = 4_000;
+
+/** Google API keys are `AIza` + 35 URL-safe characters. */
+const API_KEY = /AIza[0-9A-Za-z_-]{10,}/g;
+
+/**
+ * The structural vocabulary this app logs. A string value is kept verbatim
+ * only under one of these keys; every other string becomes its length. The
+ * default is deny, so a field nobody thought about is logged as a harmless
+ * count rather than as text — and a new structural field that is missing from
+ * this list shows up as `<key>Chars`, which is visible and one line to fix,
+ * instead of leaking silently.
+ *
+ * `reason` is for short, static, developer-authored strings only (e.g. "no
+ * local model is ready to run yet") — never a model's own words. It is the
+ * one entry here a future call site could plausibly misuse to smuggle
+ * model-generated text into a log; do not pass an LLM response, or any part
+ * of one, under this key.
+ */
+export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
+  "action",
+  "mode",
+  "profileSlug",
+  "reasoningMode",
+  "model",
+  "finishReason",
+  "phase",
+  "kind",
+  "cause",
+  "reason",
+  "decision",
+  "toolName",
+  "displayId",
+  "fn",
+  "event",
+  "appVersion",
+  "platform",
+  "arch",
+  "electron",
+  "origin",
+  "surface",
+  "file",
+  "level",
+  "sessionId",
+  "askId",
+  "imageRef",
+]);
+
+function redactPath(value: string, homeDir: string): string {
+  return value.startsWith(homeDir) ? basename(value) : value;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function scrub(value: string, homeDir: string): string {
+  const withoutKeys = value.replace(API_KEY, "[redacted]");
+  return withoutKeys.replace(new RegExp(`${escapeRegExp(homeDir)}[^\\s"']*`, "g"), (match) =>
+    basename(match),
+  );
+}
+
+/**
+ * Free-text scrubbing for `err.message` / `err.stack`, the one place text
+ * survives on purpose — an error with no text is not debuggable. `maxChars`
+ * bounds it: default `MAX_FIELD_CHARS` for callers that don't specify one.
+ */
+export function redactMessage(
+  message: string,
+  homeDir: string,
+  maxChars: number = MAX_FIELD_CHARS,
+): string {
+  const scrubbed = scrub(message, homeDir);
+  if (scrubbed.length <= maxChars) return scrubbed;
+  return `${scrubbed.slice(0, maxChars)}…`;
+}
+
+export function redactFields(
+  fields: LogFields | undefined,
+  homeDir: string,
+): LogFields | undefined {
+  if (!fields) return undefined;
+  const out: LogFields = {};
+  for (const [key, rawValue] of Object.entries(fields)) {
+    const value = rawValue as unknown;
+
+    // 1. Primitives that are never text pass through untouched.
+    if (
+      value === undefined ||
+      value === null ||
+      typeof value === "number" ||
+      typeof value === "boolean"
+    ) {
+      out[key] = value;
+      continue;
+    }
+
+    // 2. Anything smuggled through a cast that isn't a primitive at all —
+    // an object or array must never reach a sink.
+    if (typeof value !== "string") {
+      out[key] = `[${typeof value}]`;
+      continue;
+    }
+
+    // 3. An allowlisted key keeps its text, scrubbed and capped.
+    if (SAFE_STRING_KEYS.has(key)) {
+      let next = redactPath(value.replace(API_KEY, "[redacted]"), homeDir);
+      if (next.length > MAX_FIELD_CHARS) {
+        next = `${next.slice(0, MAX_FIELD_CHARS)}…`;
+        out[`${key}_truncated`] = true;
+      }
+      out[key] = next;
+      continue;
+    }
+
+    // 4. Everything else: the text is dropped, its length survives as
+    // `<key>Chars`. This applies even to a key that already ends in `Chars`
+    // — if a numeric value under that exact key name was also passed
+    // (unlikely, but a colliding write order is possible), the number wins
+    // and the string is ignored rather than overwriting it.
+    const lengthKey = `${key}Chars`;
+    if (!(lengthKey in out) || typeof out[lengthKey] !== "number") {
+      out[lengthKey] = value.length;
+    }
+  }
+  return out;
+}

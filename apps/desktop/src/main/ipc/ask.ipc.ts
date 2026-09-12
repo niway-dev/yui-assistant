@@ -9,6 +9,7 @@ import {
   type AskContextPreparation,
   type AskSessionDeps,
 } from "../ai/ask-session";
+import { logError } from "../observability/log";
 import type { TranscriptionService } from "../transcription/transcription-service";
 import type { TranscriptionIpc } from "./transcription.ipc";
 
@@ -231,6 +232,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
       // (e.g. a filesystem error reading the profile), and still reports it
       // on the same channel rather than leaving the renderer's pending state
       // hanging forever.
+      logError("ask.ipc:runAndBroadcast", error, { askId });
       const message = error instanceof Error ? error.message : "An unknown error occurred.";
       broadcastChunk(askId, { type: "error", message });
     } finally {
@@ -266,9 +268,22 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     decisions.get(candidate.askId)?.(candidate.decision as AskPendingDecision);
   });
 
+  ipcMain.handle(IPC_CHANNELS.askCancel, (_event, payload: unknown) => {
+    const candidate = payload as { askId?: unknown } | null;
+    if (typeof candidate?.askId !== "string") {
+      throw new Error("ask:cancel expects { askId: string }");
+    }
+    // A run that already finished (or never existed) has no entry left in
+    // `controllers` — that is ordinary, not exceptional, so this is a no-op
+    // rather than a thrown error. `"user"` travels as the abort reason so
+    // `runAsk`'s `ask.cancelled` log can tell this apart from a session
+    // close — the only two causes the spec's log contract names.
+    controllers.get(candidate.askId)?.abort("user");
+  });
+
   return {
     abortAll: () => {
-      for (const controller of controllers.values()) controller.abort();
+      for (const controller of controllers.values()) controller.abort("session-closed");
     },
     broadcastAskAboutTheCall: () => {
       options.getPanelWindow()?.webContents.send(IPC_CHANNELS.askAboutTheCall);

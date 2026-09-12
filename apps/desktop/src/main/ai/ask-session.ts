@@ -45,7 +45,16 @@ import {
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import type { CaptureCutoff } from "@shared/types/transcription";
+import { log, logError, startTimer } from "../observability/log";
 import type { AskProviderResolver } from "../session/session-manager";
+import {
+  ASK_FIRST_CHUNK_TIMEOUT_MS,
+  ASK_NO_TERMINAL_MESSAGE,
+  ASK_OVERALL_TIMEOUT_MS,
+  ASK_TIMEOUT_MESSAGE,
+  withDeadlines,
+  type DeadlineKind,
+} from "./ask-deadlines";
 
 /**
  * Spec §7: "Three seconds is the provisional automatic preparation limit, not
@@ -94,6 +103,8 @@ export interface AskSessionDeps {
   prepareContext?: AskContextPreparation;
   /** The app locale, read at ask time; drives the explanation language in the core instructions. */
   getLocale: () => string;
+  /** Overrides the two `withDeadlines` timeouts; defaults to the exported constants. Tests inject milliseconds so nothing sleeps for real seconds. */
+  deadlines?: { firstChunkMs: number; overallMs: number };
 }
 
 const DATA_URL_PATTERN = /^data:([^;]+);base64,(.+)$/;
@@ -104,6 +115,20 @@ function parseDataUrl(dataUrl: string): ProviderContentPart | null {
   const [, mimeType, base64Data] = match;
   if (!mimeType || !base64Data) return null;
   return { type: "image", mimeType, base64Data };
+}
+
+/**
+ * `ask.ipc.ts` is the one place that decides *why* a run's signal was
+ * aborted — a Cancel button (`ask:cancel`, `controller.abort("user")`) versus
+ * a session close (`abortAll()`, `controller.abort("session-closed")`) — and
+ * passes that through as the signal's own `reason` rather than main having
+ * to invent a second channel to carry it. Anything else (no reason, or an
+ * older/foreign abort with a `DOMException` reason) is treated as
+ * `"session-closed"`, the more common real-world cause and the safer default
+ * for a log a person may hand to support.
+ */
+function cancelCause(signal: AbortSignal): "user" | "session-closed" {
+  return signal.reason === "user" ? "user" : "session-closed";
 }
 
 /**
@@ -119,6 +144,10 @@ export async function* runAsk(
   askId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
+  // One clock for the whole run (spec §4.1): every event below reports `ms`
+  // from this same origin, so "time to first token" and "total time" are
+  // directly comparable in the log a person hands over after a hang.
+  const elapsed = startTimer();
   const action = effectiveAction(request);
   const mode = request.mode ?? "context";
   const policy = resolveSourcePolicy(action, mode);
@@ -140,6 +169,7 @@ export async function* runAsk(
   if (policy.waitForCutoff && cutoff && deps.prepareContext) {
     for (;;) {
       if (signal.aborted) {
+        log("warn", "ask.cancelled", { askId, ms: elapsed(), cause: cancelCause(signal) });
         yield { type: "cancelled" };
         return;
       }
@@ -152,17 +182,28 @@ export async function* runAsk(
       // session still read its profile, built a transcript and called the
       // provider, and the ask emitted a stray `context-incomplete` first.
       if (signal.aborted) {
+        log("warn", "ask.cancelled", { askId, ms: elapsed(), cause: cancelCause(signal) });
         yield { type: "cancelled" };
         return;
       }
-      if (outcome.pending === 0) break;
+      if (outcome.pending === 0) {
+        log("debug", "ask.barrier", { askId, pending: 0, ms: elapsed(), decision: null });
+        break;
+      }
       yield {
         type: "context-incomplete",
         pendingSegments: outcome.pending,
         reason: outcome.reason ?? "Recent speech is still processing",
       };
       const decision = await deps.prepareContext.awaitDecision(askId, signal);
+      log("debug", "ask.barrier", { askId, pending: outcome.pending, ms: elapsed(), decision });
       if (decision === "cancel" || signal.aborted) {
+        // A person answering "cancel" in the pending-speech dialog is a user
+        // cancellation even on a `signal` that never itself got aborted —
+        // `cancelCause` only has a signal to read, so this path decides the
+        // cause directly rather than asking it to guess from an unset reason.
+        const cause = signal.aborted ? cancelCause(signal) : "user";
+        log("warn", "ask.cancelled", { askId, ms: elapsed(), cause });
         yield { type: "cancelled" };
         return;
       }
@@ -188,9 +229,16 @@ export async function* runAsk(
   });
 
   if (!result.ok) {
+    log("warn", "ask.refused", { askId, reason: result.reason });
     yield { type: "refused", reason: result.reason };
     return;
   }
+  log("debug", "provider.resolved", {
+    askId,
+    reasoningMode: result.reasoningMode,
+    model: result.modelId,
+    notesTool: policy.profileMaterial,
+  });
 
   const [notes, history, checklist, events] =
     policy.profileMaterial || policy.transcript === "bounded"
@@ -224,13 +272,14 @@ export async function* runAsk(
     checklist: checklist.items.map((item) => ({ id: item.id, text: item.text })),
   };
 
-  const transcript =
+  const boundedTranscript =
     policy.transcript === "bounded"
       ? buildBoundedTranscript(events, {
           ...BOUNDED_TRANSCRIPT_DEFAULTS,
           cutoffMs: cutoff?.atEpochMs ?? null,
-        }).text
-      : "(not included for this request)";
+        })
+      : null;
+  const transcript = boundedTranscript ? boundedTranscript.text : "(not included for this request)";
 
   const question =
     action === "assist-me"
@@ -249,11 +298,20 @@ export async function* runAsk(
   const assembled = assemblePayload(stable, volatile);
 
   const content: ProviderContentPart[] = [{ type: "text", text: assembled.volatileSuffix }];
+  let imagePart: ProviderContentPart | null = null;
   if (imageRef) {
     const dataUrl = await deps.readScreenshotAsDataUrl(imageRef);
-    const imagePart = dataUrl ? parseDataUrl(dataUrl) : null;
+    imagePart = dataUrl ? parseDataUrl(dataUrl) : null;
     if (imagePart) content.push(imagePart);
   }
+  // Bytes of the *decoded* image, never the data: URL string's own length —
+  // base64 inflates size by roughly a third, and the data: URL prefix isn't
+  // image data at all, so either would misreport what actually crossed into
+  // the request.
+  const imageBytes =
+    imagePart && imagePart.type === "image"
+      ? Buffer.from(imagePart.base64Data, "base64").length
+      : null;
 
   const providerRequest: ProviderRequest = {
     model: result.modelId,
@@ -261,13 +319,104 @@ export async function* runAsk(
     messages: [{ role: "user", content }],
   };
 
+  log("info", "ask.started", {
+    askId,
+    action,
+    mode,
+    profileSlug: request.profileSlug,
+    confidential: profileDoc.confidential,
+    reasoningMode: result.reasoningMode,
+    model: result.modelId,
+    notesTool: policy.profileMaterial,
+    hasImage: imageBytes !== null,
+    imageBytes,
+    systemPromptChars: assembled.stablePrefix.length,
+    userMessageChars: assembled.volatileSuffix.length,
+    transcriptTurns: boundedTranscript?.includedTurns ?? null,
+    transcriptOmitted: boundedTranscript?.omittedTurns ?? null,
+  });
+
   let finalText: string | null = null;
   let sawError = false;
+  let sawTerminal = false;
+  let timedOutKind: DeadlineKind | null = null;
 
-  for await (const event of result.port.sendToProvider(providerRequest)) {
+  // `runAsk` owns a controller of its own, chained to the incoming `signal`,
+  // rather than reaching into the caller's controller (`ask.ipc.ts`'s
+  // per-ask entry, which stays the cancellation point a later task wires to
+  // a Cancel button). This is what lets a deadline abort the provider's HTTP
+  // request without the caller's controller ever knowing a timeout fired —
+  // two controllers by design, not duplication.
+  const runController = new AbortController();
+  if (signal.aborted) runController.abort();
+  else signal.addEventListener("abort", () => runController.abort(), { once: true });
+
+  const deadlines = deps.deadlines ?? {
+    firstChunkMs: ASK_FIRST_CHUNK_TIMEOUT_MS,
+    overallMs: ASK_OVERALL_TIMEOUT_MS,
+  };
+
+  const stream = withDeadlines(result.port.sendToProvider(providerRequest, runController.signal), {
+    firstChunkMs: deadlines.firstChunkMs,
+    overallMs: deadlines.overallMs,
+    onTimeout: (kind) => {
+      timedOutKind = kind;
+      runController.abort();
+    },
+    signal: runController.signal,
+  });
+
+  let sawFirstChunk = false;
+  for await (const event of stream) {
+    if (!sawFirstChunk) {
+      sawFirstChunk = true;
+      log("info", "ask.first_chunk", { askId, ms: elapsed() });
+    }
+    if (event.type === "tool-call") {
+      log("debug", "ask.tool_call", { askId, toolName: event.toolName });
+    }
     yield event;
-    if (event.type === "done") finalText = event.text;
-    if (event.type === "error") sawError = true;
+    if (event.type === "done") {
+      finalText = event.text;
+      log("info", "ask.finished", {
+        askId,
+        ms: elapsed(),
+        answerChars: event.text.length,
+        finishReason: event.finishReason,
+        inputTokens: event.usage?.inputTokens ?? null,
+        outputTokens: event.usage?.outputTokens ?? null,
+        totalTokens: event.usage?.totalTokens ?? null,
+        cachedTokens: event.usage?.cachedTokens ?? null,
+      });
+    }
+    if (event.type === "error") {
+      sawError = true;
+      logError("ask-session:ask.failed", new Error(event.message), {
+        askId,
+        ms: elapsed(),
+        phase: "provider",
+      });
+    }
+    if (event.type === "done" || event.type === "error") sawTerminal = true;
+  }
+
+  // Exactly one terminal event leaves this function on every path: the loop
+  // above only stops without a terminal `done`/`error` when the caller's
+  // signal was aborted (session close), a deadline fired (the provider never
+  // started or never finished), or the provider's stream simply ended
+  // without ever yielding one of its own — the defect this task exists to
+  // close.
+  if (!sawTerminal) {
+    if (signal.aborted) {
+      log("warn", "ask.cancelled", { askId, ms: elapsed(), cause: cancelCause(signal) });
+      yield { type: "cancelled" };
+    } else if (timedOutKind !== null) {
+      log("error", "ask.timeout", { askId, ms: elapsed(), kind: timedOutKind });
+      yield { type: "error", message: ASK_TIMEOUT_MESSAGE };
+    } else {
+      log("error", "ask.failed", { askId, ms: elapsed(), phase: "no-terminal" });
+      yield { type: "error", message: ASK_NO_TERMINAL_MESSAGE };
+    }
   }
 
   // An ask the session close aborted mid-stream is a cancelled ask: step 4's

@@ -33,6 +33,22 @@ export interface ProviderImagePart {
 
 export type ProviderContentPart = ProviderTextPart | ProviderImagePart;
 
+/**
+ * Token usage for one request, when the provider reports it. `usage` on
+ * {@link ProviderStreamEvent}'s `done` case stays *optional* rather than
+ * defaulting to a zero-filled object: "the provider did not report usage"
+ * and "the provider reported zero" are different claims, and a consumer
+ * (a later task's Ask lifecycle log) must be able to tell them apart — it
+ * records `null`, never `0`, for the former.
+ */
+export interface ProviderUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  /** Tokens served from a prompt cache, when the provider reports one. */
+  cachedTokens?: number;
+}
+
 export interface ProviderMessage {
   role: "user" | "assistant";
   content: string | ProviderContentPart[];
@@ -56,7 +72,7 @@ export type ProviderStreamEvent =
   | { type: "text-delta"; text: string }
   | { type: "tool-call"; toolCallId: string; toolName: string; input: unknown }
   | { type: "tool-result"; toolCallId: string; toolName: string; output: unknown }
-  | { type: "done"; text: string; finishReason: "stop" | "length" }
+  | { type: "done"; text: string; finishReason: "stop" | "length"; usage?: ProviderUsage }
   | { type: "error"; message: string };
 
 export function isTextDeltaEvent(
@@ -114,6 +130,8 @@ export interface CollectedProviderResponse {
   finishReason: "stop" | "length";
   toolCalls: Array<{ toolCallId: string; toolName: string; input: unknown }>;
   toolResults: Array<{ toolCallId: string; toolName: string; output: unknown }>;
+  /** Absent, not zero-filled, when the provider reported no usage — see {@link ProviderUsage}. */
+  usage?: ProviderUsage;
 }
 
 export async function collectProviderResponse(
@@ -141,7 +159,13 @@ export async function collectProviderResponse(
         output: event.output,
       });
     } else if (isDoneEvent(event)) {
-      return { text: event.text, finishReason: event.finishReason, toolCalls, toolResults };
+      return {
+        text: event.text,
+        finishReason: event.finishReason,
+        toolCalls,
+        toolResults,
+        ...(event.usage !== undefined ? { usage: event.usage } : {}),
+      };
     } else if (isErrorEvent(event)) {
       throw new Error(event.message);
     }

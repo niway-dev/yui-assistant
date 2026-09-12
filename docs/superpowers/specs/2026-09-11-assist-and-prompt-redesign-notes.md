@@ -210,78 +210,78 @@ Checked against `ask-session.ts`, `reasoning-provider.ts`, `session-context.ts`,
 
 **Unspecified behaviour**
 
-4. Does pressing Assist capture the screen? Cluely's does; test A01 assumes
+1. Does pressing Assist capture the screen? Cluely's does; test A01 assumes
    it ("send F1 screenshot with Assist, empty composer"); 4.6 says Assist
    works "from selected evidence", which implies a prior Capture step.
    Decide: Assist = capture + ask, or Assist = ask over what is attached.
-5. Assist with nothing attached, no call source and an empty composer: the
+2. Assist with nothing attached, no call source and an empty composer: the
    design says "does not invent a task" but not what the UI does (disabled
    with a reason, or sends and the model replies "nothing to do").
-6. `AskMode` (`context` | `general`) is the only boundary the code enforces,
+3. `AskMode` (`context` | `general`) is the only boundary the code enforces,
    and it also gates the notes tool (`withProfileNotesTool` in
    `reasoning-provider.ts`) and the badges. The design replaces it with a
    source set (screen, call excerpt, profile notes) crossed with a topic mode
    (continue, one-off, new). Write the mapping: which source enables the
    notes tool, which combination triggers the capture-cutoff barrier
    (`prepareContext`), and how the four badges become source badges.
-7. The capture-cutoff barrier is not mentioned. "What should I say?" needs
+4. The capture-cutoff barrier is not mentioned. "What should I say?" needs
    it more than anything (the latest question may still be transcribing).
    State that any request with the call source enabled runs the barrier.
-8. Where the active topic lives. There are two renderer windows (composer
+5. Where the active topic lives. There are two renderer windows (composer
    and detached panel); topic mode and summary must live in main, per
    session. Say whether a topic survives session end and app restart.
-9. Compaction is a model call. Which provider runs it, what it costs, and
+6. Compaction is a model call. Which provider runs it, what it costs, and
    what happens on a confidential profile (local model only). If the local
    model is text-only, a topic summary that includes screenshot evidence
    cannot be produced there.
-10. Explain solution must re-send the original evidence. The screenshot
-    persists (`imageRef` on `AskEvent`), but the transcript excerpt and
-    topic summary used by the original Ask are not recorded anywhere.
-    Either persist the assembled source references per Ask, or Explain
-    re-derives them and the design admits it may differ. Also: the
-    explanation is a new event that must reference its parent Ask; the
-    thread projection needs that link. And a text-only local model cannot
-    explain an image-based answer (existing refusal applies).
-11. `question: null` on `AskEvent` currently means "asked about the call"
-    and renderers special-case it. With named actions the event needs an
-    `action` field so the thread can label "Assist" vs "Recap"; old events
-    keep the null convention. Backward compatibility precedent: `mode`.
-12. Existing profiles carry the full old `BASE_INSTRUCTIONS` text in
-    `profile.md` ("never speak on your own", "keep answers short"). Under
-    the new layering that text becomes the playbook and re-imports the
-    passivity the redesign removes. Not an implementation detail: decide
-    whether an unmodified seed body is detected and replaced, or every
-    existing profile is left as is and the user edits by hand.
-13. "Configured preference" for the coding language (core prompt, 4.2) has
+7. Explain solution must re-send the original evidence. The screenshot
+   persists (`imageRef` on `AskEvent`), but the transcript excerpt and
+   topic summary used by the original Ask are not recorded anywhere.
+   Either persist the assembled source references per Ask, or Explain
+   re-derives them and the design admits it may differ. Also: the
+   explanation is a new event that must reference its parent Ask; the
+   thread projection needs that link. And a text-only local model cannot
+   explain an image-based answer (existing refusal applies).
+8. `question: null` on `AskEvent` currently means "asked about the call"
+   and renderers special-case it. With named actions the event needs an
+   `action` field so the thread can label "Assist" vs "Recap"; old events
+   keep the null convention. Backward compatibility precedent: `mode`.
+9. Existing profiles carry the full old `BASE_INSTRUCTIONS` text in
+   `profile.md` ("never speak on your own", "keep answers short"). Under
+   the new layering that text becomes the playbook and re-imports the
+   passivity the redesign removes. Not an implementation detail: decide
+   whether an unmodified seed body is detected and replaced, or every
+   existing profile is left as is and the user edits by hand.
+10. "Configured preference" for the coding language (core prompt, 4.2) has
     no home. Either a settings field, or playbook text, or drop the clause
     and keep TypeScript as the only default.
-14. Explanation-language fallback: with no typed text and no call source, the
+11. Explanation-language fallback: with no typed text and no call source, the
     core falls to the screen's prose language, so a Spanish user gets an
     English explanation for an English challenge. The app already has a
     `locale` setting (ES/EN); use it as the fallback before screen language.
-15. Which global shortcuts map to which actions. `askAboutTheCall` and
+12. Which global shortcuts map to which actions. `askAboutTheCall` and
     `ask:analyze-screen` exist in the shortcut catalog (`shortcuts.ts`),
     with user-rebindable keys. Adding Assist/Recap means new catalog entries
     and a default-binding migration; state it.
-16. "Relevant call context" is used in two senses: a recent window (4.5)
+13. "Relevant call context" is used in two senses: a recent window (4.5)
     and "explicitly relevant evidence" (which sounds like retrieval, a
     non-goal). Pin the MVP to a recent window, with proposed starting
     numbers so implementation is not blocked on measurement (e.g. last 15
     minutes or 40 turns, whichever is smaller; summary ≤ 400 tokens; total
     volatile budget per model), and measure afterwards.
-17. The screenshot that "narrates the assistant's own interface" means the
+14. The screenshot that "narrates the assistant's own interface" means the
     overlay was inside its own capture. That is a capture-path question
     (ADR-0008 territory), not a prompt one. Verify separately; the prompt
     fixture A15 is a mitigation, not the fix.
 
 **Test plan**
 
-18. No case covers a confidential profile after the redesign (local model,
+1.  No case covers a confidential profile after the redesign (local model,
     screenshot refused, notes allowed). Add one.
-19. A01 depends on gap 4. C03 ("make original evidence unavailable") needs a
+2.  A01 depends on gap 4. C03 ("make original evidence unavailable") needs a
     defined way to make it unavailable; today the screenshot file is the
     only evidence and deleting it is the only lever.
-20. Gate 3 (budgets configured) blocks every continuity case; gap 16's
+3.  Gate 3 (budgets configured) blocks every continuity case; gap 16's
     starting numbers unblock it.
 
 **Still factual, still open**: question 1 (empty composer or typed text,

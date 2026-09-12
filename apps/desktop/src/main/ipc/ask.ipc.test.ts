@@ -8,9 +8,19 @@ import { BrowserWindow, ipcMain } from "electron";
 import { IPC_CHANNELS, type FlushRequest } from "@shared/types";
 import type { AskStreamEvent } from "@shared/types/ask";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LogRecord } from "@shared/types/log";
 import type { AskSessionDeps } from "../ai/ask-session";
+import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { fakeAskProviderResolver } from "../session/session-manager";
 import { registerAskIpc } from "./ask.ipc";
+
+function collector(): LogRecord[] {
+  const records: LogRecord[] = [];
+  clearSinks();
+  setLogLevel("debug");
+  registerSink({ name: "collector", write: (r) => records.push(r) });
+  return records;
+}
 
 /** Same established pattern `thread.ipc.test.ts`/`profiles.ipc.test.ts` already use. */
 vi.mock("electron", () => ({
@@ -57,6 +67,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(profilesRoot, { recursive: true, force: true });
+  clearSinks();
+  setLogLevel("info");
 });
 
 function fakeEventLog() {
@@ -140,6 +152,44 @@ describe("registerAskIpc", () => {
     await expect(invoke("ask:ask", { question: "hi" })).rejects.toThrow(/ask:ask expects/);
     await expect(invoke("ask:ask", null)).rejects.toThrow(/ask:ask expects/);
     expect(resolveProvider).not.toHaveBeenCalled();
+  });
+
+  /**
+   * The catch in `runAndBroadcast` is a defensive last resort for a
+   * genuinely unexpected exception — `runAsk` itself turns every expected
+   * failure into a yielded event, so this is the one path a real hang like
+   * 2026-09-11's would take. Before this fix it broadcast the error and
+   * logged nothing, leaving that class of failure just as undiagnosable
+   * after this observability block as before it.
+   */
+  it("logs an error record before broadcasting when the provider resolver throws unexpectedly", async () => {
+    const records = collector();
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: {
+        profilesRoot,
+        eventLog: fakeEventLog(),
+        resolveProvider: fakeAskProviderResolver(async () => {
+          throw new Error("filesystem exploded reading the profile");
+        }),
+        readScreenshotAsDataUrl: async () => null,
+        getLocale: () => "en",
+      },
+    });
+
+    const { askId } = (await invokeAsk({ profileSlug: profile.slug, question: "hi" })) as {
+      askId: string;
+    };
+
+    await vi.waitFor(() => {
+      expect(sentTo.some((s) => s.channel === "ask:chunk")).toBe(true);
+    });
+
+    const errorRecords = records.filter((r) => r.level === "error");
+    expect(errorRecords).toHaveLength(1);
+    expect(errorRecords[0]!.err?.message).toContain("filesystem exploded reading the profile");
+    expect(errorRecords[0]!.fields?.askId).toBe(askId);
   });
 
   it("rejects an assist-me request that carries an image", async () => {
@@ -523,6 +573,51 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
       expect(chunks().at(-1)).toEqual({ type: "cancelled" });
     });
     expect(service.waitForSettled).not.toHaveBeenCalled();
+  });
+
+  it("ask:cancel aborts the run for that askId: it yields cancelled and appends nothing", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const ipc = {
+      requestFlush: vi.fn(),
+      // Nobody confirms the flush, so preparation hangs until cancelled.
+      awaitFlushComplete: vi.fn(async () => null),
+      broadcastState: vi.fn(),
+    };
+    const service = { waitForSettled: vi.fn(), currentRunId: () => "run" };
+    const eventLog = fakeEventLog();
+
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: { ...scriptedDeps(), eventLog },
+      transcription: {
+        ipc: ipc as never,
+        service: service as never,
+        getCurrentSessionId: () => "s1",
+      },
+    });
+
+    const { askId } = await invoke<{ askId: string }>(IPC_CHANNELS.askAsk, {
+      profileSlug: profile.slug,
+      question: "q",
+      captureCutoff: { atEpochMs: 1, lastFrameIndexByChannel: { mic: 5, system: null } },
+    });
+
+    await vi.waitFor(() => {
+      expect(chunks().map((event) => event.type)).toContain("context-incomplete");
+    });
+
+    await invoke(IPC_CHANNELS.askCancel, { askId });
+
+    await vi.waitFor(() => {
+      expect(chunks().at(-1)).toEqual({ type: "cancelled" });
+    });
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("ask:cancel for an id nobody recognizes (a run that already finished, or never existed) is a no-op, not an error", async () => {
+    registerAskIpc({ getPanelWindow: () => null, askSessionDeps: scriptedDeps() });
+
+    await expect(invoke(IPC_CHANNELS.askCancel, { askId: "no-such-ask" })).resolves.toBeUndefined();
   });
 
   it("session close aborts an ask still preparing: it yields cancelled and appends nothing", async () => {

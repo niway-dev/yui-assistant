@@ -99,6 +99,8 @@ export { WIDGET_STATES, isSessionWindowLayout } from "./session-window";
 export type { SessionWindowLayout, WidgetState } from "./session-window";
 export { APP_SURFACES, resolveSurface } from "./surface";
 export type { AppSurface } from "./surface";
+export { LOG_LEVELS, isLogLevel, isLogRecordInput } from "./log";
+export type { LogFields, LogLevel, LogRecord } from "./log";
 export {
   SEGMENT_END_REASONS,
   SEGMENT_SAMPLE_RATE,

@@ -20,6 +20,9 @@ import {
   type FlushComplete,
   type FlushRequest,
   type LlmModelState,
+  type LogFields,
+  type LogLevel,
+  type LogRecord,
   type ModelState,
   type PermissionStatus,
   type Platform,
@@ -197,6 +200,8 @@ export function installFakeApi(
   emitThreadNavigate: (action: ThreadNavigateAction) => void;
   /** Every request `ask.ask()` received, in order — pins what the renderer actually sent. */
   askCalls: AskRequest[];
+  /** Every askId `ask.cancel()` received, in order — pins that the composer's Cancel button asked to end the right run. */
+  cancelCalls: string[];
   /** Publishes one `ask:chunk`-shaped event to every `ask.onChunk` subscriber, for a given askId — the fake's manual-control counterpart to the auto-delivered `askEvents` default. */
   emitAskChunk: (askId: string, event: AskStreamEvent) => void;
   /** Every cutoff `ask.provideCutoff()` received, in order — pins what the capture owner actually froze. */
@@ -262,6 +267,8 @@ export function installFakeApi(
   emitModelProgress: (progress: DownloadProgress) => void;
   /** What `llmModels.list()` currently reflects — mutate directly to simulate a catalog/on-disk change. */
   llmModels: LlmModelState[];
+  /** Every record `log.record()` was called with, in order — the renderer log bridge's own call log. */
+  logRecords: { level: LogLevel; event: string; fields?: LogFields; err?: LogRecord["err"] }[];
 } {
   const state = {
     settings: {
@@ -296,6 +303,7 @@ export function installFakeApi(
     captureScreenshotCalls: 0,
     captureScreenshotForAskCalls: 0,
     askCalls: [] as AskRequest[],
+    cancelCalls: [] as string[],
     cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
     defaultSessionSettings: DEFAULT_SESSION_SETTINGS,
@@ -335,6 +343,13 @@ export function installFakeApi(
     modelCancelCalls: [] as string[],
     modelRemoveCalls: [] as string[],
     llmModels: [...(initial.llmModels ?? [])] as LlmModelState[],
+    /** Every record `log.record()` was called with, in order — pins what a component actually forwarded. */
+    logRecords: [] as {
+      level: LogLevel;
+      event: string;
+      fields?: LogFields;
+      err?: LogRecord["err"];
+    }[],
     // Referencing `threadEventListeners`/`threadNavigateListeners`/`askChunkListeners`/
     // `digestStartedListeners`/`digestFinishedListeners`/`transcriptionStateListeners`/
     // `flushRequestListeners` (declared further down, alongside every other
@@ -734,6 +749,9 @@ export function installFakeApi(
       resolvePending: async (askId, decision) => {
         state.resolvePendingCalls = [...state.resolvePendingCalls, { askId, decision }];
       },
+      cancel: async (askId) => {
+        state.cancelCalls = [...state.cancelCalls, askId];
+      },
       // Main's broker, faked at its own boundary: the composer window never
       // sees the capture owner, only the answer main relayed back from it.
       // Read at call time, not seeded once, so a session started or closed
@@ -902,6 +920,11 @@ export function installFakeApi(
     llmModels: {
       list: async () => state.llmModels.map((model) => ({ ...model })),
       available: async () => initial.llmReasoningAvailable ?? false,
+    },
+    log: {
+      record: (input) => {
+        state.logRecords = [...state.logRecords, input];
+      },
     },
   };
 

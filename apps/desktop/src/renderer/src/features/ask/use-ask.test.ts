@@ -1,8 +1,20 @@
+import { createElement, type ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { I18nRoot } from "@renderer/app/i18n-root";
+import { SettingsProvider } from "@renderer/app/settings-context";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { installFakeApi } from "@renderer/test/fake-api";
+import { DEFAULT_SETTINGS } from "@renderer/test/render";
 import { useAsk } from "./use-ask";
+
+/** `useAsk` reads translations, so every `renderHook` in this file needs an i18n context — the same one `main.tsx` mounts, minus the providers this hook never touches. */
+function wrapper({ children }: { children: ReactNode }) {
+  return createElement(SettingsProvider, {
+    initialSettings: DEFAULT_SETTINGS,
+    children: createElement(I18nRoot, { children }),
+  });
+}
 
 describe("useAsk", () => {
   afterEach(() => {
@@ -11,7 +23,7 @@ describe("useAsk", () => {
 
   it("starts idle and moves to streaming as soon as ask() is called", async () => {
     installFakeApi({ askEvents: [] });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     expect(result.current.state.status).toBe("idle");
 
@@ -31,7 +43,7 @@ describe("useAsk", () => {
         { type: "done", text: "The answer is 42.", finishReason: "stop" },
       ],
     });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "What is the answer?" }));
 
@@ -43,7 +55,7 @@ describe("useAsk", () => {
     installFakeApi({
       askEvents: [{ type: "refused", reason: "This profile is marked confidential..." }],
     });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() =>
       result.current.ask({ profileSlug: "confidential-meeting", question: "What did we agree?" }),
@@ -55,7 +67,7 @@ describe("useAsk", () => {
 
   it("surfaces an error event with its message", async () => {
     installFakeApi({ askEvents: [{ type: "error", message: "provider unavailable" }] });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "?" }));
 
@@ -72,7 +84,7 @@ describe("useAsk", () => {
   it("ends in error when the ask:ask invoke itself rejects, instead of hanging on 'streaming'", async () => {
     installFakeApi({ askEvents: [] });
     vi.spyOn(window.api.ask, "ask").mockRejectedValue(new Error("ask:ask expects a valid request"));
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "?" }));
 
@@ -98,7 +110,7 @@ describe("useAsk", () => {
         { type: "done", text: "answer", finishReason: "stop" },
       ],
     });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "?" }));
 
@@ -110,7 +122,7 @@ describe("useAsk", () => {
 
   it("ignores a chunk tagged with a different (stale) askId", async () => {
     const state = installFakeApi({ askEvents: [] });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "first question" }));
     await waitFor(() => expect(result.current.state.status).toBe("streaming"));
@@ -127,7 +139,7 @@ describe("useAsk", () => {
 
   it("a fresh ask() resets state even if a previous run had errored", async () => {
     installFakeApi({ askEvents: [{ type: "error", message: "first failure" }] });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "first" }));
     await waitFor(() => expect(result.current.state.status).toBe("error"));
@@ -147,7 +159,7 @@ describe("useAsk", () => {
     const state = installFakeApi({
       captureCutoff: { atEpochMs: 5, lastFrameIndexByChannel: { mic: 3, system: -1 } },
     });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
@@ -162,7 +174,7 @@ describe("useAsk", () => {
   it("sends a null capture cutoff when main has no capture owner to freeze one", async () => {
     const state = installFakeApi({ captureCutoff: null });
     const markCutoff = vi.spyOn(captureEngine, "markCutoff");
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
@@ -185,7 +197,7 @@ describe("useAsk", () => {
       order.push("ask");
       return realAsk(request);
     });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
@@ -198,7 +210,7 @@ describe("useAsk", () => {
     vi.spyOn(window.api.ask, "requestCaptureCutoff").mockRejectedValue(
       new Error("ask:request-cutoff is not registered"),
     );
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
@@ -218,7 +230,7 @@ describe("useAsk", () => {
       captureCutoff: { atEpochMs: 5, lastFrameIndexByChannel: { mic: 3, system: -1 } },
       askEvents: [],
     });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: null }));
 
@@ -235,7 +247,7 @@ describe("useAsk", () => {
     const state = installFakeApi({
       askEvents: [{ type: "context-incomplete", pendingSegments: 2, reason: "2 pending" }],
     });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
 
     act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
@@ -254,12 +266,43 @@ describe("useAsk", () => {
     expect(result.current.state.status).toBe("streaming");
   });
 
+  /**
+   * The Cancel button appears the instant `ask()` sets `streaming`,
+   * synchronously — well before `ask:ask`'s own IPC round trip (and any
+   * capture-cutoff wait ahead of it) resolves and records an `askId`. A
+   * click landing in that window used to hit `cancel()`'s "no active id,
+   * do nothing" branch and vanish silently. It must instead be honoured the
+   * moment the id arrives.
+   */
+  it("honours a cancel clicked before ask:ask's own round trip has resolved an askId", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    const { result } = renderHook(() => useAsk(), { wrapper });
+
+    act(() => {
+      result.current.ask({ profileSlug: "interview", question: "q" });
+      // Synchronously, before the fake's own `ask.ask()` promise (and the
+      // cutoff wait ahead of it) has had a chance to resolve.
+      result.current.cancel();
+    });
+
+    expect(result.current.state.status).toBe("cancelled");
+
+    await waitFor(() => expect(state.cancelCalls).toHaveLength(1));
+    expect(state.cancelCalls[0]).toBe("fake-ask-1");
+    // The state stays cancelled — a `cancelled` broadcast that might still
+    // arrive for this askId is filtered out since it is no longer active.
+    expect(result.current.state.status).toBe("cancelled");
+  });
+
   it("requests a cutoff for assist-me and context asks, but not for general or analyze-screen", async () => {
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "p" },
       askEvents: [],
     });
-    const { result } = renderHook(() => useAsk());
+    const { result } = renderHook(() => useAsk(), { wrapper });
     act(() => result.current.ask({ profileSlug: "p", action: "assist-me", question: null }));
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
     expect(state.askCalls[0]!.captureCutoff).not.toBeNull();
@@ -274,5 +317,38 @@ describe("useAsk", () => {
     );
     await waitFor(() => expect(state.askCalls).toHaveLength(2));
     expect(state.askCalls[1]!.captureCutoff).toBeNull();
+  });
+
+  /**
+   * Spec §5.5: main dying (or the session closing) mid-stream must not leave
+   * the composer stuck on `streaming` forever — the only way out today would
+   * be a Cancel button firing an IPC into a process that no longer has this
+   * ask running.
+   */
+  it("moves out of streaming into an error state when the current session disappears mid-stream", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    const { result } = renderHook(() => useAsk(), { wrapper });
+
+    act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
+    await waitFor(() => expect(result.current.state.status).toBe("streaming"));
+
+    act(() => state.emitSessionChanged(null));
+
+    expect(result.current.state.status).toBe("error");
+    expect(result.current.state.message).toBeTruthy();
+  });
+
+  it("does nothing when the session changes while no ask is streaming", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+    });
+    const { result } = renderHook(() => useAsk(), { wrapper });
+
+    act(() => state.emitSessionChanged(null));
+
+    expect(result.current.state.status).toBe("idle");
   });
 });

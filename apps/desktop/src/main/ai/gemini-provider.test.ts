@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { createProfile, writeNote } from "@invisible-assistant/overlay-core/profile";
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createGeminiProvider } from "./gemini-provider";
+import { createGeminiProvider, toProviderUsage } from "./gemini-provider";
 import type {
   GeminiGenerateContentParams,
   GeminiSdkClient,
@@ -63,6 +63,76 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
     expect(result.text).toBe("42 is the answer.");
     expect(result.finishReason).toBe("stop");
     expect(result.toolCalls).toEqual([]);
+  });
+
+  it("attaches token usage to done when Gemini reports it, and omits it — not zero-fills it — when it does not", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+
+    const withUsage: GeminiSdkClient = {
+      models: {
+        generateContentStream: async () =>
+          streamOf([
+            {
+              candidates: [
+                { content: { parts: [{ text: "42 is the answer." }] }, finishReason: "STOP" },
+              ],
+              usageMetadata: {
+                promptTokenCount: 10,
+                candidatesTokenCount: 6,
+                totalTokenCount: 16,
+                cachedContentTokenCount: 3,
+              },
+            },
+          ]),
+      },
+    };
+    const portWithUsage = createGeminiProvider({
+      client: withUsage,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
+    const resultWithUsage = await collectProviderResponse(
+      portWithUsage.sendToProvider({
+        model: "gemini-2.5-flash",
+        systemPrompt: "You are a test assistant.",
+        messages: [{ role: "user", content: "What is the answer?" }],
+      }),
+    );
+    expect(resultWithUsage.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 6,
+      totalTokens: 16,
+      cachedTokens: 3,
+    });
+
+    const withoutUsage: GeminiSdkClient = {
+      models: {
+        generateContentStream: async () =>
+          streamOf([
+            {
+              candidates: [
+                { content: { parts: [{ text: "42 is the answer." }] }, finishReason: "STOP" },
+              ],
+            },
+          ]),
+      },
+    };
+    const portWithoutUsage = createGeminiProvider({
+      client: withoutUsage,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
+    const resultWithoutUsage = await collectProviderResponse(
+      portWithoutUsage.sendToProvider({
+        model: "gemini-2.5-flash",
+        systemPrompt: "You are a test assistant.",
+        messages: [{ role: "user", content: "What is the answer?" }],
+      }),
+    );
+    expect(resultWithoutUsage.usage).toBeUndefined();
+    expect("usage" in resultWithoutUsage).toBe(false);
   });
 
   it("surfaces an SDK failure as an error event carrying an actionable message, never the raw provider text", async () => {
@@ -258,5 +328,88 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
     // not a stub — reaching the collected response is the round trip this test exists to prove.
     expect(JSON.stringify(result.toolResults[0]?.output)).toContain("Current salary: $120k");
     expect(callCount).toBe(2);
+  });
+
+  /**
+   * A tool-calling run emits one RUN_FINISHED per turn. Usage must be
+   * assigned from whichever turn is the LAST one seen, unconditionally —
+   * including when that last turn itself reports none — so an earlier
+   * turn's usage can never survive into `done` as if it covered the whole
+   * run.
+   */
+  it("reports no usage on done when only an earlier turn (not the final one) carried it", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    await writeNote(profilesRoot, profile.slug, "cv.md", "Current salary: $120k\n", null);
+
+    let callCount = 0;
+    const generateContentStream = async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return streamOf([
+          {
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { functionCall: { name: "searchProfileNotes", args: { query: "salary" } } },
+                  ],
+                },
+                finishReason: "STOP",
+              },
+            ],
+            usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2, totalTokenCount: 12 },
+          },
+        ]);
+      }
+      // The final turn — the one `done` should reflect — reports no usage.
+      return streamOf([
+        {
+          candidates: [
+            { content: { parts: [{ text: "Your notes say $120k." }] }, finishReason: "STOP" },
+          ],
+        },
+      ]);
+    };
+    const client: GeminiSdkClient = { models: { generateContentStream } };
+
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
+    const result = await collectProviderResponse(
+      port.sendToProvider({
+        model: "gemini-2.5-flash",
+        systemPrompt: "instructions",
+        messages: [{ role: "user", content: "What is my salary figure?" }],
+      }),
+    );
+
+    expect(result.usage).toBeUndefined();
+    expect("usage" in result).toBe(false);
+  });
+});
+
+describe("toProviderUsage", () => {
+  /**
+   * `chat()`'s direct-consumption path was empirically found (see
+   * `gemini-text-adapter.test.ts`) to never actually produce the AG-UI
+   * spec's `SpecTokenUsage[]` array form here — Gemini always arrives as the
+   * plain `TokenUsage` object. The public `@ag-ui/core` type still declares
+   * the array form valid on `RunFinishedEvent.usage`, so this exercises that
+   * branch directly rather than leaving it untested-by-type-only.
+   */
+  it("maps the SpecTokenUsage[] array form too, not only the TokenUsage object form", () => {
+    const mapped = toProviderUsage([
+      { inputTokens: 7, outputTokens: 3, totalTokens: 10, cachedInputTokens: 1 },
+    ]);
+    expect(mapped).toEqual({ inputTokens: 7, outputTokens: 3, totalTokens: 10, cachedTokens: 1 });
+  });
+
+  it("returns undefined for usage that is neither shape", () => {
+    expect(toProviderUsage(undefined)).toBeUndefined();
+    expect(toProviderUsage(null)).toBeUndefined();
+    expect(toProviderUsage("nonsense")).toBeUndefined();
   });
 });
