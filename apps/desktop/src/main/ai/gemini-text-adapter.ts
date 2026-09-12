@@ -35,7 +35,42 @@ import type {
   GeminiContentPart,
   GeminiFunctionDeclaration,
   GeminiSdkClient,
+  GeminiUsageMetadata,
 } from "./gemini-sdk-types";
+
+/**
+ * Maps Gemini's own usage report onto `@tanstack/ai`'s "tanstack-shaped"
+ * `TokenUsage` (identified by `isTanstackUsage` — a plain object carrying
+ * `promptTokens` — as opposed to the AG-UI spec's `SpecTokenUsage[]` array
+ * form). The engine's `normalizeStreamChunk` converts this into the spec
+ * form on the way out, so a caller reading the resulting `RUN_FINISHED`
+ * event sees `usage` in the array shape, not this one.
+ *
+ * `undefined` when Gemini reported nothing on any chunk — never a
+ * zero-filled object: "no usage reported" and "usage of zero" are different
+ * claims (`provider-port.ts`'s own `ProviderUsage` doc comment).
+ */
+function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
+  | {
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+      promptTokensDetails?: { cachedTokens: number };
+    }
+  | undefined {
+  if (!metadata) return undefined;
+  const promptTokens = metadata.promptTokenCount ?? 0;
+  const completionTokens = metadata.candidatesTokenCount ?? 0;
+  const totalTokens = metadata.totalTokenCount ?? promptTokens + completionTokens;
+  return {
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    ...(metadata.cachedContentTokenCount !== undefined
+      ? { promptTokensDetails: { cachedTokens: metadata.cachedContentTokenCount } }
+      : {}),
+  };
+}
 
 export interface GeminiTextAdapterConfig {
   client: GeminiSdkClient;
@@ -219,6 +254,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
   private async *processStream(
     stream: AsyncIterable<{
       candidates?: Array<{ content?: { parts?: unknown[] }; finishReason?: string }>;
+      usageMetadata?: GeminiUsageMetadata;
     }>,
     ctx: { runId: string; threadId: string; messageId: string; logger: TextOptions["logger"] },
   ): AsyncIterable<AdapterYieldChunk> {
@@ -228,9 +264,15 @@ export class GeminiTextAdapter implements AnyTextAdapter {
     let accumulatedContent = "";
     const toolCallOrder: string[] = [];
     const toolCallData = new Map<string, { name: string; args: Record<string, unknown> }>();
+    // Gemini's usage counts are cumulative per chunk, not additive across
+    // chunks — keep the LAST chunk that carries one, per the provider's own
+    // documented behavior.
+    let lastUsageMetadata: GeminiUsageMetadata | undefined;
 
     for await (const chunk of stream) {
       logger.provider("provider=gemini", { chunk });
+
+      if (chunk.usageMetadata) lastUsageMetadata = chunk.usageMetadata;
 
       if (!hasEmittedRunStarted) {
         hasEmittedRunStarted = true;
@@ -327,6 +369,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
           };
         }
 
+        const usage = toTanstackUsage(lastUsageMetadata);
         yield {
           type: EventType.RUN_FINISHED,
           runId,
@@ -334,6 +377,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
           model: this.model,
           timestamp: Date.now(),
           finishReason: toolCallOrder.length > 0 ? "tool_calls" : "stop",
+          ...(usage !== undefined ? { usage } : {}),
         };
       }
     }

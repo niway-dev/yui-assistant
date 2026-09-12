@@ -18,8 +18,9 @@ import type {
   ProviderPort,
   ProviderRequest,
   ProviderStreamEvent,
+  ProviderUsage,
 } from "@invisible-assistant/overlay-core/provider-port";
-import { chat, toolDefinition } from "@tanstack/ai";
+import { chat, fromSpecTokenUsage, toolDefinition } from "@tanstack/ai";
 import type { ModelMessage } from "@tanstack/ai";
 import { z } from "zod";
 import { GeminiTextAdapter } from "./gemini-text-adapter";
@@ -61,6 +62,45 @@ function buildSearchProfileNotesTool(profilesRoot: string, profileSlug: string) 
   // `chat()`'s agent loop run it automatically, with no human-in-the-loop
   // gate anywhere in this path.
   return definition.server(({ query }) => searchProfileNotes(profilesRoot, profileSlug, query));
+}
+
+/** A plain, "tanstack-shaped" token usage object — `TokenUsage`, identified by carrying `promptTokens` (as opposed to the AG-UI spec's `SpecTokenUsage[]` array form). */
+interface TanstackTokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  promptTokensDetails?: { cachedTokens?: number };
+}
+
+function isTanstackTokenUsage(value: unknown): value is TanstackTokenUsage {
+  return (
+    typeof value === "object" && value !== null && !Array.isArray(value) && "promptTokens" in value
+  );
+}
+
+/**
+ * Converts whatever shape `chat()`'s `RUN_FINISHED` event carries `usage`
+ * as — `@tanstack/ai`'s own `TokenUsage` (this SDK's direct-consumption
+ * shape, per `gemini-text-adapter.test.ts`'s own empirical check) or the
+ * AG-UI spec's `SpecTokenUsage[]` array form, which the public type also
+ * allows — into this product's own `ProviderUsage`. `undefined` when the
+ * provider reported nothing at all: never a zero-filled object (see
+ * `provider-port.ts`'s `ProviderUsage` doc comment).
+ */
+function toProviderUsage(usage: unknown): ProviderUsage | undefined {
+  if (usage === undefined) return undefined;
+  const tanstackUsage = isTanstackTokenUsage(usage)
+    ? usage
+    : fromSpecTokenUsage(Array.isArray(usage) ? usage : undefined);
+  if (!tanstackUsage) return undefined;
+  return {
+    inputTokens: tanstackUsage.promptTokens,
+    outputTokens: tanstackUsage.completionTokens,
+    totalTokens: tanstackUsage.totalTokens,
+    ...(tanstackUsage.promptTokensDetails?.cachedTokens !== undefined
+      ? { cachedTokens: tanstackUsage.promptTokensDetails.cachedTokens }
+      : {}),
+  };
 }
 
 function toModelMessage(message: ProviderMessage): ModelMessage {
@@ -109,6 +149,7 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
 
       let accumulatedText = "";
       let lastFinishReason: "stop" | "length" = "stop";
+      let usage: ProviderUsage | undefined;
       // The public/normalized TOOL_CALL_END event (unlike our own adapter's
       // internal yield) does not carry the tool's name — only TOOL_CALL_START
       // does (@tanstack/ai's own AG-UI type narrowing, confirmed empirically
@@ -153,6 +194,14 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
         } else if (event.type === "RUN_FINISHED") {
           if ("finishReason" in event && event.finishReason === "length")
             lastFinishReason = "length";
+          // A tool-calling run emits one RUN_FINISHED per turn; only the
+          // final one (once the loop has drained) is what `done` reports
+          // below, but keeping whichever is the LAST one seen here matches
+          // that same "last, not first, not summed" rule.
+          if ("usage" in event) {
+            const mapped = toProviderUsage(event.usage);
+            if (mapped !== undefined) usage = mapped;
+          }
         } else if (event.type === "RUN_ERROR") {
           const message = "message" in event ? String(event.message) : "Unknown provider error.";
           yield { type: "error", message };
@@ -160,7 +209,12 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
         }
       }
 
-      yield { type: "done", text: accumulatedText, finishReason: lastFinishReason };
+      yield {
+        type: "done",
+        text: accumulatedText,
+        finishReason: lastFinishReason,
+        ...(usage !== undefined ? { usage } : {}),
+      };
     },
   };
 }

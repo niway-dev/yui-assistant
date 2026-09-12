@@ -65,6 +65,76 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
     expect(result.toolCalls).toEqual([]);
   });
 
+  it("attaches token usage to done when Gemini reports it, and omits it — not zero-fills it — when it does not", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+
+    const withUsage: GeminiSdkClient = {
+      models: {
+        generateContentStream: async () =>
+          streamOf([
+            {
+              candidates: [
+                { content: { parts: [{ text: "42 is the answer." }] }, finishReason: "STOP" },
+              ],
+              usageMetadata: {
+                promptTokenCount: 10,
+                candidatesTokenCount: 6,
+                totalTokenCount: 16,
+                cachedContentTokenCount: 3,
+              },
+            },
+          ]),
+      },
+    };
+    const portWithUsage = createGeminiProvider({
+      client: withUsage,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
+    const resultWithUsage = await collectProviderResponse(
+      portWithUsage.sendToProvider({
+        model: "gemini-2.5-flash",
+        systemPrompt: "You are a test assistant.",
+        messages: [{ role: "user", content: "What is the answer?" }],
+      }),
+    );
+    expect(resultWithUsage.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 6,
+      totalTokens: 16,
+      cachedTokens: 3,
+    });
+
+    const withoutUsage: GeminiSdkClient = {
+      models: {
+        generateContentStream: async () =>
+          streamOf([
+            {
+              candidates: [
+                { content: { parts: [{ text: "42 is the answer." }] }, finishReason: "STOP" },
+              ],
+            },
+          ]),
+      },
+    };
+    const portWithoutUsage = createGeminiProvider({
+      client: withoutUsage,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
+    const resultWithoutUsage = await collectProviderResponse(
+      portWithoutUsage.sendToProvider({
+        model: "gemini-2.5-flash",
+        systemPrompt: "You are a test assistant.",
+        messages: [{ role: "user", content: "What is the answer?" }],
+      }),
+    );
+    expect(resultWithoutUsage.usage).toBeUndefined();
+    expect("usage" in resultWithoutUsage).toBe(false);
+  });
+
   it("surfaces an SDK failure as an error event carrying an actionable message, never the raw provider text", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const client: GeminiSdkClient = {
