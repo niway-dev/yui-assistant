@@ -80,6 +80,8 @@
     "reasoningModeHint": "A confidential profile always reasons locally, regardless of this preference — and refuses to run until a local model is ready.",
     "reasoningModeGemini": "Gemini (cloud)",
     "reasoningModeLocalLlama": "Local model",
+    "recapReasoningMode": "Recap engine",
+    "recapReasoningModeHint": "Manual recaps run on this engine. Local costs no tokens.",
     "geminiApiKeyTitle": "Gemini API key",
     "geminiApiKeyHint": "Stored encrypted on this device. Sent only to Google when you test the key or ask a question.",
     "geminiApiKeyPlaceholder": "Paste your API key",

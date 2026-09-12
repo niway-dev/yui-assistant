@@ -74,6 +74,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
     setCaptureDisplayId,
     setTranscriptionMode,
     setReasoningMode,
+    setRecapReasoningMode,
   } = useSettings();
   const { captureVisible, setCaptureVisible } = useCaptureVisibility();
   const { clickThroughEnabled, setClickThroughEnabled } = useClickThrough();
@@ -346,6 +347,27 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
             onChange={(event) => {
               const next = event.target.value;
               if (isReasoningMode(next)) void setReasoningMode(next);
+            }}
+          >
+            {REASONING_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(REASONING_MODE_LABEL[mode])}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className={styles.row}>
+          <div>
+            <div className={styles.label}>{t("settings.recapReasoningMode")}</div>
+            <p className={styles.hint}>{t("settings.recapReasoningModeHint")}</p>
+          </div>
+          <Select
+            value={settings.recapReasoningMode}
+            aria-label={t("settings.recapReasoningMode")}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (isReasoningMode(next)) void setRecapReasoningMode(next);
             }}
           >
             {REASONING_MODES.map((mode) => (

@@ -58,6 +58,7 @@ describe("SettingsStore", () => {
     reasoningMode: "gemini",
     transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
+    recapReasoningMode: "local-llama",
   } as const;
 
   it("starts from defaults when no file exists", () => {
@@ -272,6 +273,26 @@ describe("SettingsStore", () => {
       writeFileSync(filePath, JSON.stringify({ localReasoningModelId: 42 }));
 
       expect(store().get().localReasoningModelId).toBe(DEFAULT_LLM_MODEL_ID);
+    });
+  });
+
+  describe("recapReasoningMode", () => {
+    it("reads local-llama when the field is missing from the file", () => {
+      writeFileSync(filePath, JSON.stringify({}));
+
+      expect(store().get().recapReasoningMode).toBe("local-llama");
+    });
+
+    it("falls back to local-llama when the persisted value is invalid", () => {
+      writeFileSync(filePath, JSON.stringify({ recapReasoningMode: "cloud" }));
+
+      expect(store().get().recapReasoningMode).toBe("local-llama");
+    });
+
+    it("persists a selection and reloads it in a new instance", () => {
+      store().update({ recapReasoningMode: "gemini" });
+
+      expect(store().get().recapReasoningMode).toBe("gemini");
     });
   });
 });

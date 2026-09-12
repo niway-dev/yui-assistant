@@ -94,4 +94,10 @@ export interface AppSettings {
    * already has.
    */
   localReasoningModelId: string;
+  /**
+   * Which engine manual Recap uses. Defaults to local so a recap never
+   * spends cloud tokens unless chosen; a confidential profile is forced
+   * local regardless (`resolveReasoningMode`).
+   */
+  recapReasoningMode: ReasoningMode;
 }

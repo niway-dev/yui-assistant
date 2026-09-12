@@ -27,6 +27,7 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     reasoningMode: "gemini",
     transcriptionModelId: "large-v3-turbo",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
+    recapReasoningMode: "local-llama",
     ...patch,
   };
 }
@@ -222,6 +223,20 @@ describe("SettingsPage", () => {
 
       await user.selectOptions(screen.getByLabelText("Reasoning"), "local-llama");
       expect(state.settings.reasoningMode).toBe("local-llama");
+    });
+
+    it("shows the persisted recap engine and persists a change to it through the bridge", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ recapReasoningMode: "local-llama" }),
+      );
+
+      expect(screen.getByLabelText("Recap engine")).toHaveValue("local-llama");
+
+      await user.selectOptions(screen.getByLabelText("Recap engine"), "gemini");
+      expect(state.settings.recapReasoningMode).toBe("gemini");
     });
 
     it("shows 'Not set' with no Gemini key configured, and saving one flips it to 'Set'", async () => {

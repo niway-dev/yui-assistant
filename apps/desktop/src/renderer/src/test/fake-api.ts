@@ -286,6 +286,7 @@ export function installFakeApi(
       // includes `src/main`.
       transcriptionModelId: "large-v3-turbo",
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
+      recapReasoningMode: "local-llama",
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,

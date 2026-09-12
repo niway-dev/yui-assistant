@@ -131,6 +131,7 @@ describe("settings IPC — settings:update", () => {
       reasoningMode: "local-llama",
       transcriptionModelId: store.get().transcriptionModelId,
       localReasoningModelId: OTHER_LLM_MODEL_ID,
+      recapReasoningMode: "gemini",
     };
     const patch: Partial<AppSettings> = Object.fromEntries(
       SETTINGS_PATCH_FIELDS.map((field) => [field, valueFor[field]]),

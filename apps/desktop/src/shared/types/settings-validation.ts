@@ -30,6 +30,7 @@ export const SETTINGS_PATCH_FIELDS = [
   "reasoningMode",
   "transcriptionModelId",
   "localReasoningModelId",
+  "recapReasoningMode",
 ] as const satisfies readonly (keyof AppSettings)[];
 
 type SettingsPatchField = (typeof SETTINGS_PATCH_FIELDS)[number];
@@ -52,6 +53,8 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
     // `transcriptionModelId` above, against the LLM catalog instead.
     localReasoningModelId: (value): value is AppSettings["localReasoningModelId"] =>
       typeof value === "string" && llmCatalogEntry(value) !== null,
+    recapReasoningMode: (value): value is AppSettings["recapReasoningMode"] =>
+      isReasoningMode(value),
   };
 
 /**

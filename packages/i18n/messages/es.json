@@ -80,6 +80,8 @@
     "reasoningModeHint": "Un perfil confidencial siempre razona localmente, sin importar esta preferencia — y se niega a ejecutarse hasta que haya un modelo local listo.",
     "reasoningModeGemini": "Gemini (nube)",
     "reasoningModeLocalLlama": "Modelo local",
+    "recapReasoningMode": "Motor de resúmenes",
+    "recapReasoningModeHint": "Los resúmenes manuales usan este motor. El local no gasta tokens.",
     "geminiApiKeyTitle": "Clave de API de Gemini",
     "geminiApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a Google al probar la clave o hacer una pregunta.",
     "geminiApiKeyPlaceholder": "Pega tu clave de API",
