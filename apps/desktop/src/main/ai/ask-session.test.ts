@@ -27,12 +27,13 @@ import {
 import {
   ANALYZE_SCREEN_INSTRUCTION,
   ASSIST_ME_INSTRUCTION,
+  EXPLAIN_INSTRUCTION,
   GENERAL_ASK_NOTE,
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
 import { runAsk } from "./ask-session";
 import { ASK_NO_TERMINAL_MESSAGE, ASK_TIMEOUT_MESSAGE } from "./ask-deadlines";
-import { readEvidence } from "./evidence-store";
+import { readEvidence, writeEvidence } from "./evidence-store";
 
 /** Deadlines short enough to fire within a test's lifetime with no real sleep. */
 const TEST_DEADLINES = { firstChunkMs: 5, overallMs: 5 };
@@ -809,25 +810,324 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(messages[0]).not.toContain("turn 0\n");
     expect(messages[0]).toContain("(earlier conversation omitted:");
   });
+});
 
-  it("explain is refused in this block", async () => {
+describe("runAsk explain", () => {
+  async function seededParent(
+    sessionDir: string,
+    eventLog: ReturnType<typeof fakeEventLog>,
+    withImage: boolean,
+  ) {
+    await writeEvidence(sessionDir, {
+      version: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      modelId: "m",
+      systemPrompt: "SYS",
+      volatileSuffix: "VOL",
+      imageRef: withImage ? "screenshots/x.png" : null,
+      toolResults: [
+        { toolName: "searchProfileNotes", input: { query: "q" }, output: { matches: [] } },
+      ],
+      locale: "en",
+    });
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "analyze-screen",
+      question: null,
+      answer: "ORIGINAL",
+      evidenceRef: "evidence/parent.json",
+    });
+  }
+
+  it("replays the original prompt, the answer, and the explain instruction; appends an explanation event; leaves the parent untouched", async () => {
     const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, true);
+    let seen: ProviderRequest | null = null;
+    const port: ProviderPort = {
+      sendToProvider: (request) => {
+        seen = request;
+        return fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]).sendToProvider(
+          request,
+          new AbortController().signal,
+        );
+      },
+    };
+    const readScreenshotAsDataUrl = vi.fn(async () => "data:image/png;base64,QUJD");
+    const resolveProvider = vi.fn(async () => ({
+      ok: true as const,
+      port,
+      modelId: "m2",
+      reasoningMode: "gemini" as const,
+    }));
+
     const events = await drain(
       runAsk(
-        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "x" },
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
         {
           profilesRoot,
-          eventLog: fakeEventLog(),
-          resolveProvider: fakeAskProviderResolver(vi.fn()),
-          readScreenshotAsDataUrl: vi.fn(),
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl,
           getLocale: () => "en",
-          getSessionDir: () => profilesRoot,
+          getSessionDir: () => sessionDir,
         },
-        ASK_ID,
+        "exp-1",
         unaborted(),
       ),
     );
-    expect(events).toEqual([{ type: "error", message: "Explain solution is not available yet." }]);
+
+    expect(events.map((e) => e.type)).toEqual(["done"]);
+    expect(resolveProvider).toHaveBeenCalledWith(expect.objectContaining({ notesTool: false }));
+    expect(seen!.systemPrompt).toBe("SYS");
+    expect(seen!.messages).toHaveLength(3);
+    expect(seen!.messages[0]).toMatchObject({ role: "user" });
+    expect(JSON.stringify(seen!.messages[0]!.content)).toContain("VOL");
+    expect(JSON.stringify(seen!.messages[0]!.content)).toContain("QUJD");
+    expect(seen!.messages[1]).toEqual({ role: "assistant", content: "ORIGINAL" });
+    expect(seen!.messages[2]!.content).toContain(EXPLAIN_INSTRUCTION);
+    expect(seen!.messages[2]!.content).toContain('searchProfileNotes({"query":"q"})');
+    const appended = eventLog.append.mock.calls.at(-1)![0];
+    expect(appended).toMatchObject({
+      kind: "explanation",
+      explanationId: "exp-1",
+      parentAskId: "parent",
+      text: "BECAUSE",
+      modelId: "m2",
+    });
+    expect(eventLog.append.mock.calls[0]![0]).toMatchObject({ answer: "ORIGINAL" });
+  });
+
+  it("errors, and appends nothing, when the parent or its evidence is missing", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    const deps = {
+      profilesRoot,
+      eventLog,
+      resolveProvider: fakeAskProviderResolver(vi.fn()),
+      readScreenshotAsDataUrl: vi.fn(),
+      getLocale: () => "en",
+      getSessionDir: () => sessionDir,
+    };
+    const noParent = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "ghost" },
+        deps,
+        "e",
+        unaborted(),
+      ),
+    );
+    expect(noParent).toEqual([
+      { type: "error", message: "The original answer's evidence is no longer available." },
+    ]);
+    await eventLog.append({ kind: "ask", t: 1, askId: "p2", question: "q", answer: "a" }); // legacy, no evidenceRef
+    const noEvidence = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "p2" },
+        deps,
+        "e2",
+        unaborted(),
+      ),
+    );
+    expect(noEvidence).toEqual([
+      { type: "error", message: "The original answer's evidence is no longer available." },
+    ]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+  });
+
+  it("never waits on the cutoff and passes a typed refinement through", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    const prepare = vi.fn();
+    let seen: ProviderRequest | null = null;
+    const port: ProviderPort = {
+      sendToProvider: (request, signal) => {
+        seen = request;
+        return fakePort([{ type: "done", text: "x", finishReason: "stop" }]).sendToProvider(
+          request,
+          signal,
+        );
+      },
+    };
+    await drain(
+      runAsk(
+        {
+          profileSlug: profile.slug,
+          action: "explain",
+          question: "in Spanish",
+          parentAskId: "parent",
+          captureCutoff: { atEpochMs: 5, lastFrameIndexByChannel: { mic: 1, system: 1 } },
+        },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(
+            async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+          prepareContext: { prepare, awaitDecision: vi.fn() },
+        },
+        "e3",
+        unaborted(),
+      ),
+    );
+    expect(prepare).not.toHaveBeenCalled();
+    expect(seen!.messages[2]!.content).toContain("The person adds: in Spanish");
+  });
+
+  it("errors, and calls no provider, when the original screenshot is no longer available", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, true);
+    const resolveProvider = vi.fn();
+    const readScreenshotAsDataUrl = vi.fn(async () => null);
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl,
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-missing-image",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([
+      {
+        type: "error",
+        message:
+          "The original screenshot is no longer available, so this explanation cannot see what the original answer saw.",
+      },
+    ]);
+    expect(resolveProvider).not.toHaveBeenCalled();
+    expect(eventLog.append).toHaveBeenCalledTimes(1); // only the seeded parent `ask` event
+  });
+
+  it("a provider that never yields ends the explanation within the first-chunk deadline rather than hanging", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          await new Promise(() => {});
+          // eslint-disable-next-line no-unreachable
+          yield { type: "done" as const, text: "unreachable", finishReason: "stop" as const };
+        })(),
+    };
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(
+            async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+          deadlines: TEST_DEADLINES,
+        },
+        "exp-timeout",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: ASK_TIMEOUT_MESSAGE }]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1); // only the seeded parent `ask` event
+  });
+
+  it("a stream that ends with no terminal event still terminates", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          // Ends here — no `done`, no `error`.
+        })(),
+    };
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(
+            async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+          deadlines: TEST_DEADLINES,
+        },
+        "exp-no-terminal",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([
+      { type: "text-delta", text: "partial" },
+      { type: "error", message: ASK_NO_TERMINAL_MESSAGE },
+    ]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1); // only the seeded parent `ask` event
+  });
+
+  it("leaves the parent ask event byte-identical after an explanation runs", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await seededParent(sessionDir, eventLog, false);
+    const parentBefore = JSON.stringify(eventLog.append.mock.calls[0]![0]);
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]).sendToProvider(
+          {} as ProviderRequest,
+          new AbortController().signal,
+        ),
+    };
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(
+            async () => ({ ok: true, port, modelId: "m", reasoningMode: "gemini" }) as const,
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-identical",
+        unaborted(),
+      ),
+    );
+
+    expect(JSON.stringify(eventLog.append.mock.calls[0]![0])).toBe(parentBefore);
   });
 });
 
