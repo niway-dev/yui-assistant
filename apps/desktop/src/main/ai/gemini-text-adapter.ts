@@ -46,9 +46,16 @@ import type {
  * form on the way out, so a caller reading the resulting `RUN_FINISHED`
  * event sees `usage` in the array shape, not this one.
  *
- * `undefined` when Gemini reported nothing on any chunk — never a
- * zero-filled object: "no usage reported" and "usage of zero" are different
- * claims (`provider-port.ts`'s own `ProviderUsage` doc comment).
+ * `undefined` when Gemini reported nothing on any chunk, or when it reported
+ * some counts but not all three core ones — never a zero-filled or
+ * partially-fabricated object: "no usage reported" and "usage of zero" are
+ * different claims at field level too (`provider-port.ts`'s own
+ * `ProviderUsage` doc comment), so a missing `promptTokenCount` /
+ * `candidatesTokenCount` / `totalTokenCount` is never coerced to `0`.
+ * `totalTokenCount` specifically is never derived from the other two either —
+ * Gemini's total can include thinking tokens billed separately, so a summed
+ * total would read as authoritative while being fabricated. A missing total
+ * means no usage report at all, not a guessed one.
  */
 function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
   | {
@@ -59,15 +66,21 @@ function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
     }
   | undefined {
   if (!metadata) return undefined;
-  const promptTokens = metadata.promptTokenCount ?? 0;
-  const completionTokens = metadata.candidatesTokenCount ?? 0;
-  const totalTokens = metadata.totalTokenCount ?? promptTokens + completionTokens;
+  const { promptTokenCount, candidatesTokenCount, totalTokenCount, cachedContentTokenCount } =
+    metadata;
+  if (
+    typeof promptTokenCount !== "number" ||
+    typeof candidatesTokenCount !== "number" ||
+    typeof totalTokenCount !== "number"
+  ) {
+    return undefined;
+  }
   return {
-    promptTokens,
-    completionTokens,
-    totalTokens,
-    ...(metadata.cachedContentTokenCount !== undefined
-      ? { promptTokensDetails: { cachedTokens: metadata.cachedContentTokenCount } }
+    promptTokens: promptTokenCount,
+    completionTokens: candidatesTokenCount,
+    totalTokens: totalTokenCount,
+    ...(cachedContentTokenCount !== undefined
+      ? { promptTokensDetails: { cachedTokens: cachedContentTokenCount } }
       : {}),
   };
 }

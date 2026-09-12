@@ -86,8 +86,16 @@ function isTanstackTokenUsage(value: unknown): value is TanstackTokenUsage {
  * allows — into this product's own `ProviderUsage`. `undefined` when the
  * provider reported nothing at all: never a zero-filled object (see
  * `provider-port.ts`'s `ProviderUsage` doc comment).
+ *
+ * Exported (only) so `gemini-provider.test.ts` can exercise the
+ * `SpecTokenUsage[]` branch directly: this module's own empirical
+ * investigation (`gemini-text-adapter.test.ts`) found that `chat()`'s
+ * direct-consumption path never actually produces that shape — Gemini
+ * always arrives here as the plain `TokenUsage` object — but the public
+ * `@ag-ui/core` `RunFinishedEvent.usage` type declares both as valid, so the
+ * branch stays reachable by type even though not in observed practice.
  */
-function toProviderUsage(usage: unknown): ProviderUsage | undefined {
+export function toProviderUsage(usage: unknown): ProviderUsage | undefined {
   if (usage === undefined) return undefined;
   const tanstackUsage = isTanstackTokenUsage(usage)
     ? usage
@@ -194,14 +202,12 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
         } else if (event.type === "RUN_FINISHED") {
           if ("finishReason" in event && event.finishReason === "length")
             lastFinishReason = "length";
-          // A tool-calling run emits one RUN_FINISHED per turn; only the
-          // final one (once the loop has drained) is what `done` reports
-          // below, but keeping whichever is the LAST one seen here matches
-          // that same "last, not first, not summed" rule.
-          if ("usage" in event) {
-            const mapped = toProviderUsage(event.usage);
-            if (mapped !== undefined) usage = mapped;
-          }
+          // A tool-calling run emits one RUN_FINISHED per turn. Assigned
+          // unconditionally on every one seen, including when this turn's
+          // own mapping is `undefined` — "last wins" means the LAST turn's
+          // answer is what `done` reports, not an earlier turn's usage
+          // surviving because a later turn happened to report none.
+          usage = "usage" in event ? toProviderUsage(event.usage) : undefined;
         } else if (event.type === "RUN_ERROR") {
           const message = "message" in event ? String(event.message) : "Unknown provider error.";
           yield { type: "error", message };

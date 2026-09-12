@@ -235,4 +235,36 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
     }
     expect(sawRunFinished).toBe(true);
   });
+
+  it("reports no usage at all when usageMetadata is missing totalTokenCount — never derives it from the other two", async () => {
+    const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
+      streamOf([
+        {
+          candidates: [{ content: { parts: [{ text: "hi" }] }, finishReason: "STOP" }],
+          // `totalTokenCount` deliberately absent: Gemini's real total can
+          // include thinking tokens billed separately from prompt +
+          // candidates, so a summed total would be a fabricated number
+          // presented as authoritative.
+          usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 4 },
+        },
+      ]),
+    );
+    const client: GeminiSdkClient = { models: { generateContentStream } };
+    const adapter = new GeminiTextAdapter({ client }, "gemini-2.5-flash");
+
+    const stream = chat({
+      adapter,
+      systemPrompts: ["You are a helpful test assistant."],
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    let sawRunFinished = false;
+    for await (const event of stream) {
+      if (event.type === "RUN_FINISHED") {
+        sawRunFinished = true;
+        expect("usage" in event).toBe(false);
+      }
+    }
+    expect(sawRunFinished).toBe(true);
+  });
 });

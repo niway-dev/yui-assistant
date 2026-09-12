@@ -254,6 +254,37 @@ describe("useAsk", () => {
     expect(result.current.state.status).toBe("streaming");
   });
 
+  /**
+   * The Cancel button appears the instant `ask()` sets `streaming`,
+   * synchronously — well before `ask:ask`'s own IPC round trip (and any
+   * capture-cutoff wait ahead of it) resolves and records an `askId`. A
+   * click landing in that window used to hit `cancel()`'s "no active id,
+   * do nothing" branch and vanish silently. It must instead be honoured the
+   * moment the id arrives.
+   */
+  it("honours a cancel clicked before ask:ask's own round trip has resolved an askId", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    const { result } = renderHook(() => useAsk());
+
+    act(() => {
+      result.current.ask({ profileSlug: "interview", question: "q" });
+      // Synchronously, before the fake's own `ask.ask()` promise (and the
+      // cutoff wait ahead of it) has had a chance to resolve.
+      result.current.cancel();
+    });
+
+    expect(result.current.state.status).toBe("cancelled");
+
+    await waitFor(() => expect(state.cancelCalls).toHaveLength(1));
+    expect(state.cancelCalls[0]).toBe("fake-ask-1");
+    // The state stays cancelled — a `cancelled` broadcast that might still
+    // arrive for this askId is filtered out since it is no longer active.
+    expect(result.current.state.status).toBe("cancelled");
+  });
+
   it("requests a cutoff for assist-me and context asks, but not for general or analyze-screen", async () => {
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "p" },

@@ -113,6 +113,14 @@ export function useAsk(): {
   // race, not overlooked" class `use-thread-events.ts` already documents for
   // its own seed/broadcast ordering.
   const activeAskId = useRef<string | null>(null);
+  // Set by `cancel()` when it runs before `ask()`'s own IPC round trip (plus,
+  // when one applies, the capture-cutoff wait it precedes) has resolved and
+  // recorded an `askId` — the window a fast click can land in, since the
+  // Cancel button appears the instant `ask()` sets `streaming`, synchronously,
+  // well before that round trip settles. Honoured the moment the id arrives
+  // rather than silently dropped, and reset at the start of every `ask()` so
+  // a cancel meant for one run can never reach into the next.
+  const cancelRequested = useRef(false);
 
   useEffect(
     () =>
@@ -124,6 +132,7 @@ export function useAsk(): {
   );
 
   const ask = useCallback((request: Omit<AskRequest, "captureCutoff">): void => {
+    cancelRequested.current = false;
     setState({ status: "streaming", text: "", message: null, toolCalls: [], pendingSegments: 0 });
     // Ask refers to conversation captured up to its activation (spec §7):
     // the cutoff is frozen right now, never from a later moment — and it is
@@ -147,6 +156,15 @@ export function useAsk(): {
       .then((resolvedCutoff) => window.api.ask.ask({ ...request, captureCutoff: resolvedCutoff }))
       .then(({ askId }) => {
         activeAskId.current = askId;
+        // A cancel arrived before this askId existed — honour it now rather
+        // than having silently dropped it (found in review: the Cancel
+        // button appears the instant `ask()` sets `streaming`, well before
+        // this round trip, including any capture-cutoff wait, resolves).
+        if (cancelRequested.current) {
+          cancelRequested.current = false;
+          activeAskId.current = null;
+          void window.api.ask.cancel(askId);
+        }
       })
       // Either call can reject before anything streams — a request main
       // refuses, or a handler that throws. Without this the hook would sit
@@ -173,7 +191,17 @@ export function useAsk(): {
 
   const cancel = useCallback((): void => {
     const askId = activeAskId.current;
-    if (!askId) return;
+    if (!askId) {
+      // The `ask:ask` round trip (plus any capture-cutoff wait) has not
+      // resolved yet, so there is no id to cancel — but the composer is
+      // already showing `streaming` and its Cancel button, so the click is a
+      // real intent, not a stray one. Record it: `ask()`'s own `.then()`
+      // honours it the moment an askId exists, rather than the click being
+      // silently swallowed.
+      cancelRequested.current = true;
+      setState((previous) => ({ ...previous, status: "cancelled" }));
+      return;
+    }
     // Return the composer to a usable state right away rather than waiting
     // for main's own `cancelled` broadcast to complete the round trip — the
     // person asked to stop, not to wait for confirmation that stopping
