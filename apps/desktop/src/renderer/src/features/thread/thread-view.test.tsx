@@ -16,6 +16,17 @@ const MIXED_EVENTS: SessionEvent[] = [
   { t: 4, kind: "checklist", itemId: "c1", status: "done" },
 ];
 
+const RECAP_EVENT: SessionEvent = {
+  t: 5,
+  kind: "recap",
+  recapId: "r1",
+  coverageStartMs: 0,
+  coverageEndMs: 5,
+  text: "## Summary\nA compact recap card's lead.",
+  modelId: "gemini-2.5-flash",
+  chunks: 1,
+} as unknown as SessionEvent;
+
 describe("ThreadView", () => {
   it("shows an empty-state message when there are no events yet", () => {
     installFakeApi();
@@ -54,6 +65,19 @@ describe("ThreadView", () => {
       el.getAttribute("data-row-key"),
     );
     expect(keys).toEqual(["speech-1", "screen-2", "ask-3", "checklist-4-c1"]);
+    await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(2));
+  });
+
+  it("renders a recap row as a compact card with its lead and coverage", async () => {
+    installFakeApi();
+    render(
+      <ThreadTestProviders>
+        <ThreadView events={[...MIXED_EVENTS, RECAP_EVENT]} />
+      </ThreadTestProviders>,
+    );
+    const card = screen.getByTestId("recap-card");
+    expect(card).toHaveAttribute("data-row-key", "recap-r1");
+    expect(card).toHaveTextContent("A compact recap card's lead.");
     await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(2));
   });
 

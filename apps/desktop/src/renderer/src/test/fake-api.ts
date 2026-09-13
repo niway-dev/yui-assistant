@@ -31,6 +31,8 @@ import {
   type ProfileNoteDto,
   type ProfileOperationResult,
   type ProfileSummaryDto,
+  type RecapGenerateRequest,
+  type RecapStreamEvent,
   type CurrentSession,
   type DigestRunOutcome,
   type ReplayFixture,
@@ -135,6 +137,12 @@ export function installFakeApi(
     threadCaptureResult?: SessionEvent | null;
     /** Auto-delivered (asynchronously, matching real IPC timing) after every `ask.ask()` call, tagged with that call's askId. Defaults to a single `done` event with a fake answer. Set `[]` and drive `emitAskChunk` manually for finer control. */
     askEvents?: AskStreamEvent[];
+    /** Auto-delivered (asynchronously, matching real IPC timing) after every `recap.generate()` call, tagged with that call's recapId. Defaults to a single `done` event. */
+    recapEvents?: RecapStreamEvent[];
+    /** When given, emitted as a `recap` event through `state.emitThreadEvent` right after `recapEvents` finishes — the fake's stand-in for `runRecap`'s own durable persistence. */
+    recapResult?: SessionEvent;
+    /** What `recap.generate()` reports back as `alreadyRunning` — the single-flight slot already held by another run. Defaults to `false`. */
+    recapAlreadyRunning?: boolean;
     geminiHasKey?: boolean;
     /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-2.5-flash`; with no key set the fake answers the same "no key stored" line main does. */
     geminiVerifyResult?: GeminiKeyVerification;
@@ -200,6 +208,10 @@ export function installFakeApi(
   emitThreadNavigate: (action: ThreadNavigateAction) => void;
   /** Every request `ask.ask()` received, in order — pins what the renderer actually sent. */
   askCalls: AskRequest[];
+  /** Every request `recap.generate()` received, in order — pins what the renderer actually sent. */
+  recapCalls: RecapGenerateRequest[];
+  /** Every decision `recap.resolvePending()` received, in order. */
+  recapResolvePendingCalls: { recapId: string; decision: AskPendingDecision }[];
   /** Every askId `ask.cancel()` received, in order — pins that the composer's Cancel button asked to end the right run. */
   cancelCalls: string[];
   /** Publishes one `ask:chunk`-shaped event to every `ask.onChunk` subscriber, for a given askId — the fake's manual-control counterpart to the auto-delivered `askEvents` default. */
@@ -286,6 +298,7 @@ export function installFakeApi(
       // includes `src/main`.
       transcriptionModelId: "large-v3-turbo",
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
+      recapReasoningMode: "local-llama",
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,
@@ -303,6 +316,8 @@ export function installFakeApi(
     captureScreenshotCalls: 0,
     captureScreenshotForAskCalls: 0,
     askCalls: [] as AskRequest[],
+    recapCalls: [] as RecapGenerateRequest[],
+    recapResolvePendingCalls: [] as { recapId: string; decision: AskPendingDecision }[],
     cancelCalls: [] as string[],
     cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
@@ -434,6 +449,9 @@ export function installFakeApi(
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
   const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
+  const recapEventListeners = new Set<
+    (payload: { recapId: string; event: RecapStreamEvent }) => void
+  >();
   const cutoffRequestListeners = new Set<(request: AskCutoffRequest) => void>();
   const askAboutTheCallListeners = new Set<() => void>();
   const analyzeScreenListeners = new Set<() => void>();
@@ -777,6 +795,29 @@ export function installFakeApi(
       onAnalyzeScreen: (listener) => {
         analyzeScreenListeners.add(listener);
         return () => analyzeScreenListeners.delete(listener);
+      },
+    },
+    recap: {
+      generate: async (request: RecapGenerateRequest) => {
+        state.recapCalls = [...state.recapCalls, request];
+        const recapId = `fake-recap-${state.recapCalls.length}`;
+        const scripted = initial.recapEvents ?? [{ type: "done" as const }];
+        // A macrotask, matching `ask.ask()`'s own timing — see its doc
+        // comment for why this must not be a same-tick microtask.
+        setTimeout(() => {
+          for (const event of scripted) {
+            for (const listener of recapEventListeners) listener({ recapId, event });
+          }
+          if (initial.recapResult) state.emitThreadEvent(initial.recapResult);
+        }, 0);
+        return { recapId, alreadyRunning: initial.recapAlreadyRunning ?? false };
+      },
+      onEvent: (listener) => {
+        recapEventListeners.add(listener);
+        return () => recapEventListeners.delete(listener);
+      },
+      resolvePending: async (recapId, decision) => {
+        state.recapResolvePendingCalls = [...state.recapResolvePendingCalls, { recapId, decision }];
       },
     },
     transcription: {

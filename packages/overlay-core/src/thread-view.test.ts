@@ -465,3 +465,30 @@ describe("explanation projection", () => {
     });
   });
 });
+
+describe("recap projection", () => {
+  it("projects a recap event to a recap row", () => {
+    const rows = projectThread([
+      {
+        kind: "recap",
+        t: 5,
+        recapId: "r1",
+        coverageStartMs: 0,
+        coverageEndMs: 4,
+        text: "## Summary\nx",
+        modelId: "m",
+        chunks: 1,
+      },
+    ]);
+    expect(rows).toEqual([
+      {
+        kind: "recap",
+        recapId: "r1",
+        coverageStartMs: 0,
+        coverageEndMs: 4,
+        text: "## Summary\nx",
+        t: 5,
+      },
+    ]);
+  });
+});

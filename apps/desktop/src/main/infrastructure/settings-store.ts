@@ -50,6 +50,7 @@ export class SettingsStore {
       reasoningMode: DEFAULT_REASONING_MODE,
       transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
+      recapReasoningMode: "local-llama",
     };
     this.cache = this.read();
   }
@@ -126,6 +127,10 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
       llmCatalogEntry(value.localReasoningModelId) !== null
         ? value.localReasoningModelId
         : defaults.localReasoningModelId,
+    // Same rule as reasoningMode above, mirrored for the recap engine.
+    recapReasoningMode: isReasoningMode(value.recapReasoningMode)
+      ? value.recapReasoningMode
+      : defaults.recapReasoningMode,
   };
 }
 

@@ -123,7 +123,25 @@ export interface ExplanationEvent extends BaseSessionEvent {
   modelId: string;
 }
 
-export type SessionEvent = SpeechEvent | ScreenEvent | AskEvent | ChecklistEvent | ExplanationEvent;
+/** A manual recap of spoken conversation up to `coverageEndMs` (spec 2026-09-11 §7). One event per activation; never rewritten. */
+export interface RecapEvent extends BaseSessionEvent {
+  kind: "recap";
+  recapId: string;
+  coverageStartMs: number;
+  coverageEndMs: number;
+  predecessorRecapId?: string;
+  text: string;
+  modelId: string;
+  chunks: number;
+}
+
+export type SessionEvent =
+  | SpeechEvent
+  | ScreenEvent
+  | AskEvent
+  | ChecklistEvent
+  | ExplanationEvent
+  | RecapEvent;
 
 export type SessionEventKind = SessionEvent["kind"];
 
@@ -145,6 +163,10 @@ export function isChecklistEvent(event: SessionEvent): event is ChecklistEvent {
 
 export function isExplanationEvent(event: SessionEvent): event is ExplanationEvent {
   return event.kind === "explanation";
+}
+
+export function isRecapEvent(event: SessionEvent): event is RecapEvent {
+  return event.kind === "recap";
 }
 
 /**

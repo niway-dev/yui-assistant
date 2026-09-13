@@ -7,6 +7,7 @@ import { Button } from "@renderer/ui/button";
 import type { AskAction } from "@shared/types/ask";
 import styles from "./ask-panel.module.css";
 import { useAsk } from "./use-ask";
+import { useRecap } from "./use-recap";
 
 /**
  * D15: "a single entry point for asking." Composes the current session
@@ -89,6 +90,7 @@ export function AskPanel({
   const t = useTranslations();
   const { currentSession } = useSession();
   const { state, ask, resolvePending, cancel } = useAsk();
+  const recap = useRecap();
   const [question, setQuestion] = useState("");
   // What the in-flight ask asked, kept so the thread can show it while the
   // answer streams. An object rather than a bare string because `null` is a
@@ -290,7 +292,18 @@ export function AskPanel({
           <Camera size={14} aria-hidden="true" />
           {t("ask.analyzeScreen")}
         </Button>
-        <Button type="button" variant="ghost" disabled title={t("ask.recapUnavailable")}>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={
+            isDisabled ||
+            isAsking ||
+            recap.state.status === "running" ||
+            recap.state.status === "context-incomplete"
+          }
+          onClick={recap.generate}
+          title={t("ask.recap")}
+        >
           <ListChecks size={14} aria-hidden="true" />
           {t("ask.recap")}
         </Button>
@@ -400,6 +413,32 @@ export function AskPanel({
         </div>
       )}
       {state.status === "cancelled" && <p className={styles.notice}>{t("ask.cancelled")}</p>}
+
+      {recap.state.status === "running" && (
+        <p className={styles.notice}>
+          {t("ask.recapRunning", { chunk: recap.state.chunk, chunks: recap.state.chunks })}
+        </p>
+      )}
+      {recap.state.status === "failed" && recap.state.message && (
+        <p className={styles.error}>{t("ask.recapFailed", { message: recap.state.message })}</p>
+      )}
+      {recap.state.status === "done" && <p className={styles.notice}>{t("ask.recapDone")}</p>}
+      {recap.state.status === "cancelled" && <p className={styles.notice}>{t("ask.cancelled")}</p>}
+      {recap.state.status === "context-incomplete" && (
+        <div className={styles.notice} role="alert">
+          <p>{recap.state.message}</p>
+          {/* No "answer now" here, on purpose: a recap that proceeds past
+              unsettled speech loses that speech from both the recap and every
+              later bounded transcript (item 2, 2026-09-11 fix wave) — the
+              barrier offers wait or cancel only. */}
+          <Button type="button" variant="secondary" onClick={() => recap.resolvePending("wait")}>
+            {t("ask.keepWaiting")}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => recap.resolvePending("cancel")}>
+            {t("ask.cancel")}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

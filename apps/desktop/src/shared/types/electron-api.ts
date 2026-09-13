@@ -27,6 +27,7 @@ import type {
   UpdateProfileNoteInput,
 } from "./profiles";
 import type { GeminiKeyVerification } from "./credentials";
+import type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from "./recap";
 import type { LogFields, LogLevel, LogRecord } from "./log";
 import type { DownloadOutcome, DownloadProgress, LlmModelState, ModelState } from "./models";
 import type { Platform } from "./platform";
@@ -221,6 +222,19 @@ export interface DesktopApi {
      */
     onAskAboutTheCall(listener: () => void): () => void;
     onAnalyzeScreen(listener: () => void): () => void;
+  };
+  /**
+   * The manual Recap job (spec 2026-09-11 §7): `generate()` returns an id
+   * immediately — the run itself streams over `onEvent`, tagged with that
+   * id, mirroring `ask`'s own shape. A second `generate()` while one is
+   * already running returns that same id with `alreadyRunning: true`
+   * rather than starting a second (single flight, `recap.ipc.ts`).
+   */
+  recap: {
+    generate(request: RecapGenerateRequest): Promise<RecapStartResult>;
+    onEvent(listener: (payload: { recapId: string; event: RecapStreamEvent }) => void): () => void;
+    /** Answers a `context-incomplete` event for that recap — mirrors `ask.resolvePending`. */
+    resolvePending(recapId: string, decision: AskPendingDecision): Promise<void>;
   };
   /**
    * Live transcription (spec §2). The renderer owns audio and submits closed

@@ -191,6 +191,18 @@ export const IPC_CHANNELS = {
    * no-op, never an error.
    */
   askCancel: "ask:cancel",
+  /**
+   * The manual Recap job (spec 2026-09-11 §7): `recap:generate` starts one
+   * run detached and returns `{ recapId, alreadyRunning }` immediately — a
+   * second call while one is already running returns the same id rather
+   * than starting a second (single flight, `recap.ipc.ts`). Every event
+   * `runRecap` yields is broadcast on `recap:event`, tagged with that id.
+   */
+  recapGenerate: "recap:generate",
+  /** main -> all windows, broadcast for every event `runRecap` yields, tagged with the `recapId` `recap:generate` returned. */
+  recapEvent: "recap:event",
+  /** Recap's own "recent speech still processing" decision: wait / proceed / cancel — mirrors `askResolvePending`. */
+  recapResolvePending: "recap:resolve-pending",
   /** main -> all windows: the current session changed (started or closed) — both session windows' providers follow it without a remount. */
   sessionChanged: "session:changed",
   /** renderer (widget window) -> main: which state the widget is in, so main can size its window to it (spec "Position, size and persistence"). */

@@ -60,6 +60,7 @@ export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   "level",
   "sessionId",
   "askId",
+  "recapId",
   "imageRef",
 ]);
 

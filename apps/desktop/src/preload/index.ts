@@ -23,6 +23,8 @@ import {
   type LogLevel,
   type LogRecord,
   type PermissionKind,
+  type RecapGenerateRequest,
+  type RecapStreamEvent,
   type SessionDigestFinishedPayload,
   type SessionEvent,
   type SessionSettings,
@@ -167,6 +169,20 @@ const api: DesktopApi = {
       ipcRenderer.on(IPC_CHANNELS.askAnalyzeScreen, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.askAnalyzeScreen, handler);
     },
+  },
+  recap: {
+    generate: (request: RecapGenerateRequest) =>
+      ipcRenderer.invoke(IPC_CHANNELS.recapGenerate, request),
+    onEvent: (listener: (payload: { recapId: string; event: RecapStreamEvent }) => void) => {
+      const handler = (
+        _event: unknown,
+        payload: { recapId: string; event: RecapStreamEvent },
+      ): void => listener(payload);
+      ipcRenderer.on(IPC_CHANNELS.recapEvent, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.recapEvent, handler);
+    },
+    resolvePending: (recapId: string, decision: AskPendingDecision) =>
+      ipcRenderer.invoke(IPC_CHANNELS.recapResolvePending, { recapId, decision }),
   },
   transcription: {
     submitSegment: (segment: SubmittedSegment) =>

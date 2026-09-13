@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reasoningMode: "gemini",
   transcriptionModelId: "large-v3-turbo",
   localReasoningModelId: DEFAULT_LLM_MODEL_ID,
+  recapReasoningMode: "local-llama",
 };
 
 /**

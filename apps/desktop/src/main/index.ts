@@ -17,6 +17,7 @@ import {
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerAskIpc } from "./ipc/ask.ipc";
+import { registerRecapIpc } from "./ipc/recap.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
@@ -40,6 +41,7 @@ import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
 import {
   buildAskProviderResolver,
   buildDigestProviderResolver,
+  buildRecapProviderResolver,
   SessionManager,
   sessionSettingsFrom,
 } from "./session/session-manager";
@@ -312,6 +314,10 @@ async function bootstrap(): Promise<void> {
     getGlobalReasoningMode: () => settings.get().reasoningMode,
     resolveProviderWithMode,
   });
+  const resolveProviderForRecap = buildRecapProviderResolver({
+    getRecapReasoningMode: () => settings.get().recapReasoningMode,
+    resolveProviderWithMode,
+  });
 
   // docs/execution-plan.md Phase 9: session = folder, and the post-session
   // digest loop (D17/D24/D26). Replaces Phase 7/8's single fixed placeholder
@@ -440,6 +446,24 @@ async function bootstrap(): Promise<void> {
     // same reason `router` is safe inside `registerAppIpc` above: the
     // callback only ever runs later, once the shortcut fires.
     getPanelWindow: () => (panel.window.isDestroyed() ? null : panel.window),
+  });
+
+  // The manual Recap job (spec 2026-09-11 §7), registered right after Ask
+  // for the same reason: `registerSessionIpc`'s `onClosing` below needs its
+  // `abortAll` too — a session close cancels any in-flight recap exactly
+  // like it cancels any in-flight ask.
+  const recapIpc = registerRecapIpc({
+    recapDeps: {
+      profilesRoot,
+      eventLog: sessionManager.eventLog,
+      resolveProvider: resolveProviderForRecap,
+    },
+    getCurrentSession: () => sessionManager.getCurrentSession(),
+    transcription: {
+      ipc: transcriptionIpc,
+      service: transcriptionService,
+      getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
+    },
   });
 
   // Spec "Two windows, both protected", "One renderer bundle", "Window
@@ -663,6 +687,7 @@ async function bootstrap(): Promise<void> {
     },
     onClosing: () => {
       askIpc.abortAll();
+      recapIpc.abortAll();
       return transcriptionService.stop();
     },
     onClosed: () => router.onSessionClosed(),

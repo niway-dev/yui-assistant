@@ -549,9 +549,27 @@ Recaps tab lists `recap` events newest first as cards: the Summary sentence,
 `HH:MM–HH:MM` coverage, and an expandable body with the other three sections.
 Expanding never calls a model. Empty state `panel.recapsEmpty`.
 
-Every bounded transcript (section 4.3) passes the latest `recap` event as
-`checkpoint`, so after a recap, Assist me and context asks send the recap plus
-only the speech after `coverageEndMs`.
+Every bounded transcript (section 4.3) passes a `recap` event as `checkpoint`,
+so after a recap, Assist me and context asks send the recap plus only the
+speech after its `coverageEndMs`.
+
+**Which recap, precisely.** Not the latest one: the latest one whose
+`coverageEndMs` is at or before this request's own capture cutoff. A request
+freezes the conversation at the instant it was activated and must see nothing
+after; the raw turns honour that, and the checkpoint text has to honour it too,
+or a recap that finished while this request was still waiting at the barrier
+would smuggle post-cutoff speech into it through the summary. An older
+qualifying recap is still used, and only when none qualifies does the request
+fall back to plain bounded turns. Nothing is lost in between: speech after the
+chosen recap and before the cutoff still arrives as turns.
+
+**Recap's own barrier does not offer "proceed".** An Ask may proceed with
+speech still transcribing, because it is answering a question now. A recap
+records a coverage window that every later request trusts, and a segment that
+arrives after a "proceed" carries an earlier timestamp — so it would be below
+the recorded frontier for ever, excluded from every future transcript while
+never having been read by the recap either. Lost from both. Recap therefore
+offers only wait or cancel.
 
 ## 8. Profile migration and shortcuts
 

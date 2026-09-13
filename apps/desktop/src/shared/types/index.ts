@@ -121,3 +121,4 @@ export type {
   TranscriptionEngineStatus,
 } from "./transcription";
 export type { AskPendingDecision } from "./ask";
+export type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from "./recap";

@@ -80,6 +80,8 @@
     "reasoningModeHint": "Un perfil confidencial siempre razona localmente, sin importar esta preferencia — y se niega a ejecutarse hasta que haya un modelo local listo.",
     "reasoningModeGemini": "Gemini (nube)",
     "reasoningModeLocalLlama": "Modelo local",
+    "recapReasoningMode": "Motor de resúmenes",
+    "recapReasoningModeHint": "Los resúmenes manuales usan este motor. El local no gasta tokens.",
     "geminiApiKeyTitle": "Clave de API de Gemini",
     "geminiApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a Google al probar la clave o hacer una pregunta.",
     "geminiApiKeyPlaceholder": "Pega tu clave de API",
@@ -310,7 +312,6 @@
     "analyzeScreen": "Analizar pantalla",
     "analyzeScreenTitle": "Captura la pantalla ahora y resuelve lo que muestra. Escribe antes para añadir intención.",
     "recap": "Resumen",
-    "recapUnavailable": "El resumen llega en una próxima actualización.",
     "captureFailed": "No se pudo capturar la pantalla. Revisa el permiso de pantalla e inténtalo de nuevo.",
     "refused": "No enviado: {reason}",
     "error": "{message}",
@@ -321,7 +322,10 @@
     "cancel": "Cancelar",
     "cancelRun": "Cancelar",
     "cancelled": "Cancelado.",
-    "sessionEnded": "La sesión terminó antes de que llegara la respuesta."
+    "sessionEnded": "La sesión terminó antes de que llegara la respuesta.",
+    "recapRunning": "Resumiendo… ({chunk}/{chunks})",
+    "recapFailed": "El resumen falló: {message}",
+    "recapDone": "Resumen guardado."
   },
   "session": {
     "profileLabel": "Perfil",
@@ -435,6 +439,10 @@
     "sessionStarted": "{time} · sesión iniciada",
     "comingSoon": "Esta pestaña llega en la próxima actualización.",
     "composerPlaceholder": "Pregunta sobre la llamada, tus notas o la pantalla",
-    "saveScreenshot": "Guardar una captura en el hilo"
+    "saveScreenshot": "Guardar una captura en el hilo",
+    "recaps": "Resúmenes",
+    "recapsEmpty": "Aún no hay resúmenes. Pulsa Resumen para resumir la conversación hasta ahora.",
+    "recapCoverage": "{start}–{end}",
+    "recapExpand": "Detalles"
   }
 }

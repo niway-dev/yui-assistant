@@ -12,6 +12,7 @@ import {
 import type {
   ProviderPort,
   ProviderRequest,
+  ProviderStreamEvent,
 } from "@invisible-assistant/overlay-core/provider-port";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
@@ -809,6 +810,121 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(messages[0]).toContain("turn 59");
     expect(messages[0]).not.toContain("turn 0\n");
     expect(messages[0]).toContain("(earlier conversation omitted:");
+  });
+
+  it("with a recap in the log, sends the recap plus only the speech after its coverage", async () => {
+    const { messages } = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      events: [
+        { kind: "speech", t: 1_000, speaker: "them", text: "before the recap" },
+        {
+          kind: "recap",
+          t: 2_000,
+          recapId: "r1",
+          coverageStartMs: 0,
+          coverageEndMs: 2_000,
+          text: "## Summary\nWhat was covered.",
+          modelId: "gemini-2.5-flash",
+          chunks: 1,
+        },
+        { kind: "speech", t: 3_000, speaker: "me", text: "after" },
+      ],
+    });
+    expect(messages[0]).toContain("## Earlier conversation (recap up to");
+    expect(messages[0]).toContain("me: after");
+    expect(messages[0]).not.toContain("before the recap");
+  });
+
+  it("ignores a recap whose coverage ends after this request's own cutoff", async () => {
+    const { messages } = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      // Frozen well before the recap's own coverage ends.
+      captureCutoff: { atEpochMs: 1_500, lastFrameIndexByChannel: { mic: 1, system: -1 } },
+      events: [
+        { kind: "speech", t: 1_000, speaker: "them", text: "before the cutoff" },
+        {
+          kind: "recap",
+          t: 2_000,
+          recapId: "r1",
+          coverageStartMs: 0,
+          coverageEndMs: 2_000,
+          text: "## Summary\nToo new for this cutoff.",
+          modelId: "gemini-2.5-flash",
+          chunks: 1,
+        },
+      ],
+    });
+    expect(messages[0]).not.toContain("## Earlier conversation (recap up to");
+    expect(messages[0]).not.toContain("Too new for this cutoff");
+    expect(messages[0]).toContain("before the cutoff");
+  });
+
+  it("uses an older qualifying recap while ignoring a newer one that ends after the cutoff", async () => {
+    const { messages } = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      // Frozen right after the older recap's coverage, well before the newer one's.
+      captureCutoff: { atEpochMs: 2_100, lastFrameIndexByChannel: { mic: 1, system: -1 } },
+      events: [
+        {
+          kind: "recap",
+          t: 2_000,
+          recapId: "older",
+          coverageStartMs: 0,
+          coverageEndMs: 2_000,
+          text: "## Summary\nThe older, qualifying recap.",
+          modelId: "gemini-2.5-flash",
+          chunks: 1,
+        },
+        { kind: "speech", t: 2_050, speaker: "me", text: "between the two recaps" },
+        {
+          kind: "recap",
+          t: 4_000,
+          recapId: "newer",
+          coverageStartMs: 2_000,
+          coverageEndMs: 4_000,
+          text: "## Summary\nThe newer, too-late recap.",
+          modelId: "gemini-2.5-flash",
+          chunks: 1,
+        },
+      ],
+    });
+    expect(messages[0]).toContain("The older, qualifying recap.");
+    expect(messages[0]).not.toContain("The newer, too-late recap.");
+    expect(messages[0]).toContain("between the two recaps");
+  });
+
+  it("with no cutoff at all, uses the latest recap exactly as before", async () => {
+    const { messages } = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      events: [
+        {
+          kind: "recap",
+          t: 2_000,
+          recapId: "older",
+          coverageStartMs: 0,
+          coverageEndMs: 2_000,
+          text: "## Summary\nThe older recap.",
+          modelId: "gemini-2.5-flash",
+          chunks: 1,
+        },
+        {
+          kind: "recap",
+          t: 4_000,
+          recapId: "newer",
+          coverageStartMs: 2_000,
+          coverageEndMs: 4_000,
+          text: "## Summary\nThe latest recap, with no cutoff to exclude it.",
+          modelId: "gemini-2.5-flash",
+          chunks: 1,
+        },
+      ],
+    });
+    expect(messages[0]).toContain("The latest recap, with no cutoff to exclude it.");
+    expect(messages[0]).not.toContain("The older recap.");
   });
 });
 
@@ -2238,5 +2354,66 @@ describe("evidence snapshot", () => {
     );
     const appended = eventLog.append.mock.calls[0]![0] as { evidenceRef?: string };
     expect(appended.evidenceRef).toBeUndefined();
+  });
+});
+
+describe("runAsk — consumer leaves the stream early (full nesting to withDeadlines)", () => {
+  it("closes the provider's stream when the caller breaks out of runAsk's own loop", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    const sourceReturn = vi.fn(async () => ({ done: true as const, value: undefined }));
+    // A manual async iterable, not a generator function, so `return` can be a
+    // spy: proves the abrupt-completion propagation reaches all the way down
+    // to `withDeadlines`'s own source (`ask-deadlines.ts`'s `iterator?.return?.()`
+    // in its `finally`), through `runProviderStream`, through `runAsk`'s own
+    // loop, to the consumer below that never reads past the first event.
+    let pulls = 0;
+    const port: ProviderPort = {
+      sendToProvider: () => ({
+        [Symbol.asyncIterator]() {
+          return {
+            next: async (): Promise<IteratorResult<ProviderStreamEvent>> => {
+              pulls += 1;
+              if (pulls === 1) {
+                return { done: false, value: { type: "text-delta", text: "partial" } };
+              }
+              // Never resolves on its own past the first pull — only a
+              // `return()` call (triggered by the consumer leaving early)
+              // ends this stream.
+              return new Promise<IteratorResult<ProviderStreamEvent>>(() => {});
+            },
+            return: sourceReturn,
+          };
+        },
+      }),
+    };
+
+    const iterator = runAsk(
+      { profileSlug: profile.slug, question: "q", mode: "general" },
+      {
+        profilesRoot,
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(async () => ({
+          ok: true,
+          port,
+          modelId: "m",
+          reasoningMode: "gemini",
+        })),
+        readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => "en",
+        getSessionDir: () => profilesRoot,
+      },
+      ASK_ID,
+      unaborted(),
+    );
+
+    const received: unknown[] = [];
+    for await (const event of iterator) {
+      received.push(event);
+      break;
+    }
+
+    expect(received).toEqual([{ type: "text-delta", text: "partial" }]);
+    expect(sourceReturn).toHaveBeenCalledOnce();
   });
 });

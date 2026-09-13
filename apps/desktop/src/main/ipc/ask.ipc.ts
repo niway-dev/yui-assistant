@@ -3,14 +3,10 @@ import { BrowserWindow, ipcMain } from "electron";
 import { IPC_CHANNELS, isCaptureCutoff } from "@shared/types";
 import { ASK_ACTIONS } from "@shared/types/ask";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
-import {
-  runAsk,
-  ASK_PREPARATION_LIMIT_MS,
-  type AskContextPreparation,
-  type AskSessionDeps,
-} from "../ai/ask-session";
+import { runAsk, type AskContextPreparation, type AskSessionDeps } from "../ai/ask-session";
 import { logError } from "../observability/log";
 import type { TranscriptionService } from "../transcription/transcription-service";
+import { buildContextPreparation } from "./context-preparation";
 import type { TranscriptionIpc } from "./transcription.ipc";
 
 export interface RegisterAskIpcOptions {
@@ -157,65 +153,10 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
   };
 
   const transcription = options.transcription;
-  const prepareContext: AskContextPreparation | undefined = transcription
-    ? {
-        prepare: async (cutoff, signal) => {
-          const sessionId = transcription.getCurrentSessionId();
-          const engineRunId = transcription.service.currentRunId();
-          // No session or no run: there is no capture to flush and nothing
-          // outstanding, so the ask is complete by definition.
-          if (!sessionId || !engineRunId) return { pending: 0, reason: null };
-          const startedAt = Date.now();
-          const requestId = randomBytes(8).toString("hex");
-          transcription.ipc.requestFlush({ requestId, sessionId, engineRunId, cutoff });
-          const reply = await transcription.ipc.awaitFlushComplete(
-            requestId,
-            ASK_PREPARATION_LIMIT_MS,
-          );
-          if (!reply) {
-            return { pending: 1, reason: "The capture owner did not confirm the flush in time" };
-          }
-          // The limit covers the whole preparation, not each half of it: what
-          // the flush already spent is not spent again on the barrier.
-          const remaining = Math.max(0, ASK_PREPARATION_LIMIT_MS - (Date.now() - startedAt));
-          const result = await transcription.service.waitForSettled(
-            reply.lastSequenceByChannel,
-            remaining,
-            signal,
-          );
-          if (result.cancelled) {
-            return { pending: result.pending, reason: "The session closed while preparing" };
-          }
-          return {
-            pending: result.pending,
-            reason:
-              result.pending > 0
-                ? `${result.pending} segment(s) of recent speech still transcribing`
-                : null,
-          };
-        },
-        awaitDecision: (askId, signal) =>
-          new Promise((resolve) => {
-            // A signal aborted *before* this promise exists never fires its
-            // listener, and the ask would then wait for a decision nobody can
-            // give — the close already happened. Cancel it here instead.
-            if (signal.aborted) {
-              resolve("cancel");
-              return;
-            }
-            const onAbort = (): void => {
-              decisions.delete(askId);
-              resolve("cancel");
-            };
-            signal.addEventListener("abort", onAbort, { once: true });
-            decisions.set(askId, (decision) => {
-              signal.removeEventListener("abort", onAbort);
-              decisions.delete(askId);
-              resolve(decision);
-            });
-          }),
-      }
-    : undefined;
+  const prepareContext: AskContextPreparation | undefined = buildContextPreparation(
+    transcription,
+    decisions,
+  );
 
   const runAndBroadcast = async (askId: string, request: AskRequest): Promise<void> => {
     const controller = new AbortController();
