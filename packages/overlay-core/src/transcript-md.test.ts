@@ -76,6 +76,25 @@ describe("renderTranscriptMarkdown", () => {
     expect(md).toMatch(/echo/i);
   });
 
+  it("renders a failed attempt as a single note line, never a Q/A pair", () => {
+    const events: SessionEvent[] = [
+      {
+        t: 1000,
+        kind: "ask",
+        question: "what is D22?",
+        answer: "",
+        outcome: { kind: "refused", phase: "request", message: "This profile is confidential." },
+      },
+    ];
+    const md = renderTranscriptMarkdown(SESSION, events);
+    expect(md).toContain("**Ask (refused)**");
+    expect(md).toContain("what is D22?");
+    expect(md).toContain("request");
+    expect(md).toContain("This profile is confidential.");
+    expect(md).not.toContain("**Q**");
+    expect(md).not.toContain("**A**:");
+  });
+
   it("labels speakers Me/Them, never the raw 'me'/'them' token", () => {
     const events: SessionEvent[] = [
       { t: 1000, kind: "speech", speaker: "me", text: "a" },

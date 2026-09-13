@@ -79,6 +79,39 @@ export interface AskEvent extends BaseSessionEvent {
   sources?: AskSources;
   /** `evidence/<askId>.json` relative to the session folder; absent when the snapshot could not be written. */
   evidenceRef?: string;
+  /**
+   * Set exactly when this event records a failed attempt rather than a
+   * completed answer (composer cleanup plan, PR 1, decision 3: "an ask that
+   * ends in error, refused or cancelled is written to the session log with
+   * that outcome"). An event with `outcome` always has `answer: ""` and no
+   * `sources`/`evidenceRef` — there was no answer to attach either to.
+   * Written once per attempt, by `ask.ipc.ts`'s `runAndBroadcast`, and never
+   * for `action === "explain"` (a failed explain is already reported on its
+   * parent row). Absent on every event written before this field existed,
+   * and on every completed answer.
+   */
+  outcome?: AskOutcome;
+}
+
+/** What kind of attempt outcome this is — never a completed answer (`AskEvent.outcome`'s own doc comment). */
+export type AskOutcomeKind = "error" | "refused" | "cancelled";
+
+/**
+ * Which stage of the attempt failed, for the human message on the row
+ * (composer cleanup plan, decision 4): `capture` (screenshot), `request`
+ * (a pre-provider failure — missing profile, the confidential refusal, a
+ * missing required screenshot), `answer` (the provider call itself — an
+ * error, a timeout, a no-terminal stream, or a cancel at any point), `save`
+ * (the completed answer's own `eventLog.append` failed after the provider
+ * already finished).
+ */
+export type AskOutcomePhase = "capture" | "request" | "answer" | "save";
+
+export interface AskOutcome {
+  kind: AskOutcomeKind;
+  phase: AskOutcomePhase;
+  /** Kept only for `refused` — the reason is what the person needs. Dropped for `error`: the provider's text goes to the JSONL observability log only, under the same `askId`. Never set for `cancelled`. */
+  message?: string;
 }
 
 /** Mirrors `AskRequest["mode"]` in the desktop app's shared types; this package cannot import from there, so the two are kept in step by `ask-session.ts`, their only writer. */

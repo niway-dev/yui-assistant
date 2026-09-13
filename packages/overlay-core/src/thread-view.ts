@@ -16,6 +16,7 @@
 import type {
   AskActionKind,
   AskEvent,
+  AskOutcome,
   AskSourceMode,
   AskSources,
   SessionEvent,
@@ -91,6 +92,8 @@ export interface AskThreadRow {
   sources?: AskSources;
   evidenceRef?: string;
   explanation?: { text: string; t: number };
+  /** Passed through from `AskEvent.outcome` unchanged — see its own doc comment. Present only on a failed attempt's row, never on a completed answer. */
+  outcome?: AskOutcome;
 }
 
 export interface ChecklistThreadRow {
@@ -128,6 +131,7 @@ function toAskRow(event: AskEvent): AskThreadRow {
     ...(event.action ? { action: event.action } : {}),
     ...(event.sources ? { sources: event.sources } : {}),
     ...(event.evidenceRef ? { evidenceRef: event.evidenceRef } : {}),
+    ...(event.outcome ? { outcome: event.outcome } : {}),
   };
 }
 
