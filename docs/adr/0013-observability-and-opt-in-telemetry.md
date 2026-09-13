@@ -1,7 +1,7 @@
 # ADR-0013 — Structured local logging, and telemetry that is off until asked for
 
 **Date:** 2026-09-12
-**Status:** accepted (block A implemented; block B pending — see Consequences)
+**Status:** accepted (blocks A and B implemented)
 
 ## Context
 

@@ -302,8 +302,14 @@ offline no-op, `product`/`surface` super-properties.
 
 An event reaches PostHog only when all of these hold:
 
-1. A project key was baked at build time (`POSTHOG_KEY`, with `POSTHOG_HOST`
-   defaulting to `https://us.i.posthog.com`). Absent → the sink is never
+1. A project key was baked at build time. Read as `MAIN_VITE_POSTHOG_KEY`, with
+   `MAIN_VITE_POSTHOG_HOST` defaulting to `https://us.i.posthog.com` —
+   electron-vite's own `MAIN_VITE_` prefix, which is what it requires to
+   expose a variable to the main bundle as `import.meta.env.MAIN_VITE_*`,
+   rather than this spec's original `POSTHOG_KEY`/`POSTHOG_HOST` names; this
+   keeps the repo's single-`.env` rule without a custom `define`. Only
+   `index.ts` reads them — every other module takes the values as parameters
+   so tests never touch the environment. Absent → the sink is never
    constructed and the app behaves exactly as it does today.
 2. `settings.telemetryEnabled === true`. Default **false**.
 3. The record's level is `warn` or `error`, or its event is on
