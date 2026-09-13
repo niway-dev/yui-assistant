@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { LogRecord } from "@shared/types/log";
-import { createPostHogSink, type PostHogSinkOptions, type TelemetryClient } from "./posthog-sink";
+import {
+  createPostHogSink,
+  sanitizeStack,
+  type PostHogSinkOptions,
+  type TelemetryClient,
+} from "./posthog-sink";
 
 interface CaptureCall {
   distinctId: string;
@@ -64,6 +69,37 @@ function makeOptions(
   };
 }
 
+describe("sanitizeStack", () => {
+  it("drops the first Name: message line and keeps only at-frame lines", () => {
+    const result = sanitizeStack(
+      "Error: some secret text\n  at a (/x/y/z.js:1:1)\nnot a frame line",
+    );
+    expect(result).toBe("  at a (z.js:1:1)");
+  });
+
+  it("collapses POSIX, Windows and file:// paths to basenames", () => {
+    const stack = [
+      "Error: boom",
+      "  at a (/Users/alice/project/file.js:10:5)",
+      "  at b (/opt/app/file.js:5:3)",
+      "  at c (C:\\Users\\bob\\project\\file.js:10:5)",
+      "  at d (file:///home/carol/project/file.js:3:8)",
+    ].join("\n");
+    const result = sanitizeStack(stack) ?? "";
+    expect(result).not.toContain("alice");
+    expect(result).not.toContain("bob");
+    expect(result).not.toContain("carol");
+    expect(result).not.toContain("/opt/app");
+    expect(result).toContain("file.js:10:5");
+    expect(result).toContain("file.js:5:3");
+    expect(result).toContain("file.js:3:8");
+  });
+
+  it("returns undefined for a stack with no parseable frame lines", () => {
+    expect(sanitizeStack("not a real stack, just prose")).toBeUndefined();
+  });
+});
+
 describe("createPostHogSink", () => {
   it("sends nothing when telemetry is off, even for warn, error and an allowlisted info", () => {
     const client = fakeClient();
@@ -109,23 +145,142 @@ describe("createPostHogSink", () => {
     expect(client.captures[0]!.event).toBe("something.odd");
   });
 
-  it("routes an error record with err through captureException with the record's message and stack", () => {
+  it("routes an error record with err through captureException with a structural label and name", () => {
     const client = fakeClient();
     const sink = createPostHogSink(makeOptions(client));
     sink.write(
       record({
         level: "error",
         event: "error",
-        err: { message: "boom", stack: "Error: boom\n  at x", name: "TypeError" },
+        err: {
+          message: "boom",
+          stack: "Error: boom\n  at x (/Users/alice/app/x.js:1:1)",
+          name: "TypeError",
+        },
       }),
     );
     expect(client.exceptions).toHaveLength(1);
     expect(client.captures).toHaveLength(0);
     const call = client.exceptions[0]!;
-    expect(call.error.message).toBe("boom");
-    expect(call.error.stack).toBe("Error: boom\n  at x");
+    // `fn` is absent from `fields` here, so the label falls back to the
+    // error's own name — never the record's free-text message.
+    expect(call.error.message).toBe("TypeError");
     expect(call.error.name).toBe("TypeError");
     expect(call.distinctId).toBe("device-123");
+  });
+
+  it("uses the record's fn field as the structural label when present", () => {
+    const client = fakeClient();
+    const sink = createPostHogSink(makeOptions(client));
+    sink.write(
+      record({
+        level: "error",
+        event: "error",
+        fields: { fn: "ask.run" },
+        err: { message: "boom", name: "TypeError" },
+      }),
+    );
+    expect(client.exceptions[0]!.error.message).toBe("ask.run");
+  });
+
+  it("never sends the record's free-text error message to the telemetry client", () => {
+    const client = fakeClient();
+    const sink = createPostHogSink(makeOptions(client));
+    const secret = "Zqx-secret-user-9917";
+    sink.write(
+      record({
+        level: "error",
+        event: "error",
+        err: {
+          message: `failed for ${secret}`,
+          stack: `Error: failed for ${secret}\n  at handler (/Users/${secret}/app/x.js:1:1)`,
+          name: "Error",
+        },
+      }),
+    );
+    const call = client.exceptions[0]!;
+    const serialised = JSON.stringify({
+      message: call.error.message,
+      stack: call.error.stack,
+      name: call.error.name,
+      properties: call.properties,
+    });
+    expect(serialised).not.toContain(secret);
+  });
+
+  it("collapses every stack file path to its basename, POSIX, Windows and file:// alike", () => {
+    const client = fakeClient();
+    const sink = createPostHogSink(makeOptions(client));
+    sink.write(
+      record({
+        level: "error",
+        event: "error",
+        err: {
+          message: "boom",
+          name: "Error",
+          stack: [
+            "Error: boom",
+            "  at a (/Users/alice/project/file.js:10:5)",
+            "  at b (/opt/app/file.js:5:3)",
+            "  at c (C:\\Users\\bob\\project\\file.js:10:5)",
+            "  at d (file:///home/carol/project/file.js:3:8)",
+          ].join("\n"),
+        },
+      }),
+    );
+    const stack = client.exceptions[0]!.error.stack ?? "";
+    expect(stack).not.toContain("alice");
+    expect(stack).not.toContain("bob");
+    expect(stack).not.toContain("carol");
+    expect(stack).not.toContain("/opt/app");
+    expect(stack).toContain("file.js:10:5");
+    expect(stack).toContain("file.js:5:3");
+    expect(stack).toContain("file.js:3:8");
+  });
+
+  it("drops the first Name: message line of a stack", () => {
+    const client = fakeClient();
+    const sink = createPostHogSink(makeOptions(client));
+    sink.write(
+      record({
+        level: "error",
+        event: "error",
+        err: {
+          message: "boom",
+          name: "Error",
+          stack: "Error: some free text that must not leave\n  at a (/x/y/z.js:1:1)",
+        },
+      }),
+    );
+    const stack = client.exceptions[0]!.error.stack ?? "";
+    expect(stack).not.toContain("some free text that must not leave");
+  });
+
+  it("sends no stack at all when the stack has no parseable frame lines", () => {
+    const client = fakeClient();
+    const sink = createPostHogSink(makeOptions(client));
+    sink.write(
+      record({
+        level: "error",
+        event: "error",
+        err: { message: "boom", name: "Error", stack: "not a real stack, just prose" },
+      }),
+    );
+    expect(client.exceptions[0]!.error.stack).toBeUndefined();
+  });
+
+  it("sends nothing when telemetry is off and a confidential session is active at once", () => {
+    const client = fakeClient();
+    const sink = createPostHogSink(
+      makeOptions(client, {
+        getTelemetryEnabled: () => false,
+        isConfidentialSessionActive: () => true,
+      }),
+    );
+    sink.write(record({ level: "warn", event: "something.odd" }));
+    sink.write(record({ level: "error", event: "error", err: { message: "boom" } }));
+    expect(client.captures).toHaveLength(0);
+    expect(client.exceptions).toHaveLength(0);
   });
 
   it("captures an allowlisted info record by its event name", () => {
