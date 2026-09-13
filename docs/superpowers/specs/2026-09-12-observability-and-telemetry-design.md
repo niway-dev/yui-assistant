@@ -325,6 +325,12 @@ carries `product: "invisible-assistant"`, `surface: "desktop"`, `appVersion`,
 `platform`, and the record's own redacted fields minus `profileSlug`, which
 stays local.
 
+Every event and exception carries `$process_person_profile: false` and the
+client is constructed with `disableGeoip: true`, so no event ever creates or
+updates a PostHog person profile for a `deviceId` and no event carries
+IP-derived geolocation; the PostHog project itself should additionally have
+"discard client IP" enabled.
+
 **Telemetry carries error structure, never error text.** Errors go through
 `captureException`, but the message is dropped and replaced by a structural
 label (the record's `fn` when present, otherwise the error's name), and the

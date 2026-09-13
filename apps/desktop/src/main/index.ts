@@ -48,6 +48,7 @@ import {
   SessionManager,
   sessionSettingsFrom,
 } from "./session/session-manager";
+import { handleSessionStarted } from "./session/session-started";
 import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
@@ -732,10 +733,13 @@ async function bootstrap(): Promise<void> {
     sessionsRoot,
     sessionManager,
     onStarted: (sessionId) => {
-      transcriptionService.start(sessionId);
-      router.onSessionStarted();
-      // Telemetry gate 4: `getCurrentSession()` is already set by the time
-      // this fires (`session.ipc.ts` awaits `startSession` first) — read its
+      // Telemetry gate 4 (see `handleSessionStarted`): the tracker is
+      // notified first, before `transcriptionService.start` or
+      // `router.onSessionStarted` run, so a throwing later hook can never
+      // skip it and leave telemetry fail-open for a confidential session.
+      //
+      // `getCurrentSession()` is already set by the time this fires
+      // (`session.ipc.ts` awaits `startSession` first) — read its
       // `profileSlug` fresh rather than threading a second parameter through
       // the IPC hook. Always call the tracker, even for a missing/empty
       // slug: skipping the call on a falsy slug would fail *open* (the
@@ -745,8 +749,17 @@ async function bootstrap(): Promise<void> {
       // starts out fail-closed (active) the instant it is called, exactly
       // the safe state to be in before the profile's own `confidential` flag
       // is known.
-      const profileSlug = sessionManager.getCurrentSession()?.profileSlug ?? "";
-      void confidentialSessionTracker.onSessionStarted(profileSlug);
+      handleSessionStarted(
+        {
+          notifyConfidentialTracker: (profileSlug) => {
+            void confidentialSessionTracker.onSessionStarted(profileSlug);
+          },
+          getProfileSlug: () => sessionManager.getCurrentSession()?.profileSlug ?? "",
+          startTranscription: (id) => transcriptionService.start(id),
+          notifyRouter: () => router.onSessionStarted(),
+        },
+        sessionId,
+      );
     },
     onClosing: () => {
       askIpc.abortAll();

@@ -143,6 +143,24 @@ describe("sanitizeStack", () => {
   it("returns undefined for an unparseable stack", () => {
     expect(sanitizeStack("totally unparseable garbage\nmore garbage")).toBeUndefined();
   });
+
+  it("drops a frame-shaped line whose function part is free text with punctuation", () => {
+    const result = sanitizeStack(
+      'Error: boom\n  at some, user\'s: "text" here (/x/y/z.js:1:1)\n  at real (/x/y/z.js:2:2)',
+    );
+    expect(result).toBe("at real (z.js:2:2)");
+    expect(result).not.toContain("user's");
+    expect(result).not.toContain("text");
+  });
+
+  it("keeps identifier-like function names with new/async prefixes and generic markers", () => {
+    const result = sanitizeStack(
+      "Error: boom\n  at new Foo (/x/y/z.js:1:1)\n  at async bar (/x/y/z.js:2:2)\n  at Object.<anonymous> (/x/y/z.js:3:3)",
+    );
+    expect(result).toBe(
+      "at new Foo (z.js:1:1)\nat async bar (z.js:2:2)\nat Object.<anonymous> (z.js:3:3)",
+    );
+  });
 });
 
 describe("createPostHogSink", () => {
@@ -357,6 +375,20 @@ describe("createPostHogSink", () => {
     expect(props.origin).toBe("main");
   });
 
+  it("marks every capture with $process_person_profile: false so PostHog builds no person profile", () => {
+    const client = fakeClient();
+    const sink = createPostHogSink(makeOptions(client));
+    sink.write(record({ level: "warn", event: "something.odd" }));
+    expect(client.captures[0]!.properties.$process_person_profile).toBe(false);
+  });
+
+  it("marks a captureException call with $process_person_profile: false too", () => {
+    const client = fakeClient();
+    const sink = createPostHogSink(makeOptions(client));
+    sink.write(record({ level: "error", event: "error", err: { message: "boom" } }));
+    expect(client.exceptions[0]!.properties.$process_person_profile).toBe(false);
+  });
+
   it("uses the device id as distinctId", () => {
     const client = fakeClient();
     const sink = createPostHogSink(makeOptions(client, { getDeviceId: () => "abc-device" }));
@@ -395,6 +427,29 @@ describe("createPostHogSink", () => {
     enabled = false;
     sink.write(record({ level: "warn", event: "two" }));
     expect(client.captures).toHaveLength(1);
+  });
+
+  it("does not read telemetry settings or the confidential tracker for a record the level/allowlist gate already drops", () => {
+    const client = fakeClient();
+    let enabledCalls = 0;
+    let confidentialCalls = 0;
+    const sink = createPostHogSink(
+      makeOptions(client, {
+        getTelemetryEnabled: () => {
+          enabledCalls++;
+          return true;
+        },
+        isConfidentialSessionActive: () => {
+          confidentialCalls++;
+          return false;
+        },
+      }),
+    );
+    sink.write(record({ level: "debug", event: "app.started" }));
+    sink.write(record({ level: "info", event: "some.unlisted.event" }));
+    expect(enabledCalls).toBe(0);
+    expect(confidentialCalls).toBe(0);
+    expect(client.captures).toHaveLength(0);
   });
 
   it("dispose calls shutdown(2000) and resolves", async () => {

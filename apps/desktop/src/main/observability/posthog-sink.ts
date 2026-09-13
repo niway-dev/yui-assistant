@@ -6,12 +6,16 @@
  *
  * 1. (Checked by the caller, not here — the sink only exists when a build
  *    carries a key.)
- * 2. `getTelemetryEnabled()` false -> drop. Read fresh on every record, never
- *    cached, so switching it off stops the very next one.
- * 3. `isConfidentialSessionActive()` true -> drop, whatever the level.
- * 4. Level is `warn`/`error`, or the event is in `TELEMETRY_EVENT_ALLOWLIST`
+ * 2. Level is `warn`/`error`, or the event is in `TELEMETRY_EVENT_ALLOWLIST`
  *    -> send. Everything else, including every `debug` and every
- *    non-allowlisted `info`, never leaves.
+ *    non-allowlisted `info`, never leaves. Checked first because it is a pure
+ *    in-memory test — cheaper than the two gates below — and it never
+ *    changes the outcome to check it first: all three gates are ANDed
+ *    together, so this only avoids reading settings/tracker state for a
+ *    record the level/allowlist test would have dropped anyway.
+ * 3. `getTelemetryEnabled()` false -> drop. Read fresh on every record, never
+ *    cached, so switching it off stops the very next one.
+ * 4. `isConfidentialSessionActive()` true -> drop, whatever the level.
  *
  * Records reaching this sink have already been redacted by `redactFields` in
  * `redact.ts` (a string field not in `SAFE_STRING_KEYS` is already a length)
@@ -76,15 +80,20 @@ function shouldSend(record: LogRecord): boolean {
  * Matches one V8 stack frame line, in either shape:
  *   at <fn> (<location>)
  *   at <location>
- * anchored at both ends of the (already-trimmed) line. `fn` deliberately
- * excludes parens so a directory segment containing `(...)` inside the
- * location can never be mistaken for part of the function name — see the
- * "parentheses in a directory" test. A line that merely starts with `at `
- * as free text (e.g. a later line of a multi-line error message) still has
- * to satisfy this whole shape, including the strict location check below,
- * or it is rejected outright rather than leaked.
+ * anchored at both ends of the (already-trimmed) line. `fn` is restricted to
+ * identifier-like characters — word characters, `$`, `.`, `<`, `>`, `[`, `]`
+ * and spaces (the last so `new Foo`, `async bar`, and `Object.<anonymous>
+ * [as baz]` still match) — rather than merely "anything but parens". That
+ * both keeps a directory segment containing `(...)` inside the location from
+ * being mistaken for part of the function name (see the "parentheses in a
+ * directory" test) and rejects a free-text line that happens to start with
+ * `at ... (` but carries punctuation (commas, quotes, colons) no real V8
+ * function name contains. A line that merely starts with `at ` as free text
+ * (e.g. a later line of a multi-line error message) still has to satisfy
+ * this whole shape, including the strict location check below, or it is
+ * rejected outright rather than leaked.
  */
-const FRAME_RE = /^at (?:([^()]+) \((.+)\)|(.+))$/;
+const FRAME_RE = /^at (?:((?:new |async )?[\w$.<>[\] ]+) \((.+)\)|(.+))$/;
 
 /**
  * A frame's location is only ever a real position (`<path>:<line>:<col>`)
@@ -158,6 +167,10 @@ function toProperties(
     platform: options.platform,
     level: record.level,
     origin: record.origin,
+    // PostHog builds a person profile per distinctId unless told not to —
+    // the deviceId used as distinctId here must never accrue one. See spec
+    // §6.
+    $process_person_profile: false,
   };
 }
 
@@ -165,9 +178,12 @@ export function createPostHogSink(options: PostHogSinkOptions): PostHogSink {
   return {
     name: "posthog",
     write(record: LogRecord): void {
+      // Cheapest check first (see the module doc comment above): a
+      // non-allowlisted `info` or any `debug` record is dropped before ever
+      // reading telemetry settings or asking the confidential tracker.
+      if (!shouldSend(record)) return;
       if (!options.getTelemetryEnabled()) return;
       if (options.isConfidentialSessionActive()) return;
-      if (!shouldSend(record)) return;
 
       const distinctId = options.getDeviceId();
       const properties = toProperties(record, options);
@@ -231,7 +247,17 @@ export function createPostHogSink(options: PostHogSinkOptions): PostHogSink {
  *   is dropped, which is the correct failure mode for optional telemetry.
  */
 export function createPostHogClient(key: string, host: string): TelemetryClient {
-  const client = new PostHog(key, { host, flushAt: 1, flushInterval: 0, fetchRetryCount: 0 });
+  const client = new PostHog(key, {
+    host,
+    flushAt: 1,
+    flushInterval: 0,
+    fetchRetryCount: 0,
+    // Defensive, not load-bearing: `disableGeoip` already defaults to
+    // `true` in posthog-node, but spelling it out here means this file
+    // stays correct even if that default ever changes upstream. See spec
+    // §6: no event carries the sending machine's IP-derived geolocation.
+    disableGeoip: true,
+  });
   return {
     capture(input) {
       client.capture(input);
