@@ -73,35 +73,75 @@ function shouldSend(record: LogRecord): boolean {
 }
 
 /**
- * Matches one path-like token in a stack frame — an optional `file://`
- * prefix, an optional Windows drive letter, any number of `/`- or
- * `\`-separated directory segments, and a final segment (the basename,
- * capture group 1) with an optional trailing `:line:col` (group 2). Handles
- * POSIX paths, Windows paths (drive letter + backslashes) and `file://`
- * URLs uniformly, and collapses every one of them — not only paths under the
- * home directory, unlike `redact.ts`'s scrub, which this sink cannot rely on
- * for telemetry: a path outside the home directory (`/opt/…`, a mounted
- * volume, another user's home) survives that scrub verbatim.
+ * Matches one V8 stack frame line, in either shape:
+ *   at <fn> (<location>)
+ *   at <location>
+ * anchored at both ends of the (already-trimmed) line. `fn` deliberately
+ * excludes parens so a directory segment containing `(...)` inside the
+ * location can never be mistaken for part of the function name — see the
+ * "parentheses in a directory" test. A line that merely starts with `at `
+ * as free text (e.g. a later line of a multi-line error message) still has
+ * to satisfy this whole shape, including the strict location check below,
+ * or it is rejected outright rather than leaked.
  */
-const STACK_LOCATION_RE =
-  /(?:file:\/\/)?(?:[A-Za-z]:)?[\\/]?(?:[^\s():\\/]+[\\/])*([^\s():\\/]+)((?::\d+){0,2})/g;
+const FRAME_RE = /^at (?:([^()]+) \((.+)\)|(.+))$/;
+
+/**
+ * A frame's location is only ever a real position (`<path>:<line>:<col>`)
+ * or one of V8's two placeholders (`native`, `<anonymous>`). Anything else
+ * — free text, or the nested `eval at <fn> (<location>), <location>` shape
+ * V8 emits for eval'd code — fails this check, so it is dropped (or, for
+ * eval, collapsed no further than its outer basename) rather than guessed
+ * at.
+ */
+const LOCATION_RE = /^(?:native|<anonymous>|(.+):(\d+):(\d+))$/;
+
+/**
+ * Collapses one frame's path to its basename: strips a `file://` prefix,
+ * then keeps only the text after the LAST `/` or `\`. Taking the *last*
+ * separator — rather than stripping directory-looking tokens one at a time
+ * — is what keeps a space or a `(...)` inside a directory name from
+ * surviving: whatever such a segment contains, it sits before the final
+ * separator and is discarded whole.
+ */
+function basename(path: string): string {
+  const withoutScheme = path.replace(/^file:\/\//, "");
+  const lastSlash = withoutScheme.lastIndexOf("/");
+  const lastBackslash = withoutScheme.lastIndexOf("\\");
+  const lastSep = Math.max(lastSlash, lastBackslash);
+  return lastSep === -1 ? withoutScheme : withoutScheme.slice(lastSep + 1);
+}
 
 /**
  * Reduces a raw V8 stack to its frame lines only, with every file path
  * collapsed to a basename — pure and exported so it can be tested directly.
  *
- * The first line of a V8 stack is always `Name: message`, which is exactly
- * the free text this sink must never send, so it is dropped unconditionally
- * rather than sanitised. Every remaining line that is not a recognisable
- * `at …` frame is dropped too, rather than passed through — an unparseable
- * stack sends no stack at all rather than falling back to the raw text.
+ * Line 0 is not dropped unconditionally: a stack that happens to start
+ * straight in on a real frame (no `Name: message` header) keeps it. What
+ * gets a line dropped is failing the strict frame shape above — which is
+ * also what drops an ordinary `Name: message` header line, and any other
+ * line, including one that merely starts with `at `, that is not really a
+ * frame. An unparseable stack sends no stack at all rather than falling
+ * back to raw text.
  */
 export function sanitizeStack(stack: string): string | undefined {
   const frames = stack
     .split("\n")
-    .slice(1)
-    .filter((line) => /^\s*at\s/.test(line))
-    .map((line) => line.replace(STACK_LOCATION_RE, "$1$2"));
+    .map((line) => line.trim())
+    .map((line): string | undefined => {
+      const frameMatch = FRAME_RE.exec(line);
+      if (!frameMatch) return undefined;
+      const [, fn, locationWithFn, locationBare] = frameMatch;
+      const location = locationWithFn ?? locationBare ?? "";
+      const locationMatch = LOCATION_RE.exec(location);
+      if (!locationMatch) return undefined;
+      const [, path, lineNo, col] = locationMatch;
+      // `fn`, when present, is a code identifier from our own bundle (a
+      // function or class name), never user data — it is kept verbatim.
+      const cleanLocation = path ? `${basename(path)}:${lineNo}:${col}` : location;
+      return fn ? `at ${fn} (${cleanLocation})` : `at ${cleanLocation}`;
+    })
+    .filter((line): line is string => line !== undefined);
   return frames.length > 0 ? frames.join("\n") : undefined;
 }
 

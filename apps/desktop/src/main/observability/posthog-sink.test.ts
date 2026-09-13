@@ -74,7 +74,7 @@ describe("sanitizeStack", () => {
     const result = sanitizeStack(
       "Error: some secret text\n  at a (/x/y/z.js:1:1)\nnot a frame line",
     );
-    expect(result).toBe("  at a (z.js:1:1)");
+    expect(result).toBe("at a (z.js:1:1)");
   });
 
   it("collapses POSIX, Windows and file:// paths to basenames", () => {
@@ -97,6 +97,51 @@ describe("sanitizeStack", () => {
 
   it("returns undefined for a stack with no parseable frame lines", () => {
     expect(sanitizeStack("not a real stack, just prose")).toBeUndefined();
+  });
+
+  it("does not leak a later message line that merely starts with 'at '", () => {
+    const result = sanitizeStack("Error: x\nat risk for user alice\n  at real (/x/y/z.js:1:1)");
+    expect(result).toBe("at real (z.js:1:1)");
+    expect(result).not.toContain("alice");
+    expect(result).not.toContain("risk");
+  });
+
+  it("strips a space inside a directory segment", () => {
+    const result = sanitizeStack("Error: boom\n  at a (/Users/alice/My Documents/file.js:1:1)");
+    expect(result).toBe("at a (file.js:1:1)");
+    expect(result).not.toContain("My");
+    expect(result).not.toContain("Documents");
+  });
+
+  it("strips parentheses inside a directory segment", () => {
+    const result = sanitizeStack("Error: boom\n  at a (/Users/alice/proj (1)/file.js:1:1)");
+    expect(result).toBe("at a (file.js:1:1)");
+    expect(result).not.toContain("alice");
+    expect(result).not.toContain("(1)");
+  });
+
+  it("keeps the first frame when the stack has no Name: message header", () => {
+    const result = sanitizeStack("  at a (/x/y/z.js:1:1)\n  at b (/x/y/w.js:2:2)");
+    expect(result).toBe("at a (z.js:1:1)\nat b (w.js:2:2)");
+  });
+
+  it("collapses a UNC path to a clean basename with no stray backslash", () => {
+    const result = sanitizeStack("Error: boom\n  at a (\\\\server\\share\\file.js:1:1)");
+    expect(result).toBe("at a (file.js:1:1)");
+  });
+
+  it("collapses a Windows drive path to a clean basename", () => {
+    const result = sanitizeStack("Error: boom\n  at a (C:\\Users\\bob\\project\\file.js:10:5)");
+    expect(result).toBe("at a (file.js:10:5)");
+  });
+
+  it("collapses a file:// URL to a clean basename", () => {
+    const result = sanitizeStack("Error: boom\n  at a (file:///home/carol/project/file.js:3:8)");
+    expect(result).toBe("at a (file.js:3:8)");
+  });
+
+  it("returns undefined for an unparseable stack", () => {
+    expect(sanitizeStack("totally unparseable garbage\nmore garbage")).toBeUndefined();
   });
 });
 
