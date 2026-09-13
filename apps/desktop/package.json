@@ -32,6 +32,7 @@
     "@google/genai": "^2.21.0",
     "@tanstack/ai": "0.53.0",
     "electron-updater": "^6.6.2",
+    "posthog-node": "5.52.1",
     "zod": "catalog:"
   },
   "devDependencies": {
