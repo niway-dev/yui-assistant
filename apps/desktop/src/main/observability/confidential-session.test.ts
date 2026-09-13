@@ -61,6 +61,19 @@ describe("createConfidentialSessionTracker", () => {
     expect(tracker.isActive()).toBe(false);
   });
 
+  it("stays active for an empty profile slug when the read rejects on it", async () => {
+    // Mirrors `index.ts`'s call site: a missing/empty `profileSlug` is always
+    // passed through to the tracker (never skipped), so a read that cannot
+    // find a profile for it must fail closed exactly like any other
+    // unreadable profile.
+    const tracker = createConfidentialSessionTracker(async (profileSlug) => {
+      if (!profileSlug) throw new Error("confidential-session: profile not found");
+      return false;
+    });
+    await tracker.onSessionStarted("");
+    expect(tracker.isActive()).toBe(true);
+  });
+
   it("closing while a read is still pending leaves the tracker inactive even after that read resolves", async () => {
     const { promise, resolve } = deferred<boolean>();
     const tracker = createConfidentialSessionTracker(() => promise);

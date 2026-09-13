@@ -36,8 +36,18 @@ export interface InstalledLogging {
   dispose(): Promise<void>;
 }
 
-/** Bounds how long `before-quit` waits on the flush before quitting anyway — a slow or full disk must never hang the app on the way out. */
+/** Bounds how long `before-quit` waits on the flush before quitting anyway — a slow or full disk must never hang the app on the way out. Used when no telemetry sink is installed, so there is only the file sink's own write queue to wait on. */
 export const BEFORE_QUIT_FLUSH_TIMEOUT_MS = 1000;
+
+/**
+ * Bound used instead of `BEFORE_QUIT_FLUSH_TIMEOUT_MS` once a telemetry sink
+ * is installed: `posthog-sink.ts`'s `dispose()` caps `client.shutdown()` at
+ * 2 seconds (spec §6.4), so the file-sink-only bound above would cut that
+ * flush off before it ever gets its full window. 500ms of headroom above the
+ * 2s PostHog cap for the file sink's own (normally much shorter) flush to
+ * finish alongside it.
+ */
+export const BEFORE_QUIT_FLUSH_TIMEOUT_WITH_TELEMETRY_MS = 2500;
 
 /** `OVERLAY_LOG_LEVEL` wins when it names a real level; otherwise dev is `debug`, production is `info`. */
 export function resolveLogLevel(env: NodeJS.ProcessEnv, isDev: boolean): LogLevel {
@@ -144,12 +154,15 @@ export function installLogging(options: {
   // then calls `app.quit()` itself; the re-entry flag lets that second
   // `quit()` pass through the handler as an ordinary, un-prevented quit.
   let quitting = false;
+  const flushTimeoutMs = postHogSink
+    ? BEFORE_QUIT_FLUSH_TIMEOUT_WITH_TELEMETRY_MS
+    : BEFORE_QUIT_FLUSH_TIMEOUT_MS;
   options.app.on("before-quit", (event) => {
     if (quitting) return;
     quitting = true;
     event.preventDefault();
     const bound = new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, BEFORE_QUIT_FLUSH_TIMEOUT_MS);
+      const timer = setTimeout(resolve, flushTimeoutMs);
       timer.unref?.();
     });
     void Promise.race([installed?.dispose() ?? Promise.resolve(), bound]).then(() => {

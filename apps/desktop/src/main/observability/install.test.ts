@@ -7,6 +7,7 @@ import { clearSinks, log, registerSink, setLogLevel, type LogSink } from "./log"
 import type { TelemetryClient } from "./posthog-sink";
 import {
   BEFORE_QUIT_FLUSH_TIMEOUT_MS,
+  BEFORE_QUIT_FLUSH_TIMEOUT_WITH_TELEMETRY_MS,
   installLogging,
   resetLoggingForTests,
   resolveLogLevel,
@@ -297,6 +298,42 @@ describe("installLogging", () => {
 
       expect(shutdownCalledWith).toBe(2_000);
       void installed;
+    });
+
+    it("bounds before-quit at the longer telemetry timeout, not the file-sink-only one, when the flush never settles", async () => {
+      const userData = await mkdtemp(join(tmpdir(), "userdata-"));
+      dirsToClean.push(userData);
+      const client = fakeTelemetryClient();
+      const app = fakeApp();
+      const installed = installLogging({
+        userData,
+        isDev: false,
+        env: {},
+        appVersion: "1.2.3",
+        app,
+        telemetry: {
+          client,
+          getTelemetryEnabled: () => true,
+          getDeviceId: () => "11111111-1111-4111-8111-111111111111",
+          isConfidentialSessionActive: () => false,
+        },
+      });
+      // A flush that never settles (e.g. PostHog's own shutdown hanging)
+      // must still be given the full telemetry-aware bound, not the shorter
+      // file-sink-only one — otherwise the 2-second PostHog shutdown cap
+      // (spec §6.4) would routinely get cut off early.
+      vi.spyOn(installed, "dispose").mockReturnValue(new Promise(() => {}));
+
+      const event = { preventDefault: vi.fn() };
+      app.emitBeforeQuit(event);
+
+      // Still short of the file-sink-only bound this build no longer uses.
+      await new Promise((resolve) => setTimeout(resolve, BEFORE_QUIT_FLUSH_TIMEOUT_MS + 200));
+      expect(app.quit).not.toHaveBeenCalled();
+
+      await vi.waitFor(() => expect(app.quit).toHaveBeenCalledOnce(), {
+        timeout: BEFORE_QUIT_FLUSH_TIMEOUT_WITH_TELEMETRY_MS + 500,
+      });
     });
   });
 });

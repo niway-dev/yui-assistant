@@ -737,11 +737,16 @@ async function bootstrap(): Promise<void> {
       // Telemetry gate 4: `getCurrentSession()` is already set by the time
       // this fires (`session.ipc.ts` awaits `startSession` first) — read its
       // `profileSlug` fresh rather than threading a second parameter through
-      // the IPC hook. Not awaited: the tracker starts out fail-closed
-      // (active) the instant it is called, exactly the safe state to be in
-      // before the profile's own `confidential` flag is known.
-      const profileSlug = sessionManager.getCurrentSession()?.profileSlug;
-      if (profileSlug) void confidentialSessionTracker.onSessionStarted(profileSlug);
+      // the IPC hook. Always call the tracker, even for a missing/empty
+      // slug: skipping the call on a falsy slug would fail *open* (the
+      // tracker never flips to active), whereas passing it through lets
+      // `readProfileDocument` fail to find the profile and the tracker's own
+      // fail-closed catch keep telemetry blocked. Not awaited: the tracker
+      // starts out fail-closed (active) the instant it is called, exactly
+      // the safe state to be in before the profile's own `confidential` flag
+      // is known.
+      const profileSlug = sessionManager.getCurrentSession()?.profileSlug ?? "";
+      void confidentialSessionTracker.onSessionStarted(profileSlug);
     },
     onClosing: () => {
       askIpc.abortAll();
