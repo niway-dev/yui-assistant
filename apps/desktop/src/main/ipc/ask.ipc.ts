@@ -1,13 +1,57 @@
 import { randomBytes } from "node:crypto";
 import { BrowserWindow, ipcMain } from "electron";
+import type { AskOutcome } from "@invisible-assistant/overlay-core/session-context";
 import { IPC_CHANNELS, isCaptureCutoff } from "@shared/types";
 import { ASK_ACTIONS } from "@shared/types/ask";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
+import { effectiveAction } from "@shared/source-policy";
 import { runAsk, type AskContextPreparation, type AskSessionDeps } from "../ai/ask-session";
 import { logError } from "../observability/log";
 import type { TranscriptionService } from "../transcription/transcription-service";
 import { buildContextPreparation } from "./context-preparation";
 import type { TranscriptionIpc } from "./transcription.ipc";
+
+/**
+ * The two known pre-provider `error` messages `runAsk` yields (missing
+ * profile, `analyze-screen` with no screenshot) — `ask-session.ts`'s own
+ * literal strings, matched here rather than duplicated as a new field on
+ * `AskStreamEvent`, since this is the one place that already has to read
+ * every terminal event's shape to broadcast it. Anything else typed `error`
+ * reaching this switch is a provider-stage failure (a real provider error,
+ * the first-chunk/overall timeout, or a stalled stream with no terminal at
+ * all) — phase `answer` per the plan.
+ */
+function isPreProviderAskErrorMessage(message: string): boolean {
+  return (
+    message.startsWith("No profile found at slug") ||
+    message === "Analyze screen needs a screenshot."
+  );
+}
+
+/**
+ * Maps one terminal `AskStreamEvent` to the durable outcome it represents, or
+ * `null` for every non-terminal event (`text-delta`, `tool-call`,
+ * `tool-result`, `context-incomplete`) and for `done` — a real answer is
+ * never an outcome (composer cleanup plan, PR 1, decision 3).
+ */
+function outcomeFor(event: AskStreamEvent): AskOutcome | null {
+  switch (event.type) {
+    case "refused":
+      return { kind: "refused", phase: "request", message: event.reason };
+    case "cancelled":
+      // Every cancel — whether it happened during the pre-provider cutoff
+      // wait or mid-stream — is phase `answer` per the plan; only the three
+      // named pre-provider *failures* are phase `request`.
+      return { kind: "cancelled", phase: "answer" };
+    case "error":
+      return {
+        kind: "error",
+        phase: isPreProviderAskErrorMessage(event.message) ? "request" : "answer",
+      };
+    default:
+      return null;
+  }
+}
 
 export interface RegisterAskIpcOptions {
   askSessionDeps: AskSessionDeps;
@@ -159,12 +203,19 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
   );
 
   const runAndBroadcast = async (askId: string, request: AskRequest): Promise<void> => {
+    // Computed once, up front: it never depends on how the run ends, and the
+    // outcome write below needs it to decide whether to write at all
+    // (never for `explain` — a failed explain is already reported on its
+    // parent row) and to record what was actually attempted.
+    const action = effectiveAction(request);
     const controller = new AbortController();
     controllers.set(askId, controller);
+    let outcome: AskOutcome | null = null;
     try {
       const deps = { ...options.askSessionDeps, eventLog, prepareContext };
       for await (const event of runAsk(request, deps, askId, controller.signal)) {
         broadcastChunk(askId, event);
+        outcome = outcomeFor(event) ?? outcome;
       }
     } catch (error) {
       // A defensive last resort — `runAsk` itself already turns every
@@ -172,13 +223,45 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
       // yielded event; this only fires for a genuinely unexpected exception
       // (e.g. a filesystem error reading the profile), and still reports it
       // on the same channel rather than leaving the renderer's pending state
-      // hanging forever.
+      // hanging forever. The one case this path is *known* to cover once a
+      // real answer already streamed is the success write below failing —
+      // `deps.eventLog.append` throwing after `runAsk` already yielded
+      // `done` — hence phase `save`.
       logError("ask.ipc:runAndBroadcast", error, { askId });
       const message = error instanceof Error ? error.message : "An unknown error occurred.";
       broadcastChunk(askId, { type: "error", message });
+      outcome = { kind: "error", phase: "save" };
     } finally {
       controllers.delete(askId);
       decisions.delete(askId);
+    }
+
+    // Decision 3 (2026-09-13 composer cleanup plan): every attempt that ends
+    // in error/refused/cancelled becomes a durable row, written once here —
+    // `runAndBroadcast` is the one place that sees every terminal event for
+    // every path (`runAsk`'s early yields, the provider stream, the abort,
+    // and the defensive `catch` above). Uses the same broadcast-wrapping
+    // `eventLog` the success path already reads through this module's own
+    // `deps`, so the panel sees it via `thread:event-appended` exactly like
+    // a completed answer.
+    if (outcome && action !== "explain") {
+      try {
+        await eventLog.append({
+          t: Date.now(),
+          kind: "ask",
+          askId,
+          action,
+          question: request.question,
+          answer: "",
+          outcome,
+        });
+      } catch (appendError) {
+        // A session that ended mid-ask has no log left to append to — the
+        // renderer already learned the attempt failed from the broadcast
+        // chunk above; only the durable row is lost, and that is logged
+        // rather than thrown from a function nothing awaits the result of.
+        logError("ask.ipc:runAndBroadcast:outcome", appendError, { askId });
+      }
     }
   };
 
