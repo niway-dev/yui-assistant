@@ -172,7 +172,7 @@ export async function* runAsk(
   const policy = resolveSourcePolicy(action, mode);
 
   if (policy.image === "required" && !request.imageRef) {
-    yield { type: "error", message: "Analyze screen needs a screenshot." };
+    yield { type: "error", message: ANALYZE_SCREEN_NEEDS_SCREENSHOT };
     return;
   }
 
@@ -228,7 +228,7 @@ export async function* runAsk(
 
   const profileDoc = await readProfileDocument(deps.profilesRoot, request.profileSlug);
   if (!profileDoc) {
-    yield { type: "error", message: `No profile found at slug "${request.profileSlug}".` };
+    yield { type: "error", message: noProfileMessage(request.profileSlug) };
     return;
   }
 
@@ -494,6 +494,13 @@ export async function* runAsk(
   }
 }
 
+/** Pre-provider failures `ask.ipc.ts` classifies as phase `request`; shared so a wording change cannot silently reclassify them. */
+export const ANALYZE_SCREEN_NEEDS_SCREENSHOT = "Analyze screen needs a screenshot.";
+export const NO_PROFILE_MESSAGE_PREFIX = "No profile found at slug";
+function noProfileMessage(slug: string): string {
+  return `${NO_PROFILE_MESSAGE_PREFIX} "${slug}".`;
+}
+
 const EVIDENCE_UNAVAILABLE = "The original answer's evidence is no longer available.";
 const SCREENSHOT_UNAVAILABLE =
   "The original screenshot is no longer available, so this explanation cannot see what the original answer saw.";
@@ -544,7 +551,7 @@ async function* runExplain(
 
   const profileDoc = await readProfileDocument(deps.profilesRoot, request.profileSlug);
   if (!profileDoc) {
-    yield { type: "error", message: `No profile found at slug "${request.profileSlug}".` };
+    yield { type: "error", message: noProfileMessage(request.profileSlug) };
     return;
   }
 

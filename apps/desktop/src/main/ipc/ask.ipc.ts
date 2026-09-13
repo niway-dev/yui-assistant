@@ -5,7 +5,13 @@ import { IPC_CHANNELS, isCaptureCutoff } from "@shared/types";
 import { ASK_ACTIONS } from "@shared/types/ask";
 import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
 import { effectiveAction } from "@shared/source-policy";
-import { runAsk, type AskContextPreparation, type AskSessionDeps } from "../ai/ask-session";
+import {
+  ANALYZE_SCREEN_NEEDS_SCREENSHOT,
+  NO_PROFILE_MESSAGE_PREFIX,
+  runAsk,
+  type AskContextPreparation,
+  type AskSessionDeps,
+} from "../ai/ask-session";
 import { logError } from "../observability/log";
 import type { TranscriptionService } from "../transcription/transcription-service";
 import { buildContextPreparation } from "./context-preparation";
@@ -14,7 +20,7 @@ import type { TranscriptionIpc } from "./transcription.ipc";
 /**
  * The two known pre-provider `error` messages `runAsk` yields (missing
  * profile, `analyze-screen` with no screenshot) — `ask-session.ts`'s own
- * literal strings, matched here rather than duplicated as a new field on
+ * exported constants, matched here rather than carried as a new field on
  * `AskStreamEvent`, since this is the one place that already has to read
  * every terminal event's shape to broadcast it. Anything else typed `error`
  * reaching this switch is a provider-stage failure (a real provider error,
@@ -23,8 +29,7 @@ import type { TranscriptionIpc } from "./transcription.ipc";
  */
 function isPreProviderAskErrorMessage(message: string): boolean {
   return (
-    message.startsWith("No profile found at slug") ||
-    message === "Analyze screen needs a screenshot."
+    message.startsWith(NO_PROFILE_MESSAGE_PREFIX) || message === ANALYZE_SCREEN_NEEDS_SCREENSHOT
   );
 }
 
