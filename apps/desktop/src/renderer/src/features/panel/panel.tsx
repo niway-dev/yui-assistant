@@ -10,9 +10,10 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { isRecapEvent } from "@invisible-assistant/overlay-core/session-context";
+import { isAskEvent, isRecapEvent } from "@invisible-assistant/overlay-core/session-context";
 import { AskPanel, type PendingAsk } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
+import type { AskPendingDecision } from "@shared/types/ask";
 import type { SessionEvent } from "@shared/types";
 import { AnswersTab } from "./answers-tab";
 import styles from "./panel.module.css";
@@ -91,6 +92,13 @@ export function Panel(props: PanelProps) {
   // instance through — see `AskPanel`'s `explainRequestRef` doc comment for
   // why this has to be one instance rather than a second hook.
   const explainRequestRef = useRef<((parentAskId: string) => void) | null>(null);
+  // The pending row's own Cancel/decision controls (`AskBubble`'s
+  // `onCancel`/`onResolvePending`, threaded through `ThreadTab`/
+  // `ThreadView`) reach into the composer's single `useAsk` instance through
+  // these — the exact same imperative-ref pattern `explainRequestRef` above
+  // already uses, and for the same reason.
+  const cancelRequestRef = useRef<(() => void) | null>(null);
+  const resolvePendingRef = useRef<((decision: AskPendingDecision) => void) | null>(null);
   // Which row's own explain run just failed, and with what specific message
   // (`AskPanel`'s `onExplanationFailed`) — at most one at a time, since a new
   // ask (explain or otherwise) starting clears it below, exactly like
@@ -144,6 +152,15 @@ export function Panel(props: PanelProps) {
   // The durable event replaces the provisional row: once the log holds an ask
   // that says the same thing, from this ask's own moment or later, the copy
   // the composer reported has done its job.
+  //
+  // Matched by `askId` when both the pending row and the durable event carry
+  // one — the reliable match, since it survives a cancel whose accumulated
+  // streamed text (`pending.answer`) would never equal a durable outcome
+  // row's always-empty `answer` (composer cleanup plan, PR 1). Falls back to
+  // the older `question`/`answer` comparison only for a pending row with no
+  // `askId` yet (the round trip has not resolved) — `useAsk`'s own state
+  // always has one by the time a real terminal event can land, so this
+  // fallback exists for that narrow startup window, not as the steady state.
   useEffect(() => {
     const pending = pendingRef.current;
     if (!pending) return;
@@ -155,13 +172,15 @@ export function Panel(props: PanelProps) {
               event.parentAskId === pending.parentAskId &&
               event.text === pending.answer,
           )
-        : props.events.some(
-            (event) =>
-              event.kind === "ask" &&
-              event.t >= pending.t &&
-              event.question === pending.question &&
-              event.answer === pending.answer,
-          );
+        : pending.askId
+          ? props.events.some((event) => isAskEvent(event) && event.askId === pending.askId)
+          : props.events.some(
+              (event) =>
+                event.kind === "ask" &&
+                event.t >= pending.t &&
+                event.question === pending.question &&
+                event.answer === pending.answer,
+            );
     if (!landed) return;
     pendingRef.current = null;
     setPendingAsk(null);
@@ -178,7 +197,10 @@ export function Panel(props: PanelProps) {
     if (askStartCount > 0 && tabRef.current !== "thread") selectTabRef.current("thread");
   }, [askStartCount]);
 
-  const askCount = props.events.filter((event) => event.kind === "ask").length;
+  // A row with `outcome` is a failed attempt, not an answer (composer
+  // cleanup plan, PR 1) — excluded from the Answers badge exactly like the
+  // Answers tab itself excludes it.
+  const askCount = props.events.filter((event) => isAskEvent(event) && !event.outcome).length;
   const recapCount = props.events.filter(isRecapEvent).length;
 
   const badgeFor = (tab: PanelTab): string | null => {
@@ -255,6 +277,8 @@ export function Panel(props: PanelProps) {
             }
             failedExplainParentAskId={failedExplain?.parentAskId ?? null}
             failedExplainMessage={failedExplain?.message ?? null}
+            onCancelPending={() => cancelRequestRef.current?.()}
+            onResolvePending={(decision) => resolvePendingRef.current?.(decision)}
           />
         ) : props.tab === "answers" ? (
           <AnswersTab events={props.events} />
@@ -271,6 +295,8 @@ export function Panel(props: PanelProps) {
           onPendingAskChange={onPendingAskChange}
           explainRequestRef={explainRequestRef}
           onExplanationFailed={onExplanationFailed}
+          cancelRequestRef={cancelRequestRef}
+          resolvePendingRef={resolvePendingRef}
         />
       </footer>
     </section>

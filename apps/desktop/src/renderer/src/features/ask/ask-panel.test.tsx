@@ -1,7 +1,9 @@
+import type { MutableRefObject } from "react";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
+import type { AskPendingDecision } from "@shared/types/ask";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { AskPanel, type PendingAsk } from "./ask-panel";
@@ -41,41 +43,45 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() =>
-      expect(pending.at(-1)).toEqual({
+      expect(pending.at(-1)).toMatchObject({
         question: "What is the answer?",
         action: "ask",
         answer: "The answer is 42.",
         settled: false,
+        askId: "fake-ask-1",
+        searching: false,
       }),
     );
     expect(container).not.toHaveTextContent("The answer is 42.");
   });
 
   /**
-   * A hung ask (the deadlines a previous task added end it eventually, but
-   * the person should not have to wait for that) must be endable on purpose.
-   * `askEvents: []` never delivers a terminal event, so the composer stays
-   * in `streaming` until the Cancel button is clicked.
+   * The composer's own Cancel button is gone (composer cleanup plan, PR 1) —
+   * Cancel now lives on the thread's pending row (`AskBubble`'s `onCancel`),
+   * which reaches this instance's `cancel()` through `cancelRequestRef`
+   * exactly like `explainRequestRef` already does for Explain. This pins
+   * that seam directly: the ref calling into a hung ask (`askEvents: []`
+   * never delivers a terminal event) ends the run and returns the composer
+   * to a usable state.
    */
-  it("offers a Cancel button only while asking, and clicking it returns the composer to a usable state", async () => {
+  it("cancelRequestRef ends a hung ask and returns the composer to a usable state", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
       askEvents: [],
     });
-    renderWithProviders(<AskPanel />);
+    const cancelRequestRef: MutableRefObject<(() => void) | null> = { current: null };
+    renderWithProviders(<AskPanel cancelRequestRef={cancelRequestRef} />);
 
     const input = await waitForComposerReady();
-    expect(screen.queryByRole("button", { name: t.cancelRun })).not.toBeInTheDocument();
-
     await user.type(input, "What is the plan?");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
-    const cancelButton = await screen.findByRole("button", { name: t.cancelRun });
-    await user.click(cancelButton);
+    await waitFor(() => expect(input).toBeDisabled());
+    expect(cancelRequestRef.current).not.toBeNull();
+    act(() => cancelRequestRef.current?.());
 
     await waitFor(() => expect(input).not.toBeDisabled());
-    expect(screen.queryByRole("button", { name: t.cancelRun })).not.toBeInTheDocument();
     expect(state.cancelCalls).toHaveLength(1);
   });
 
@@ -115,11 +121,12 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     act(() => state.emitAskAboutTheCall());
 
     await waitFor(() =>
-      expect(pending.at(-1)).toEqual({
+      expect(pending.at(-1)).toMatchObject({
         question: null,
         action: "assist-me",
         answer: "They asked about latency.",
         settled: false,
+        askId: "fake-ask-1",
       }),
     );
   });
@@ -142,11 +149,12 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     await user.type(input, "2 + 2?{Enter}");
 
     await waitFor(() =>
-      expect(pending.at(-1)).toEqual({
+      expect(pending.at(-1)).toMatchObject({
         question: "2 + 2?",
         action: "ask",
         answer: "Four.",
         settled: true,
+        askId: "fake-ask-1",
       }),
     );
     // And it stays that way: the composer never follows `done` with a null.
@@ -192,7 +200,12 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(input.value).toBe("");
   });
 
-  it("sends a general-chat ask without a capture cutoff and shows processing in the composer", async () => {
+  /**
+   * The composer stays quiet while asking (composer cleanup plan, PR 1): the
+   * placeholder never changes and the input is simply disabled — the
+   * in-flight status lives on the thread's pending row instead.
+   */
+  it("sends a general-chat ask without a capture cutoff and disables the composer without changing its placeholder", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
@@ -206,7 +219,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
     expect(state.askCalls[0]).toMatchObject({ mode: "general", captureCutoff: null });
-    expect(screen.getByPlaceholderText("Processing your question…")).toBeDisabled();
+    expect(screen.getByPlaceholderText(/ask something/i)).toBeDisabled();
   });
 
   it("sends a general Ask with Enter", async () => {
@@ -319,7 +332,13 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(state.captureScreenshotForAskCalls).toBe(0);
   });
 
-  it("shows the refusal reason when the confidential hard stop refuses the ask", async () => {
+  /**
+   * A refusal no longer shows anywhere under the composer (composer cleanup
+   * plan, PR 1) — it becomes a durable outcome row on the thread instead
+   * (`ask.ipc.ts`, `AskBubble`). What this composer still owns is restoring
+   * the typed question so the person can edit or resend it (decision 2).
+   */
+  it("restores the typed question to the input when the confidential hard stop refuses the ask", async () => {
     const user = userEvent.setup();
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "confidential-meeting" },
@@ -331,10 +350,11 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     await user.type(input, "What did we agree?");
     await user.click(screen.getByRole("button", { name: "Ask with my context" }));
 
-    expect(await screen.findByText(/not sent.*confidential/i)).toBeInTheDocument();
+    await waitFor(() => expect(input).toHaveValue("What did we agree?"));
+    expect(input).not.toBeDisabled();
   });
 
-  it("the Ask button stays disabled with no question typed, and disables again while a run is in flight", async () => {
+  it("the Ask button stays disabled with no question typed, and disables again while a run is in flight, keeping its label", async () => {
     const user = userEvent.setup();
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
@@ -349,28 +369,34 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(screen.getByRole("button", { name: "Ask" })).not.toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Ask" }));
-    expect(screen.getByRole("button", { name: "Asking…" })).toBeDisabled();
+    // The label stays "Ask" while asking (composer cleanup plan, PR 1) — the
+    // in-flight state is the pending row's, not a second copy on this button.
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
   });
 
-  it("offers wait / answer / cancel while recent speech is still processing, and cancel forwards that decision", async () => {
+  /**
+   * The pending-speech decision buttons moved to the thread's pending row
+   * (`AskBubble`); this composer's own part is exposing `resolvePending`
+   * through `resolvePendingRef`, the same imperative-ref seam
+   * `explainRequestRef`/`cancelRequestRef` already use.
+   */
+  it("resolvePendingRef forwards a decision while recent speech is still processing", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
       askEvents: [{ type: "context-incomplete", pendingSegments: 2, reason: "2 pending" }],
     });
-    renderWithProviders(<AskPanel />);
+    const resolvePendingRef: MutableRefObject<((decision: AskPendingDecision) => void) | null> = {
+      current: null,
+    };
+    renderWithProviders(<AskPanel resolvePendingRef={resolvePendingRef} />);
 
     const input = await waitForComposerReady();
     await user.type(input, "What did we agree?");
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
-    expect(await screen.findByRole("button", { name: "Keep waiting" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Answer with available context" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(resolvePendingRef.current).not.toBeNull());
+    act(() => resolvePendingRef.current?.("cancel"));
 
     expect(state.resolvePendingCalls).toEqual([{ askId: "fake-ask-1", decision: "cancel" }]);
   });

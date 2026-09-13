@@ -47,3 +47,30 @@
   margin-top: 0.25rem;
   align-self: flex-start;
 }
+
+/* A failed attempt's status block (composer cleanup plan, PR 1): the status
+   line reuses `.pending`'s own look — it is a report, not an answer — and
+   this second line names the stage in a quieter tone underneath it. */
+.outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.outcomeStage {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ov-t3, var(--ov-t2));
+}
+
+.cancelButton {
+  margin-top: 0.25rem;
+  align-self: flex-start;
+}
+
+.decision {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+}

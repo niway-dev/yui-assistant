@@ -6,6 +6,7 @@ import {
   type ThreadProjectionOptions,
   type ThreadRow,
 } from "@invisible-assistant/overlay-core/thread-view";
+import type { AskPendingDecision } from "@shared/types/ask";
 import { AskBubble } from "./ask-bubble";
 import { ChecklistNotice } from "./checklist-notice";
 import { RecapCard } from "./recap-card";
@@ -49,6 +50,21 @@ export interface ThreadViewProps {
   failedExplainParentAskId?: string | null;
   /** The specific failure message for the row named above (e.g. `SCREENSHOT_UNAVAILABLE`'s text) — rendered in place of the generic `thread.explainUnavailable` when present. */
   failedExplainMessage?: string | null;
+  /**
+   * The synthesized pending row's own extra controls/state (composer
+   * cleanup plan, PR 1) — matched to the row sharing its `t` rather than its
+   * `askId`, since the pending row may not have one yet. `null`/absent when
+   * nothing is pending, or the pending exchange is an `explain` (rendered
+   * under its parent via `pendingExplanation` instead, never as a row of its
+   * own).
+   */
+  pendingRowControls?: {
+    t: number;
+    searching: boolean;
+    decision?: { pendingSegments: number; reason: string };
+    onCancel?: () => void;
+    onResolvePending?: (decision: AskPendingDecision) => void;
+  } | null;
 }
 
 type AskRow = Extract<ThreadRow, { kind: "ask" }>;
@@ -85,6 +101,7 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
     pendingExplanation,
     failedExplainParentAskId,
     failedExplainMessage,
+    pendingRowControls,
   },
   ref,
 ) {
@@ -201,6 +218,11 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
                 ? failedExplainMessage
                 : undefined
             }
+            pendingRowControls={
+              row.kind === "ask" && pendingRowControls && pendingRowControls.t === row.t
+                ? pendingRowControls
+                : undefined
+            }
           />
         ))
       )}
@@ -216,6 +238,7 @@ function ThreadRowView({
   pendingExplanation,
   explanationFailed,
   explanationFailedMessage,
+  pendingRowControls,
 }: {
   row: ThreadRow;
   locale: string;
@@ -224,6 +247,12 @@ function ThreadRowView({
   pendingExplanation?: string;
   explanationFailed: boolean;
   explanationFailedMessage?: string | null;
+  pendingRowControls?: {
+    searching: boolean;
+    decision?: { pendingSegments: number; reason: string };
+    onCancel?: () => void;
+    onResolvePending?: (decision: AskPendingDecision) => void;
+  };
 }) {
   switch (row.kind) {
     case "speech":
@@ -240,6 +269,10 @@ function ThreadRowView({
           pendingExplanation={pendingExplanation}
           explanationFailed={explanationFailed}
           explanationFailedMessage={explanationFailedMessage}
+          onCancel={pendingRowControls?.onCancel}
+          onResolvePending={pendingRowControls?.onResolvePending}
+          searching={pendingRowControls?.searching}
+          decision={pendingRowControls?.decision}
         />
       );
     case "checklist":

@@ -130,4 +130,40 @@ describe("AnswersTab", () => {
     expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
     expect(screen.queryByTestId("answers-row")).not.toBeInTheDocument();
   });
+
+  /**
+   * A row with `outcome` is a failed attempt, not an answer (composer
+   * cleanup plan, PR 1) — it belongs to the Thread tab, not here.
+   */
+  it("excludes a failed attempt from the list, counting only real answers", () => {
+    const failed = {
+      t: 40_000,
+      kind: "ask",
+      question: "what is D24?",
+      answer: "",
+      outcome: { kind: "error", phase: "answer" },
+    } as const;
+
+    renderAnswersTab([EARLIER_TYPED_ASK, failed]);
+
+    const rows = screen.getAllByTestId("answers-row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent(EARLIER_TYPED_ASK.question);
+    expect(screen.queryByText("what is D24?")).not.toBeInTheDocument();
+  });
+
+  it("shows panel.answersEmpty when only failed attempts exist", () => {
+    const failed = {
+      t: 40_000,
+      kind: "ask",
+      question: "what is D24?",
+      answer: "",
+      outcome: { kind: "cancelled", phase: "answer" },
+    } as const;
+
+    renderAnswersTab([failed]);
+
+    expect(screen.getByText(t.answersEmpty)).toBeInTheDocument();
+    expect(screen.queryByTestId("answers-row")).not.toBeInTheDocument();
+  });
 });
