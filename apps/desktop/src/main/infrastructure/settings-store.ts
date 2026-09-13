@@ -73,7 +73,20 @@ export class SettingsStore {
     // until some unrelated `update()` happened to persist it. A valid
     // stored id is never rewritten (`deviceIdNeedsPersisting` is false), so
     // this constructor causes no extra disk write in the common case.
-    if (deviceIdNeedsPersisting) this.write(this.cache);
+    if (deviceIdNeedsPersisting) {
+      try {
+        this.write(this.cache);
+      } catch {
+        // A full or read-only disk must not stop the app from launching over
+        // an optional telemetry id — `SettingsStore` is built during boot,
+        // before logging exists, so this failure has nowhere to go but
+        // silent. The minted/repaired id still works for this run from
+        // `this.cache`; it simply isn't durable yet. The next launch's
+        // constructor will see the same missing/malformed id on disk and try
+        // this write again — `update()`'s own write failures are unrelated
+        // and still propagate, unlike this one.
+      }
+    }
   }
 
   get(): AppSettings {
