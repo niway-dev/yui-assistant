@@ -100,4 +100,20 @@ export interface AppSettings {
    * local regardless (`resolveReasoningMode`).
    */
   recapReasoningMode: ReasoningMode;
+  /**
+   * Whether the person has opted in to sending telemetry. Off by default —
+   * nothing is ever sent until this is explicitly turned on in Settings.
+   */
+  telemetryEnabled: boolean;
+  /**
+   * A UUID identifying this installation, never a person — minted once on
+   * first launch and never regenerated afterwards. Read-only from the
+   * renderer's point of view: it is deliberately absent from
+   * `SETTINGS_PATCH_FIELDS` (`settings-validation.ts`) so no patch, however
+   * it reaches `SettingsStore.update()`, can ever replace it. See
+   * `src/main/infrastructure/settings-store.ts`'s constructor for how a
+   * missing or malformed stored value is repaired and persisted before the
+   * store is ever read.
+   */
+  deviceId: string;
 }

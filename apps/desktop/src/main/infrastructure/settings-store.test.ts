@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,6 +12,9 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_WHISPER_MODEL_ID } from "../transcription/runtime-locator";
 import { SettingsStore } from "./settings-store";
+
+/** Matches any `crypto.randomUUID()`-shaped value — used both as an asymmetric matcher for the ever-changing minted `deviceId` and to assert on a repaired one directly. */
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** Some other catalog entry, so the "persists a selection" test does not hardcode which one — it only needs to differ from the default. */
 const OTHER_MODEL_ID = WHISPER_CATALOG.models.find((m) => m.id !== DEFAULT_WHISPER_MODEL_ID)!.id;
@@ -59,7 +62,12 @@ describe("SettingsStore", () => {
     transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
-  } as const;
+    telemetryEnabled: false,
+    // A fresh, unpredictable UUID every construction — an asymmetric matcher
+    // rather than a fixed value, since `toEqual(DEFAULTS)` below is reused
+    // across many tests, each minting its own id.
+    deviceId: expect.stringMatching(UUID_V4),
+  };
 
   it("starts from defaults when no file exists", () => {
     expect(store().get()).toEqual(DEFAULTS);
@@ -293,6 +301,52 @@ describe("SettingsStore", () => {
       store().update({ recapReasoningMode: "gemini" });
 
       expect(store().get().recapReasoningMode).toBe("gemini");
+    });
+  });
+
+  describe("telemetryEnabled", () => {
+    it("defaults to false, so telemetry is off until the person opts in", () => {
+      expect(store().get().telemetryEnabled).toBe(false);
+    });
+
+    it("persists a selection and reloads it in a new instance", () => {
+      store().update({ telemetryEnabled: true });
+
+      expect(store().get().telemetryEnabled).toBe(true);
+    });
+
+    it("falls back to false when the persisted value is not a boolean", () => {
+      writeFileSync(filePath, JSON.stringify({ telemetryEnabled: "yes" }));
+
+      expect(store().get().telemetryEnabled).toBe(false);
+    });
+  });
+
+  describe("deviceId", () => {
+    it("mints a deviceId on first launch and persists it, so a second store reads the same id", () => {
+      const file = filePath;
+      const first = new SettingsStore(file, DEFAULT_SHORTCUTS).get().deviceId;
+      expect(first).toMatch(UUID_V4);
+      expect(JSON.parse(readFileSync(file, "utf8")).deviceId).toBe(first);
+      expect(new SettingsStore(file, DEFAULT_SHORTCUTS).get().deviceId).toBe(first);
+    });
+
+    it("replaces a malformed stored deviceId and keeps a valid one untouched", () => {
+      const file = filePath;
+      writeFileSync(file, JSON.stringify({ deviceId: "not-a-uuid" }));
+      const repaired = new SettingsStore(file, DEFAULT_SHORTCUTS).get().deviceId;
+      expect(repaired).toMatch(UUID_V4);
+      const mtime = statSync(file).mtimeMs;
+      expect(new SettingsStore(file, DEFAULT_SHORTCUTS).get().deviceId).toBe(repaired);
+      expect(statSync(file).mtimeMs).toBe(mtime); // a valid id causes no rewrite
+    });
+
+    it("defaults telemetryEnabled to false and never lets update change deviceId", () => {
+      const store = new SettingsStore(filePath, DEFAULT_SHORTCUTS);
+      expect(store.get().telemetryEnabled).toBe(false);
+      const id = store.get().deviceId;
+      store.update({ deviceId: "00000000-0000-4000-8000-000000000000" } as never);
+      expect(store.get().deviceId).toBe(id);
     });
   });
 });

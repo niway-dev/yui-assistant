@@ -44,6 +44,8 @@ export const TEST_SETTINGS: AppSettings = {
   transcriptionModelId: "large-v3-turbo",
   localReasoningModelId: DEFAULT_LLM_MODEL_ID,
   recapReasoningMode: "local-llama",
+  telemetryEnabled: false,
+  deviceId: "00000000-0000-4000-8000-000000000000",
 };
 
 export function ThreadTestProviders({ children }: { children: ReactNode }) {

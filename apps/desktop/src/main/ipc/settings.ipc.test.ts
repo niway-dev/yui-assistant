@@ -132,6 +132,7 @@ describe("settings IPC — settings:update", () => {
       transcriptionModelId: store.get().transcriptionModelId,
       localReasoningModelId: OTHER_LLM_MODEL_ID,
       recapReasoningMode: "gemini",
+      telemetryEnabled: true,
     };
     const patch: Partial<AppSettings> = Object.fromEntries(
       SETTINGS_PATCH_FIELDS.map((field) => [field, valueFor[field]]),
