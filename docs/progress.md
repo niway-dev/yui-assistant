@@ -6847,3 +6847,102 @@ work on 2026-09-11 — is still unproven. The fixtures are in
 `docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-test-plan.md`,
 sections 3 and 5: three runs per case, baseline against candidate, model and
 configuration held fixed.
+
+## Composer cleanup, PR 1 — durable attempt outcomes
+
+**Date:** 2026-09-13
+**Status:** built on branch `feat/ask-attempt-outcomes`, not merged.
+
+Implements PR 1 of `docs/superpowers/plans/2026-09-13-composer-cleanup.md`: the
+first live session after the Assist redesign showed a composer whose in-flight
+state was announced four times (placeholder, button label, thread bubble, and
+a "Processing… / Cancel" block that moved the fixed panel viewport), and a
+failed, refused or cancelled Ask left no trace at all — the pending row simply
+vanished at the next ask, and reopening the session showed a conversation
+where the attempt never happened.
+
+### What was built
+
+- **`AskEvent` gains `outcome?: { kind: "error" | "refused" | "cancelled";
+phase: "capture" | "request" | "answer" | "save"; message?: string }`**
+  (`packages/overlay-core/src/session-context.ts`). An event with `outcome`
+  always has `answer: ""` and no `sources`/`evidenceRef`.
+- **`ask.ipc.ts`'s `runAndBroadcast`** writes exactly one outcome event per
+  failed attempt — the one place that sees every terminal event for every
+  path (`runAsk`'s early yields, the provider stream, the abort, and its own
+  defensive `catch`) — through the same broadcast-wrapping `eventLog` the
+  success path already uses, and never for `action === "explain"`. `phase` is
+  `request` for the two known pre-provider failures (missing profile,
+  "Analyze screen needs a screenshot."), `answer` for everything else the
+  inner loop sees (a provider error, timeout, no-terminal fallback, or any
+  cancel), and `save` for the outer `catch` — which, in practice, is reached
+  only when the success path's own `eventLog.append` throws after a real
+  `done`. An append that itself throws (session already ended) is logged and
+  swallowed.
+- **`AskThreadRow`/`toAskRow`/`transcript-md.ts`** pass `outcome` through;
+  the transcript renders it as one note line, never a Q/A pair.
+- **`PendingAsk` gains `askId`, `searching`, `decision`**; `useAsk` exposes
+  the resolved `askId` on its own state, kept through every terminal status
+  (not just cleared to `null` on a stream error) so `Panel`'s landed check can
+  match a durable row by `askId` even when a cancel left accumulated streamed
+  text that would never equal an outcome row's always-empty `answer`.
+- **`AskBubble`** renders a failed row as a status line by kind
+  (`thread.outcomeError`/`outcomeRefused`/`outcomeCancelled`) plus a stage
+  line (`thread.outcomeStage.*`) — no badges, no Explain, not navigable. The
+  pending row gets `onCancel`/`onResolvePending`/`searching`/`decision`,
+  threaded `AskPanel` → `Panel` (two new imperative refs, mirroring
+  `explainRequestRef`) → `ThreadTab` → `ThreadView` (a new
+  `pendingRowControls` prop, matched to the pending row by `t` since it may
+  have no `askId` yet) → `AskBubble`.
+- **The composer goes quiet.** `ask-panel.tsx` no longer renders any status
+  block under the input — no streaming notice, no error/refused/cancelled/
+  context-incomplete paragraphs, no tool-call notice. The placeholder and the
+  primary button's label stay fixed while asking (just disabled); "Ask with
+  my context" is now also disabled with an empty input; a non-`done` terminal
+  restores the typed question into the input. The recap notices and
+  `captureFailed` stay under the composer for now — PR 2 moves them.
+- **`AnswersTab`/`Panel`'s Answers badge** exclude rows with `outcome`.
+
+### Verification
+
+| gate                    | result                                                         |
+| ----------------------- | -------------------------------------------------------------- |
+| `bun run verify` (root) | exit 0 — `7 successful, 7 total`                               |
+| desktop suite           | `120 passed, 1 skipped` files / `1047 passed, 2 skipped` tests |
+| overlay-core suite      | included above, all green                                      |
+
+### Deviations from the plan, and why
+
+- **`phase` for `error` is inferred by matching the two known pre-provider
+  message strings**, not carried as a field on `AskStreamEvent` — the plan's
+  own phrasing ("missing profile, refusal, 'needs a screenshot'") only names
+  those two `error` cases as `request`-phase, and `ask.ipc.ts` has no other
+  signal to tell a pre-provider failure from a provider one once both arrive
+  as the same `{ type: "error", message }` shape. Brittle to a message-text
+  change in `ask-session.ts`; a future PR could carry `phase` as a real field
+  on the stream event instead if that string-matching ever drifts.
+- **Every exception the outer `catch` block sees is recorded as `phase:
+"save"`**, including the pre-existing "provider resolver throws
+  unexpectedly" defensive case — the plan's own wording ties `save` only to
+  the success path's `eventLog.append` throwing, but that catch block cannot
+  tell that scenario apart from any other unexpected exception with the
+  information it has. In practice the only realistic way to reach it is the
+  `eventLog.append` failure the plan describes, since `runAsk` turns every
+  other expected failure into a typed yielded event.
+
+### Left alone, worth a look
+
+- `ask.cancelRun`, `ask.cancel`, `ask.keepWaiting`, `ask.answerNow`,
+  `ask.cancelled`, and `ask.toolCallNotice` all stayed in the message
+  catalog and were **reused** for the pending row's own controls (their
+  values already matched) rather than duplicated under `thread.*` — only
+  `ask.processing`, `ask.asking`, `ask.error`, `ask.refused`, and
+  `ask.contextIncomplete` were unreferenced enough to remove.
+- Panel's `onCancelPending`/`onResolvePending` callbacks passed to `ThreadTab`
+  are new inline arrow functions on every render (unstable identity), same as
+  the pre-existing `onExplain` callback right next to them — this does not
+  create the infinite-loop hazard `onPendingAskChange`'s own doc comment
+  warns about (nothing feeds either back into an effect dependency), just an
+  `AskBubble` re-render its `memo` cannot always skip. Left as-is to match the
+  existing `onExplain` precedent rather than introduce a different pattern
+  for only these two.
