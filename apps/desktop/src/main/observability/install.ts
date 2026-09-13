@@ -15,6 +15,21 @@ import type { App } from "electron";
 import { isLogLevel, type LogLevel } from "@shared/types/log";
 import { createFileSink, pruneOldLogs, LOG_RETENTION_DAYS } from "./file-sink";
 import { log, logError, registerSink, setLogLevel, type LogSink } from "./log";
+import { createPostHogSink, type TelemetryClient } from "./posthog-sink";
+
+/**
+ * The fourth gate (spec §6.2, #1) lives entirely at the call site: this sink
+ * is constructed at all only when a build carries a key. Everything it needs
+ * beyond that — `client`, the other three gates as functions read fresh on
+ * every record — arrives here as plain data so `install.test.ts` never talks
+ * to a real PostHog client.
+ */
+export interface TelemetryOptions {
+  client: TelemetryClient;
+  getTelemetryEnabled: () => boolean;
+  getDeviceId: () => string;
+  isConfidentialSessionActive: () => boolean;
+}
 
 export interface InstalledLogging {
   logsDir: string;
@@ -59,6 +74,8 @@ export function installLogging(options: {
    * for itself.
    */
   app: Pick<App, "on" | "quit">;
+  /** Absent unless a build carries a PostHog key (spec §6.2, gate 1) — see `index.ts`. */
+  telemetry?: TelemetryOptions;
 }): InstalledLogging {
   if (installed) {
     // Visible in the file rather than silently doubling every sink, timer
@@ -79,6 +96,23 @@ export function installLogging(options: {
   // Best-effort and detached: pruning must never delay or block boot.
   void pruneOldLogs(logsDir, LOG_RETENTION_DAYS);
 
+  // Registered behind the same `if (installed)` early return every other
+  // sink here already is, so a second `installLogging` call (macOS
+  // `activate`) never constructs a second client or a second sink —
+  // `registerSink`'s own by-name dedup is a second line of defence, not the
+  // only one.
+  const postHogSink = options.telemetry
+    ? createPostHogSink({
+        client: options.telemetry.client,
+        getTelemetryEnabled: options.telemetry.getTelemetryEnabled,
+        getDeviceId: options.telemetry.getDeviceId,
+        isConfidentialSessionActive: options.telemetry.isConfidentialSessionActive,
+        appVersion: options.appVersion,
+        platform: process.platform,
+      })
+    : null;
+  if (postHogSink) registerSink(postHogSink);
+
   log("info", "app.started", {
     appVersion: options.appVersion,
     platform: process.platform,
@@ -93,7 +127,12 @@ export function installLogging(options: {
 
   installed = {
     logsDir,
-    dispose: () => fileSink.dispose(),
+    dispose: async () => {
+      // Both flushes are bounded on their own (the file sink's write queue,
+      // the PostHog client's 2-second shutdown cap in `posthog-sink.ts`), so
+      // running them together adds no new way for `before-quit` to hang.
+      await Promise.all([fileSink.dispose(), postHogSink?.dispose() ?? Promise.resolve()]);
+    },
   };
 
   // `before-quit` cannot itself await a promise, so the naive `void
