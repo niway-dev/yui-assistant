@@ -19,6 +19,11 @@ import { isThemePreference, type AppSettings } from "./settings";
  * entire task. A field left off this list is now dropped in both places at
  * once; a field added to this list without a validator below fails to
  * compile (`FIELD_VALIDATORS` is typed to require exactly this set).
+ *
+ * `deviceId` is deliberately absent: it identifies an installation, never a
+ * person, and must stay stable across launches, so the renderer may read it
+ * (`SettingsStore.get()`) but can never set it — a patch naming it is
+ * silently dropped here, the same way an unlisted field is.
  */
 export const SETTINGS_PATCH_FIELDS = [
   "locale",
@@ -31,6 +36,7 @@ export const SETTINGS_PATCH_FIELDS = [
   "transcriptionModelId",
   "localReasoningModelId",
   "recapReasoningMode",
+  "telemetryEnabled",
 ] as const satisfies readonly (keyof AppSettings)[];
 
 type SettingsPatchField = (typeof SETTINGS_PATCH_FIELDS)[number];
@@ -55,6 +61,8 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
       typeof value === "string" && llmCatalogEntry(value) !== null,
     recapReasoningMode: (value): value is AppSettings["recapReasoningMode"] =>
       isReasoningMode(value),
+    telemetryEnabled: (value): value is AppSettings["telemetryEnabled"] =>
+      typeof value === "boolean",
   };
 
 /**

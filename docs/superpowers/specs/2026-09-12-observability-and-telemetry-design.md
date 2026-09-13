@@ -302,8 +302,14 @@ offline no-op, `product`/`surface` super-properties.
 
 An event reaches PostHog only when all of these hold:
 
-1. A project key was baked at build time (`POSTHOG_KEY`, with `POSTHOG_HOST`
-   defaulting to `https://us.i.posthog.com`). Absent → the sink is never
+1. A project key was baked at build time. Read as `MAIN_VITE_POSTHOG_KEY`, with
+   `MAIN_VITE_POSTHOG_HOST` defaulting to `https://us.i.posthog.com` —
+   electron-vite's own `MAIN_VITE_` prefix, which is what it requires to
+   expose a variable to the main bundle as `import.meta.env.MAIN_VITE_*`,
+   rather than this spec's original `POSTHOG_KEY`/`POSTHOG_HOST` names; this
+   keeps the repo's single-`.env` rule without a custom `define`. Only
+   `index.ts` reads them — every other module takes the values as parameters
+   so tests never touch the environment. Absent → the sink is never
    constructed and the app behaves exactly as it does today.
 2. `settings.telemetryEnabled === true`. Default **false**.
 3. The record's level is `warn` or `error`, or its event is on
@@ -317,13 +323,42 @@ An event reaches PostHog only when all of these hold:
 in `AppSettings`; it identifies an installation, never a person. Every event
 carries `product: "invisible-assistant"`, `surface: "desktop"`, `appVersion`,
 `platform`, and the record's own redacted fields minus `profileSlug`, which
-stays local. Errors go through `captureException` with the stack.
+stays local.
+
+Every event and exception carries `$process_person_profile: false` and the
+client is constructed with `disableGeoip: true`, so no event ever creates or
+updates a PostHog person profile for a `deviceId` and no event carries
+IP-derived geolocation; the PostHog project itself should additionally have
+"discard client IP" enabled.
+
+**Telemetry carries error structure, never error text.** Errors go through
+`captureException`, but the message is dropped and replaced by a structural
+label (the record's `fn` when present, otherwise the error's name), and the
+stack is reduced to its frame lines with every file path collapsed to its
+basename — unconditionally, not only paths under the home directory. The first
+line of a V8 stack (`Name: message`) is removed because it carries the message.
+
+This is narrower than the local log on purpose. Section 3.6 accepts free text
+in `err.message` and `err.stack` because the log file never leaves the machine
+unless the person sends it. A telemetry sink sends automatically, so that
+premise does not hold for it, and the acceptance does not carry over. PostHog
+needs an error's name, origin and frames to group and count it; the reason for
+it stays in the file the person chooses to share.
 
 ### 6.4 Cost and shutdown
 
-`posthog-node` batches by default; the sink flushes on `before-quit` with a
-2-second cap so a slow network cannot delay app exit. Send failures are
-swallowed and counted, never retried in a loop, never surfaced to the person.
+The client keeps no queue and does not retry: `flushAt: 1`,
+`flushInterval: 0` and `fetchRetryCount: 0`. `posthog-node` batches and retries
+by default — its sender makes four attempts with exponential backoff over
+roughly half a minute — and it offers no way to discard a pending batch or an
+in-flight retry. Either would keep sending after telemetry is switched off, so
+withdrawing consent would not mean that nothing further leaves. At this volume
+batching buys nothing, and an event lost to a transient network failure is the
+correct outcome for optional telemetry.
+
+The sink shuts the client down on `before-quit` with a 2-second cap so a slow
+network cannot delay app exit. Send failures are swallowed and never surfaced
+to the person.
 
 ### 6.5 Settings
 

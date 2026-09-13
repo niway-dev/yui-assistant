@@ -91,7 +91,9 @@
     "geminiApiKeyNotSet": "Sin configurar",
     "geminiApiKeyTest": "Probar",
     "geminiApiKeyTesting": "Probando…",
-    "geminiApiKeyWorks": "Funciona · {model}"
+    "geminiApiKeyWorks": "Funciona · {model}",
+    "telemetry": "Compartir diagnósticos anónimos",
+    "telemetryHint": "Envía informes de errores y conteos de uso anónimos para ayudar a corregir problemas. Nunca tus conversaciones, pantalla, notas ni perfil. Desactivado salvo que lo actives."
   },
   "models": {
     "title": "Modelo de transcripción",

@@ -28,6 +28,8 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     transcriptionModelId: "large-v3-turbo",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
+    telemetryEnabled: false,
+    deviceId: "00000000-0000-4000-8000-000000000000",
     ...patch,
   };
 }
@@ -107,6 +109,35 @@ describe("SettingsPage", () => {
 
     expect(toggle).toBeChecked();
     expect(state.clickThrough).toBe(true);
+  });
+
+  /**
+   * docs/adr/0013-observability-and-opt-in-telemetry.md: off by default,
+   * and the row must render whether or not a build carries a PostHog key —
+   * this test never touches build-time env, which is exactly the point.
+   */
+  it("starts the telemetry toggle off and persists turning it on through the bridge", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi();
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+    const toggle = screen.getByLabelText("Share anonymous diagnostics");
+    expect(toggle).not.toBeChecked();
+
+    await user.click(toggle);
+
+    expect(toggle).toBeChecked();
+    expect(state.settings.telemetryEnabled).toBe(true);
+  });
+
+  it("shows the telemetry hint from the i18n catalog", () => {
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+    expect(
+      screen.getByText(
+        "Sends anonymous error reports and usage counts to help fix problems. Never your conversations, screen, notes or profile. Off unless you turn it on.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("renders a row for every shortcut definition, showing its current binding", async () => {

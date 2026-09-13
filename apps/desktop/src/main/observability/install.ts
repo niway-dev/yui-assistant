@@ -15,14 +15,39 @@ import type { App } from "electron";
 import { isLogLevel, type LogLevel } from "@shared/types/log";
 import { createFileSink, pruneOldLogs, LOG_RETENTION_DAYS } from "./file-sink";
 import { log, logError, registerSink, setLogLevel, type LogSink } from "./log";
+import { createPostHogSink, type TelemetryClient } from "./posthog-sink";
+
+/**
+ * The fourth gate (spec §6.2, #1) lives entirely at the call site: this sink
+ * is constructed at all only when a build carries a key. Everything it needs
+ * beyond that — `client`, the other three gates as functions read fresh on
+ * every record — arrives here as plain data so `install.test.ts` never talks
+ * to a real PostHog client.
+ */
+export interface TelemetryOptions {
+  client: TelemetryClient;
+  getTelemetryEnabled: () => boolean;
+  getDeviceId: () => string;
+  isConfidentialSessionActive: () => boolean;
+}
 
 export interface InstalledLogging {
   logsDir: string;
   dispose(): Promise<void>;
 }
 
-/** Bounds how long `before-quit` waits on the flush before quitting anyway — a slow or full disk must never hang the app on the way out. */
+/** Bounds how long `before-quit` waits on the flush before quitting anyway — a slow or full disk must never hang the app on the way out. Used when no telemetry sink is installed, so there is only the file sink's own write queue to wait on. */
 export const BEFORE_QUIT_FLUSH_TIMEOUT_MS = 1000;
+
+/**
+ * Bound used instead of `BEFORE_QUIT_FLUSH_TIMEOUT_MS` once a telemetry sink
+ * is installed: `posthog-sink.ts`'s `dispose()` caps `client.shutdown()` at
+ * 2 seconds (spec §6.4), so the file-sink-only bound above would cut that
+ * flush off before it ever gets its full window. 500ms of headroom above the
+ * 2s PostHog cap for the file sink's own (normally much shorter) flush to
+ * finish alongside it.
+ */
+export const BEFORE_QUIT_FLUSH_TIMEOUT_WITH_TELEMETRY_MS = 2500;
 
 /** `OVERLAY_LOG_LEVEL` wins when it names a real level; otherwise dev is `debug`, production is `info`. */
 export function resolveLogLevel(env: NodeJS.ProcessEnv, isDev: boolean): LogLevel {
@@ -59,6 +84,8 @@ export function installLogging(options: {
    * for itself.
    */
   app: Pick<App, "on" | "quit">;
+  /** Absent unless a build carries a PostHog key (spec §6.2, gate 1) — see `index.ts`. */
+  telemetry?: TelemetryOptions;
 }): InstalledLogging {
   if (installed) {
     // Visible in the file rather than silently doubling every sink, timer
@@ -79,6 +106,23 @@ export function installLogging(options: {
   // Best-effort and detached: pruning must never delay or block boot.
   void pruneOldLogs(logsDir, LOG_RETENTION_DAYS);
 
+  // Registered behind the same `if (installed)` early return every other
+  // sink here already is, so a second `installLogging` call (macOS
+  // `activate`) never constructs a second client or a second sink —
+  // `registerSink`'s own by-name dedup is a second line of defence, not the
+  // only one.
+  const postHogSink = options.telemetry
+    ? createPostHogSink({
+        client: options.telemetry.client,
+        getTelemetryEnabled: options.telemetry.getTelemetryEnabled,
+        getDeviceId: options.telemetry.getDeviceId,
+        isConfidentialSessionActive: options.telemetry.isConfidentialSessionActive,
+        appVersion: options.appVersion,
+        platform: process.platform,
+      })
+    : null;
+  if (postHogSink) registerSink(postHogSink);
+
   log("info", "app.started", {
     appVersion: options.appVersion,
     platform: process.platform,
@@ -93,7 +137,12 @@ export function installLogging(options: {
 
   installed = {
     logsDir,
-    dispose: () => fileSink.dispose(),
+    dispose: async () => {
+      // Both flushes are bounded on their own (the file sink's write queue,
+      // the PostHog client's 2-second shutdown cap in `posthog-sink.ts`), so
+      // running them together adds no new way for `before-quit` to hang.
+      await Promise.all([fileSink.dispose(), postHogSink?.dispose() ?? Promise.resolve()]);
+    },
   };
 
   // `before-quit` cannot itself await a promise, so the naive `void
@@ -105,12 +154,15 @@ export function installLogging(options: {
   // then calls `app.quit()` itself; the re-entry flag lets that second
   // `quit()` pass through the handler as an ordinary, un-prevented quit.
   let quitting = false;
+  const flushTimeoutMs = postHogSink
+    ? BEFORE_QUIT_FLUSH_TIMEOUT_WITH_TELEMETRY_MS
+    : BEFORE_QUIT_FLUSH_TIMEOUT_MS;
   options.app.on("before-quit", (event) => {
     if (quitting) return;
     quitting = true;
     event.preventDefault();
     const bound = new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, BEFORE_QUIT_FLUSH_TIMEOUT_MS);
+      const timer = setTimeout(resolve, flushTimeoutMs);
       timer.unref?.();
     });
     void Promise.race([installed?.dispose() ?? Promise.resolve(), bound]).then(() => {

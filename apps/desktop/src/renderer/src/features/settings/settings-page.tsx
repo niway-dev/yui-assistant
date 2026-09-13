@@ -75,6 +75,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
     setTranscriptionMode,
     setReasoningMode,
     setRecapReasoningMode,
+    setTelemetryEnabled,
   } = useSettings();
   const { captureVisible, setCaptureVisible } = useCaptureVisibility();
   const { clickThroughEnabled, setClickThroughEnabled } = useClickThrough();
@@ -222,6 +223,23 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
             checked={captureVisible}
             aria-label={t("settings.debugVisibilityTitle")}
             onChange={(event) => void setCaptureVisible(event.target.checked)}
+          />
+        </div>
+
+        {/* docs/adr/0013-observability-and-opt-in-telemetry.md: renders
+          whether or not the build carries a PostHog key — the row says
+          nothing about keys, and with no key the toggle simply has no
+          effect. Off by default (AppSettings.telemetryEnabled). */}
+        <div className={styles.row}>
+          <div>
+            <div className={styles.label}>{t("settings.telemetry")}</div>
+            <p className={styles.hint}>{t("settings.telemetryHint")}</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.telemetryEnabled}
+            aria-label={t("settings.telemetry")}
+            onChange={(event) => void setTelemetryEnabled(event.target.checked)}
           />
         </div>
       </Card>

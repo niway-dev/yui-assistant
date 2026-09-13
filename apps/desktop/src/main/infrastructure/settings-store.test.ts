@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,9 +9,26 @@ import {
   WHISPER_CATALOG,
   type ShortcutSettings,
 } from "@shared/types";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_WHISPER_MODEL_ID } from "../transcription/runtime-locator";
 import { SettingsStore } from "./settings-store";
+
+// A module-level partial mock, not `vi.spyOn` directly on the import — this
+// module's ESM namespace is read-only, so `vi.spyOn(fs, "writeFileSync")`
+// throws "Module namespace is not configurable". Wrapping the real
+// implementations in `vi.fn(...)` keeps every test's actual disk I/O
+// working while making `writeFileSync`/`renameSync` assertable call spies.
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...actual,
+    writeFileSync: vi.fn(actual.writeFileSync),
+    renameSync: vi.fn(actual.renameSync),
+  };
+});
+
+/** Matches any `crypto.randomUUID()`-shaped value — used both as an asymmetric matcher for the ever-changing minted `deviceId` and to assert on a repaired one directly. */
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** Some other catalog entry, so the "persists a selection" test does not hardcode which one — it only needs to differ from the default. */
 const OTHER_MODEL_ID = WHISPER_CATALOG.models.find((m) => m.id !== DEFAULT_WHISPER_MODEL_ID)!.id;
@@ -59,7 +76,12 @@ describe("SettingsStore", () => {
     transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
-  } as const;
+    telemetryEnabled: false,
+    // A fresh, unpredictable UUID every construction — an asymmetric matcher
+    // rather than a fixed value, since `toEqual(DEFAULTS)` below is reused
+    // across many tests, each minting its own id.
+    deviceId: expect.stringMatching(UUID_V4),
+  };
 
   it("starts from defaults when no file exists", () => {
     expect(store().get()).toEqual(DEFAULTS);
@@ -293,6 +315,81 @@ describe("SettingsStore", () => {
       store().update({ recapReasoningMode: "gemini" });
 
       expect(store().get().recapReasoningMode).toBe("gemini");
+    });
+  });
+
+  describe("telemetryEnabled", () => {
+    it("defaults to false, so telemetry is off until the person opts in", () => {
+      expect(store().get().telemetryEnabled).toBe(false);
+    });
+
+    it("persists a selection and reloads it in a new instance", () => {
+      store().update({ telemetryEnabled: true });
+
+      expect(store().get().telemetryEnabled).toBe(true);
+    });
+
+    it("falls back to false when the persisted value is not a boolean", () => {
+      writeFileSync(filePath, JSON.stringify({ telemetryEnabled: "yes" }));
+
+      expect(store().get().telemetryEnabled).toBe(false);
+    });
+  });
+
+  describe("deviceId", () => {
+    it("mints a deviceId on first launch and persists it, so a second store reads the same id", () => {
+      const file = filePath;
+      const first = new SettingsStore(file, DEFAULT_SHORTCUTS).get().deviceId;
+      expect(first).toMatch(UUID_V4);
+      expect(JSON.parse(readFileSync(file, "utf8")).deviceId).toBe(first);
+      expect(new SettingsStore(file, DEFAULT_SHORTCUTS).get().deviceId).toBe(first);
+    });
+
+    it("replaces a malformed stored deviceId and keeps a valid one untouched", () => {
+      const file = filePath;
+      writeFileSync(file, JSON.stringify({ deviceId: "not-a-uuid" }));
+      const repaired = new SettingsStore(file, DEFAULT_SHORTCUTS).get().deviceId;
+      expect(repaired).toMatch(UUID_V4);
+      const mtime = statSync(file).mtimeMs;
+
+      // The mtime check below is the behavioural assertion, but filesystem
+      // mtime resolution can be as coarse as a whole second — a rewrite
+      // landing in the same tick would pass undetected. Asserting on the
+      // actual write calls (see the `vi.mock("node:fs", ...)` above) proves
+      // the "no rewrite" claim directly, regardless of clock resolution.
+      vi.mocked(writeFileSync).mockClear();
+      vi.mocked(renameSync).mockClear();
+      expect(new SettingsStore(file, DEFAULT_SHORTCUTS).get().deviceId).toBe(repaired);
+      expect(writeFileSync).not.toHaveBeenCalled();
+      expect(renameSync).not.toHaveBeenCalled();
+
+      expect(statSync(file).mtimeMs).toBe(mtime); // a valid id causes no rewrite
+    });
+
+    it("defaults telemetryEnabled to false and never lets update change deviceId", () => {
+      const store = new SettingsStore(filePath, DEFAULT_SHORTCUTS);
+      expect(store.get().telemetryEnabled).toBe(false);
+      const id = store.get().deviceId;
+      store.update({ deviceId: "00000000-0000-4000-8000-000000000000" } as never);
+      expect(store.get().deviceId).toBe(id);
+    });
+
+    it("never lets a failed persist-on-mint stop construction, or the run using an in-memory id", () => {
+      // Occupy the path a directory would need with a plain file, so the
+      // constructor's write-on-mint fails with ENOTDIR — simulating a full
+      // or read-only disk without relying on real filesystem permissions.
+      const root = mkdtempSync(join(tmpdir(), "desktop-settings-blocked-"));
+      const blockedDir = join(root, "blocked");
+      writeFileSync(blockedDir, "occupies the path a directory would need");
+      const file = join(blockedDir, "settings.json");
+
+      let store: SettingsStore | undefined;
+      expect(() => {
+        store = new SettingsStore(file, DEFAULT_SHORTCUTS);
+      }).not.toThrow();
+      expect(store!.get().deviceId).toMatch(UUID_V4);
+      // Nothing was actually written — the blocked path is still a file.
+      expect(statSync(blockedDir).isFile()).toBe(true);
     });
   });
 });

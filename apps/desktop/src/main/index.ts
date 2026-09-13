@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
+import { readProfileDocument } from "@invisible-assistant/overlay-core/profile";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 import { app, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
@@ -34,7 +35,9 @@ import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
+import { createConfidentialSessionTracker } from "./observability/confidential-session";
 import { installLogging } from "./observability/install";
+import { createPostHogClient } from "./observability/posthog-sink";
 import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
@@ -45,6 +48,7 @@ import {
   SessionManager,
   sessionSettingsFrom,
 } from "./session/session-manager";
+import { handleSessionStarted } from "./session/session-started";
 import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
@@ -135,13 +139,6 @@ function whenReadyToShow(window: BrowserWindow): Promise<void> {
 async function bootstrap(): Promise<void> {
   const userData = app.getPath("userData");
 
-  // First thing after `userData` is known, so everything later in boot can
-  // log. `bootstrap()` itself re-runs on macOS `activate` once every window
-  // has closed, so `installLogging` guards its own one-time work (the
-  // sinks, the process-level crash handlers, `before-quit`) behind a
-  // module-level flag — see its own doc comment.
-  installLogging({ userData, isDev: is.dev, appVersion: app.getVersion(), app });
-
   // The one place `process.platform` is read to resolve a shortcut default —
   // everything downstream (SettingsStore's fallback, the initial
   // registration) takes the resolved ShortcutSettings as data, never the
@@ -149,6 +146,59 @@ async function bootstrap(): Promise<void> {
   const defaultShortcuts = resolveDefaultShortcuts(process.platform);
 
   const settings = new SettingsStore(join(userData, "settings.json"), defaultShortcuts);
+  // Declared here rather than beside `bootstrapDefaultProfiles` below so the
+  // confidential-session tracker constructed next can already reference it —
+  // the profile-bootstrapping call itself still happens where it always has.
+  const profilesRoot = join(userData, "profiles");
+
+  // Telemetry gate 4 (spec §6.2): reads a profile's `confidential` flag once
+  // per session and fails closed. Constructed before `installLogging` so the
+  // very first `app.started` record (an allowlisted event) already sees a
+  // real tracker rather than one captured mid-construction.
+  const confidentialSessionTracker = createConfidentialSessionTracker(async (profileSlug) => {
+    const doc = await readProfileDocument(profilesRoot, profileSlug);
+    // A profile that cannot be found is exactly the "read failed" case the
+    // tracker fails closed on, not evidence the session is safe to send.
+    if (!doc) throw new Error(`confidential-session: profile "${profileSlug}" not found`);
+    return doc.confidential;
+  });
+
+  // Telemetry gate 1 (spec §6.2): a build carries a key or it does not — no
+  // other module ever reads `import.meta.env` for this. `MAIN_VITE_` is
+  // electron-vite's own prefix for a variable exposed to the main bundle
+  // (decision 1 in the plan); `.env.example` documents both names.
+  const postHogKey = import.meta.env.MAIN_VITE_POSTHOG_KEY;
+  const telemetryClient =
+    typeof postHogKey === "string" && postHogKey.length > 0
+      ? createPostHogClient(
+          postHogKey,
+          import.meta.env.MAIN_VITE_POSTHOG_HOST || "https://us.i.posthog.com",
+        )
+      : null;
+
+  // First thing after `userData` is known, so everything later in boot can
+  // log. `bootstrap()` itself re-runs on macOS `activate` once every window
+  // has closed, so `installLogging` guards its own one-time work (the
+  // sinks, the process-level crash handlers, `before-quit`) behind a
+  // module-level flag — see its own doc comment. Gates 2-4 (telemetry
+  // enabled, confidentiality) are read fresh from `settings`/the tracker on
+  // every record, not captured once here — see `posthog-sink.ts`.
+  installLogging({
+    userData,
+    isDev: is.dev,
+    appVersion: app.getVersion(),
+    app,
+    ...(telemetryClient
+      ? {
+          telemetry: {
+            client: telemetryClient,
+            getTelemetryEnabled: () => settings.get().telemetryEnabled,
+            getDeviceId: () => settings.get().deviceId,
+            isConfidentialSessionActive: () => confidentialSessionTracker.isActive(),
+          },
+        }
+      : {}),
+  });
   const overlayWindowState = new OverlayWindowStateStore(join(userData, "overlay-window.json"));
   // Its own file, its own defaults: the base app is an ordinary desktop
   // window, so it opens at a desktop-app size rather than the session
@@ -182,13 +232,14 @@ async function bootstrap(): Promise<void> {
   registerPermissionsIpc();
   registerCaptureIpc();
 
-  // docs/execution-plan.md Phase 6: profiles and the payload contract. A new
-  // subfolder under userData, following the exact pattern SettingsStore/
-  // OverlayWindowStateStore already use for their own files. Bootstrap is
-  // idempotent (a profile already on disk is left untouched) and awaited
-  // here — both default profiles are tiny and only ever written once, so
-  // there is no reason for the window to appear before they exist.
-  const profilesRoot = join(userData, "profiles");
+  // docs/execution-plan.md Phase 6: profiles and the payload contract.
+  // `profilesRoot` itself is declared earlier, alongside the confidential-
+  // session tracker that already needs it — this call still happens here,
+  // following the exact pattern SettingsStore/OverlayWindowStateStore
+  // already use for their own files. Bootstrap is idempotent (a profile
+  // already on disk is left untouched) and awaited here — both default
+  // profiles are tiny and only ever written once, so there is no reason for
+  // the window to appear before they exist.
   await bootstrapDefaultProfiles(profilesRoot);
 
   // Spec 2026-09-11 §8: profiles still carrying the old seed verbatim get the
@@ -682,15 +733,43 @@ async function bootstrap(): Promise<void> {
     sessionsRoot,
     sessionManager,
     onStarted: (sessionId) => {
-      transcriptionService.start(sessionId);
-      router.onSessionStarted();
+      // Telemetry gate 4 (see `handleSessionStarted`): the tracker is
+      // notified first, before `transcriptionService.start` or
+      // `router.onSessionStarted` run, so a throwing later hook can never
+      // skip it and leave telemetry fail-open for a confidential session.
+      //
+      // `getCurrentSession()` is already set by the time this fires
+      // (`session.ipc.ts` awaits `startSession` first) — read its
+      // `profileSlug` fresh rather than threading a second parameter through
+      // the IPC hook. Always call the tracker, even for a missing/empty
+      // slug: skipping the call on a falsy slug would fail *open* (the
+      // tracker never flips to active), whereas passing it through lets
+      // `readProfileDocument` fail to find the profile and the tracker's own
+      // fail-closed catch keep telemetry blocked. Not awaited: the tracker
+      // starts out fail-closed (active) the instant it is called, exactly
+      // the safe state to be in before the profile's own `confidential` flag
+      // is known.
+      handleSessionStarted(
+        {
+          notifyConfidentialTracker: (profileSlug) => {
+            void confidentialSessionTracker.onSessionStarted(profileSlug);
+          },
+          getProfileSlug: () => sessionManager.getCurrentSession()?.profileSlug ?? "",
+          startTranscription: (id) => transcriptionService.start(id),
+          notifyRouter: () => router.onSessionStarted(),
+        },
+        sessionId,
+      );
     },
     onClosing: () => {
       askIpc.abortAll();
       recapIpc.abortAll();
       return transcriptionService.stop();
     },
-    onClosed: () => router.onSessionClosed(),
+    onClosed: () => {
+      confidentialSessionTracker.onSessionClosed();
+      router.onSessionClosed();
+    },
   });
 
   // Windows-only real system-audio path (`capture/system-audio-strategy.ts`):

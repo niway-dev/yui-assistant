@@ -91,7 +91,9 @@
     "geminiApiKeyNotSet": "Not set",
     "geminiApiKeyTest": "Test",
     "geminiApiKeyTesting": "Testing…",
-    "geminiApiKeyWorks": "Works · {model}"
+    "geminiApiKeyWorks": "Works · {model}",
+    "telemetry": "Share anonymous diagnostics",
+    "telemetryHint": "Sends anonymous error reports and usage counts to help fix problems. Never your conversations, screen, notes or profile. Off unless you turn it on."
   },
   "models": {
     "title": "Transcription model",

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
@@ -16,6 +17,13 @@ import {
   type ShortcutSettings,
 } from "@shared/types";
 import { DEFAULT_WHISPER_MODEL_ID } from "../transcription/runtime-locator";
+
+/** Same shape `crypto.randomUUID()` produces — a version-4 UUID. */
+const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isDeviceId(value: unknown): value is string {
+  return typeof value === "string" && DEVICE_ID_PATTERN.test(value);
+}
 
 /**
  * The app's persisted preferences, as a small JSON file.
@@ -51,8 +59,34 @@ export class SettingsStore {
       transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
       recapReasoningMode: "local-llama",
+      telemetryEnabled: false,
+      // Only ever used as the sanitize() fallback for a missing/malformed
+      // stored deviceId (see below) — never as a value every store shares.
+      deviceId: randomUUID(),
     };
-    this.cache = this.read();
+    const { settings, deviceIdNeedsPersisting } = this.load();
+    this.cache = settings;
+    // The trap this exists to avoid: a fresh install's minted deviceId (or a
+    // repaired malformed one) only lives in `this.cache` until it is written
+    // once, right here. Skipping this write would mean a second launch mints
+    // a *different* id — silently changing "the installation" on every run
+    // until some unrelated `update()` happened to persist it. A valid
+    // stored id is never rewritten (`deviceIdNeedsPersisting` is false), so
+    // this constructor causes no extra disk write in the common case.
+    if (deviceIdNeedsPersisting) {
+      try {
+        this.write(this.cache);
+      } catch {
+        // A full or read-only disk must not stop the app from launching over
+        // an optional telemetry id — `SettingsStore` is built during boot,
+        // before logging exists, so this failure has nowhere to go but
+        // silent. The minted/repaired id still works for this run from
+        // `this.cache`; it simply isn't durable yet. The next launch's
+        // constructor will see the same missing/malformed id on disk and try
+        // this write again — `update()`'s own write failures are unrelated
+        // and still propagate, unlike this one.
+      }
+    }
   }
 
   get(): AppSettings {
@@ -60,20 +94,47 @@ export class SettingsStore {
   }
 
   update(patch: Partial<AppSettings>): AppSettings {
-    this.cache = sanitize({ ...this.cache, ...patch }, this.defaults);
+    // `deviceId` must never change through `update()`, even if a caller
+    // smuggles one in through a cast (it is not part of `Partial<AppSettings>`
+    // patches the renderer can send — see `SETTINGS_PATCH_FIELDS` — but this
+    // is the last line of defense against a call built by hand). Dropping it
+    // from the patch, rather than trusting `sanitize()`'s format check alone,
+    // matters because a *syntactically valid* UUID passed in a patch would
+    // otherwise sail through that check and silently replace the real id.
+    const { deviceId: _ignoredDeviceId, ...safePatch } = patch;
+    this.cache = sanitize({ ...this.cache, ...safePatch }, this.defaults);
     this.write(this.cache);
     return this.get();
   }
 
-  private read(): AppSettings {
-    if (!existsSync(this.filePath))
-      return { ...this.defaults, shortcuts: { ...this.defaults.shortcuts } };
+  /**
+   * Reads and sanitises the persisted file (or falls back to defaults), and
+   * reports whether `deviceId` specifically was missing or malformed on
+   * disk — the one signal the constructor needs to decide whether to write
+   * once after construction.
+   */
+  private load(): { settings: AppSettings; deviceIdNeedsPersisting: boolean } {
+    if (!existsSync(this.filePath)) {
+      return {
+        settings: { ...this.defaults, shortcuts: { ...this.defaults.shortcuts } },
+        deviceIdNeedsPersisting: true,
+      };
+    }
     try {
-      return sanitize(JSON.parse(readFileSync(this.filePath, "utf8")), this.defaults);
+      const raw = JSON.parse(readFileSync(this.filePath, "utf8"));
+      const settings = sanitize(raw, this.defaults);
+      const rawValue = (typeof raw === "object" && raw !== null ? raw : {}) as Record<
+        string,
+        unknown
+      >;
+      return { settings, deviceIdNeedsPersisting: !isDeviceId(rawValue.deviceId) };
     } catch {
       // A corrupt or hand-edited file must not stop the app from launching;
-      // fall back to defaults and let the next write heal it.
-      return { ...this.defaults, shortcuts: { ...this.defaults.shortcuts } };
+      // fall back to defaults and let this write heal it.
+      return {
+        settings: { ...this.defaults, shortcuts: { ...this.defaults.shortcuts } },
+        deviceIdNeedsPersisting: true,
+      };
     }
   }
 
@@ -131,6 +192,16 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     recapReasoningMode: isReasoningMode(value.recapReasoningMode)
       ? value.recapReasoningMode
       : defaults.recapReasoningMode,
+    telemetryEnabled:
+      typeof value.telemetryEnabled === "boolean"
+        ? value.telemetryEnabled
+        : defaults.telemetryEnabled,
+    // A stored value is kept only when it is itself a well-formed UUID —
+    // `defaults.deviceId` (a fresh `randomUUID()`) is the fallback for a
+    // missing or malformed one. This function never decides whether to
+    // persist that fallback; `SettingsStore.load()` does, once, right after
+    // construction.
+    deviceId: isDeviceId(value.deviceId) ? value.deviceId : defaults.deviceId,
   };
 }
 

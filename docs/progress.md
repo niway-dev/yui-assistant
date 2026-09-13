@@ -6847,3 +6847,105 @@ work on 2026-09-11 — is still unproven. The fixtures are in
 `docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-test-plan.md`,
 sections 3 and 5: three runs per case, baseline against candidate, model and
 configuration held fixed.
+
+---
+
+## Observability block B — opt-in telemetry
+
+**Date:** 2026-09-13
+**Status:** accepted (blocks A and B implemented); the live PostHog manual
+check is **not run** (see below).
+
+Implements section 6 of
+`docs/superpowers/specs/2026-09-12-observability-and-telemetry-design.md`.
+Decision record: `docs/adr/0013-observability-and-opt-in-telemetry.md`, now
+`accepted (blocks A and B implemented)`. Block A (the hang, the log, the Ask
+lifecycle) landed separately and is described in its own entry above.
+
+### What was built
+
+A fourth `LogSink` — `observability/posthog-sink.ts` — registered beside the
+console and file sinks, sending warnings, errors and a short allowlist of
+product events to PostHog via `posthog-node`, main process only.
+
+- **`AppSettings.telemetryEnabled`** (default `false`, patchable) and
+  **`deviceId`** (a UUID minted once by `SettingsStore` and written back to
+  disk immediately if the stored value was missing or malformed, so it never
+  drifts across launches; not in `SETTINGS_PATCH_FIELDS`, so the renderer can
+  read it but never set it). A Settings row exposes the toggle with a
+  one-sentence explanation, off by default.
+- **Four gates, checked in this order, on every record:**
+
+  | #   | gate                                             | fails closed as                                                                                     |
+  | --- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+  | 1   | a build carries `MAIN_VITE_POSTHOG_KEY`          | sink never constructed                                                                              |
+  | 2   | `settings.telemetryEnabled === true`             | default `false`                                                                                     |
+  | 3   | level is `warn`/`error`, or event is allowlisted | everything else silently dropped                                                                    |
+  | 4   | no confidential session is active                | tracker starts **active** the instant a session starts, before its `confidential` flag is even read |
+
+- **`confidential-session.ts`** — gate 4's tracker. Reads a profile's
+  `confidential` flag once, when a session starts, and holds it until close
+  (the profile editor is locked while a session runs, D30, so it cannot change
+  mid-session). It fails closed for the whole time the read is in flight and
+  forever after a read that rejects — an unreadable profile is never evidence
+  it is safe to send. `index.ts`'s session-started hook now always calls
+  `onSessionStarted`, even for a missing/empty `profileSlug`, instead of
+  skipping the call: skipping failed _open_ (the tracker never flipped to
+  active); passing an empty slug through lets the profile read fail and the
+  tracker's own fail-closed catch keep telemetry blocked.
+- **Telemetry carries error structure, never error text** (spec §6.3):
+  `captureException` gets a structural label (the record's `fn`, or the
+  error's name) and a stack reduced to bare frame lines with every path
+  collapsed to its basename — never the message, which stays local-only.
+- **No queue, no retry** (spec §6.4, decision 2): `flushAt: 1`,
+  `flushInterval: 0`, `fetchRetryCount: 0` — `posthog-node` batches and
+  retries by default and offers no way to discard a pending batch, so a
+  batching client would keep sending after telemetry is switched off. The
+  client shuts down on `before-quit` with a 2-second cap.
+- **The before-quit flush bound now covers that cap.** `install.ts`'s
+  `before-quit` handler previously bounded every flush (file sink included) at
+  a flat 1000ms; once a telemetry sink is installed it now waits up to 2500ms,
+  so the PostHog client's own 2-second `shutdown()` cap is never cut off
+  early. Builds without a key are unaffected — they still use the 1000ms
+  bound.
+- `distinctId` is `deviceId`; every event carries `product`,
+  `surface: "desktop"`, `appVersion`, `platform`, and the record's own
+  redacted fields minus `profileSlug`, which never leaves the machine.
+
+### Decisions recorded in the spec
+
+1. **The key uses electron-vite's native env prefix** (spec §6.2, updated):
+   `MAIN_VITE_POSTHOG_KEY` / `MAIN_VITE_POSTHOG_HOST`, not the spec's original
+   `POSTHOG_KEY`/`POSTHOG_HOST` — required for electron-vite to expose a
+   variable to the main bundle as `import.meta.env.MAIN_VITE_*`, keeping the
+   repo's single-`.env` rule without a custom `define`. Only `index.ts` reads
+   them.
+2. **Nothing sits in a queue** (spec §6.4, already recorded when block A's
+   redaction wave landed) — see "No queue, no retry" above.
+
+### Evidence
+
+| gate                                              | result                                                                           |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `bun run build --filter='@invisible-assistant/*'` | succeeded, all packages                                                          |
+| `bun run verify`                                  | exit 0                                                                           |
+| desktop suite                                     | `Test Files 122 passed, 1 skipped (123)` / `Tests 1087 passed, 2 skipped (1089)` |
+| overlay-core suite                                | `Test Files 35 passed (35)` / `Tests 468 passed (468)`                           |
+| i18n / tokens / domain / application / web-ui     | all green                                                                        |
+
+Desktop went 113 → 122 test files (+9) and 946 → 1087 tests (+141) across the
+block, including the two fixes above (the before-quit bound, and the
+fail-closed session hook).
+
+### Not verified
+
+**The manual PostHog check did not run: no PostHog project key was available
+in this environment.** Nothing here claims to have watched an event arrive in
+PostHog, watched a toggle actually stop one, or watched a confidential-profile
+session hold one back — those confirmations are Task 5's manual step in
+`docs/superpowers/plans/2026-09-12-observability-block-b.md` and remain
+outstanding. Everything above is proven against a fake `TelemetryClient` that
+records calls; no network call was made by any test or by this verification
+pass.
+
+macOS only, as every phase in this file since Phase 0.
