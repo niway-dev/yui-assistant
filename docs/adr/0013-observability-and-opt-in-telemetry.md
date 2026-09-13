@@ -51,6 +51,18 @@ when a project key was baked at build time, the person enabled
 `telemetryEnabled`, the record is a warning or error or an explicitly
 allowlisted event, and no confidential-profile session is active.
 
+**3a. Telemetry carries structure, never free text.** The one exception decision
+2 allows — an error's message and stack staying free text — rests on the log
+file never leaving the machine unless the person sends it. A telemetry sink
+sends automatically, so that premise fails and the exception does not extend to
+it. Telemetry drops the error message, keeps the error's name and origin, and
+reduces the stack to frame lines with every path collapsed to its basename.
+
+**3b. The client neither queues nor retries.** `posthog-node` batches and
+retries by default, and can discard neither a pending batch nor an in-flight
+retry, so either would keep sending after consent is withdrawn. Both are turned
+off.
+
 **4. Telemetry runs in the main process only, with `posthog-node`.** This
 deviates from the hub's renderer-primary pattern deliberately. The product
 needs no feature flags, which is that pattern's main reason to live in the
