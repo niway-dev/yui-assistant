@@ -295,14 +295,21 @@
     "explainSolution": "Explain solution",
     "explanationLabel": "Explanation",
     "explanationPending": "Preparing the explanation…",
-    "explainUnavailable": "Explanation unavailable for this answer."
+    "explainUnavailable": "Explanation unavailable for this answer.",
+    "outcomeError": "Something went wrong.",
+    "outcomeRefused": "Not sent: {reason}",
+    "outcomeCancelled": "Cancelled.",
+    "outcomeStage": {
+      "capture": "While capturing the screen",
+      "request": "While preparing the request",
+      "answer": "While waiting for the answer",
+      "save": "While saving the answer"
+    }
   },
   "ask": {
     "title": "Ask",
     "questionPlaceholder": "Ask something grounded in this profile's notes and the thread so far…",
     "submit": "Ask",
-    "asking": "Asking…",
-    "processing": "Processing your question…",
     "modeLabel": "Ask mode",
     "contextMode": "Ask with my context",
     "shortcuts": "Enter: ask · ⌘/Ctrl + Enter: analyze screen · ⌘/Ctrl + Shift + A: assist me",
@@ -313,10 +320,7 @@
     "analyzeScreenTitle": "Capture the screen now and solve what is on it. Type first to add intent.",
     "recap": "Recap",
     "captureFailed": "Could not capture the screen. Check screen permission and try again.",
-    "refused": "Not sent: {reason}",
-    "error": "{message}",
     "toolCallNotice": "Searching your notes…",
-    "contextIncomplete": "Recent speech is still processing ({count} pending). {reason}",
     "keepWaiting": "Keep waiting",
     "answerNow": "Answer with available context",
     "cancel": "Cancel",

@@ -1,7 +1,9 @@
 import { memo } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
+import type { AskOutcomePhase } from "@invisible-assistant/overlay-core/session-context";
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
 import { Button } from "@renderer/ui/button";
+import type { AskPendingDecision } from "@shared/types/ask";
 import { AnswerMarkdown } from "./answer-markdown";
 import { askRowLabelKey } from "./ask-row-label";
 import { ExplanationBlock } from "./explanation-block";
@@ -11,6 +13,14 @@ import { ScreenshotImage } from "./screenshot-image";
 import { SourceBadges } from "./source-badges";
 import styles from "./ask-bubble.module.css";
 import { useRenderCount } from "./use-render-count";
+
+/** `AskOutcomePhase` -> the i18n key naming its stage line — see `thread.outcomeStage` in the message catalog. */
+const OUTCOME_STAGE_KEY = {
+  capture: "thread.outcomeStage.capture",
+  request: "thread.outcomeStage.request",
+  answer: "thread.outcomeStage.answer",
+  save: "thread.outcomeStage.save",
+} as const satisfies Record<AskOutcomePhase, string>;
 
 interface AskBubbleProps {
   row: AskThreadRow;
@@ -46,6 +56,18 @@ interface AskBubbleProps {
    * not meant for this slot).
    */
   explanationFailedMessage?: string | null;
+  /**
+   * Ends this row's own in-flight ask — only ever passed for the composer's
+   * synthesized pending row (`thread-tab.tsx`), never for a durable one.
+   * Rendered under "Waiting for an answer…" (composer cleanup plan, PR 1).
+   */
+  onCancel?: () => void;
+  /** Answers this row's own pending-speech decision — pending row only, mirroring `onCancel`. */
+  onResolvePending?: (decision: AskPendingDecision) => void;
+  /** `true` while a tool call is in flight and no terminal has arrived yet — pending row only. */
+  searching?: boolean;
+  /** The pending-speech decision to offer (wait / answer now / cancel) — pending row only, absent otherwise. */
+  decision?: { pendingSegments: number; reason: string };
 }
 
 /**
@@ -66,10 +88,20 @@ function AskBubbleImpl({
   pendingExplanation,
   explanationFailed,
   explanationFailedMessage,
+  onCancel,
+  onResolvePending,
+  searching,
+  decision,
 }: AskBubbleProps) {
   const t = useTranslations();
   const renderCount = useRenderCount();
   const isCompleted = row.answer.length > 0;
+  // A failed attempt (composer cleanup plan, PR 1, decision 3): never a
+  // completed answer (`AskEvent.outcome`'s own doc comment guarantees
+  // `answer: ""`), so this is always the opposite branch from `isCompleted`
+  // — checked separately rather than folded into it so the two can never be
+  // confused by a future change to either condition.
+  const isOutcome = row.outcome !== undefined;
 
   const classes = [styles.card, focused && styles.focused].filter(Boolean).join(" ");
 
@@ -97,10 +129,56 @@ function AskBubbleImpl({
           exchange (`session-context.ts`), and stamping the answer with the
           question's time would claim a second one the event never captured. */}
       <RowMeta label={t("thread.speakerAssistant")} author="assistant" />
-      {isCompleted ? (
+      {isOutcome ? (
+        // No badges, no Explain, not navigable (`isCompleted` is already
+        // `false` here) — a failed attempt is a status report, not an
+        // answer (composer cleanup plan, PR 1, decision 4: human message on
+        // the row, technical detail in the JSONL log only).
+        <div className={styles.outcome} data-testid="ask-outcome">
+          <p className={styles.pending}>
+            {row.outcome!.kind === "refused"
+              ? t("thread.outcomeRefused", { reason: row.outcome!.message ?? "" })
+              : row.outcome!.kind === "cancelled"
+                ? t("thread.outcomeCancelled")
+                : t("thread.outcomeError")}
+          </p>
+          <p className={styles.outcomeStage}>{t(OUTCOME_STAGE_KEY[row.outcome!.phase])}</p>
+        </div>
+      ) : isCompleted ? (
         <AnswerMarkdown text={row.answer} />
       ) : (
-        <p className={styles.pending}>{t("thread.answerPending")}</p>
+        <>
+          <p className={styles.pending}>{t("thread.answerPending")}</p>
+          {searching && <p className={styles.pending}>{t("ask.toolCallNotice")}</p>}
+          {decision ? (
+            <div className={styles.decision} role="group" aria-label={t("ask.modeLabel")}>
+              <Button type="button" variant="secondary" onClick={() => onResolvePending?.("wait")}>
+                {t("ask.keepWaiting")}
+              </Button>
+              <Button type="button" variant="primary" onClick={() => onResolvePending?.("proceed")}>
+                {t("ask.answerNow")}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => onResolvePending?.("cancel")}
+              >
+                {t("ask.cancel")}
+              </Button>
+            </div>
+          ) : (
+            onCancel && (
+              <Button
+                type="button"
+                variant="secondary"
+                className={styles.cancelButton}
+                onClick={onCancel}
+              >
+                {t("ask.cancelRun")}
+              </Button>
+            )
+          )}
+        </>
       )}
       {/* Only under a finished answer: while one is still streaming there is
           no request to report on, and a badge that appeared before the
@@ -156,10 +234,16 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.evidenceRef === next.row.evidenceRef &&
     prev.row.explanation === next.row.explanation &&
     prev.row.askId === next.row.askId &&
+    prev.row.outcome === next.row.outcome &&
     prev.onExplain === next.onExplain &&
     prev.pendingExplanation === next.pendingExplanation &&
     prev.explanationFailed === next.explanationFailed &&
     prev.explanationFailedMessage === next.explanationFailedMessage &&
+    prev.onCancel === next.onCancel &&
+    prev.onResolvePending === next.onResolvePending &&
+    prev.searching === next.searching &&
+    prev.decision?.pendingSegments === next.decision?.pendingSegments &&
+    prev.decision?.reason === next.decision?.reason &&
     prev.focused === next.focused
   );
 }

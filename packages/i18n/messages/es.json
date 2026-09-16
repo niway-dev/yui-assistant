@@ -295,14 +295,21 @@
     "explainSolution": "Explicar la solución",
     "explanationLabel": "Explicación",
     "explanationPending": "Preparando la explicación…",
-    "explainUnavailable": "No hay explicación disponible para esta respuesta."
+    "explainUnavailable": "No hay explicación disponible para esta respuesta.",
+    "outcomeError": "Algo salió mal.",
+    "outcomeRefused": "No enviado: {reason}",
+    "outcomeCancelled": "Cancelado.",
+    "outcomeStage": {
+      "capture": "Al capturar la pantalla",
+      "request": "Al preparar la solicitud",
+      "answer": "Al esperar la respuesta",
+      "save": "Al guardar la respuesta"
+    }
   },
   "ask": {
     "title": "Preguntar",
     "questionPlaceholder": "Pregunta algo basado en las notas de este perfil y el hilo hasta ahora…",
     "submit": "Preguntar",
-    "asking": "Preguntando…",
-    "processing": "Procesando tu pregunta…",
     "modeLabel": "Modo de pregunta",
     "contextMode": "Preguntar con mi contexto",
     "shortcuts": "Enter: preguntar · ⌘/Ctrl + Enter: analizar pantalla · ⌘/Ctrl + Shift + A: ayúdame",
@@ -313,10 +320,7 @@
     "analyzeScreenTitle": "Captura la pantalla ahora y resuelve lo que muestra. Escribe antes para añadir intención.",
     "recap": "Resumen",
     "captureFailed": "No se pudo capturar la pantalla. Revisa el permiso de pantalla e inténtalo de nuevo.",
-    "refused": "No enviado: {reason}",
-    "error": "{message}",
     "toolCallNotice": "Buscando en tus notas…",
-    "contextIncomplete": "Aún se está procesando lo último que se dijo ({count} pendientes). {reason}",
     "keepWaiting": "Seguir esperando",
     "answerNow": "Responder con lo disponible",
     "cancel": "Cancelar",

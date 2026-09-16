@@ -26,12 +26,17 @@ export interface AnswersTabProps {
  * here by the action that produced it via `askRowLabelKey`, the same helper
  * `AskBubble` uses for the same event, rather than the instruction main sent
  * the provider, which this component never sees at all.
+ *
+ * A row with `outcome` is a failed attempt, not an answer (composer cleanup
+ * plan, PR 1) — excluded here exactly like the panel's own Answers badge
+ * excludes it; the Thread tab is where a failed attempt shows.
  */
 export function AnswersTab({ events }: AnswersTabProps) {
   const t = useTranslations();
 
   const asks = events
     .filter(isAskEvent)
+    .filter((event) => !event.outcome)
     .slice()
     .sort((a, b) => a.t - b.t);
 

@@ -21,6 +21,17 @@ export interface AskState {
   toolCalls: { toolCallId: string; toolName: string }[];
   /** How many capture segments are still processing — set by `context-incomplete`, `0` otherwise. */
   pendingSegments: number;
+  /**
+   * The `askId` `ask:ask` resolved with, or `null` before that round trip
+   * settles (including after it rejects outright — no run ever started).
+   * Stays set through every terminal status (`done`/`error`/`refused`/
+   * `cancelled`), on purpose: `panel.tsx` matches the composer's pending row
+   * against the durable event main eventually writes by this id when both
+   * carry one, and a cancel in particular can leave accumulated streamed
+   * text on `text` that would otherwise never match an outcome row's empty
+   * `answer` through the older question/answer fallback.
+   */
+  askId: string | null;
 }
 
 const IDLE_STATE: AskState = {
@@ -29,6 +40,7 @@ const IDLE_STATE: AskState = {
   message: null,
   toolCalls: [],
   pendingSegments: 0,
+  askId: null,
 };
 
 function applyAskEvent(previous: AskState, event: AskStreamEvent): AskState {
@@ -149,20 +161,28 @@ export function useAsk(): {
       window.api.session.onChanged((session) => {
         if (session !== null || statusRef.current !== "streaming") return;
         activeAskId.current = null;
-        setState({
+        setState((previous) => ({
           status: "error",
           text: "",
           message: t("ask.sessionEnded"),
           toolCalls: [],
           pendingSegments: 0,
-        });
+          askId: previous.askId,
+        }));
       }),
     [t],
   );
 
   const ask = useCallback((request: Omit<AskRequest, "captureCutoff">): void => {
     cancelRequested.current = false;
-    setState({ status: "streaming", text: "", message: null, toolCalls: [], pendingSegments: 0 });
+    setState({
+      status: "streaming",
+      text: "",
+      message: null,
+      toolCalls: [],
+      pendingSegments: 0,
+      askId: null,
+    });
     // Ask refers to conversation captured up to its activation (spec §7):
     // the cutoff is frozen right now, never from a later moment — and it is
     // frozen by the capture owner, which is a different window from this
@@ -185,6 +205,7 @@ export function useAsk(): {
       .then((resolvedCutoff) => window.api.ask.ask({ ...request, captureCutoff: resolvedCutoff }))
       .then(({ askId }) => {
         activeAskId.current = askId;
+        setState((previous) => ({ ...previous, askId }));
         // A cancel arrived before this askId existed — honour it now rather
         // than having silently dropped it (found in review: the Cancel
         // button appears the instant `ask()` sets `streaming`, well before
@@ -198,7 +219,9 @@ export function useAsk(): {
       // Either call can reject before anything streams — a request main
       // refuses, or a handler that throws. Without this the hook would sit
       // on `streaming` for good and the panel would read "Asking…" forever
-      // with no way back (found by Phase 11's manual session).
+      // with no way back (found by Phase 11's manual session). No askId was
+      // ever obtained, so there is nothing for `runAndBroadcast` to have
+      // written an outcome row against either.
       .catch((error: unknown) => {
         activeAskId.current = null;
         setState({
@@ -207,6 +230,7 @@ export function useAsk(): {
           message: error instanceof Error ? error.message : String(error),
           toolCalls: [],
           pendingSegments: 0,
+          askId: null,
         });
       });
   }, []);

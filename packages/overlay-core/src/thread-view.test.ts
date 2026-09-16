@@ -212,6 +212,23 @@ describe("projectThread — screenshot belongs to its explicit Ask", () => {
     });
   });
 
+  it("passes outcome through to the ask row, and leaves it absent for a completed answer", () => {
+    const [failed] = projectThread([
+      {
+        kind: "ask",
+        t: 1,
+        question: "q",
+        answer: "",
+        askId: "id1",
+        outcome: { kind: "refused", phase: "request", message: "no key" },
+      },
+    ]) as AskThreadRow[];
+    expect(failed?.outcome).toEqual({ kind: "refused", phase: "request", message: "no key" });
+
+    const [completed] = projectThread([ask(1000, "q", "a")]) as AskThreadRow[];
+    expect(completed?.outcome).toBeUndefined();
+  });
+
   it("never claims a preceding standalone screenshot belongs to an Ask", () => {
     const rows = projectThread([screen(0, "shot1"), ask(5000, "q", "a")]);
     const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;

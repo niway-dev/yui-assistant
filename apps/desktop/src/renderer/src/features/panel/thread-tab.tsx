@@ -4,6 +4,7 @@ import type { PendingAsk } from "@renderer/features/ask/ask-panel";
 import { EngineStatusLine } from "@renderer/features/thread/engine-status-line";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { ThreadView, type ThreadViewHandle } from "@renderer/features/thread/thread-view";
+import type { AskPendingDecision } from "@shared/types/ask";
 import type { SessionEvent } from "@shared/types";
 import styles from "./panel.module.css";
 
@@ -35,6 +36,8 @@ export function ThreadTab({
   pendingExplanation,
   failedExplainParentAskId,
   failedExplainMessage,
+  onCancelPending,
+  onResolvePending,
 }: {
   events: readonly SessionEvent[];
   /** `CurrentSession.startedAt` — main's own timestamp, never one this window invents. */
@@ -58,6 +61,10 @@ export function ThreadTab({
   failedExplainParentAskId?: string | null;
   /** The specific failure message for the row named above, if any — forwarded to `ThreadView`. */
   failedExplainMessage?: string | null;
+  /** Ends the pending row's own in-flight ask — forwarded to `ThreadView`'s `pendingRowControls`. */
+  onCancelPending?: () => void;
+  /** Answers the pending row's own pending-speech decision — forwarded alongside `onCancelPending`. */
+  onResolvePending?: (decision: AskPendingDecision) => void;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -104,6 +111,7 @@ export function ThreadTab({
                   question: pendingAsk.question,
                   action: pendingAsk.action,
                   answer: pendingAsk.answer,
+                  ...(pendingAsk.askId ? { askId: pendingAsk.askId } : {}),
                 },
               ]
             : events
@@ -113,6 +121,17 @@ export function ThreadTab({
         pendingExplanation={pendingExplanation}
         failedExplainParentAskId={failedExplainParentAskId}
         failedExplainMessage={failedExplainMessage}
+        pendingRowControls={
+          pendingAsk && pendingAsk.action !== "explain"
+            ? {
+                t: pendingAsk.t,
+                searching: pendingAsk.searching,
+                decision: pendingAsk.decision,
+                onCancel: onCancelPending,
+                onResolvePending: onResolvePending,
+              }
+            : null
+        }
       />
     </div>
   );

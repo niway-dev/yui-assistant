@@ -4,7 +4,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { BookOpenText, Camera, ImagePlus, ListChecks, PenLine, Sparkles } from "lucide-react";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
-import type { AskAction } from "@shared/types/ask";
+import type { AskAction, AskPendingDecision } from "@shared/types/ask";
 import styles from "./ask-panel.module.css";
 import { useAsk } from "./use-ask";
 import { useRecap } from "./use-recap";
@@ -59,6 +59,16 @@ export interface AskPanelProps {
    * starts or the row's own durable explanation lands.
    */
   onExplanationFailed?: (parentAskId: string, message: string | null) => void;
+  /**
+   * The seam the pending row's own Cancel control (`AskBubble`'s `onCancel`,
+   * threaded through `ThreadTab`/`ThreadView`) reaches into the composer's
+   * `useAsk` instance through — the same imperative-ref pattern
+   * `explainRequestRef` already uses, and for the same reason: the composer
+   * owns the single live run, so ending it has to go through this instance.
+   */
+  cancelRequestRef?: MutableRefObject<(() => void) | null>;
+  /** The pending-speech decision buttons' own seam, mirroring `cancelRequestRef`. */
+  resolvePendingRef?: MutableRefObject<((decision: AskPendingDecision) => void) | null>;
 }
 
 export interface PendingAsk {
@@ -78,6 +88,17 @@ export interface PendingAsk {
    * at all if the save fails.
    */
   settled: boolean;
+  /**
+   * The `askId` `ask:ask` resolved with, mirrored straight from `useAsk`'s
+   * own `state.askId` — absent until that round trip settles. `panel.tsx`
+   * matches this row against the durable event main eventually writes by
+   * this id when both carry one, rather than by `question`/`answer` alone.
+   */
+  askId?: string;
+  /** `true` while a tool call is in flight and no terminal has arrived yet — the pending row renders "Searching your notes…". */
+  searching: boolean;
+  /** Set while `useAsk`'s status is `context-incomplete`: the pending-speech decision (wait / answer now / cancel) the row offers. Absent otherwise. */
+  decision?: { pendingSegments: number; reason: string };
 }
 
 export function AskPanel({
@@ -86,6 +107,8 @@ export function AskPanel({
   onPendingAskChange,
   explainRequestRef,
   onExplanationFailed,
+  cancelRequestRef,
+  resolvePendingRef,
 }: AskPanelProps = {}) {
   const t = useTranslations();
   const { currentSession } = useSession();
@@ -210,6 +233,25 @@ export function AskPanel({
     };
   }, [ask, explainRequestRef, isAsking, isDisabled, profileSlug]);
 
+  // The pending row's Cancel/decision controls, wired through this composer's
+  // single `useAsk` instance exactly like `explainRequestRef` above — see
+  // `AskPanelProps.cancelRequestRef`/`resolvePendingRef`'s own doc comments.
+  useEffect(() => {
+    if (!cancelRequestRef) return;
+    cancelRequestRef.current = () => cancel();
+    return () => {
+      cancelRequestRef.current = null;
+    };
+  }, [cancel, cancelRequestRef]);
+
+  useEffect(() => {
+    if (!resolvePendingRef) return;
+    resolvePendingRef.current = (decision: AskPendingDecision) => resolvePending(decision);
+    return () => {
+      resolvePendingRef.current = null;
+    };
+  }, [resolvePending, resolvePendingRef]);
+
   // The deliberate manual capture the roadmap keeps: a `screen` event that
   // belongs to nobody's question, filed in the thread as a record. It is the
   // only remaining caller of `thread.captureScreenshot` during a session now
@@ -238,6 +280,12 @@ export function AskPanel({
           parentAskId: inFlight.parentAskId,
           answer: state.text,
           settled: false,
+          askId: state.askId ?? undefined,
+          searching: state.status === "streaming" && state.toolCalls.length > 0,
+          decision:
+            state.status === "context-incomplete"
+              ? { pendingSegments: state.pendingSegments, reason: state.message ?? "" }
+              : undefined,
         });
         return;
       case "done":
@@ -247,16 +295,24 @@ export function AskPanel({
           parentAskId: inFlight.parentAskId,
           answer: state.text,
           settled: true,
+          askId: state.askId ?? undefined,
+          searching: false,
         });
         return;
       default:
-        // Refused, cancelled or failed: nothing was, or will be, written. The
-        // row must go, and the next ask must start from a clean slate. An
-        // explain that actually failed (`error`/`refused`, not a deliberate
-        // `cancelled`) is reported once here, while `inFlight.parentAskId`
-        // still identifies which row it was about — the composer clears
-        // `inFlight` in the very next lines, so this is the last moment that
-        // link exists.
+        // Refused, cancelled or failed: nothing was, or will be, written by
+        // *this* row's own composer copy — main writes a durable outcome row
+        // instead (`ask.ipc.ts`'s `runAndBroadcast`), which `Panel` picks up
+        // through the ordinary broadcast once it lands. The provisional row
+        // must go regardless, and the next ask must start from a clean
+        // slate. The question text (and, for now, only the text — decision 2's
+        // image half arrives in PR 2) returns to the input so the person can
+        // edit or resend without retyping it. An explain that actually
+        // failed (`error`/`refused`, not a deliberate `cancelled`) is
+        // reported once here, while `inFlight.parentAskId` still identifies
+        // which row it was about — the composer clears `inFlight` in the
+        // very next lines, so this is the last moment that link exists.
+        setQuestion(inFlight.question ?? "");
         if (
           inFlight.action === "explain" &&
           inFlight.parentAskId &&
@@ -267,7 +323,17 @@ export function AskPanel({
         setInFlight(null);
         onPendingAskChange?.(null);
     }
-  }, [inFlight, onExplanationFailed, onPendingAskChange, state.status, state.text]);
+  }, [
+    inFlight,
+    onExplanationFailed,
+    onPendingAskChange,
+    state.status,
+    state.text,
+    state.askId,
+    state.toolCalls,
+    state.pendingSegments,
+    state.message,
+  ]);
 
   return (
     <section className={styles.panel}>
@@ -323,9 +389,7 @@ export function AskPanel({
             event.preventDefault();
             submit("general");
           }}
-          placeholder={
-            isAsking ? t("ask.processing") : (placeholder ?? t("ask.questionPlaceholder"))
-          }
+          placeholder={placeholder ?? t("ask.questionPlaceholder")}
           disabled={isDisabled || isAsking}
         />
         <Button
@@ -345,7 +409,7 @@ export function AskPanel({
           disabled={isDisabled || isAsking || question.trim().length === 0}
           onClick={() => submit("general")}
         >
-          {isAsking ? t("ask.asking") : t("ask.submit")}
+          {t("ask.submit")}
         </Button>
       </div>
 
@@ -354,7 +418,7 @@ export function AskPanel({
           type="button"
           variant="ghost"
           className={styles.modeButton}
-          disabled={isDisabled || isAsking}
+          disabled={isDisabled || isAsking || question.trim().length === 0}
           onClick={() => submit("context")}
         >
           <BookOpenText size={13} aria-hidden="true" />
@@ -369,50 +433,11 @@ export function AskPanel({
         </p>
       )}
 
-      {state.status === "streaming" && state.toolCalls.length > 0 && (
-        <p className={styles.notice}>{t("ask.toolCallNotice")}</p>
-      )}
-      {/* The streaming answer is not rendered here. It belongs to the thread's
-          in-flight row (`onPendingAskChange`), where it grows inside a scroll
-          container instead of pushing the composer up the window. */}
-      {/* Only while actually streaming: `context-incomplete` already offers its
-          own cancel — the pending-speech decision, not a run cancellation —
-          just below, and showing both at once would be two differently-scoped
-          Cancel buttons on screen together. */}
-      {state.status === "streaming" && (
-        <div className={styles.notice}>
-          <span>{t("ask.processing")}</span>
-          <Button type="button" variant="secondary" onClick={cancel}>
-            {t("ask.cancelRun")}
-          </Button>
-        </div>
-      )}
-      {state.status === "refused" && state.message && (
-        <p className={styles.refused}>{t("ask.refused", { reason: state.message })}</p>
-      )}
-      {state.status === "error" && state.message && (
-        <p className={styles.error}>{t("ask.error", { message: state.message })}</p>
-      )}
-      {state.status === "context-incomplete" && (
-        <div className={styles.notice} role="alert">
-          <p>
-            {t("ask.contextIncomplete", {
-              count: state.pendingSegments,
-              reason: state.message ?? "",
-            })}
-          </p>
-          <Button type="button" variant="secondary" onClick={() => resolvePending("wait")}>
-            {t("ask.keepWaiting")}
-          </Button>
-          <Button type="button" variant="primary" onClick={() => resolvePending("proceed")}>
-            {t("ask.answerNow")}
-          </Button>
-          <Button type="button" variant="secondary" onClick={() => resolvePending("cancel")}>
-            {t("ask.cancel")}
-          </Button>
-        </div>
-      )}
-      {state.status === "cancelled" && <p className={styles.notice}>{t("ask.cancelled")}</p>}
+      {/* Every other in-flight/terminal status — streaming, searching,
+          the pending-speech decision, refused, error, cancelled — is the
+          thread's own pending row now (`onPendingAskChange`, `AskBubble`),
+          not a block under this composer: the composer stays quiet so its
+          height never moves mid-answer (composer cleanup plan, PR 1). */}
 
       {recap.state.status === "running" && (
         <p className={styles.notice}>

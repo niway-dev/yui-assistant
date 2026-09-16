@@ -586,7 +586,14 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     expect(service.waitForSettled).not.toHaveBeenCalled();
   });
 
-  it("ask:cancel aborts the run for that askId: it yields cancelled and appends nothing", async () => {
+  /**
+   * Decision 3 (2026-09-13 composer cleanup plan): a cancelled attempt is no
+   * longer silent — it becomes exactly one durable row with `outcome`, even
+   * though the renderer's own `use-ask.ts` filters its `cancel()` broadcast
+   * away locally. The write is main's, not the renderer's, so it happens
+   * regardless.
+   */
+  it("ask:cancel aborts the run for that askId: it yields cancelled and appends exactly one outcome event, never a completed answer", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const ipc = {
       requestFlush: vi.fn(),
@@ -622,7 +629,18 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     await vi.waitFor(() => {
       expect(chunks().at(-1)).toEqual({ type: "cancelled" });
     });
-    expect(eventLog.append).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(eventLog.append).toHaveBeenCalledTimes(1);
+    });
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "ask",
+        askId,
+        question: "q",
+        answer: "",
+        outcome: { kind: "cancelled", phase: "answer" },
+      }),
+    );
   });
 
   it("ask:cancel for an id nobody recognizes (a run that already finished, or never existed) is a no-op, not an error", async () => {
@@ -631,7 +649,7 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     await expect(invoke(IPC_CHANNELS.askCancel, { askId: "no-such-ask" })).resolves.toBeUndefined();
   });
 
-  it("session close aborts an ask still preparing: it yields cancelled and appends nothing", async () => {
+  it("session close aborts an ask still preparing: it yields cancelled and appends exactly one outcome event", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const ipc = {
       requestFlush: vi.fn(),
@@ -676,7 +694,16 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
     await vi.waitFor(() => {
       expect(chunks().at(-1)).toEqual({ type: "cancelled" });
     });
-    expect(eventLog.append).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(eventLog.append).toHaveBeenCalledTimes(1);
+    });
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "ask",
+        answer: "",
+        outcome: { kind: "cancelled", phase: "answer" },
+      }),
+    );
   });
 });
 
@@ -726,7 +753,13 @@ describe("a completed ask reaches the live thread", () => {
     expect(eventLog.append).toHaveBeenCalledTimes(1);
   });
 
-  it("never broadcasts on thread:event-appended when the ask never completes", async () => {
+  /**
+   * A refusal is still not a *completed answer* — `useThreadEvents()` must
+   * never receive a `done`-shaped row for it — but it is now a durable
+   * outcome row (decision 3), broadcast on the same channel a real answer
+   * uses so the panel picks it up without a second subscription.
+   */
+  it("broadcasts thread:event-appended with an outcome, not a completed answer, when the ask never completes", async () => {
     const eventLog = fakeEventLog();
     registerAskIpc({
       getPanelWindow: () => null,
@@ -749,6 +782,135 @@ describe("a completed ask reaches the live thread", () => {
     await vi.waitFor(() => {
       expect(sentTo.filter((s) => s.channel === "ask:chunk").length).toBeGreaterThan(0);
     });
-    expect(sentTo.filter((s) => s.channel === "thread:event-appended")).toHaveLength(0);
+    await vi.waitFor(() => {
+      expect(sentTo.filter((s) => s.channel === "thread:event-appended")).toHaveLength(1);
+    });
+    // The `missing` profile does not exist, so `runAsk` never reaches
+    // `resolveProvider` at all — the outcome is the missing-profile error,
+    // not the mocked refusal (that path is `registerAskIpc — durable
+    // outcome events`'s own `phase: request` test, below).
+    const [appended] = sentTo.filter((s) => s.channel === "thread:event-appended");
+    expect(appended?.payload).toMatchObject({
+      kind: "ask",
+      answer: "",
+      outcome: { kind: "error", phase: "request" },
+    });
+  });
+});
+
+describe("registerAskIpc — durable outcome events (composer cleanup plan, decision 3)", () => {
+  function scriptedDeps(overrides: Partial<AskSessionDeps> = {}): AskSessionDeps {
+    return {
+      profilesRoot,
+      eventLog: fakeEventLog(),
+      resolveProvider: fakeAskProviderResolver(vi.fn()),
+      readScreenshotAsDataUrl: async () => null,
+      getLocale: () => "en",
+      getSessionDir: () => null,
+      ...overrides,
+    };
+  }
+
+  it("writes phase: request for a missing profile, and never a completed-answer shape", async () => {
+    const eventLog = fakeEventLog();
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: scriptedDeps({ eventLog }),
+    });
+
+    await invoke("ask:ask", { profileSlug: "no-such-profile", question: "hi" });
+
+    await vi.waitFor(() => expect(eventLog.append).toHaveBeenCalledTimes(1));
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "ask",
+        question: "hi",
+        answer: "",
+        outcome: expect.objectContaining({ kind: "error", phase: "request" }),
+      }),
+    );
+  });
+
+  it("writes phase: answer for a provider error mid-stream", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: scriptedDeps({
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(async () => ({
+          ok: true,
+          modelId: "gemini-2.5-flash",
+          reasoningMode: "gemini",
+          port: {
+            sendToProvider: () =>
+              (async function* () {
+                yield { type: "error" as const, message: "provider unavailable" };
+              })(),
+          },
+        })),
+      }),
+    });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "hi" });
+
+    await vi.waitFor(() => expect(eventLog.append).toHaveBeenCalledTimes(1));
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "ask",
+        answer: "",
+        outcome: { kind: "error", phase: "answer" },
+      }),
+    );
+  });
+
+  it("never writes an outcome for a successful done", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: scriptedDeps({
+        eventLog,
+        resolveProvider: fakeAskProviderResolver(async () => ({
+          ok: true,
+          modelId: "gemini-2.5-flash",
+          reasoningMode: "gemini",
+          port: {
+            sendToProvider: () =>
+              (async function* () {
+                yield { type: "done" as const, text: "4", finishReason: "stop" as const };
+              })(),
+          },
+        })),
+      }),
+    });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+
+    await vi.waitFor(() => expect(eventLog.append).toHaveBeenCalledTimes(1));
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ask", answer: "4" }),
+    );
+    expect(vi.mocked(eventLog.append).mock.calls[0]![0]).not.toHaveProperty("outcome");
+  });
+
+  it("never writes an outcome for a failed explain — its own row already reports the failure", async () => {
+    const eventLog = fakeEventLog();
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: scriptedDeps({ eventLog }),
+    });
+
+    await invoke("ask:ask", {
+      profileSlug: "some-profile",
+      action: "explain",
+      question: null,
+      parentAskId: "parent-1",
+    });
+
+    await vi.waitFor(() => {
+      expect(sentTo.filter((s) => s.channel === "ask:chunk").length).toBeGreaterThan(0);
+    });
+    expect(eventLog.append).not.toHaveBeenCalled();
   });
 });

@@ -98,10 +98,20 @@ export function renderTranscriptMarkdown(
       // and never the instruction main substituted for the provider, which
       // this pure package has no knowledge of at all.
       const questionText = event.question ?? "About the call";
-      lines.push(`**Q** _(${formatTimestamp(event.t)})_: ${questionText}`);
-      lines.push(`**A**: ${event.answer}`);
-      for (const explanation of (event.askId && explanationsByParent.get(event.askId)) || []) {
-        lines.push(`> Explanation: ${explanation.text}`);
+      if (event.outcome) {
+        // A failed attempt (composer cleanup plan, PR 1): one line, not a
+        // Q/A pair — there is no answer to render, and no explanation can
+        // exist for a row that never produced one.
+        const messageSuffix = event.outcome.message ? ` — ${event.outcome.message}` : "";
+        lines.push(
+          `**Ask (${event.outcome.kind})** _(${formatTimestamp(event.t)})_: ${questionText} — ${event.outcome.phase}${messageSuffix}`,
+        );
+      } else {
+        lines.push(`**Q** _(${formatTimestamp(event.t)})_: ${questionText}`);
+        lines.push(`**A**: ${event.answer}`);
+        for (const explanation of (event.askId && explanationsByParent.get(event.askId)) || []) {
+          lines.push(`> Explanation: ${explanation.text}`);
+        }
       }
     } else if (isChecklistEvent(event)) {
       lines.push(

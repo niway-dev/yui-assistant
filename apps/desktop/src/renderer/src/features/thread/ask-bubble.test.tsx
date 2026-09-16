@@ -10,6 +10,7 @@ import { AskBubble } from "./ask-bubble";
  * same catalog the component does, so a wording change cannot leave a stale
  * test passing. */
 const t = messages.en.panel;
+const askT = messages.en.ask;
 
 // `satisfies` rather than `: AskThreadRow`: these fixtures keep their literal
 // `question` types (`string`, not the interface's `string | null`), so tests
@@ -404,6 +405,140 @@ describe("AskBubble explain", () => {
     );
     expect(screen.getByText("partial")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
+  });
+});
+
+/**
+ * A failed attempt (composer cleanup plan, PR 1, decision 3): a status line
+ * by kind, the stage underneath it, no badges, no Explain, not navigable.
+ */
+describe("AskBubble outcome rows", () => {
+  const OUTCOME_BASE = {
+    kind: "ask",
+    t: 1,
+    question: "what is D22?",
+    answer: "",
+  } satisfies Pick<AskThreadRow, "kind" | "t" | "question" | "answer">;
+
+  it("renders the refused status with its reason and the request stage", () => {
+    installFakeApi();
+    const row = {
+      ...OUTCOME_BASE,
+      outcome: { kind: "refused", phase: "request", message: "This profile is confidential." },
+    } satisfies AskThreadRow;
+    renderWithProviders(<AskBubble row={row} focused={false} locale="en" />);
+
+    expect(screen.getByText(/not sent.*confidential/i)).toBeInTheDocument();
+    expect(screen.getByText(messages.en.thread.outcomeStage.request)).toBeInTheDocument();
+  });
+
+  it("renders the generic error status and the answer stage, never the provider's raw message", () => {
+    installFakeApi();
+    const row = {
+      ...OUTCOME_BASE,
+      outcome: { kind: "error", phase: "answer" },
+    } satisfies AskThreadRow;
+    renderWithProviders(<AskBubble row={row} focused={false} locale="en" />);
+
+    expect(screen.getByText(messages.en.thread.outcomeError)).toBeInTheDocument();
+    expect(screen.getByText(messages.en.thread.outcomeStage.answer)).toBeInTheDocument();
+  });
+
+  it("renders the cancelled status and the save stage", () => {
+    installFakeApi();
+    const row = {
+      ...OUTCOME_BASE,
+      outcome: { kind: "cancelled", phase: "save" },
+    } satisfies AskThreadRow;
+    renderWithProviders(<AskBubble row={row} focused={false} locale="en" />);
+
+    expect(screen.getByText(messages.en.thread.outcomeCancelled)).toBeInTheDocument();
+    expect(screen.getByText(messages.en.thread.outcomeStage.save)).toBeInTheDocument();
+  });
+
+  it("offers no source badges and no Explain control on an outcome row", () => {
+    installFakeApi();
+    const row = {
+      ...OUTCOME_BASE,
+      mode: "context",
+      askId: "a1",
+      evidenceRef: "evidence/a1.json",
+      outcome: { kind: "error", phase: "request" },
+    } satisfies AskThreadRow;
+    renderWithProviders(<AskBubble row={row} focused={false} locale="en" onExplain={vi.fn()} />);
+
+    expect(screen.queryByRole("list", { name: messages.en.thread.sourcesLabel })).toBeNull();
+    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
+  });
+
+  it("marks an outcome row as data-completed=false — it is never navigable", () => {
+    installFakeApi();
+    const row = {
+      ...OUTCOME_BASE,
+      outcome: { kind: "cancelled", phase: "answer" },
+    } satisfies AskThreadRow;
+    const { container } = renderWithProviders(<AskBubble row={row} focused={false} locale="en" />);
+    expect(container.querySelector('[data-completed="false"]')).toBeInTheDocument();
+  });
+});
+
+/**
+ * The pending row's own extra controls (composer cleanup plan, PR 1, 1.3) —
+ * `thread-tab.tsx` synthesizes these props only for the in-flight row, never
+ * for a durable one.
+ */
+describe("AskBubble pending row controls", () => {
+  it("renders Cancel under the waiting line, and clicking it calls onCancel", () => {
+    installFakeApi();
+    const onCancel = vi.fn();
+    renderWithProviders(
+      <AskBubble row={PENDING} focused={false} locale="en" onCancel={onCancel} />,
+    );
+
+    expect(screen.getByText(/waiting for an answer/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: askT.cancelRun }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders the searching line while a tool call is in flight", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={PENDING} focused={false} locale="en" searching />);
+
+    expect(screen.getByText(askT.toolCallNotice)).toBeInTheDocument();
+  });
+
+  it("does not render Cancel or searching when neither prop is given", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={PENDING} focused={false} locale="en" />);
+
+    expect(screen.queryByRole("button", { name: askT.cancelRun })).toBeNull();
+    expect(screen.queryByText(askT.toolCallNotice)).toBeNull();
+  });
+
+  it("renders the pending-speech decision buttons instead of Cancel when decision is set", () => {
+    installFakeApi();
+    const onResolvePending = vi.fn();
+    renderWithProviders(
+      <AskBubble
+        row={PENDING}
+        focused={false}
+        locale="en"
+        onCancel={vi.fn()}
+        onResolvePending={onResolvePending}
+        decision={{ pendingSegments: 2, reason: "2 pending" }}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: askT.keepWaiting })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: askT.answerNow })).toBeInTheDocument();
+    // `askT.cancel` and `askT.cancelRun` share the same "Cancel" text, so the
+    // proof that this is the decision's own cancel button, not the plain
+    // Cancel-a-run one, is that there is exactly one "Cancel"-named button —
+    // the decision replaces the run-cancel button rather than joining it.
+    expect(screen.getAllByRole("button", { name: askT.cancel })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: askT.answerNow }));
+    expect(onResolvePending).toHaveBeenCalledWith("proceed");
   });
 });
 

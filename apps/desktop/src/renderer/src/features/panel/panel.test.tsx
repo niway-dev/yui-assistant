@@ -150,10 +150,19 @@ describe("Panel — the in-flight exchange", () => {
     expect(screen.getAllByText("Four.")).toHaveLength(1);
 
     // The durable event arrives: the provisional row yields to it, and there
-    // is never a frame with two copies or with none.
+    // is never a frame with two copies or with none. `askId` matches the
+    // fake API's own convention (`fake-ask-1`, the first `ask.ask()` call) —
+    // the landed check matches by it when both sides have one.
     act(() =>
       handle.setEvents?.([
-        { t: Date.now() + 1, kind: "ask", question: "2 + 2?", answer: "Four.", mode: "general" },
+        {
+          t: Date.now() + 1,
+          kind: "ask",
+          question: "2 + 2?",
+          answer: "Four.",
+          mode: "general",
+          askId: "fake-ask-1",
+        },
       ]),
     );
     expect(screen.getAllByText("Four.")).toHaveLength(1);
@@ -283,7 +292,10 @@ describe("Panel — composer", () => {
     );
 
     expect(await screen.findByText("What did we agree?")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Processing your question…")).toBeDisabled();
+    // The composer stays quiet while asking (composer cleanup plan, PR 1):
+    // same placeholder, just disabled — the in-flight status is the thread's
+    // pending row now.
+    expect(screen.getByPlaceholderText(t.composerPlaceholder)).toBeDisabled();
   });
 
   it("is the existing AskPanel, asking with the panel's own placeholder", async () => {
