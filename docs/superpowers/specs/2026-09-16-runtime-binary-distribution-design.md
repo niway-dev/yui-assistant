@@ -69,7 +69,8 @@ given R2 is already wired).
 ### 2.2 What the app trusts: a catalog pinned inside the app
 
 `src/shared/models/runtime-catalog.json`, compiled into the signed app,
-zod-validated at load like `whisper-catalog.json`:
+validated at module load with the same explicit `assert*` checks
+`catalog.ts` uses for `whisper-catalog.json`:
 
 ```json
 {
@@ -264,19 +265,25 @@ deriving `LLAMA_SERVER_VERSION` the same way.
   (opens Settings at the engine row); when the model is also missing, a second
   button for the model. Non-installable platforms keep an honest sentence and
   no button.
+- The status line lives in the session window and Settings in the base
+  window, so the button needs a cross-window hop: `app.showBase` gains an
+  optional `BaseNavigationTarget` (`{ settingsSection }`), which main forwards
+  to the base window as `app:navigate-requested`; `base-app.tsx` opens Settings
+  at that section. `SettingsSection` becomes the shared type's alias so there
+  is one definition.
 - i18n keys in both `packages/i18n/messages/en.json` and `es.json` (ADR-0004,
   parity test).
 
 ## 6. Error handling and states
 
-| Situation                            | Outcome                                       | UI                                                                                   |
-| ------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Hash mismatch                        | `checksum-failed`, `.partial` deleted         | "The downloaded engine did not match its verified checksum. Nothing was installed."  |
-| Network failure / offline            | `failed`, `.partial` kept                     | Message from the fetch; Install becomes Resume                                       |
-| Cancel                               | `cancelled`, `.partial` kept                  | Back to Install (resume)                                                             |
-| Session active or download in flight | IPC rejects                                   | Button disabled with reason                                                          |
-| No catalog entry for platform        | `unavailable`                                 | Sentence, no button                                                                  |
-| Binary present but does not start    | existing `whisper-process.ts` readiness error | Existing transcription error; log gains the installed version from `provenance.json` |
+| Situation                            | Outcome                                       | UI                                                                                                                                                  |
+| ------------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hash mismatch                        | `checksum-failed`, `.partial` deleted         | "The downloaded engine did not match its verified checksum. Nothing was installed."                                                                 |
+| Network failure / offline            | `failed`, `.partial` kept                     | Message from the fetch; Install becomes Resume                                                                                                      |
+| Cancel                               | `cancelled`, `.partial` kept                  | Back to Install (resume)                                                                                                                            |
+| Session active or download in flight | IPC rejects                                   | Button disabled with reason                                                                                                                         |
+| No catalog entry for platform        | `unavailable`                                 | Sentence, no button                                                                                                                                 |
+| Binary present but does not start    | existing `whisper-process.ts` readiness error | Existing transcription error (the installed version is the path's `<version>` segment; `provenance.json` stays in the bucket, it is not downloaded) |
 
 Recovery for a broken install is documented (delete
 `<userData>/runtimes/whisper-server/<version>/` and install again); no
