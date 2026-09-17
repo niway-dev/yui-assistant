@@ -1,5 +1,6 @@
 {
   "name": "@invisible-assistant/infra-env",
+  "description": "DEPRECATED: replaced by varlock .env.schema files; kept until the migration is proven.",
   "type": "module",
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
