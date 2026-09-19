@@ -1,6 +1,6 @@
 {
   "name": "@invisible-assistant/infra-env",
-  "description": "DEPRECATED: replaced by varlock .env.schema files; kept until the migration is proven.",
+  "description": "Zod schemas validating each app's environment; the runtime validation layer for values delivered by Infisical.",
   "type": "module",
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",

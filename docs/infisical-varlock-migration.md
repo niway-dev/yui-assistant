@@ -1,8 +1,10 @@
-# Infisical + varlock migration log
+# Infisical migration log (formerly Infisical + varlock)
 
 Running log of the migration described in
-`docs/superpowers/specs/2026-09-16-infisical-varlock-migration-design.md`.
-Each phase appends: what was done, exact commands, surprises/dead ends.
+`docs/superpowers/specs/2026-09-19-infisical-migration-design.md` (which
+superseded the 2026-09-16 Infisical + varlock design — see Phase 2 below).
+Each phase appends: what was done, exact commands, surprises/dead ends. The
+file keeps its original name on purpose: the pivot is part of the story.
 
 ## Phase 1 — Foundations (2026-09-17)
 
@@ -28,3 +30,34 @@ apps/server-hono/.env`. This is a fourth consumer of that `.env` file beyond
   client/server env modules in web-hono). Will need to switch these to
   `varlock run --` in Task 4 alongside `apps/server-hono`'s own scripts, or
   they'll silently break once `.env` is deleted.
+
+## Phase 2 — Pivot to Infisical-only (2026-09-19)
+
+- The general-knowledge hub re-evaluated varlock against two real adoptions
+  (this repo's Phase 1 and kaipu-record-monorepo's partial adoption) and set
+  it aside as the default; the hub now has a standalone
+  [Infisical playbook](https://github.com/csdev19/general-knowledge/blob/main/infra/infisical-secrets.md)
+  and a [varlock evaluation](https://github.com/csdev19/general-knowledge/blob/main/infra/varlock-evaluation.md)
+  recording why (existing zod schemas make the DSL a duplicate; the two
+  Cloudflare Worker shapes need two different varlock integrations; the DSL's
+  docs lag its releases). This repo follows the hub.
+- Reverted from Phase 1: varlock packages removed from the root catalog and
+  devDependencies (`bun install` confirmed `bun.lock` clean; stale
+  `node_modules/varlock`, `node_modules/@varlock` and the `.bin` shim needed a
+  manual `rm -rf` — `bun install` does not prune removed packages' leftovers).
+- `packages/infra-env` un-deprecated: it is now the official runtime
+  validation layer for Infisical-delivered values (description updated to say
+  so). The Phase 1 deprecation comment is gone.
+- Kept from Phase 1: this log, and ADR 0014 — rewritten to the Infisical-only
+  decision as `docs/adr/0014-infisical-secrets.md` (git history holds the
+  varlock draft). Spec and plan rewritten and renamed to
+  `2026-09-19-infisical-migration-design.md` / `2026-09-19-infisical-migration.md`.
+- Branch renamed `feat/infisical-varlock-migration` → `feat/infisical-migration`.
+- Companion scope added from the hub's
+  [ci-runner-cost playbook](https://github.com/csdev19/general-knowledge/blob/main/monorepos/ci-runner-cost.md):
+  PR #49 (ci-desktop Linux gate before the macOS job) is the existing
+  implementation of the split — to be checked for the platform-gated-skip trap
+  and landed, not duplicated; `release-desktop.yml` is already at rung 5
+  (release-only trigger) and gets a header annotation when Task 7 touches it;
+  account-level spending limit + usage notifications are user actions in
+  Task 8.
