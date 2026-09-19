@@ -9,11 +9,45 @@ name: release-please
 #
 # On merge of the release PR, release-please tags `desktop-v<version>`, which
 # triggers the existing release-desktop.yml (signing/notarising/publishing).
+#
+# PAUSED (2026-09-19, product-owner decision): there is nothing to distribute
+# yet. Shipping a binary is still an open design question — see
+# docs/superpowers/specs/2026-09-16-runtime-binary-distribution-design.md and
+# its plan — and release-desktop.yml cannot produce a signed build until the
+# Developer ID and App Store Connect secrets exist. Cutting a release PR now
+# would only version something nobody can download.
+#
+# It was also failing on every push to main, 36 runs for 36 failures in
+# September, burning ~53 Actions quota units a month for nothing. The failure is
+# not in this file: the job does all its work — it computed 0.1.0 -> 0.2.0,
+# created the commit and pushed the branch — and is then refused on the final
+# `POST /pulls`:
+#
+#   release-please failed: GitHub Actions is not permitted to create or approve
+#   pull requests
+#
+# That is the repository setting Settings -> Actions -> General -> Workflow
+# permissions -> "Allow GitHub Actions to create and approve pull requests",
+# which is off and overrides the `permissions:` block below
+# (`gh api repos/{owner}/{repo}/actions/permissions/workflow` reports
+# `can_approve_pull_request_reviews: false`). Because it failed on main rather
+# than in a PR, nothing surfaced it for 36 runs.
+#
+# The branch it already pushed still exists:
+# `release-please--branches--main--components--desktop` at d358ac6, carrying the
+# 0.1.0 -> 0.2.0 bump. Nothing here deletes it.
+#
+# TO RESTORE, when there is a binary worth distributing: turn that repository
+# setting on, then uncomment the `push:` trigger below. Leaving
+# `workflow_dispatch` live means the release PR can still be cut by hand from
+# the Actions tab in the meantime, so this is paused, not disabled.
 
 on:
-  push:
-    branches:
-      - main
+  # Paused 2026-09-19 — see the header comment. Uncomment to resume.
+  # push:
+  #   branches:
+  #     - main
+  workflow_dispatch:
 
 permissions:
   contents: write
