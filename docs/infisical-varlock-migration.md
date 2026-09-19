@@ -61,3 +61,15 @@ apps/server-hono/.env`. This is a fourth consumer of that `.env` file beyond
   (release-only trigger) and gets a header annotation when Task 7 touches it;
   account-level spending limit + usage notifications are user actions in
   Task 8.
+
+## Phase 3 — Tool doctor (2026-09-19)
+
+- Added `scripts/setup-doctor.sh` + root `bun run setup` (checks and reports,
+  never installs): bun presence + version floor from the `packageManager` pin,
+  infisical CLI presence + version, and the access probe
+  (`infisical secrets --env=dev --path=/database --silent`).
+- Verified logged-out behavior: bun ok (1.4.2 ≥ 1.3.4), infisical CLI ok
+  (0.43.132 — already installed on this machine, same version the hub playbook
+  pins its behavioral notes to), access probe FAILs with the login
+  instruction, exit code 1. Logged-in verification pending the Task 2 USER
+  steps.

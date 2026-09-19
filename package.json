@@ -37,6 +37,7 @@
   "type": "module",
   "scripts": {
     "prepare": "husky",
+    "setup": "bash scripts/setup-doctor.sh",
     "postinstall": "turbo run postinstall -F desktop",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt --write .",
