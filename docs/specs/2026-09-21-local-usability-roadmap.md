@@ -75,8 +75,8 @@ file:
 | Qwen3.5 4B Q4_K_M (medium tier) | 3.01 GB                    |
 | Qwen3.5 9B Q4_K_M (high tier)   | 6.17 GB                    |
 
-The Qwen tiers are on branch `feat/qwen-model-tiers`, in progress and
-uncommitted.
+The Qwen tiers are on branch `feat/qwen-model-tiers` (PR #55, stacked on
+PR #52); see `docs/adr/0015-qwen-tiered-local-reasoning-models.md`.
 
 #### Proposal
 
@@ -118,9 +118,9 @@ uncommitted.
 
 - The first real sessions sent `language=auto` per segment. Short or noisy clips
   were detected as Russian or German, and Spanish speech was rendered as English.
-- Branch `feat/transcription-language-lock` (commit `38f82ca`, not pushed or
-  merged) locks transcription to English. The owner reported a large
-  improvement in English calls.
+- Branch `feat/transcription-language-lock` (PR #54, `fe04f68`) locks
+  transcription to English. The owner reported a large improvement in
+  English calls.
 - **Measured side effect:** with the English lock, Spanish speech is
   **translated** into English, with errors ("the Tuesday" for _jueves_). The
   owner speaks Spanish and English, so an English-only lock is not a final
@@ -174,15 +174,18 @@ uncommitted.
 Tracked in detail in the linked documents; listed here so the backlog is in one
 place.
 
-| Item                                                                                             | Source                                             | State                                  |
-| ------------------------------------------------------------------------------------------------ | -------------------------------------------------- | -------------------------------------- |
-| Qwen3.5 tiers: 2B low, 4B medium (default), 9B high                                              | owner decision; baseline §9                        | in progress on `feat/qwen-model-tiers` |
-| Tier recommendation from machine RAM, never silently switching models                            | guided-setup "Recommendation and catalog contract" | proposed                               |
-| Neural VAD (whisper-server `--vad` / Silero) against invented "Thank you."                       | baseline §4                                        | proposed                               |
-| Fix the inert no-speech filter (`no_speech_prob` ≈ 1e-10 always)                                 | baseline §4                                        | confirmed defect, not fixed            |
-| Per-profile vocabulary prompt (Slack, Scalar, Figma, names), which also helps non-native accents | baseline §6                                        | proposed                               |
-| Real-human EN/ES fixture set of the owner's voice, both channels                                 | baseline §11; Flit analysis                        | proposed                               |
-| Engine bake-off: Whisper turbo vs Parakeet v3 vs SpeechAnalyzer                                  | baseline §8                                        | proposed                               |
-| Audio noise reduction and echo re-validation                                                     | baseline §10                                       | deferred by owner                      |
-| Local digest: bounded input and deadline (F1); queue-wait budget (F2)                            | local-setup review                                 | open, owner decision D2/D3             |
-| Distribution: signed runtimes, release catalog, in-app installer                                 | ADR-0012 Stage 2                                   | not implemented                        |
+| Item                                                                                             | Source                                             | State                                            |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------- | ------------------------------------------------ |
+| Qwen3.5 tiers: 2B low, 4B medium (default), 9B high                                              | owner decision; baseline §9                        | PR #55 / ADR-0015, stacked on PR #52, not merged |
+| Tier recommendation from machine RAM, never silently switching models                            | guided-setup "Recommendation and catalog contract" | proposed                                         |
+| Neural VAD (whisper-server `--vad` / Silero) against invented "Thank you."                       | baseline §4                                        | proposed                                         |
+| Fix the inert no-speech filter (`no_speech_prob` ≈ 1e-10 always)                                 | baseline §4                                        | confirmed defect, not fixed                      |
+| Per-profile vocabulary prompt (Slack, Scalar, Figma, names), which also helps non-native accents | baseline §6                                        | proposed                                         |
+| Real-human EN/ES fixture set of the owner's voice, both channels                                 | baseline §11; Flit analysis                        | proposed                                         |
+| Engine bake-off: Whisper turbo vs Parakeet v3 vs SpeechAnalyzer                                  | baseline §8                                        | proposed                                         |
+| Audio noise reduction and echo re-validation                                                     | baseline §10                                       | deferred by owner                                |
+| Local digest: bounded input and deadline (F1); queue-wait budget (F2)                            | local-setup review                                 | open, owner decision D2/D3                       |
+| Distribution: signed runtimes, release catalog, in-app installer                                 | ADR-0012 Stage 2                                   | not implemented                                  |
+| Thread the session's local model into Digest and Recap (avoids a second model load)              | PR #54/#55 review, 2026-09-21                      | out of scope for PR #55; proposed                |
+| E2E: start a session with a non-default tier on Home                                             | PR #54/#55 review, 2026-09-21                      | out of scope for PR #55; proposed                |
+| Replace or remove the inert no-speech filter (baseline §4)                                       | PR #54/#55 review, 2026-09-21                      | proposed                                         |

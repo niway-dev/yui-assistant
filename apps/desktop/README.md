@@ -75,6 +75,9 @@ verified model files again.
 
 `--llm-model qwen3.5-2b-instruct` (low tier, 1.4 GB) or `--llm-model qwen3.5-9b-instruct`
 (high tier, 6.2 GB) installs another tier; select it in Settings (ADR-0015).
+Once a tier is installed, Home's own **Answers** control can pick it for a
+single session without changing the Settings default (ADR-0015 "Model
+precedence").
 `--llm-file "/path/to/model.gguf"` reuses an existing model only after its size and
 hash match the catalog. `--whisper-model small.en` selects
 the smaller English-only transcription model; select the same model in Settings.

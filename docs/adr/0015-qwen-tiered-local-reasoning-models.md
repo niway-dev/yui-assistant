@@ -1,8 +1,8 @@
 # ADR 0015 — Qwen3.5 tiered local reasoning models
 
 - **Status:** accepted by the product owner (2026-09-21, "adopt Qwen by default",
-  with high/medium/low tiers); implemented on `feat/qwen-model-tiers`, stacked on
-  the uncommitted-to-main local setup work of PR #52.
+  with high/medium/low tiers); implemented on `feat/qwen-model-tiers` (PR #55),
+  stacked on PR #52, not merged.
 - **Date:** 2026-09-21
 
 ## Context
@@ -38,11 +38,34 @@ compete for memory during calls.
 - **Where the model is chosen (owner decision, 2026-09-21):** Settings holds the
   default local model. Home's "Answers" control lists Gemini and every verified
   local model by name and tier, for the session about to start. Models that are
-  not installed are shown disabled. The choice is stored in the session's
+  not installed are shown disabled — with a note that a local Ask will fail
+  until it is, the same pattern the existing "no Gemini key" note uses. Start
+  stays enabled either way; a session still transcribes without a working
+  answer model. The choice is stored in the session's
   `SessionSettings.localReasoningModelId` and used by that session's Asks. It is
-  never written back to Settings. Digest and Recap keep using the Settings
-  default: their resolvers have no access to the live session (see
-  `session-manager.ts`).
+  never written back to Settings.
+- **Model precedence (owner decision, 2026-09-21, post-review):** a profile's
+  own `model:` override (D12) beats the session's Home choice, which beats the
+  Settings default — three layers, checked in that order every time a
+  provider is resolved (`resolveLocalModelId`/`resolveSessionOrSettingsModelId`,
+  `reasoning-provider.ts`). A profile override only applies when it names a
+  real local catalog entry; a stray Gemini id or typo on a profile falls back
+  to the session's choice, not straight to the catalog default, so a person's
+  Home pick is not silently discarded by an unrelated field. Home shows the
+  override when it applies ("This profile answers with {model}"), so a
+  session that answers with a different model than the one selected is never
+  a surprise. `localReasoningModelId` arriving over `session:start` is
+  validated against the catalog before the session record is written — an
+  unknown id is rejected rather than silently running the catalog default
+  while the record claims something else.
+- **Digest and Recap keep using the Settings default**, not the session's
+  choice: their resolvers have no access to the live session (see
+  `session-manager.ts`). Under ADR-0014's lazy request-owned `llama-server`,
+  this means a session answered by one tier (say, the 2B) triggers a digest on
+  a different tier (the Settings default, say the 4B) — a second model load,
+  not a reuse of the one already warm. Threading the session's model into
+  Digest/Recap is tracked as a roadmap follow-up (see the local usability
+  roadmap), not solved here.
 - The catalog gains an optional `tier` field (`low` | `medium` | `high`), shown in
   Settings with the hardware it suits. Phi-3.5 stays verified as a fallback
   entry, and Llama 3.1 stays unverified.
@@ -65,6 +88,14 @@ compete for memory during calls.
 ["text"]`); vision would need the projector file and provider work.
 - Qwen's tokenizer used 1,836 tokens where Phi used 2,253 for the same
   transcript, so the 8K context holds about 20 % more conversation.
+- **No migration of a stored selection:** a settings record that already
+  names Phi-3.5 as `localReasoningModelId` is left exactly as it is — Phi
+  stays verified for this reason (above), and the medium Qwen tier becomes
+  the default only for a fresh install or a selection that resolves to
+  nothing. Nothing rewrites an existing choice on upgrade.
+- A session answered by a non-default tier triggers Digest/Recap on a second,
+  different model load under ADR-0014's lazy runtime (see "Digest and Recap"
+  above) — not measured as part of this change.
 
 ## Non-goals
 
