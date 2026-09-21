@@ -54,6 +54,55 @@ async function drain(
 }
 
 describe("runProviderStream", () => {
+  it.each([
+    ["gemini", 20_000],
+    ["local-llama", 90_000],
+  ] as const)("bounds the first chunk for %s at %i ms", async (reasoningMode, limit) => {
+    vi.useFakeTimers();
+    try {
+      const onTimeout = vi.fn();
+      const events = drain(
+        runProviderStream({
+          port: fakePort([], { hang: true }),
+          providerRequest: REQUEST,
+          signal: new AbortController().signal,
+          reasoningMode,
+          onTimeout,
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(limit - 1);
+      expect(onTimeout).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await events).toEqual([{ type: "error", message: ASK_TIMEOUT_MESSAGE }]);
+      expect(onTimeout).toHaveBeenCalledExactlyOnceWith("first-chunk");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the local overall deadline at 120 seconds after an early first chunk", async () => {
+    vi.useFakeTimers();
+    try {
+      const onTimeout = vi.fn();
+      const events = drain(
+        runProviderStream({
+          port: fakePort([{ type: "text-delta", text: "partial" }], { hang: true }),
+          providerRequest: REQUEST,
+          signal: new AbortController().signal,
+          reasoningMode: "local-llama",
+          onTimeout,
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(119_999);
+      expect(onTimeout).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await events).at(-1)).toEqual({ type: "error", message: ASK_TIMEOUT_MESSAGE });
+      expect(onTimeout).toHaveBeenCalledExactlyOnceWith("overall");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("forwards every event and yields nothing extra when the provider sends a terminal done", async () => {
     const port = fakePort([
       { type: "text-delta", text: "hi" },

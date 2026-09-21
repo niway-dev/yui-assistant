@@ -25,8 +25,10 @@ import type {
   ProviderRequest,
 } from "@invisible-assistant/overlay-core/provider-port";
 import type { AskStreamEvent } from "@shared/types/ask";
+import type { ReasoningMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 import {
   ASK_FIRST_CHUNK_TIMEOUT_MS,
+  LOCAL_FIRST_CHUNK_TIMEOUT_MS,
   ASK_NO_TERMINAL_MESSAGE,
   ASK_OVERALL_TIMEOUT_MS,
   ASK_TIMEOUT_MESSAGE,
@@ -39,6 +41,7 @@ export interface ProviderStreamOptions {
   providerRequest: ProviderRequest;
   /** Aborted when the caller cancels (session close, Cancel button, ...). */
   signal: AbortSignal;
+  reasoningMode?: ReasoningMode;
   /** Defaults to the exported `ASK_*_TIMEOUT_MS` constants. */
   deadlines?: { firstChunkMs: number; overallMs: number };
   /** Called once, before the first event is yielded. */
@@ -91,7 +94,10 @@ export async function* runProviderStream(
 
   try {
     const deadlines = options.deadlines ?? {
-      firstChunkMs: ASK_FIRST_CHUNK_TIMEOUT_MS,
+      firstChunkMs:
+        options.reasoningMode === "local-llama"
+          ? LOCAL_FIRST_CHUNK_TIMEOUT_MS
+          : ASK_FIRST_CHUNK_TIMEOUT_MS,
       overallMs: ASK_OVERALL_TIMEOUT_MS,
     };
 
