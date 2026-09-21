@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
+import { TRANSCRIPTION_LANGUAGE } from "@shared/types";
 import { createWhisperServerTranscription } from "./whisper-server-transcription";
 
 let server: Server;
@@ -42,7 +43,7 @@ describe("createWhisperServerTranscription", () => {
     expect(lastBody).toContain('name="file"; filename="segment.wav"');
     expect(lastBody).toContain('name="response_format"\r\n\r\nverbose_json');
     expect(lastBody).toContain('name="temperature"\r\n\r\n0');
-    expect(lastBody).toContain('name="language"\r\n\r\nen');
+    expect(lastBody).toContain(`name="language"\r\n\r\n${TRANSCRIPTION_LANGUAGE}`);
     expect(lastBody).toContain("RIFF");
     expect(result).toEqual({
       text: "Hello there.",

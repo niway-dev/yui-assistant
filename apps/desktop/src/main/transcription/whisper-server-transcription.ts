@@ -2,16 +2,16 @@ import type {
   TranscriptionPort,
   TranscriptionResponse,
 } from "@invisible-assistant/overlay-core/transcription-port";
+import { TRANSCRIPTION_LANGUAGE } from "@shared/types";
 
 /**
  * The one concrete `TranscriptionPort` in this build (spec §3): a direct
  * multipart POST to whisper-server's `/inference`. The language is always
- * sent explicitly. It is locked to English: per-segment `auto` detection
- * misread short or noisy clips as Russian or German and rendered Spanish
- * speech as English translations in the first real sessions (2026-09-21).
- * `verbose_json` is what carries `no_speech_prob` (D25).
+ * sent explicitly, locked to English — see `TRANSCRIPTION_LANGUAGE` in
+ * `src/shared/types/ai.ts` for why and for the single source of truth shared
+ * with Home's "Spoken language" select. `verbose_json` is what carries
+ * `no_speech_prob` (D25).
  */
-export const TRANSCRIPTION_LANGUAGE = "en";
 
 export function createWhisperServerTranscription(
   baseUrl: string,
