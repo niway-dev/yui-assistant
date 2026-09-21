@@ -6946,3 +6946,62 @@ phase: "capture" | "request" | "answer" | "save"; message?: string }`**
   `AskBubble` re-render its `memo` cannot always skip. Left as-is to match the
   existing `onExplain` precedent rather than introduce a different pattern
   for only these two.
+
+## Usable local setup — Whisper and Phi-3.5 reasoning
+
+**Date:** 2026-09-21
+**Status:** implemented and verified in this working tree; not committed or merged.
+
+The runtime-distribution plan merged in PR #48 supplied a design, not an
+installer. The product owner requested a practical, fully local developer setup.
+Installing files alone exposed a second gap: the existing reasoning adapter was
+never given a running server. Both gaps are addressed here (ADR-0014).
+
+### What works now
+
+- Root and desktop `setup:local` / `doctor:local` commands. Setup targets the
+  development app's actual `~/Library/Application Support/desktop` directory by
+  default, supports an explicit `--user-data`, verifies existing weights,
+  resumes downloads, and uses a setup lock. `--rebuild` rebuilds both engines.
+- Whisper v1.9.2 and llama.cpp b10865 built from upstream source with static
+  libraries and embedded Metal shaders. llama's unused web UI and OpenSSL are
+  disabled; `otool -L` confirmed only system dylibs/frameworks in both binaries.
+- `large-v3-turbo` and the existing default Phi-3.5 Mini Instruct Q4_K_M installed.
+  Phi's complete file was downloaded, hashed and sized before its catalog entry
+  was marked verified. Source revision and measurements are in the provenance
+  ledger. Llama 3.1 remains unverified.
+- A registered local reasoning subsystem owns one request's child at a time,
+  starts lazily, queues competing Ask/Recap/digest calls, stops on completion or
+  cancellation, and participates in coordinated quit. Startup uses the existing
+  identity-checked orphan cleanup. No new backend or cloud fallback was added.
+- A real Electron Ask initially hit the 20-second first-chunk deadline. Local
+  requests now allow 90 seconds for queueing, loading and prompt evaluation;
+  overall remains 120 seconds, and cloud first-chunk remains 20 seconds.
+
+### Verification
+
+- `bun run setup:local` completed; a second run reused binaries and verified
+  weights successfully. `--rebuild` also completed.
+- `bun run doctor:local --smoke` passed with both models loaded together:
+  synthetic audio transcribed as "The quick brown fox jumps over the lazy dog
+  near the river." Phi returned a nonempty summary through the production
+  streaming adapter. Both child processes stopped afterwards.
+- `bun run --cwd apps/desktop test:e2e:local`: **1 passed**, real confidential
+  profile through the built Electron app, no Gemini key, local answer returned
+  through the normal Ask path; the runtime record was removed after the answer.
+  The passing run took approximately 29 seconds including app startup/teardown.
+- `bunx playwright test e2e/app.spec.ts` (desktop): **1 passed**; the app also
+  boots with an empty temporary data directory and retains renderer isolation.
+- `bun run verify`: exit 0; lint/format/types pass; desktop **121 passed files,
+  1 skipped; 1057 passed tests, 2 skipped**. Includes queue/cancel/shutdown,
+  actual child cancellation during startup, confidential routing and deadline
+  regression tests.
+
+### Remaining hands-on step and scope
+
+Run `bun run dev:desktop`, select local reasoning (and local Recap separately),
+then try a real conversation with the terminal's Microphone/Screen Recording
+permissions. The automated audio was a replay fixture, not the user's live
+microphone. This verifies runtime operation, not model answer quality or a long
+meeting benchmark. Local Phi is text-only; screenshots still need a vision
+provider. The R2 distribution/signing/install-UI plan remains unimplemented.

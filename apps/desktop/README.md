@@ -33,7 +33,76 @@ bun run package:dev      # unpacked build, for a quick local smoke test
 bun run package:mac      # signed (and notarized) macOS build — see Signing below
 ```
 
-## Where this stands: Phase 2 — Protected overlay
+## Local setup (macOS Apple Silicon)
+
+The app uses **Whisper** for local transcription and **llama.cpp** for local text
+reasoning. Ollama is not required. The runtime-distribution PR merged the design
+and plan; downloadable engine releases are not implemented yet.
+
+From the repository root, with Homebrew and Bun available:
+
+```bash
+xcode-select --install                 # only if command-line tools are missing
+brew install cmake                    # only if CMake is missing
+bun install --frozen-lockfile
+bun run setup:local                   # build both engines; install verified weights
+bun run doctor:local --smoke           # hash files; real transcription + local answer
+bun run dev:desktop
+```
+
+Quit the desktop app before setup. The default target is the development app's
+`~/Library/Application Support/desktop`. For a different Electron `userData`
+directory, pass `--user-data "/absolute/path"` to setup and doctor; a packaged
+app can have a different directory. Setup prints its target before installing.
+
+Installed artifacts:
+
+| Component           | Pin                                                     | Location under `userData`                       |
+| ------------------- | ------------------------------------------------------- | ----------------------------------------------- |
+| Whisper engine      | whisper.cpp `v1.9.2`                                    | `runtimes/whisper-server/v1.9.2/whisper-server` |
+| Transcription model | `large-v3-turbo`, catalog revision + SHA-256            | `models/whisper/ggml-large-v3-turbo.bin`        |
+| Language engine     | llama.cpp `b10865`                                      | `runtimes/llama-server/b10865/llama-server`     |
+| Language model      | Phi-3.5 Mini Instruct Q4_K_M, pinned revision + SHA-256 | `models/llm/Phi-3.5-mini-instruct-Q4_K_M.gguf`  |
+
+Weights total approximately 4 GB. Both binaries are compiled locally with Metal
+support. Re-running setup reuses installed binaries, verifies existing weights,
+and resumes interrupted downloads. A corrupt final file is reported rather than
+overwritten: move that named file aside, then rerun setup. An interrupted build
+can be retried. If setup was forcibly killed, remove its empty
+`<userData>/.local-setup.lock` directory only after confirming no setup is running.
+Use `bun run setup:local --rebuild` to rebuild the engines without downloading
+verified model files again.
+
+`--llm-file "/path/to/Phi-3.5-mini-instruct-Q4_K_M.gguf"` reuses an existing model
+only after its size and hash match the catalog. `--whisper-model small.en` selects
+the smaller English-only transcription model; select the same model in Settings.
+`bun run setup:local --help` lists all options. `doctor:local` is a read-only
+artifact check unless `--smoke` is requested; the smoke run uses temporary PID
+records and synthetic audio, and terminates both engines afterwards.
+
+### First use
+
+1. Open Settings → Language model and confirm Phi-3.5 is on disk.
+2. Choose **local reasoning**; choose local Recap separately if using that action.
+3. Grant **Microphone** and **Screen Recording** permissions to the terminal/IDE
+   launching the development app (see the permission explanation below).
+4. Start a session, speak, and check that transcription appears. Use a **text Ask**
+   to get a local answer. This model does not analyse screenshots.
+
+The language engine is started lazily for each request and stopped afterwards;
+Ask, Recap and digest share a queue. Reloading the model adds latency. Context is
+bounded to 8192 tokens on this developer setup; an oversized request reports an
+error. Local requests have a 90-second first-token budget and a 120-second total
+budget, including queueing and loading. See [ADR-0014](../../docs/adr/0014-request-owned-local-reasoning.md).
+Gemini remains configurable in Settings for cloud/vision requests.
+
+`bun run --cwd apps/desktop test:e2e:local` verifies a real local Ask through the
+built Electron app with a confidential test profile and no Gemini key. It uses
+temporary settings/sessions and symlinks to the installed artifacts. Without
+those artifacts it explicitly skips; `OVERLAY_RUNTIME_USER_DATA` overrides their
+source directory.
+
+## Protected overlay foundation (Phase 2)
 
 The app's one window is now the protected overlay itself (`src/main/overlay/`), not a plain
 shell with an overlay bolted on beside it — see `docs/progress.md`'s Phase 2 entry for why.
@@ -60,8 +129,8 @@ grants are all capture needs. `bun run test:e2e:capture` proves it end to end on
 they are granted, and self-skips elsewhere. The reusable version of all this (TCC model, backend
 decision, probe method) is `general-knowledge/desktop/permissions-and-onboarding.md`.
 
-Audio capture, the live session thread and reasoning are still Phases 4 onward — see
-`docs/execution-plan.md`. The renderer's "Overlay" tab is still Phase 1's placeholder UI.
+Audio capture, the live session thread and reasoning have since been implemented.
+See `docs/progress.md` for the current state; this section describes the overlay foundation.
 
 **Read `docs/progress.md`'s Phase 2 entry and
 [`docs/overlay-acceptance-checklist.md`](docs/overlay-acceptance-checklist.md) before trusting a
