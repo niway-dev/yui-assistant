@@ -5,11 +5,14 @@ import type {
 
 /**
  * The one concrete `TranscriptionPort` in this build (spec §3): a direct
- * multipart POST to whisper-server's `/inference`. `language=auto` is sent
- * explicitly — the server's own default is `en` (verified in v1.9.2's
- * server.cpp), so omitting it would silently transcribe everything as
- * English. `verbose_json` is what carries `no_speech_prob` (D25).
+ * multipart POST to whisper-server's `/inference`. The language is always
+ * sent explicitly. It is locked to English: per-segment `auto` detection
+ * misread short or noisy clips as Russian or German and rendered Spanish
+ * speech as English translations in the first real sessions (2026-09-21).
+ * `verbose_json` is what carries `no_speech_prob` (D25).
  */
+export const TRANSCRIPTION_LANGUAGE = "en";
+
 export function createWhisperServerTranscription(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
@@ -24,7 +27,7 @@ export function createWhisperServerTranscription(
       );
       form.append("response_format", "verbose_json");
       form.append("temperature", "0");
-      form.append("language", "auto");
+      form.append("language", TRANSCRIPTION_LANGUAGE);
       const response = await fetchImpl(`${baseUrl}/inference`, {
         method: "POST",
         body: form,

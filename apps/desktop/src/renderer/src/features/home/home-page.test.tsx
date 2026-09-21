@@ -229,13 +229,13 @@ describe("HomePage", () => {
     expect(within(select).getByText("Display 2 — Dell U2723")).toBeInTheDocument();
   });
 
-  it("has exactly one language option, 'Detect automatically'", () => {
+  it("has exactly one language option, 'English'", () => {
     installFakeApi();
     renderHome();
 
     const select = screen.getByLabelText("Spoken language") as HTMLSelectElement;
     expect(select.options).toHaveLength(1);
-    expect(select.options[0]?.textContent).toBe("Detect automatically");
+    expect(select.options[0]?.textContent).toBe("English");
     expect(screen.getByText(t.languageHint)).toBeInTheDocument();
   });
 

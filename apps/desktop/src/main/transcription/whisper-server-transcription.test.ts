@@ -31,7 +31,7 @@ afterEach(async () => {
 const wav = encodeWav16(new Uint8Array([0, 0, 1, 0]), 16000);
 
 describe("createWhisperServerTranscription", () => {
-  it("posts multipart with file, verbose_json, temperature 0 and language=auto, and maps no_speech_prob", async () => {
+  it("posts multipart with file, verbose_json, temperature 0 and the locked English language, and maps no_speech_prob", async () => {
     nextResponse = {
       text: " Hello there. ",
       language: "en",
@@ -42,7 +42,7 @@ describe("createWhisperServerTranscription", () => {
     expect(lastBody).toContain('name="file"; filename="segment.wav"');
     expect(lastBody).toContain('name="response_format"\r\n\r\nverbose_json');
     expect(lastBody).toContain('name="temperature"\r\n\r\n0');
-    expect(lastBody).toContain('name="language"\r\n\r\nauto');
+    expect(lastBody).toContain('name="language"\r\n\r\nen');
     expect(lastBody).toContain("RIFF");
     expect(result).toEqual({
       text: "Hello there.",

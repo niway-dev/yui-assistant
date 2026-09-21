@@ -467,10 +467,10 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 <Select
                   className={styles.select}
                   aria-label={t("home.language")}
-                  value="auto"
+                  value="en"
                   onChange={() => {}}
                 >
-                  <option value="auto">{t("home.languageAuto")}</option>
+                  <option value="en">{t("home.languageEnglish")}</option>
                 </Select>
               }
             />
