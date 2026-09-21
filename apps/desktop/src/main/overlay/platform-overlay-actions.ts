@@ -21,7 +21,10 @@ export type PlatformOverlayAction =
     }
   | {
       call: "setVisibleOnAllWorkspaces";
-      args: [visible: boolean, options: { visibleOnFullScreen: boolean }];
+      args: [
+        visible: boolean,
+        options: { visibleOnFullScreen: boolean; skipTransformProcessType?: boolean },
+      ];
     }
   | { call: "setSkipTaskbar"; args: [skip: boolean] }
   | { call: "setHiddenInMissionControl"; args: [hidden: boolean] };
@@ -45,7 +48,18 @@ export function platformOverlayActions(
   if (platform === "darwin") {
     return [
       { call: "setAlwaysOnTop", args: [true] },
-      { call: "setVisibleOnAllWorkspaces", args: [true, { visibleOnFullScreen: true }] },
+      // `skipTransformProcessType`: left to its default, this call turns the
+      // whole *process* into a UIElement application — no Dock icon, no entry
+      // in the Cmd+Tab switcher — and it runs when the window is constructed,
+      // i.e. at launch. That made the app unreachable from the switcher while
+      // someone was only configuring it. The window-level collection
+      // behaviours are all this call keeps; the process-level transformation
+      // now follows the session lifecycle instead (`AppSwitcherPresence` in
+      // `windows/window-router.ts`).
+      {
+        call: "setVisibleOnAllWorkspaces",
+        args: [true, { visibleOnFullScreen: true, skipTransformProcessType: true }],
+      },
       { call: "setHiddenInMissionControl", args: [true] },
     ];
   }

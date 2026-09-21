@@ -586,6 +586,16 @@ async function bootstrap(): Promise<void> {
       isVisible: () => panel.window.isVisible(),
     },
     widgetOnly: Boolean(acceptanceMarkerColor),
+    // macOS only: the Dock icon and the Cmd+Tab entry are one process-level
+    // switch (`app.dock` is undefined elsewhere). On Windows the taskbar
+    // entry belongs to the main window, so hiding that window already
+    // unlists the app — the widget and panel are `setSkipTaskbar(true)`.
+    appSwitcherPresence: {
+      setListed: (listed) => {
+        if (listed) void app.dock?.show();
+        else app.dock?.hide();
+      },
+    },
   });
   // Every "bring the app forward" trigger goes through the router: the Dock/
   // taskbar (`app.on("activate")` below), the tray's Show item, and a second

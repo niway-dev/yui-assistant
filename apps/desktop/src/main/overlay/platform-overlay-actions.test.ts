@@ -10,10 +10,13 @@ describe("platformOverlayActions", () => {
     ]);
   });
 
-  it("matches the spec's macOS call list exactly, in order", () => {
+  it("matches the spec's macOS call list exactly, in order — without transforming the process type at construction", () => {
     expect(platformOverlayActions("darwin")).toEqual([
       { call: "setAlwaysOnTop", args: [true] },
-      { call: "setVisibleOnAllWorkspaces", args: [true, { visibleOnFullScreen: true }] },
+      {
+        call: "setVisibleOnAllWorkspaces",
+        args: [true, { visibleOnFullScreen: true, skipTransformProcessType: true }],
+      },
       { call: "setHiddenInMissionControl", args: [true] },
     ]);
   });
