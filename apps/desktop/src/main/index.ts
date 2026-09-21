@@ -8,7 +8,11 @@ import type { Locale } from "@invisible-assistant/i18n";
 import { IPC_CHANNELS, llmCatalogEntry, type AppSurface, type ReasoningMode } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
-import { computeLocalReasoningAvailable, resolveReasoningProvider } from "./ai/reasoning-provider";
+import {
+  computeLocalReasoningAvailable,
+  resolveReasoningProvider,
+  resolveSessionOrSettingsModelId,
+} from "./ai/reasoning-provider";
 import { registerDisplayMediaHandler } from "./capture/display-media-handler";
 import {
   mergeDisableFeaturesSwitch,
@@ -225,11 +229,19 @@ async function bootstrap(): Promise<void> {
   // `computeLocalReasoningAvailable` runs fresh inside this closure on
   // every Ask and every digest, deliberately — not once at bootstrap and
   // cached — so a model that finishes downloading (or a binary that gets
-  // installed) mid-run, or a selection changed in Settings mid-run, is
-  // picked up on the very next call, with no app restart needed and no
-  // stale flag to "optimise" back in later. It is two cheap `stat`-class
-  // filesystem checks on the main process thread, not a hazard worth
-  // trading away for that.
+  // installed) mid-run is picked up on the very next call, with no app
+  // restart needed and no stale flag to "optimise" back in later. It is two
+  // cheap `stat`-class filesystem checks on the main process thread, not a
+  // hazard worth trading away for that.
+  //
+  // A Settings change to the default model is picked up this same way, but
+  // only outside a running session (a digest/recap with no session context,
+  // or before any session has started): once a session is running, its own
+  // Home choice is frozen at `session:start` and wins over the Settings
+  // default for every Ask that session makes — see
+  // `resolveSessionOrSettingsModelId` (`reasoning-provider.ts`) below and
+  // ADR-0015 "Model precedence". A Settings change made mid-session is only
+  // picked up by the next session that starts.
   //
   // I2/N1 (task-5-review.md, task-5-rereview.md): `reasoningMode` is an
   // explicit parameter here, not something this closure reaches out and
@@ -252,8 +264,18 @@ async function bootstrap(): Promise<void> {
     reasoningMode: ReasoningMode,
     sessionLocalModelId?: string,
   ) => {
-    // A session chosen on Home carries its own model; Settings is the default.
-    const localModelId = sessionLocalModelId ?? settings.get().localReasoningModelId;
+    // Model precedence, layer 2 (ADR-0015 "Model precedence"; layer 1 is the
+    // profile `model:` override, resolved inside `resolveLocalModelId` —
+    // `reasoning-provider.ts`): a session chosen on Home carries its own
+    // model and beats the Settings default. Inside a running session the
+    // session's own choice wins even over a later Settings change — the
+    // Settings default is only ever reached when no session is active
+    // (a digest/recap call with no session context, or before any session
+    // has started).
+    const localModelId = resolveSessionOrSettingsModelId(
+      sessionLocalModelId,
+      settings.get().localReasoningModelId,
+    );
     return resolveReasoningProvider(profile, {
       credentialsStore,
       profilesRoot,
@@ -267,8 +289,11 @@ async function bootstrap(): Promise<void> {
       // `resolveLocalModelId` (`reasoning-provider.ts`) can fall back to it
       // instead of the catalog's first entry — read fresh on every call, the
       // same "never cached" contract the availability check just above
-      // keeps, so a selection changed in Settings mid-run is picked up on
-      // the very next Ask/digest with no restart needed.
+      // keeps. Outside a running session, that means a Settings change is
+      // picked up on the very next Ask/digest with no restart needed; inside
+      // a session, `localModelId` above already is that session's own
+      // frozen choice, so this is the session's model winning, not a
+      // Settings change being picked up.
       localReasoningModelId: localModelId,
       // The request-owned port starts and stops the child lazily (ADR-0014).
       localReasoningBaseUrl: null,

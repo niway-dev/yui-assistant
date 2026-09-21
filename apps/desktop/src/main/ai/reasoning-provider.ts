@@ -227,6 +227,26 @@ function resolveLocalModelId(
 }
 
 /**
+ * The second layer of the full precedence chain (ADR-0015 "Model
+ * precedence"): profile `model:` override (D12, resolved inside
+ * {@link resolveLocalModelId} above) beats the session's own Home choice,
+ * which beats the Settings default. `index.ts`'s `resolveProviderWithMode`
+ * calls this to produce the `selectedModelId` it then passes as
+ * {@link ResolveReasoningProviderDeps.localReasoningModelId} — i.e. by the
+ * time {@link resolveLocalModelId} sees `selectedModelId`, this layer has
+ * already run. Pulled out as its own exported, pure function (rather than
+ * left as the inline `sessionLocalModelId ?? settings.get().localReasoningModelId`
+ * it used to be) purely so this layer of the precedence chain has a name and
+ * a direct test, not because its behaviour changed.
+ */
+export function resolveSessionOrSettingsModelId(
+  sessionLocalModelId: string | undefined,
+  settingsDefaultModelId: string,
+): string {
+  return sessionLocalModelId ?? settingsDefaultModelId;
+}
+
+/**
  * Resolves a `ProviderPort` for a profile, or a clear reason it refuses to.
  * Reads the stored credential once, up front — both builders stay plain,
  * synchronous functions (matching `ReasoningSessionDeps`'s own signatures)
