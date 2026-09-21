@@ -11,14 +11,16 @@ export interface SessionDraft {
   setAudioMode(mode: AudioMode): void;
   setCaptureDisplayId(id: string | null): void;
   setReasoningMode(mode: ReasoningMode): void;
+  /** Answers this session with the given local model; Settings keeps the default. */
+  setLocalReasoningModel(modelId: string): void;
 }
 
 /**
- * Home's own local copy of the four capture/engine settings a session
+ * Home's own local copy of the capture/engine settings a session
  * cares about — seeded once from `useSettings().settings` through the same
  * shape main's own `sessionSettingsFrom` (`src/main/session/session-manager.ts`)
  * copies. That function is not imported here: the renderer never imports
- * main-process code, so this is the same four fields, copied rather than
+ * main-process code, so these are the same fields, copied rather than
  * shared.
  *
  * Every edit stays in this hook's own `useState` and is never routed back
@@ -41,6 +43,7 @@ export function useSessionDraft(): SessionDraft {
     captureDisplayId: settings.captureDisplayId,
     transcriptionMode: settings.transcriptionMode,
     reasoningMode: settings.reasoningMode,
+    localReasoningModelId: settings.localReasoningModelId,
   }));
 
   const [profileSlug, setProfileSlugState] = useState("");
@@ -69,6 +72,14 @@ export function useSessionDraft(): SessionDraft {
     setDraft((previous) => ({ ...previous, reasoningMode: mode }));
   }, []);
 
+  const setLocalReasoningModel = useCallback((modelId: string) => {
+    setDraft((previous) => ({
+      ...previous,
+      reasoningMode: "local-llama",
+      localReasoningModelId: modelId,
+    }));
+  }, []);
+
   return {
     settings: draft,
     profileSlug,
@@ -76,5 +87,6 @@ export function useSessionDraft(): SessionDraft {
     setAudioMode,
     setCaptureDisplayId,
     setReasoningMode,
+    setLocalReasoningModel,
   };
 }

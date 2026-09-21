@@ -250,16 +250,17 @@ async function bootstrap(): Promise<void> {
       notesTool?: boolean;
     },
     reasoningMode: ReasoningMode,
-  ) =>
-    resolveReasoningProvider(profile, {
+    sessionLocalModelId?: string,
+  ) => {
+    // A session chosen on Home carries its own model; Settings is the default.
+    const localModelId = sessionLocalModelId ?? settings.get().localReasoningModelId;
+    return resolveReasoningProvider(profile, {
       credentialsStore,
       profilesRoot,
       globalReasoningMode: reasoningMode,
       localReasoningAvailable: computeLocalReasoningAvailable(
         userData,
-        llmCatalogEntry(profile.model?.trim() ?? "") ??
-          llmCatalogEntry(settings.get().localReasoningModelId) ??
-          undefined,
+        llmCatalogEntry(profile.model?.trim() ?? "") ?? llmCatalogEntry(localModelId) ?? undefined,
       ),
       // C1 (final-review.md): the same id `computeLocalReasoningAvailable`
       // above is judged against, threaded through as its own field so
@@ -268,11 +269,12 @@ async function bootstrap(): Promise<void> {
       // same "never cached" contract the availability check just above
       // keeps, so a selection changed in Settings mid-run is picked up on
       // the very next Ask/digest with no restart needed.
-      localReasoningModelId: settings.get().localReasoningModelId,
+      localReasoningModelId: localModelId,
       // The request-owned port starts and stops the child lazily (ADR-0014).
       localReasoningBaseUrl: null,
       localReasoningPort: localReasoning.port,
     });
+  };
 
   /**
    * Two separate builders, not one factory returning two closures —

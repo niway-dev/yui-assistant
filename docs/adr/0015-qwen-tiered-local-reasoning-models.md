@@ -35,6 +35,14 @@ compete for memory during calls.
 - Start `llama-server` with `--reasoning off`. Qwen3.5's template enables
   thinking on this runtime: every model spent its whole token budget on hidden
   reasoning and returned an empty answer. The provider streams `content` only.
+- **Where the model is chosen (owner decision, 2026-09-21):** Settings holds the
+  default local model. Home's "Answers" control lists Gemini and every verified
+  local model by name and tier, for the session about to start. Models that are
+  not installed are shown disabled. The choice is stored in the session's
+  `SessionSettings.localReasoningModelId` and used by that session's Asks. It is
+  never written back to Settings. Digest and Recap keep using the Settings
+  default: their resolvers have no access to the live session (see
+  `session-manager.ts`).
 - The catalog gains an optional `tier` field (`low` | `medium` | `high`), shown in
   Settings with the hardware it suits. Phi-3.5 stays verified as a fallback
   entry, and Llama 3.1 stays unverified.

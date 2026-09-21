@@ -84,7 +84,8 @@ records and synthetic audio, and terminates both engines afterwards.
 
 ### First use
 
-1. Open Settings → Language model and select a Qwen3.5 tier that is on disk.
+1. Open Settings → Language model and choose the default Qwen3.5 tier. Home's
+   **Answers** control can pick another installed model for a single session.
 2. Choose **local reasoning**; choose local Recap separately if using that action.
 3. Grant **Microphone** and **Screen Recording** permissions to the terminal/IDE
    launching the development app (see the permission explanation below).

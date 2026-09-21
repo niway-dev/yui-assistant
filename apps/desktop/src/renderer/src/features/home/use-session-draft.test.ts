@@ -14,7 +14,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("useSessionDraft", () => {
-  it("seeds settings from useSettings(), the same four-field shape main's sessionSettingsFrom copies", () => {
+  it("seeds settings from useSettings(), the same shape main's sessionSettingsFrom copies", () => {
     installFakeApi();
 
     const { result } = renderHook(() => useSessionDraft(), { wrapper });
@@ -24,6 +24,7 @@ describe("useSessionDraft", () => {
       captureDisplayId: null,
       transcriptionMode: "local-whisper",
       reasoningMode: "gemini",
+      localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
     });
   });
 
@@ -56,6 +57,18 @@ describe("useSessionDraft", () => {
     act(() => result.current.setReasoningMode("local-llama"));
 
     expect(result.current.settings.reasoningMode).toBe("local-llama");
+    expect(state.settings.reasoningMode).toBe("gemini");
+  });
+
+  it("setLocalReasoningModel answers this session locally with that model, leaving the default alone", () => {
+    const state = installFakeApi();
+    const { result } = renderHook(() => useSessionDraft(), { wrapper });
+
+    act(() => result.current.setLocalReasoningModel("qwen3.5-2b-instruct"));
+
+    expect(result.current.settings.reasoningMode).toBe("local-llama");
+    expect(result.current.settings.localReasoningModelId).toBe("qwen3.5-2b-instruct");
+    expect(state.settings.localReasoningModelId).toBe(DEFAULT_SETTINGS.localReasoningModelId);
     expect(state.settings.reasoningMode).toBe("gemini");
   });
 

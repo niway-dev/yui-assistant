@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import type { SessionSummary } from "@shared/types";
+import { llmCatalogEntry, type ModelEntry, type SessionSummary } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { HomePage, type HomePageProps } from "./home-page";
@@ -12,6 +12,12 @@ import { HomePage, type HomePageProps } from "./home-page";
  * hardcoding English copy a second time, so a future wording change cannot
  * silently pass a stale test. */
 const t = messages.en.home;
+
+function requireLlm(id: string): ModelEntry {
+  const entry = llmCatalogEntry(id);
+  if (!entry) throw new Error(`home-page.test.tsx: catalog is missing "${id}"`);
+  return entry;
+}
 
 const PRIMARY = {
   id: "1",
@@ -129,42 +135,59 @@ describe("HomePage", () => {
     expect(screen.getByText(t.transcriptModelHint)).toBeInTheDocument();
   });
 
-  it("shows the Gemini option enabled and the local option disabled, with a real reason, when no local model can run", async () => {
-    installFakeApi({ llmReasoningAvailable: false, geminiHasKey: true });
+  it("lists each verified local model by name and tier, disabling one that is not installed", async () => {
+    installFakeApi({
+      geminiHasKey: true,
+      llmModels: [
+        { entry: requireLlm("qwen3.5-4b-instruct"), onDisk: true, ready: true },
+        { entry: requireLlm("qwen3.5-9b-instruct"), onDisk: false, ready: false },
+        { entry: requireLlm("llama-3.1-8b-instruct"), onDisk: false, ready: false },
+      ],
+    });
     renderHome();
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
-    const gemini = within(select).getByText(t.answerGemini) as HTMLOptionElement;
-    await waitFor(() => {
-      const local = within(select).getByText(
-        (_, element) => Boolean(element?.textContent?.includes(t.answerLocalModel)),
-        { selector: "option" },
-      ) as HTMLOptionElement;
-      expect(local.disabled).toBe(true);
-      expect(local.textContent).toMatch(t.answerLocalModelUnavailable);
-      // The stale "not built yet" wording is gone — this option is built,
-      // just not runnable in this build yet.
-      expect(local.textContent).not.toMatch(t.notBuilt);
-    });
-    expect(gemini.disabled).toBe(false);
+    const balanced = (await within(select).findByText(
+      "This Mac · qwen3.5-4b-instruct · Balanced",
+    )) as HTMLOptionElement;
+    const heavy = within(select).getByText(
+      "This Mac · qwen3.5-9b-instruct · Heavy — not installed",
+    ) as HTMLOptionElement;
+
+    expect((within(select).getByText(t.answerGemini) as HTMLOptionElement).disabled).toBe(false);
+    expect(balanced.disabled).toBe(false);
+    expect(heavy.disabled).toBe(true);
+    // An unverified entry cannot run at all, so Home does not offer it.
+    expect(within(select).queryByText(/llama-3\.1/)).not.toBeInTheDocument();
     expect(screen.getByText(t.answerModelHint)).toBeInTheDocument();
   });
 
-  it("enables the local option, with no note, once a local model can actually run", async () => {
+  it("starts the session with the local model picked on Home, leaving the Settings default untouched", async () => {
     const user = userEvent.setup();
-    installFakeApi({ llmReasoningAvailable: true });
+    const state = installFakeApi({
+      profiles: [{ name: "Acme — renewal call" }],
+      displays: [DISPLAY],
+      llmModels: [
+        { entry: requireLlm("qwen3.5-2b-instruct"), onDisk: true, ready: true },
+        { entry: requireLlm("qwen3.5-4b-instruct"), onDisk: true, ready: true },
+      ],
+    });
     renderHome();
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
-    await waitFor(() => {
-      const local = within(select).getByText(t.answerLocalModel) as HTMLOptionElement;
-      expect(local.disabled).toBe(false);
-    });
+    await within(select).findByText("This Mac · qwen3.5-2b-instruct · Light");
+    await user.selectOptions(select, "local:qwen3.5-2b-instruct");
+    expect(select.value).toBe("local:qwen3.5-2b-instruct");
 
-    // Selecting it actually changes the draft — an enabled-but-inert
-    // control would be worse than the disabled state it replaces.
-    await user.selectOptions(select, t.answerLocalModel);
-    expect(select.value).toBe("local-llama");
+    fireEvent.click(await screen.findByRole("button", { name: "Start session" }));
+
+    await waitFor(() =>
+      expect(state.sessionStarts.at(-1)?.settings).toMatchObject({
+        reasoningMode: "local-llama",
+        localReasoningModelId: "qwen3.5-2b-instruct",
+      }),
+    );
+    expect(state.settings.localReasoningModelId).toBe(DEFAULT_SETTINGS.localReasoningModelId);
   });
 
   it("shows the profile select with its name and the summary counts from profiles.get", async () => {
@@ -268,7 +291,7 @@ describe("HomePage", () => {
     expect(state.settings.audioMode).toBe("both");
   });
 
-  it("starts a session with the draft's four settings and shows 'Preparing…' while pending", async () => {
+  it("starts a session with the draft's settings and shows 'Preparing…' while pending", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       profiles: [{ name: "Acme — renewal call" }],
@@ -292,6 +315,7 @@ describe("HomePage", () => {
           captureDisplayId: "7",
           transcriptionMode: "local-whisper",
           reasoningMode: "gemini",
+          localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
         },
       }),
     );

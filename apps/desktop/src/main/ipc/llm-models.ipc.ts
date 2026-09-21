@@ -36,6 +36,7 @@ export function registerLlmModelsIpc(options: RegisterLlmModelsIpcOptions): void
     return LLM_CATALOG.models.map((entry) => ({
       entry,
       onDisk: existsSync(llamaModelPath(userData, entry.file)),
+      ready: computeAvailable(userData, entry),
     }));
   }
 

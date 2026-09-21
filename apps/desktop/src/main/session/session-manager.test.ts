@@ -123,6 +123,33 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     expect(calls).toEqual(["local-llama"]);
   });
 
+  it("buildAskProviderResolver passes the live session's own local model, and none without a session", async () => {
+    const models: Array<string | undefined> = [];
+    let session: CurrentSession | null = {
+      ...currentSession("local-llama"),
+      settings: {
+        ...DEFAULTS,
+        reasoningMode: "local-llama",
+        localReasoningModelId: "qwen3.5-2b-instruct",
+      },
+    };
+    const resolveProviderForAsk = buildAskProviderResolver({
+      getCurrentSession: () => session,
+      getGlobalReasoningMode: () => "gemini",
+      resolveProviderWithMode: async (_profile, _mode, localReasoningModelId) => {
+        models.push(localReasoningModelId);
+        return OK_RESULT;
+      },
+    });
+
+    await resolveProviderForAsk({ slug: "session-b-profile", confidential: false });
+    session = null;
+    await resolveProviderForAsk({ slug: "session-b-profile", confidential: false });
+
+    // Without a session, the composition root falls back to the Settings default.
+    expect(models).toEqual(["qwen3.5-2b-instruct", undefined]);
+  });
+
   /**
    * Reproduces the re-reviewer's own probe against a real `SessionManager`:
    * session A closes (its own automatic digest completes), session B

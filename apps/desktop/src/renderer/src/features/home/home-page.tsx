@@ -2,9 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { type MessageKey, useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { Monitor, Play, ShieldCheck, ShieldOff } from "lucide-react";
 import {
-  isReasoningMode,
+  isRunnable,
   type AudioMode,
   type CaptureDisplayOption,
+  type LlmModelState,
+  type ModelTier,
   type TranscriptionMode,
   type ReasoningMode,
 } from "@shared/types";
@@ -140,6 +142,19 @@ export interface HomePageProps {
   onOpenHistory: (sessionId?: string) => void;
 }
 
+const GEMINI_ANSWER_VALUE = "gemini" satisfies ReasoningMode;
+const LOCAL_ANSWER_PREFIX = "local:";
+
+function localAnswerValue(modelId: string): string {
+  return `${LOCAL_ANSWER_PREFIX}${modelId}`;
+}
+
+const ANSWER_TIER_KEYS = {
+  low: "home.answerTierLow",
+  medium: "home.answerTierMedium",
+  high: "home.answerTierHigh",
+} as const satisfies Record<ModelTier, MessageKey>;
+
 /**
  * Home — "Start a session". One job: start a session with the right
  * settings. Everything on it is either a per-session override, seeded from
@@ -155,8 +170,9 @@ export interface HomePageProps {
  * genuinely cannot run at all (Cloud, Gemini Live streaming) — shown
  * disabled with `home.notBuilt` rather than hidden, so the product's whole
  * shape stays visible. The local answer model is different in kind: it is
- * built, so it is disabled only while `llmModels.available()` reports no
- * local model can actually run, with that real reason as its note. Because
+ * built, so each verified local model is listed by name and tier, disabled
+ * only while `llmModels.list()` reports it is not ready to run. The choice
+ * belongs to this session; Settings keeps the default. Because
  * Cloud cannot be selected, the model lists do not swap with it yet; the
  * day a setting backs "Runs on", each mode gets its own two lists and no
  * single combined dropdown.
@@ -173,13 +189,11 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [starting, setStarting] = useState(false);
-  // Whether *this build* can actually run local reasoning right now — the
-  // same real state (`llmModels.available()`) Settings' language-model
-  // section reads, not a hardcoded disable. Starts `false`, the honest
-  // default until the fetch resolves, and is re-fetched on every mount so
-  // returning to Home after a model becomes available reflects it without
-  // an app restart.
-  const [localReasoningAvailable, setLocalReasoningAvailable] = useState(false);
+  // Which local models can actually run right now — the same real state
+  // (`llmModels.list()`) Settings' language-model section reads. Empty until
+  // the fetch resolves, and re-fetched on every mount so returning to Home
+  // after installing a model reflects it without an app restart.
+  const [localModels, setLocalModels] = useState<LlmModelState[]>([]);
   // Whether a Gemini key is stored — `null` until the read resolves, so the
   // "add a key" note never flashes for a person who has one. Re-read on
   // every mount: coming back from Settings after pasting one shows it.
@@ -194,7 +208,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   }, []);
 
   useEffect(() => {
-    void window.api.llmModels.available().then(setLocalReasoningAvailable);
+    void window.api.llmModels.list().then(setLocalModels);
   }, []);
 
   useEffect(() => {
@@ -362,28 +376,33 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 <Select
                   className={styles.select}
                   aria-label={t("home.answerModel")}
-                  value={draft.settings.reasoningMode}
+                  value={
+                    draft.settings.reasoningMode === "gemini"
+                      ? GEMINI_ANSWER_VALUE
+                      : localAnswerValue(draft.settings.localReasoningModelId ?? "")
+                  }
                   onChange={(event) => {
                     const next = event.target.value;
-                    if (isReasoningMode(next)) draft.setReasoningMode(next);
+                    if (next === GEMINI_ANSWER_VALUE) draft.setReasoningMode("gemini");
+                    else if (next.startsWith(LOCAL_ANSWER_PREFIX))
+                      draft.setLocalReasoningModel(next.slice(LOCAL_ANSWER_PREFIX.length));
                   }}
                 >
-                  <option value={"gemini" satisfies ReasoningMode}>{t("home.answerGemini")}</option>
-                  {/* Driven by the same real state Settings' language-model
-                      section reads (`llmModels.available()`) — not a
-                      hardcoded disable. It becomes selectable the moment a
-                      model is both verified and downloaded, with no code
-                      change here; until then it stays disabled, but for a
-                      true reason rather than "not built yet" — this option
-                      is built, there is just no model ready. */}
-                  <option
-                    value={"local-llama" satisfies ReasoningMode}
-                    disabled={!localReasoningAvailable}
-                  >
-                    {localReasoningAvailable
-                      ? t("home.answerLocalModel")
-                      : `${t("home.answerLocalModel")} — ${t("home.answerLocalModelUnavailable")}`}
-                  </option>
+                  <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
+                  {/* Every verified local model, by name and tier. One that
+                      is not installed stays visible but disabled, saying so,
+                      rather than disappearing. */}
+                  {localModels
+                    .filter((model) => isRunnable(model.entry))
+                    .map(({ entry, ready }) => {
+                      const tier = entry.tier ? ` · ${t(ANSWER_TIER_KEYS[entry.tier])}` : "";
+                      const label = `${t("home.answerLocalOption", { model: entry.id })}${tier}`;
+                      return (
+                        <option key={entry.id} value={localAnswerValue(entry.id)} disabled={!ready}>
+                          {ready ? label : `${label} — ${t("home.answerLocalNotReady")}`}
+                        </option>
+                      );
+                    })}
                 </Select>
               }
               // Spec §5.3: no key for the provider → the note becomes the
