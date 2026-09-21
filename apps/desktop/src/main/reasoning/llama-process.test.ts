@@ -212,6 +212,37 @@ describe("startLlamaServer", () => {
     }
   });
 
+  // The single most fragile line of the Qwen3.5 tiers change: without
+  // `--reasoning off`, a thinking model spends its whole budget in hidden
+  // reasoning and streams back an empty answer (see the comment above
+  // llamaArgs in llama-process.ts). A future "clean up flags" edit could
+  // drop it silently unless a test pins the exact spawn argv.
+  it("spawns llama-server with --reasoning off, --no-webui, and -c <contextSize>", async () => {
+    const handle = await startLlamaServer({ ...base(), pollIntervalMs: 20, contextSize: 8192 });
+    try {
+      const response = await fetch(`${handle.baseUrl}/argv`);
+      const argv: string[] = await response.json();
+      expect(argv).toEqual(expect.arrayContaining(["--reasoning", "off"]));
+      expect(argv).toContain("--no-webui");
+      const contextIndex = argv.indexOf("-c");
+      expect(contextIndex).toBeGreaterThanOrEqual(0);
+      expect(argv[contextIndex + 1]).toBe("8192");
+    } finally {
+      await handle.stop();
+    }
+  });
+
+  it("omits -c when contextSize is not given", async () => {
+    const handle = await startLlamaServer({ ...base(), pollIntervalMs: 20 });
+    try {
+      const response = await fetch(`${handle.baseUrl}/argv`);
+      const argv: string[] = await response.json();
+      expect(argv).not.toContain("-c");
+    } finally {
+      await handle.stop();
+    }
+  });
+
   it("bounds each /health request so a child that never answers still hits the deadline", async () => {
     process.env.FAKE_HEALTH_HANG = "1";
     try {

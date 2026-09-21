@@ -33,6 +33,14 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify(ready ? { status: "ok" } : { status: "loading model" }));
     return;
   }
+  // Echoes back the argv this process was spawned with, so a test can
+  // assert on the exact flags startLlamaServer() builds (e.g. `--reasoning
+  // off`) without parsing stderr or reimplementing the real binary's CLI.
+  if (req.url === "/argv") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(args));
+    return;
+  }
   res.writeHead(404);
   res.end();
 });
