@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
+import { DEFAULT_LLM_MODEL_ID, llmCatalogEntry } from "../src/shared/models/llm-catalog";
 import {
   llamaBinaryPath,
   llamaModelPath,
@@ -21,7 +22,7 @@ test("a confidential profile gets a real local answer through the built app with
   test.skip(
     !existsSync(llamaBinaryPath(runtimeData)) ||
       !existsSync(whisperBinaryPath(runtimeData)) ||
-      !existsSync(llamaModelPath(runtimeData, "Phi-3.5-mini-instruct-Q4_K_M.gguf")),
+      !existsSync(llamaModelPath(runtimeData, llmCatalogEntry(DEFAULT_LLM_MODEL_ID)!.file)),
     "run bun run setup:local first",
   );
   test.setTimeout(240_000);

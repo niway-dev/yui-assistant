@@ -21,8 +21,8 @@ export interface RegisterLlmModelsIpcOptions {
  * always fully verified, so it never had to draw an unmeasured row.
  *
  * Deliberately narrower than `models.ipc.ts`: no `download`/`remove` here.
- * The developer setup installs the verified Phi-3.5 entry from its pinned
- * source. In-app language-model downloads/removal remain a separate task.
+ * The developer setup installs verified catalog entries from their pinned
+ * sources. In-app language-model downloads/removal remain a separate task.
  *
  * Every id arriving over IPC is untrusted input, resolved through
  * `llmCatalogEntry` before it ever becomes a path — the same discipline

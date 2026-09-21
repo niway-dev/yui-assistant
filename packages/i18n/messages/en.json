@@ -119,6 +119,9 @@
     "notDownloaded": "Not downloaded",
     "unverified": "Size not verified yet",
     "blockedBySession": "Selection pauses while a session is running.",
+    "tierLow": "Light — for 8 GB Macs; fastest, simpler answers",
+    "tierMedium": "Balanced — recommended for 16 GB or more",
+    "tierHigh": "Heavy — for 24 GB or more; best answers, about twice as slow",
     "multilingual": "All languages",
     "languages": "Languages: {languages}"
   },

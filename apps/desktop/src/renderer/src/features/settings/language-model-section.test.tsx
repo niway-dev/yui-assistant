@@ -53,6 +53,22 @@ describe("LanguageModelSection", () => {
     expect(screen.getByText(`Languages: ${LLAMA.languages.join(", ")}`)).toBeInTheDocument();
   });
 
+  it("labels each Qwen tier with the hardware it is meant for", async () => {
+    const tiers = ["qwen3.5-2b-instruct", "qwen3.5-4b-instruct", "qwen3.5-9b-instruct"].map(
+      (id) => ({ entry: requireCatalogEntry(id), onDisk: true }),
+    );
+    installFakeApi({ llmModels: tiers });
+    renderWithProviders(<LanguageModelSection />);
+
+    expect(
+      await screen.findByText("Light — for 8 GB Macs; fastest, simpler answers"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Balanced — recommended for 16 GB or more")).toBeInTheDocument();
+    expect(
+      screen.getByText("Heavy — for 24 GB or more; best answers, about twice as slow"),
+    ).toBeInTheDocument();
+  });
+
   it("draws an unverified entry disabled, says its size has not been verified, and offers no Download", async () => {
     installFakeApi({ llmModels: seedModels() });
     renderWithProviders(<LanguageModelSection />);

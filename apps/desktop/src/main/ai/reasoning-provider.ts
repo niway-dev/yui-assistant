@@ -155,7 +155,7 @@ function defaultLlmCatalogEntry(): ModelEntry {
  * 3. The `llama-server` runtime binary this app expects is present at that
  *    same fixed layout (`llamaBinaryPath`).
  *
- * The developer setup verifies and installs Phi-3.5. Other unmeasured
+ * The developer setup installs verified entries. Other unmeasured
  * entries remain unavailable, even if somebody places a file at their path.
  *
  * `entry` defaults to `defaultLlmCatalogEntry()` only as a fallback for a

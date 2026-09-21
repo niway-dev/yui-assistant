@@ -178,6 +178,10 @@ export async function startLlamaServer(
     // This process serves the app's own API calls only; the browser UI
     // llama-server would otherwise serve is neither needed nor wanted here.
     "--no-webui",
+    // Thinking models (Qwen3.5) otherwise spend the whole budget in hidden
+    // reasoning and return an empty answer; the app streams answers only.
+    "--reasoning",
+    "off",
     ...(options.contextSize !== undefined ? ["-c", String(options.contextSize)] : []),
   ];
   const file = options.command?.file ?? options.binaryPath;
