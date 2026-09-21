@@ -91,6 +91,22 @@ describe("startLlamaServer", () => {
     await expect(readFile(llamaRecordPath(userData), "utf8")).rejects.toThrow();
   });
 
+  it("cancels model loading and reaps the child before rejecting", async () => {
+    const controller = new AbortController();
+    let pid = 0;
+    const fetchImpl = (async () => {
+      pid = JSON.parse(await readFile(llamaRecordPath(userData), "utf8")).pid;
+      controller.abort(new Error("loading cancelled"));
+      return new Response("loading", { status: 503 });
+    }) as typeof fetch;
+    await expect(
+      startLlamaServer({ ...base(), pollIntervalMs: 20, fetchImpl, signal: controller.signal }),
+    ).rejects.toThrow("loading cancelled");
+    expect(pid).toBeGreaterThan(0);
+    expect(() => process.kill(pid, 0)).toThrow();
+    await expect(readFile(llamaRecordPath(userData), "utf8")).rejects.toThrow();
+  });
+
   it("gives up after readinessTimeoutMs with the stderr tail and kills the child", async () => {
     process.env.FAKE_LOADING_MS = "5000";
     try {

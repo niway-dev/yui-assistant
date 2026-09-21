@@ -29,6 +29,7 @@ import {
   type ReasoningSessionResult,
 } from "@invisible-assistant/overlay-core/reasoning-session";
 import type { ReasoningMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+import type { ProviderPort } from "@invisible-assistant/overlay-core/provider-port";
 import {
   isRunnable,
   LLM_CATALOG,
@@ -93,6 +94,8 @@ export interface ResolveReasoningProviderDeps {
    * since there is nothing to send a request to.
    */
   localReasoningBaseUrl: string | null;
+  /** Production's request-owned runtime; the URL seam remains useful for adapter tests. */
+  localReasoningPort?: ProviderPort;
   /**
    * `AppSettings.localReasoningModelId` — the same catalog entry id
    * `index.ts` already resolves and passes to {@link computeLocalReasoningAvailable}
@@ -152,12 +155,8 @@ function defaultLlmCatalogEntry(): ModelEntry {
  * 3. The `llama-server` runtime binary this app expects is present at that
  *    same fixed layout (`llamaBinaryPath`).
  *
- * Every catalog entry ships `verified: false` as of this task — the
- * catalog is deliberately unmeasured, so no entry can pass step 1 yet (see
- * `llm-catalog.ts`'s own doc comment) — which means this reports `false` in
- * every real build today, honestly. It starts reporting `true` on its own,
- * with no code change here, the moment a later task ships a verified entry,
- * downloads its weights, and installs the binary.
+ * The developer setup verifies and installs Phi-3.5. Other unmeasured
+ * entries remain unavailable, even if somebody places a file at their path.
  *
  * `entry` defaults to `defaultLlmCatalogEntry()` only as a fallback for a
  * caller with no real selection to pass (tests, mainly) — `index.ts`'s own
@@ -280,10 +279,10 @@ export async function resolveReasoningProvider(
           return {
             ok: false,
             reason:
-              "No local model is ready to run yet — none in this catalog can be downloaded in this build yet.",
+              "The selected local model or llama-server is missing. Run bun run setup:local from the repository root.",
           };
         }
-        if (!deps.localReasoningBaseUrl) {
+        if (!deps.localReasoningPort && !deps.localReasoningBaseUrl) {
           return {
             ok: false,
             reason: "The local model server is not running yet.",
@@ -301,7 +300,7 @@ export async function resolveReasoningProvider(
         }
         return {
           ok: true,
-          port: createLocalProvider(deps.localReasoningBaseUrl),
+          port: deps.localReasoningPort ?? createLocalProvider(deps.localReasoningBaseUrl!),
           modelId,
         };
       },

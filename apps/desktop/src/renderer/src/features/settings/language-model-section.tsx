@@ -18,16 +18,15 @@ import styles from "./catalog-row.module.css";
  * It does not share `model-section.tsx`'s row component, because the two
  * catalogs have a genuinely different readiness axis. `WHISPER_CATALOG` is
  * always fully verified — "on disk or not" is the only question a Whisper
- * row ever asks. `LLM_CATALOG` ships every entry `verified: false` today
- * (`llm-catalog.ts`'s own doc comment): most rows here have *no* size to
- * show, no download to offer, and are drawn inert on purpose. Forcing one
+ * row ever asks. `LLM_CATALOG` also includes unverified entries: those rows
+ * have no measured size and are drawn inert on purpose. Forcing one
  * shared row component to also carry that branch would be exactly the
  * "wrapper that fits both by accident" the plan's own self-review warns
  * against — see this file's `LanguageModelRow` instead.
  *
  * There is no Download/Delete here at all, unlike `model-section.tsx`:
- * `window.api.llmModels` ships only `list`/`available` — no shipped catalog
- * entry carries a download source yet (Task 7, deferred). See
+ * `window.api.llmModels` ships only `list`/`available`; the developer setup
+ * installs Phi-3.5 from its pinned source. In-app downloads remain deferred. See
  * `IPC_CHANNELS.llmModelsList`'s own doc comment.
  *
  * Selection here writes `AppSettings.localReasoningModelId` — the exact

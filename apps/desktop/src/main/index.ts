@@ -35,6 +35,7 @@ import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { installLogging } from "./observability/install";
+import { registerLocalReasoning } from "./reasoning/local-reasoning";
 import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
@@ -213,12 +214,8 @@ async function bootstrap(): Promise<void> {
   // `AppSettings.localReasoningModelId`, chosen in Settings' language-model
   // control (Phase 11 Task 5) exactly the way `transcriptionModelId`
   // already drives the Whisper side: it has been verified AND its weight
-  // file sits on disk AND the `llama-server` binary is present. Every
-  // catalog entry ships `verified: false` as of this task (the catalog is
-  // deliberately unmeasured — see `llm-catalog.ts`'s own doc comment), so
-  // this reports `false` in every real build today regardless of disk
-  // state or selection — the same honest refusal as before, now backed by
-  // a real check instead of a hardcoded constant.
+  // file sits on disk AND the `llama-server` binary is present. A catalog
+  // profile override is checked against its own artifacts, not the default.
   // `reasoning-provider.ts`/`reasoning-session.ts` both take it as a real
   // parameter, so this remains the one place that decides what to pass.
   // Digest (Phase 9) reuses the same `resolveProviderWithMode` core — see
@@ -244,6 +241,7 @@ async function bootstrap(): Promise<void> {
   // choice and not the global preference either. See
   // `resolveProviderForAsk`/`resolveProviderForDigest` below for which
   // value each path passes and why.
+  const localReasoning = await registerLocalReasoning({ userData });
   const resolveProviderWithMode = (
     profile: {
       slug: string;
@@ -259,7 +257,9 @@ async function bootstrap(): Promise<void> {
       globalReasoningMode: reasoningMode,
       localReasoningAvailable: computeLocalReasoningAvailable(
         userData,
-        llmCatalogEntry(settings.get().localReasoningModelId) ?? undefined,
+        llmCatalogEntry(profile.model?.trim() ?? "") ??
+          llmCatalogEntry(settings.get().localReasoningModelId) ??
+          undefined,
       ),
       // C1 (final-review.md): the same id `computeLocalReasoningAvailable`
       // above is judged against, threaded through as its own field so
@@ -269,15 +269,9 @@ async function bootstrap(): Promise<void> {
       // keeps, so a selection changed in Settings mid-run is picked up on
       // the very next Ask/digest with no restart needed.
       localReasoningModelId: settings.get().localReasoningModelId,
-      // No task in this block starts `llama-server` — the catalog ships
-      // unverified on purpose (see `computeLocalReasoningAvailable`'s own
-      // doc comment), so there is no model on disk yet and nothing to
-      // start. A later block starts the server and fills this in with its
-      // real `baseUrl`; until then this is `null`, honestly, rather than a
-      // wiring gap that happens to read as "done" — see
-      // `docs/superpowers/plans/2026-09-08-local-reasoning.md`'s "Also
-      // outside this block: nothing here starts the server" section.
+      // The request-owned port starts and stops the child lazily (ADR-0014).
       localReasoningBaseUrl: null,
+      localReasoningPort: localReasoning.port,
     });
 
   /**
@@ -803,9 +797,12 @@ async function bootstrap(): Promise<void> {
     if (quitCoordinated) return;
     event.preventDefault();
     quitCoordinated = true;
-    void transcriptionService
-      .stop({ awaitChild: true })
-      .finally(() => setImmediate(() => app.quit()));
+    askIpc.abortAll();
+    recapIpc.abortAll();
+    void Promise.allSettled([
+      transcriptionService.stop({ awaitChild: true }),
+      localReasoning.stop(),
+    ]).finally(() => setImmediate(() => app.quit()));
   });
 
   tray = createTray({

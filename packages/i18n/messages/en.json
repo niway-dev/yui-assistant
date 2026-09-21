@@ -114,7 +114,7 @@
     "hint": "Answers your questions from what you gave it — runs on this machine, once a model is downloaded.",
     "nextSession": "Next session reasons with: {model}",
     "select": "Use {model} next session",
-    "notDownloadableYet": "No model in this catalog has been measured yet, so none can be downloaded in this build.",
+    "notDownloadableYet": "For local development, install the verified model and engine with bun run setup:local from the repository root, then restart the app. In-app language-model downloads are not available yet.",
     "onDisk": "On this machine",
     "notDownloaded": "Not downloaded",
     "unverified": "Size not verified yet",

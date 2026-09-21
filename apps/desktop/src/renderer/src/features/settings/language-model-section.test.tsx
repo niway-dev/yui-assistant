@@ -17,11 +17,8 @@ const PHI = requireCatalogEntry("phi-3.5-mini-instruct");
 const LLAMA = requireCatalogEntry("llama-3.1-8b-instruct");
 
 /**
- * The shipped catalog carries no verified entry yet (`llm-catalog.ts`'s own
- * doc comment — Task 7 is deferred). This fixture is the same seam
- * `reasoning-provider.test.ts` already relies on to exercise the "happy
- * path" without a real 1.5 GB download: a verified entry the real catalog
- * does not ship.
+ * A synthetic verified entry exercises selection and size rendering without
+ * coupling the UI contract to the default model's measured file size.
  */
 const VERIFIED_FIXTURE: ModelEntry = {
   ...LLAMA,
@@ -60,9 +57,10 @@ describe("LanguageModelSection", () => {
     installFakeApi({ llmModels: seedModels() });
     renderWithProviders(<LanguageModelSection />);
 
-    expect(await screen.findAllByText("Size not verified yet")).toHaveLength(2);
+    expect(await screen.findAllByText("Size not verified yet")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
-    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    expect(screen.getByRole("radio", { name: new RegExp(LLAMA.id) })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: new RegExp(PHI.id) })).toBeEnabled();
   });
 
   it("shows a real size for a verified entry, but offers no Download or Delete — the surface ships list and available only", async () => {
@@ -80,14 +78,12 @@ describe("LanguageModelSection", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
-  it("tells the person nothing in this catalog can be downloaded in this build", async () => {
+  it("points to developer setup while in-app downloads remain unavailable", async () => {
     installFakeApi({ llmModels: seedModels() });
     renderWithProviders(<LanguageModelSection />);
 
     expect(
-      await screen.findByText(
-        "No model in this catalog has been measured yet, so none can be downloaded in this build.",
-      ),
+      await screen.findByText(/install the verified model and engine with bun run setup:local/),
     ).toBeInTheDocument();
   });
 

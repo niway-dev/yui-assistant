@@ -114,7 +114,7 @@
     "hint": "Responde tus preguntas a partir de lo que le diste — se ejecuta en esta máquina, una vez descargado un modelo.",
     "nextSession": "La próxima sesión razona con: {model}",
     "select": "Usar {model} en la próxima sesión",
-    "notDownloadableYet": "Ningún modelo de este catálogo se ha medido todavía, así que ninguno se puede descargar en esta versión.",
+    "notDownloadableYet": "Para desarrollo local, instala el modelo verificado y el motor con bun run setup:local desde la raíz del repositorio y reinicia la app. La descarga de modelos de lenguaje desde la app aún no está disponible.",
     "onDisk": "En esta máquina",
     "notDownloaded": "Sin descargar",
     "unverified": "Tamaño aún no verificado",

@@ -135,6 +135,29 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
 });
 
 describe("resolveReasoningProvider — routes to the local ProviderPort when the resolved mode is local-llama", () => {
+  it("routes a confidential request through the managed port without constructing a cloud provider", async () => {
+    const port = {
+      sendToProvider: async function* () {
+        yield { type: "done" as const, text: "local", finishReason: "stop" as const };
+      },
+    };
+    const result = await resolveReasoningProvider(
+      { slug: "private", confidential: true },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: null,
+        localReasoningPort: port,
+        localReasoningModelId: "phi-3.5-mini-instruct",
+      },
+    );
+    expect(result).toMatchObject({ ok: true, port, reasoningMode: "local-llama" });
+    expect(createGeminiSdkClient).not.toHaveBeenCalled();
+    expect(createGeminiProvider).not.toHaveBeenCalled();
+    expect(createLocalProvider).not.toHaveBeenCalled();
+  });
   it("returns the local port for a confidential profile once local reasoning is available and a server is running, never touching Gemini", async () => {
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: true, model: null },
@@ -408,7 +431,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     // in this build (I3), not drift back toward "download one in Settings"
     // silently.
     expect(noModel.reason).toBe(
-      "No local model is ready to run yet — none in this catalog can be downloaded in this build yet.",
+      "The selected local model or llama-server is missing. Run bun run setup:local from the repository root.",
     );
     expect(noModel.reason).not.toBe(noServer.reason);
     expect(createLocalProvider).not.toHaveBeenCalled();
@@ -451,7 +474,7 @@ describe("computeLocalReasoningAvailable — availability from a real catalog en
     await rm(userData, { recursive: true, force: true });
   });
 
-  it("reports false against the real, shipped catalog — every entry is unverified as of this task", () => {
+  it("reports false against the shipped catalog when no artifacts are installed", () => {
     expect(computeLocalReasoningAvailable(userData)).toBe(false);
   });
 

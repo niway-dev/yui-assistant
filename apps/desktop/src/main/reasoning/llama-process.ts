@@ -51,6 +51,7 @@ export interface LlamaServerHandle {
 }
 
 export interface StartLlamaServerOptions {
+  signal?: AbortSignal;
   binaryPath: string;
   modelPath: string;
   userData: string;
@@ -158,6 +159,7 @@ async function removeRecordOfRun(
 export async function startLlamaServer(
   options: StartLlamaServerOptions,
 ): Promise<LlamaServerHandle> {
+  options.signal?.throwIfAborted();
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
   const port = await (options.findFreePort ?? findFreePort)();
@@ -249,6 +251,10 @@ export async function startLlamaServer(
 
   const deadline = now() + readinessTimeoutMs;
   while (now() < deadline) {
+    if (options.signal?.aborted) {
+      await stop();
+      throw options.signal.reason;
+    }
     if (exitedEarly !== undefined) {
       await stop();
       throw spawnError
