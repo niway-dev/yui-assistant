@@ -2,7 +2,12 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import { llmCatalogEntry, type ModelEntry, type SessionSummary } from "@shared/types";
+import {
+  llmCatalogEntry,
+  type AppSettings,
+  type ModelEntry,
+  type SessionSummary,
+} from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { HomePage, type HomePageProps } from "./home-page";
@@ -68,13 +73,13 @@ const SESSIONS: SessionSummary[] = [
 
 function renderHome(
   props: Partial<HomePageProps> = {},
-  options: { captureVisible?: boolean } = {},
+  options: { captureVisible?: boolean; settings?: AppSettings } = {},
 ) {
   const onOpenSettings = props.onOpenSettings ?? vi.fn();
   const onOpenHistory = props.onOpenHistory ?? vi.fn();
   renderWithProviders(
     <HomePage onOpenSettings={onOpenSettings} onOpenHistory={onOpenHistory} />,
-    DEFAULT_SETTINGS,
+    options.settings ?? DEFAULT_SETTINGS,
     options.captureVisible ?? false,
   );
   return { onOpenSettings, onOpenHistory };
@@ -414,6 +419,106 @@ describe("HomePage", () => {
 
       await user.click(screen.getByRole("button", { name: "Change defaults" }));
       expect(onOpenSettings).toHaveBeenCalledWith();
+    });
+  });
+
+  describe("the local model", () => {
+    const LOCAL_SETTINGS: AppSettings = { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" };
+
+    // P2-c (review): the seeded default is not installed. The note says so —
+    // the same pattern as the "no Gemini key" note — and Start stays
+    // enabled; a session still transcribes even though a local Ask would
+    // fail.
+    it("with the default local model not installed, the Answers note says so and Start stays enabled", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        llmModels: [
+          { entry: requireLlm(LOCAL_SETTINGS.localReasoningModelId), onDisk: false, ready: false },
+        ],
+      });
+      renderHome({}, { settings: LOCAL_SETTINGS });
+
+      expect(await screen.findByText(t.answerModelNotInstalled)).toBeInTheDocument();
+      expect(screen.queryByText(t.answerModelHint)).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled(),
+      );
+    });
+
+    // P2-c: a settings record stored before `localReasoningModelId` existed
+    // has `reasoningMode: "local-llama"` with no id at all — the draft must
+    // fall back to the catalog default so the select still shows a local
+    // option, never Gemini, while the draft says local.
+    it("with reasoningMode local-llama and no stored model id, the draft falls back to the catalog default", async () => {
+      const legacySettings = {
+        ...LOCAL_SETTINGS,
+        localReasoningModelId: undefined,
+      } as unknown as AppSettings;
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        llmModels: [
+          { entry: requireLlm(DEFAULT_SETTINGS.localReasoningModelId), onDisk: true, ready: true },
+        ],
+      });
+      renderHome({}, { settings: legacySettings });
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      expect(select.value).toBe(`local:${DEFAULT_SETTINGS.localReasoningModelId}`);
+    });
+
+    // P2-c: a draft model id that names a real catalog entry but is not
+    // among the runnable options (unverified, or simply absent from
+    // llmModels.list()) still gets its own option — disabled, with the
+    // not-installed wording — so the select never silently substitutes a
+    // different model than the one the draft actually says.
+    it("renders the draft's own selection disabled when it is not among the runnable options", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        llmModels: [],
+      });
+      renderHome({}, { settings: LOCAL_SETTINGS });
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      const option = within(select).getByText(
+        new RegExp(`${LOCAL_SETTINGS.localReasoningModelId}.*${t.answerLocalNotReady}`),
+      ) as HTMLOptionElement;
+      expect(option.disabled).toBe(true);
+      expect(select.value).toBe(`local:${LOCAL_SETTINGS.localReasoningModelId}`);
+    });
+
+    // P2-b (review): ADR-0015 "Model precedence" — a profile's own `model:`
+    // override (D12) beats the session's Home choice. Surfaced here so a
+    // person is never surprised that a different model actually answered.
+    it("when the profile pins a local model, the Answers note says so instead of the ordinary hint", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", model: "qwen3.5-9b-instruct" }],
+        llmModels: [
+          { entry: requireLlm(LOCAL_SETTINGS.localReasoningModelId), onDisk: true, ready: true },
+        ],
+      });
+      renderHome({}, { settings: LOCAL_SETTINGS });
+
+      expect(
+        await screen.findByText(
+          t.answerModelProfileOverride.replace("{model}", "qwen3.5-9b-instruct"),
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(t.answerModelHint)).not.toBeInTheDocument();
+    });
+
+    // The override only means anything for a local session — an ordinary
+    // Gemini profile carrying a `model:` override that happens to also be
+    // parseable is a false trigger this test guards against.
+    it("does not show the profile-override note while the draft answers with Gemini", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", model: "qwen3.5-9b-instruct" }],
+      });
+      renderHome();
+
+      await screen.findByText(t.answerModelHint);
+      expect(
+        screen.queryByText(t.answerModelProfileOverride.replace("{model}", "qwen3.5-9b-instruct")),
+      ).not.toBeInTheDocument();
     });
   });
 

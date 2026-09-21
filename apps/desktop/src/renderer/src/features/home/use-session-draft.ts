@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AudioMode, ReasoningMode, SessionSettings } from "@shared/types";
+import {
+  DEFAULT_LLM_MODEL_ID,
+  type AudioMode,
+  type ReasoningMode,
+  type SessionSettings,
+} from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 
@@ -43,7 +48,13 @@ export function useSessionDraft(): SessionDraft {
     captureDisplayId: settings.captureDisplayId,
     transcriptionMode: settings.transcriptionMode,
     reasoningMode: settings.reasoningMode,
-    localReasoningModelId: settings.localReasoningModelId,
+    // `AppSettings.localReasoningModelId` is typed as always present, but a
+    // settings record stored before the field existed (or read past the
+    // store's own sanitize()) can still reach this hook without it — falling
+    // back to the catalog default here keeps the draft's model id in sync
+    // with `reasoningMode: "local-llama"` so the Answers select never shows
+    // Gemini while the draft says local (P2-c review item).
+    localReasoningModelId: settings.localReasoningModelId ?? DEFAULT_LLM_MODEL_ID,
   }));
 
   const [profileSlug, setProfileSlugState] = useState("");

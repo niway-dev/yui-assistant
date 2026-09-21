@@ -385,6 +385,8 @@
     "answerGemini": "Gemini",
     "answerLocalOption": "This Mac · {model}",
     "answerLocalNotReady": "not installed",
+    "answerModelNotInstalled": "This model is not installed yet; local Asks will fail until it is.",
+    "answerModelProfileOverride": "This profile answers with {model}",
     "answerTierLow": "Light",
     "answerTierMedium": "Balanced",
     "answerTierHigh": "Heavy",
