@@ -289,8 +289,9 @@ The owner has asked to address this later. Candidates to evaluate then:
 
 ## Sources
 
-- Measurements: this session. The benchmark scripts and clips were kept in the
-  session scratchpad, not in the repository.
+- Measurements: this session. The benchmark scripts are committed at
+  [`apps/desktop/scripts/bench/README.md`](../../apps/desktop/scripts/bench/README.md)
+  (WAV clips are not committed; the README covers regenerating them).
 - [Open ASR Leaderboard](https://huggingface.co/blog/open-asr-leaderboard) and
   [paper](https://arxiv.org/html/2510.06961v1)
 - [Canary-1B-v2 and Parakeet-TDT-0.6B-v3 paper](https://arxiv.org/pdf/2509.14128)
