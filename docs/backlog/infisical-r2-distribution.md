@@ -10,9 +10,8 @@
 ## Goal, in one line
 
 Ship the desktop app as a downloadable, signed, notarized DMG (GitHub Release
-
-- R2 `download/latest/`), with its secrets served by Infisical over OIDC — no
-  GitHub Secrets ever created.
+and R2 `download/latest/`), with its secrets served by Infisical over OIDC —
+no GitHub Secrets ever created.
 
 ## State of the world (verified 2026-09-21)
 
