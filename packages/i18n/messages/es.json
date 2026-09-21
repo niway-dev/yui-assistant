@@ -119,9 +119,9 @@
     "notDownloaded": "Sin descargar",
     "unverified": "Tamaño aún no verificado",
     "blockedBySession": "La selección espera mientras hay una sesión activa.",
-    "tierLow": "Liviano — para Macs de 8 GB; el más rápido, respuestas más simples",
-    "tierMedium": "Equilibrado — recomendado desde 16 GB",
-    "tierHigh": "Pesado — desde 24 GB; mejores respuestas, cerca del doble de lento",
+    "tierLow": "Liviano — para Macs de 8 GB",
+    "tierMedium": "Equilibrado — desde 16 GB",
+    "tierHigh": "Pesado — desde 24 GB; cerca del doble de lento que Equilibrado",
     "multilingual": "Todos los idiomas",
     "languages": "Idiomas: {languages}"
   },

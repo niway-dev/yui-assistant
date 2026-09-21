@@ -60,12 +60,10 @@ describe("LanguageModelSection", () => {
     installFakeApi({ llmModels: tiers });
     renderWithProviders(<LanguageModelSection />);
 
+    expect(await screen.findByText("Light — for 8 GB Macs")).toBeInTheDocument();
+    expect(screen.getByText("Balanced — for 16 GB or more")).toBeInTheDocument();
     expect(
-      await screen.findByText("Light — for 8 GB Macs; fastest, simpler answers"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Balanced — recommended for 16 GB or more")).toBeInTheDocument();
-    expect(
-      screen.getByText("Heavy — for 24 GB or more; best answers, about twice as slow"),
+      screen.getByText("Heavy — for 24 GB or more; about twice as slow as Balanced"),
     ).toBeInTheDocument();
   });
 
@@ -140,13 +138,21 @@ describe("LanguageModelSection", () => {
   // language coverage, but never a claim of quality. Made non-vacuous by
   // first asserting real content actually rendered.
   it("never says one model is better than another, or presents language coverage as a tested claim", async () => {
+    const tiers = ["qwen3.5-2b-instruct", "qwen3.5-4b-instruct", "qwen3.5-9b-instruct"].map(
+      (id) => ({ entry: requireCatalogEntry(id), onDisk: true, ready: true }),
+    );
     installFakeApi({
-      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false, ready: false }],
+      llmModels: [
+        ...seedModels(),
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false },
+        ...tiers,
+      ],
     });
     renderWithProviders(<LanguageModelSection />);
 
     const section = screen.getByTestId("language-model-section");
     await waitFor(() => expect(section.textContent ?? "").toContain(PHI.id));
+    await waitFor(() => expect(section.textContent ?? "").toContain("Heavy"));
 
     const text = section.textContent ?? "";
     for (const word of ["accurate", "better", "best", "recommended", "faster", "tested"]) {
