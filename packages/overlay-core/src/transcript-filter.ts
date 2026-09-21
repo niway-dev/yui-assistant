@@ -15,7 +15,21 @@
  */
 
 export interface TranscriptFilterConfig {
-  /** D25: segments the model itself flags this unconfident about being speech at all are dropped. */
+  /**
+   * D25: segments the model itself flags this unconfident about being speech
+   * at all are dropped.
+   *
+   * **Measured inert in practice (2026-09-21):** whisper-server v1.9.2 reports
+   * `no_speech_prob` around 1e-10 for silence and for real speech alike, so
+   * this check basically never fires — see
+   * `docs/learning/2026-09-21-transcription-quality-baseline.md` §4. Do not
+   * "fix" the silence-hallucination problem by lowering this threshold; the
+   * model's own `no_speech_prob` does not separate the two cases at any
+   * threshold. The real fixes are upstream of this filter: a neural VAD
+   * (whisper-server's built-in Silero VAD, or one run on our side) so
+   * non-speech audio is never sent, or a secondary signal such as first-word
+   * probability.
+   */
   noSpeechProbThreshold: number;
   /** Exact junk phrases (case-insensitive, trailing punctuation ignored) dropped regardless of no_speech_prob. */
   junkPhrases: readonly string[];
@@ -88,6 +102,13 @@ export function isKnownJunkPhrase(
   return junkPhrases.some((phrase) => normalizePhrase(phrase) === normalized);
 }
 
+/**
+ * The `no-speech-prob` branch below is measured inert with whisper-server
+ * v1.9.2 (see `noSpeechProbThreshold` above and
+ * `docs/learning/2026-09-21-transcription-quality-baseline.md` §4): silence
+ * and real speech both report `no_speech_prob` around 1e-10, so in practice
+ * only the bracketed-tag and junk-phrase branches drop anything today.
+ */
 export function filterHallucination(
   segment: TranscriptSegment,
   config: TranscriptFilterConfig = DEFAULT_TRANSCRIPT_FILTER_CONFIG,
