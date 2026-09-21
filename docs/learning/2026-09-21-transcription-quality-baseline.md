@@ -147,13 +147,34 @@ plus the tail of the previous segment are low-cost candidates. Known risk: a
 prompt can bias the model toward prompt words in silence. Evaluate that together
 with §4.
 
+### Non-native accent (owner report, 2026-09-21)
+
+The owner, a Latin American English speaker, said "sorry, did you put it in
+Slack?". It was transcribed as something else, while the remote speaker's
+"Slack" came out right. Likely contributors, none yet isolated:
+
+1. Whisper's error rate is higher on accented English than on native speech.
+2. The microphone channel carries room acoustics and noise; the remote channel
+   is a clean digital stream.
+3. With the language locked to English, the decoder picks the nearest English
+   words it is confident about.
+4. Short product names are especially fragile without context.
+
+Candidate mitigations, in order of cost:
+
+- a per-profile vocabulary prompt ("Slack", "Scalar", teammates' names);
+- carrying the previous segment's text as context;
+- microphone noise handling (§10);
+- the full `large-v3` model (slower) or another engine (§8), to be judged on a
+  fixture of the owner's own voice.
+
 ## 7. Current stack cost on this machine (measured)
 
-| Component                            | Startup (warm cache) | Memory (footprint)                | CPU per request                 | Throughput                                    |
-| ------------------------------------ | -------------------- | --------------------------------- | ------------------------------- | --------------------------------------------- |
-| whisper-server, large-v3-turbo       | 1.25 s               | 1.63 GB idle → 1.68 GB after work | 0.01–0.09 s (GPU does the work) | 0.86 s per short segment; 1.2 s per 20 s clip |
-| llama-server, Phi-3.5 Q4_K_M, 8K ctx | 1.86 s               | 3.15 GB idle → 3.18 GB after work | not separated                   | prompt 963 tok/s; generation 29 tok/s         |
-| Electron dev app, 7 processes        | —                    | about 0.65 GB RSS, idle           | —                               | —                                             |
+| Component                            | Startup (warm cache) | Memory (footprint)                                 | CPU per request                 | Throughput                                    |
+| ------------------------------------ | -------------------- | -------------------------------------------------- | ------------------------------- | --------------------------------------------- |
+| whisper-server, large-v3-turbo       | 1.25 s               | 1.63 GB idle → 1.68 GB after work                  | 0.01–0.09 s (GPU does the work) | 0.86 s per short segment; 1.2 s per 20 s clip |
+| llama-server, Phi-3.5 Q4_K_M, 8K ctx | 1.86 s               | 3.15 GB footprint; 5.3 GB RSS incl. mapped weights | not separated                   | prompt 963 tok/s; generation 29 tok/s         |
+| Electron dev app, 7 processes        | —                    | about 0.65 GB RSS, idle                            | —                               | —                                             |
 
 Observations:
 
@@ -170,7 +191,7 @@ Observations:
 - **Context slots (resolves U1 from the PR #52 review):** llama-server starts
   4 slots with a unified KV cache, `n_ctx_slot = 8192`. One request can use the
   full 8K context.
-- **Total resident set with both engines:** about 5.5 GB of 24 GB, before the
+- **Total resident set with both engines:** about 7.6 GB of 24 GB with Phi, about 6 GB with Qwen3.5 4B (§9), before the
   owner's other apps. System free pages were low at measurement time, although
   inactive memory was reclaimable.
 
@@ -199,25 +220,41 @@ Reading of the table:
   Parakeet v3 (claimed) change that. Both still need verification on this
   hardware.
 
-## 9. Local reasoning options — the effect on this machine
+## 9. Local reasoning options — the effect on this machine (measured)
 
-| Model                      | Disk (Q4_K_M)       | RAM at 8K context                                                 | Generation speed                        | 200-token answer    | Load per request (warm) | Spanish / instruction following                  | Notes                                                                                                            |
-| -------------------------- | ------------------- | ----------------------------------------------------------------- | --------------------------------------- | ------------------- | ----------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| **Phi-3.5 Mini** (current) | 2.39 GB (measured)  | **3.2 GB (measured)**                                             | **29 tok/s (measured)**                 | ~7 s + 2.3 s prompt | 1.9 s (measured)        | weak: rambled, invented a detail (measured, n=1) | 2024 model                                                                                                       |
-| **Qwen3.5 4B**             | ~2.7 GB (estimated) | est. ~3–3.5 GB; hybrid attention should keep the KV cache smaller | est. ~25–30 tok/s (similar size to Phi) | est. ~7–8 s         | est. ~2 s               | much stronger (published; unverified here)       | thinking off by default for small models (published). Confirm llama.cpp b10865 supports the hybrid architecture. |
-| **Qwen3.5 9B**             | 5.3 GB (published)  | est. ~6–7 GB                                                      | est. ~13–16 tok/s (≈2.4× parameters)    | est. ~13–15 s       | est. ~4 s               | stronger still (published)                       | with Whisper and Electron ≈ 9 GB resident; noticeable next to the owner's other apps                             |
-| Gemma 4 E4B                | ~3 GB (published)   | est. ~3–4 GB                                                      | est. similar to Qwen3.5 4B              | est. ~7–8 s         | est. ~2 s               | good (published)                                 | also accepts audio input (published)                                                                             |
+All four models were run on the same M5 Pro, standalone `llama-server` b10865,
+`-c 8192`, warm page cache, with `--reasoning off`. The prompt was the same
+realistic Ask: a bilingual transcript plus a Spanish question asking for three
+bullets. RAM is resident set size, including mapped weights; `footprint` alone
+undercounts memory-mapped weights and was misleading in an earlier draft.
 
-The estimates scale from the measured Phi figures by parameter count and should
-be replaced by one measurement per candidate before a decision. Memory figures
-assume the current request-owned design, which frees the model between requests.
-A resident model would hold that RAM for the whole session.
+| Model                       | Tier       | Disk    | RAM (RSS)  | Load (warm) | Realistic Ask (total) | Prompt speed | Generation | Answer (n=1)                                      |
+| --------------------------- | ---------- | ------- | ---------- | ----------- | --------------------- | ------------ | ---------- | ------------------------------------------------- |
+| Qwen3.5 2B Q4_K_M           | low        | 1.40 GB | **1.7 GB** | 0.9 s       | **1.5 s**             | 2,258 tok/s  | 68 tok/s   | correct, concise                                  |
+| **Qwen3.5 4B Q4_K_M**       | **medium** | 3.01 GB | **3.6 GB** | 1.5 s       | **3.7 s**             | 906 tok/s    | 32 tok/s   | correct, concise                                  |
+| Qwen3.5 9B Q4_K_M           | high       | 6.17 GB | **5.3 GB** | 2.6 s       | **6.4 s**             | 502 tok/s    | 18 tok/s   | correct, concise                                  |
+| Phi-3.5 Mini Q4_K_M (prior) | —          | 2.39 GB | **5.3 GB** | 1.4 s       | 10.0 s                | 927 tok/s    | 31 tok/s   | rambled, restated the question, invented a detail |
 
-**Plain effect of switching to Qwen3.5 4B:** about the same RAM, disk and speed as
-today, with better answers expected. **Qwen3.5 9B:** about 2× the memory, and
-answers take about twice as long to produce, for a further quality gain. On
-24 GB it fits, but it competes with Whisper for the GPU during a call unless
-transcription moves to the Neural Engine (§8).
+Findings:
+
+- **Phi's memory was mostly KV cache.** It has no grouped-query attention, so an
+  8K context costs ~3 GB on top of the weights. Qwen3.5's hybrid attention keeps
+  that small, so the 4B uses less memory than Phi.
+- **Thinking must be off.** With the runtime's default (`--reasoning auto`),
+  every Qwen tier spent the whole token budget on hidden reasoning and returned
+  an empty answer. This would have broken the app, which streams answers only.
+- Qwen's tokenizer used 1,836 tokens where Phi used 2,253 for the same
+  transcript, so the 8K context fits about 20 % more conversation.
+- **Through the built app,** the local Electron E2E Ask with the 4B took 8.6 s
+  including app launch and teardown. The earlier Phi run took about 29 s.
+- Gemma 4 E4B was not measured. It remains a published-only alternative.
+
+**Plain effect on this machine:** the 4B is lighter and about 2.7× faster than
+Phi, and answered better. The 9B uses the same memory as Phi did, answers in
+about two thirds of Phi's time, and competes with Whisper for the GPU during a
+call. The 2B fits an 8 GB laptop with Whisper: 1.7 + 1.7 GB, plus the app. The
+owner adopted these as low/medium/high tiers, with the 4B as default (ADR-0015,
+branch `feat/qwen-model-tiers`).
 
 ## 10. Deferred: audio noise reduction
 
@@ -246,8 +283,8 @@ The owner has asked to address this later. Candidates to evaluate then:
 5. **Engine bake-off** on that fixture: Whisper turbo (with the fixes above),
    Parakeet v3 via FluidAudio, and SpeechAnalyzer. Record accuracy, latency,
    memory, and ANE/GPU contention while Qwen runs.
-6. **LLM swap:** measure Qwen3.5 4B, and 9B if memory allows, on the same
-   2.2K-token Ask used in §7. Adopt only if it beats Phi on the owner's own
+6. **LLM swap:** done for the measurement (§9) and adopted as tiers. Still to
+   confirm on the owner's own
    questions.
 
 ## Sources
