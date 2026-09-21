@@ -55,38 +55,12 @@ export function whisperModelPath(userData: string, modelId: string): string {
 }
 
 /**
- * The llama-server generation this layout expects — a *filesystem path
- * segment*, whose only job is to equal whatever an installer writes to
- * `<userData>/runtimes/llama-server/<version>/llama-server`. Unlike
- * `WHISPER_SERVER_VERSION` — a whisper.cpp release tag the setup script
- * builds from source — this is not an upstream llama.cpp git ref: ADR-0012
- * names Homebrew's `llama.cpp` formula as an acceptable interim source for
- * this one binary, and Homebrew's own release cadence (verified locally on
- * 2026-09-08: formula version `0.4.0`, `llama-server --version` reporting
- * `0.4.0 (build 10809, commit 5266f24da)`) is the right scheme for this
- * constant, because Homebrew is what ADR-0012 names as the interim source.
- * This constant is a hand-maintained label for "the generation of
- * llama-server on disk", the same role `WHISPER_SERVER_VERSION` plays,
- * bumped by whoever next writes the install step (`task-2-report.md`, and
- * `docs/progress.md`'s "Why the binary is still Stage 2" — nothing installs
- * this binary yet, so this constant only builds a path nothing populates).
- *
- * `llm-catalog.json` separately records `runtime: "b10865"`, llama.cpp's
- * own per-commit build tag — already a different number from this one, and
- * **deliberately never reconciled with it** (M1, `final-review.md`): that
- * field is a *compatibility claim about a weight file* ("this GGUF is known
- * to run under this llama.cpp generation"), a fact about the file that has
- * nothing to do with which generation happens to be installed on a given
- * machine. Forcing the two to agree would make one of them lie. Nothing
- * reads `entry.runtime` today (both catalog validators only assert it is a
- * non-empty string), so the mismatch changes nothing yet — it starts to
- * matter only once something first installs the binary, at which point
- * *this* constant must match the generation that install step actually
- * writes, or `llamaBinaryPath` never resolves and availability stays
- * `false` with no diagnostic pointing at why. See `docs/progress.md`'s
- * "Phase 11 — Local reasoning" entry for the full reasoning.
+ * Pinned upstream tag built by `scripts/setup-local-llama.sh`, which imports
+ * this constant. Replaces the unused Homebrew-layout label `0.4.0` now that
+ * development setup installs a self-contained source build (ADR-0014).
+ * The catalog's `runtime` remains a separate model-compatibility claim.
  */
-export const LLAMA_SERVER_VERSION = "0.4.0";
+export const LLAMA_SERVER_VERSION = "b10865";
 
 export function llamaBinaryPath(userData: string): string {
   return runtimeBinaryPath(userData, "llama-server", LLAMA_SERVER_VERSION);
