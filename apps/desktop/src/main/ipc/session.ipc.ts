@@ -4,6 +4,7 @@ import { BrowserWindow, ipcMain } from "electron";
 import {
   IPC_CHANNELS,
   isSessionSettings,
+  llmCatalogEntry,
   type CurrentSession,
   type SessionSummary,
 } from "@shared/types";
@@ -73,6 +74,20 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       }
       if (rawSettings !== undefined && !isSessionSettings(rawSettings)) {
         throw new Error("session:start expects a SessionSettings object or nothing");
+      }
+      // Untrusted input, same discipline `llm-models.ipc.ts` documents: an id
+      // that does not resolve through `llmCatalogEntry` must be rejected here
+      // rather than silently falling back to the catalog default while the
+      // stored session record still claims the unknown id (Field 5 review,
+      // 2026-09-21).
+      if (
+        rawSettings !== undefined &&
+        rawSettings.localReasoningModelId !== undefined &&
+        llmCatalogEntry(rawSettings.localReasoningModelId) === null
+      ) {
+        throw new Error(
+          `session:start expects localReasoningModelId to be a known catalog id, got "${rawSettings.localReasoningModelId}"`,
+        );
       }
       const result = await sessionManager.startSession(rawProfileSlug, rawSettings);
       options.onStarted?.(result.sessionId);

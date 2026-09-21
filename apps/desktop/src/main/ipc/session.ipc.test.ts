@@ -270,4 +270,38 @@ describe("registerSessionIpc", () => {
       /SessionSettings object or nothing/,
     );
   });
+
+  // Untrusted input at the IPC boundary, same discipline `llm-models.ipc.ts`
+  // documents: an id that does not resolve through `llmCatalogEntry` must be
+  // rejected rather than silently running the catalog default while the
+  // stored session record claims the unknown id (P2 review item).
+  it("session:start rejects a localReasoningModelId not in the catalog", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await expect(
+      invoke(IPC_CHANNELS.sessionStart, "p", {
+        ...DEFAULTS,
+        reasoningMode: "local-llama",
+        localReasoningModelId: "not-a-real-catalog-id",
+      }),
+    ).rejects.toThrow(/localReasoningModelId to be a known catalog id/);
+  });
+
+  it("session:start accepts settings with no localReasoningModelId at all", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    const result = await invoke<{ sessionId: string }>(IPC_CHANNELS.sessionStart, "p", {
+      ...DEFAULTS,
+      reasoningMode: "local-llama",
+    });
+    expect(result.sessionId).toBeTypeOf("string");
+  });
+
+  it("session:start accepts a localReasoningModelId that resolves in the catalog", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    const result = await invoke<{ sessionId: string }>(IPC_CHANNELS.sessionStart, "p", {
+      ...DEFAULTS,
+      reasoningMode: "local-llama",
+      localReasoningModelId: "qwen3.5-4b-instruct",
+    });
+    expect(result.sessionId).toBeTypeOf("string");
+  });
 });
