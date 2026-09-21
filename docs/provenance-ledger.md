@@ -20,6 +20,19 @@ before the first external binary release — see the attestation at the bottom.
 | `whisper-server` (built from `ggml-org/whisper.cpp` `v1.9.2`)                | github.com/ggml-org/whisper.cpp                                      | MIT                                                  | Built from source at a pinned tag by `apps/desktop/scripts/setup-local-runtimes.sh`; not redistributed yet (ADR-0012 Stage 1)                                                                                                                                               | —        | Phase 11           |
 | Whisper GGML weights `large-v3-turbo`, `small.en`                            | huggingface.co/ggerganov/whisper.cpp (revision pinned in the script) | MIT (whisper.cpp conversion of OpenAI's MIT Whisper) | Downloaded/verified by SHA-256, never bundled                                                                                                                                                                                                                               | —        | Phase 11           |
 
+## Local setup additions (2026-09-21, working tree)
+
+- **llama-server:** built from `ggml-org/llama.cpp` tag `b10865`, commit
+  `d4389a4dd920d24c9592f1dc3badbd69be23bd09`, MIT. Built by
+  `apps/desktop/scripts/setup-local-llama.sh`; development-only, not distributed.
+- **Phi-3.5 Mini Instruct Q4_K_M:** `bartowski/Phi-3.5-mini-instruct-GGUF`,
+  revision `6d70da17e749a471ccb62ade694486011a75cda3`, MIT (Microsoft model,
+  Bartowski quantization). Downloaded the complete file and measured
+  **2,393,232,672 bytes**, SHA-256
+  `e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5`.
+  Both match Hugging Face's linked size/ETag. Recorded in `llm-catalog.json`;
+  not bundled. Runtime verification is recorded in `docs/progress.md`.
+
 Rows are added as each phase lands; "Reviewer" and "Date" are filled when the
 corresponding PR merges, not when the row is opened.
 

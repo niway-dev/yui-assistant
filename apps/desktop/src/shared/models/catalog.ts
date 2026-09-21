@@ -23,6 +23,8 @@ interface ModelEntryFields {
   license: string;
   /** What the entry can be given. Text-only entries refuse an image rather than dropping it. */
   accepts: readonly ModelInputKind[];
+  /** Pinned Hugging Face source for language-model setup. */
+  source?: { repository: string; revision: string };
 }
 
 /**

@@ -1,10 +1,16 @@
 {
-  "revision": 1,
+  "revision": 2,
   "models": [
     {
       "id": "phi-3.5-mini-instruct",
       "file": "Phi-3.5-mini-instruct-Q4_K_M.gguf",
-      "verified": false,
+      "verified": true,
+      "bytes": 2393232672,
+      "sha256": "e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5",
+      "source": {
+        "repository": "bartowski/Phi-3.5-mini-instruct-GGUF",
+        "revision": "6d70da17e749a471ccb62ade694486011a75cda3"
+      },
       "languages": [
         "ar",
         "zh",
