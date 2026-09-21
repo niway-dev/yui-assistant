@@ -1,9 +1,10 @@
 import { ipcMain } from "electron";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LLM_MODEL_ID, IPC_CHANNELS, LLM_CATALOG, llmCatalogEntry } from "@shared/types";
+import { llamaModelPath } from "../transcription/runtime-locator";
 import { registerLlmModelsIpc, type RegisterLlmModelsIpcOptions } from "./llm-models.ipc";
 
 /**
@@ -69,6 +70,30 @@ describe("llm-models IPC", () => {
     const seeded = list.find((state) => state.entry.id === UNVERIFIED_ENTRY.id);
     expect(seeded?.onDisk).toBe(true);
     expect(seeded?.entry.verified).toBe(false);
+  });
+
+  // P2-d (review): a real integration through `list()`, against the real
+  // `computeLocalReasoningAvailable` (not the fake `options()` seeds by
+  // default) — the weights alone are not enough to run local reasoning; the
+  // `llama-server` binary at the fixed runtime layout must exist too.
+  it("reports ready: false for a verified entry when its weight file is on disk but the llama-server binary is missing", async () => {
+    const verifiedEntry = LLM_CATALOG.models.find((m) => m.verified);
+    if (!verifiedEntry) throw new Error("test setup: LLM_CATALOG has no verified entry");
+    await mkdir(dirname(llamaModelPath(userData, verifiedEntry.file)), { recursive: true });
+    await writeFile(llamaModelPath(userData, verifiedEntry.file), "");
+    // No llama-server binary written anywhere under userData.
+
+    registerLlmModelsIpc(options({ computeLocalReasoningAvailable: undefined }));
+
+    const list = (await handlerFor(IPC_CHANNELS.llmModelsList)({})) as Array<{
+      entry: { id: string };
+      onDisk: boolean;
+      ready: boolean;
+    }>;
+
+    const seeded = list.find((state) => state.entry.id === verifiedEntry.id);
+    expect(seeded?.onDisk).toBe(true);
+    expect(seeded?.ready).toBe(false);
   });
 
   describe("available", () => {
