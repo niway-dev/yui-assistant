@@ -73,3 +73,31 @@ apps/server-hono/.env`. This is a fourth consumer of that `.env` file beyond
   pins its behavioral notes to), access probe FAILs with the login
   instruction, exit code 1. Logged-in verification pending the Task 2 USER
   steps.
+
+## Phase 4 — Scope narrowed to desktop; R2 distribution infra (2026-09-21)
+
+- Product-owner decision: only the desktop app is real — the Hono apps have no
+  live variables or deployments. Server/web/db tasks in the plan are marked
+  DEFERRED (kept for when a server component exists). Active Infisical scope
+  shrinks to folders `/signing` + `/cloudflare`.
+- Distribution facts established by inspection, correcting two assumptions:
+  - "rikchay" is not a repo with a pipeline to copy — it is another product's
+    R2 bucket (`rikchay-bucket`, created 2026-09-19) in the same Cloudflare
+    account. The reusable pipeline is kaipu's `release-desktop.yml`, which
+    this repo's workflow already vendors.
+  - "We only need the model available" splits in two (ADR-0012): model
+    _weights_ are already available (in-app download from Hugging Face pinned
+    revisions, sha256 from the committed catalogs — nothing to do); the
+    _runtime executables_ (whisper-server, llama) are built locally today and
+    need the own R2 channel with checksums before any external release.
+    Added as Task 7b.
+- Created `invisible-assistant-bucket` in R2 (`wrangler r2 bucket create`,
+  account auth already present via OAuth). Public dev URL NOT enabled — the
+  sandbox blocked the world-readable toggle, deliberately left to the owner:
+  `bunx wrangler r2 bucket dev-url enable invisible-assistant-bucket`.
+- GitHub side verified empty: no Environments, no repo/environment secrets —
+  `release-desktop.yml` has never been runnable. Decision: skip creating
+  GitHub Secrets entirely; go straight to OIDC + Infisical (`/signing`,
+  `/cloudflare`), so the first release run doubles as the Task 7 verification
+  gate. Kaipu's `publish.url` uses a custom domain bound to the bucket
+  (`updates.kaipu.app`); ours can start on the r2.dev URL.

@@ -10,6 +10,17 @@
 
 **Spec:** `docs/superpowers/specs/2026-09-19-infisical-migration-design.md`
 
+> **SCOPE NARROWED 2026-09-21 (product-owner decision):** only the desktop app is
+> real; the Hono apps have no live variables or deployments. Everything touching
+> `apps/server-hono` / `apps/web-hono` / `pr-integration.yml` /
+> `deploy-production.yml` / db scripts is **deferred, not deleted** — the tasks
+> stay below for when a server component exists, marked DEFERRED. The active
+> path is: Infisical folders `/signing` + `/cloudflare` only, `release-desktop.yml`
+> on OIDC, and the R2 distribution infra (bucket `invisible-assistant-bucket`,
+> created 2026-09-21). The desktop-release goal now also carries ADR-0012's
+> second stage: an own-channel (R2) release of the runtime binaries with
+> checksums, required before any external app release.
+
 ## Global Constraints
 
 - English for everything committed; no secret values in the repo, this plan, or the log.
@@ -70,10 +81,18 @@ Already-done state to verify: varlock packages out of root `package.json` catalo
 
 **Files:** Modify `.github/workflows/pr-integration.yml`, `deploy-production.yml`, `release-desktop.yml`.
 
-- [ ] **Step 1:** Pin `Infisical/secrets-action` at its current reviewed revision (record SHA). `pr-integration.yml`: `permissions: id-token: write` + action step (method oidc, identity-id, project-slug, env-slug `staging`, path `/database`) replacing `secrets.TEST_DATABASE_URL`; map to `DATABASE_URL` as today.
-- [ ] **Step 2:** `deploy-production.yml`: same action (env-slug `prod`, paths `/public /database /auth /cloudflare` with deploy+runtime tags) before the build/deploy steps; wrangler-action steps keep reading the same env names, `${{ secrets.* }}` references removed.
-- [ ] **Step 3:** `release-desktop.yml`: action (prod, `/signing` + `/cloudflare`) replacing the secrets env blocks; base64 decode steps unchanged. Add the cost-ladder header note: macOS at release-only trigger = rung 5, deliberate, revisit if releases become frequent.
-- [ ] **Step 4:** YAML-validate all three. Log + commit + push. **(USER)** trigger one run each; fix forward until green.
+- [ ] **Step 1 (DEFERRED — no server product):** `pr-integration.yml` OIDC migration.
+- [ ] **Step 2 (DEFERRED — no server product):** `deploy-production.yml` OIDC migration.
+- [ ] **Step 3:** `release-desktop.yml`: pin `Infisical/secrets-action` at its current reviewed revision (record SHA); `permissions: id-token: write`; action step (method oidc, identity-id, project-slug, env-slug `prod`, paths `/signing` + `/cloudflare`) replacing the `secrets.*` env blocks; base64 decode steps unchanged. Set `vars.R2_UPDATES_BUCKET=invisible-assistant-bucket` + `vars.PUBLISH_UPDATES=true` (USER or `gh variable set`). Add the cost-ladder header note: macOS at release-only trigger = rung 5, deliberate, revisit if releases become frequent.
+- [ ] **Step 4:** YAML-validate. Log + commit + push. **(USER)** `workflow_dispatch` tuning run, then a `desktop-v*` tag; fix forward until green. First green run = the app DMGs downloadable from the GitHub Release and `download/latest/` in R2.
+
+### Task 7b: Runtime binaries own-channel (ADR-0012 second stage)
+
+**Files:** Create `.github/workflows/release-runtimes.yml` (or a job in release-desktop); Modify `apps/desktop/src/main/transcription/runtime-locator.ts` (+ tests) later — the download-and-verify half is app work, planned separately.
+
+- [ ] **Step 1:** Workflow (macOS, rung 5 — manual dispatch with the upstream tag as input): run `scripts/setup-local-runtimes.sh`'s build steps for the pinned upstream tags, produce `runtimes/<upstream-tag>/<arch>/` artifacts + a `checksums.json` (sha256 + bytes per file, same shape as the model catalogs).
+- [ ] **Step 2:** Upload to `s3://invisible-assistant-bucket/runtimes/...` with the same aws-cli pattern as the installer publish steps. Model weights stay on Hugging Face pinned revisions (ADR-0012 blesses this); only runtime executables need the own channel.
+- [ ] **Step 3:** Record in ADR-0012 that the second stage's hosting half exists; the locator's download-and-verify half gets its own spec before any external release.
 
 ### Task 8: Gated cleanup + close-out
 
