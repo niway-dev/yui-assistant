@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { isRunnable, type LlmModelState } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
+import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
+import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useSession } from "@renderer/features/session/session-context";
 import { Card } from "@renderer/ui/card";
 import { formatModelSize } from "./model-size";
@@ -24,10 +25,12 @@ import styles from "./catalog-row.module.css";
  * "wrapper that fits both by accident" the plan's own self-review warns
  * against — see this file's `LanguageModelRow` instead.
  *
- * There is no Download/Delete here at all, unlike `model-section.tsx`:
- * `window.api.llmModels` ships only `list`/`available`; the developer setup
- * installs verified entries from their pinned sources. In-app downloads remain deferred. See
- * `IPC_CHANNELS.llmModelsList`'s own doc comment.
+ * Download/Cancel/Retry (roadmap §1) are the same `LlmDownloadPanel`/
+ * `useLlmDownloads` Home's Answers row uses — one shared hook and one
+ * shared presentational piece instead of two near-identical copies, since
+ * both surfaces drive the exact same `window.api.llmModels` calls. Unlike
+ * `model-section.tsx`'s row (`Delete` included), there is still no delete
+ * here: no product rule has asked for one yet.
  *
  * Selection here writes `AppSettings.localReasoningModelId` — the exact
  * counterpart of `transcriptionModelId` on the Whisper side, and the one
@@ -51,12 +54,8 @@ export function LanguageModelSection() {
   const t = useTranslations();
   const { currentSession } = useSession();
   const { settings, setLocalReasoningModelId } = useSettings();
-  const [models, setModels] = useState<LlmModelState[]>([]);
+  const { models, pendingIds, errors, download, cancel } = useLlmDownloads();
   const blockedBySession = currentSession !== null;
-
-  useEffect(() => {
-    void window.api.llmModels.list().then(setModels);
-  }, []);
 
   const select = (modelId: string): void => {
     void setLocalReasoningModelId(modelId);
@@ -68,7 +67,6 @@ export function LanguageModelSection() {
         <p className={styles.nextSession}>
           {t("languageModel.nextSession", { model: settings.localReasoningModelId })}
         </p>
-        <p className={styles.meta}>{t("languageModel.notDownloadableYet")}</p>
         {blockedBySession && (
           <p className={styles.warning} role="alert">
             {t("languageModel.blockedBySession")}
@@ -82,6 +80,10 @@ export function LanguageModelSection() {
               selected={settings.localReasoningModelId === model.entry.id}
               disabled={blockedBySession}
               onSelect={() => select(model.entry.id)}
+              downloadPending={pendingIds.has(model.entry.id)}
+              downloadError={errors[model.entry.id] ?? null}
+              onDownload={() => download(model.entry.id)}
+              onCancelDownload={() => cancel(model.entry.id)}
             />
           ))}
         </div>
@@ -95,6 +97,11 @@ interface LanguageModelRowProps {
   selected: boolean;
   disabled: boolean;
   onSelect: () => void;
+  /** Roadmap §1 — the same download surface Home's Answers row uses, via `LlmDownloadPanel`. */
+  downloadPending: boolean;
+  downloadError: string | null;
+  onDownload: () => void;
+  onCancelDownload: () => void;
 }
 
 const TIER_LABEL_KEYS = {
@@ -103,7 +110,16 @@ const TIER_LABEL_KEYS = {
   high: "languageModel.tierHigh",
 } as const;
 
-function LanguageModelRow({ model, selected, disabled, onSelect }: LanguageModelRowProps) {
+function LanguageModelRow({
+  model,
+  selected,
+  disabled,
+  onSelect,
+  downloadPending,
+  downloadError,
+  onDownload,
+  onCancelDownload,
+}: LanguageModelRowProps) {
   const t = useTranslations();
   const { entry, onDisk } = model;
   // An unverified entry cannot run at all — the whole row stays inert
@@ -111,7 +127,7 @@ function LanguageModelRow({ model, selected, disabled, onSelect }: LanguageModel
   const rowDisabled = disabled || !isRunnable(entry);
 
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-testid={`language-model-row-${entry.id}`}>
       <div className={styles.content}>
         <input
           type="radio"
@@ -138,6 +154,19 @@ function LanguageModelRow({ model, selected, disabled, onSelect }: LanguageModel
           ) : (
             <p className={styles.unverified}>{t("languageModel.unverified")}</p>
           )}
+          {/* Roadmap §1: nothing to show for an unverified entry (nothing to
+              check a transfer against) or one already on disk with the
+              engine present — `LlmDownloadPanel` itself decides, so this
+              renders unconditionally rather than duplicating that logic
+              here. `showSize={false}`: the size line above already states it. */}
+          <LlmDownloadPanel
+            model={model}
+            pending={downloadPending}
+            error={downloadError}
+            onDownload={onDownload}
+            onCancel={onCancelDownload}
+            showSize={false}
+          />
         </div>
       </div>
     </div>

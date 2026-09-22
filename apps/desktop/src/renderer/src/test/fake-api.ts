@@ -105,6 +105,27 @@ interface FakeProfileRecord {
   checklistRevision: string | null;
 }
 
+/**
+ * A test's shorthand for one `llmModels.list()` row — `engineReady`,
+ * `progress` and `diskCheck` are completed with defaults (engine present,
+ * nothing downloading, nothing required) when a test omits them, the same
+ * way `currentSession` is completed with `DEFAULT_SESSION_SETTINGS` above.
+ * Most tests care only about `entry`/`onDisk`/`ready`, seeded long before
+ * this task's download surface existed — this keeps every one of them
+ * compiling unchanged.
+ */
+export type LlmModelSeed = Omit<LlmModelState, "engineReady" | "progress" | "diskCheck"> &
+  Partial<Pick<LlmModelState, "engineReady" | "progress" | "diskCheck">>;
+
+function completeLlmModelSeed(seed: LlmModelSeed): LlmModelState {
+  return {
+    engineReady: true,
+    progress: null,
+    diskCheck: null,
+    ...seed,
+  };
+}
+
 export interface FakeProfileSeed {
   name: string;
   confidential?: boolean;
@@ -177,9 +198,11 @@ export function installFakeApi(
     /** What `models.download()` resolves with, per model id. Defaults to `{ status: "done" }` for every model. */
     modelDownloadOutcomes?: Record<string, DownloadOutcome>;
     /** Seeds `llmModels.list()` — one entry per `LLM_CATALOG` model the test cares about. Defaults to none. */
-    llmModels?: LlmModelState[];
+    llmModels?: LlmModelSeed[];
     /** Seeds `llmModels.available()` — the real state Home's reasoning-mode option and the language-model section both read. Defaults to `false`, matching a real, freshly-installed build. */
     llmReasoningAvailable?: boolean;
+    /** What `llmModels.download()` resolves with, per model id. Defaults to `{ status: "done" }` for every model. */
+    llmModelDownloadOutcomes?: Record<string, DownloadOutcome>;
   } = {},
 ): {
   settings: AppSettings;
@@ -277,8 +300,14 @@ export function installFakeApi(
   modelRemoveCalls: string[];
   /** Publishes a `models:progress`-shaped event to every subscriber, and updates the matching entry in `models` too — the fake's stand-in for main's own download broadcasts. */
   emitModelProgress: (progress: DownloadProgress) => void;
-  /** What `llmModels.list()` currently reflects — mutate directly to simulate a catalog/on-disk change. */
+  /** What `llmModels.list()` currently reflects — mutate directly, or drive it through `llmModels.download()`/`cancel()`/`emitLlmModelProgress` like the real subsystem would. */
   llmModels: LlmModelState[];
+  /** Every model id `llmModels.download()` was called with, in order. */
+  llmModelDownloadCalls: string[];
+  /** Every model id `llmModels.cancel()` was called with, in order. */
+  llmModelCancelCalls: string[];
+  /** Publishes a `llm-models:progress-changed`-shaped event to every subscriber, and updates the matching entry in `llmModels` too — the fake's stand-in for main's own download broadcasts. */
+  emitLlmModelProgress: (progress: DownloadProgress) => void;
   /** Every record `log.record()` was called with, in order — the renderer log bridge's own call log. */
   logRecords: { level: LogLevel; event: string; fields?: LogFields; err?: LogRecord["err"] }[];
 } {
@@ -357,7 +386,9 @@ export function installFakeApi(
     modelDownloadCalls: [] as string[],
     modelCancelCalls: [] as string[],
     modelRemoveCalls: [] as string[],
-    llmModels: [...(initial.llmModels ?? [])] as LlmModelState[],
+    llmModels: (initial.llmModels ?? []).map(completeLlmModelSeed),
+    llmModelDownloadCalls: [] as string[],
+    llmModelCancelCalls: [] as string[],
     /** Every record `log.record()` was called with, in order — pins what a component actually forwarded. */
     logRecords: [] as {
       level: LogLevel;
@@ -417,6 +448,12 @@ export function installFakeApi(
       );
       for (const listener of modelsProgressListeners) listener(progress);
     },
+    emitLlmModelProgress: (progress: DownloadProgress): void => {
+      state.llmModels = state.llmModels.map((model) =>
+        model.entry.id === progress.modelId ? { ...model, progress } : model,
+      );
+      for (const listener of llmModelsProgressListeners) listener(progress);
+    },
   };
 
   let revisionCounter = 0;
@@ -462,6 +499,7 @@ export function installFakeApi(
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
   const modelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
+  const llmModelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -961,6 +999,29 @@ export function installFakeApi(
     llmModels: {
       list: async () => state.llmModels.map((model) => ({ ...model })),
       available: async () => initial.llmReasoningAvailable ?? false,
+      download: async (modelId: string): Promise<DownloadOutcome> => {
+        state.llmModelDownloadCalls = [...state.llmModelDownloadCalls, modelId];
+        const outcome = initial.llmModelDownloadOutcomes?.[modelId] ?? {
+          status: "done",
+          path: `/fake/llm-models/${modelId}`,
+        };
+        state.llmModels = state.llmModels.map((model) =>
+          model.entry.id === modelId
+            ? { ...model, onDisk: outcome.status === "done" ? true : model.onDisk, progress: null }
+            : model,
+        );
+        return outcome;
+      },
+      cancel: async (modelId: string): Promise<void> => {
+        state.llmModelCancelCalls = [...state.llmModelCancelCalls, modelId];
+        state.llmModels = state.llmModels.map((model) =>
+          model.entry.id === modelId ? { ...model, progress: null } : model,
+        );
+      },
+      onProgress: (listener: (progress: DownloadProgress) => void) => {
+        llmModelsProgressListeners.add(listener);
+        return () => llmModelsProgressListeners.delete(listener);
+      },
     },
     log: {
       record: (input) => {

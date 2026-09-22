@@ -265,6 +265,14 @@ const api: DesktopApi = {
   llmModels: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.llmModelsList) as Promise<LlmModelState[]>,
     available: () => ipcRenderer.invoke(IPC_CHANNELS.llmModelsAvailable) as Promise<boolean>,
+    download: (modelId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.llmModelsDownload, modelId) as Promise<DownloadOutcome>,
+    cancel: (modelId: string) => ipcRenderer.invoke(IPC_CHANNELS.llmModelsCancel, modelId),
+    onProgress: (listener: (progress: DownloadProgress) => void) => {
+      const handler = (_event: unknown, progress: DownloadProgress): void => listener(progress);
+      ipcRenderer.on(IPC_CHANNELS.llmModelsProgressChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.llmModelsProgressChanged, handler);
+    },
   },
   log: {
     // Fire-and-forget on purpose: `send`, never `invoke` — a renderer must

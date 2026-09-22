@@ -7154,3 +7154,140 @@ No automatic English/Spanish switch. No neural VAD. The no-speech filter
 threshold is unchanged (documented as inert, not fixed). The junk-phrase list
 was not extended with the plain forms ("Thank you.", "Gracias.") the baseline
 found in real sessions.
+
+## In-app language-model downloads with a disk-space check
+
+**Date:** 2026-09-22
+**Status:** built on branch `feat/llm-in-app-download` (stacked on PR #52),
+not merged. Implements roadmap §1
+(`docs/specs/2026-09-21-local-usability-roadmap.md`) for language models;
+references ADR-0012 and ADR-0015 rather than adding a new ADR.
+
+Before this, a local language model could only reach this machine through the
+developer command `bun run setup:local`. Settings said so in as many words
+("In-app language-model downloads are not available yet"), and Home's Answers
+select disabled a not-installed model outright — there was no path from
+"select it" to "it works" inside the app at all.
+
+### What was built
+
+- **`window.api.llmModels.download`/`cancel`/`onProgress`**
+  (`src/main/ipc/llm-models.ipc.ts`), reusing
+  `src/main/transcription/model-download.ts`'s resumable-`.partial`-then-verify
+  downloader rather than a second copy of it. That module was generalized to
+  take a plain `{id, file, bytes, sha256}` entry plus an explicit `url` (it
+  used to hardcode the Whisper catalog's own URL builder) — the Whisper path
+  (`models.ipc.ts`) passes `modelDownloadUrl(entry)` exactly as before, and a
+  new `llmModelDownloadUrl(entry)` (`llm-catalog.ts`) builds the equivalent
+  Hugging Face URL for a language-model entry, matching
+  `scripts/local-setup.ts`'s own `downloadLlm` by hand-verified construction.
+  Every id arriving over IPC is resolved through `llmCatalogEntry` before it
+  ever becomes a path; only a verified entry with a pinned `source` can be
+  downloaded; a download never overwrites an already-verified file on disk;
+  one download per model id at a time (a _different_ model may download
+  concurrently — a narrower lock than the Whisper surface's single global
+  one, since a language-model transfer is not on a live session's audio
+  hot path the way the Whisper model is); a download is refused outright
+  while that same model id is loaded/running under the local reasoning
+  subsystem's one child slot (`local-reasoning.ts`'s new `activeModelId()`).
+- **The disk-space check is its own pure module**,
+  `src/main/models/disk-space.ts`: `required = entry.bytes −
+existingPartialBytes + margin`, margin = `max(1 GiB, 10% of bytes)`,
+  compared against `fs.statfs`'s `bavail × bsize` on the volume holding
+  `userData`. Unit-tested directly (exact fit, the margin's floor/percentage
+  crossover, an existing partial, insufficient space) with no real
+  filesystem involved. Exposed through `LlmModelState.diskCheck` (`null` for
+  an entry already on disk or with nothing to check a transfer against),
+  recomputed on every `list()` call and **rechecked again** at the start of
+  `download()` — free space can change between the two.
+- **`LlmModelState` gained `engineReady`, `progress` and `diskCheck`.**
+  `engineReady` is the same value on every row in one `list()` response (the
+  `llama-server` binary's presence does not depend on which model), exposed
+  per-entry so the renderer never needs a second call to tell "weights
+  missing" apart from "engine missing" — the two causes `ready: false` alone
+  cannot distinguish. A model whose weights are already on disk but whose
+  engine is not shows a plain "the engine is missing, run `bun run
+setup:local`" message and no Download button at all — ADR-0012 Stage 2's
+  in-app engine install stays out of scope; downloading weights never claims
+  readiness on their own.
+- **Home's Answers select**: a not-installed verified local model is now
+  selectable (previously it was drawn disabled) — picking one shows its size,
+  "Needs X GB · Y GB free", and Download/Cancel/Retry inline in the row's own
+  note area, using the exact same live state (`llmModels.list()`) Settings
+  reads. Starting a session with a model still not installed remains allowed,
+  unchanged from before this task — the existing "local Asks will fail until
+  it is" note stays.
+- **Settings' language-model section** gets the identical Download surface
+  per not-installed verified row, replacing the old static "not available
+  yet" sentence.
+- **One shared hook and one shared component** back both surfaces:
+  `src/renderer/src/features/models/use-llm-downloads.ts`
+  (`useLlmDownloads`, mirroring `model-section.tsx`'s own
+  fetch/refresh/progress shape for the Whisper catalog) and
+  `llm-download-panel.tsx` (`LlmDownloadPanel`), instead of two
+  near-identical download UIs.
+- **i18n:** new `models.engineMissing`/`diskNeeds`/`retry` keys (EN + ES,
+  shared by both surfaces); `languageModel.notDownloadableYet` was removed
+  (the sentence it stated is no longer true). The existing guard test
+  forbidding quality words ("best", "recommended", "faster", …) in the
+  language-model section was kept green with the new copy.
+
+### Judgment calls
+
+- **Roadmap §1 named Settings only; the owner's actual request** ("a
+  download button for every not-installed item in the Home model selector")
+  **extended the same surface to Home.** Both read/write the identical
+  `window.api.llmModels` calls, so there is no second contract to keep in
+  sync — this is treated as the roadmap's own scope catching up to a request
+  made after it was written, not scope creep.
+- **The `SettingRow` note wrapper changed from `<p>` to `<div>`**
+  (`home-page.tsx`) so the download panel — a block element — can render
+  inside it; a `<div>` inside a `<p>` is invalid HTML. No visual change: the
+  CSS class this wrapper carries styles a block element either way.
+- **Session activity does not gate a language-model download**, unlike the
+  Whisper surface's `isSessionActive()` refusal. A language model is only
+  read when a local Ask/Recap/digest actually runs, not continuously like
+  the transcription model, so a session using Gemini can download a language
+  model in the background without contending for the same resource the
+  Whisper lock protects. The one real conflict — downloading the _exact_
+  model a running local request currently has loaded — is refused via
+  `isModelInUse`, not via a blanket session check.
+- **`setup:local`'s own disk check, the engine-build temporary-space
+  estimate, and disk-space UI for the Whisper downloader** are not built —
+  out of scope for this task, which the roadmap's own "Not done here" note
+  (added to the roadmap doc alongside this entry) names explicitly.
+
+### Verification
+
+- `bun run verify` (root): exit 0 — lint, format check, type-check (main +
+  web `tsconfig`s) and the full desktop test suite all pass.
+- Desktop suite: **122 passed files, 1 skipped; 1,120 passed tests, 2
+  skipped** (up from 121/1,079 on the branch this stacks on) — new/changed
+  coverage: `disk-space.test.ts` (new, 10 tests, no filesystem); the
+  generalized `model-download.test.ts` (`url` field, Whisper path
+  unchanged); `models.ipc.test.ts` (passes `url` through
+  `modelDownloadUrl`); `llm-models.ipc.test.ts` (grew from 5 to 18 tests:
+  `diskCheck` shape, `engineReady`, download/cancel refusals — unknown id,
+  unverified entry, already-downloaded, in-use, insufficient space, already
+  in progress — concurrent-different-model downloads, progress broadcast,
+  cancel-then-cancelled-outcome); `local-reasoning.test.ts` (`activeModelId()`
+  lifecycle); `language-model-section.test.tsx` (grew from 8 to 14 tests:
+  Download/progress/cancel/retry/engine-missing/insufficient-space, plus the
+  existing quality-word guard re-verified against the new copy);
+  `home-page.test.tsx` (grew by 5 tests: the same states, from Home's
+  Answers row, plus the not-installed option becoming selectable rather than
+  disabled).
+- `packages/i18n`'s own parity test (en/es key sets match, no empty
+  translation): passing.
+
+### Not done
+
+Real-network verification: no test downloads a real multi-gigabyte model —
+every test uses a local HTTP fixture or a fake `download()`, matching the
+existing Whisper downloader tests' own pattern. Not hand-verified end to end
+in the packaged app (`bun run dev:desktop`, click Download, watch a real
+transfer land) — out of scope for this isolated worktree, which was
+explicitly told not to touch the real installed model/runtime directory.
+`setup:local`'s disk check, the engine-build space estimate, and Whisper
+downloader disk-space UI remain open (see the roadmap doc's own "Not done
+here" note).

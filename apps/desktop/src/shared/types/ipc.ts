@@ -236,16 +236,24 @@ export const IPC_CHANNELS = {
   /**
    * The language-model catalog's on-disk state (`task-5-brief.md`). Mirrors
    * `modelsList` above, except `list` returns every `LLM_CATALOG` entry
-   * including unverified ones (see `LlmModelState`). No shipped entry
-   * carries a download source yet (Task 7, deferred, `llm-catalog.ts`'s own
-   * doc comment), so — unlike `models*` above — there is no
-   * `download`/`cancel`/`remove`/progress-broadcast channel here at all:
-   * publishing that surface now, before Task 7 defines what it downloads
-   * from, would pre-commit an API shape (no `cancel`, no `onProgress`) that
-   * is narrower than `models*`'s and wrong for the thing it would hold a
-   * place for. Task 7 adds it once there is a real source to fetch from.
+   * including unverified ones (see `LlmModelState`).
    */
   llmModelsList: "llm-models:list",
+  /**
+   * In-app language-model downloads (roadmap §1, "In-app model downloads
+   * with a disk-space check"). Mirrors `modelsDownload`/`modelsCancel`/
+   * `modelsProgressChanged` above — same untrusted-id-through-the-catalog
+   * discipline, same resumable-`.partial`-then-verify shape
+   * (`model-download.ts`, reused rather than duplicated) — with the two
+   * differences `llm-models.ipc.ts` documents: only a verified entry with a
+   * pinned `source` can be downloaded at all, and the disk-space check
+   * (`src/main/models/disk-space.ts`) is rechecked immediately before each
+   * download starts, not only when `list()` was last called.
+   */
+  llmModelsDownload: "llm-models:download",
+  llmModelsCancel: "llm-models:cancel",
+  /** main -> all windows, broadcast on every progress tick of a live language-model download. */
+  llmModelsProgressChanged: "llm-models:progress-changed",
   /**
    * Whether *this build* can actually run local reasoning right now, judged
    * against the persisted selection (`AppSettings.localReasoningModelId`) —
