@@ -28,6 +28,14 @@ export interface WhisperProcessHandle {
 export interface StartWhisperServerOptions {
   binaryPath: string;
   modelPath: string;
+  /**
+   * Silero VAD weights. When set, whisper-server runs its speech gate on
+   * every request, so a clip with no speech in it (typing, a knock on the
+   * desk, room noise) comes back empty instead of as an invented "Thank
+   * you." (ADR-0016). Upstream defaults for every VAD threshold — they are
+   * the values this project measured.
+   */
+  vadModelPath?: string | null;
   userData: string;
   engineRunId: string;
   threads?: number;
@@ -128,6 +136,25 @@ async function removeRecordOfRun(
   await rm(recordPath, { force: true });
 }
 
+/** whisper-server's own arguments, split out so they are unit-tested without spawning anything. */
+export function whisperServerArgs(
+  options: Pick<StartWhisperServerOptions, "modelPath" | "vadModelPath" | "threads">,
+  port: number,
+): string[] {
+  // No conversion flag: the app always sends 16 kHz mono 16-bit WAV (spec §4).
+  return [
+    "-m",
+    options.modelPath,
+    "--host",
+    "127.0.0.1",
+    "--port",
+    String(port),
+    "-t",
+    String(options.threads ?? 4),
+    ...(options.vadModelPath ? ["--vad", "--vad-model", options.vadModelPath] : []),
+  ];
+}
+
 export async function startWhisperServer(
   options: StartWhisperServerOptions,
 ): Promise<WhisperProcessHandle> {
@@ -137,17 +164,7 @@ export async function startWhisperServer(
   const readinessTimeoutMs = options.readinessTimeoutMs ?? 60_000;
   const pollIntervalMs = options.pollIntervalMs ?? 250;
   const killGraceMs = options.killGraceMs ?? 3_000;
-  // No conversion flag: the app always sends 16 kHz mono 16-bit WAV (spec §4).
-  const whisperArgs = [
-    "-m",
-    options.modelPath,
-    "--host",
-    "127.0.0.1",
-    "--port",
-    String(port),
-    "-t",
-    String(options.threads ?? 4),
-  ];
+  const whisperArgs = whisperServerArgs(options, port);
   const file = options.command?.file ?? options.binaryPath;
   const args = [...(options.command?.argsPrefix ?? []), ...whisperArgs];
 

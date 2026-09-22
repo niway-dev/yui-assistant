@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LogRecord } from "@shared/types/log";
+import { clearSinks, registerSink } from "../observability/log";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import type {
   TranscriptionPort,
@@ -105,6 +107,7 @@ function service(over: Partial<TranscriptionServiceDeps> = {}, port?: Transcript
       binaryPath: "/b",
       modelPath: "/m",
       modelId: "large-v3-turbo",
+      vadModelPath: null,
     }),
     startProcess: async () => handle,
     cleanupOrphans: async () => "none",
@@ -225,6 +228,43 @@ describe("TranscriptionService lifecycle", () => {
     expect(s.getState().status).toBe("stopped");
   });
 
+  it("hands the located Silero VAD model to whisper-server", async () => {
+    const startProcess = vi.fn(async () => handle);
+    const s = service({
+      locate: async () => ({
+        ok: true,
+        binaryPath: "/b",
+        modelPath: "/m",
+        modelId: "large-v3-turbo",
+        vadModelPath: "/vad.bin",
+      }),
+      startProcess,
+    });
+    s.start("s1");
+    await flush();
+    await flush();
+    expect(startProcess).toHaveBeenCalledWith(
+      expect.objectContaining({ vadModelPath: "/vad.bin" }),
+    );
+  });
+
+  it("logs whether the speech gate is on once the engine is ready", async () => {
+    const records: LogRecord[] = [];
+    registerSink({ name: "transcription-ready-test", write: (r) => records.push(r) });
+    try {
+      const s = service();
+      s.start("s1");
+      await flush();
+      await flush();
+      expect(records.find((r) => r.event === "transcription.ready")?.fields).toEqual({
+        model: "large-v3-turbo",
+        vad: false,
+      });
+    } finally {
+      clearSinks();
+    }
+  });
+
   it("ignores the child exit that stop() itself caused", async () => {
     const s = service();
     s.start("s1");
@@ -252,7 +292,7 @@ describe("TranscriptionService model selection", () => {
       getModelId: () => modelId,
       locate: async (_userData, id) => {
         locateCalls.push(id);
-        return { ok: true, binaryPath: "/b", modelPath: "/m", modelId: id };
+        return { ok: true, binaryPath: "/b", modelPath: "/m", modelId: id, vadModelPath: null };
       },
     });
 

@@ -16,6 +16,7 @@ import {
   type SubmittedSegment,
   type TranscriptionEngineState,
 } from "@shared/types";
+import { log } from "../observability/log";
 import { resolveWhisperRuntime, type RuntimeResolution } from "./runtime-locator";
 import {
   cleanupOrphanedWhisperServer,
@@ -207,6 +208,7 @@ export class TranscriptionService {
       const handle = await (this.deps.startProcess ?? startWhisperServer)({
         binaryPath: resolution.binaryPath,
         modelPath: resolution.modelPath,
+        vadModelPath: resolution.vadModelPath,
         userData: this.deps.userData,
         engineRunId: run.id,
       });
@@ -229,6 +231,12 @@ export class TranscriptionService {
         if (!run.invalidated && this.run === run) {
           this.fail(run, `whisper-server exited unexpectedly with code ${code}`);
         }
+      });
+      // Whether the Silero speech gate is on is invisible in the transcript
+      // itself, so it is recorded here, once per engine run (ADR-0016).
+      log("info", "transcription.ready", {
+        model: resolution.modelId,
+        vad: resolution.vadModelPath !== null,
       });
       this.setStatus("ready");
       void this.pump(run);

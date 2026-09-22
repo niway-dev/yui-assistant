@@ -33,6 +33,15 @@ before the first external binary release — see the attestation at the bottom.
   Both match Hugging Face's linked size/ETag. Recorded in `llm-catalog.json`;
   not bundled. Runtime verification is recorded in `docs/progress.md`.
 
+## Silero VAD gate (2026-09-22, `feat/silero-vad-gate`)
+
+- **Silero VAD, GGML conversion `ggml-silero-v5.1.2.bin`:** `ggml-org/whisper-vad`,
+  revision `9ffd54a1e1ee413ddf265af9913beaf518d1639b`, MIT. Downloaded and
+  measured **885,098 bytes**, SHA-256
+  `29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf`.
+  Pinned in `SILERO_VAD_MODEL` (`runtime-locator.ts`), fetched and verified by
+  `apps/desktop/scripts/setup-local-runtimes.sh`; not bundled (ADR-0016).
+
 Rows are added as each phase lands; "Reviewer" and "Date" are filled when the
 corresponding PR merges, not when the row is opened.
 

@@ -6,6 +6,7 @@ import {
   cleanupOrphanedWhisperServer,
   startWhisperServer,
   whisperRecordPath,
+  whisperServerArgs,
 } from "./whisper-process";
 
 // The fake executable stands in for whisper-server: same flags, a /health that
@@ -26,6 +27,30 @@ const base = () => ({
   userData,
   engineRunId: "run-1",
   command: { file: process.execPath, argsPrefix: [FIXTURE] },
+});
+
+describe("whisperServerArgs", () => {
+  it("enables the Silero speech gate when a VAD model path is given", () => {
+    expect(whisperServerArgs({ modelPath: "/m.bin", vadModelPath: "/vad.bin" }, 9000)).toEqual([
+      "-m",
+      "/m.bin",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "9000",
+      "-t",
+      "4",
+      "--vad",
+      "--vad-model",
+      "/vad.bin",
+    ]);
+  });
+
+  it("runs without the gate when no VAD model is installed", () => {
+    const args = whisperServerArgs({ modelPath: "/m.bin", vadModelPath: null }, 9000);
+    expect(args).not.toContain("--vad");
+    expect(args).not.toContain("--vad-model");
+  });
 });
 
 describe("startWhisperServer", () => {

@@ -7291,3 +7291,47 @@ explicitly told not to touch the real installed model/runtime directory.
 `setup:local`'s disk check, the engine-build space estimate, and Whisper
 downloader disk-space UI remain open (see the roadmap doc's own "Not done
 here" note).
+
+---
+
+## Silero VAD gate against invented "Thank you." (2026-09-22)
+
+**Branch:** `feat/silero-vad-gate` (not merged).
+**Status:** implemented, measured on synthetic clips and in one real call
+(microphone "Thank you." share 66% → 2%).
+
+### What was built
+
+- whisper-server starts with `--vad --vad-model <userData>/models/vad/ggml-silero-v5.1.2.bin`
+  when that file exists, and exactly as before when it does not
+  (`whisperServerArgs` in `whisper-process.ts`, `vadModelPath` in
+  `runtime-locator.ts`) — ADR-0016.
+- `SILERO_VAD_MODEL` pins the file, size, SHA-256, repository and revision.
+  `scripts/setup-local-runtimes.sh` downloads and verifies it on every run.
+- Measurements: `docs/learning/2026-09-22-silero-vad-gate.md`. With the gate, all
+  8 synthetic non-speech clips (silence, noise, typing, knocks) came back
+  empty; 6 of them produced "Thank you." without it. All real phrases
+  survived, including one at 4% amplitude.
+
+### Why
+
+In the owner's 2026-09-22 meeting, 66% of the microphone channel's segments
+were an invented "Thank you." caused by typing and desk knocks.
+
+### Verification
+
+- Transcription unit tests: 6 files, 61 tests passing, 5 of them new (VAD argument
+  building, VAD model resolution, the service passing the path through, the `transcription.ready` log).
+- `setup-local-runtimes.sh` run against the owner's real `userData`: downloaded
+  and verified the model in ~4 s, without rebuilding or re-downloading
+  anything else.
+
+- Real call with deliberate typing and knocking: microphone "Thank you." share
+  went from 66% (77 of 116) to 2% (1 of 47), and short real answers survived.
+- Each engine start now logs `transcription.ready` with `vad: true|false`, so a
+  session's gate state is visible in `userData/logs`.
+
+### Not done
+
+- The in-app Whisper download does not fetch the VAD model, and nothing tells
+  the person when the model is missing.

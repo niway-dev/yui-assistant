@@ -108,7 +108,8 @@ Findings:
    belongs upstream: do not send non-speech audio. The current VAD opens a
    segment after 40 ms above an RMS threshold (`vad.ts`, `onsetConfirmFrames: 2`),
    so breaths, keyboard noise and room noise qualify.
-3. **Available levers, none adopted yet:**
+3. **Available levers.** Silero in whisper-server was adopted on 2026-09-22
+   (ADR-0016, measurements in `2026-09-22-silero-vad-gate.md`):
    - whisper-server v1.9.2 has built-in Silero VAD (`--vad --vad-model`), a
      neural speech detector, plus `--suppress-nst`;
    - Silero or FluidAudio VAD could run on our side instead;
