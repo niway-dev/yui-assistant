@@ -7,7 +7,11 @@ The question the owner asked: Whisper is what we have — should we keep it?
 
 ## 1. Method
 
-The fixture is the owner's own voice: one take, 3 min 31 s, read from
+Two fixtures, for two different questions: the owner's own voice (§2), which
+is the product's real input, and LibriSpeech `test-clean` (§3), which has an
+exact reference and no reader error. Both engines received identical audio.
+
+The first fixture is the owner's own voice: one take, 3 min 31 s, read from
 `spikes/streaming-stt/fixtures/monologue-script.md` and `short-answers.md`,
 with deliberate typing and knocking during the marked paragraph and over the
 final ~29 s of silence. The scripts are committed, so the reference transcript
@@ -27,7 +31,7 @@ Scoring reuses the app's own `wordErrorRate`. Numbers are normalized to words
 on both sides ("14" ↔ "fourteen"), because one engine writes digits and the
 other spells them out; without that the score would measure formatting.
 
-## 2. Results
+## 2. Results on the owner's own voice
 
 |                                        | Whisper large-v3-turbo  | Parakeet TDT 0.6B v2 int8 |
 | -------------------------------------- | ----------------------- | ------------------------- |
@@ -68,7 +72,51 @@ Whisper's median was 858 ms.
 job on Whisper's side (ADR-0016), not Whisper improving. On Parakeet's side the
 same two segments also came back empty, without any VAD.
 
-## 3. Integration: it does not load inside Electron
+## 3. LibriSpeech test-clean: 300 utterances, 40 native speakers
+
+The owner's fixture is one voice reading a script, and a misread costs both
+engines equally while hiding small differences — the owner's own objection.
+LibriSpeech `test-clean` answers it: exact reference transcripts, 40 native
+speakers, and the set these models publish numbers against. Every 8th
+utterance was taken (stride sampling, for speaker variety), 300 in all,
+36.5 minutes of audio, each decoded as its own segment.
+
+Its bias, stated plainly: read audiobook speech in a quiet room. It measures
+which engine hears words better, not which survives a meeting.
+
+|                      | Whisper large-v3-turbo | Parakeet TDT 0.6B v2 int8 |
+| -------------------- | ---------------------- | ------------------------- |
+| WER (300 utterances) | 3.60%                  | **1.73%**                 |
+| Substitutions        | 147                    | **81**                    |
+| Deletions            | 34                     | **14**                    |
+| Insertions           | 35                     | **9**                     |
+| Per-utterance p50    | 950 ms                 | **195 ms**                |
+| Per-utterance p95    | 1224 ms                | **544 ms**                |
+| Per-utterance max    | 1830 ms                | **1269 ms**               |
+| Empty results        | 0                      | 0                         |
+
+**Parakeet's error rate is half of Whisper's** on 5,996 reference words, and it
+makes fewer mistakes of every kind. On the owner's own recording the two tied
+at 12.72% — that number was dominated by the owner's misreads, which is exactly
+why this second fixture was run.
+
+### With Qwen 4B loaded and generating
+
+The remaining worry was contention: the reasoning model holds the GPU and 3.1 GB
+of memory during a session. Measured on the first 60 utterances, first with
+`llama-server` loaded but idle, then with a loop keeping it generating:
+
+|          | Whisper idle | Whisper busy | Parakeet idle | Parakeet busy |
+| -------- | ------------ | ------------ | ------------- | ------------- |
+| p50      | 1000 ms      | 1472 ms      | **155 ms**    | **195 ms**    |
+| p95      | 1516 ms      | 2190 ms      | **414 ms**    | **440 ms**    |
+| max      | 1863 ms      | 2582 ms      | **531 ms**    | **745 ms**    |
+| WER (60) | 2.42%        | 2.42%        | **1.17%**     | **1.17%**     |
+
+Both slow down under load; Whisper's median grows 47% against Parakeet's 26%,
+and Parakeet stays roughly 7× faster. Accuracy is unaffected either way.
+
+## 4. Integration: it does not load inside Electron
 
 `sherpa-onnx-node` loads fine in plain Node 24 and fails inside Electron 44.1.1:
 
@@ -92,39 +140,68 @@ confidence signal D25's filter lacks today.
 It also ships `sherpa-onnx-offline-speaker-diarization`, which is the tool the
 diarization question would need later.
 
-## 4. What this does and does not settle
+### The prototype, running in the app
+
+Built on this branch and verified, not argued (`INVISIBLE_STT_ENGINE=parakeet`):
+
+- `sherpa-process.ts` spawns the server, waits for readiness and reaps it.
+  Readiness is a real decode of 100 ms of silence, because this server has no
+  `/health` — it prints "Started!" before it can answer. **1.9 s to ready.**
+- `sherpa-transcription.ts` is a `TranscriptionPort`: it decodes the WAV the
+  app already builds, sends sample rate + byte length + float32 frames of
+  10 KiB, and parses the reply. Five unit tests cover the wire format.
+- `stt-engine-override.ts` swaps the engine through the service's existing
+  `locate` / `startProcess` / `createPort` seams.
+- `scripts/setup-local-sherpa.sh` installs the runtime and weights.
+
+**`transcription-service.ts` did not change at all.** A second engine needed no
+surgery, which is the strongest evidence that the port abstraction holds.
+
+Two rough edges the shipped version must handle:
+
+- **The server exits on a malformed payload** instead of rejecting it. The
+  prototype treats an exit as the engine dying, as the whisper path does.
+- **No orphan record.** `whisper-process.ts` writes one with pid/start-time
+  identity so the next launch can reap a leftover; this prototype does not, and
+  a real integration should reuse that machinery rather than repeat it.
+
+## 5. What this does and does not settle
 
 Settled:
 
-- Parakeet matches Whisper's accuracy on this fixture and is ~13× faster per
+- Parakeet halves Whisper's error rate on LibriSpeech (1.73% against 3.60%),
+  ties on the owner's own misread-heavy recording, and is 5-13× faster per
   segment, on CPU, with a 1 GB smaller model.
+- It stays fast while Qwen generates: p50 195 ms against Whisper's 1472 ms.
 - The integration path is a child process, exactly like today's engine.
 - Per-token confidence becomes available, which Whisper's `no_speech_prob`
   never gave us.
 
 Not settled:
 
-- **One voice, one fixture, one accent.** No multi-speaker meeting audio was
-  tested (the public-video fixtures were not processed).
+- **No meeting audio.** Both fixtures are one speaker at a time, read aloud,
+  without crosstalk or room noise. The public GitLab-meeting videos were not
+  processed, so nothing here measures overlap or far-field speech.
 - **Parakeet v2 is English-only.** The app is locked to English today
   (`TRANSCRIPTION_LANGUAGE`), so nothing breaks now, but Spanish would need
   v3 (25 languages) and its own measurement.
-- **The websocket server was not driven end to end** — only the CLI and the
-  Node binding were.
-- **Nothing was measured with Qwen loaded.** Parakeet on CPU and Qwen on GPU
-  should not fight, but that is an assumption until measured.
+- **Nobody has used the prototype in a real call yet.** It decodes fixtures and
+  runs inside Electron; it has not been through a session with capture,
+  overlay and Asks.
 - **The app's serial queue is untouched.** One in-flight request for both
   channels (`transcription-service.ts`) still serializes two speakers, and a
   faster engine shortens that wait without removing it.
 
-## 5. Recommendation
+## 6. Recommendation
 
 Adopt Parakeet as the default transcription engine, behind the existing
 `TranscriptionPort`, with whisper-server kept as a selectable alternative (the
 owner's decision of 2026-09-22), and run it as a child process the way
 whisper-server runs today.
 
-Before that lands it needs, in order: the websocket server driven end to end
-with the app's readiness and shutdown machinery; a measurement with Qwen
-loaded; and an engine ADR recording this comparison, the Electron limitation,
-and the English-only scope of v2.
+Before that lands it needs, in order: a real session driven through the
+prototype; orphan-process handling and a pinned, checksummed install path
+(ADR-0012 is explicit that running a downloaded binary needs more than a URL);
+an engine choice in `AppSettings` rather than an environment variable; and an
+engine ADR recording this comparison, the Electron limitation, and the
+English-only scope of v2.

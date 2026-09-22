@@ -440,7 +440,7 @@ async function bootstrap(): Promise<void> {
     // Spike (`spike/streaming-stt`): `INVISIBLE_STT_ENGINE=parakeet` swaps the
     // engine through the same seams the benchmark uses. Null in every ordinary
     // launch, so this spreads nothing.
-    ...(sttEngineOverride(process.env) ?? {}),
+    ...sttEngineOverride(process.env),
   });
   const transcriptionIpc = registerTranscriptionIpc({
     service: transcriptionService,

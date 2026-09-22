@@ -8,6 +8,9 @@ import { resolveSherpaRuntime, startSherpaServer } from "./sherpa-process";
  * seams (`locate` / `startProcess` / `createPort`) when
  * `INVISIBLE_STT_ENGINE=parakeet` is set, and changes nothing otherwise.
  *
+ * Returns an empty object — not `null` — in every ordinary launch, so the
+ * composition root spreads it unconditionally and reads as one line.
+ *
  * An environment variable rather than a setting, on purpose: a real engine
  * choice belongs in `AppSettings` with a Settings row, a catalog entry and an
  * ADR. This exists only so the engine can be *felt* in the running app —
@@ -17,10 +20,8 @@ import { resolveSherpaRuntime, startSherpaServer } from "./sherpa-process";
  * changes for the spike. That is itself a finding: the port abstraction holds,
  * and a second engine needs no surgery in `transcription-service.ts`.
  */
-export function sttEngineOverride(
-  env: NodeJS.ProcessEnv,
-): Partial<TranscriptionServiceDeps> | null {
-  if (env["INVISIBLE_STT_ENGINE"] !== "parakeet") return null;
+export function sttEngineOverride(env: NodeJS.ProcessEnv): Partial<TranscriptionServiceDeps> {
+  if (env["INVISIBLE_STT_ENGINE"] !== "parakeet") return {};
   return {
     // The service's contract wants a binary and a model path; this engine
     // takes a directory of four files, so the check is its own and the paths

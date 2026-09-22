@@ -22,6 +22,31 @@ costs. Parakeet TDT 0.6B v2 is a transducer, aligned to audio frames.
 - `fixtures/` — the scripts that were read aloud and the reference transcript.
   Audio is never committed; `fixtures/README.md` has the ffmpeg commands.
 
+## LibriSpeech
+
+`prepare-librispeech.ts` turns `test-clean` into the same segment layout, with
+its own `reference.txt`:
+
+```sh
+curl -O https://www.openslr.org/resources/12/test-clean.tar.gz
+tar xzf test-clean.tar.gz
+bun spikes/streaming-stt/prepare-librispeech.ts \
+  LibriSpeech/test-clean /tmp/libri-segments --limit 300
+```
+
+## Trying Parakeet inside the app
+
+The prototype engine lives in `apps/desktop/src/main/transcription/`
+(`sherpa-process.ts`, `sherpa-transcription.ts`, `stt-engine-override.ts`) and
+is off unless asked for:
+
+```sh
+bash apps/desktop/scripts/setup-local-sherpa.sh   # runtime + weights, once
+INVISIBLE_STT_ENGINE=parakeet bun run dev:desktop
+```
+
+Without the variable the app runs whisper-server exactly as before.
+
 ## Reproducing
 
 Dependencies go in a scratch directory, never in the repo:
