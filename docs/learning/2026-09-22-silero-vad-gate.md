@@ -72,11 +72,32 @@ Findings:
 4. The model file is 885,098 bytes; loading it adds nothing measurable to
    server start-up.
 
-## 4. What this does not prove
+## 4. Real-session check
 
-- Real microphone speech with a Latin American accent, breathing and room
-  echo was not tested; `say` voices are clean. The real check is the next
-  meeting's "Thank you." share on the `me` channel, against 66% here.
-- Speech overlapped by a loud knock was not tested.
+The owner ran the app from this branch after the model was installed, in a
+4.8-minute call (`sessions/2026-09-22T17-13-33-959Z-84ff3dea`). They typed
+and knocked on the desk on purpose while talking.
+
+| Channel         | Segments | "Thank you." before (§1) | "Thank you." with the gate |
+| --------------- | -------- | ------------------------ | -------------------------- |
+| `me` (mic)      | 47       | 77 of 116 (66%)          | **1 of 47 (2%)**           |
+| `them` (system) | 60       | 3 of 302 (1%)            | 0 of 60                    |
+
+- Nearly every microphone line was real speech, in the owner's Latin American
+  English.
+- Short real answers survived: "It is.", "So yeah.", "Mm-hmm.", "A little bit.".
+- The one remaining "Thank you." (1.96 s) may be real.
+- What remains are a few one-word fragments ("in", "you", "of", "-"). They
+  look like the RMS segmenter cutting sentences mid-way rather than invented
+  text, and are a separate problem.
+
+This session predates the `transcription.ready` log record, so the gate's state
+is known from the branch, not from the log. From now on each engine start logs
+`{"event":"transcription.ready","fields":{"model":…,"vad":true|false}}`.
+
+## 5. What this does not prove
+
+- Speech overlapped by a loud knock was not tested on its own.
+- One real session is a small sample; watch the next few for lost short answers.
 - The thresholds were not tuned; upstream defaults already passed every
   clip. Tune only if a real session shows lost short answers or leftover junk.

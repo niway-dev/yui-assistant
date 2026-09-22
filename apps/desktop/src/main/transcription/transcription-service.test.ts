@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LogRecord } from "@shared/types/log";
+import { clearSinks, registerSink } from "../observability/log";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import type {
   TranscriptionPort,
@@ -244,6 +246,23 @@ describe("TranscriptionService lifecycle", () => {
     expect(startProcess).toHaveBeenCalledWith(
       expect.objectContaining({ vadModelPath: "/vad.bin" }),
     );
+  });
+
+  it("logs whether the speech gate is on once the engine is ready", async () => {
+    const records: LogRecord[] = [];
+    registerSink({ name: "transcription-ready-test", write: (r) => records.push(r) });
+    try {
+      const s = service();
+      s.start("s1");
+      await flush();
+      await flush();
+      expect(records.find((r) => r.event === "transcription.ready")?.fields).toEqual({
+        model: "large-v3-turbo",
+        vad: false,
+      });
+    } finally {
+      clearSinks();
+    }
   });
 
   it("ignores the child exit that stop() itself caused", async () => {
