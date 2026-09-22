@@ -7,7 +7,6 @@
   "scripts": {
     "dev": "electron-vite dev",
     "dev:capture-visible": "OVERLAY_DISABLE_CONTENT_PROTECTION=1 electron-vite dev",
-    "dev:stop": "pkill -f 'node_modules/\\.bun/electron@.*/Electron\\.app/Contents/MacOS/Electron' || true",
     "start": "electron-vite preview",
     "build": "bun run check-types && electron-vite build",
     "check-types": "tsc --noEmit -p tsconfig.node.json --composite false && tsc --noEmit -p tsconfig.web.json --composite false",

@@ -104,6 +104,16 @@ export function installLogging(options: {
   // flush (bounded, so a slow or full disk can never hang the app), and
   // then calls `app.quit()` itself; the re-entry flag lets that second
   // `quit()` pass through the handler as an ordinary, un-prevented quit.
+  //
+  // The re-quit waits for `setImmediate`, never a bare `.then`: with an empty
+  // queue the flush settles in microtasks, and when the quit came from
+  // native code (SIGINT/SIGTERM — Ctrl+C on `bun run dev`) those microtasks
+  // drain *inside* Electron's `Browser::Quit()`, before it records that this
+  // handler prevented the quit. The nested `quit()` would start closing the
+  // windows, then the outer call would reset `is_quitting_` to false — the
+  // windows close, `window-all-closed` fires instead of `will-quit`, and on
+  // macOS the process lives on windowless. Same trap as `will-quit` in
+  // `src/main/index.ts`.
   let quitting = false;
   options.app.on("before-quit", (event) => {
     if (quitting) return;
@@ -114,7 +124,7 @@ export function installLogging(options: {
       timer.unref?.();
     });
     void Promise.race([installed?.dispose() ?? Promise.resolve(), bound]).then(() => {
-      options.app.quit();
+      setImmediate(() => options.app.quit());
     });
   });
 
