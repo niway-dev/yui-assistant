@@ -2,6 +2,7 @@ import { listSessions, readSessionEvents } from "@invisible-assistant/overlay-co
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { BrowserWindow, ipcMain } from "electron";
 import {
+  catalogEntry,
   IPC_CHANNELS,
   isSessionSettings,
   llmCatalogEntry,
@@ -87,6 +88,18 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       ) {
         throw new Error(
           `session:start expects localReasoningModelId to be a known catalog id, got "${rawSettings.localReasoningModelId}"`,
+        );
+      }
+      // Same rule on the transcription axis (ADR-0017): an unknown id would
+      // start a session whose record claims one model while the engine
+      // resolves another.
+      if (
+        rawSettings !== undefined &&
+        rawSettings.transcriptionModelId !== undefined &&
+        catalogEntry(rawSettings.transcriptionModelId) === null
+      ) {
+        throw new Error(
+          `session:start expects transcriptionModelId to be a known catalog id, got "${rawSettings.transcriptionModelId}"`,
         );
       }
       const result = await sessionManager.startSession(rawProfileSlug, rawSettings);

@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import type { TranscriptionEngineOption, TranscriptionMode } from "@shared/types";
+import {
+  TRANSCRIPTION_OPTIONS,
+  transcriptionOptionFor,
+  type TranscriptionEngineOption,
+} from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
 import { Card } from "@renderer/ui/card";
+import { formatModelSize } from "./model-size";
 import styles from "./catalog-row.module.css";
 
 /**
@@ -24,57 +29,65 @@ import styles from "./catalog-row.module.css";
  * measurement this repository actually holds
  * (`docs/learning/2026-09-22-streaming-stt-spike.md`).
  */
-const ENGINE_LABELS: Record<"local-whisper" | "local-parakeet", "whisper" | "parakeet"> = {
-  "local-whisper": "whisper",
-  "local-parakeet": "parakeet",
-};
+const ENGINE_LABELS = {
+  "local-whisper": "transcriptionEngine.whisper",
+  "local-parakeet": "transcriptionEngine.parakeet",
+} as const;
 
 export function TranscriptionEngineSection() {
   const t = useTranslations();
-  const { settings, setTranscriptionMode } = useSettings();
+  const { settings, setTranscription } = useSettings();
   const [engines, setEngines] = useState<TranscriptionEngineOption[]>([]);
 
   useEffect(() => {
     void window.api.transcription.engines().then(setEngines);
   }, []);
 
-  const selected: keyof typeof ENGINE_LABELS =
-    settings.transcriptionMode === "local-parakeet" ? "local-parakeet" : "local-whisper";
+  const selected = transcriptionOptionFor(
+    settings.transcriptionMode,
+    settings.transcriptionModelId,
+  );
 
   return (
     <div data-testid="transcription-engine-section">
       <Card title={t("transcriptionEngine.title")} description={t("transcriptionEngine.hint")}>
         <p className={styles.nextSession}>
           {t("transcriptionEngine.nextSession", {
-            engine: t(`transcriptionEngine.${ENGINE_LABELS[selected]}`),
+            engine: selected
+              ? `${t(ENGINE_LABELS[selected.mode as keyof typeof ENGINE_LABELS])} ${selected.label}`
+              : settings.transcriptionMode,
           })}
         </p>
         <div role="radiogroup" aria-label={t("transcriptionEngine.title")}>
-          {(Object.keys(ENGINE_LABELS) as Array<keyof typeof ENGINE_LABELS>).map((mode) => {
-            const label = t(`transcriptionEngine.${ENGINE_LABELS[mode]}`);
+          {TRANSCRIPTION_OPTIONS.map((option) => {
+            const engine = t(ENGINE_LABELS[option.mode as keyof typeof ENGINE_LABELS]);
+            const label = `${engine} ${option.label}`;
             // `undefined` while the list loads: unknown is not "missing", and
             // greying out a working engine for a moment reads as a bug.
-            const installed = engines.find((engine) => engine.mode === mode)?.installed;
+            const installed = engines.find((entry) => entry.mode === option.mode)?.installed;
             return (
-              <div className={styles.row} key={mode}>
+              <div className={styles.row} key={option.value}>
                 <div className={styles.content}>
                   <input
                     type="radio"
                     name="transcription-engine"
                     className={styles.select}
-                    checked={selected === mode}
+                    checked={selected?.value === option.value}
                     disabled={installed === false}
-                    onChange={() => void setTranscriptionMode(mode as TranscriptionMode)}
+                    onChange={() => void setTranscription(option.mode, option.modelId)}
                     aria-label={t("transcriptionEngine.select", { engine: label })}
                   />
                   <div>
                     <div className={styles.label}>{label}</div>
+                    {/* Catalog facts, in the same order Home states them. */}
                     <p className={styles.meta}>
-                      {t(
-                        mode === "local-parakeet"
-                          ? "transcriptionEngine.parakeetNote"
-                          : "transcriptionEngine.whisperNote",
-                      )}
+                      {`${formatModelSize(option.bytes)} · ${
+                        option.languages.includes("*")
+                          ? t("transcriptionEngine.allLanguages")
+                          : t("transcriptionEngine.languages", {
+                              languages: option.languages.join(", "),
+                            })
+                      }`}
                     </p>
                     {installed === false && (
                       <p className={styles.unverified}>{t("transcriptionEngine.notInstalled")}</p>

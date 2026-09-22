@@ -119,9 +119,9 @@
     "select": "Usar {engine} en las sesiones nuevas",
     "whisper": "Whisper",
     "parakeet": "Parakeet",
-    "whisperNote": "99 idiomas, y el motor con el que nació la app.",
-    "parakeetNote": "Solo inglés, y más rápido en esta máquina.",
-    "notInstalled": "Todavía no está instalado; ejecuta apps/desktop/scripts/setup-local-sherpa.sh"
+    "notInstalled": "Todavía no está instalado; ejecuta apps/desktop/scripts/setup-local-sherpa.sh",
+    "allLanguages": "99 idiomas",
+    "languages": "solo {languages}"
   },
   "languageModel": {
     "title": "Modelo de lenguaje",
@@ -391,6 +391,9 @@
     "transcriptModelHint": "Convierte ambas voces en el hilo.",
     "transcriptLocalWhisper": "Whisper local",
     "transcriptGeminiLive": "Gemini Live · en streaming",
+    "transcriptAllLanguages": "99 idiomas",
+    "transcriptLanguages": "solo {languages}",
+    "transcriptNotInstalled": "sin instalar",
     "answerModel": "Respuestas",
     "answerModelHint": "Responde lo que preguntas, a partir de tu material.",
     "answerNoKey": "Aún no hay clave de Gemini en este Mac.",
@@ -413,6 +416,7 @@
     "screen": "Pantalla a capturar",
     "language": "Idioma hablado",
     "languageHint": "Por ahora la transcripción es solo en inglés; el español viene después.",
+    "languageModelEnglishOnly": "{model} solo entiende inglés; elige un modelo multilingüe para cambiarlo.",
     "languageEnglish": "Inglés",
     "transcription": "Transcripción",
     "transcriptionWhisper": "Whisper",

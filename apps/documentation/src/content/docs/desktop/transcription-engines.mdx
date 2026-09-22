@@ -55,11 +55,15 @@ unaffected either way.
 
 ## Choosing one
 
-The control is on Home, next to Audio, and the choice belongs to the session
-that is about to start — captured when the engine starts, so a running session
-keeps the engine it began with. An engine whose runtime is missing is drawn
-and disabled, naming the script that installs it, because the app cannot fetch
-a binary itself (ADR-0012 Stage 2).
+The control is on Home, in the session card, and lists **engine and model
+together** — `Whisper small.en`, `Whisper large-v3-turbo`, `Parakeet
+parakeet-tdt-0.6b-v2` — each with its size and language coverage, because
+"Whisper" alone does not say whether a session hears 99 languages or only
+English. The choice belongs to the session that is about to start — captured when the engine starts, so a running session
+keeps the engine it began with. An option whose runtime is missing still appears, marked
+"not installed", because the app cannot fetch a binary itself (ADR-0012
+Stage 2) and hiding the choice would hide the gap. The spoken-language row
+follows the chosen model: with an English-only model it says so by name.
 
 Which engine actually ran is in the log, once per session:
 

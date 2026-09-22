@@ -10,11 +10,27 @@ describe("TranscriptionEngineSection", () => {
     installFakeApi();
     renderWithProviders(<TranscriptionEngineSection />);
 
-    expect(screen.getByText("New sessions start with: Whisper")).toBeInTheDocument();
+    expect(screen.getByText("New sessions start with: Whisper large-v3-turbo")).toBeInTheDocument();
     expect(
-      await screen.findByRole("radio", { name: "Use Whisper for new sessions" }),
+      await screen.findByRole("radio", { name: "Use Whisper large-v3-turbo for new sessions" }),
     ).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Use Parakeet for new sessions" })).not.toBeChecked();
+    expect(
+      screen.getByRole("radio", { name: "Use Parakeet parakeet-tdt-0.6b-v2 for new sessions" }),
+    ).not.toBeChecked();
+    // Every option states its size and language coverage, never "better".
+    expect(screen.getByText("1.5 GB · 99 languages")).toBeInTheDocument();
+    expect(screen.getByText("632 MB · en only")).toBeInTheDocument();
+  });
+
+  it("switches the Whisper model without leaving the engine behind", async () => {
+    const api = installFakeApi();
+    renderWithProviders(<TranscriptionEngineSection />);
+
+    await userEvent.click(
+      await screen.findByRole("radio", { name: "Use Whisper small.en for new sessions" }),
+    );
+    await waitFor(() => expect(api.settings.transcriptionModelId).toBe("small.en"));
+    expect(api.settings.transcriptionMode).toBe("local-whisper");
   });
 
   it("writes the default to settings, which is what a new session inherits", async () => {
@@ -22,10 +38,14 @@ describe("TranscriptionEngineSection", () => {
     renderWithProviders(<TranscriptionEngineSection />);
 
     await userEvent.click(
-      await screen.findByRole("radio", { name: "Use Parakeet for new sessions" }),
+      await screen.findByRole("radio", {
+        name: "Use Parakeet parakeet-tdt-0.6b-v2 for new sessions",
+      }),
     );
     await waitFor(() => expect(api.settings.transcriptionMode).toBe("local-parakeet"));
-    expect(screen.getByText("New sessions start with: Parakeet")).toBeInTheDocument();
+    expect(
+      screen.getByText("New sessions start with: Parakeet parakeet-tdt-0.6b-v2"),
+    ).toBeInTheDocument();
   });
 
   it("disables an engine that is not installed and names the script that installs it", async () => {
@@ -38,7 +58,11 @@ describe("TranscriptionEngineSection", () => {
     renderWithProviders(<TranscriptionEngineSection />);
 
     await waitFor(() =>
-      expect(screen.getByRole("radio", { name: "Use Parakeet for new sessions" })).toBeDisabled(),
+      expect(
+        screen.getByRole("radio", {
+          name: "Use Parakeet parakeet-tdt-0.6b-v2 for new sessions",
+        }),
+      ).toBeDisabled(),
     );
     expect(screen.getByText(/setup-local-sherpa\.sh/)).toBeInTheDocument();
   });

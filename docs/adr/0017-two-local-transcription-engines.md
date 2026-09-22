@@ -37,10 +37,20 @@ how whisper-server already runs.
 - **Keep both**, as two values on the existing transcription axis (D14):
   `TRANSCRIPTION_MODES` becomes `local-whisper | local-parakeet | gemini-live`.
   Whisper stays the default.
-- **One engine per session, chosen before it starts.** Home has the control;
-  Settings holds the default a new session inherits. The choice is captured at
-  `TranscriptionService.start()`, so a running session keeps the engine it
-  started with — the same rule `transcriptionModelId` already follows.
+- **One engine _and model_ per session, as a single choice.** Home lists every
+  engine-and-model pair in one control (`TRANSCRIPTION_OPTIONS`); Settings
+  holds the default a new session inherits. "Whisper" alone does not say
+  whether the session hears 99 languages or only English — `small.en` and
+  `large-v3-turbo` differ on exactly that, and by 1.1 GB — so splitting engine
+  and model across two controls would let a person pick a combination whose
+  consequences they never saw. `SessionSettings.transcriptionModelId` freezes
+  the model the way `localReasoningModelId` freezes the reasoning one, and
+  both are captured at `TranscriptionService.start()`.
+- **Each option states catalog facts**: size on disk and language coverage.
+  Never "better", never "recommended".
+- **The spoken-language row follows the chosen model.** With an English-only
+  model it says so, naming the model — otherwise the app's language lock would
+  read as a limitation of the app when it is the model's.
 - **Both engines behind one adapter shape** (`main/transcription/engines.ts`):
   `locate`, `startProcess`, `createPort`, `cleanupOrphans`.
   `transcription-service.ts` holds no knowledge of either engine; it asks for
@@ -65,7 +75,10 @@ how whisper-server already runs.
   asked to restart the app from a specific directory to pick an engine.
 - **A single "fast mode" toggle** that changes several things at once. The
   engine is one decision with one consequence; bundling it with segmentation
-  or model size would make a regression impossible to attribute.
+  would make a regression impossible to attribute.
+- **Two controls, one for the engine and one for its model.** Tried first, and
+  it produced two rows on Home that each looked like the whole decision. The
+  model is the thing with the consequences; the engine is how it runs.
 - **Loading sherpa-onnx in-process.** Not available: the addon cannot load in
   Electron at all.
 

@@ -10,9 +10,13 @@ import {
   type CaptureDisplayOption,
   type ModelTier,
   type ReasoningMode,
+  parseTranscriptionValue,
+  TRANSCRIPTION_OPTIONS,
+  transcriptionOptionFor,
   type TranscriptionEngineOption,
   type TranscriptionMode,
 } from "@shared/types";
+import { formatModelSize } from "@renderer/features/settings/model-size";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
 import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
@@ -150,6 +154,13 @@ export interface HomePageProps {
   onOpenHistory: (sessionId?: string) => void;
 }
 
+/** Engine names, by mode — the vendor half of an option's label. */
+const TRANSCRIPTION_ENGINE_KEYS = {
+  "local-whisper": "home.transcriptionWhisper",
+  "local-parakeet": "home.transcriptionParakeet",
+  "gemini-live": "home.transcriptGeminiLive",
+} as const satisfies Record<TranscriptionMode, MessageKey>;
+
 const GEMINI_ANSWER_VALUE = "gemini" satisfies ReasoningMode;
 const LOCAL_ANSWER_PREFIX = "local:";
 
@@ -225,10 +236,14 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
     void window.api.transcription.engines().then(setEngines);
   }, []);
 
+  const selectedTranscription = transcriptionOptionFor(
+    draft.settings.transcriptionMode,
+    draft.settings.transcriptionModelId,
+  );
+
   /** `null` while the list is still loading — never "missing", which would grey out a working engine. */
   const engineInstalled = (mode: TranscriptionMode): boolean | null =>
     engines.find((engine) => engine.mode === mode)?.installed ?? null;
-  const selectedEngineInstalled = engineInstalled(draft.settings.transcriptionMode);
 
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
@@ -402,22 +417,44 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 <Select
                   className={styles.select}
                   aria-label={t("home.transcriptModel")}
-                  value={draft.settings.transcriptionMode}
-                  // No setter for transcriptionMode exists yet (see
-                  // useSessionDraft): Gemini Live is drawn disabled, so Local
-                  // Whisper is the only selectable option and there is nothing
-                  // for a real handler to do.
-                  onChange={() => {}}
+                  value={selectedTranscription?.value ?? ""}
+                  onChange={(event) => {
+                    const next = parseTranscriptionValue(event.target.value);
+                    if (next) draft.setTranscription(next.mode, next.modelId);
+                  }}
                 >
-                  <option value={"local-whisper" satisfies TranscriptionMode}>
-                    {t("home.transcriptLocalWhisper")}
-                  </option>
+                  {/* Engine and model as one option, because they are one
+                      decision: "Whisper" alone does not say whether this
+                      session hears 99 languages or only English. */}
+                  {TRANSCRIPTION_OPTIONS.map((option) => {
+                    const installed = engineInstalled(option.mode);
+                    const label = `${t(TRANSCRIPTION_ENGINE_KEYS[option.mode])} ${option.label}`;
+                    return (
+                      <option key={option.value} value={option.value}>
+                        {installed === false
+                          ? `${label} — ${t("home.transcriptNotInstalled")}`
+                          : label}
+                      </option>
+                    );
+                  })}
                   <option value={"gemini-live" satisfies TranscriptionMode} disabled>
                     {`${t("home.transcriptGeminiLive")} — ${t("home.notBuilt")}`}
                   </option>
                 </Select>
               }
-              note={t("home.transcriptModelHint")}
+              note={
+                selectedTranscription
+                  ? // Catalog facts only — size, language coverage, and where
+                    // the work happens. Never "better" or "recommended".
+                    `${formatModelSize(selectedTranscription.bytes)} · ${
+                      selectedTranscription.languages.includes("*")
+                        ? t("home.transcriptAllLanguages")
+                        : t("home.transcriptLanguages", {
+                            languages: selectedTranscription.languages.join(", "),
+                          })
+                    } · ${t("home.transcriptModelHint")}`
+                  : t("home.transcriptModelHint")
+              }
             />
 
             <SettingRow
@@ -524,51 +561,6 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
             </div>
 
             <CaptureRow
-              label={t("home.transcription")}
-              // Two engines, one session. The note says what the choice costs
-              // rather than which one is "better" — the same rule the model
-              // rows follow.
-              hint={
-                selectedEngineInstalled === false
-                  ? t("home.transcriptionNotInstalled")
-                  : draft.settings.transcriptionMode === "local-parakeet"
-                    ? t("home.transcriptionParakeetNote")
-                    : t("home.transcriptionWhisperNote")
-              }
-              control={
-                <Segmented<TranscriptionMode>
-                  ariaLabel={t("home.transcription")}
-                  value={
-                    draft.settings.transcriptionMode === "local-parakeet"
-                      ? "local-parakeet"
-                      : "local-whisper"
-                  }
-                  onChange={draft.setTranscriptionMode}
-                  options={[
-                    {
-                      value: "local-whisper",
-                      label: t("home.transcriptionWhisper"),
-                      disabled: engineInstalled("local-whisper") === false,
-                      note:
-                        engineInstalled("local-whisper") === false
-                          ? t("home.transcriptionNotInstalled")
-                          : undefined,
-                    },
-                    {
-                      value: "local-parakeet",
-                      label: t("home.transcriptionParakeet"),
-                      disabled: engineInstalled("local-parakeet") === false,
-                      note:
-                        engineInstalled("local-parakeet") === false
-                          ? t("home.transcriptionNotInstalled")
-                          : undefined,
-                    },
-                  ]}
-                />
-              }
-            />
-
-            <CaptureRow
               label={t("home.audio")}
               // A consequence, stated plainly and only while it applies — never
               // a red "may cause unexpected behavior".
@@ -613,7 +605,17 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
 
             <CaptureRow
               label={t("home.language")}
-              hint={t("home.languageHint")}
+              // What the *chosen* model can hear, not a blanket claim: an
+              // English-only model makes "Spanish comes next" a lie for this
+              // session, and a multilingual one makes the lock the app's
+              // choice rather than the model's limit.
+              hint={
+                selectedTranscription && !selectedTranscription.languages.includes("*")
+                  ? t("home.languageModelEnglishOnly", {
+                      model: selectedTranscription.label,
+                    })
+                  : t("home.languageHint")
+              }
               control={
                 <Select
                   className={styles.select}

@@ -433,7 +433,11 @@ async function bootstrap(): Promise<void> {
     // Read at every `start()`, not fixed here at construction: this is what
     // makes "Next session uses: …" in Settings (`ModelSection`) true of the
     // next session rather than of the launch the app happened to boot with.
-    getModelId: () => settings.get().transcriptionModelId,
+    // The session's own model when it named one, the Settings default
+    // otherwise — the same precedence the engine itself follows just below.
+    getModelId: () =>
+      sessionManager.getCurrentSession()?.settings.transcriptionModelId ??
+      settings.get().transcriptionModelId,
     // The session that is starting owns this choice (ADR-0017): Home's
     // control writes `SessionSettings.transcriptionMode`, and Settings only
     // supplies the default a session inherits when it starts. Read at

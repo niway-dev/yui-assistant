@@ -29,6 +29,16 @@ export interface SessionSettings {
   reasoningMode: ReasoningMode;
   /** The local language model this session answers with when `reasoningMode` is local. Absent in sessions stored before it existed; the Settings default applies then. */
   localReasoningModelId?: string;
+  /**
+   * Which Whisper catalog model this session transcribes with, when
+   * `transcriptionMode` is `local-whisper`. Its exact counterpart on the
+   * transcription axis (ADR-0017): Home offers the engine *and* its model as
+   * one choice, because "Whisper" alone does not say whether it hears 99
+   * languages or only English. Absent in sessions stored before it existed;
+   * the Settings default applies then. Parakeet ships one model, so this
+   * field says nothing about it.
+   */
+  transcriptionModelId?: string;
 }
 
 export function isSessionSettings(value: unknown): value is SessionSettings {
@@ -39,7 +49,8 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
     (v["captureDisplayId"] === null || typeof v["captureDisplayId"] === "string") &&
     isTranscriptionMode(v["transcriptionMode"]) &&
     isReasoningMode(v["reasoningMode"]) &&
-    (v["localReasoningModelId"] === undefined || typeof v["localReasoningModelId"] === "string")
+    (v["localReasoningModelId"] === undefined || typeof v["localReasoningModelId"] === "string") &&
+    (v["transcriptionModelId"] === undefined || typeof v["transcriptionModelId"] === "string")
   );
 }
 

@@ -7354,9 +7354,15 @@ were an invented "Thank you." caused by typing and desk knocks.
 - Parakeet runs as a child process (`sherpa-process.ts`,
   `sherpa-transcription.ts`), because `sherpa-onnx-node` cannot load inside
   Electron; `scripts/setup-local-sherpa.sh` installs runtime and weights.
-- Home: a Whisper/Parakeet control on the capture card, per session, with the
-  Settings default underneath it and a disabled state naming the setup script.
-- Settings: `TranscriptionEngineSection`, the default new sessions inherit.
+- Home: one control listing every engine-and-model pair
+  (`shared/models/transcription-options.ts`), each with size and language
+  coverage; a missing runtime shows as "not installed" inside its own option.
+  The spoken-language row names the model when that model is English-only.
+- `SessionSettings.transcriptionModelId` freezes the model per session, the
+  counterpart of `localReasoningModelId`; `session:start` rejects an id no
+  catalog knows.
+- Settings: `TranscriptionEngineSection`, the same list, as the default new
+  sessions inherit.
 - `transcription:engines` IPC reports which engines are installed, read on
   every Home mount so an engine installed while the app is open shows up.
 - `transcription.ready` now logs the engine; `engine` was added to the log

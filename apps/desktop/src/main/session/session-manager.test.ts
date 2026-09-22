@@ -71,7 +71,7 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
 // would silently un-freeze it (every Ask would fall back to whatever
 // Settings says instead of the session's own choice).
 describe("sessionSettingsFrom", () => {
-  it("copies localReasoningModelId along with the other frozen fields", () => {
+  it("copies both model ids along with the other frozen fields", () => {
     const settings = appSettings({
       reasoningMode: "local-llama",
       localReasoningModelId: "qwen3.5-9b-instruct",
@@ -81,6 +81,9 @@ describe("sessionSettingsFrom", () => {
       audioMode: "both",
       captureDisplayId: null,
       transcriptionMode: "local-whisper",
+      // The transcription axis freezes its model the same way the reasoning
+      // axis does (ADR-0017): a session that started on turbo keeps turbo.
+      transcriptionModelId: "large-v3-turbo",
       reasoningMode: "local-llama",
       localReasoningModelId: "qwen3.5-9b-instruct",
     });
