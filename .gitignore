@@ -63,3 +63,6 @@ out/
 # Python (apps/desktop/scripts/bench)
 __pycache__/
 *.pyc
+
+# Throwaway engine servers started by tools/stt-bench/engines.sh
+.stt-bench/
