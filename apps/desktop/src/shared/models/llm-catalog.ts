@@ -128,6 +128,23 @@ export function llmCatalogEntry(id: string): ModelEntry | null {
 }
 
 /**
+ * The download URL for a verified entry that carries a pinned source —
+ * mirrors `modelDownloadUrl` in `catalog.ts`, and the exact URL shape
+ * `scripts/local-setup.ts`'s `downloadLlm` already builds by hand for the
+ * developer setup path. Not every verified entry is guaranteed to carry
+ * `source` (the type itself leaves it optional on every entry regardless of
+ * `verified`), so callers must check before calling this — `llm-models.ipc.ts`
+ * refuses a download for an entry with no source rather than calling this
+ * and catching the throw.
+ */
+export function llmModelDownloadUrl(entry: Extract<ModelEntry, { verified: true }>): string {
+  if (!entry.source) {
+    throw new Error(`llm-catalog: "${entry.id}" has no verified download source`);
+  }
+  return `https://huggingface.co/${entry.source.repository}/resolve/${entry.source.revision}/${entry.file}`;
+}
+
+/**
  * The catalog's own first entry — the shipped default for
  * `AppSettings.localReasoningModelId`, mirroring `DEFAULT_WHISPER_MODEL_ID`
  * (`src/main/transcription/runtime-locator.ts`). Read once at module load,

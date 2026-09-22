@@ -4,6 +4,7 @@ import { ipcMain } from "electron";
 import {
   catalogEntry,
   IPC_CHANNELS,
+  modelDownloadUrl,
   WHISPER_CATALOG,
   type DownloadOutcome,
   type DownloadProgress,
@@ -88,6 +89,7 @@ export function registerModelsIpc(options: RegisterModelsIpcOptions): void {
         return await download({
           entry,
           directory: modelsDirectory,
+          url: modelDownloadUrl(entry),
           signal: controller.signal,
           onProgress: (progress) => {
             lastProgress.set(entry.id, progress);

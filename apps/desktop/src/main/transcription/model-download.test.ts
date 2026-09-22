@@ -92,6 +92,10 @@ function opts(
   return {
     entry,
     directory: dir,
+    // The mock server always answers on `baseUrl` regardless of this value
+    // (see `fetchImpl` below) — a placeholder that still exercises the real
+    // `DownloadModelOptions.url` field.
+    url: "https://example.invalid/ggml-test-model.bin",
     signal: overrides.signal ?? new AbortController().signal,
     onProgress: overrides.onProgress ?? (() => {}),
     // Ignores the catalog URL entirely and always hits the local mock

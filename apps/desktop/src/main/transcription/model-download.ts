@@ -10,7 +10,6 @@ import {
   type WriteStream,
 } from "node:fs";
 import { join } from "node:path";
-import { modelDownloadUrl, type WhisperModelEntry } from "../../shared/models/catalog";
 
 export interface DownloadProgress {
   modelId: string;
@@ -24,10 +23,33 @@ export type DownloadOutcome =
   | { status: "checksum-failed"; expected: string; actual: string }
   | { status: "failed"; message: string };
 
+/**
+ * The only fields this module needs from a catalog entry — deliberately
+ * narrower than either `WhisperModelEntry` or the verified half of
+ * `ModelEntry` (`llm-catalog.ts`), so this stays the one downloader both
+ * catalogs share (`llm-models.ipc.ts` reuses it for language models) rather
+ * than each catalog growing its own near-identical copy. Both real entry
+ * types satisfy this structurally, with no conversion needed at the call
+ * site.
+ */
+export interface DownloadableEntry {
+  id: string;
+  file: string;
+  bytes: number;
+  sha256: string;
+}
+
 export interface DownloadModelOptions {
-  entry: WhisperModelEntry;
-  /** `<userData>/models/whisper` — the layout `runtime-locator.ts` already resolves. */
+  entry: DownloadableEntry;
+  /** `<userData>/models/whisper` or `<userData>/models/llm` — the layout `runtime-locator.ts` already resolves. */
   directory: string;
+  /**
+   * The exact URL to fetch — computed by the caller from its own catalog
+   * (`modelDownloadUrl` for Whisper, `llmModelDownloadUrl` for language
+   * models) rather than by this module, which has no opinion on where any
+   * catalog's files are hosted.
+   */
+  url: string;
   signal: AbortSignal;
   onProgress: (progress: DownloadProgress) => void;
   fetchImpl?: typeof fetch;
@@ -50,7 +72,7 @@ export interface DownloadModelOptions {
  * resuming later costs nothing.
  */
 export async function downloadModel(options: DownloadModelOptions): Promise<DownloadOutcome> {
-  const { entry, directory, signal, onProgress } = options;
+  const { entry, directory, url, signal, onProgress } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
 
   mkdirSync(directory, { recursive: true });
@@ -67,7 +89,7 @@ export async function downloadModel(options: DownloadModelOptions): Promise<Down
 
   let response: Response;
   try {
-    response = await fetchImpl(modelDownloadUrl(entry), { headers, signal });
+    response = await fetchImpl(url, { headers, signal });
   } catch (error) {
     if (signal.aborted) return { status: "cancelled" };
     return { status: "failed", message: describeError(error) };
