@@ -59,3 +59,7 @@ pr-summaries/
 workspace-temp/
 # electron-vite build output (apps/desktop)
 out/
+
+# Python (apps/desktop/scripts/bench)
+__pycache__/
+*.pyc

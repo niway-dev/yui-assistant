@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
+import { TRANSCRIPTION_LANGUAGE } from "@shared/types";
 import { createWhisperServerTranscription } from "./whisper-server-transcription";
 
 let server: Server;
@@ -31,7 +32,7 @@ afterEach(async () => {
 const wav = encodeWav16(new Uint8Array([0, 0, 1, 0]), 16000);
 
 describe("createWhisperServerTranscription", () => {
-  it("posts multipart with file, verbose_json, temperature 0 and language=auto, and maps no_speech_prob", async () => {
+  it("posts multipart with file, verbose_json, temperature 0 and the locked English language, and maps no_speech_prob", async () => {
     nextResponse = {
       text: " Hello there. ",
       language: "en",
@@ -42,7 +43,7 @@ describe("createWhisperServerTranscription", () => {
     expect(lastBody).toContain('name="file"; filename="segment.wav"');
     expect(lastBody).toContain('name="response_format"\r\n\r\nverbose_json');
     expect(lastBody).toContain('name="temperature"\r\n\r\n0');
-    expect(lastBody).toContain('name="language"\r\n\r\nauto');
+    expect(lastBody).toContain(`name="language"\r\n\r\n${TRANSCRIPTION_LANGUAGE}`);
     expect(lastBody).toContain("RIFF");
     expect(result).toEqual({
       text: "Hello there.",

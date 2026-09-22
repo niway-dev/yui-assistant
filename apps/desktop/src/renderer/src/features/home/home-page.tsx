@@ -5,6 +5,7 @@ import {
   DEFAULT_LLM_MODEL_ID,
   isRunnable,
   llmCatalogEntry,
+  TRANSCRIPTION_LANGUAGE,
   type AudioMode,
   type CaptureDisplayOption,
   type LlmModelState,
@@ -537,10 +538,10 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 <Select
                   className={styles.select}
                   aria-label={t("home.language")}
-                  value="auto"
+                  value={TRANSCRIPTION_LANGUAGE}
                   onChange={() => {}}
                 >
-                  <option value="auto">{t("home.languageAuto")}</option>
+                  <option value={TRANSCRIPTION_LANGUAGE}>{t("home.languageEnglish")}</option>
                 </Select>
               }
             />

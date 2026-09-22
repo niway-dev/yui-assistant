@@ -19,3 +19,17 @@ export type {
   ReasoningMode,
   TranscriptionMode,
 } from "@invisible-assistant/overlay-core/reasoning-selection";
+
+/**
+ * The single language Whisper transcribes to, locked to English (2026-09-21):
+ * per-segment `auto` detection misread short or noisy clips as Russian or
+ * German and rendered Spanish speech as English translations in the first
+ * real sessions. Desktop-specific (whisper-server's `language` request field,
+ * not a shared reasoning/transcription axis), so it lives here rather than in
+ * `overlay-core`. The one source of truth for both
+ * `src/main/transcription/whisper-server-transcription.ts`'s request and
+ * Home's "Spoken language" select — the renderer must import this from
+ * `@shared/types`, never from main.
+ */
+export const TRANSCRIPTION_LANGUAGE = "en";
+export type TranscriptionLanguage = typeof TRANSCRIPTION_LANGUAGE;

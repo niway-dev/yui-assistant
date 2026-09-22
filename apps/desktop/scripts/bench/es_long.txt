@@ -1,0 +1,1 @@
+La página de inicio ya casi está lista y creo que hoy la termino. Después voy a generar las otras páginas, que deberían tomar menos tiempo porque la estructura ya existe. También tengo que migrar la documentación de Swagger a Scalar, y me gustaría agendar una reunión corta con Ashley el jueves para revisar los recursos de Figma antes de comprometernos con una fecha.

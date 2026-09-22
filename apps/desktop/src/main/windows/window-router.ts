@@ -9,6 +9,15 @@ export interface RoutedWindow {
   isVisible(): boolean;
 }
 
+/**
+ * Whether the app is listed where the OS lists running apps — on macOS, the
+ * Dock and the Cmd+Tab switcher. Narrowed to one method for the same reason
+ * `RoutedWindow` is: the router decides *when*, the composer supplies *how*.
+ */
+export interface AppSwitcherPresence {
+  setListed(listed: boolean): void;
+}
+
 export interface WindowRouterOptions {
   main: RoutedWindow;
   /** The widget: shown for the whole session, never hidden by any action. */
@@ -17,6 +26,8 @@ export interface WindowRouterOptions {
   panel: RoutedWindow;
   /** Test harness only (`OVERLAY_ACCEPTANCE_MARKER_COLOR`): the widget is the only window, shown at once. */
   widgetOnly?: boolean;
+  /** Listed while the base app is the surface, unlisted for the whole session. Absent where the platform needs nothing done. */
+  appSwitcherPresence?: AppSwitcherPresence;
 }
 
 export interface WindowRouter {
@@ -53,13 +64,19 @@ export interface WindowRouter {
  * nobody. Only `main` and `panel` are ever hidden, and only by the session
  * lifecycle or `togglePanel`.
  *
+ * The app's presence in the OS app switcher follows the same predicate as
+ * the surface does: listed while the base app is the surface — someone
+ * configuring the app must be able to Cmd+Tab back to it — and unlisted for
+ * as long as the widget is. `showBase()` during a session does not relist it:
+ * the session is still running, and that is what the presence tracks.
+ *
  * A closure over `sessionActive`, `panelVisible` and the three windows — no
  * Electron import, no side effects beyond `show`/`hide` on the windows it
  * was given. The composer in `src/main/index.ts` wires the real windows and
  * their session lifecycle events to this decision layer.
  */
 export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
-  const { main, widget, panel, widgetOnly } = options;
+  const { main, widget, panel, widgetOnly, appSwitcherPresence } = options;
   let sessionActive = false;
   // Whether the panel should be on screen whenever it is allowed to be at
   // all — reset to `true` at the start of every session (spec: the panel
@@ -82,10 +99,16 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
   const showPanel = (): void => {
     if (!widgetOnly) panel.show();
   };
+  // Always before the windows change, in both directions: the presence is a
+  // process-level switch, and the surface it belongs to is shown after it.
+  const syncAppSwitcherPresence = (): void => {
+    appSwitcherPresence?.setListed(!isWidgetSurface());
+  };
 
   return {
     isSessionActive: () => sessionActive,
     start: () => {
+      syncAppSwitcherPresence();
       if (isWidgetSurface()) {
         widget.show();
       } else {
@@ -94,6 +117,7 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
     },
     onSessionStarted: () => {
       sessionActive = true;
+      syncAppSwitcherPresence();
       main.hide();
       widget.show();
       panelVisible = true;
@@ -101,6 +125,7 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
     },
     onSessionClosed: () => {
       sessionActive = false;
+      syncAppSwitcherPresence();
       widget.hide();
       panel.hide();
       showMain();

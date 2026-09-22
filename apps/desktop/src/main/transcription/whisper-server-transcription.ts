@@ -2,14 +2,17 @@ import type {
   TranscriptionPort,
   TranscriptionResponse,
 } from "@invisible-assistant/overlay-core/transcription-port";
+import { TRANSCRIPTION_LANGUAGE } from "@shared/types";
 
 /**
  * The one concrete `TranscriptionPort` in this build (spec §3): a direct
- * multipart POST to whisper-server's `/inference`. `language=auto` is sent
- * explicitly — the server's own default is `en` (verified in v1.9.2's
- * server.cpp), so omitting it would silently transcribe everything as
- * English. `verbose_json` is what carries `no_speech_prob` (D25).
+ * multipart POST to whisper-server's `/inference`. The language is always
+ * sent explicitly, locked to English — see `TRANSCRIPTION_LANGUAGE` in
+ * `src/shared/types/ai.ts` for why and for the single source of truth shared
+ * with Home's "Spoken language" select. `verbose_json` is what carries
+ * `no_speech_prob` (D25).
  */
+
 export function createWhisperServerTranscription(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
@@ -24,7 +27,7 @@ export function createWhisperServerTranscription(
       );
       form.append("response_format", "verbose_json");
       form.append("temperature", "0");
-      form.append("language", "auto");
+      form.append("language", TRANSCRIPTION_LANGUAGE);
       const response = await fetchImpl(`${baseUrl}/inference`, {
         method: "POST",
         body: form,

@@ -7087,3 +7087,70 @@ to start.
 - No E2E covers starting a session with a **non-default** tier on Home —
   today's E2E only exercises the catalog default. Also tracked in the
   roadmap §3.
+
+## English language lock for Whisper transcription
+
+**Date:** 2026-09-21
+**Status:** built on branch `feat/transcription-language-lock` (PR #54), not merged.
+
+The owner's first real sessions with local Whisper transcription (also
+2026-09-21) were unpleasant: the microphone channel's language flipped
+per-segment to Russian or German on short or noisy clips, and Spanish speech
+came back translated into English rather than transcribed. September 16
+sessions have no `events.jsonl`, so these were the first sessions this app
+ever transcribed anything in — latent pipeline behavior, not a regression.
+
+### What was built
+
+- **`whisper-server-transcription.ts` sends `language=en`** instead of
+  `language=auto` on every segment (was already an explicit request field,
+  D25). The constant that used to live only there moved to
+  `apps/desktop/src/shared/types/ai.ts` as `TRANSCRIPTION_LANGUAGE` (with a
+  `TranscriptionLanguage` type, currently just `"en"`), re-exported through
+  `src/shared/types/index.ts`, so main's request and Home's "Spoken language"
+  select (`home-page.tsx`) read the same single source of truth instead of
+  two independent `"en"` literals.
+- **A measured baseline document**,
+  `docs/learning/2026-09-21-transcription-quality-baseline.md`, backs the
+  change and records what was tried and rejected. Its own benchmark scripts
+  are committed at `apps/desktop/scripts/bench/` (Python, stdlib only; WAV
+  clips are not committed) instead of staying in the session scratchpad.
+
+### Key findings from the baseline
+
+- **The lock trades one defect for another.** It removes the Russian/German
+  misfires and saves about 0.4 s per segment (no language-detection pass),
+  but locking to English now translates Spanish speech into English instead
+  of transcribing it. The owner speaks both languages; **no automatic
+  language switch exists yet** — this PR is deliberately just the lock, not
+  a fix for Spanish sessions.
+- **The existing no-speech filter is inert.**
+  `packages/overlay-core/src/transcript-filter.ts` drops segments with
+  `noSpeechProb >= 0.6` (D25), but whisper-server v1.9.2 reports
+  `no_speech_prob` around 1e-10 for silence and for real speech alike, so the
+  check essentially never fires. Documented in place (doc comment, no
+  behavior change) rather than "fixed" by tuning the threshold, since the
+  model's own signal does not separate the two cases at any threshold; real
+  fixes are upstream (neural VAD, or a first-word-probability signal).
+- **Whisper invents text on non-speech audio** — most consistently "Thank
+  you.", regardless of language setting — when fed silence or quiet noise.
+  This is upstream of the language lock; the real fix is not sending
+  non-speech audio in the first place (the current VAD opens a segment after
+  40 ms above an RMS threshold).
+- **A "< 1 s" segment-duration cutoff was considered and rejected** — real
+  short utterances ("Yeah.", "Sí, claro.") are well under 1 s and would be
+  dropped along with the hallucinations.
+
+### Verification
+
+| gate                    | result                                                         |
+| ----------------------- | -------------------------------------------------------------- |
+| `bun run verify` (root) | exit 0 — `7 successful, 7 total`                               |
+| desktop suite           | `120 passed, 1 skipped` files / `1047 passed, 2 skipped` tests |
+
+### Not done
+
+No automatic English/Spanish switch. No neural VAD. The no-speech filter
+threshold is unchanged (documented as inert, not fixed). The junk-phrase list
+was not extended with the plain forms ("Thank you.", "Gracias.") the baseline
+found in real sessions.

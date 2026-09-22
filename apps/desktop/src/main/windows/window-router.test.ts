@@ -15,7 +15,9 @@ function fakeWindow() {
   return w;
 }
 
-function make(overrides: Partial<Pick<WindowRouterOptions, "widgetOnly">> = {}) {
+function make(
+  overrides: Partial<Pick<WindowRouterOptions, "widgetOnly" | "appSwitcherPresence">> = {},
+) {
   const main = fakeWindow();
   const widget = fakeWindow();
   const panel = fakeWindow();
@@ -108,5 +110,49 @@ describe("window router", () => {
     r.router.onSessionStarted();
     r.router.showBase();
     expect([r.main.visible, r.widget.visible, r.panel.visible]).toEqual([true, true, true]);
+  });
+
+  describe("app switcher presence", () => {
+    function withPresence(widgetOnly?: boolean) {
+      const calls: boolean[] = [];
+      const r = make({ widgetOnly, appSwitcherPresence: { setListed: (l) => calls.push(l) } });
+      return { ...r, calls };
+    }
+
+    it("is listed at launch, unlisted for the session, and listed again once it closes", () => {
+      const r = withPresence();
+      r.router.start();
+      expect(r.calls).toEqual([true]);
+      r.router.onSessionStarted();
+      expect(r.calls).toEqual([true, false]);
+      r.router.onSessionClosed();
+      expect(r.calls).toEqual([true, false, true]);
+    });
+
+    it("stays unlisted when the base app is brought forward during a session", () => {
+      const r = withPresence();
+      r.router.onSessionStarted();
+      r.router.showBase();
+      r.router.activate();
+      r.router.togglePanel();
+      expect(r.calls).toEqual([false]);
+    });
+
+    it("is never listed under widgetOnly", () => {
+      const r = withPresence(true);
+      r.router.start();
+      r.router.onSessionStarted();
+      r.router.onSessionClosed();
+      expect(r.calls.every((l) => l === false)).toBe(true);
+    });
+
+    it("is optional: the router works with no presence hook at all", () => {
+      const r = make();
+      expect(() => {
+        r.router.start();
+        r.router.onSessionStarted();
+        r.router.onSessionClosed();
+      }).not.toThrow();
+    });
   });
 });

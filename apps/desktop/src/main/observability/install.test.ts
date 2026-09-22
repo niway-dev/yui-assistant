@@ -161,6 +161,33 @@ describe("installLogging", () => {
       expect(disposeSpy).toHaveBeenCalledOnce();
     });
 
+    // Regression: SIGINT/SIGTERM (Ctrl+C on `bun run dev`) reach Electron's
+    // native `Browser::Quit()`, which emits `before-quit` and only then
+    // records whether it was prevented. An empty log queue makes the flush
+    // settle in microtasks, and those drain inside that emit — a re-quit from
+    // a microtask ran nested, and the outer call then overwrote its
+    // `is_quitting_ = true` with `false`, leaving the app windowless but alive.
+    it("re-quits on a later event-loop turn, never from a microtask, even when the flush settles at once", async () => {
+      const userData = await mkdtemp(join(tmpdir(), "userdata-"));
+      dirsToClean.push(userData);
+      const app = fakeApp();
+      const installed = installLogging({
+        userData,
+        isDev: false,
+        env: {},
+        appVersion: "1.2.3",
+        app,
+      });
+      vi.spyOn(installed, "dispose").mockResolvedValue();
+
+      app.emitBeforeQuit({ preventDefault: vi.fn() });
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+      expect(app.quit).not.toHaveBeenCalled();
+
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(app.quit).toHaveBeenCalledOnce();
+    });
+
     it("still quits within the bound when the flush never settles", async () => {
       const userData = await mkdtemp(join(tmpdir(), "userdata-"));
       dirsToClean.push(userData);
