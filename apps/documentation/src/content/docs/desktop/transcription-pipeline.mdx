@@ -1,0 +1,114 @@
+---
+title: The transcription pipeline
+description: Every stage between a microphone and a line of transcript, what it decides, and the file that implements it.
+---
+
+Audio crosses five stages before it becomes a line someone can read. Each one
+makes a decision the next cannot undo, which is why a problem that looks like
+"the model is bad" is usually a stage earlier than the model.
+
+## 1. Capture — two channels, never mixed
+
+The renderer opens one `AudioContext` at **16 kHz** and taps it with an
+AudioWorklet that emits **20 ms mono frames** (320 samples, Float32). The
+microphone and the system audio stay separate all the way through.
+
+- `src/renderer/src/features/capture/pcm-tap.worklet.ts`
+- `src/renderer/src/features/capture/capture-engine.ts`
+
+Nothing is resampled anywhere in the app: the browser opens the context at the
+rate the engine wants, so the samples that reach the model are the samples that
+were captured.
+
+**Why two channels matter:** the transcript's `me` / `them` labels are a fact
+about which device the audio came from, not a guess about who was speaking.
+That is decision **D6 / N5** in `docs/execution-plan.md`, "channel labelling,
+not diarisation". It is cheap, it is always right, and it cannot tell two
+people on the far end apart.
+
+## 2. Segmentation — a state machine over loudness
+
+`packages/overlay-core/src/vad.ts` decides where a segment starts and ends,
+per channel, from one number per frame: its RMS energy.
+
+| Setting                     | Value | What it means                                                  |
+| --------------------------- | ----- | -------------------------------------------------------------- |
+| `onsetRmsThreshold`         | 0.016 | Loud enough to start listening                                 |
+| `offsetRmsThreshold`        | 0.009 | Quiet enough to count as silence (hysteresis)                  |
+| `onsetConfirmFrames`        | 2     | 40 ms above the threshold opens a segment                      |
+| `silenceFramesToEndSegment` | 28    | **560 ms** of silence closes it                                |
+| `preRollMs`                 | 250   | Audio kept from _before_ the onset, so the first word survives |
+| `maxSegmentSeconds`         | 12    | A monologue is cut here regardless                             |
+
+Two consequences worth stating plainly:
+
+- **A keystroke passes this test.** Energy is not speech; a tap on the desk
+  clears 0.016 easily. That is where invented text comes from — see
+  [Invented text](/desktop/invented-text).
+- **560 ms is most of the latency.** Measured on an M5 Pro, the engine's own
+  decode is 62 ms and the wait is 622 ms. Shortening the silence window makes
+  text appear sooner and makes it worse, because a segment that ends
+  mid-sentence takes the engine's context away:
+
+| Silence to close   | Wait to text | Word error rate |
+| ------------------ | ------------ | --------------- |
+| 200 ms             | 373 ms       | 21.6%           |
+| 300 ms             | 344 ms       | 19.4%           |
+| 400 ms             | 448 ms       | 16.3%           |
+| **560 ms (today)** | 622 ms       | **12.7%**       |
+
+Lowering `maxSegmentSeconds` behaves the same way: 6 s raises the error to
+18.4%, because the cut lands inside a sentence. Both stay where they are.
+
+## 3. Transcription — one queue, one request at a time
+
+`src/main/transcription/transcription-service.ts` owns an engine run: it
+resolves the runtime, spawns the child process, waits for readiness, and pumps
+segments through a `TranscriptionPort`.
+
+- **One queue for both channels**, one request in flight, `maxQueueDepth: 20`.
+  If both speakers finish at the same moment, the second segment waits for the
+  first to decode.
+- **Readiness is not "the port is open"** — whisper-server binds its socket
+  long before the model is loaded, so readiness is a `/health` that answers
+  200, and for sherpa-onnx (which has no health endpoint) a real decode of
+  100 ms of silence.
+- **A child that dies is an error, not silence.** The run moves to `error` and
+  says so in the UI rather than quietly dropping audio.
+
+The engine sits behind a port — `transcribe(wavBytes, signal)` in
+`packages/overlay-core/src/transcription-port.ts` — which is why a second
+engine could be added without changing this file at all.
+
+## 4. Filters — what is dropped, and what is only flagged
+
+| Filter              | Decision                                                                            | File                           |
+| ------------------- | ----------------------------------------------------------------------------------- | ------------------------------ |
+| Hallucination (D25) | **Drops** bracketed tags (`[BLANK_AUDIO]`) and known junk phrases                   | `transcript-filter.ts`         |
+| Echo (D23)          | **Flags**, never deletes, a mic turn that repeats what the system channel just said | `echo-filter.ts`               |
+| Empty result        | Drops a segment whose text is empty                                                 | `speech-from-transcription.ts` |
+
+D25 also checks `no_speech_prob >= 0.6`, and that check is **inert**:
+whisper-server reports about 1e-10 for silence and for speech alike, so it
+never fires. It is left in place, documented as measured-dead, rather than
+removed and rediscovered.
+
+## 5. The transcript — and what the model reads
+
+Confirmed speech becomes an immutable event appended to
+`~/Library/Application Support/desktop/sessions/<id>/events.jsonl`, and the
+thread renders it. **Audio is never stored**, only text.
+
+An Ask assembles a stable prefix (profile, instructions) plus a volatile
+suffix (recent transcript) — `packages/overlay-core/src/payload.ts` — and
+sends it to Qwen locally or to Gemini, depending on what the session chose.
+
+## What this pipeline does not do yet
+
+- **No provisional text.** There is no grey, in-progress line: a segment is
+  invisible until it closes and comes back decoded. What a provisional layer
+  would cost is measured in [Choosing an engine](/desktop/transcription-engines).
+- **No speaker separation inside `them`.** Everyone on the far end is one
+  speaker (D6).
+- **No per-segment confidence.** whisper-server returns `avg_logprob`, the app
+  keeps only `no_speech_prob`, and the useful signal is unused.

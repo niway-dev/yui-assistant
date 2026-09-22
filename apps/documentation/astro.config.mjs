@@ -17,6 +17,19 @@ export default defineConfig({
           items: [{ slug: "index" }],
         },
         {
+          // The overlay product. Everything below this entry is the Hono
+          // pattern this repository was scaffolded from, kept inert by
+          // docs/adr/0003-overlay-stack-and-electron-pin.md.
+          label: "Desktop overlay",
+          items: [
+            { slug: "desktop" },
+            { slug: "desktop/transcription-pipeline" },
+            { slug: "desktop/invented-text" },
+            { slug: "desktop/transcription-engines" },
+            { slug: "desktop/measuring-transcription" },
+          ],
+        },
+        {
           label: "Architecture",
           autogenerate: { directory: "architecture" },
         },
