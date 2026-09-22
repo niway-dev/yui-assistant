@@ -59,7 +59,12 @@ export function parakeetModelDirectory(userData: string): string {
   return join(userData, "models", "parakeet", PARAKEET_MODEL_DIR);
 }
 
-export function sherpaServerArgs(userData: string, port: number, threads = 2): string[] {
+/**
+ * `threads` defaults to 4, not the upstream example's 2: measured on an M5
+ * Pro, two work threads put the median segment at 278 ms and four at 84 ms on
+ * the same audio (`tools/stt-bench`).
+ */
+export function sherpaServerArgs(userData: string, port: number, threads = 4): string[] {
   const model = parakeetModelDirectory(userData);
   return [
     `--port=${port}`,
