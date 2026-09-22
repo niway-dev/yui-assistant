@@ -107,14 +107,16 @@
     "checksumFailed": "The download did not match its checksum and was discarded.",
     "blockedBySession": "Downloads pause while a session is running.",
     "multilingual": "All languages",
-    "englishOnly": "English only"
+    "englishOnly": "English only",
+    "engineMissing": "The local engine is missing. Run bun run setup:local from the repository root to install it.",
+    "diskNeeds": "Needs {needed} · {free} free",
+    "retry": "Retry"
   },
   "languageModel": {
     "title": "Language model",
     "hint": "Answers your questions from what you gave it — runs on this machine, once a model is downloaded.",
     "nextSession": "Next session reasons with: {model}",
     "select": "Use {model} next session",
-    "notDownloadableYet": "For local development, install the verified model and engine with bun run setup:local from the repository root, then restart the app. In-app language-model downloads are not available yet.",
     "onDisk": "On this machine",
     "notDownloaded": "Not downloaded",
     "unverified": "Size not verified yet",

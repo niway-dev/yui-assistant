@@ -107,14 +107,16 @@
     "checksumFailed": "La descarga no coincidió con su suma de verificación y se descartó.",
     "blockedBySession": "Las descargas esperan mientras hay una sesión activa.",
     "multilingual": "Todos los idiomas",
-    "englishOnly": "Solo inglés"
+    "englishOnly": "Solo inglés",
+    "engineMissing": "Falta el motor local. Ejecuta bun run setup:local desde la raíz del repositorio para instalarlo.",
+    "diskNeeds": "Necesita {needed} · {free} libres",
+    "retry": "Reintentar"
   },
   "languageModel": {
     "title": "Modelo de lenguaje",
     "hint": "Responde tus preguntas a partir de lo que le diste — se ejecuta en esta máquina, una vez descargado un modelo.",
     "nextSession": "La próxima sesión razona con: {model}",
     "select": "Usar {model} en la próxima sesión",
-    "notDownloadableYet": "Para desarrollo local, instala el modelo verificado y el motor con bun run setup:local desde la raíz del repositorio y reinicia la app. La descarga de modelos de lenguaje desde la app aún no está disponible.",
     "onDisk": "En esta máquina",
     "notDownloaded": "Sin descargar",
     "unverified": "Tamaño aún no verificado",
