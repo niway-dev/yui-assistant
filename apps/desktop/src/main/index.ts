@@ -55,6 +55,7 @@ import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/glob
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
 import { loadReplayFixtures } from "./transcription/replay-fixtures";
 import { whisperModelsDirectory } from "./transcription/runtime-locator";
+import { sttEngineOverride } from "./transcription/stt-engine-override";
 import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { gatherLayout, isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
@@ -436,6 +437,10 @@ async function bootstrap(): Promise<void> {
     getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
     appendAndBroadcast: (event) => threadIpc.appendAndBroadcast(event),
     onStateChanged: (state) => transcriptionIpc.broadcastState(state),
+    // Spike (`spike/streaming-stt`): `INVISIBLE_STT_ENGINE=parakeet` swaps the
+    // engine through the same seams the benchmark uses. Null in every ordinary
+    // launch, so this spreads nothing.
+    ...(sttEngineOverride(process.env) ?? {}),
   });
   const transcriptionIpc = registerTranscriptionIpc({
     service: transcriptionService,

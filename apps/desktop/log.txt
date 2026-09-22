@@ -1,0 +1,12 @@
+[2026-09-22 13:15:18] [connect] WebSocket Connection 127.0.0.1:64830 v13 "" / 101
+[2026-09-22 13:15:18] [disconnect] Disconnect close local:[1000] remote:[1000]
+[2026-09-22 13:15:18] [error] handle_read_frame error: asio.system:54 (Connection reset by peer)
+[2026-09-22 13:15:18] [connect] WebSocket Connection 127.0.0.1:64831 v13 "" / 101
+[2026-09-22 13:15:18] [error] handle_read_frame error: websocketpp.transport:7 (End of File)
+[2026-09-22 13:15:18] [disconnect] Disconnect close local:[1006,End of File] remote:[1000]
+[2026-09-22 13:15:18] [connect] WebSocket Connection 127.0.0.1:64833 v13 "" / 101
+[2026-09-22 13:15:18] [error] handle_read_frame error: websocketpp.transport:7 (End of File)
+[2026-09-22 13:15:18] [disconnect] Disconnect close local:[1006,End of File] remote:[1000]
+[2026-09-22 13:15:18] [connect] WebSocket Connection 127.0.0.1:64834 v13 "" / 101
+[2026-09-22 13:15:18] [error] handle_read_frame error: websocketpp.transport:7 (End of File)
+[2026-09-22 13:15:18] [disconnect] Disconnect close local:[1006,End of File] remote:[1000]
