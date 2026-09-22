@@ -207,6 +207,7 @@ export class TranscriptionService {
       const handle = await (this.deps.startProcess ?? startWhisperServer)({
         binaryPath: resolution.binaryPath,
         modelPath: resolution.modelPath,
+        vadModelPath: resolution.vadModelPath,
         userData: this.deps.userData,
         engineRunId: run.id,
       });

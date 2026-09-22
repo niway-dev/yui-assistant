@@ -105,6 +105,7 @@ function service(over: Partial<TranscriptionServiceDeps> = {}, port?: Transcript
       binaryPath: "/b",
       modelPath: "/m",
       modelId: "large-v3-turbo",
+      vadModelPath: null,
     }),
     startProcess: async () => handle,
     cleanupOrphans: async () => "none",
@@ -225,6 +226,26 @@ describe("TranscriptionService lifecycle", () => {
     expect(s.getState().status).toBe("stopped");
   });
 
+  it("hands the located Silero VAD model to whisper-server", async () => {
+    const startProcess = vi.fn(async () => handle);
+    const s = service({
+      locate: async () => ({
+        ok: true,
+        binaryPath: "/b",
+        modelPath: "/m",
+        modelId: "large-v3-turbo",
+        vadModelPath: "/vad.bin",
+      }),
+      startProcess,
+    });
+    s.start("s1");
+    await flush();
+    await flush();
+    expect(startProcess).toHaveBeenCalledWith(
+      expect.objectContaining({ vadModelPath: "/vad.bin" }),
+    );
+  });
+
   it("ignores the child exit that stop() itself caused", async () => {
     const s = service();
     s.start("s1");
@@ -252,7 +273,7 @@ describe("TranscriptionService model selection", () => {
       getModelId: () => modelId,
       locate: async (_userData, id) => {
         locateCalls.push(id);
-        return { ok: true, binaryPath: "/b", modelPath: "/m", modelId: id };
+        return { ok: true, binaryPath: "/b", modelPath: "/m", modelId: id, vadModelPath: null };
       },
     });
 

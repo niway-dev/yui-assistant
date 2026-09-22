@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds whisper-server from the pinned whisper.cpp tag and places Whisper
-# model weights where the app's runtime locator looks (ADR-0012 Stage 1).
+# model weights, plus the Silero VAD model whisper-server's speech gate loads
+# (ADR-0016), where the app's runtime locator looks (ADR-0012 Stage 1).
 # macOS arm64 only. Usage:
 #   scripts/setup-local-runtimes.sh --user-data "<userData>" [--model large-v3-turbo] [--model small.en] [--from-old-config <dir>]
 set -euo pipefail
@@ -14,6 +15,10 @@ WHISPER_TAG="$(bun -e 'const m=await import(process.argv[1]);console.log(m.WHISP
 model_field() {
   bun -e 'const c=require(process.argv[1]);const m=c.models.find(m=>m.id===process.argv[2]);
     if(!m){process.exit(1)};console.log(m[process.argv[3]])' "$CATALOG" "$1" "$2"
+}
+LOCATOR="$(dirname "$CATALOG")/../../main/transcription/runtime-locator.ts"
+vad_field() {
+  bun -e 'const m=await import(process.argv[1]);console.log(m.SILERO_VAD_MODEL[process.argv[2]])' "$LOCATOR" "$1"
 }
 catalog_field() {
   bun -e 'const c=require(process.argv[1]);console.log(c[process.argv[2]])' "$CATALOG" "$1"
@@ -82,3 +87,18 @@ for MODEL in "${MODELS[@]}"; do
   fi
   echo "model: $TARGET"
 done
+
+# Silero VAD: small, optional for the app (it runs without the gate), and
+# pinned exactly like a model — same revision-pinned URL and checksum rule.
+VAD_DIR="$USER_DATA/models/vad"; mkdir -p "$VAD_DIR"
+VAD_FILE="$(vad_field file)"; VAD_TARGET="$VAD_DIR/$VAD_FILE"; VAD_SHA="$(vad_field sha256)"
+if [[ -f "$VAD_TARGET" ]]; then
+  ACTUAL="$(shasum -a 256 "$VAD_TARGET" | cut -d' ' -f1)"
+  [[ "$ACTUAL" == "$VAD_SHA" ]] || { echo "checksum mismatch: $VAD_TARGET; move it aside and rerun setup" >&2; exit 1; }
+else
+  curl -L --fail -o "$VAD_TARGET.partial" "https://huggingface.co/$(vad_field repository)/resolve/$(vad_field revision)/$VAD_FILE"
+  ACTUAL="$(shasum -a 256 "$VAD_TARGET.partial" | cut -d' ' -f1)"
+  if [[ "$ACTUAL" != "$VAD_SHA" ]]; then rm -f "$VAD_TARGET.partial"; echo "checksum mismatch for $VAD_FILE: $ACTUAL" >&2; exit 1; fi
+  mv "$VAD_TARGET.partial" "$VAD_TARGET"
+fi
+echo "vad model: $VAD_TARGET"

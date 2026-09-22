@@ -2,7 +2,12 @@ import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveWhisperRuntime, whisperBinaryPath, whisperModelPath } from "./runtime-locator";
+import {
+  resolveWhisperRuntime,
+  vadModelPath,
+  whisperBinaryPath,
+  whisperModelPath,
+} from "./runtime-locator";
 
 // `access` is mocked (delegating to the real implementation by default) so the
 // "propagates a non-not-found error" test below can force one EACCES-shaped
@@ -76,7 +81,21 @@ describe("resolveWhisperRuntime", () => {
       binaryPath: whisperBinaryPath(userData),
       modelPath: whisperModelPath(userData, "small.en"),
       modelId: "small.en",
+      vadModelPath: null,
     });
+  });
+
+  it("includes the Silero VAD model when it is installed", async () => {
+    await mkdir(join(userData, "runtimes", "whisper-server", "v1.9.2"), { recursive: true });
+    await writeFile(whisperBinaryPath(userData), "");
+    await mkdir(join(userData, "models", "whisper"), { recursive: true });
+    await writeFile(whisperModelPath(userData, "small.en"), "");
+    await mkdir(join(userData, "models", "vad"), { recursive: true });
+    await writeFile(vadModelPath(userData), "");
+    const result = await resolveWhisperRuntime(userData, "small.en");
+    expect(result.ok && result.vadModelPath).toBe(
+      join(userData, "models", "vad", "ggml-silero-v5.1.2.bin"),
+    );
   });
 
   it("rejects a model id that could escape the models directory", async () => {

@@ -13,7 +13,14 @@ export const DEFAULT_WHISPER_MODEL_ID = "large-v3-turbo";
 const MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9.-]*$/i;
 
 export type RuntimeResolution =
-  | { ok: true; binaryPath: string; modelPath: string; modelId: string }
+  | {
+      ok: true;
+      binaryPath: string;
+      modelPath: string;
+      modelId: string;
+      /** The Silero VAD weights when installed, else `null` — whisper-server then runs without its speech gate (ADR-0016). */
+      vadModelPath: string | null;
+    }
   | {
       ok: false;
       missing: Array<{ what: "binary" | "model"; expectedPath: string }>;
@@ -52,6 +59,33 @@ export function whisperModelsDirectory(userData: string): string {
 
 export function whisperModelPath(userData: string, modelId: string): string {
   return join(whisperModelsDirectory(userData), `ggml-${modelId}.bin`);
+}
+
+/**
+ * The Silero voice-activity model whisper-server's built-in VAD loads
+ * (`--vad --vad-model`), pinned exactly like a catalog entry (ADR-0016).
+ * `scripts/setup-local-runtimes.sh` imports this constant, downloads the
+ * file from `repository` at `revision`, and refuses it unless the SHA-256
+ * matches. v5.1.2, not the newer v6.2.0 in the same repository: v6.2.0
+ * dropped a very quiet "Okay." that v5.1.2 kept in this project's own
+ * measurement (`docs/learning/2026-09-22-silero-vad-gate.md`).
+ */
+export const SILERO_VAD_MODEL = {
+  file: "ggml-silero-v5.1.2.bin",
+  bytes: 885098,
+  sha256: "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf",
+  repository: "ggml-org/whisper-vad",
+  revision: "9ffd54a1e1ee413ddf265af9913beaf518d1639b",
+  license: "MIT",
+} as const;
+
+/**
+ * Its own `models/vad` directory rather than `models/whisper`: that one is
+ * the transcription-model directory, whose `ggml-<id>.bin` naming would
+ * otherwise read this file as a Whisper model called `silero-v5.1.2`.
+ */
+export function vadModelPath(userData: string): string {
+  return join(modelsDirectory(userData, "vad"), SILERO_VAD_MODEL.file);
 }
 
 /**
@@ -154,5 +188,14 @@ export async function resolveWhisperRuntime(
       ),
     };
   }
-  return { ok: true, binaryPath, modelPath, modelId };
+  // Optional, unlike the binary and the model: without it transcription
+  // still works, it just lets non-speech through to Whisper again.
+  const vadPath = vadModelPath(userData);
+  return {
+    ok: true,
+    binaryPath,
+    modelPath,
+    modelId,
+    vadModelPath: (await exists(vadPath)) ? vadPath : null,
+  };
 }

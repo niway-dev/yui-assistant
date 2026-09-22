@@ -167,6 +167,8 @@ async function withServer<T>(
   const handle = await startWhisperServer({
     binaryPath: resolution.binaryPath,
     modelPath: resolution.modelPath,
+    // The same speech gate the app runs with (ADR-0016), so the bench measures the real pipeline.
+    vadModelPath: resolution.vadModelPath,
     userData: options.userData,
     engineRunId: `bench-${Date.now()}`,
   });
@@ -281,6 +283,7 @@ async function runRealtime(options: BenchOptions): Promise<void> {
         binaryPath: "",
         modelPath: "",
         modelId: options.modelId,
+        vadModelPath: null,
       }),
       // The real server is already up (withServer owns it); this hands the
       // service that server without spawning a second one. `exited` must never
