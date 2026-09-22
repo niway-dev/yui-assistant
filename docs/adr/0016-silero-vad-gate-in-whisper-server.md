@@ -1,7 +1,7 @@
 # ADR 0016 — Silero VAD gate in whisper-server
 
 - **Status:** accepted by the product owner (2026-09-22, "poner silero vad como
-  filtro"); implemented on `feat/silero-vad-gate`, not merged.
+  filtro"); implemented on `feat/silero-vad-gate` (PR #59), not merged.
 - **Date:** 2026-09-22
 
 ## Context
