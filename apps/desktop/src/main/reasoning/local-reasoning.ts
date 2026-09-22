@@ -45,7 +45,9 @@ export async function registerLocalReasoning(options: LocalReasoningOptions) {
           modelPath: llamaModelPath(options.userData, entry.file),
           userData: options.userData,
           engineRunId: randomUUID(),
-          // Bound KV allocation instead of Phi's native 128K context on a laptop.
+          // Bound KV allocation instead of a model's own, much larger native
+          // context (e.g. Phi-3.5's 128K) on a laptop — every catalog model,
+          // Qwen3.5 tiers included, runs at this fixed context size.
           contextSize: 8192,
           signal: combined,
         });

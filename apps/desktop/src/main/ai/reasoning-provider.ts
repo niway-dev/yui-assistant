@@ -155,7 +155,7 @@ function defaultLlmCatalogEntry(): ModelEntry {
  * 3. The `llama-server` runtime binary this app expects is present at that
  *    same fixed layout (`llamaBinaryPath`).
  *
- * The developer setup verifies and installs Phi-3.5. Other unmeasured
+ * The developer setup installs verified entries. Other unmeasured
  * entries remain unavailable, even if somebody places a file at their path.
  *
  * `entry` defaults to `defaultLlmCatalogEntry()` only as a fallback for a
@@ -224,6 +224,26 @@ function resolveLocalModelId(
   const trimmed = profileModelOverride?.trim();
   if (trimmed && trimmed.length > 0 && llmCatalogEntry(trimmed)) return trimmed;
   return llmCatalogEntry(selectedModelId) ? selectedModelId : defaultLlmCatalogEntry().id;
+}
+
+/**
+ * The second layer of the full precedence chain (ADR-0015 "Model
+ * precedence"): profile `model:` override (D12, resolved inside
+ * {@link resolveLocalModelId} above) beats the session's own Home choice,
+ * which beats the Settings default. `index.ts`'s `resolveProviderWithMode`
+ * calls this to produce the `selectedModelId` it then passes as
+ * {@link ResolveReasoningProviderDeps.localReasoningModelId} — i.e. by the
+ * time {@link resolveLocalModelId} sees `selectedModelId`, this layer has
+ * already run. Pulled out as its own exported, pure function (rather than
+ * left as the inline `sessionLocalModelId ?? settings.get().localReasoningModelId`
+ * it used to be) purely so this layer of the precedence chain has a name and
+ * a direct test, not because its behaviour changed.
+ */
+export function resolveSessionOrSettingsModelId(
+  sessionLocalModelId: string | undefined,
+  settingsDefaultModelId: string,
+): string {
+  return sessionLocalModelId ?? settingsDefaultModelId;
 }
 
 /**

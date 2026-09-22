@@ -32,8 +32,8 @@ function seedModels(
   overrides: Partial<Record<string, Partial<LlmModelState>>> = {},
 ): LlmModelState[] {
   const base: Record<string, LlmModelState> = {
-    [PHI.id]: { entry: PHI, onDisk: false },
-    [LLAMA.id]: { entry: LLAMA, onDisk: false },
+    [PHI.id]: { entry: PHI, onDisk: false, ready: false },
+    [LLAMA.id]: { entry: LLAMA, onDisk: false, ready: false },
   };
   for (const [id, patch] of Object.entries(overrides)) {
     const current = base[id];
@@ -53,6 +53,20 @@ describe("LanguageModelSection", () => {
     expect(screen.getByText(`Languages: ${LLAMA.languages.join(", ")}`)).toBeInTheDocument();
   });
 
+  it("labels each Qwen tier with the hardware it is meant for", async () => {
+    const tiers = ["qwen3.5-2b-instruct", "qwen3.5-4b-instruct", "qwen3.5-9b-instruct"].map(
+      (id) => ({ entry: requireCatalogEntry(id), onDisk: true, ready: true }),
+    );
+    installFakeApi({ llmModels: tiers });
+    renderWithProviders(<LanguageModelSection />);
+
+    expect(await screen.findByText("Light — for 8 GB Macs")).toBeInTheDocument();
+    expect(screen.getByText("Balanced — for 16 GB or more")).toBeInTheDocument();
+    expect(
+      screen.getByText("Heavy — for 24 GB or more; about twice as slow as Balanced"),
+    ).toBeInTheDocument();
+  });
+
   it("draws an unverified entry disabled, says its size has not been verified, and offers no Download", async () => {
     installFakeApi({ llmModels: seedModels() });
     renderWithProviders(<LanguageModelSection />);
@@ -67,8 +81,8 @@ describe("LanguageModelSection", () => {
     installFakeApi({
       llmModels: [
         ...seedModels(),
-        { entry: VERIFIED_FIXTURE, onDisk: false },
-        { entry: { ...VERIFIED_FIXTURE, id: "fixture-on-disk" }, onDisk: true },
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false },
+        { entry: { ...VERIFIED_FIXTURE, id: "fixture-on-disk" }, onDisk: true, ready: true },
       ],
     });
     renderWithProviders(<LanguageModelSection />);
@@ -90,7 +104,7 @@ describe("LanguageModelSection", () => {
   it("names the model the next session reasons with, and lets a verified selection change it", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
-      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false }],
+      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false, ready: false }],
       settings: { localReasoningModelId: LLM_CATALOG.models[0]!.id },
     });
     renderWithProviders(<LanguageModelSection />);
@@ -109,7 +123,7 @@ describe("LanguageModelSection", () => {
 
   it("disables selection while a session is running, explaining why", async () => {
     installFakeApi({
-      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false }],
+      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false, ready: false }],
       currentSession: { sessionId: "s1", profileSlug: "acme" },
     });
     renderWithProviders(<LanguageModelSection />);
@@ -124,11 +138,21 @@ describe("LanguageModelSection", () => {
   // language coverage, but never a claim of quality. Made non-vacuous by
   // first asserting real content actually rendered.
   it("never says one model is better than another, or presents language coverage as a tested claim", async () => {
-    installFakeApi({ llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false }] });
+    const tiers = ["qwen3.5-2b-instruct", "qwen3.5-4b-instruct", "qwen3.5-9b-instruct"].map(
+      (id) => ({ entry: requireCatalogEntry(id), onDisk: true, ready: true }),
+    );
+    installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false },
+        ...tiers,
+      ],
+    });
     renderWithProviders(<LanguageModelSection />);
 
     const section = screen.getByTestId("language-model-section");
     await waitFor(() => expect(section.textContent ?? "").toContain(PHI.id));
+    await waitFor(() => expect(section.textContent ?? "").toContain("Heavy"));
 
     const text = section.textContent ?? "";
     for (const word of ["accurate", "better", "best", "recommended", "faster", "tested"]) {

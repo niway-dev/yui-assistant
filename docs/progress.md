@@ -7005,3 +7005,85 @@ permissions. The automated audio was a replay fixture, not the user's live
 microphone. This verifies runtime operation, not model answer quality or a long
 meeting benchmark. Local Phi is text-only; screenshots still need a vision
 provider. The R2 distribution/signing/install-UI plan remains unimplemented.
+
+## Qwen3.5 tiered local reasoning, per-session model on Home
+
+**Date:** 2026-09-21
+**Status:** PR #55, stacked on #52, not merged.
+
+Phi-3.5 Mini was the only verified local reasoning model, and the local
+reasoning selection was global only — no way to pick a lighter or heavier
+model per session, and no visible answer when the selected model was not
+actually available. This work (ADR-0015) replaces the default with Qwen3.5,
+adds three verified tiers, and lets Home pick the model for the session about
+to start.
+
+### What was built
+
+- **Three verified Qwen3.5 Instruct Q4_K_M tiers** in the LLM catalog — low
+  (2B, 1.40 GB), medium (4B, 3.01 GB, **the new default**), high (9B,
+  6.17 GB) — pinned to Bartowski revisions, measured on an M5 Pro/24 GB
+  (realistic Ask: 1.5 s / 3.7 s / 6.4 s; full table in ADR-0015). Phi-3.5
+  stays verified as a fallback entry; a settings record that already names
+  Phi is left as-is — no migration rewrites an existing selection.
+- **`llama-server --reasoning off`** (`src/main/reasoning/llama-process.ts`):
+  Qwen3.5's chat template otherwise spends its whole token budget on hidden
+  reasoning and returns an empty answer, since the provider only streams
+  `content`.
+- **Per-session model on Home:** the "Answers" control lists Gemini and every
+  verified local model by name and tier; one that is not installed stays
+  visible, disabled, with a note that local Asks will fail until it is (same
+  pattern as the existing "no Gemini key" note) — Start stays enabled either
+  way, since a session still transcribes. The choice is frozen into
+  `SessionSettings.localReasoningModelId` at `session:start` and used by that
+  session's own Asks; it is never written back to Settings.
+- **Model precedence, made explicit and tested:** a profile's own `model:`
+  override (D12) beats the session's Home choice, which beats the Settings
+  default (`resolveLocalModelId`/`resolveSessionOrSettingsModelId`,
+  `reasoning-provider.ts`). A profile override that does not name a real
+  local catalog entry (a Gemini id, a typo) falls back to the session's
+  choice, not straight to the catalog default. Home shows the override on the
+  Answers row when it applies ("This profile answers with {model}").
+- **IPC validation:** `session:start` now rejects a `localReasoningModelId`
+  that does not resolve through the catalog, instead of silently running the
+  catalog default while the stored session record claims an unknown id.
+  `isSessionSettings` still accepts a settings object with the field entirely
+  absent, for backwards compatibility with sessions stored before it existed.
+- **Tier copy carries hardware facts only** ("Light — for 8 GB Macs",
+  "Balanced — for 16 GB or more", "Heavy — for 24 GB or more; about twice as
+  slow as Balanced"), keeping Settings' own guard against quality claims
+  ("accurate", "better", "best", "recommended", "faster", "tested") intact —
+  the guard test now seeds tiered entries so it actually covers this copy.
+
+### Verification
+
+- `bun run verify` (root): exit 0.
+- Desktop suite: **121 passed files, 1 skipped; 1,079 passed tests, 2
+  skipped** (new/changed coverage: `llama-process.test.ts` spawn-argv assertions for
+  `--reasoning off` / `--no-webui` / `-c`; `reasoning-provider.test.ts`
+  precedence-chain tests; `session.ipc.test.ts` and `session.test.ts`
+  catalog-validation tests; `home-page.test.tsx` not-installed/no-id/
+  profile-override tests; `llm-models.ipc.test.ts` ready-false-without-binary
+  test; `session-manager.test.ts`'s `sessionSettingsFrom` test;
+  `language-model-section.test.tsx`'s tiered guard test).
+- Local E2E (`e2e/local-reasoning.spec.ts`) against the 4B default: **1
+  passed**, ~8.6 s including app startup/teardown — faster than the prior
+  Phi-based run (~29 s) at the smaller default tier's expense of quality
+  headroom.
+
+### Known gaps, not solved here
+
+- **n = 1, not a quality benchmark.** Every measurement in ADR-0015 is a
+  single Ask per tier, on one machine, in English and Spanish. No systematic
+  accuracy comparison across tiers exists.
+- **No 8 GB machine was tested.** The low tier is sized for one on paper
+  (1.7 GB resident), not measured on one.
+- **Digest and Recap still run on the Settings default, not the session's
+  model** — their resolvers have no access to the live session
+  (`session-manager.ts`). Under ADR-0014's lazy request-owned runtime, a
+  session answered by one tier can trigger a digest on a different tier: a
+  second model load, not a reuse of the one already warm. Tracked as a
+  roadmap follow-up (`docs/specs/2026-09-21-local-usability-roadmap.md` §3).
+- No E2E covers starting a session with a **non-default** tier on Home —
+  today's E2E only exercises the catalog default. Also tracked in the
+  roadmap §3.

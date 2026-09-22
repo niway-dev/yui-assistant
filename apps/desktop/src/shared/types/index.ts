@@ -58,6 +58,7 @@ export { catalogEntry, isRunnable, modelDownloadUrl, WHISPER_CATALOG } from "../
 export type {
   ModelEntry,
   ModelInputKind,
+  ModelTier,
   WhisperCatalog,
   WhisperModelEntry,
 } from "../models/catalog";

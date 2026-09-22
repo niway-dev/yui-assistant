@@ -27,7 +27,7 @@ import {
 import type { AppSettings } from "@shared/types/settings";
 
 /**
- * `AppSettings` -> `SessionSettings`: the four capture/engine fields a
+ * `AppSettings` -> `SessionSettings`: the capture/engine fields a
  * session freezes at start time (spec "Per-session settings versus
  * defaults"). Exported so `index.ts`'s `defaultSettings` dep and Home
  * (Block 2 — seeding the start dialog) share one definition of "which
@@ -39,6 +39,7 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
     captureDisplayId: settings.captureDisplayId,
     transcriptionMode: settings.transcriptionMode,
     reasoningMode: settings.reasoningMode,
+    localReasoningModelId: settings.localReasoningModelId,
   };
 }
 
@@ -98,6 +99,8 @@ interface ReasoningProviderResolverDeps {
   resolveProviderWithMode: (
     profile: ReasoningProviderProfile,
     reasoningMode: ReasoningMode,
+    /** The session's own local model; the Settings default when absent. */
+    localReasoningModelId?: string,
   ) => Promise<ReasoningSessionResult>;
 }
 
@@ -190,11 +193,14 @@ export function fakeRecapProviderResolver(
 export function buildAskProviderResolver(
   deps: ReasoningProviderResolverDeps & { getCurrentSession: () => CurrentSession | null },
 ): AskProviderResolver {
-  return ((profile) =>
-    deps.resolveProviderWithMode(
+  return ((profile) => {
+    const currentSession = deps.getCurrentSession();
+    return deps.resolveProviderWithMode(
       profile,
-      resolveEffectiveReasoningMode(deps.getCurrentSession(), deps.getGlobalReasoningMode()),
-    )) as AskProviderResolver;
+      resolveEffectiveReasoningMode(currentSession, deps.getGlobalReasoningMode()),
+      currentSession?.settings.localReasoningModelId,
+    );
+  }) as AskProviderResolver;
 }
 
 /**

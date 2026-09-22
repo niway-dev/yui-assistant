@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AudioMode, ReasoningMode, SessionSettings } from "@shared/types";
+import {
+  DEFAULT_LLM_MODEL_ID,
+  type AudioMode,
+  type ReasoningMode,
+  type SessionSettings,
+} from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 
@@ -11,14 +16,16 @@ export interface SessionDraft {
   setAudioMode(mode: AudioMode): void;
   setCaptureDisplayId(id: string | null): void;
   setReasoningMode(mode: ReasoningMode): void;
+  /** Answers this session with the given local model; Settings keeps the default. */
+  setLocalReasoningModel(modelId: string): void;
 }
 
 /**
- * Home's own local copy of the four capture/engine settings a session
+ * Home's own local copy of the capture/engine settings a session
  * cares about — seeded once from `useSettings().settings` through the same
  * shape main's own `sessionSettingsFrom` (`src/main/session/session-manager.ts`)
  * copies. That function is not imported here: the renderer never imports
- * main-process code, so this is the same four fields, copied rather than
+ * main-process code, so these are the same fields, copied rather than
  * shared.
  *
  * Every edit stays in this hook's own `useState` and is never routed back
@@ -41,6 +48,13 @@ export function useSessionDraft(): SessionDraft {
     captureDisplayId: settings.captureDisplayId,
     transcriptionMode: settings.transcriptionMode,
     reasoningMode: settings.reasoningMode,
+    // `AppSettings.localReasoningModelId` is typed as always present, but a
+    // settings record stored before the field existed (or read past the
+    // store's own sanitize()) can still reach this hook without it — falling
+    // back to the catalog default here keeps the draft's model id in sync
+    // with `reasoningMode: "local-llama"` so the Answers select never shows
+    // Gemini while the draft says local (P2-c review item).
+    localReasoningModelId: settings.localReasoningModelId ?? DEFAULT_LLM_MODEL_ID,
   }));
 
   const [profileSlug, setProfileSlugState] = useState("");
@@ -69,6 +83,14 @@ export function useSessionDraft(): SessionDraft {
     setDraft((previous) => ({ ...previous, reasoningMode: mode }));
   }, []);
 
+  const setLocalReasoningModel = useCallback((modelId: string) => {
+    setDraft((previous) => ({
+      ...previous,
+      reasoningMode: "local-llama",
+      localReasoningModelId: modelId,
+    }));
+  }, []);
+
   return {
     settings: draft,
     profileSlug,
@@ -76,5 +98,6 @@ export function useSessionDraft(): SessionDraft {
     setAudioMode,
     setCaptureDisplayId,
     setReasoningMode,
+    setLocalReasoningModel,
   };
 }

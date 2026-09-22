@@ -26,7 +26,7 @@ import styles from "./catalog-row.module.css";
  *
  * There is no Download/Delete here at all, unlike `model-section.tsx`:
  * `window.api.llmModels` ships only `list`/`available`; the developer setup
- * installs Phi-3.5 from its pinned source. In-app downloads remain deferred. See
+ * installs verified entries from their pinned sources. In-app downloads remain deferred. See
  * `IPC_CHANNELS.llmModelsList`'s own doc comment.
  *
  * Selection here writes `AppSettings.localReasoningModelId` — the exact
@@ -97,6 +97,12 @@ interface LanguageModelRowProps {
   onSelect: () => void;
 }
 
+const TIER_LABEL_KEYS = {
+  low: "languageModel.tierLow",
+  medium: "languageModel.tierMedium",
+  high: "languageModel.tierHigh",
+} as const;
+
 function LanguageModelRow({ model, selected, disabled, onSelect }: LanguageModelRowProps) {
   const t = useTranslations();
   const { entry, onDisk } = model;
@@ -118,6 +124,7 @@ function LanguageModelRow({ model, selected, disabled, onSelect }: LanguageModel
         />
         <div>
           <div className={styles.label}>{entry.id}</div>
+          {entry.tier && <p className={styles.meta}>{t(TIER_LABEL_KEYS[entry.tier])}</p>}
           {isRunnable(entry) && <p className={styles.meta}>{formatModelSize(entry.bytes)}</p>}
           <p className={styles.meta}>
             {entry.languages.includes("*")

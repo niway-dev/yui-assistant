@@ -9,13 +9,15 @@ import {
 } from "@invisible-assistant/overlay-core/session-store";
 import { createSession } from "@invisible-assistant/overlay-core/session-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CurrentSession, SessionSettings } from "@shared/types";
+import type { AppSettings, CurrentSession, SessionSettings } from "@shared/types";
+import { DEFAULT_LLM_MODEL_ID } from "@shared/types";
 import {
   buildAskProviderResolver,
   buildDigestProviderResolver,
   buildRecapProviderResolver,
   fakeDigestProviderResolver,
   resolveEffectiveReasoningMode,
+  sessionSettingsFrom,
   SessionManager,
 } from "./session-manager";
 
@@ -45,6 +47,45 @@ const OK_RESULT: ReasoningSessionResult = {
   modelId: "fake",
   reasoningMode: "gemini",
 };
+
+/** A minimal, real-shaped `AppSettings` — only the fields `sessionSettingsFrom` reads matter here. */
+function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
+  return {
+    locale: "en",
+    theme: "system",
+    shortcuts: {} as AppSettings["shortcuts"],
+    audioMode: "both",
+    captureDisplayId: null,
+    hasCompletedOnboarding: true,
+    transcriptionMode: "local-whisper",
+    reasoningMode: "gemini",
+    transcriptionModelId: "large-v3-turbo",
+    localReasoningModelId: DEFAULT_LLM_MODEL_ID,
+    recapReasoningMode: "local-llama",
+    ...overrides,
+  };
+}
+
+// P2-d (review): `sessionSettingsFrom` is the one place `AppSettings` becomes
+// the `SessionSettings` a session freezes at start — a dropped field here
+// would silently un-freeze it (every Ask would fall back to whatever
+// Settings says instead of the session's own choice).
+describe("sessionSettingsFrom", () => {
+  it("copies localReasoningModelId along with the other frozen fields", () => {
+    const settings = appSettings({
+      reasoningMode: "local-llama",
+      localReasoningModelId: "qwen3.5-9b-instruct",
+    });
+
+    expect(sessionSettingsFrom(settings)).toEqual({
+      audioMode: "both",
+      captureDisplayId: null,
+      transcriptionMode: "local-whisper",
+      reasoningMode: "local-llama",
+      localReasoningModelId: "qwen3.5-9b-instruct",
+    });
+  });
+});
 
 describe("resolveEffectiveReasoningMode (I2, task-5-review.md)", () => {
   function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
@@ -121,6 +162,33 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     await resolveProviderForAsk({ slug: "session-b-profile", confidential: false });
 
     expect(calls).toEqual(["local-llama"]);
+  });
+
+  it("buildAskProviderResolver passes the live session's own local model, and none without a session", async () => {
+    const models: Array<string | undefined> = [];
+    let session: CurrentSession | null = {
+      ...currentSession("local-llama"),
+      settings: {
+        ...DEFAULTS,
+        reasoningMode: "local-llama",
+        localReasoningModelId: "qwen3.5-2b-instruct",
+      },
+    };
+    const resolveProviderForAsk = buildAskProviderResolver({
+      getCurrentSession: () => session,
+      getGlobalReasoningMode: () => "gemini",
+      resolveProviderWithMode: async (_profile, _mode, localReasoningModelId) => {
+        models.push(localReasoningModelId);
+        return OK_RESULT;
+      },
+    });
+
+    await resolveProviderForAsk({ slug: "session-b-profile", confidential: false });
+    session = null;
+    await resolveProviderForAsk({ slug: "session-b-profile", confidential: false });
+
+    // Without a session, the composition root falls back to the Settings default.
+    expect(models).toEqual(["qwen3.5-2b-instruct", undefined]);
   });
 
   /**

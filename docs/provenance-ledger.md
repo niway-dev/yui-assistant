@@ -42,3 +42,18 @@ corresponding PR merges, not when the row is opened.
 (Phase 10): a statement that no code from `cheating-daddy-cris` or
 `sohzm/cheating-daddy` is included in this application, reviewed against
 `docs/adr/0002-clean-room-policy.md`.
+
+- **Qwen3.5 Instruct Q4_K_M tiers (2B, 4B, 9B):** Alibaba Qwen models, Apache-2.0,
+  Bartowski quantizations. Each file was downloaded by `setup:local` and matched
+  its pinned size and SHA-256 locally before install:
+  - `bartowski/Qwen_Qwen3.5-2B-GGUF` @ `7d26695454df6de5fbcce2e58681e62dae06ce43` —
+    **1,396,198,496 bytes**, SHA-256
+    `57a1085840f497d764a7fc5d346922dbde961efb54cc792ea81d694fd846a1d8`.
+  - `bartowski/Qwen_Qwen3.5-4B-GGUF` @ `4168f45a16a1290d65a4ec0fa312ae917a4c15d6` —
+    **3,013,027,808 bytes**, SHA-256
+    `13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983`.
+  - `bartowski/Qwen_Qwen3.5-9B-GGUF` @ `182be2fd6c7bc44887d88a91cb03ff009cc9f549` —
+    **6,169,341,984 bytes**, SHA-256
+    `d784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43`.
+
+  Recorded in `llm-catalog.json`; not bundled. See ADR-0015.

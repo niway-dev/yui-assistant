@@ -57,14 +57,14 @@ app can have a different directory. Setup prints its target before installing.
 
 Installed artifacts:
 
-| Component           | Pin                                                     | Location under `userData`                       |
-| ------------------- | ------------------------------------------------------- | ----------------------------------------------- |
-| Whisper engine      | whisper.cpp `v1.9.2`                                    | `runtimes/whisper-server/v1.9.2/whisper-server` |
-| Transcription model | `large-v3-turbo`, catalog revision + SHA-256            | `models/whisper/ggml-large-v3-turbo.bin`        |
-| Language engine     | llama.cpp `b10865`                                      | `runtimes/llama-server/b10865/llama-server`     |
-| Language model      | Phi-3.5 Mini Instruct Q4_K_M, pinned revision + SHA-256 | `models/llm/Phi-3.5-mini-instruct-Q4_K_M.gguf`  |
+| Component           | Pin                                                                 | Location under `userData`                       |
+| ------------------- | ------------------------------------------------------------------- | ----------------------------------------------- |
+| Whisper engine      | whisper.cpp `v1.9.2`                                                | `runtimes/whisper-server/v1.9.2/whisper-server` |
+| Transcription model | `large-v3-turbo`, catalog revision + SHA-256                        | `models/whisper/ggml-large-v3-turbo.bin`        |
+| Language engine     | llama.cpp `b10865`                                                  | `runtimes/llama-server/b10865/llama-server`     |
+| Language model      | Qwen3.5 4B Instruct Q4_K_M (medium tier), pinned revision + SHA-256 | `models/llm/Qwen_Qwen3.5-4B-Q4_K_M.gguf`        |
 
-Weights total approximately 4 GB. Both binaries are compiled locally with Metal
+Weights total approximately 4.6 GB with the default model. Both binaries are compiled locally with Metal
 support. Re-running setup reuses installed binaries, verifies existing weights,
 and resumes interrupted downloads. A corrupt final file is reported rather than
 overwritten: move that named file aside, then rerun setup. An interrupted build
@@ -73,8 +73,13 @@ can be retried. If setup was forcibly killed, remove its empty
 Use `bun run setup:local --rebuild` to rebuild the engines without downloading
 verified model files again.
 
-`--llm-file "/path/to/Phi-3.5-mini-instruct-Q4_K_M.gguf"` reuses an existing model
-only after its size and hash match the catalog. `--whisper-model small.en` selects
+`--llm-model qwen3.5-2b-instruct` (low tier, 1.4 GB) or `--llm-model qwen3.5-9b-instruct`
+(high tier, 6.2 GB) installs another tier; select it in Settings (ADR-0015).
+Once a tier is installed, Home's own **Answers** control can pick it for a
+single session without changing the Settings default (ADR-0015 "Model
+precedence").
+`--llm-file "/path/to/model.gguf"` reuses an existing model only after its size and
+hash match the catalog. `--whisper-model small.en` selects
 the smaller English-only transcription model; select the same model in Settings.
 `bun run setup:local --help` lists all options. `doctor:local` is a read-only
 artifact check unless `--smoke` is requested; the smoke run uses temporary PID
@@ -82,7 +87,8 @@ records and synthetic audio, and terminates both engines afterwards.
 
 ### First use
 
-1. Open Settings → Language model and confirm Phi-3.5 is on disk.
+1. Open Settings → Language model and choose the default Qwen3.5 tier. Home's
+   **Answers** control can pick another installed model for a single session.
 2. Choose **local reasoning**; choose local Recap separately if using that action.
 3. Grant **Microphone** and **Screen Recording** permissions to the terminal/IDE
    launching the development app (see the permission explanation below).

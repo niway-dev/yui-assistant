@@ -43,4 +43,6 @@ export interface ModelState {
 export interface LlmModelState {
   entry: ModelEntry;
   onDisk: boolean;
+  /** Verified, weights on disk and the llama-server engine present — the same check a local Ask makes before it runs. */
+  ready: boolean;
 }
