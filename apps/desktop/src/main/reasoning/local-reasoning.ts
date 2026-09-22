@@ -18,6 +18,12 @@ export async function registerLocalReasoning(options: LocalReasoningOptions) {
   await (options.cleanupOrphans ?? cleanupOrphanedLlamaServer)(options.userData);
   const shutdown = new AbortController();
   let tail = Promise.resolve();
+  // The catalog id of the model the current slot owner is loading or
+  // running under `llama-server` right now — `null` whenever no request
+  // holds the slot. `llm-models.ipc.ts` reads this through `activeModelId()`
+  // below to refuse a download that would rewrite a file this same process
+  // may still have mapped.
+  let activeModelId: string | null = null;
   const port: ProviderPort = {
     async *sendToProvider(request, signal) {
       const combined = signal ? AbortSignal.any([signal, shutdown.signal]) : shutdown.signal;
@@ -40,6 +46,7 @@ export async function registerLocalReasoning(options: LocalReasoningOptions) {
         if (combined.aborted) return;
         const startedAt = Date.now();
         log("info", "local.starting", { model: entry.id });
+        activeModelId = entry.id;
         server = await (options.startServer ?? startLlamaServer)({
           binaryPath: llamaBinaryPath(options.userData),
           modelPath: llamaModelPath(options.userData, entry.file),
@@ -67,6 +74,7 @@ export async function registerLocalReasoning(options: LocalReasoningOptions) {
         try {
           await server?.stop();
         } finally {
+          activeModelId = null;
           release();
         }
       }
@@ -74,6 +82,8 @@ export async function registerLocalReasoning(options: LocalReasoningOptions) {
   };
   return {
     port,
+    /** The model id currently loaded/running under this subsystem's one child slot, or `null` if none is. */
+    activeModelId: (): string | null => activeModelId,
     async stop(): Promise<void> {
       shutdown.abort();
       await tail;

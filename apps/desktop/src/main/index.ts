@@ -394,14 +394,19 @@ async function bootstrap(): Promise<void> {
     broadcast: broadcastToAllWindows,
   });
 
-  // The language-model counterpart (Phase 11 Task 5) — `llm-models.ipc.ts`'s
-  // own doc comment explains the two real differences from `models.ipc.ts`
-  // just above. `getLocalReasoningModelId` is read fresh on every call, the
-  // same "never cached" contract `resolveProviderWithMode`'s own
-  // `computeLocalReasoningAvailable` call keeps.
+  // The language-model counterpart (Phase 11 Task 5, extended by roadmap §1
+  // with in-app downloads) — `llm-models.ipc.ts`'s own doc comment explains
+  // the differences from `models.ipc.ts` just above. `getLocalReasoningModelId`
+  // is read fresh on every call, the same "never cached" contract
+  // `resolveProviderWithMode`'s own `computeLocalReasoningAvailable` call
+  // keeps. `isModelInUse` reads the local reasoning subsystem's own one
+  // child slot (`localReasoning.activeModelId()`) so a download can never
+  // rewrite a file that subsystem may still have mapped.
   registerLlmModelsIpc({
     userData,
     getLocalReasoningModelId: () => settings.get().localReasoningModelId,
+    broadcast: broadcastToAllWindows,
+    isModelInUse: (modelId) => localReasoning.activeModelId() === modelId,
   });
 
   // docs/execution-plan.md Phase 7: the live session thread — now backed by

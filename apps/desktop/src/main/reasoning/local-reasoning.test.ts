@@ -57,6 +57,28 @@ describe("request-owned local reasoning", () => {
     await service.stop();
   });
 
+  it("reports the active model id only while a request owns the slot", async () => {
+    const gate = deferred();
+    const service = await registerLocalReasoning({
+      userData: "/data",
+      startServer: async () => handle(),
+      cleanupOrphans: async () => "none",
+      createPort: () => ({
+        async *sendToProvider() {
+          await gate.promise;
+          yield { type: "done", text: "ok", finishReason: "stop" };
+        },
+      }),
+    });
+    expect(service.activeModelId()).toBeNull();
+    const pending = collectProviderResponse(service.port.sendToProvider(request));
+    await vi.waitFor(() => expect(service.activeModelId()).toBe(request.model));
+    gate.resolve();
+    await pending;
+    expect(service.activeModelId()).toBeNull();
+    await service.stop();
+  });
+
   it("cancels a queued request immediately without allowing the next request to overtake the owner", async () => {
     const gate = deferred();
     let calls = 0;
