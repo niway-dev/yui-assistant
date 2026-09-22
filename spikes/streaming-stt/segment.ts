@@ -13,7 +13,12 @@
  * runner reads the same segments in the same order and the comparison is
  * about the engine alone.
  *
- * Run: `bun spikes/streaming-stt/segment.ts <fixture.wav> <out-dir>`
+ * `--silence-ms` / `--pre-roll-ms` / `--max-seconds` override
+ * `DEFAULT_VAD_CONFIG`, so the same recording can be re-cut at several
+ * settings and the engine measured against each — the cut, not the engine, is
+ * what decides how long a person waits to see their own words.
+ *
+ * Run: `bun spikes/streaming-stt/segment.ts <fixture.wav> <out-dir> [--silence-ms N] [--pre-roll-ms N] [--max-seconds N]`
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,6 +31,7 @@ import {
   chunkIntoFrames,
   createVadChannel,
   DEFAULT_VAD_CONFIG,
+  type VadConfig,
 } from "../../packages/overlay-core/src/vad";
 
 export interface SegmentIndexEntry {
@@ -78,9 +84,13 @@ function floatTo16BitPcm(samples: Float32Array): Uint8Array {
   return out;
 }
 
-export function segmentFixture(wavPath: string, outDir: string): SegmentIndexEntry[] {
+export function segmentFixture(
+  wavPath: string,
+  outDir: string,
+  overrides: Partial<VadConfig> = {},
+): SegmentIndexEntry[] {
   const { sampleRate, samples } = readWav16(wavPath);
-  const config = DEFAULT_VAD_CONFIG;
+  const config: VadConfig = { ...DEFAULT_VAD_CONFIG, ...overrides };
   const frames = chunkIntoFrames(samples, sampleRate, config.frameDurationMs);
   const channel = createVadChannel("mic", config);
   const index: SegmentIndexEntry[] = [];
@@ -123,7 +133,20 @@ if (import.meta.main) {
     console.error("usage: bun spikes/streaming-stt/segment.ts <fixture.wav> <out-dir>");
     process.exit(2);
   }
-  const index = segmentFixture(wavPath, outDir);
+  const number = (flag: string): number | undefined => {
+    const at = process.argv.indexOf(flag);
+    return at === -1 ? undefined : Number(process.argv[at + 1]);
+  };
+  const silenceMs = number("--silence-ms");
+  const preRollMs = number("--pre-roll-ms");
+  const maxSeconds = number("--max-seconds");
+  const index = segmentFixture(wavPath, outDir, {
+    ...(silenceMs === undefined
+      ? {}
+      : { silenceFramesToEndSegment: Math.round(silenceMs / DEFAULT_VAD_CONFIG.frameDurationMs) }),
+    ...(preRollMs === undefined ? {} : { preRollMs }),
+    ...(maxSeconds === undefined ? {} : { maxSegmentSeconds: maxSeconds }),
+  });
   const speech = index.reduce((total, s) => total + s.durationMs, 0);
   console.log(
     JSON.stringify({

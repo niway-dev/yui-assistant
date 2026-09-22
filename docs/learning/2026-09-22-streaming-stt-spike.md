@@ -209,7 +209,60 @@ So a VAD stays worth having with either engine. Under Parakeet it would move
 from whisper-server's `--vad` flag (ADR-0016) into our own pipeline, where it
 also gives exact segment boundaries for diarization later.
 
-## 6. What this does and does not settle
+## 6. Shortening the cut, and the provisional layer
+
+The owner's reaction to the first real Parakeet session: the text felt more
+interactive, and the remaining wait is ours, not the engine's. A segment only
+closes after 560 ms of silence (`DEFAULT_VAD_CONFIG`), so the engine's 65 ms is
+a small part of what a person waits for.
+
+### Cutting sooner costs accuracy
+
+The owner's recording, re-cut at four silence thresholds and decoded by
+Parakeet each time:
+
+| Silence to close   | Segments | Decode p50 | Wait to text (p50) | WER        | Invented words in the typing tail |
+| ------------------ | -------- | ---------- | ------------------ | ---------- | --------------------------------- |
+| 200 ms             | 90       | 173 ms     | **373 ms**         | 21.55%     | 11                                |
+| 300 ms             | 73       | 44 ms      | **344 ms**         | 19.43%     | 3                                 |
+| 400 ms             | 60       | 48 ms      | 448 ms             | 16.25%     | 0                                 |
+| **560 ms (today)** | 47       | 62 ms      | 622 ms             | **12.72%** | 0                                 |
+
+Cutting sooner nearly halves the wait and nearly doubles the error: a segment
+that ends mid-sentence takes the engine's context away at the boundary, and at
+200 ms keyboard noise starts producing words again. **So the confirmed layer
+stays at 560 ms.**
+
+### The grey layer is not a shorter cut
+
+The roadmap's provisional layer
+(`docs/specs/2026-09-04-provisional-live-captions-roadmap.md`) leaves
+segmentation alone: while a segment is still open, the audio captured so far is
+decoded again every few hundred milliseconds and shown greyed, then replaced by
+the confirmed text when the segment closes. Measured on the owner's recording,
+over the 24 segments longer than 2 s (`provisional-probe.ts`):
+
+| Refresh | Provisional decodes | Decode p50 / p95 | First grey text | Words revised | Last grey vs confirmed |
+| ------- | ------------------- | ---------------- | --------------- | ------------- | ---------------------- |
+| 400 ms  | 320                 | 101 / 274 ms     | **400 ms**      | 16.4%         | 15.4%                  |
+| 600 ms  | 210                 | 102 / 271 ms     | 600 ms          | 13.0%         | 14.2%                  |
+
+Reading: the first words appear as soon as the refresh interval, one word in
+six or seven changes as more audio arrives (the flicker a person sees), and the
+last grey text differs from the confirmed text by about 15% — mostly the audio
+the final refresh had not heard yet.
+
+The cost is CPU, not accuracy: about 100 ms of decode per refresh per open
+channel, on top of the confirmed decode. At 400 ms that is roughly a quarter of
+one core per channel while someone is speaking. Whisper could not have afforded
+this — its own decode is 858 ms, longer than the refresh interval.
+
+**This is the honest way to give the owner what they felt**: grey text inside
+400 ms for reading along, and the same 12.72% confirmed transcript as today for
+the record and for the reasoning model. Nothing in the transcript, the event log
+or an Ask changes.
+
+## 7. What this does and does not settle
 
 Settled:
 
@@ -229,14 +282,16 @@ Not settled:
 - **Parakeet v2 is English-only.** The app is locked to English today
   (`TRANSCRIPTION_LANGUAGE`), so nothing breaks now, but Spanish would need
   v3 (25 languages) and its own measurement.
-- **Nobody has used the prototype in a real call yet.** It decodes fixtures and
-  runs inside Electron; it has not been through a session with capture,
-  overlay and Asks.
+- **The provisional layer is measured, not built.** It needs a second port
+  shape (partial/final), a renderer that can replace text, and a rule for which
+  channel refreshes while both are open.
+- **Flicker is a number here, not an experience.** 16% of shown words changing
+  may read as lively or as distracting; only the built thing answers that.
 - **The app's serial queue is untouched.** One in-flight request for both
   channels (`transcription-service.ts`) still serializes two speakers, and a
   faster engine shortens that wait without removing it.
 
-## 7. Recommendation
+## 8. Recommendation
 
 Adopt Parakeet as the default transcription engine, behind the existing
 `TranscriptionPort`, with whisper-server kept as a selectable alternative (the
