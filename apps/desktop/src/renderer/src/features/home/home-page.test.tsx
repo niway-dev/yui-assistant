@@ -140,7 +140,7 @@ describe("HomePage", () => {
     expect(screen.getByText(t.transcriptModelHint)).toBeInTheDocument();
   });
 
-  it("lists each verified local model by name and tier, disabling one that is not installed", async () => {
+  it("lists each verified local model by name and tier, keeping a not-installed one selectable", async () => {
     installFakeApi({
       geminiHasKey: true,
       llmModels: [
@@ -161,7 +161,9 @@ describe("HomePage", () => {
 
     expect((within(select).getByText(t.answerGemini) as HTMLOptionElement).disabled).toBe(false);
     expect(balanced.disabled).toBe(false);
-    expect(heavy.disabled).toBe(true);
+    // Not installed, but still selectable — picking it surfaces the
+    // download panel below instead of refusing the choice.
+    expect(heavy.disabled).toBe(false);
     // An unverified entry cannot run at all, so Home does not offer it.
     expect(within(select).queryByText(/llama-3\.1/)).not.toBeInTheDocument();
     expect(screen.getByText(t.answerModelHint)).toBeInTheDocument();
@@ -443,6 +445,105 @@ describe("HomePage", () => {
       await waitFor(() =>
         expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled(),
       );
+    });
+
+    // Roadmap §1 — the not-installed model gains a real Download affordance
+    // instead of only naming the problem.
+    describe("the download panel", () => {
+      const MODEL = requireLlm(LOCAL_SETTINGS.localReasoningModelId);
+      const ABUNDANT_DISK_CHECK = {
+        requiredBytes: MODEL.verified ? MODEL.bytes : 0,
+        freeBytes: 400_000 * 1024 * 1024,
+        fits: true,
+      };
+      const SCARCE_DISK_CHECK = {
+        requiredBytes: MODEL.verified ? MODEL.bytes : 0,
+        freeBytes: 10 * 1024 * 1024,
+        fits: false,
+      };
+
+      it("shows the size, the space needed, and an enabled Download button", async () => {
+        installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          llmModels: [
+            { entry: MODEL, onDisk: false, ready: false, diskCheck: ABUNDANT_DISK_CHECK },
+          ],
+        });
+        renderHome({}, { settings: LOCAL_SETTINGS });
+
+        expect(await screen.findByRole("button", { name: "Download" })).toBeEnabled();
+        expect(screen.getByText(/^Needs .* free$/)).toBeInTheDocument();
+      });
+
+      it("downloads on click, and the model becomes ready without restarting the app", async () => {
+        const user = userEvent.setup();
+        const state = installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          llmModels: [
+            { entry: MODEL, onDisk: false, ready: false, diskCheck: ABUNDANT_DISK_CHECK },
+          ],
+        });
+        renderHome({}, { settings: LOCAL_SETTINGS });
+
+        await user.click(await screen.findByRole("button", { name: "Download" }));
+
+        expect(state.llmModelDownloadCalls).toEqual([MODEL.id]);
+        await waitFor(() =>
+          expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument(),
+        );
+        expect(screen.queryByText(t.answerModelNotInstalled)).not.toBeInTheDocument();
+        const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
+        expect(within(select).queryByText(t.answerLocalNotReady)).not.toBeInTheDocument();
+      });
+
+      it("shows progress and Cancel while downloading", async () => {
+        installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          llmModels: [
+            {
+              entry: MODEL,
+              onDisk: false,
+              ready: false,
+              progress: {
+                modelId: MODEL.id,
+                receivedBytes: 1 * 1024 * 1024 * 1024,
+                totalBytes: MODEL.verified ? MODEL.bytes : 0,
+              },
+            },
+          ],
+        });
+        renderHome({}, { settings: LOCAL_SETTINGS });
+
+        expect(await screen.findByRole("button", { name: "Cancel" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+      });
+
+      it("disables Download with the reason when there is not enough free disk space", async () => {
+        installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          llmModels: [{ entry: MODEL, onDisk: false, ready: false, diskCheck: SCARCE_DISK_CHECK }],
+        });
+        renderHome({}, { settings: LOCAL_SETTINGS });
+
+        const downloadButton = await screen.findByRole("button", { name: "Download" });
+        expect(downloadButton).toBeDisabled();
+        expect(downloadButton).toHaveAttribute("title", expect.stringContaining("Needs"));
+      });
+
+      it("says the engine is missing, offering no Download, when weights are on disk but the engine is not", async () => {
+        installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          llmModels: [{ entry: MODEL, onDisk: true, ready: false, engineReady: false }],
+        });
+        renderHome({}, { settings: LOCAL_SETTINGS });
+
+        expect(
+          await screen.findByText(
+            "The local engine is missing. Run bun run setup:local from the repository root to install it.",
+          ),
+        ).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+      });
     });
 
     // P2-c: a settings record stored before `localReasoningModelId` existed

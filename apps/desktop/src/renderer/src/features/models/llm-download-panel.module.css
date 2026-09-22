@@ -1,0 +1,33 @@
+/* The Home/Settings-shared download affordance for a not-installed language
+   model (`llm-download-panel.tsx`) — deliberately its own small module
+   rather than reusing `settings/catalog-row.module.css`, since this panel
+   renders inside two different layouts (Home's note column, Settings' row)
+   that already carry their own surrounding spacing. */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.meta {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.status {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.warning {
+  margin: 0;
+  color: #b45309;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.actions {
+  margin-top: 0.125rem;
+}

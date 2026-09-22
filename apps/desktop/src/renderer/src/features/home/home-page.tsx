@@ -8,13 +8,14 @@ import {
   TRANSCRIPTION_LANGUAGE,
   type AudioMode,
   type CaptureDisplayOption,
-  type LlmModelState,
   type ModelTier,
   type TranscriptionMode,
   type ReasoningMode,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
+import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
+import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
@@ -87,7 +88,10 @@ function SettingRow({
     <div className={styles.row}>
       <div className={styles.label}>{label}</div>
       <div className={styles.control}>{control}</div>
-      <p className={styles.note}>{note}</p>
+      {/* A `<div>`, not a `<p>`: the Answers row's note can hold the local-model
+          download panel (`llm-download-panel.tsx`), whose own root is a block
+          element — invalid nested inside a `<p>`. */}
+      <div className={styles.note}>{note}</div>
     </div>
   );
 }
@@ -192,11 +196,17 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [starting, setStarting] = useState(false);
-  // Which local models can actually run right now — the same real state
-  // (`llmModels.list()`) Settings' language-model section reads. Empty until
-  // the fetch resolves, and re-fetched on every mount so returning to Home
-  // after installing a model reflects it without an app restart.
-  const [localModels, setLocalModels] = useState<LlmModelState[]>([]);
+  // Which local models can actually run right now, plus the in-app download
+  // affordance for the ones that can't yet (roadmap §1) — the same hook
+  // Settings' language-model section uses, so the two surfaces never
+  // disagree about a download's live progress or a model's on-disk state.
+  const {
+    models: localModels,
+    pendingIds: downloadPendingIds,
+    errors: downloadErrors,
+    download: downloadLocalModel,
+    cancel: cancelLocalModelDownload,
+  } = useLlmDownloads();
   // Whether a Gemini key is stored — `null` until the read resolves, so the
   // "add a key" note never flashes for a person who has one. Re-read on
   // every mount: coming back from Settings after pasting one shows it.
@@ -208,10 +218,6 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
 
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
-  }, []);
-
-  useEffect(() => {
-    void window.api.llmModels.list().then(setLocalModels);
   }, []);
 
   useEffect(() => {
@@ -420,13 +426,14 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 >
                   <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
                   {/* Every verified local model, by name and tier. One that
-                      is not installed stays visible but disabled, saying so,
-                      rather than disappearing. */}
+                      is not installed stays visible and selectable, saying
+                      so — picking it surfaces the download panel below
+                      instead of hiding the option or refusing the choice. */}
                   {runnableLocalModels.map(({ entry, ready }) => {
                     const tier = entry.tier ? ` · ${t(ANSWER_TIER_KEYS[entry.tier])}` : "";
                     const label = `${t("home.answerLocalOption", { model: entry.id })}${tier}`;
                     return (
-                      <option key={entry.id} value={localAnswerValue(entry.id)} disabled={!ready}>
+                      <option key={entry.id} value={localAnswerValue(entry.id)}>
                         {ready ? label : `${label} — ${t("home.answerLocalNotReady")}`}
                       </option>
                     );
@@ -470,6 +477,20 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                     >
                       {t("home.answerAddKey")}
                     </Button>
+                  </>
+                ) : draft.settings.reasoningMode === "local-llama" &&
+                  selectedLocalModelState &&
+                  isRunnable(selectedLocalModelState.entry) &&
+                  !selectedLocalModelReady ? (
+                  <>
+                    {!selectedLocalModelState.onDisk && t("home.answerModelNotInstalled")}
+                    <LlmDownloadPanel
+                      model={selectedLocalModelState}
+                      pending={downloadPendingIds.has(selectedLocalModelState.entry.id)}
+                      error={downloadErrors[selectedLocalModelState.entry.id] ?? null}
+                      onDownload={() => downloadLocalModel(selectedLocalModelState.entry.id)}
+                      onCancel={() => cancelLocalModelDownload(selectedLocalModelState.entry.id)}
+                    />
                   </>
                 ) : draft.settings.reasoningMode === "local-llama" && !selectedLocalModelReady ? (
                   t("home.answerModelNotInstalled")

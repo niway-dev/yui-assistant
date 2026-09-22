@@ -1,8 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { LLM_CATALOG, llmCatalogEntry, type LlmModelState, type ModelEntry } from "@shared/types";
-import { installFakeApi } from "@renderer/test/fake-api";
+import { LLM_CATALOG, llmCatalogEntry, type ModelEntry } from "@shared/types";
+import { installFakeApi, type LlmModelSeed } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { LanguageModelSection } from "./language-model-section";
 
@@ -26,13 +26,27 @@ const VERIFIED_FIXTURE: ModelEntry = {
   verified: true,
   bytes: 1_500 * 1024 * 1024,
   sha256: "a".repeat(64),
+  source: { repository: "fixture/repo", revision: "a".repeat(40) },
+};
+
+const ABUNDANT_DISK_CHECK = {
+  requiredBytes: 2_000 * 1024 * 1024,
+  freeBytes: 400_000 * 1024 * 1024,
+  fits: true,
+};
+const SCARCE_DISK_CHECK = {
+  requiredBytes: 2_000 * 1024 * 1024,
+  freeBytes: 100 * 1024 * 1024,
+  fits: false,
 };
 
 function seedModels(
-  overrides: Partial<Record<string, Partial<LlmModelState>>> = {},
-): LlmModelState[] {
-  const base: Record<string, LlmModelState> = {
-    [PHI.id]: { entry: PHI, onDisk: false, ready: false },
+  overrides: Partial<Record<string, Partial<LlmModelSeed>>> = {},
+): LlmModelSeed[] {
+  const base: Record<string, LlmModelSeed> = {
+    // Already installed by default, so PHI never adds a stray "Download"
+    // button to a test that is not itself about the download surface.
+    [PHI.id]: { entry: PHI, onDisk: true, ready: true, engineReady: true },
     [LLAMA.id]: { entry: LLAMA, onDisk: false, ready: false },
   };
   for (const [id, patch] of Object.entries(overrides)) {
@@ -77,34 +91,162 @@ describe("LanguageModelSection", () => {
     expect(screen.getByRole("radio", { name: new RegExp(PHI.id) })).toBeEnabled();
   });
 
-  it("shows a real size for a verified entry, but offers no Download or Delete — the surface ships list and available only", async () => {
+  it("shows a real size for a verified entry and offers Download when it is not on disk", async () => {
     installFakeApi({
       llmModels: [
         ...seedModels(),
-        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false },
-        { entry: { ...VERIFIED_FIXTURE, id: "fixture-on-disk" }, onDisk: true, ready: true },
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false, diskCheck: ABUNDANT_DISK_CHECK },
       ],
     });
     renderWithProviders(<LanguageModelSection />);
 
-    expect(await screen.findAllByText("1.5 GB")).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+    // Once from the row's own size line, once from the download panel below it.
+    expect(await screen.findAllByText("1.5 GB")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
-  it("points to developer setup while in-app downloads remain unavailable", async () => {
-    installFakeApi({ llmModels: seedModels() });
+  it("offers neither Download nor a download panel for a model already on disk and ready", async () => {
+    installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        { entry: VERIFIED_FIXTURE, onDisk: true, ready: true, engineReady: true },
+      ],
+    });
+    renderWithProviders(<LanguageModelSection />);
+
+    const row = within(await screen.findByTestId(`language-model-row-${VERIFIED_FIXTURE.id}`));
+    await row.findByText("On this machine");
+    expect(row.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+    expect(row.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("says the engine is missing for a model whose weights are on disk but the engine is not", async () => {
+    installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        { entry: VERIFIED_FIXTURE, onDisk: true, ready: false, engineReady: false },
+      ],
+    });
     renderWithProviders(<LanguageModelSection />);
 
     expect(
-      await screen.findByText(/install the verified model and engine with bun run setup:local/),
+      await screen.findByText(
+        "The local engine is missing. Run bun run setup:local from the repository root to install it.",
+      ),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+  });
+
+  it("disables Download with the reason when there is not enough free disk space", async () => {
+    installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false, diskCheck: SCARCE_DISK_CHECK },
+      ],
+    });
+    renderWithProviders(<LanguageModelSection />);
+
+    expect(await screen.findByText(/^Needs .* free$/)).toBeInTheDocument();
+    const downloadButton = screen.getByRole("button", { name: "Download" });
+    expect(downloadButton).toBeDisabled();
+    expect(downloadButton).toHaveAttribute("title", expect.stringContaining("Needs"));
+  });
+
+  it("downloads a model on Download, and refreshes to on-disk once the call resolves", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false, diskCheck: ABUNDANT_DISK_CHECK },
+      ],
+    });
+    renderWithProviders(<LanguageModelSection />);
+
+    await user.click(await screen.findByRole("button", { name: "Download" }));
+
+    expect(state.llmModelDownloadCalls).toEqual([VERIFIED_FIXTURE.id]);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows a progress figure and offers Cancel for a downloading model", async () => {
+    installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        {
+          entry: VERIFIED_FIXTURE,
+          onDisk: false,
+          ready: false,
+          progress: {
+            modelId: VERIFIED_FIXTURE.id,
+            receivedBytes: 750 * 1024 * 1024,
+            totalBytes: 1_500 * 1024 * 1024,
+          },
+        },
+      ],
+    });
+    renderWithProviders(<LanguageModelSection />);
+
+    expect(await screen.findByText("750 MB of 1.5 GB")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+  });
+
+  it("shows the checksum-failed message and a Retry button when a download fails that way", async () => {
+    const user = userEvent.setup();
+    installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false, diskCheck: ABUNDANT_DISK_CHECK },
+      ],
+      llmModelDownloadOutcomes: {
+        [VERIFIED_FIXTURE.id]: {
+          status: "checksum-failed",
+          expected: "a".repeat(64),
+          actual: "b".repeat(64),
+        },
+      },
+    });
+    renderWithProviders(<LanguageModelSection />);
+
+    await user.click(await screen.findByRole("button", { name: "Download" }));
+
+    expect(
+      await screen.findByText("The download did not match its checksum and was discarded."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("cancels a download in progress", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        {
+          entry: VERIFIED_FIXTURE,
+          onDisk: false,
+          ready: false,
+          progress: {
+            modelId: VERIFIED_FIXTURE.id,
+            receivedBytes: 10,
+            totalBytes: 1_500 * 1024 * 1024,
+          },
+        },
+      ],
+    });
+    renderWithProviders(<LanguageModelSection />);
+
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    expect(state.llmModelCancelCalls).toEqual([VERIFIED_FIXTURE.id]);
   });
 
   it("names the model the next session reasons with, and lets a verified selection change it", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
-      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false, ready: false }],
+      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: true, ready: true }],
       settings: { localReasoningModelId: LLM_CATALOG.models[0]!.id },
     });
     renderWithProviders(<LanguageModelSection />);
@@ -123,7 +265,7 @@ describe("LanguageModelSection", () => {
 
   it("disables selection while a session is running, explaining why", async () => {
     installFakeApi({
-      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false, ready: false }],
+      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: true, ready: true }],
       currentSession: { sessionId: "s1", profileSlug: "acme" },
     });
     renderWithProviders(<LanguageModelSection />);
@@ -144,7 +286,7 @@ describe("LanguageModelSection", () => {
     installFakeApi({
       llmModels: [
         ...seedModels(),
-        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false },
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false, diskCheck: ABUNDANT_DISK_CHECK },
         ...tiers,
       ],
     });
