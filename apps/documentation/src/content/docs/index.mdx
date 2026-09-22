@@ -5,21 +5,29 @@ description: Documentation for the invisible-assistant full-stack application
 
 ## Welcome
 
-Welcome to the **invisible-assistant** documentation. This is a Client-Server Hono + oRPC monorepo,
-plus a local-first Electron desktop app, all sharing the same DDD + Hexagonal Architecture packages.
+Welcome to the **invisible-assistant** documentation.
+
+The product being built is **`apps/desktop`**: a local-first Electron overlay that listens to a live
+conversation, keeps a transcript, and answers questions about it without anything leaving the
+machine. Start at [The desktop overlay](/desktop).
+
+Everything else here is the Client-Server Hono + oRPC pattern this repository was scaffolded from.
+It is kept inert alongside the overlay by explicit decision
+(`docs/adr/0003-overlay-stack-and-electron-pin.md`), and the overlay shares no code with it.
 
 ### Apps
 
-| App                | Role                               | Docs                                   |
-| ------------------ | ---------------------------------- | -------------------------------------- |
-| `apps/web-hono`    | TanStack Start web app (oRPC)      | [Hono Stack](/fullstack-tanstack-hono) |
-| `apps/server-hono` | Hono + oRPC API                    | [Hono Stack](/fullstack-tanstack-hono) |
-| `apps/desktop`     | Electron app, local-first (SQLite) | —                                      |
+| App                | Role                                 | Docs                                   |
+| ------------------ | ------------------------------------ | -------------------------------------- |
+| `apps/web-hono`    | TanStack Start web app (oRPC)        | [Hono Stack](/fullstack-tanstack-hono) |
+| `apps/server-hono` | Hono + oRPC API                      | [Hono Stack](/fullstack-tanstack-hono) |
+| `apps/desktop`     | **The overlay product**, fully local | [The desktop overlay](/desktop)        |
 
 `web-hono` and `server-hono` deploy as two Cloudflare Workers (web + API) connected via Service
 Bindings; the web Worker proxies API requests for same-origin cookie auth. `apps/desktop` ships
 independently (a `desktop-v*` tag triggers the release workflow) — it never calls `server-hono`,
-it runs the same `application` use cases against on-device SQLite.
+and it imports neither `domain` nor `application`: it runs whisper.cpp and llama.cpp as child
+processes on the same machine, and stores a session as an append-only event log.
 
 ---
 

@@ -1,0 +1,110 @@
+---
+title: Choosing an engine
+description: Whisper against Parakeet — accuracy, latency, memory, integration cost, and what a provisional caption layer would buy.
+---
+
+The app transcribes with whisper.cpp `large-v3-turbo`. A spike asked whether it
+should keep doing that. This page is the answer, with its evidence; the
+decision itself is not made yet.
+
+## Two fixtures, two questions
+
+- **The owner's own voice** — one take, 3 min 31 s, reading a committed script
+  with deliberate typing and knocking. It is the product's real input: one
+  accent, one room, one microphone.
+- **LibriSpeech `test-clean`** — 300 utterances, 40 native speakers,
+  36.5 minutes, exact reference transcripts. It removes reader error and is
+  what these models publish numbers against. It is also audiobook speech in a
+  quiet room, which no meeting resembles.
+
+Both engines received **the same segments**, cut by the app's own VAD. A
+whole-file benchmark was rejected: the app never sends a whole file.
+
+## Results
+
+|                                        | Whisper large-v3-turbo | Parakeet TDT 0.6B v2 (int8) |
+| -------------------------------------- | ---------------------- | --------------------------- |
+| WER, LibriSpeech (300)                 | 3.60%                  | **1.73%**                   |
+| Substitutions / deletions / insertions | 147 / 34 / 35          | **81 / 14 / 9**             |
+| WER, owner's voice                     | 12.72%                 | 12.72%                      |
+| Latency p50 / p95, per segment         | 950 / 1224 ms          | **195 / 544 ms**            |
+| Peak RSS                               | 1.65 GB                | **1.21 GB**                 |
+| Weights on disk                        | 1.62 GB                | **0.63 GB**                 |
+| Hardware                               | GPU (Metal)            | **CPU only**                |
+| Languages                              | 99                     | English only (v3 covers 25) |
+| Per-token confidence                   | no                     | **yes**                     |
+
+**The tie on the owner's voice is a fact about the fixture, not the engines.**
+The owner misread parts of the script ("Do you not think" for "I do not
+think"), and both engines transcribed the misreads faithfully. That is exactly
+why the second fixture exists.
+
+### While the reasoning model is working
+
+A session runs Qwen at the same time, holding the GPU and about 3.1 GB. On 60
+utterances, idle versus a `llama-server` generating continuously:
+
+|     | Whisper idle | Whisper busy | Parakeet idle | Parakeet busy |
+| --- | ------------ | ------------ | ------------- | ------------- |
+| p50 | 1000 ms      | 1472 ms      | **155 ms**    | **195 ms**    |
+| p95 | 1516 ms      | 2190 ms      | **414 ms**    | **440 ms**    |
+
+Both slow down; Whisper's median grows 47% against Parakeet's 26%. Accuracy is
+unaffected either way.
+
+## Integration: a child process, like today
+
+The obvious shortcut — loading sherpa-onnx as a library inside Electron — does
+not work. The N-API addon fails with `External buffers are not allowed` on
+Electron 44.1.1, and `utilityProcess` runs the same Node.
+
+That is not a blocker, because it is the architecture the app already has.
+`sherpa-onnx-offline-websocket-server` is the counterpart of `whisper-server`:
+spawn it, wait for readiness, send audio, reap it on quit. A prototype behind
+`INVISIBLE_STT_ENGINE=parakeet` does exactly that, and
+**`transcription-service.ts` did not change at all** — the strongest evidence
+that the port abstraction holds.
+
+Rough edges found by running it, not by reading about it:
+
+- The server **exits** on a malformed payload instead of rejecting it, so a
+  caller must treat an exit as the engine dying.
+- It has **no health endpoint**; readiness is a real decode of 100 ms of
+  silence.
+- It defaults to **2 work threads** in upstream's example, which put the median
+  segment at 278 ms; **4 threads** put it at 84 ms.
+- It writes `log.txt` into its working directory unless `--log-file` says
+  otherwise.
+
+## What a fast engine unlocks: provisional captions
+
+The 560 ms silence window is most of what a person waits for, and shortening it
+costs accuracy ([the pipeline](/desktop/transcription-pipeline) has the table).
+A provisional layer avoids that trade entirely: leave segmentation alone, and
+re-decode the _open_ segment every few hundred milliseconds, shown greyed until
+the confirmed text replaces it.
+
+Measured over the 24 segments longer than 2 s:
+
+| Refresh | First grey text | Decode p50 | Words revised | Last grey vs confirmed |
+| ------- | --------------- | ---------- | ------------- | ---------------------- |
+| 400 ms  | **400 ms**      | 101 ms     | 16.4%         | 15.4%                  |
+| 600 ms  | 600 ms          | 102 ms     | 13.0%         | 14.2%                  |
+
+The cost is CPU — about 100 ms per refresh per open channel — and no accuracy
+at all: the confirmed transcript is byte-for-byte what it is today.
+**Whisper could not afford this**: its own decode, 858 ms, is longer than the
+refresh interval.
+
+## What is not settled
+
+- No meeting audio was tested: both fixtures are one speaker at a time,
+  without crosstalk or room noise.
+- Parakeet v2 is English-only. The app is locked to English today, so nothing
+  breaks now; Spanish would need v3 and its own measurement.
+- The prototype has not been through a full session with capture, overlay and
+  Asks.
+- Shipping it needs a checksummed install path, orphan-process handling, an
+  engine choice in Settings rather than an environment variable, and an ADR.
+
+Full write-up: `docs/learning/2026-09-22-streaming-stt-spike.md`.

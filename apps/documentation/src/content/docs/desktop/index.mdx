@@ -1,0 +1,73 @@
+---
+title: The desktop overlay
+description: What the overlay app is, how a session flows through it, and where each part is documented.
+---
+
+`apps/desktop` is the product being built: a desktop overlay that listens to a
+live conversation, keeps a transcript, and answers questions about it without
+anything leaving the machine. It shares no code with the Hono pattern the rest
+of this site documents — those apps are the template it was scaffolded from,
+kept inert on purpose.
+
+## Everything is local
+
+Both models run as child processes of the app, on the same machine:
+
+| Concern          | Engine                                  | Weights                      |
+| ---------------- | --------------------------------------- | ---------------------------- |
+| Transcription    | whisper.cpp `v1.9.2` (`whisper-server`) | `large-v3-turbo`, 1.62 GB    |
+| Speech detection | Silero VAD, inside whisper-server       | `ggml-silero-v5.1.2`, 885 KB |
+| Reasoning        | llama.cpp `b10865` (`llama-server`)     | Qwen3.5 Q4_K_M, three tiers  |
+
+Neither the engine binaries nor the weights ship inside the app. They are
+installed into the app's data directory by a setup script and verified by
+checksum, and the app reports honestly when one is missing instead of
+pretending to record. The one exception to "local": a session can use Gemini
+for answers if a key is configured, chosen per session on Home.
+
+## How a session flows
+
+```mermaid
+flowchart LR
+  mic[Microphone] --> worklet
+  sys[System audio] --> worklet
+  worklet[AudioWorklet<br/>20 ms frames, 16 kHz mono] --> vad
+  vad[RMS VAD<br/>closes a segment after<br/>560 ms of silence] --> service
+  service[TranscriptionService<br/>one queue, one request in flight] --> engine
+  engine[whisper-server<br/>Silero gate] --> filters
+  filters[Echo + hallucination filters] --> thread
+  thread[(events.jsonl<br/>the transcript)] --> ask
+  ask[Ask → Qwen or Gemini] --> answer[Answer in the panel]
+```
+
+Two things about that diagram carry most of the product's behaviour:
+
+- **The labels come from the channel, not from recognising voices.** Whatever
+  arrives on the microphone is `me`; whatever arrives from system audio is
+  `them`. Telling two people apart inside `them` is a separate, unbuilt thing.
+- **A segment is a unit of silence, not of meaning.** Nothing reaches the
+  engine until the speaker pauses for 560 ms (or talks for 12 s straight), so
+  that pause is most of what a person waits for — not the engine.
+
+## Where things are documented
+
+This section explains the transcription pipeline in depth:
+
+- [The transcription pipeline](/desktop/transcription-pipeline) — every stage,
+  with the file that implements it.
+- [Invented text](/desktop/invented-text) — why an engine writes "Thank you."
+  over a keyboard, and what was done about it.
+- [Choosing an engine](/desktop/transcription-engines) — Whisper against
+  Parakeet, measured.
+- [Measuring transcription](/desktop/measuring-transcription) — the tools, so a
+  claim can be re-checked instead of believed.
+
+In the repository, and authoritative when they disagree with this site:
+
+| Where                    | What it holds                                                 |
+| ------------------------ | ------------------------------------------------------------- |
+| `docs/progress.md`       | What phase the build is in and what exists. Read it first.    |
+| `docs/adr/`              | Decisions, with what was rejected and what would reopen them. |
+| `docs/execution-plan.md` | The plan, and the `Dxx`/`Nxx` product decisions.              |
+| `docs/learning/`         | Measurements, with their method and their limits.             |
+| `tools/stt-bench/`       | The tooling that produced those measurements.                 |

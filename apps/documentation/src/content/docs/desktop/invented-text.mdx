@@ -1,0 +1,107 @@
+---
+title: Invented text
+description: Why a transcription engine writes "Thank you." over a keyboard, what fixed it, and what is still open.
+---
+
+In a real stand-up on 2026-09-22, **66% of the microphone channel's segments
+were an invented "Thank you."** — 77 lines out of 116. The far end, on the
+system channel, had 3 out of 302.
+
+The cause was not the far end being clearer. It was the owner typing and
+tapping the desk while listening.
+
+## Why it happens
+
+Whisper decodes one token at a time with a language-model head, trained on
+subtitles. Handed audio with no phonemes in it, it does what a language model
+does: it produces the most likely subtitle line. "Thank you." and "Thanks for
+watching" are what the internet's subtitles end with.
+
+So the audio has to be wrong before the model is. And it was: the app's
+segmenter opens a segment after **40 ms above an energy threshold**, and a
+keystroke clears that easily.
+
+Two defences already existed, and neither one could catch it:
+
+- **`no_speech_prob`** (D25) is measured dead: whisper-server reports ~1e-10
+  for silence and for speech alike.
+- **The junk-phrase list** has "thanks for watching", deliberately not a bare
+  "thank you" — people say that for real, and deleting it would lose real
+  gratitude to save a keyboard.
+
+Duration does not separate them either. The invented lines ran from 280 ms to
+11.4 s, and in a real interview 34% of _genuine_ segments were under a second
+("Yes.", "Okay, one second."). A length cutoff was proposed and rejected on
+that evidence.
+
+## What fixed it: a speech gate
+
+whisper.cpp ships Silero VAD — a small neural model that answers "is this a
+human voice", not "is this loud". The app now starts whisper-server with
+`--vad --vad-model ggml-silero-v5.1.2.bin` whenever that 885 KB file is
+installed (ADR-0016).
+
+Measured on synthetic clips — silence, room noise, typing, knocks:
+
+|                                | No gate | With Silero                              |
+| ------------------------------ | ------- | ---------------------------------------- |
+| Noise clips that produced text | 6 of 8  | **0 of 8**                               |
+| Real phrases lost              | 0       | **0**, including "Okay." at 4% amplitude |
+| Time spent on a noise clip     | ~1.05 s | **~0.53 s**                              |
+
+And then in a real call, with the owner deliberately typing and knocking:
+
+| Channel           | Before          | After            |
+| ----------------- | --------------- | ---------------- |
+| `me` (microphone) | 77 of 116 (66%) | **1 of 47 (2%)** |
+| `them` (system)   | 3 of 302 (1%)   | 0 of 60          |
+
+`v5.1.2` is pinned rather than the newer `v6.2.0`, which dropped a very quiet
+"Okay." that v5 kept.
+
+## The gate is not the model's virtue
+
+A different engine fails differently, not never. Parakeet, a transducer with no
+language-model head, was given the same eight clips with **no VAD at all**:
+
+| Clip             | Whisper, no gate | Parakeet, no gate |
+| ---------------- | ---------------- | ----------------- |
+| 1 s silence      | "Thank you."     | _(empty)_         |
+| Quiet noise      | "Thank you."     | "Uh"              |
+| 0.5 s typing     | "Thank you."     | "Okay."           |
+| Single knock     | "Thank you."     | "Okay."           |
+| 2 s / 6 s typing | "."              | _(empty)_         |
+
+Four of eight still produce something. The failure is milder — a filler word
+instead of a sentence — but "Okay." from a keyboard is a word the reasoning
+model would treat as agreement. **A speech gate stays worth having whatever
+the engine.**
+
+## The signal that is still unused
+
+Parakeet returns a log probability per token, and it separates invented text
+from real speech by an order of magnitude:
+
+| Input              | Text    | Mean log prob |
+| ------------------ | ------- | ------------- |
+| Quiet noise        | "Okay." | **-0.474**    |
+| Typing             | "Okay." | **-0.547**    |
+| Knock              | "Uh"    | **-1.015**    |
+| Breath noise       | "Uh"    | **-1.040**    |
+| Real "Yeah."       | correct | -0.091        |
+| Real "Not yet."    | correct | -0.014        |
+| Real 10 s sentence | correct | -0.047        |
+
+Everything invented sits below -0.45; everything real above -0.10. A threshold
+near -0.3 would drop all four fillers without touching a real answer — the
+confidence rule D25 wanted and could never have. It is twelve samples, so it is
+a lever to measure, not a constant to ship.
+
+## Where this is written down
+
+- `docs/adr/0016-silero-vad-gate-in-whisper-server.md` — the decision, what was
+  rejected, and what would reopen it.
+- `docs/learning/2026-09-22-silero-vad-gate.md` — the measurement and its
+  limits.
+- `docs/learning/2026-09-21-transcription-quality-baseline.md` — the original
+  root-cause measurement, including why a duration cutoff was rejected.
