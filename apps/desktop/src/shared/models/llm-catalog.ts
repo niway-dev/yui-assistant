@@ -1,5 +1,5 @@
 import type { ModelEntry, ModelInputKind } from "./catalog";
-import { isRunnable, MODEL_INPUT_KINDS } from "./catalog";
+import { isRunnable, MODEL_INPUT_KINDS, MODEL_TIERS, type ModelTier } from "./catalog";
 import rawCatalog from "./llm-catalog.json";
 
 export type { ModelEntry };
@@ -64,6 +64,23 @@ export function assertLlmCatalogEntry(value: unknown, index: number): asserts va
   }
   if (typeof entry.verified !== "boolean") {
     throw new Error(`llm-catalog.json: models[${index}].verified is not a boolean`);
+  }
+  if (entry.source !== undefined) {
+    const source = entry.source as Record<string, unknown>;
+    if (
+      typeof source !== "object" ||
+      source === null ||
+      typeof source.repository !== "string" ||
+      !/^[\w.-]+\/[\w.-]+$/.test(source.repository) ||
+      typeof source.revision !== "string" ||
+      !/^[a-f0-9]{40}$/.test(source.revision)
+    )
+      throw new Error(`llm-catalog.json: models[${index}].source must pin a repository and commit`);
+  }
+  if (entry.tier !== undefined && !MODEL_TIERS.includes(entry.tier as ModelTier)) {
+    throw new Error(
+      `llm-catalog.json: models[${index}].tier is not one of ${MODEL_TIERS.join("/")}`,
+    );
   }
   if (entry.verified) {
     if (typeof entry.bytes !== "number" || !Number.isInteger(entry.bytes) || entry.bytes <= 0) {

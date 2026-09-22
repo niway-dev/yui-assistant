@@ -91,6 +91,22 @@ describe("startLlamaServer", () => {
     await expect(readFile(llamaRecordPath(userData), "utf8")).rejects.toThrow();
   });
 
+  it("cancels model loading and reaps the child before rejecting", async () => {
+    const controller = new AbortController();
+    let pid = 0;
+    const fetchImpl = (async () => {
+      pid = JSON.parse(await readFile(llamaRecordPath(userData), "utf8")).pid;
+      controller.abort(new Error("loading cancelled"));
+      return new Response("loading", { status: 503 });
+    }) as typeof fetch;
+    await expect(
+      startLlamaServer({ ...base(), pollIntervalMs: 20, fetchImpl, signal: controller.signal }),
+    ).rejects.toThrow("loading cancelled");
+    expect(pid).toBeGreaterThan(0);
+    expect(() => process.kill(pid, 0)).toThrow();
+    await expect(readFile(llamaRecordPath(userData), "utf8")).rejects.toThrow();
+  });
+
   it("gives up after readinessTimeoutMs with the stderr tail and kills the child", async () => {
     process.env.FAKE_LOADING_MS = "5000";
     try {
@@ -193,6 +209,37 @@ describe("startLlamaServer", () => {
     } finally {
       delete process.env.FAKE_DELAY_LISTEN_MS;
       delete process.env.FAKE_LOADING_MS;
+    }
+  });
+
+  // The single most fragile line of the Qwen3.5 tiers change: without
+  // `--reasoning off`, a thinking model spends its whole budget in hidden
+  // reasoning and streams back an empty answer (see the comment above
+  // llamaArgs in llama-process.ts). A future "clean up flags" edit could
+  // drop it silently unless a test pins the exact spawn argv.
+  it("spawns llama-server with --reasoning off, --no-webui, and -c <contextSize>", async () => {
+    const handle = await startLlamaServer({ ...base(), pollIntervalMs: 20, contextSize: 8192 });
+    try {
+      const response = await fetch(`${handle.baseUrl}/argv`);
+      const argv: string[] = await response.json();
+      expect(argv).toEqual(expect.arrayContaining(["--reasoning", "off"]));
+      expect(argv).toContain("--no-webui");
+      const contextIndex = argv.indexOf("-c");
+      expect(contextIndex).toBeGreaterThanOrEqual(0);
+      expect(argv[contextIndex + 1]).toBe("8192");
+    } finally {
+      await handle.stop();
+    }
+  });
+
+  it("omits -c when contextSize is not given", async () => {
+    const handle = await startLlamaServer({ ...base(), pollIntervalMs: 20 });
+    try {
+      const response = await fetch(`${handle.baseUrl}/argv`);
+      const argv: string[] = await response.json();
+      expect(argv).not.toContain("-c");
+    } finally {
+      await handle.stop();
     }
   });
 

@@ -177,6 +177,7 @@ export async function* runRecap(
     let chunkUsage: Extract<AskStreamEvent, { type: "done" }>["usage"] | undefined;
 
     for await (const event of runProviderStream({
+      reasoningMode: result.reasoningMode,
       port: result.port,
       providerRequest,
       signal,

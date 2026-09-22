@@ -51,6 +51,7 @@ export interface LlamaServerHandle {
 }
 
 export interface StartLlamaServerOptions {
+  signal?: AbortSignal;
   binaryPath: string;
   modelPath: string;
   userData: string;
@@ -158,6 +159,7 @@ async function removeRecordOfRun(
 export async function startLlamaServer(
   options: StartLlamaServerOptions,
 ): Promise<LlamaServerHandle> {
+  options.signal?.throwIfAborted();
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
   const port = await (options.findFreePort ?? findFreePort)();
@@ -176,6 +178,10 @@ export async function startLlamaServer(
     // This process serves the app's own API calls only; the browser UI
     // llama-server would otherwise serve is neither needed nor wanted here.
     "--no-webui",
+    // Thinking models (Qwen3.5) otherwise spend the whole budget in hidden
+    // reasoning and return an empty answer; the app streams answers only.
+    "--reasoning",
+    "off",
     ...(options.contextSize !== undefined ? ["-c", String(options.contextSize)] : []),
   ];
   const file = options.command?.file ?? options.binaryPath;
@@ -249,6 +255,10 @@ export async function startLlamaServer(
 
   const deadline = now() + readinessTimeoutMs;
   while (now() < deadline) {
+    if (options.signal?.aborted) {
+      await stop();
+      throw options.signal.reason;
+    }
     if (exitedEarly !== undefined) {
       await stop();
       throw spawnError

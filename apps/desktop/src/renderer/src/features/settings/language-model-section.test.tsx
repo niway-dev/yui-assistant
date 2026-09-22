@@ -17,11 +17,8 @@ const PHI = requireCatalogEntry("phi-3.5-mini-instruct");
 const LLAMA = requireCatalogEntry("llama-3.1-8b-instruct");
 
 /**
- * The shipped catalog carries no verified entry yet (`llm-catalog.ts`'s own
- * doc comment — Task 7 is deferred). This fixture is the same seam
- * `reasoning-provider.test.ts` already relies on to exercise the "happy
- * path" without a real 1.5 GB download: a verified entry the real catalog
- * does not ship.
+ * A synthetic verified entry exercises selection and size rendering without
+ * coupling the UI contract to the default model's measured file size.
  */
 const VERIFIED_FIXTURE: ModelEntry = {
   ...LLAMA,
@@ -35,8 +32,8 @@ function seedModels(
   overrides: Partial<Record<string, Partial<LlmModelState>>> = {},
 ): LlmModelState[] {
   const base: Record<string, LlmModelState> = {
-    [PHI.id]: { entry: PHI, onDisk: false },
-    [LLAMA.id]: { entry: LLAMA, onDisk: false },
+    [PHI.id]: { entry: PHI, onDisk: false, ready: false },
+    [LLAMA.id]: { entry: LLAMA, onDisk: false, ready: false },
   };
   for (const [id, patch] of Object.entries(overrides)) {
     const current = base[id];
@@ -56,21 +53,36 @@ describe("LanguageModelSection", () => {
     expect(screen.getByText(`Languages: ${LLAMA.languages.join(", ")}`)).toBeInTheDocument();
   });
 
+  it("labels each Qwen tier with the hardware it is meant for", async () => {
+    const tiers = ["qwen3.5-2b-instruct", "qwen3.5-4b-instruct", "qwen3.5-9b-instruct"].map(
+      (id) => ({ entry: requireCatalogEntry(id), onDisk: true, ready: true }),
+    );
+    installFakeApi({ llmModels: tiers });
+    renderWithProviders(<LanguageModelSection />);
+
+    expect(await screen.findByText("Light — for 8 GB Macs")).toBeInTheDocument();
+    expect(screen.getByText("Balanced — for 16 GB or more")).toBeInTheDocument();
+    expect(
+      screen.getByText("Heavy — for 24 GB or more; about twice as slow as Balanced"),
+    ).toBeInTheDocument();
+  });
+
   it("draws an unverified entry disabled, says its size has not been verified, and offers no Download", async () => {
     installFakeApi({ llmModels: seedModels() });
     renderWithProviders(<LanguageModelSection />);
 
-    expect(await screen.findAllByText("Size not verified yet")).toHaveLength(2);
+    expect(await screen.findAllByText("Size not verified yet")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
-    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    expect(screen.getByRole("radio", { name: new RegExp(LLAMA.id) })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: new RegExp(PHI.id) })).toBeEnabled();
   });
 
   it("shows a real size for a verified entry, but offers no Download or Delete — the surface ships list and available only", async () => {
     installFakeApi({
       llmModels: [
         ...seedModels(),
-        { entry: VERIFIED_FIXTURE, onDisk: false },
-        { entry: { ...VERIFIED_FIXTURE, id: "fixture-on-disk" }, onDisk: true },
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false },
+        { entry: { ...VERIFIED_FIXTURE, id: "fixture-on-disk" }, onDisk: true, ready: true },
       ],
     });
     renderWithProviders(<LanguageModelSection />);
@@ -80,21 +92,19 @@ describe("LanguageModelSection", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
-  it("tells the person nothing in this catalog can be downloaded in this build", async () => {
+  it("points to developer setup while in-app downloads remain unavailable", async () => {
     installFakeApi({ llmModels: seedModels() });
     renderWithProviders(<LanguageModelSection />);
 
     expect(
-      await screen.findByText(
-        "No model in this catalog has been measured yet, so none can be downloaded in this build.",
-      ),
+      await screen.findByText(/install the verified model and engine with bun run setup:local/),
     ).toBeInTheDocument();
   });
 
   it("names the model the next session reasons with, and lets a verified selection change it", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
-      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false }],
+      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false, ready: false }],
       settings: { localReasoningModelId: LLM_CATALOG.models[0]!.id },
     });
     renderWithProviders(<LanguageModelSection />);
@@ -113,7 +123,7 @@ describe("LanguageModelSection", () => {
 
   it("disables selection while a session is running, explaining why", async () => {
     installFakeApi({
-      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false }],
+      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false, ready: false }],
       currentSession: { sessionId: "s1", profileSlug: "acme" },
     });
     renderWithProviders(<LanguageModelSection />);
@@ -128,11 +138,21 @@ describe("LanguageModelSection", () => {
   // language coverage, but never a claim of quality. Made non-vacuous by
   // first asserting real content actually rendered.
   it("never says one model is better than another, or presents language coverage as a tested claim", async () => {
-    installFakeApi({ llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: false }] });
+    const tiers = ["qwen3.5-2b-instruct", "qwen3.5-4b-instruct", "qwen3.5-9b-instruct"].map(
+      (id) => ({ entry: requireCatalogEntry(id), onDisk: true, ready: true }),
+    );
+    installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false },
+        ...tiers,
+      ],
+    });
     renderWithProviders(<LanguageModelSection />);
 
     const section = screen.getByTestId("language-model-section");
     await waitFor(() => expect(section.textContent ?? "").toContain(PHI.id));
+    await waitFor(() => expect(section.textContent ?? "").toContain("Heavy"));
 
     const text = section.textContent ?? "";
     for (const word of ["accurate", "better", "best", "recommended", "faster", "tested"]) {

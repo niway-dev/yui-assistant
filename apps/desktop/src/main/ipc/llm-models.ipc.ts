@@ -21,14 +21,8 @@ export interface RegisterLlmModelsIpcOptions {
  * always fully verified, so it never had to draw an unmeasured row.
  *
  * Deliberately narrower than `models.ipc.ts`: no `download`/`remove` here.
- * No shipped entry carries a download source (a pinned revision, a repo —
- * `llm-catalog.json` has neither field yet), so there is nothing yet for
- * either to do — `download` could only ever settle with a `"failed"`
- * outcome, and `remove` nothing an unverified entry ever put on disk. Task 7
- * is expected to add both, along with the source field and the real,
- * resumable, checksum-verified fetch `model-download.ts` performs for
- * Whisper, once an entry actually has bytes to fetch — see
- * `llm-catalog.ts`'s own doc comment and `IPC_CHANNELS.llmModelsList`'s.
+ * The developer setup installs verified catalog entries from their pinned
+ * sources. In-app language-model downloads/removal remain a separate task.
  *
  * Every id arriving over IPC is untrusted input, resolved through
  * `llmCatalogEntry` before it ever becomes a path — the same discipline
@@ -42,6 +36,7 @@ export function registerLlmModelsIpc(options: RegisterLlmModelsIpcOptions): void
     return LLM_CATALOG.models.map((entry) => ({
       entry,
       onDisk: existsSync(llamaModelPath(userData, entry.file)),
+      ready: computeAvailable(userData, entry),
     }));
   }
 

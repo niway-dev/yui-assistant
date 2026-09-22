@@ -8,7 +8,11 @@ import type { Locale } from "@invisible-assistant/i18n";
 import { IPC_CHANNELS, llmCatalogEntry, type AppSurface, type ReasoningMode } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
-import { computeLocalReasoningAvailable, resolveReasoningProvider } from "./ai/reasoning-provider";
+import {
+  computeLocalReasoningAvailable,
+  resolveReasoningProvider,
+  resolveSessionOrSettingsModelId,
+} from "./ai/reasoning-provider";
 import { registerDisplayMediaHandler } from "./capture/display-media-handler";
 import {
   mergeDisableFeaturesSwitch,
@@ -35,6 +39,7 @@ import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { installLogging } from "./observability/install";
+import { registerLocalReasoning } from "./reasoning/local-reasoning";
 import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
@@ -213,12 +218,8 @@ async function bootstrap(): Promise<void> {
   // `AppSettings.localReasoningModelId`, chosen in Settings' language-model
   // control (Phase 11 Task 5) exactly the way `transcriptionModelId`
   // already drives the Whisper side: it has been verified AND its weight
-  // file sits on disk AND the `llama-server` binary is present. Every
-  // catalog entry ships `verified: false` as of this task (the catalog is
-  // deliberately unmeasured — see `llm-catalog.ts`'s own doc comment), so
-  // this reports `false` in every real build today regardless of disk
-  // state or selection — the same honest refusal as before, now backed by
-  // a real check instead of a hardcoded constant.
+  // file sits on disk AND the `llama-server` binary is present. A catalog
+  // profile override is checked against its own artifacts, not the default.
   // `reasoning-provider.ts`/`reasoning-session.ts` both take it as a real
   // parameter, so this remains the one place that decides what to pass.
   // Digest (Phase 9) reuses the same `resolveProviderWithMode` core — see
@@ -228,11 +229,19 @@ async function bootstrap(): Promise<void> {
   // `computeLocalReasoningAvailable` runs fresh inside this closure on
   // every Ask and every digest, deliberately — not once at bootstrap and
   // cached — so a model that finishes downloading (or a binary that gets
-  // installed) mid-run, or a selection changed in Settings mid-run, is
-  // picked up on the very next call, with no app restart needed and no
-  // stale flag to "optimise" back in later. It is two cheap `stat`-class
-  // filesystem checks on the main process thread, not a hazard worth
-  // trading away for that.
+  // installed) mid-run is picked up on the very next call, with no app
+  // restart needed and no stale flag to "optimise" back in later. It is two
+  // cheap `stat`-class filesystem checks on the main process thread, not a
+  // hazard worth trading away for that.
+  //
+  // A Settings change to the default model is picked up this same way, but
+  // only outside a running session (a digest/recap with no session context,
+  // or before any session has started): once a session is running, its own
+  // Home choice is frozen at `session:start` and wins over the Settings
+  // default for every Ask that session makes — see
+  // `resolveSessionOrSettingsModelId` (`reasoning-provider.ts`) below and
+  // ADR-0015 "Model precedence". A Settings change made mid-session is only
+  // picked up by the next session that starts.
   //
   // I2/N1 (task-5-review.md, task-5-rereview.md): `reasoningMode` is an
   // explicit parameter here, not something this closure reaches out and
@@ -244,6 +253,7 @@ async function bootstrap(): Promise<void> {
   // choice and not the global preference either. See
   // `resolveProviderForAsk`/`resolveProviderForDigest` below for which
   // value each path passes and why.
+  const localReasoning = await registerLocalReasoning({ userData });
   const resolveProviderWithMode = (
     profile: {
       slug: string;
@@ -252,33 +262,44 @@ async function bootstrap(): Promise<void> {
       notesTool?: boolean;
     },
     reasoningMode: ReasoningMode,
-  ) =>
-    resolveReasoningProvider(profile, {
+    sessionLocalModelId?: string,
+  ) => {
+    // Model precedence, layer 2 (ADR-0015 "Model precedence"; layer 1 is the
+    // profile `model:` override, resolved inside `resolveLocalModelId` —
+    // `reasoning-provider.ts`): a session chosen on Home carries its own
+    // model and beats the Settings default. Inside a running session the
+    // session's own choice wins even over a later Settings change — the
+    // Settings default is only ever reached when no session is active
+    // (a digest/recap call with no session context, or before any session
+    // has started).
+    const localModelId = resolveSessionOrSettingsModelId(
+      sessionLocalModelId,
+      settings.get().localReasoningModelId,
+    );
+    return resolveReasoningProvider(profile, {
       credentialsStore,
       profilesRoot,
       globalReasoningMode: reasoningMode,
       localReasoningAvailable: computeLocalReasoningAvailable(
         userData,
-        llmCatalogEntry(settings.get().localReasoningModelId) ?? undefined,
+        llmCatalogEntry(profile.model?.trim() ?? "") ?? llmCatalogEntry(localModelId) ?? undefined,
       ),
       // C1 (final-review.md): the same id `computeLocalReasoningAvailable`
       // above is judged against, threaded through as its own field so
       // `resolveLocalModelId` (`reasoning-provider.ts`) can fall back to it
       // instead of the catalog's first entry — read fresh on every call, the
       // same "never cached" contract the availability check just above
-      // keeps, so a selection changed in Settings mid-run is picked up on
-      // the very next Ask/digest with no restart needed.
-      localReasoningModelId: settings.get().localReasoningModelId,
-      // No task in this block starts `llama-server` — the catalog ships
-      // unverified on purpose (see `computeLocalReasoningAvailable`'s own
-      // doc comment), so there is no model on disk yet and nothing to
-      // start. A later block starts the server and fills this in with its
-      // real `baseUrl`; until then this is `null`, honestly, rather than a
-      // wiring gap that happens to read as "done" — see
-      // `docs/superpowers/plans/2026-09-08-local-reasoning.md`'s "Also
-      // outside this block: nothing here starts the server" section.
+      // keeps. Outside a running session, that means a Settings change is
+      // picked up on the very next Ask/digest with no restart needed; inside
+      // a session, `localModelId` above already is that session's own
+      // frozen choice, so this is the session's model winning, not a
+      // Settings change being picked up.
+      localReasoningModelId: localModelId,
+      // The request-owned port starts and stops the child lazily (ADR-0014).
       localReasoningBaseUrl: null,
+      localReasoningPort: localReasoning.port,
     });
+  };
 
   /**
    * Two separate builders, not one factory returning two closures —
@@ -813,9 +834,12 @@ async function bootstrap(): Promise<void> {
     if (quitCoordinated) return;
     event.preventDefault();
     quitCoordinated = true;
-    void transcriptionService
-      .stop({ awaitChild: true })
-      .finally(() => setImmediate(() => app.quit()));
+    askIpc.abortAll();
+    recapIpc.abortAll();
+    void Promise.allSettled([
+      transcriptionService.stop({ awaitChild: true }),
+      localReasoning.stop(),
+    ]).finally(() => setImmediate(() => app.quit()));
   });
 
   tray = createTray({

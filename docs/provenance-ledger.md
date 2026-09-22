@@ -20,6 +20,19 @@ before the first external binary release — see the attestation at the bottom.
 | `whisper-server` (built from `ggml-org/whisper.cpp` `v1.9.2`)                | github.com/ggml-org/whisper.cpp                                      | MIT                                                  | Built from source at a pinned tag by `apps/desktop/scripts/setup-local-runtimes.sh`; not redistributed yet (ADR-0012 Stage 1)                                                                                                                                               | —        | Phase 11           |
 | Whisper GGML weights `large-v3-turbo`, `small.en`                            | huggingface.co/ggerganov/whisper.cpp (revision pinned in the script) | MIT (whisper.cpp conversion of OpenAI's MIT Whisper) | Downloaded/verified by SHA-256, never bundled                                                                                                                                                                                                                               | —        | Phase 11           |
 
+## Local setup additions (2026-09-21, working tree)
+
+- **llama-server:** built from `ggml-org/llama.cpp` tag `b10865`, commit
+  `d4389a4dd920d24c9592f1dc3badbd69be23bd09`, MIT. Built by
+  `apps/desktop/scripts/setup-local-llama.sh`; development-only, not distributed.
+- **Phi-3.5 Mini Instruct Q4_K_M:** `bartowski/Phi-3.5-mini-instruct-GGUF`,
+  revision `6d70da17e749a471ccb62ade694486011a75cda3`, MIT (Microsoft model,
+  Bartowski quantization). Downloaded the complete file and measured
+  **2,393,232,672 bytes**, SHA-256
+  `e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5`.
+  Both match Hugging Face's linked size/ETag. Recorded in `llm-catalog.json`;
+  not bundled. Runtime verification is recorded in `docs/progress.md`.
+
 Rows are added as each phase lands; "Reviewer" and "Date" are filled when the
 corresponding PR merges, not when the row is opened.
 
@@ -29,3 +42,18 @@ corresponding PR merges, not when the row is opened.
 (Phase 10): a statement that no code from `cheating-daddy-cris` or
 `sohzm/cheating-daddy` is included in this application, reviewed against
 `docs/adr/0002-clean-room-policy.md`.
+
+- **Qwen3.5 Instruct Q4_K_M tiers (2B, 4B, 9B):** Alibaba Qwen models, Apache-2.0,
+  Bartowski quantizations. Each file was downloaded by `setup:local` and matched
+  its pinned size and SHA-256 locally before install:
+  - `bartowski/Qwen_Qwen3.5-2B-GGUF` @ `7d26695454df6de5fbcce2e58681e62dae06ce43` —
+    **1,396,198,496 bytes**, SHA-256
+    `57a1085840f497d764a7fc5d346922dbde961efb54cc792ea81d694fd846a1d8`.
+  - `bartowski/Qwen_Qwen3.5-4B-GGUF` @ `4168f45a16a1290d65a4ec0fa312ae917a4c15d6` —
+    **3,013,027,808 bytes**, SHA-256
+    `13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983`.
+  - `bartowski/Qwen_Qwen3.5-9B-GGUF` @ `182be2fd6c7bc44887d88a91cb03ff009cc9f549` —
+    **6,169,341,984 bytes**, SHA-256
+    `d784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43`.
+
+  Recorded in `llm-catalog.json`; not bundled. See ADR-0015.

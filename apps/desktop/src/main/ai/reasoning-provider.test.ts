@@ -19,7 +19,11 @@ import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { createGeminiProvider } from "./gemini-provider";
 import { createLocalProvider } from "../reasoning/local-provider";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
-import { computeLocalReasoningAvailable, resolveReasoningProvider } from "./reasoning-provider";
+import {
+  computeLocalReasoningAvailable,
+  resolveReasoningProvider,
+  resolveSessionOrSettingsModelId,
+} from "./reasoning-provider";
 import type { CredentialsStore } from "./credentials-store";
 
 function collector(): LogRecord[] {
@@ -135,6 +139,29 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
 });
 
 describe("resolveReasoningProvider — routes to the local ProviderPort when the resolved mode is local-llama", () => {
+  it("routes a confidential request through the managed port without constructing a cloud provider", async () => {
+    const port = {
+      sendToProvider: async function* () {
+        yield { type: "done" as const, text: "local", finishReason: "stop" as const };
+      },
+    };
+    const result = await resolveReasoningProvider(
+      { slug: "private", confidential: true },
+      {
+        credentialsStore: fakeCredentialsStore(null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: null,
+        localReasoningPort: port,
+        localReasoningModelId: "phi-3.5-mini-instruct",
+      },
+    );
+    expect(result).toMatchObject({ ok: true, port, reasoningMode: "local-llama" });
+    expect(createGeminiSdkClient).not.toHaveBeenCalled();
+    expect(createGeminiProvider).not.toHaveBeenCalled();
+    expect(createLocalProvider).not.toHaveBeenCalled();
+  });
   it("returns the local port for a confidential profile once local reasoning is available and a server is running, never touching Gemini", async () => {
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: true, model: null },
@@ -312,6 +339,87 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     expect(records).toHaveLength(0);
   });
 
+  // ADR-0015 "Model precedence": profile `model:` override (D12) beats the
+  // session's own Home choice, which beats the Settings default. The three
+  // tests below pin each layer of that chain independently, at the two
+  // places it is decided: `resolveSessionOrSettingsModelId` (layer
+  // session-vs-settings, called by `index.ts`'s `resolveProviderWithMode`
+  // before this function ever runs) and `resolveLocalModelId` (layer
+  // profile-vs-selection, exercised through `resolveReasoningProvider`'s own
+  // `modelId`, since it is not itself exported).
+  describe("model precedence — profile override > session choice > Settings default", () => {
+    it("resolveSessionOrSettingsModelId: the session's own choice wins over the Settings default", () => {
+      expect(resolveSessionOrSettingsModelId("qwen3.5-2b-instruct", "qwen3.5-9b-instruct")).toBe(
+        "qwen3.5-2b-instruct",
+      );
+    });
+
+    it("resolveSessionOrSettingsModelId: the Settings default applies when no session id is given (no session active)", () => {
+      expect(resolveSessionOrSettingsModelId(undefined, "qwen3.5-9b-instruct")).toBe(
+        "qwen3.5-9b-instruct",
+      );
+    });
+
+    it("a profile's local model: override wins over the session's own choice", async () => {
+      const result = await resolveReasoningProvider(
+        { slug: "interview", confidential: true, model: "qwen3.5-9b-instruct" },
+        {
+          credentialsStore: fakeCredentialsStore(null),
+          profilesRoot: "/profiles",
+          globalReasoningMode: "gemini",
+          localReasoningAvailable: true,
+          localReasoningBaseUrl: "http://127.0.0.1:9999",
+          // Stands in for the session's own choice, as threaded by
+          // index.ts's resolveProviderWithMode via
+          // resolveSessionOrSettingsModelId above.
+          localReasoningModelId: "qwen3.5-2b-instruct",
+        },
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("unreachable");
+      expect(result.modelId).toBe("qwen3.5-9b-instruct");
+    });
+
+    it("with no profile override, the session's own choice is used — not the catalog default", async () => {
+      const result = await resolveReasoningProvider(
+        { slug: "interview", confidential: true, model: null },
+        {
+          credentialsStore: fakeCredentialsStore(null),
+          profilesRoot: "/profiles",
+          globalReasoningMode: "gemini",
+          localReasoningAvailable: true,
+          localReasoningBaseUrl: "http://127.0.0.1:9999",
+          localReasoningModelId: "qwen3.5-2b-instruct",
+        },
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("unreachable");
+      expect(result.modelId).toBe("qwen3.5-2b-instruct");
+      expect(result.modelId).not.toBe(LLM_CATALOG.models[0]!.id);
+    });
+
+    it("a non-catalog profile override (e.g. a Gemini id) falls back to the session's own choice, not the catalog default", async () => {
+      const result = await resolveReasoningProvider(
+        { slug: "interview", confidential: true, model: "gemini-2.5-pro" },
+        {
+          credentialsStore: fakeCredentialsStore(null),
+          profilesRoot: "/profiles",
+          globalReasoningMode: "gemini",
+          localReasoningAvailable: true,
+          localReasoningBaseUrl: "http://127.0.0.1:9999",
+          // The session's choice, deliberately NOT the catalog's first
+          // entry — otherwise this could not distinguish "falls back to the
+          // session's choice" from "falls back to the catalog default".
+          localReasoningModelId: "qwen3.5-9b-instruct",
+        },
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("unreachable");
+      expect(result.modelId).toBe("qwen3.5-9b-instruct");
+      expect(result.modelId).not.toBe(LLM_CATALOG.models[0]!.id);
+    });
+  });
+
   it("routes a non-confidential profile to local reasoning too, when the global preference resolves to local-llama", async () => {
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: false },
@@ -408,7 +516,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     // in this build (I3), not drift back toward "download one in Settings"
     // silently.
     expect(noModel.reason).toBe(
-      "No local model is ready to run yet — none in this catalog can be downloaded in this build yet.",
+      "The selected local model or llama-server is missing. Run bun run setup:local from the repository root.",
     );
     expect(noModel.reason).not.toBe(noServer.reason);
     expect(createLocalProvider).not.toHaveBeenCalled();
@@ -451,7 +559,7 @@ describe("computeLocalReasoningAvailable — availability from a real catalog en
     await rm(userData, { recursive: true, force: true });
   });
 
-  it("reports false against the real, shipped catalog — every entry is unverified as of this task", () => {
+  it("reports false against the shipped catalog when no artifacts are installed", () => {
     expect(computeLocalReasoningAvailable(userData)).toBe(false);
   });
 

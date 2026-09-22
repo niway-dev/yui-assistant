@@ -54,6 +54,8 @@
     "test:integration": "turbo run test:integration --filter=server-hono",
     "test:integration:ci": "turbo run test:integration:ci --filter=server-hono",
     "dev:desktop": "turbo run dev -F desktop",
+    "setup:local": "bun run --cwd apps/desktop setup:local",
+    "doctor:local": "bun run setup:local --doctor",
     "dev:web-hono": "turbo run dev -F web-hono",
     "dev:server-hono": "turbo run dev -F server-hono",
     "db:push": "dotenvx run -f apps/server-hono/.env -- turbo run db:push -F @invisible-assistant/infra-db",

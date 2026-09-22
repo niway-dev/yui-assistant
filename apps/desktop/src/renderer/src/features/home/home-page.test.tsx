@@ -2,7 +2,12 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import type { SessionSummary } from "@shared/types";
+import {
+  llmCatalogEntry,
+  type AppSettings,
+  type ModelEntry,
+  type SessionSummary,
+} from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { HomePage, type HomePageProps } from "./home-page";
@@ -12,6 +17,12 @@ import { HomePage, type HomePageProps } from "./home-page";
  * hardcoding English copy a second time, so a future wording change cannot
  * silently pass a stale test. */
 const t = messages.en.home;
+
+function requireLlm(id: string): ModelEntry {
+  const entry = llmCatalogEntry(id);
+  if (!entry) throw new Error(`home-page.test.tsx: catalog is missing "${id}"`);
+  return entry;
+}
 
 const PRIMARY = {
   id: "1",
@@ -62,13 +73,13 @@ const SESSIONS: SessionSummary[] = [
 
 function renderHome(
   props: Partial<HomePageProps> = {},
-  options: { captureVisible?: boolean } = {},
+  options: { captureVisible?: boolean; settings?: AppSettings } = {},
 ) {
   const onOpenSettings = props.onOpenSettings ?? vi.fn();
   const onOpenHistory = props.onOpenHistory ?? vi.fn();
   renderWithProviders(
     <HomePage onOpenSettings={onOpenSettings} onOpenHistory={onOpenHistory} />,
-    DEFAULT_SETTINGS,
+    options.settings ?? DEFAULT_SETTINGS,
     options.captureVisible ?? false,
   );
   return { onOpenSettings, onOpenHistory };
@@ -129,42 +140,59 @@ describe("HomePage", () => {
     expect(screen.getByText(t.transcriptModelHint)).toBeInTheDocument();
   });
 
-  it("shows the Gemini option enabled and the local option disabled, with a real reason, when no local model can run", async () => {
-    installFakeApi({ llmReasoningAvailable: false, geminiHasKey: true });
+  it("lists each verified local model by name and tier, disabling one that is not installed", async () => {
+    installFakeApi({
+      geminiHasKey: true,
+      llmModels: [
+        { entry: requireLlm("qwen3.5-4b-instruct"), onDisk: true, ready: true },
+        { entry: requireLlm("qwen3.5-9b-instruct"), onDisk: false, ready: false },
+        { entry: requireLlm("llama-3.1-8b-instruct"), onDisk: false, ready: false },
+      ],
+    });
     renderHome();
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
-    const gemini = within(select).getByText(t.answerGemini) as HTMLOptionElement;
-    await waitFor(() => {
-      const local = within(select).getByText(
-        (_, element) => Boolean(element?.textContent?.includes(t.answerLocalModel)),
-        { selector: "option" },
-      ) as HTMLOptionElement;
-      expect(local.disabled).toBe(true);
-      expect(local.textContent).toMatch(t.answerLocalModelUnavailable);
-      // The stale "not built yet" wording is gone — this option is built,
-      // just not runnable in this build yet.
-      expect(local.textContent).not.toMatch(t.notBuilt);
-    });
-    expect(gemini.disabled).toBe(false);
+    const balanced = (await within(select).findByText(
+      "This Mac · qwen3.5-4b-instruct · Balanced",
+    )) as HTMLOptionElement;
+    const heavy = within(select).getByText(
+      "This Mac · qwen3.5-9b-instruct · Heavy — not installed",
+    ) as HTMLOptionElement;
+
+    expect((within(select).getByText(t.answerGemini) as HTMLOptionElement).disabled).toBe(false);
+    expect(balanced.disabled).toBe(false);
+    expect(heavy.disabled).toBe(true);
+    // An unverified entry cannot run at all, so Home does not offer it.
+    expect(within(select).queryByText(/llama-3\.1/)).not.toBeInTheDocument();
     expect(screen.getByText(t.answerModelHint)).toBeInTheDocument();
   });
 
-  it("enables the local option, with no note, once a local model can actually run", async () => {
+  it("starts the session with the local model picked on Home, leaving the Settings default untouched", async () => {
     const user = userEvent.setup();
-    installFakeApi({ llmReasoningAvailable: true });
+    const state = installFakeApi({
+      profiles: [{ name: "Acme — renewal call" }],
+      displays: [DISPLAY],
+      llmModels: [
+        { entry: requireLlm("qwen3.5-2b-instruct"), onDisk: true, ready: true },
+        { entry: requireLlm("qwen3.5-4b-instruct"), onDisk: true, ready: true },
+      ],
+    });
     renderHome();
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
-    await waitFor(() => {
-      const local = within(select).getByText(t.answerLocalModel) as HTMLOptionElement;
-      expect(local.disabled).toBe(false);
-    });
+    await within(select).findByText("This Mac · qwen3.5-2b-instruct · Light");
+    await user.selectOptions(select, "local:qwen3.5-2b-instruct");
+    expect(select.value).toBe("local:qwen3.5-2b-instruct");
 
-    // Selecting it actually changes the draft — an enabled-but-inert
-    // control would be worse than the disabled state it replaces.
-    await user.selectOptions(select, t.answerLocalModel);
-    expect(select.value).toBe("local-llama");
+    fireEvent.click(await screen.findByRole("button", { name: "Start session" }));
+
+    await waitFor(() =>
+      expect(state.sessionStarts.at(-1)?.settings).toMatchObject({
+        reasoningMode: "local-llama",
+        localReasoningModelId: "qwen3.5-2b-instruct",
+      }),
+    );
+    expect(state.settings.localReasoningModelId).toBe(DEFAULT_SETTINGS.localReasoningModelId);
   });
 
   it("shows the profile select with its name and the summary counts from profiles.get", async () => {
@@ -268,7 +296,7 @@ describe("HomePage", () => {
     expect(state.settings.audioMode).toBe("both");
   });
 
-  it("starts a session with the draft's four settings and shows 'Preparing…' while pending", async () => {
+  it("starts a session with the draft's settings and shows 'Preparing…' while pending", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       profiles: [{ name: "Acme — renewal call" }],
@@ -292,6 +320,7 @@ describe("HomePage", () => {
           captureDisplayId: "7",
           transcriptionMode: "local-whisper",
           reasoningMode: "gemini",
+          localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
         },
       }),
     );
@@ -390,6 +419,106 @@ describe("HomePage", () => {
 
       await user.click(screen.getByRole("button", { name: "Change defaults" }));
       expect(onOpenSettings).toHaveBeenCalledWith();
+    });
+  });
+
+  describe("the local model", () => {
+    const LOCAL_SETTINGS: AppSettings = { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" };
+
+    // P2-c (review): the seeded default is not installed. The note says so —
+    // the same pattern as the "no Gemini key" note — and Start stays
+    // enabled; a session still transcribes even though a local Ask would
+    // fail.
+    it("with the default local model not installed, the Answers note says so and Start stays enabled", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        llmModels: [
+          { entry: requireLlm(LOCAL_SETTINGS.localReasoningModelId), onDisk: false, ready: false },
+        ],
+      });
+      renderHome({}, { settings: LOCAL_SETTINGS });
+
+      expect(await screen.findByText(t.answerModelNotInstalled)).toBeInTheDocument();
+      expect(screen.queryByText(t.answerModelHint)).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled(),
+      );
+    });
+
+    // P2-c: a settings record stored before `localReasoningModelId` existed
+    // has `reasoningMode: "local-llama"` with no id at all — the draft must
+    // fall back to the catalog default so the select still shows a local
+    // option, never Gemini, while the draft says local.
+    it("with reasoningMode local-llama and no stored model id, the draft falls back to the catalog default", async () => {
+      const legacySettings = {
+        ...LOCAL_SETTINGS,
+        localReasoningModelId: undefined,
+      } as unknown as AppSettings;
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        llmModels: [
+          { entry: requireLlm(DEFAULT_SETTINGS.localReasoningModelId), onDisk: true, ready: true },
+        ],
+      });
+      renderHome({}, { settings: legacySettings });
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      expect(select.value).toBe(`local:${DEFAULT_SETTINGS.localReasoningModelId}`);
+    });
+
+    // P2-c: a draft model id that names a real catalog entry but is not
+    // among the runnable options (unverified, or simply absent from
+    // llmModels.list()) still gets its own option — disabled, with the
+    // not-installed wording — so the select never silently substitutes a
+    // different model than the one the draft actually says.
+    it("renders the draft's own selection disabled when it is not among the runnable options", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        llmModels: [],
+      });
+      renderHome({}, { settings: LOCAL_SETTINGS });
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      const option = within(select).getByText(
+        new RegExp(`${LOCAL_SETTINGS.localReasoningModelId}.*${t.answerLocalNotReady}`),
+      ) as HTMLOptionElement;
+      expect(option.disabled).toBe(true);
+      expect(select.value).toBe(`local:${LOCAL_SETTINGS.localReasoningModelId}`);
+    });
+
+    // P2-b (review): ADR-0015 "Model precedence" — a profile's own `model:`
+    // override (D12) beats the session's Home choice. Surfaced here so a
+    // person is never surprised that a different model actually answered.
+    it("when the profile pins a local model, the Answers note says so instead of the ordinary hint", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", model: "qwen3.5-9b-instruct" }],
+        llmModels: [
+          { entry: requireLlm(LOCAL_SETTINGS.localReasoningModelId), onDisk: true, ready: true },
+        ],
+      });
+      renderHome({}, { settings: LOCAL_SETTINGS });
+
+      expect(
+        await screen.findByText(
+          t.answerModelProfileOverride.replace("{model}", "qwen3.5-9b-instruct"),
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(t.answerModelHint)).not.toBeInTheDocument();
+    });
+
+    // The override only means anything for a local session — an ordinary
+    // Gemini profile carrying a `model:` override that happens to also be
+    // parseable is a false trigger this test guards against.
+    it("does not show the profile-override note while the draft answers with Gemini", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", model: "qwen3.5-9b-instruct" }],
+      });
+      renderHome();
+
+      await screen.findByText(t.answerModelHint);
+      expect(
+        screen.queryByText(t.answerModelProfileOverride.replace("{model}", "qwen3.5-9b-instruct")),
+      ).not.toBeInTheDocument();
     });
   });
 

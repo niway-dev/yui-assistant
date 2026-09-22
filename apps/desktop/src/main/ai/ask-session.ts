@@ -379,6 +379,7 @@ export async function* runAsk(
   // `ask-session:ask.failed` `logError` call it already made via that hook.
   let sawNoProviderTerminalFallback = false;
   for await (const event of runProviderStream({
+    reasoningMode: result.reasoningMode,
     port: result.port,
     providerRequest,
     signal,
@@ -638,6 +639,7 @@ async function* runExplain(
   let sawNoProviderTerminalFallback = false;
 
   for await (const event of runProviderStream({
+    reasoningMode: result.reasoningMode,
     port: result.port,
     providerRequest,
     signal,

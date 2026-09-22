@@ -8,6 +8,8 @@
  */
 
 export const ASK_FIRST_CHUNK_TIMEOUT_MS = 20_000;
+/** Includes bounded cold model loading and prompt evaluation on the local CPU/GPU. */
+export const LOCAL_FIRST_CHUNK_TIMEOUT_MS = 90_000;
 export const ASK_OVERALL_TIMEOUT_MS = 120_000;
 
 export type DeadlineKind = "first-chunk" | "overall";

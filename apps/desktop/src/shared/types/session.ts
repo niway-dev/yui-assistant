@@ -27,6 +27,8 @@ export interface SessionSettings {
   captureDisplayId: string | null;
   transcriptionMode: TranscriptionMode;
   reasoningMode: ReasoningMode;
+  /** The local language model this session answers with when `reasoningMode` is local. Absent in sessions stored before it existed; the Settings default applies then. */
+  localReasoningModelId?: string;
 }
 
 export function isSessionSettings(value: unknown): value is SessionSettings {
@@ -36,7 +38,8 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
     isAudioMode(v["audioMode"]) &&
     (v["captureDisplayId"] === null || typeof v["captureDisplayId"] === "string") &&
     isTranscriptionMode(v["transcriptionMode"]) &&
-    isReasoningMode(v["reasoningMode"])
+    isReasoningMode(v["reasoningMode"]) &&
+    (v["localReasoningModelId"] === undefined || typeof v["localReasoningModelId"] === "string")
   );
 }
 

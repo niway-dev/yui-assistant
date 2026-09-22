@@ -8,6 +8,10 @@ export type ModelInputKind = "text" | "image";
 
 export const MODEL_INPUT_KINDS: readonly ModelInputKind[] = ["text", "image"];
 
+/** Hardware classes a language model is offered for: light laptops to high-memory machines. */
+export const MODEL_TIERS = ["low", "medium", "high"] as const;
+export type ModelTier = (typeof MODEL_TIERS)[number];
+
 /**
  * The fields every catalog entry carries regardless of whether it has been
  * measured yet — shared by the Whisper catalog and the language-model
@@ -23,6 +27,10 @@ interface ModelEntryFields {
   license: string;
   /** What the entry can be given. Text-only entries refuse an image rather than dropping it. */
   accepts: readonly ModelInputKind[];
+  /** Pinned Hugging Face source for language-model setup. */
+  source?: { repository: string; revision: string };
+  /** Language models only: the hardware class the entry is offered for. */
+  tier?: ModelTier;
 }
 
 /**
