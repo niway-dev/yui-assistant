@@ -165,7 +165,51 @@ Two rough edges the shipped version must handle:
   identity so the next launch can reap a leftover; this prototype does not, and
   a real integration should reuse that machinery rather than repeat it.
 
-## 5. What this does and does not settle
+## 5. Noise, without a VAD — and the confidence signal
+
+Parakeet is a transducer, so it cannot fall into a language-model prior the
+way Whisper falls into "Thank you." It is still **not silent on noise**. The
+eight synthetic clips from ADR-0016's measurement, decoded with no VAD at all:
+
+| Clip                | Whisper, no VAD | Parakeet, no VAD |
+| ------------------- | --------------- | ---------------- |
+| 1 s digital silence | "Thank you."    | empty            |
+| 0.8 s quiet noise   | "Thank you."    | "Okay."          |
+| 0.6 s louder noise  | "."             | "Uh"             |
+| 0.5 s typing        | "Thank you."    | "Okay."          |
+| 2 s typing          | "."             | empty            |
+| 6 s typing          | "."             | empty            |
+| single knock        | "Thank you."    | "Uh"             |
+| three knocks        | "Thank you."    | empty            |
+
+Four of eight produce something. The failure mode is milder — a filler word,
+not a sentence — but a transcript full of "Okay." from a keyboard is still
+wrong, and "Okay." is a word the reasoning model would act on.
+
+**Per-token confidence separates them cleanly.** The same clips, with the mean
+`ys_log_probs` the websocket server returns:
+
+| Input                             | Text    | Mean log prob   |
+| --------------------------------- | ------- | --------------- |
+| quiet noise                       | "Okay." | **-0.474**      |
+| 0.5 s typing                      | "Okay." | **-0.547**      |
+| single knock                      | "Uh"    | **-1.015**      |
+| breath noise                      | "Uh"    | **-1.040**      |
+| synthetic "Yeah." / "Okay."       | correct | -0.012 / -0.024 |
+| owner's real "Yeah." / "Not yet." | correct | -0.091 / -0.014 |
+| owner's 10 s opening sentence     | correct | -0.047          |
+
+An order of magnitude apart on this sample: everything invented sits below
+-0.45, everything real above -0.10. A threshold near -0.3 would drop all four
+without touching any real answer — the confidence rule D25 wanted and
+whisper-server's inert `no_speech_prob` never allowed. It is n=12, so it is a
+promising lever to measure, not a tuned constant.
+
+So a VAD stays worth having with either engine. Under Parakeet it would move
+from whisper-server's `--vad` flag (ADR-0016) into our own pipeline, where it
+also gives exact segment boundaries for diarization later.
+
+## 6. What this does and does not settle
 
 Settled:
 
@@ -192,7 +236,7 @@ Not settled:
   channels (`transcription-service.ts`) still serializes two speakers, and a
   faster engine shortens that wait without removing it.
 
-## 6. Recommendation
+## 7. Recommendation
 
 Adopt Parakeet as the default transcription engine, behind the existing
 `TranscriptionPort`, with whisper-server kept as a selectable alternative (the

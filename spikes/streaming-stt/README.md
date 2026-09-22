@@ -42,7 +42,21 @@ is off unless asked for:
 
 ```sh
 bash apps/desktop/scripts/setup-local-sherpa.sh   # runtime + weights, once
-INVISIBLE_STT_ENGINE=parakeet bun run dev:desktop
+cd apps/desktop && INVISIBLE_STT_ENGINE=parakeet bun run dev
+```
+
+**From `apps/desktop`, not the repository root.** The root's `dev:desktop`
+goes through Turbo, which runs in strict environment mode and drops any
+variable a task does not declare — the app would start on whisper-server while
+looking like it honoured the switch. `apps/desktop`'s own `dev` script calls
+`electron-vite` directly, so the variable survives.
+
+Confirm which engine actually started, in
+`~/Library/Application Support/desktop/logs/desktop-<date>.jsonl`:
+
+```
+{"event":"transcription.ready","fields":{"model":"large-v3-turbo","vad":true}}   <- whisper
+{"event":"transcription.ready","fields":{"model":"large-v3-turbo","vad":false}}  <- parakeet
 ```
 
 Without the variable the app runs whisper-server exactly as before.
