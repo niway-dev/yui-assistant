@@ -23,6 +23,42 @@ This is the first item on purpose. Without it, local mode works only on a
 machine that was prepared by hand with `setup:local` and happened to have
 enough free space. Development and testing on other machines are blocked.
 
+### Status (2026-09-22): implemented for language models, on branch `feat/llm-in-app-download`
+
+- **Download/cancel/progress for language models** are built —
+  `window.api.llmModels.download`/`cancel`/`onProgress`, backed by
+  `src/main/ipc/llm-models.ipc.ts` — reusing `model-download.ts`'s
+  resumable-`.partial`-then-verify shape (generalized to take a plain
+  `{id, file, bytes, sha256}` entry and an explicit URL, so the same function
+  now serves both catalogs).
+- **The pure disk-space check** (`required = entry.bytes − existingPartialBytes + margin`,
+  margin = max(1 GiB, 10% of bytes)) lives in `src/main/models/disk-space.ts`,
+  unit-tested independently of any real filesystem, and is exposed through
+  `LlmModelState.diskCheck`, recomputed on every `list()` call and rechecked
+  again at download start.
+- **Both Home and Settings** get the download surface — the roadmap named
+  Settings only, but the owner's actual request ("a Download button for every
+  not-installed item in the Home model selector") extended it to Home's
+  Answers row too. Home's not-installed local models are now selectable
+  (previously disabled); selecting one surfaces size, the disk requirement,
+  and Download/Cancel/Retry inline. One shared hook (`useLlmDownloads`) and
+  one shared component (`LlmDownloadPanel`,
+  `src/renderer/src/features/models/`) back both surfaces.
+- **Engine-missing stays a distinct, honest state**: `LlmModelState.engineReady`
+  reports whether `llama-server` is present, independent of any one model's
+  weights. A model whose weights are on disk but whose engine is missing
+  shows "The local engine is missing. Run `bun run setup:local`…" — it never
+  claims readiness on the strength of the weights alone (ADR-0012 Stage 2, the
+  in-app engine install, remains out of scope).
+- **Not done here:** `setup:local`'s own disk check (the CLI still downloads
+  without checking free space first), the engine-build temporary-space
+  estimate, and Whisper-model disk-space UI (the existing Whisper downloader
+  in Settings does not yet show a requirement — only the language-model
+  surface does, since that is what this task scoped).
+
+The rest of this section is the original proposal, kept for the parts not
+yet built.
+
 ### Product rule (owner decision, 2026-09-21)
 
 - Any catalog model can be selected.

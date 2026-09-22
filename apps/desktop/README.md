@@ -78,6 +78,16 @@ verified model files again.
 Once a tier is installed, Home's own **Answers** control can pick it for a
 single session without changing the Settings default (ADR-0015 "Model
 precedence").
+
+**Language models can also be downloaded from inside the app** — this requires
+`setup:local` to have installed the `llama-server` engine at least once first
+(`bun run setup:local` with no `--llm-model` is enough; the engine is a
+separate, one-time build, ADR-0012 Stage 2 covers signed in-app engine
+installs, out of scope today). Once the engine exists, picking a not-installed
+tier on Home's **Answers** row or in Settings → Language model shows its size,
+the free space it needs, and a **Download** button with progress, cancel and
+retry — no `setup:local --llm-model` round trip required for a tier you did
+not install up front (`docs/specs/2026-09-21-local-usability-roadmap.md` §1).
 `--llm-file "/path/to/model.gguf"` reuses an existing model only after its size and
 hash match the catalog. `--whisper-model small.en` selects
 the smaller English-only transcription model; select the same model in Settings.
