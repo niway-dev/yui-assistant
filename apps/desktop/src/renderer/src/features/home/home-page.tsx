@@ -9,8 +9,9 @@ import {
   type AudioMode,
   type CaptureDisplayOption,
   type ModelTier,
-  type TranscriptionMode,
   type ReasoningMode,
+  type TranscriptionEngineOption,
+  type TranscriptionMode,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
@@ -211,10 +212,23 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   // "add a key" note never flashes for a person who has one. Re-read on
   // every mount: coming back from Settings after pasting one shows it.
   const [geminiHasKey, setGeminiHasKey] = useState<boolean | null>(null);
+  const [engines, setEngines] = useState<TranscriptionEngineOption[]>([]);
 
   useEffect(() => {
     void window.api.credentials.geminiHasKey().then(setGeminiHasKey);
   }, []);
+
+  // Read once per Home mount rather than once per app launch: a person can
+  // install an engine from a terminal while the app is open, and coming back
+  // to Home is when they would expect to see it.
+  useEffect(() => {
+    void window.api.transcription.engines().then(setEngines);
+  }, []);
+
+  /** `null` while the list is still loading — never "missing", which would grey out a working engine. */
+  const engineInstalled = (mode: TranscriptionMode): boolean | null =>
+    engines.find((engine) => engine.mode === mode)?.installed ?? null;
+  const selectedEngineInstalled = engineInstalled(draft.settings.transcriptionMode);
 
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
@@ -508,6 +522,51 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 {t("home.changeDefaults")}
               </button>
             </div>
+
+            <CaptureRow
+              label={t("home.transcription")}
+              // Two engines, one session. The note says what the choice costs
+              // rather than which one is "better" — the same rule the model
+              // rows follow.
+              hint={
+                selectedEngineInstalled === false
+                  ? t("home.transcriptionNotInstalled")
+                  : draft.settings.transcriptionMode === "local-parakeet"
+                    ? t("home.transcriptionParakeetNote")
+                    : t("home.transcriptionWhisperNote")
+              }
+              control={
+                <Segmented<TranscriptionMode>
+                  ariaLabel={t("home.transcription")}
+                  value={
+                    draft.settings.transcriptionMode === "local-parakeet"
+                      ? "local-parakeet"
+                      : "local-whisper"
+                  }
+                  onChange={draft.setTranscriptionMode}
+                  options={[
+                    {
+                      value: "local-whisper",
+                      label: t("home.transcriptionWhisper"),
+                      disabled: engineInstalled("local-whisper") === false,
+                      note:
+                        engineInstalled("local-whisper") === false
+                          ? t("home.transcriptionNotInstalled")
+                          : undefined,
+                    },
+                    {
+                      value: "local-parakeet",
+                      label: t("home.transcriptionParakeet"),
+                      disabled: engineInstalled("local-parakeet") === false,
+                      note:
+                        engineInstalled("local-parakeet") === false
+                          ? t("home.transcriptionNotInstalled")
+                          : undefined,
+                    },
+                  ]}
+                />
+              }
+            />
 
             <CaptureRow
               label={t("home.audio")}

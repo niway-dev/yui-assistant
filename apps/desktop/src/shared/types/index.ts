@@ -130,6 +130,7 @@ export type {
   SegmentEndReason,
   SubmitSegmentResult,
   SubmittedSegment,
+  TranscriptionEngineOption,
   TranscriptionEngineState,
   TranscriptionEngineStatus,
 } from "./transcription";

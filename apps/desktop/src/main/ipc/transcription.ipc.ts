@@ -6,12 +6,19 @@ import {
   type FlushComplete,
   type FlushRequest,
   type ReplayFixture,
+  type TranscriptionEngineOption,
   type TranscriptionEngineState,
 } from "@shared/types";
 import type { TranscriptionService } from "../transcription/transcription-service";
 
 export interface RegisterTranscriptionIpcOptions {
   service: TranscriptionService;
+  /**
+   * Which local engines can run right now (ADR-0017). Injected rather than
+   * computed here so a test needs no runtime on disk, and re-read on every
+   * call: a person can install Parakeet while the app is open.
+   */
+  listEngines: () => Promise<TranscriptionEngineOption[]>;
   /** Env-gated test audio (`transcription/replay-fixtures.ts`) — empty in every normal run. */
   getReplayFixtures: () => Promise<ReplayFixture[]>;
 }
@@ -99,6 +106,8 @@ export function registerTranscriptionIpc(
   });
 
   ipcMain.handle(IPC_CHANNELS.transcriptionGetReplayFixtures, () => options.getReplayFixtures());
+
+  ipcMain.handle(IPC_CHANNELS.transcriptionEngines, () => options.listEngines());
 
   return {
     requestFlush: (request) => broadcast(IPC_CHANNELS.transcriptionFlushRequest, request),

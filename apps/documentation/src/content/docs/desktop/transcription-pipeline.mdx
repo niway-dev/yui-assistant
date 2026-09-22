@@ -77,8 +77,10 @@ segments through a `TranscriptionPort`.
   says so in the UI rather than quietly dropping audio.
 
 The engine sits behind a port — `transcribe(wavBytes, signal)` in
-`packages/overlay-core/src/transcription-port.ts` — which is why a second
-engine could be added without changing this file at all.
+`packages/overlay-core/src/transcription-port.ts` — and behind one adapter
+shape in `main/transcription/engines.ts`. Adding the second engine changed
+this file by exactly nothing: it asks for the engine the session chose and
+drives whatever comes back.
 
 ## 4. Filters — what is dropped, and what is only flagged
 

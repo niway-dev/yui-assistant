@@ -17,13 +17,10 @@ import {
   type TranscriptionEngineState,
 } from "@shared/types";
 import { log } from "../observability/log";
-import { resolveWhisperRuntime, type RuntimeResolution } from "./runtime-locator";
-import {
-  cleanupOrphanedWhisperServer,
-  startWhisperServer,
-  type WhisperProcessHandle,
-} from "./whisper-process";
-import { createWhisperServerTranscription } from "./whisper-server-transcription";
+import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+import { transcriptionEngineFor } from "./engines";
+import { type RuntimeResolution } from "./runtime-locator";
+import { type WhisperProcessHandle } from "./whisper-process";
 
 export interface TranscriptionServiceDeps {
   userData: string;
@@ -36,9 +33,16 @@ export interface TranscriptionServiceDeps {
    * the whole point of "next session," not "next launch."
    */
   getModelId: () => string;
+  /**
+   * Which engine the session about to start chose (ADR-0017). Read once at
+   * `start()`, exactly like `getModelId`, so a change made while a session
+   * runs applies to the next one and never to this one.
+   */
+  getTranscriptionMode?: () => TranscriptionMode;
   getCurrentSessionId: () => string | null;
   appendAndBroadcast: (event: SessionEvent) => Promise<void>;
   onStateChanged: (state: TranscriptionEngineState) => void;
+  /** Test seam. When absent the engine the session chose supplies this (`engines.ts`). */
   locate?: (userData: string, modelId: string) => Promise<RuntimeResolution>;
   startProcess?: (options: {
     binaryPath: string;
@@ -69,6 +73,8 @@ export interface SettleResult {
 interface Run {
   id: string;
   sessionId: string;
+  /** Captured once, at `start()` — never re-read for the life of this run. */
+  mode: TranscriptionMode;
   /** Captured once, from `getModelId()`, at `start()` — never re-read for the life of this run. */
   modelId: string;
   handle: WhisperProcessHandle | null;
@@ -167,8 +173,10 @@ export class TranscriptionService {
       sessionId,
       // Read here, once — not `this.deps.getModelId()` again inside
       // `prepare()` — so a selection made after `start()` returns cannot
-      // retroactively change which model this run resolves and spawns.
+      // retroactively change which model this run resolves and spawns. The
+      // engine is read the same way, and for the same reason.
       modelId: this.deps.getModelId(),
+      mode: this.deps.getTranscriptionMode?.() ?? "local-whisper",
       handle: null,
       preparing: null,
       port: null,
@@ -192,11 +200,9 @@ export class TranscriptionService {
 
   private async prepare(run: Run): Promise<void> {
     try {
-      await (this.deps.cleanupOrphans ?? cleanupOrphanedWhisperServer)(this.deps.userData);
-      const resolution = await (this.deps.locate ?? resolveWhisperRuntime)(
-        this.deps.userData,
-        run.modelId,
-      );
+      const engine = transcriptionEngineFor(run.mode);
+      await (this.deps.cleanupOrphans ?? engine.cleanupOrphans)(this.deps.userData);
+      const resolution = await (this.deps.locate ?? engine.locate)(this.deps.userData, run.modelId);
       if (run.invalidated) return;
       if (!resolution.ok) {
         this.fail(
@@ -205,7 +211,7 @@ export class TranscriptionService {
         );
         return;
       }
-      const handle = await (this.deps.startProcess ?? startWhisperServer)({
+      const handle = await (this.deps.startProcess ?? engine.startProcess)({
         binaryPath: resolution.binaryPath,
         modelPath: resolution.modelPath,
         vadModelPath: resolution.vadModelPath,
@@ -221,7 +227,7 @@ export class TranscriptionService {
         return;
       }
       run.handle = handle;
-      run.port = (this.deps.createPort ?? createWhisperServerTranscription)(handle.baseUrl);
+      run.port = (this.deps.createPort ?? engine.createPort)(handle.baseUrl);
       // A child that dies after readiness is otherwise invisible until three
       // segments have failed against it (spec §4, "Error handling": child exits
       // → `error`). The guard keeps the watcher from resurrecting a run that
@@ -235,6 +241,7 @@ export class TranscriptionService {
       // Whether the Silero speech gate is on is invisible in the transcript
       // itself, so it is recorded here, once per engine run (ADR-0016).
       log("info", "transcription.ready", {
+        engine: run.mode,
         model: resolution.modelId,
         vad: resolution.vadModelPath !== null,
       });

@@ -351,6 +351,53 @@ describe("HomePage", () => {
     expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled();
   });
 
+  describe("the transcription engine", () => {
+    it("starts from the Settings default and says what the engine costs", async () => {
+      installFakeApi();
+      renderHome();
+
+      const whisper = await screen.findByRole("button", { name: "Whisper" });
+      expect(whisper).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("Whisper covers 99 languages.")).toBeInTheDocument();
+    });
+
+    it("carries the session's own choice into session:start, without touching the default", async () => {
+      // Start needs a profile; the fake seeds none by default.
+      const api = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+      renderHome();
+
+      // The profile list loads asynchronously and Start stays disabled until
+      // it does — clicking before that would assert nothing.
+      await screen.findByRole("button", { name: "Parakeet" });
+      await userEvent.click(screen.getByRole("button", { name: "Parakeet" }));
+      expect(screen.getByText("Parakeet is English-only and answers faster.")).toBeInTheDocument();
+
+      fireEvent.click(await screen.findByRole("button", { name: "Start session" }));
+      await waitFor(() =>
+        expect(api.sessionStarts.at(-1)?.settings).toMatchObject({
+          transcriptionMode: "local-parakeet",
+        }),
+      );
+      // The per-session choice is exactly that: Settings still holds Whisper.
+      expect(api.settings.transcriptionMode).toBe("local-whisper");
+    });
+
+    it("disables an engine whose runtime is missing, and says why", async () => {
+      installFakeApi({
+        transcriptionEngines: [
+          { mode: "local-whisper", installed: true },
+          { mode: "local-parakeet", installed: false },
+        ],
+      });
+      renderHome();
+
+      const parakeet = await screen.findByRole("button", {
+        name: "Parakeet — Not installed on this machine yet — run the setup script to use it.",
+      });
+      expect(parakeet).toBeDisabled();
+    });
+  });
+
   describe("pick up where you left off", () => {
     it("shows the two most recent finished sessions, named by profile, with date and length", async () => {
       installFakeApi({

@@ -4,6 +4,7 @@ import {
   type AudioMode,
   type ReasoningMode,
   type SessionSettings,
+  type TranscriptionMode,
 } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
@@ -14,6 +15,8 @@ export interface SessionDraft {
   profileSlug: string;
   setProfileSlug(slug: string): void;
   setAudioMode(mode: AudioMode): void;
+  /** The engine this session transcribes with (ADR-0017); Settings holds the default it starts from. */
+  setTranscriptionMode(mode: TranscriptionMode): void;
   setCaptureDisplayId(id: string | null): void;
   setReasoningMode(mode: ReasoningMode): void;
   /** Answers this session with the given local model; Settings keeps the default. */
@@ -75,6 +78,10 @@ export function useSessionDraft(): SessionDraft {
     setDraft((previous) => ({ ...previous, audioMode: mode }));
   }, []);
 
+  const setTranscriptionMode = useCallback((mode: TranscriptionMode) => {
+    setDraft((previous) => ({ ...previous, transcriptionMode: mode }));
+  }, []);
+
   const setCaptureDisplayId = useCallback((id: string | null) => {
     setDraft((previous) => ({ ...previous, captureDisplayId: id }));
   }, []);
@@ -96,6 +103,7 @@ export function useSessionDraft(): SessionDraft {
     profileSlug,
     setProfileSlug,
     setAudioMode,
+    setTranscriptionMode,
     setCaptureDisplayId,
     setReasoningMode,
     setLocalReasoningModel,

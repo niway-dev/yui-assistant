@@ -112,6 +112,17 @@
     "diskNeeds": "Needs {needed} · {free} free",
     "retry": "Retry"
   },
+  "transcriptionEngine": {
+    "title": "Transcription engine",
+    "hint": "Which local engine new sessions start with. Home can override it for one session.",
+    "nextSession": "New sessions start with: {engine}",
+    "select": "Use {engine} for new sessions",
+    "whisper": "Whisper",
+    "parakeet": "Parakeet",
+    "whisperNote": "99 languages, and the engine this app shipped with.",
+    "parakeetNote": "English only, and faster on this machine.",
+    "notInstalled": "Not installed yet — run apps/desktop/scripts/setup-local-sherpa.sh"
+  },
   "languageModel": {
     "title": "Language model",
     "hint": "Answers your questions from what you gave it — runs on this machine, once a model is downloaded.",
@@ -403,6 +414,12 @@
     "language": "Spoken language",
     "languageHint": "Transcription is English-only for now; Spanish comes next.",
     "languageEnglish": "English",
+    "transcription": "Transcription",
+    "transcriptionWhisper": "Whisper",
+    "transcriptionParakeet": "Parakeet",
+    "transcriptionWhisperNote": "Whisper covers 99 languages.",
+    "transcriptionParakeetNote": "Parakeet is English-only and answers faster.",
+    "transcriptionNotInstalled": "Not installed on this machine yet — run the setup script to use it.",
     "start": "Start session",
     "starting": "Preparing…",
     "needProfile": "Choose a profile to start",

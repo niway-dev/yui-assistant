@@ -112,6 +112,17 @@
     "diskNeeds": "Necesita {needed} · {free} libres",
     "retry": "Reintentar"
   },
+  "transcriptionEngine": {
+    "title": "Motor de transcripción",
+    "hint": "Con qué motor local empiezan las sesiones nuevas. En el Home puedes cambiarlo solo para una sesión.",
+    "nextSession": "Las sesiones nuevas empiezan con: {engine}",
+    "select": "Usar {engine} en las sesiones nuevas",
+    "whisper": "Whisper",
+    "parakeet": "Parakeet",
+    "whisperNote": "99 idiomas, y el motor con el que nació la app.",
+    "parakeetNote": "Solo inglés, y más rápido en esta máquina.",
+    "notInstalled": "Todavía no está instalado; ejecuta apps/desktop/scripts/setup-local-sherpa.sh"
+  },
   "languageModel": {
     "title": "Modelo de lenguaje",
     "hint": "Responde tus preguntas a partir de lo que le diste — se ejecuta en esta máquina, una vez descargado un modelo.",
@@ -403,6 +414,12 @@
     "language": "Idioma hablado",
     "languageHint": "Por ahora la transcripción es solo en inglés; el español viene después.",
     "languageEnglish": "Inglés",
+    "transcription": "Transcripción",
+    "transcriptionWhisper": "Whisper",
+    "transcriptionParakeet": "Parakeet",
+    "transcriptionWhisperNote": "Whisper cubre 99 idiomas.",
+    "transcriptionParakeetNote": "Parakeet solo entiende inglés y responde más rápido.",
+    "transcriptionNotInstalled": "Todavía no está instalado en esta máquina; ejecuta el script de instalación para usarlo.",
     "start": "Iniciar sesión",
     "starting": "Preparando…",
     "needProfile": "Elige un perfil para empezar",

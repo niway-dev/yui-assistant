@@ -181,6 +181,12 @@ export const IPC_CHANNELS = {
   transcriptionReportCaptureState: "transcription:report-capture-state",
   /** Test/benchmark only — empty unless the replay env vars are set. */
   transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
+  /**
+   * Which local transcription engines can actually run on this machine
+   * (ADR-0017). Home greys out a choice with this rather than letting a
+   * session start and fail on a missing runtime.
+   */
+  transcriptionEngines: "transcription:engines",
   /** Ask's "recent speech still processing" decision: wait / proceed / cancel. */
   askResolvePending: "ask:resolve-pending",
   /**

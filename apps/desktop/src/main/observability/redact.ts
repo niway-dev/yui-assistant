@@ -35,6 +35,9 @@ const API_KEY = /AIza[0-9A-Za-z_-]{10,}/g;
  */
 export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   "action",
+  // Which transcription engine a run started with (ADR-0017) — one of a
+  // closed set of mode strings, never free text.
+  "engine",
   "mode",
   "profileSlug",
   "reasoningMode",

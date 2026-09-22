@@ -1,0 +1,57 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { installFakeApi } from "@renderer/test/fake-api";
+import { renderWithProviders } from "@renderer/test/render";
+import { TranscriptionEngineSection } from "./transcription-engine-section";
+
+describe("TranscriptionEngineSection", () => {
+  it("shows which engine new sessions start with, and both choices", async () => {
+    installFakeApi();
+    renderWithProviders(<TranscriptionEngineSection />);
+
+    expect(screen.getByText("New sessions start with: Whisper")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("radio", { name: "Use Whisper for new sessions" }),
+    ).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Use Parakeet for new sessions" })).not.toBeChecked();
+  });
+
+  it("writes the default to settings, which is what a new session inherits", async () => {
+    const api = installFakeApi();
+    renderWithProviders(<TranscriptionEngineSection />);
+
+    await userEvent.click(
+      await screen.findByRole("radio", { name: "Use Parakeet for new sessions" }),
+    );
+    await waitFor(() => expect(api.settings.transcriptionMode).toBe("local-parakeet"));
+    expect(screen.getByText("New sessions start with: Parakeet")).toBeInTheDocument();
+  });
+
+  it("disables an engine that is not installed and names the script that installs it", async () => {
+    installFakeApi({
+      transcriptionEngines: [
+        { mode: "local-whisper", installed: true },
+        { mode: "local-parakeet", installed: false },
+      ],
+    });
+    renderWithProviders(<TranscriptionEngineSection />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "Use Parakeet for new sessions" })).toBeDisabled(),
+    );
+    expect(screen.getByText(/setup-local-sherpa\.sh/)).toBeInTheDocument();
+  });
+
+  /**
+   * The rule that outlives this control: language coverage and a measured
+   * speed difference are facts; "better" and "recommended" are not.
+   */
+  it("never calls one engine better than the other", async () => {
+    installFakeApi();
+    renderWithProviders(<TranscriptionEngineSection />);
+
+    const section = await screen.findByTestId("transcription-engine-section");
+    expect(section.textContent ?? "").not.toMatch(/better|best|recommended|prefer/i);
+  });
+});

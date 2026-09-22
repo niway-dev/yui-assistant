@@ -3,9 +3,10 @@ title: Choosing an engine
 description: Whisper against Parakeet — accuracy, latency, memory, integration cost, and what a provisional caption layer would buy.
 ---
 
-The app transcribes with whisper.cpp `large-v3-turbo`. A spike asked whether it
-should keep doing that. This page is the answer, with its evidence; the
-decision itself is not made yet.
+The app ships **both** engines and asks which one a session should use
+(ADR-0017): Whisper on the capture card by default, Parakeet one click away,
+and Settings holding the default a new session inherits. This page is the
+evidence behind that choice.
 
 ## Two fixtures, two questions
 
@@ -51,6 +52,24 @@ utterances, idle versus a `llama-server` generating continuously:
 
 Both slow down; Whisper's median grows 47% against Parakeet's 26%. Accuracy is
 unaffected either way.
+
+## Choosing one
+
+The control is on Home, next to Audio, and the choice belongs to the session
+that is about to start — captured when the engine starts, so a running session
+keeps the engine it began with. An engine whose runtime is missing is drawn
+and disabled, naming the script that installs it, because the app cannot fetch
+a binary itself (ADR-0012 Stage 2).
+
+Which engine actually ran is in the log, once per session:
+
+```json
+{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"large-v3-turbo","vad":false}}
+```
+
+That line exists because a session once looked like a test of Parakeet and was
+really Whisper — the environment-variable switch it used never survived
+Turbo's strict environment mode.
 
 ## Integration: a child process, like today
 
@@ -102,9 +121,13 @@ refresh interval.
   without crosstalk or room noise.
 - Parakeet v2 is English-only. The app is locked to English today, so nothing
   breaks now; Spanish would need v3 and its own measurement.
-- The prototype has not been through a full session with capture, overlay and
-  Asks.
-- Shipping it needs a checksummed install path, orphan-process handling, an
-  engine choice in Settings rather than an environment variable, and an ADR.
+- **Parakeet's install is not checksum-pinned**, unlike Whisper's and
+  Silero's: it unpacks a prebuilt release archive. ADR-0017 records this as
+  the gap to close before a packaged release.
+- Parakeet spells numbers out ("two point seven point three") where Whisper
+  writes digits; nothing normalizes that yet.
+- Its per-token confidence is parsed and thrown away — D25's real confidence
+  rule is a change of its own.
 
-Full write-up: `docs/learning/2026-09-22-streaming-stt-spike.md`.
+Full write-up: `docs/learning/2026-09-22-streaming-stt-spike.md`; the decision
+and its consequences: `docs/adr/0017-two-local-transcription-engines.md`.

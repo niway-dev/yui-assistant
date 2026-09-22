@@ -36,6 +36,7 @@ import {
   type CurrentSession,
   type DigestRunOutcome,
   type ReplayFixture,
+  type TranscriptionEngineOption,
   type SessionDigestFinishedPayload,
   type SessionEvent,
   type SessionSettings,
@@ -184,6 +185,8 @@ export function installFakeApi(
     transcriptionState?: Partial<TranscriptionEngineState>;
     /** Seeds `transcription.getReplayFixtures()`. Defaults to none, matching the real "empty unless the replay env vars are set" contract. */
     replayFixtures?: ReplayFixture[];
+    /** Seeds `transcription.engines()`. Defaults to both local engines installed. */
+    transcriptionEngines?: TranscriptionEngineOption[];
     /** Seeds `panel.isVisible()` — whether the panel *window* is on screen. Defaults to hidden, which is what it is before a session starts. */
     panelVisible?: boolean;
     /**
@@ -879,6 +882,13 @@ export function installFakeApi(
         state.captureStateReports = [...state.captureStateReports, report];
       },
       getReplayFixtures: async () => initial.replayFixtures ?? [],
+      // Both engines installed unless a test says otherwise, so every test
+      // that does not care about runtimes gets the ordinary case.
+      engines: async () =>
+        initial.transcriptionEngines ?? [
+          { mode: "local-whisper", installed: true },
+          { mode: "local-parakeet", installed: true },
+        ],
     },
     credentials: {
       geminiHasKey: async () => state.geminiHasKey,
