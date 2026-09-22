@@ -1,0 +1,8 @@
+# Audio is never committed: only the scripts that were read, and the commands
+# that convert a recording (fixtures/README.md).
+*.wav
+*.m4a
+*.mp3
+*.mp4
+*.mov
+*.notes.md
