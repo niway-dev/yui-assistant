@@ -33,13 +33,17 @@ const SESSIONS: SessionSummary[] = [
 ];
 
 /**
- * The sidebar nav item for a label. Scoped to the `navigation` landmark and
- * looked up by its label text (not accessible name — a badge count shares
- * that button and a page's own heading can repeat the same label once it's
- * open), then walked up to the `<button>` it lives in.
+ * The sidebar nav item for a label. Scoped to the app sidebar's own
+ * `navigation` landmark by its accessible name (Settings brings a second
+ * landmark, its section nav) and looked up by its label text (not accessible
+ * name — a badge count shares that button and a page's own heading can
+ * repeat the same label once it's open), then walked up to the `<button>`
+ * it lives in.
  */
 function navItemFor(label: string): HTMLElement {
-  const el = within(screen.getByRole("navigation")).getByText(label).closest("button");
+  const el = within(screen.getByRole("navigation", { name: "Invisible Assistant" }))
+    .getByText(label)
+    .closest("button");
   if (!el) throw new Error(`no <button> ancestor for nav label "${label}"`);
   return el;
 }

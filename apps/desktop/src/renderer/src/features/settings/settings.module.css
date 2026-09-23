@@ -1,3 +1,59 @@
+/*
+ * The page's own two columns: a section nav and the active group's cards.
+ * Same visual language as the app sidebar (base.module.css .navItem) at a
+ * smaller scale — this is a secondary nav inside a page, not a sibling of
+ * the app's own.
+ */
+.layout {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: var(--space-stack);
+  align-items: start;
+}
+
+.groupNav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.groupNavItem {
+  width: 100%;
+  padding: 0.4375rem 0.6875rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: default;
+  transition:
+    background-color var(--dur-hover) var(--ease),
+    color var(--dur-hover) var(--ease);
+}
+
+.groupNavItem:hover:not(.groupNavItemActive) {
+  background: var(--ov-quiet);
+  color: var(--foreground);
+}
+
+.groupNavItemActive {
+  background: var(--ov-card-raised);
+  border-color: var(--ov-line);
+  color: var(--foreground);
+}
+
+.groupContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-stack);
+  min-width: 0;
+}
+
 .row {
   display: flex;
   align-items: center;
