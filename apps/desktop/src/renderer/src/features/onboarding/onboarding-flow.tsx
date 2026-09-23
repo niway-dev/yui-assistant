@@ -4,6 +4,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import type { PermissionKind, PermissionState } from "@shared/types";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
+import { YuiFace } from "@renderer/ui/yui-face";
 import { PERMISSION_STATUS_LABEL_KEY } from "./permission-status-label";
 import styles from "./onboarding-flow.module.css";
 
@@ -92,11 +93,18 @@ export function OnboardingFlow({ onFinish }: OnboardingFlowProps) {
     setIsRequesting(false);
   };
 
-  const title = isPermissionStep(step)
-    ? t(TITLE_KEY[step])
-    : step === "welcome"
-      ? t("onboarding.welcomeTitle")
-      : t("onboarding.doneTitle");
+  const title = isPermissionStep(step) ? (
+    t(TITLE_KEY[step])
+  ) : step === "welcome" ? (
+    // Yui greets the person on the very first screen they see — the
+    // friendliest of the three brand spots, so the biggest, "ready" face.
+    <span className={styles.welcomeTitle}>
+      <YuiFace size={56} state="ready" />
+      <span>{t("onboarding.welcomeTitle")}</span>
+    </span>
+  ) : (
+    t("onboarding.doneTitle")
+  );
   const description = isPermissionStep(step)
     ? t(DESCRIPTION_KEY[step])
     : step === "welcome"

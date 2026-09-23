@@ -1,0 +1,139 @@
+/*
+ * Yui's face, state by state. Colours are theme tokens so a surface can
+ * retint the mascot (e.g. the pink brand tile) without touching a fill.
+ * Every animation is decorative pacing, not information — the global
+ * reduced-motion rule in theme.css freezing them loses nothing, because the
+ * state is also carried by geometry (sparks present, eyes drooped, tilt).
+ */
+
+.face {
+  display: block;
+  overflow: visible;
+}
+
+.body,
+.eyes,
+.sparks,
+.blob {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.blob {
+  fill: var(--yui-body);
+}
+
+.eyes ellipse {
+  fill: var(--yui-face);
+}
+
+.sparks {
+  stroke: var(--yui-spark);
+}
+
+.face[data-tone="pink"] {
+  --yui-body: var(--accent-screen);
+  --yui-spark: var(--status-warn);
+}
+
+/* ---- looking: eyes scan side to side; sparks rest ---------------------- */
+
+.face[data-state="looking"] .sparks {
+  opacity: 0;
+}
+
+.face[data-state="looking"] .eyes {
+  animation: yui-scan 1.8s var(--ease) infinite;
+}
+
+@keyframes yui-scan {
+  0%,
+  100% {
+    transform: translateX(-9px);
+  }
+  50% {
+    transform: translateX(9px);
+  }
+}
+
+/* ---- thinking: a slow bob, eyes narrowed in concentration -------------- */
+
+.face[data-state="thinking"] .sparks {
+  opacity: 0;
+}
+
+.face[data-state="thinking"] .body {
+  animation: yui-bob 1.6s ease-in-out infinite;
+}
+
+.face[data-state="thinking"] .eyes {
+  animation: yui-squint 1.6s ease-in-out infinite;
+}
+
+@keyframes yui-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes yui-squint {
+  0%,
+  100% {
+    transform: scaleY(0.72);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* ---- ready: the sparks pop back in — the answer arrived ---------------- */
+
+.face[data-state="ready"] .sparks {
+  animation: yui-spark-pop var(--dur-expand) var(--ease) both;
+}
+
+.face[data-state="ready"] .body {
+  animation: yui-pop var(--dur-expand) var(--ease) both;
+}
+
+@keyframes yui-spark-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-14deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes yui-pop {
+  from {
+    transform: scale(0.92);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* ---- failed: tilted and droopy, no energy to spare --------------------- */
+
+.face[data-state="failed"] {
+  opacity: 0.85;
+}
+
+.face[data-state="failed"] .sparks {
+  opacity: 0;
+}
+
+.face[data-state="failed"] .body {
+  transform: rotate(7deg);
+}
+
+.face[data-state="failed"] .eyes {
+  transform: scaleY(0.5) translateY(14px);
+}

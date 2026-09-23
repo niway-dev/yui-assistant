@@ -3,6 +3,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { TextField } from "@renderer/ui/text-field";
+import { YuiFace } from "@renderer/ui/yui-face";
 import { ProfileEditor } from "./profile-editor";
 import { useProfiles } from "./use-profiles";
 import styles from "./profiles.module.css";
@@ -48,7 +49,10 @@ export function ProfilesPage() {
     <div className={styles.page}>
       <Card title={t("profiles.title")} description={t("profiles.description")}>
         {loading && profiles.length === 0 ? (
-          <p className={styles.hint}>{t("profiles.loading")}</p>
+          <p className={styles.loadingHint}>
+            <YuiFace state="looking" size={28} />
+            {t("profiles.loading")}
+          </p>
         ) : profiles.length === 0 ? (
           <p className={styles.hint}>{t("profiles.empty")}</p>
         ) : (

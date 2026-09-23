@@ -10,6 +10,7 @@ import {
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { TextField } from "@renderer/ui/text-field";
+import { YuiFace } from "@renderer/ui/yui-face";
 import { ConfirmDialog } from "./confirm-dialog";
 import { NoteEditor } from "./note-editor";
 import { SaveStatus } from "./save-status";
@@ -51,7 +52,13 @@ export function ProfileEditor({ slug, onDeleted }: ProfileEditorProps) {
     };
   }, [slug, t]);
 
-  if (loading) return <p className={styles.hint}>{t("profiles.loading")}</p>;
+  if (loading)
+    return (
+      <p className={styles.loadingHint}>
+        <YuiFace state="looking" size={28} />
+        {t("profiles.loading")}
+      </p>
+    );
   if (loadError || !snapshot) {
     return <p className={styles.saveStatusError}>{loadError ?? t("profiles.notFound")}</p>;
   }

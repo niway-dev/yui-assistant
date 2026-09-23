@@ -3,6 +3,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import type { AskOutcomePhase } from "@invisible-assistant/overlay-core/session-context";
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
 import { Button } from "@renderer/ui/button";
+import { YuiFace } from "@renderer/ui/yui-face";
 import type { AskPendingDecision } from "@shared/types/ask";
 import { AnswerMarkdown } from "./answer-markdown";
 import { askRowLabelKey } from "./ask-row-label";
@@ -135,7 +136,8 @@ function AskBubbleImpl({
         // answer (composer cleanup plan, PR 1, decision 4: human message on
         // the row, technical detail in the JSONL log only).
         <div className={styles.outcome} data-testid="ask-outcome">
-          <p className={styles.pending}>
+          <p className={`${styles.pending} ${styles.faceRow}`}>
+            <YuiFace state="failed" size={20} />
             {row.outcome!.kind === "refused"
               ? t("thread.outcomeRefused", { reason: row.outcome!.message ?? "" })
               : row.outcome!.kind === "cancelled"
@@ -148,7 +150,10 @@ function AskBubbleImpl({
         <AnswerMarkdown text={row.answer} />
       ) : (
         <>
-          <p className={styles.pending}>{t("thread.answerPending")}</p>
+          <p className={`${styles.pending} ${styles.faceRow}`}>
+            <YuiFace state="thinking" size={20} />
+            {t("thread.answerPending")}
+          </p>
           {searching && <p className={styles.pending}>{t("ask.toolCallNotice")}</p>}
           {decision ? (
             <div className={styles.decision} role="group" aria-label={t("ask.modeLabel")}>

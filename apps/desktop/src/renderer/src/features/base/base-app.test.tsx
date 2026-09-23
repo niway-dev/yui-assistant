@@ -52,6 +52,10 @@ describe("BaseApp", () => {
     expect(navItemFor("Home")).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Shortcuts" })).toBeInTheDocument();
+    // The brand row shows Yui, idle, in place of the old plain dot mark.
+    expect(
+      screen.getByRole("navigation").querySelector('svg[data-state="idle"]'),
+    ).toBeInTheDocument();
 
     expect(await screen.findByText("2")).toBeInTheDocument();
     expect(navItemFor("Profiles")).toHaveTextContent("2");

@@ -4,6 +4,7 @@ import { Command, History, House, Settings, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PermissionStatus, Platform } from "@shared/types";
 import { usePlatform } from "@renderer/app/platform-context";
+import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./base.module.css";
 import type { BasePage } from "./base-app";
 
@@ -75,7 +76,7 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
   return (
     <nav className={styles.sidebar} aria-label={t("common.appName")}>
       <div className={styles.brand}>
-        <span className={styles.brandDot} aria-hidden="true" />
+        <YuiFace size={20} state="idle" />
         {t("common.appName")}
       </div>
       <ul className={styles.navList}>

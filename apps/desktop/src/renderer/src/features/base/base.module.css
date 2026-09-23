@@ -59,17 +59,6 @@
   letter-spacing: -0.01em;
 }
 
-/* The one place the brand violet appears as a mark rather than as a fill on a
-   control. 5% of the screen, as the colour budget asks. */
-.brandDot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-pill);
-  background: var(--primary);
-  box-shadow: 0 0 0 3px var(--ov-accent-quiet);
-}
-
 .navList {
   list-style: none;
   margin: 0;
