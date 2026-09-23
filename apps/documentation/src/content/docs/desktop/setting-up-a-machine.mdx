@@ -1,0 +1,106 @@
+---
+title: Setting up a machine
+description: What to install on a new Mac, in what order, how much disk each piece costs, and how to check it actually works.
+---
+
+Everything the overlay runs is installed **outside the app**, under Electron's
+`userData` directory (`~/Library/Application Support/desktop` in development).
+Nothing is bundled, nothing is downloaded silently, and the app says so when a
+piece is missing instead of pretending to record.
+
+## Order
+
+```bash
+xcode-select --install          # only if the command-line tools are missing
+brew install cmake              # only if CMake is missing
+bun install --frozen-lockfile
+bun run setup:local             # Whisper + Silero + llama.cpp + Qwen (~4.6 GB)
+bun run doctor:local --smoke    # hashes every file, then really transcribes and answers
+bun run dev:desktop
+```
+
+`setup:local` builds both engines from pinned sources with Metal support,
+downloads the weights from revision-pinned URLs, and verifies every one against
+its SHA-256. Re-running it reuses what is installed, resumes an interrupted
+download, and refuses a file whose hash does not match rather than overwriting
+it. **Quit the app first.**
+
+Parakeet is a separate engine, installed on its own (ADR-0017):
+
+```bash
+bash apps/desktop/scripts/setup-local-sherpa.sh    # ~690 MB
+```
+
+## Disk
+
+| Artifact                 | Size               | Needed for                           |
+| ------------------------ | ------------------ | ------------------------------------ |
+| `whisper-server`         | 3.5 MB             | Whisper transcription                |
+| Whisper `large-v3-turbo` | 1.5 GB             | 99 languages                         |
+| Whisper `small.en`       | 465 MB             | English only                         |
+| Silero VAD               | 868 KB             | The speech gate — always install it  |
+| sherpa-onnx + Parakeet   | 690 MB             | Parakeet transcription, English only |
+| `llama-server`           | 14 MB              | Local answers                        |
+| Qwen3.5 2B / 4B / 9B     | 1.4 / 3.0 / 6.2 GB | Local answers; one tier is enough    |
+
+- **Comfortable default:** turbo + Qwen 4B, about **4.6 GB**.
+- **Short on disk:** `--whisper-model small.en --llm-model qwen3.5-2b-instruct`,
+  about **1.9 GB**.
+- **Short on disk, English only:** Parakeet + Qwen 2B, about **2.1 GB**, and
+  more accurate than `small.en` on English.
+
+```bash
+bun run setup:local --whisper-model small.en --llm-model qwen3.5-2b-instruct
+```
+
+A second Qwen tier can be downloaded from inside the app once `llama-server`
+exists: pick a not-installed tier on Home's Answers row, and it offers the
+download with its size, the free space it needs, progress and cancel. Engines
+are not downloadable in-app (ADR-0012 Stage 2); models are.
+
+## Permissions
+
+macOS grants capture permission to the program that **launches** the app. In
+development that is your terminal or IDE, not Electron:
+
+- **Microphone** and **Screen Recording** for the terminal you run
+  `bun run dev:desktop` from.
+- System audio goes through ScreenCaptureKit (ADR-0011), which is why Screen
+  Recording is what gates hearing the other side of a call.
+
+## Checking it works
+
+1. `bun run doctor:local --smoke` — read-only artifact check, plus a real
+   transcription and a real local answer, on synthetic audio.
+2. Start a session and speak. Words should land in the thread a moment after
+   you pause.
+3. Confirm which engine actually ran, in
+   `~/Library/Application Support/desktop/logs/desktop-<date>.jsonl`:
+
+```json
+{"event":"transcription.ready","fields":{"engine":"local-whisper","model":"large-v3-turbo","vad":true}}
+```
+
+That line is the answer to "am I really testing what I think I am testing" —
+`vad: true` means the speech gate is on, and `engine` names the engine.
+
+## Choosing what runs
+
+- **Home**, before a session: the engine _and_ its model as one choice, each
+  option showing its size and language coverage; the model chosen there applies
+  to that session only.
+- **Settings**: the defaults a new session inherits — transcription engine and
+  model, language model, and recap model.
+
+A model that is not installed still appears, marked as such, with the command
+that installs it. Hiding it would hide the gap.
+
+## Useful paths
+
+| What                                        | Where                                                     |
+| ------------------------------------------- | --------------------------------------------------------- |
+| Engines and weights                         | `~/Library/Application Support/desktop/{runtimes,models}` |
+| Sessions (text only; audio is never stored) | `…/desktop/sessions/<id>/events.jsonl`                    |
+| Logs                                        | `…/desktop/logs/desktop-<date>.jsonl`                     |
+| Settings                                    | `…/desktop/settings.json`                                 |
+| Profiles                                    | `…/desktop/profiles/`                                     |
