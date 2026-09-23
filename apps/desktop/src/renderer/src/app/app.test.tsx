@@ -177,6 +177,7 @@ describe("App onboarding gating", () => {
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
 
     await user.click(screen.getByText("Settings"));
+    await user.click(screen.getByRole("button", { name: "Permissions" }));
     await user.click(screen.getByRole("button", { name: "Set up permissions again" }));
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
