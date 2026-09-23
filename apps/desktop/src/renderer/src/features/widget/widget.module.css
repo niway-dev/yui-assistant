@@ -142,6 +142,15 @@
   stroke-width: 1.75;
 }
 
+/*
+ * The mascot beside the grip, both states. No `.noDrag`: it is not a control,
+ * so it needs no opinion on drag at all — it just must not stretch the row,
+ * hence the fixed flex-basis every other fixed-size glyph in this row gets.
+ */
+.mascot {
+  flex: 0 0 auto;
+}
+
 .noDrag {
   -webkit-app-region: no-drag;
 }

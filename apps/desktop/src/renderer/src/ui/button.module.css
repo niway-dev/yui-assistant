@@ -1,8 +1,9 @@
 /*
  * Buttons take the control radius (8px, doc §9), never the card one, and the
- * shared 140ms hover easing. Every fill here is either the brand violet or a
- * white alpha — no hex greys, so the same button is correct on the opaque main
- * window and on the translucent overlay shells (doc §5).
+ * shared 140ms hover easing. Every fill here is the brand violet, the screen
+ * accent (`.screen`, the one Chicha hue that earns a fill) or a white alpha —
+ * no hex greys, so the same button is correct on the opaque main window and on
+ * the translucent overlay shells (doc §5).
  */
 .button {
   display: inline-flex;
@@ -38,6 +39,26 @@
 
 .primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 86%, #ffffff);
+}
+
+/*
+ * Pink, not violet: the Chicha accent for "this does something to your
+ * screen" (`--accent-screen`). Capture is the one control that fires that,
+ * so it is the one button that wears this fill rather than the brand one.
+ *
+ * Dark ink, where `.primary` above takes white: white on this pink is 3.5:1
+ * and this label is 13px, so white would fail AA on the app's loudest button.
+ * The ink reads 5.4:1 on the same fill, which keeps the study's vivid pink
+ * instead of darkening it until white happens to pass.
+ */
+.screen {
+  background: var(--accent-screen);
+  color: var(--text-inverse);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.24) inset;
+}
+
+.screen:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-screen) 86%, #ffffff);
 }
 
 .secondary {

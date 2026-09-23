@@ -28,11 +28,37 @@
 }
 
 /*
- * `general` is the one badge that says material was withheld, so it is the
- * one badge that must not look like an afterthought: it carries the brand
- * hue, the same way `row-meta` marks the assistant.
+ * `general` says material was withheld — no channel was read at all — so it
+ * is now the one badge with no channel colour: a strong neutral, stated in
+ * t1 on a full-strength line rather than in the quiet t3 the base badge uses.
+ * It used to carry the brand violet, back when violet meant nothing more
+ * specific than "the app's own hue"; violet now means the profile (below), so
+ * keeping it here would have made the badge that reads *nothing private* and
+ * the badge that reads *all of your notes* the same colour.
  */
 .badge[data-source="general"] {
-  border-color: var(--ov-accent);
+  border-color: var(--border-strong);
+  color: var(--ov-t1);
+}
+
+/*
+ * The three real sources carry the Chicha accent that already names them
+ * elsewhere in the app, so a badge here and the source it names never
+ * disagree about what colour means what: pink for the screen, cyan for the
+ * call, the brand violet for the profile — the one source that isn't "a
+ * channel" but "who this session is for".
+ */
+.badge[data-source="screen"] {
+  background: var(--accent-screen-quiet);
+  color: var(--accent-screen);
+}
+
+.badge[data-source="live-call"] {
+  background: var(--accent-call-quiet);
+  color: var(--accent-call);
+}
+
+.badge[data-source="profile"] {
+  background: var(--ov-accent-quiet);
   color: var(--ov-accent);
 }

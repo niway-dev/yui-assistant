@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
-import {
-  AudioLines,
-  GripVertical,
-  ListChecks,
-  Minimize2,
-  NotebookText,
-  Sparkles,
-} from "lucide-react";
+import { AudioLines, GripVertical, ListChecks, Minimize2, NotebookText } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { isAskEvent, isRecapEvent } from "@invisible-assistant/overlay-core/session-context";
 import { AskPanel, type PendingAsk } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
+import { YuiFace } from "@renderer/ui/yui-face";
 import type { AskPendingDecision } from "@shared/types/ask";
 import type { SessionEvent } from "@shared/types";
 import { AnswersTab } from "./answers-tab";
@@ -32,9 +26,13 @@ const TAB_LABEL_KEY: Record<PanelTab, MessageKey> = {
   recaps: "panel.recaps",
 };
 
-/** One icon per tab, so the strip is readable at a glance and not three words of the same weight. */
-const TAB_ICON: Record<PanelTab, LucideIcon> = {
-  answers: Sparkles,
+/**
+ * One icon per tab, so the strip is readable at a glance and not three words
+ * of the same weight. Answers has no entry here — it is Ask Yui now, and its
+ * icon is the mascot itself rather than a Lucide glyph (see the tab strip's
+ * render below).
+ */
+const TAB_ICON: Record<Exclude<PanelTab, "answers">, LucideIcon> = {
   thread: AudioLines,
   checklist: ListChecks,
   recaps: NotebookText,
@@ -222,7 +220,7 @@ export function Panel(props: PanelProps) {
         <div className={styles.tabs} role="tablist">
           {PANEL_TABS.map((tab) => {
             const badge = badgeFor(tab);
-            const Icon = TAB_ICON[tab];
+            const Icon = tab === "answers" ? null : TAB_ICON[tab];
             return (
               <Button
                 key={tab}
@@ -235,7 +233,12 @@ export function Panel(props: PanelProps) {
                 data-testid={`panel-tab-${tab}`}
                 onClick={() => props.onSelectTab(tab)}
               >
-                <Icon className={styles.tabIcon} aria-hidden="true" />
+                {Icon ? (
+                  <Icon className={styles.tabIcon} aria-hidden="true" />
+                ) : (
+                  // Ask Yui's icon is the mascot, not a Lucide glyph.
+                  <YuiFace size={16} state="idle" className={styles.tabIcon} />
+                )}
                 <span>{t(TAB_LABEL_KEY[tab])}</span>
                 {badge !== null && (
                   <span className={styles.badge} data-testid={`panel-badge-${tab}`}>

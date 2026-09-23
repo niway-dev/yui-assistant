@@ -251,6 +251,20 @@ describe("Panel — body", () => {
     expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
   });
 
+  /**
+   * The tab's label is a product name now, not a description of its contents,
+   * so it is pinned literally here. Every other assertion in this file reads
+   * the label through `t.answers` and would follow a rename silently — which
+   * is exactly how the Playwright spec that matches the tab by name got left
+   * behind the last time this string changed.
+   */
+  it("names the answers tab after the mascot", async () => {
+    installPanelApi();
+    await renderPanel();
+
+    expect(screen.getByRole("tab", { name: /^Ask Yui/ })).toBeInTheDocument();
+  });
+
   it("draws the Answers tab's own content, not the coming-soon placeholder", async () => {
     const user = userEvent.setup();
     installPanelApi();

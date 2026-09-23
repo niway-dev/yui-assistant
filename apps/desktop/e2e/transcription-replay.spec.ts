@@ -173,9 +173,9 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // The panel's own tabs, which is what a tab switch means now that the base
     // app has no Overlay tab: only the selected tab's body is rendered
     // (`features/panel/panel.tsx`), so leaving Thread unmounts the whole
-    // thread and the engine status line with it. The Answers tab carries a
-    // count badge, so its accessible name is "Answers 0" — match the prefix.
-    const answersTab = panelPage.getByRole("tab", { name: /^Answers/ });
+    // thread and the engine status line with it. The Ask Yui tab carries a
+    // count badge, so its accessible name is "Ask Yui 0" — match the prefix.
+    const answersTab = panelPage.getByRole("tab", { name: /^Ask Yui/ });
     const threadTab = panelPage.getByRole("tab", { name: "Thread" });
 
     // Exit criterion 2, first half: leave the tab immediately, while the
