@@ -83,6 +83,14 @@
   font-size: 0.8125rem;
 }
 
+/*
+ * Also applied to Ask Yui's `YuiFace` icon, not only the Lucide glyphs: the
+ * fixed width/height here win over the mascot's own `size` prop (a CSS rule
+ * beats an SVG sizing attribute), which is what keeps every tab icon the same
+ * footprint in the strip. `stroke-width` is harmless on `YuiFace` — its own
+ * stroked path (the sparks) sets its width directly and an attribute always
+ * beats an inherited value, and its other shapes are filled, not stroked.
+ */
 .tabIcon {
   width: 14px;
   height: 14px;

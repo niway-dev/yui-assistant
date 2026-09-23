@@ -15,6 +15,7 @@ import { Meter } from "@renderer/features/capture/meter";
 import { useCapture } from "@renderer/features/capture/use-capture";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
+import { YuiFace } from "@renderer/ui/yui-face";
 import type { AudioMode, WidgetState } from "@shared/types";
 import { useContentHeight } from "./use-content-height";
 import { useDisplayLabel } from "./use-display-label";
@@ -220,8 +221,10 @@ function StopControl({
 /**
  * The one action the widget can genuinely complete on its own — it takes the
  * shot and opens the panel on Answers with it attached — so it is the one
- * control here that carries the brand fill (doc §7.4). An `Ask` button beside
- * it could not ask anything: there is no question until something is typed.
+ * control here that carries a fill (doc §7.4). Pink, not the brand violet:
+ * Capture is the one control that does something to your screen, and pink is
+ * the Chicha accent that means exactly that. An `Ask` button beside it could
+ * not ask anything: there is no question until something is typed.
  */
 function CaptureControl({
   onCapture,
@@ -235,7 +238,7 @@ function CaptureControl({
   const label = t("widget.capture");
   return (
     <Button
-      variant="primary"
+      variant="screen"
       className={[styles.noDrag, fullWidth && styles.captureButton].filter(Boolean).join(" ")}
       aria-label={label}
       onClick={onCapture}
@@ -365,6 +368,10 @@ export function Widget(props: WidgetProps) {
       >
         <div className={styles.barRow}>
           <DragHandle />
+          {/* The mascot's presence on the bar itself, not only inside the
+              panel — decorative, so it carries no `.noDrag`: it is not a
+              control, just the character sitting beside the grip. */}
+          <YuiFace size={20} state="idle" className={styles.mascot} />
           <ExposureBadge state={exposureState(props.exposure)} />
           <PauseControl
             paused={props.paused}
@@ -395,6 +402,7 @@ export function Widget(props: WidgetProps) {
     <div ref={measureCard} className={styles.card} data-testid="widget" data-state="expanded">
       <div className={styles.barRow}>
         <DragHandle />
+        <YuiFace size={20} state="idle" className={styles.mascot} />
         <ExposureBadge state={exposureState(props.exposure)} />
         <PauseControl
           paused={props.paused}
