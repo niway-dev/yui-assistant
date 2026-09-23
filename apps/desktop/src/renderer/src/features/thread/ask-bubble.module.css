@@ -37,6 +37,14 @@
   font-style: italic;
 }
 
+/* A status line that carries Yui's face beside its text — the mascot shows
+   the state (thinking, failed), the text still announces it. */
+.faceRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .explanation {
   margin-top: 0.5rem;
   border-left: 2px solid var(--ov-line);

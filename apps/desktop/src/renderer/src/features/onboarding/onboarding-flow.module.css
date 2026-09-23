@@ -27,6 +27,14 @@
   box-shadow: var(--ov-shadow);
 }
 
+/* The welcome step's title carries Yui beside the greeting — the friendliest
+   of the three brand spots, so the only one that gets the "ready" face. */
+.welcomeTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .permissionStep {
   display: flex;
   flex-direction: column;

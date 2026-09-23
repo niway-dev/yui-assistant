@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./screenshot-image.module.css";
 
 interface ScreenshotImageProps {
@@ -45,6 +46,7 @@ function ScreenshotImageImpl({ imageRef, caption, compact }: ScreenshotImageProp
         <img className={styles.image} src={dataUrl} alt={caption ?? t("thread.screenshotAlt")} />
       ) : (
         <p className={styles.fallback}>
+          <YuiFace state={failed ? "failed" : "looking"} size={failed ? 20 : 24} />
           {failed ? t("thread.screenshotUnavailable") : t("thread.screenshotLoading")}
         </p>
       )}

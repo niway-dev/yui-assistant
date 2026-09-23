@@ -143,6 +143,24 @@
   --status-danger-quiet: rgba(229, 72, 77, 0.2);
 
   /* ---------------------------------------------------------------------
+   * Chicha accents (the Yui direction, study "Quiet Chicha"): violet stays
+   * the identity, so pink and cyan are free to carry one meaning each —
+   * pink is "your screen" (capture, screenshots), cyan is "the call"
+   * (audio, transcript). Never use either as a generic highlight.
+   * ------------------------------------------------------------------ */
+  --accent-screen: #ff2e88;
+  --accent-screen-quiet: rgba(255, 46, 136, 0.16);
+  --accent-call: #35d6e6;
+  --accent-call-quiet: rgba(53, 214, 230, 0.16);
+
+  /* Yui, the mascot (ui/yui-face.tsx): a light body with a dark face and
+     pink spark marks. Retint per surface by overriding these, not by
+     touching a fill. */
+  --yui-body: #f2f2f4;
+  --yui-face: #14161a;
+  --yui-spark: var(--accent-screen);
+
+  /* ---------------------------------------------------------------------
    * Type. Geist for UI, Geist Mono for every number, shortcut, timestamp and
    * file size — mono is what makes a value read as a measurement.
    * `--font-mono` was referenced by a stylesheet in this app but never

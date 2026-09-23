@@ -25,6 +25,7 @@ import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { Select } from "@renderer/ui/select";
+import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./home.module.css";
 import { formatSessionDate, sessionMinutes } from "./session-meta";
 import { useSessionDraft } from "./use-session-draft";
@@ -325,7 +326,12 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
     <div className={styles.page}>
       <header className={styles.header}>
         <div className={styles.titleBlock}>
-          <h1 className={styles.title}>{t("home.title")}</h1>
+          <h1 className={styles.title}>
+            {/* Yui, idle, next to the page's own heading — the app's first
+                brand moment after the sidebar's. */}
+            <YuiFace className={styles.titleFace} size={32} state="idle" />
+            {t("home.title")}
+          </h1>
           <p className={styles.description}>{t("home.description")}</p>
           {!draft.profileSlug && <p className={styles.needProfile}>{t("home.needProfile")}</p>}
           {/* `useSession().start` swallows a failed `session:start` into

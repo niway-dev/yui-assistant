@@ -4,6 +4,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { BookOpenText, Camera, ImagePlus, ListChecks, PenLine, Sparkles } from "lucide-react";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
+import { YuiFace } from "@renderer/ui/yui-face";
 import type { AskAction, AskPendingDecision } from "@shared/types/ask";
 import styles from "./ask-panel.module.css";
 import { useAsk } from "./use-ask";
@@ -440,12 +441,16 @@ export function AskPanel({
           height never moves mid-answer (composer cleanup plan, PR 1). */}
 
       {recap.state.status === "running" && (
-        <p className={styles.notice}>
+        <p className={[styles.notice, styles.noticeRow].join(" ")}>
+          <YuiFace state="thinking" size={20} />
           {t("ask.recapRunning", { chunk: recap.state.chunk, chunks: recap.state.chunks })}
         </p>
       )}
       {recap.state.status === "failed" && recap.state.message && (
-        <p className={styles.error}>{t("ask.recapFailed", { message: recap.state.message })}</p>
+        <p className={[styles.error, styles.errorRow].join(" ")}>
+          <YuiFace state="failed" size={20} />
+          {t("ask.recapFailed", { message: recap.state.message })}
+        </p>
       )}
       {recap.state.status === "done" && <p className={styles.notice}>{t("ask.recapDone")}</p>}
       {recap.state.status === "cancelled" && <p className={styles.notice}>{t("ask.cancelled")}</p>}

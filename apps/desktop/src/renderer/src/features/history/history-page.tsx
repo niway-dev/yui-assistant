@@ -4,6 +4,7 @@ import type { DigestStatus, SessionSummary } from "@shared/types";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
+import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./history.module.css";
 import { useSessionEvents, useSessionHistory } from "./use-session-history";
 
@@ -69,7 +70,10 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
     <div className={styles.page}>
       <Card title={t("history.title")} description={t("history.description")}>
         {loading && sessions.length === 0 ? (
-          <p className={styles.hint}>{t("history.loading")}</p>
+          <p className={styles.loadingHint}>
+            <YuiFace state="looking" size={28} />
+            {t("history.loading")}
+          </p>
         ) : sessions.length === 0 ? (
           <p className={styles.hint}>{t("history.empty")}</p>
         ) : (
@@ -117,7 +121,10 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
             )}
           </div>
           {eventsLoading ? (
-            <p className={styles.hint}>{t("history.loading")}</p>
+            <p className={styles.loadingHint}>
+              <YuiFace state="looking" size={28} />
+              {t("history.loading")}
+            </p>
           ) : (
             <ThreadView events={events} />
           )}
