@@ -49,6 +49,7 @@ import type {
   ReplayFixture,
   SubmitSegmentResult,
   SubmittedSegment,
+  TranscriptionEngineOption,
   TranscriptionEngineState,
 } from "./transcription";
 
@@ -249,6 +250,8 @@ export interface DesktopApi {
     flushComplete(reply: FlushComplete): Promise<void>;
     reportCaptureState(report: CaptureStateReport): Promise<void>;
     getReplayFixtures(): Promise<ReplayFixture[]>;
+    /** Which local engines are installed — what Home's engine control reads (ADR-0017). */
+    engines(): Promise<TranscriptionEngineOption[]>;
   };
   /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6). The renderer

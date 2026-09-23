@@ -54,6 +54,7 @@ import { resolveDefaultShortcuts } from "./shortcuts/default-shortcuts";
 import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/global-shortcuts";
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
 import { loadReplayFixtures } from "./transcription/replay-fixtures";
+import { LOCAL_TRANSCRIPTION_MODES, transcriptionEngineInstalled } from "./transcription/engines";
 import { whisperModelsDirectory } from "./transcription/runtime-locator";
 import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
@@ -432,7 +433,18 @@ async function bootstrap(): Promise<void> {
     // Read at every `start()`, not fixed here at construction: this is what
     // makes "Next session uses: …" in Settings (`ModelSection`) true of the
     // next session rather than of the launch the app happened to boot with.
-    getModelId: () => settings.get().transcriptionModelId,
+    // The session's own model when it named one, the Settings default
+    // otherwise — the same precedence the engine itself follows just below.
+    getModelId: () =>
+      sessionManager.getCurrentSession()?.settings.transcriptionModelId ??
+      settings.get().transcriptionModelId,
+    // The session that is starting owns this choice (ADR-0017): Home's
+    // control writes `SessionSettings.transcriptionMode`, and Settings only
+    // supplies the default a session inherits when it starts. Read at
+    // `start()`, so the running session keeps the engine it started with.
+    getTranscriptionMode: () =>
+      sessionManager.getCurrentSession()?.settings.transcriptionMode ??
+      settings.get().transcriptionMode,
     getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
     appendAndBroadcast: (event) => threadIpc.appendAndBroadcast(event),
     onStateChanged: (state) => transcriptionIpc.broadcastState(state),
@@ -440,6 +452,19 @@ async function bootstrap(): Promise<void> {
   const transcriptionIpc = registerTranscriptionIpc({
     service: transcriptionService,
     getReplayFixtures: () => loadReplayFixtures(process.env),
+    // Only the local engines: `gemini-live` is a preference D14 records and
+    // nothing implements, so offering it as a choice would be a lie.
+    listEngines: async () =>
+      Promise.all(
+        LOCAL_TRANSCRIPTION_MODES.map(async (mode) => ({
+          mode,
+          installed: await transcriptionEngineInstalled(
+            mode,
+            userData,
+            settings.get().transcriptionModelId,
+          ),
+        })),
+      ),
   });
 
   // Ask, now also the owner of the cutoff protocol (spec §7): it broadcasts

@@ -1,0 +1,104 @@
+import { useEffect, useState } from "react";
+import { useTranslations } from "@invisible-assistant/i18n";
+import {
+  TRANSCRIPTION_OPTIONS,
+  transcriptionOptionFor,
+  type TranscriptionEngineOption,
+} from "@shared/types";
+import { useSettings } from "@renderer/app/settings-context";
+import { Card } from "@renderer/ui/card";
+import { formatModelSize } from "./model-size";
+import styles from "./catalog-row.module.css";
+
+/**
+ * Which local engine a *new* session starts with (ADR-0017) — the default
+ * Home inherits and may override for one session, exactly the relationship
+ * `LanguageModelSection` has with Home's Answers control.
+ *
+ * Unlike the model sections next to it, this one is never disabled during a
+ * session: the running session captured its engine at `start()` and cannot be
+ * changed underneath, so editing the default mid-call is harmless and the
+ * "new sessions" wording already says when it applies.
+ *
+ * An engine that is not installed is shown and disabled rather than hidden,
+ * with the command that installs it — the app cannot fetch a binary itself
+ * (ADR-0012 Stage 2), so the honest thing is to name the gap.
+ *
+ * Never a claim that one engine is better. Both notes are catalog facts:
+ * language coverage, and that one is faster *on this machine*, which is a
+ * measurement this repository actually holds
+ * (`docs/learning/2026-09-22-streaming-stt-spike.md`).
+ */
+const ENGINE_LABELS = {
+  "local-whisper": "transcriptionEngine.whisper",
+  "local-parakeet": "transcriptionEngine.parakeet",
+} as const;
+
+export function TranscriptionEngineSection() {
+  const t = useTranslations();
+  const { settings, setTranscription } = useSettings();
+  const [engines, setEngines] = useState<TranscriptionEngineOption[]>([]);
+
+  useEffect(() => {
+    void window.api.transcription.engines().then(setEngines);
+  }, []);
+
+  const selected = transcriptionOptionFor(
+    settings.transcriptionMode,
+    settings.transcriptionModelId,
+  );
+
+  return (
+    <div data-testid="transcription-engine-section">
+      <Card title={t("transcriptionEngine.title")} description={t("transcriptionEngine.hint")}>
+        <p className={styles.nextSession}>
+          {t("transcriptionEngine.nextSession", {
+            engine: selected
+              ? `${t(ENGINE_LABELS[selected.mode as keyof typeof ENGINE_LABELS])} ${selected.label}`
+              : settings.transcriptionMode,
+          })}
+        </p>
+        <div role="radiogroup" aria-label={t("transcriptionEngine.title")}>
+          {TRANSCRIPTION_OPTIONS.map((option) => {
+            const engine = t(ENGINE_LABELS[option.mode as keyof typeof ENGINE_LABELS]);
+            const label = `${engine} ${option.label}`;
+            // `undefined` while the list loads: unknown is not "missing", and
+            // greying out a working engine for a moment reads as a bug.
+            const installed = engines.find((entry) => entry.mode === option.mode)?.installed;
+            return (
+              <div className={styles.row} key={option.value}>
+                <div className={styles.content}>
+                  <input
+                    type="radio"
+                    name="transcription-engine"
+                    className={styles.select}
+                    checked={selected?.value === option.value}
+                    disabled={installed === false}
+                    onChange={() => void setTranscription(option.mode, option.modelId)}
+                    aria-label={t("transcriptionEngine.select", { engine: label })}
+                  />
+                  <div>
+                    <div className={styles.label}>{label}</div>
+                    {/* Catalog facts, in the same order Home states them. */}
+                    <p className={styles.meta}>
+                      {`${formatModelSize(option.bytes)} · ${
+                        option.languages.includes("*")
+                          ? t("transcriptionEngine.allLanguages")
+                          : t("transcriptionEngine.languages", {
+                              languages: option.languages.join(", "),
+                            })
+                      }`}
+                    </p>
+                    {installed === false && (
+                      <p className={styles.unverified}>{t("transcriptionEngine.notInstalled")}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+    </div>
+  );
+}

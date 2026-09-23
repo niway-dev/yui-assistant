@@ -203,6 +203,7 @@ const api: DesktopApi = {
     reportCaptureState: (report: CaptureStateReport) =>
       ipcRenderer.invoke(IPC_CHANNELS.transcriptionReportCaptureState, report),
     getReplayFixtures: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionGetReplayFixtures),
+    engines: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionEngines),
   },
   credentials: {
     geminiHasKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiHasKey),

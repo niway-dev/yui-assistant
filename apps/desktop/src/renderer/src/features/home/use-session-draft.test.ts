@@ -23,6 +23,7 @@ describe("useSessionDraft", () => {
       audioMode: "both",
       captureDisplayId: null,
       transcriptionMode: "local-whisper",
+      transcriptionModelId: "large-v3-turbo",
       reasoningMode: "gemini",
       localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
     });

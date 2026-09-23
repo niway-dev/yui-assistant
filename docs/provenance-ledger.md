@@ -42,6 +42,18 @@ before the first external binary release — see the attestation at the bottom.
   Pinned in `SILERO_VAD_MODEL` (`runtime-locator.ts`), fetched and verified by
   `apps/desktop/scripts/setup-local-runtimes.sh`; not bundled (ADR-0016).
 
+## Parakeet engine (2026-09-22, ADR-0017)
+
+- **sherpa-onnx `v1.13.8`** (prebuilt `osx-arm64-shared-no-tts`, 59 MB):
+  github.com/k2-fsa/sherpa-onnx, Apache-2.0. Unpacked by
+  `apps/desktop/scripts/setup-local-sherpa.sh`; development-only, not
+  distributed, **not checksum-pinned yet** — see ADR-0017's consequences.
+- **Parakeet TDT 0.6B v2, int8 ONNX:**
+  `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8`, revision
+  `1ab9323565ddb038682214b292f588070a538ce2`, 633 MB. Weights are NVIDIA's
+  Parakeet under CC-BY-4.0; the sherpa-onnx conversion is Apache-2.0.
+  Downloaded at that pinned revision, not bundled.
+
 Rows are added as each phase lands; "Reviewer" and "Date" are filled when the
 corresponding PR merges, not when the row is opened.
 

@@ -4,6 +4,7 @@ import {
   type AudioMode,
   type ReasoningMode,
   type SessionSettings,
+  type TranscriptionMode,
 } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-context";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
@@ -14,6 +15,13 @@ export interface SessionDraft {
   profileSlug: string;
   setProfileSlug(slug: string): void;
   setAudioMode(mode: AudioMode): void;
+  /**
+   * The engine *and* model this session transcribes with (ADR-0017). One
+   * setter, because they are one choice on Home: "Whisper" alone does not say
+   * whether it hears 99 languages or only English. `modelId` is ignored by
+   * engines that ship a single model.
+   */
+  setTranscription(mode: TranscriptionMode, modelId?: string): void;
   setCaptureDisplayId(id: string | null): void;
   setReasoningMode(mode: ReasoningMode): void;
   /** Answers this session with the given local model; Settings keeps the default. */
@@ -47,6 +55,7 @@ export function useSessionDraft(): SessionDraft {
     audioMode: settings.audioMode,
     captureDisplayId: settings.captureDisplayId,
     transcriptionMode: settings.transcriptionMode,
+    transcriptionModelId: settings.transcriptionModelId,
     reasoningMode: settings.reasoningMode,
     // `AppSettings.localReasoningModelId` is typed as always present, but a
     // settings record stored before the field existed (or read past the
@@ -75,6 +84,14 @@ export function useSessionDraft(): SessionDraft {
     setDraft((previous) => ({ ...previous, audioMode: mode }));
   }, []);
 
+  const setTranscription = useCallback((mode: TranscriptionMode, modelId?: string) => {
+    setDraft((previous) => ({
+      ...previous,
+      transcriptionMode: mode,
+      ...(modelId === undefined ? {} : { transcriptionModelId: modelId }),
+    }));
+  }, []);
+
   const setCaptureDisplayId = useCallback((id: string | null) => {
     setDraft((previous) => ({ ...previous, captureDisplayId: id }));
   }, []);
@@ -96,6 +113,7 @@ export function useSessionDraft(): SessionDraft {
     profileSlug,
     setProfileSlug,
     setAudioMode,
+    setTranscription,
     setCaptureDisplayId,
     setReasoningMode,
     setLocalReasoningModel,

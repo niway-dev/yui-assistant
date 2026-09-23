@@ -55,6 +55,13 @@ export type {
 export { THREAD_NAVIGATE_ACTIONS } from "./thread";
 export type { SessionEvent, ThreadNavigateAction } from "./thread";
 export { catalogEntry, isRunnable, modelDownloadUrl, WHISPER_CATALOG } from "../models/catalog";
+export {
+  optionSpeaks,
+  parseTranscriptionValue,
+  TRANSCRIPTION_OPTIONS,
+  transcriptionOptionFor,
+} from "../models/transcription-options";
+export type { TranscriptionOption } from "../models/transcription-options";
 export type {
   ModelEntry,
   ModelInputKind,
@@ -130,6 +137,7 @@ export type {
   SegmentEndReason,
   SubmitSegmentResult,
   SubmittedSegment,
+  TranscriptionEngineOption,
   TranscriptionEngineState,
   TranscriptionEngineStatus,
 } from "./transcription";

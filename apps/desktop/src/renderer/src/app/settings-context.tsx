@@ -24,6 +24,11 @@ interface SettingsContextValue {
   setCaptureDisplayId: (captureDisplayId: string | null) => Promise<void>;
   setHasCompletedOnboarding: (hasCompletedOnboarding: boolean) => Promise<void>;
   setTranscriptionMode: (transcriptionMode: TranscriptionMode) => Promise<void>;
+  /** Engine and model as one write — see the implementation's own comment. */
+  setTranscription: (
+    transcriptionMode: TranscriptionMode,
+    transcriptionModelId?: string,
+  ) => Promise<void>;
   setReasoningMode: (reasoningMode: ReasoningMode) => Promise<void>;
   setTranscriptionModelId: (transcriptionModelId: string) => Promise<void>;
   setLocalReasoningModelId: (localReasoningModelId: string) => Promise<void>;
@@ -74,6 +79,23 @@ export function SettingsProvider({
     setSettings(await window.api.settings.update({ transcriptionMode }));
   }, []);
 
+  /**
+   * Engine and model in one write (ADR-0017). Two separate updates would
+   * leave the store, for one render, claiming an engine paired with a model
+   * that belongs to the other one.
+   */
+  const setTranscription = useCallback(
+    async (transcriptionMode: TranscriptionMode, transcriptionModelId?: string) => {
+      setSettings(
+        await window.api.settings.update({
+          transcriptionMode,
+          ...(transcriptionModelId === undefined ? {} : { transcriptionModelId }),
+        }),
+      );
+    },
+    [],
+  );
+
   const setReasoningMode = useCallback(async (reasoningMode: ReasoningMode) => {
     setSettings(await window.api.settings.update({ reasoningMode }));
   }, []);
@@ -99,6 +121,7 @@ export function SettingsProvider({
       setCaptureDisplayId,
       setHasCompletedOnboarding,
       setTranscriptionMode,
+      setTranscription,
       setReasoningMode,
       setTranscriptionModelId,
       setLocalReasoningModelId,
@@ -112,6 +135,7 @@ export function SettingsProvider({
       setCaptureDisplayId,
       setHasCompletedOnboarding,
       setTranscriptionMode,
+      setTranscription,
       setReasoningMode,
       setTranscriptionModelId,
       setLocalReasoningModelId,

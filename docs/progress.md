@@ -7335,3 +7335,55 @@ were an invented "Thank you." caused by typing and desk knocks.
 
 - The in-app Whisper download does not fetch the VAD model, and nothing tells
   the person when the model is missing.
+
+---
+
+## Two local transcription engines, chosen on Home (2026-09-22)
+
+**Branch:** `feat/transcription-engine-choice`.
+**Status:** implemented; ADR-0017.
+
+### What was built
+
+- `TRANSCRIPTION_MODES` gains `local-parakeet`, so the engine is a value on
+  D14's existing transcription axis rather than a new axis.
+- `main/transcription/engines.ts` — both engines behind one adapter shape
+  (`locate` / `startProcess` / `createPort` / `cleanupOrphans`).
+  `transcription-service.ts` picks by the mode the session chose and knows
+  nothing about either engine.
+- Parakeet runs as a child process (`sherpa-process.ts`,
+  `sherpa-transcription.ts`), because `sherpa-onnx-node` cannot load inside
+  Electron; `scripts/setup-local-sherpa.sh` installs runtime and weights.
+- Home: one control listing every engine-and-model pair
+  (`shared/models/transcription-options.ts`), each with size and language
+  coverage; a missing runtime shows as "not installed" inside its own option.
+  The spoken-language row names the model when that model is English-only.
+- `SessionSettings.transcriptionModelId` freezes the model per session, the
+  counterpart of `localReasoningModelId`; `session:start` rejects an id no
+  catalog knows.
+- Settings: `TranscriptionEngineSection`, the same list, as the default new
+  sessions inherit.
+- `transcription:engines` IPC reports which engines are installed, read on
+  every Home mount so an engine installed while the app is open shows up.
+- `transcription.ready` now logs the engine; `engine` was added to the log
+  allowlist (deny-by-default redaction would otherwise log its length).
+
+### Verification
+
+- `bun run verify` (root): exit 0.
+- Desktop suite: **125 files, 1143 tests passing** (from 122/1120) — new:
+  `engines.test.ts` (6, per-engine install detection and the refusal to serve
+  an unimplemented mode), `transcription-engine-section.test.tsx` (4,
+  including the "never says better" guard), 3 Home tests (default, per-session
+  choice reaching `session:start` without touching Settings, disabled state),
+  plus the `transcription.ready` assertion.
+
+### Not done
+
+- Parakeet's install is not checksum-pinned (it unpacks a prebuilt release);
+  Whisper's and Silero's are. Must close before a packaged release.
+- Parakeet spells numbers out where Whisper writes digits; nothing normalizes
+  it.
+- Its per-token confidence is parsed and dropped — D25's real confidence rule
+  is a separate change.
+- No orphan-record handling for the sherpa child.

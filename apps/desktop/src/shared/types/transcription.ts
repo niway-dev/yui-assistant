@@ -1,7 +1,15 @@
+import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { CAPTURE_CHANNELS, type CaptureChannel } from "./capture";
 
 export const TRANSCRIPTION_ENGINE_STATUSES = ["stopped", "preparing", "ready", "error"] as const;
 export type TranscriptionEngineStatus = (typeof TRANSCRIPTION_ENGINE_STATUSES)[number];
+
+/** One local engine's installed state, for Home's engine control (ADR-0017). */
+export interface TranscriptionEngineOption {
+  mode: TranscriptionMode;
+  /** Every runtime and weight this engine needs is on disk. */
+  installed: boolean;
+}
 
 export const SEGMENT_END_REASONS = ["silence", "max-length", "flush"] as const;
 export type SegmentEndReason = (typeof SEGMENT_END_REASONS)[number];

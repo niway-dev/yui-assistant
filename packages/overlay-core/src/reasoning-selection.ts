@@ -5,7 +5,7 @@
  * combined mode. Plus D12's per-profile model override within whichever
  * concrete cloud model the reasoning axis resolves to.
  *
- * Local Whisper transcription runs for real
+ * Local Whisper and local Parakeet transcription both run for real
  * (`apps/desktop/src/main/transcription/transcription-service.ts`). Local
  * llama reasoning's engine exists too (Phase 11 Tasks 2-4 —
  * `apps/desktop/src/main/reasoning/llama-process.ts`,
@@ -17,7 +17,13 @@
  * can actually run right now.
  */
 
-export const TRANSCRIPTION_MODES = ["local-whisper", "gemini-live"] as const;
+/**
+ * `local-parakeet` (2026-09-22, ADR-0017) is a second *local* engine on the
+ * same axis, not a second axis: a session transcribes with exactly one of
+ * them, chosen on Home before it starts, defaulting to whatever Settings
+ * holds. Whisper stays because Parakeet v2 hears English only.
+ */
+export const TRANSCRIPTION_MODES = ["local-whisper", "local-parakeet", "gemini-live"] as const;
 export type TranscriptionMode = (typeof TRANSCRIPTION_MODES)[number];
 
 export const REASONING_MODES = ["gemini", "local-llama"] as const;

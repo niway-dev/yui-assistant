@@ -257,6 +257,7 @@ describe("TranscriptionService lifecycle", () => {
       await flush();
       await flush();
       expect(records.find((r) => r.event === "transcription.ready")?.fields).toEqual({
+        engine: "local-whisper",
         model: "large-v3-turbo",
         vad: false,
       });

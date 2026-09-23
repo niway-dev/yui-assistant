@@ -91,7 +91,11 @@ describe("registerTranscriptionIpc", () => {
       currentRunId: () => "run",
     } as unknown as TranscriptionService;
 
-    const ipc = registerTranscriptionIpc({ service, getReplayFixtures: async () => [] });
+    const ipc = registerTranscriptionIpc({
+      service,
+      getReplayFixtures: async () => [],
+      listEngines: async () => [],
+    });
 
     expect(await invoke(IPC_CHANNELS.transcriptionSubmitSegment, { any: "thing" })).toEqual({
       accepted: true,
@@ -112,6 +116,7 @@ describe("registerTranscriptionIpc", () => {
     const ipc = registerTranscriptionIpc({
       service: fakeService(),
       getReplayFixtures: async () => [],
+      listEngines: async () => [],
     });
     const request = { requestId: "r1", sessionId: "s1", engineRunId: "run", cutoff: null };
 
@@ -142,6 +147,7 @@ describe("registerTranscriptionIpc", () => {
     registerTranscriptionIpc({
       service: fakeService(),
       getReplayFixtures: async () => fixtures,
+      listEngines: async () => [],
     });
 
     await expect(invoke(IPC_CHANNELS.transcriptionFlushComplete, { requestId: 1 })).rejects.toThrow(
@@ -152,7 +158,11 @@ describe("registerTranscriptionIpc", () => {
 
   it("rejects a malformed capture-state report before it reaches the service", async () => {
     const service = fakeService();
-    registerTranscriptionIpc({ service, getReplayFixtures: async () => [] });
+    registerTranscriptionIpc({
+      service,
+      getReplayFixtures: async () => [],
+      listEngines: async () => [],
+    });
 
     await expect(
       invoke(IPC_CHANNELS.transcriptionReportCaptureState, { sessionId: "s1" }),

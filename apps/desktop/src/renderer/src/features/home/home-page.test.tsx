@@ -123,21 +123,48 @@ describe("HomePage", () => {
     expect(cloud).toHaveAccessibleName(/Not built yet/);
   });
 
-  it("shows Local Whisper enabled and Gemini Live · streaming disabled for the transcript", () => {
+  it("offers every engine-and-model pair, with Gemini Live drawn but disabled", async () => {
     installFakeApi();
     renderHome();
 
-    const select = screen.getByLabelText(t.transcriptModel) as HTMLSelectElement;
-    const localWhisper = within(select).getByText(t.transcriptLocalWhisper) as HTMLOptionElement;
-    const geminiLive = within(select).getByText(
-      (_, element) => Boolean(element?.textContent?.includes(t.transcriptGeminiLive)),
-      { selector: "option" },
-    ) as HTMLOptionElement;
+    const select = (await screen.findByLabelText(t.transcriptModel)) as HTMLSelectElement;
+    const labels = within(select)
+      .getAllByRole("option")
+      .map((option) => option.textContent ?? "");
+    expect(labels).toEqual([
+      "Whisper small.en",
+      "Whisper large-v3-turbo",
+      "Parakeet parakeet-tdt-0.6b-v2",
+      `${t.transcriptGeminiLive} — ${t.notBuilt}`,
+    ]);
 
-    expect(localWhisper.disabled).toBe(false);
+    const geminiLive = within(select).getByRole("option", {
+      name: `${t.transcriptGeminiLive} — ${t.notBuilt}`,
+    }) as HTMLOptionElement;
     expect(geminiLive.disabled).toBe(true);
-    expect(geminiLive.textContent).toMatch(t.notBuilt);
-    expect(screen.getByText(t.transcriptModelHint)).toBeInTheDocument();
+    // The default is the Settings model, and its note is catalog fact: size,
+    // language coverage, what it does.
+    expect(select.value).toBe("local-whisper:large-v3-turbo");
+    expect(screen.getByText(/1\.5 GB · 99 languages · Turns both voices/)).toBeInTheDocument();
+  });
+
+  it("says a model is not installed inside its own option, rather than hiding it", async () => {
+    installFakeApi({
+      transcriptionEngines: [
+        { mode: "local-whisper", installed: true },
+        { mode: "local-parakeet", installed: false },
+      ],
+    });
+    renderHome();
+
+    const select = (await screen.findByLabelText(t.transcriptModel)) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(
+        within(select).getByRole("option", {
+          name: `Parakeet parakeet-tdt-0.6b-v2 — ${t.transcriptNotInstalled}`,
+        }),
+      ).toBeInTheDocument(),
+    );
   });
 
   it("lists each verified local model by name and tier, keeping a not-installed one selectable", async () => {
@@ -321,6 +348,7 @@ describe("HomePage", () => {
           audioMode: "system",
           captureDisplayId: "7",
           transcriptionMode: "local-whisper",
+          transcriptionModelId: DEFAULT_SETTINGS.transcriptionModelId,
           reasoningMode: "gemini",
           localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
         },
@@ -349,6 +377,57 @@ describe("HomePage", () => {
     // Verbatim from main — this text is never assembled from a message key.
     expect(await screen.findByText("profile folder is not readable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled();
+  });
+
+  describe("the transcription engine", () => {
+    it("carries the session's own engine and model into session:start, without touching the defaults", async () => {
+      // Start needs a profile; the fake seeds none by default.
+      const api = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+      renderHome();
+
+      const select = (await screen.findByLabelText(t.transcriptModel)) as HTMLSelectElement;
+      await userEvent.selectOptions(select, "local-parakeet");
+
+      fireEvent.click(await screen.findByRole("button", { name: "Start session" }));
+      await waitFor(() =>
+        expect(api.sessionStarts.at(-1)?.settings).toMatchObject({
+          transcriptionMode: "local-parakeet",
+        }),
+      );
+      // A per-session choice is exactly that: Settings still holds Whisper.
+      expect(api.settings.transcriptionMode).toBe("local-whisper");
+    });
+
+    it("carries a Whisper model change the same way", async () => {
+      const api = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+      renderHome();
+
+      const select = (await screen.findByLabelText(t.transcriptModel)) as HTMLSelectElement;
+      await userEvent.selectOptions(select, "local-whisper:small.en");
+
+      fireEvent.click(await screen.findByRole("button", { name: "Start session" }));
+      await waitFor(() =>
+        expect(api.sessionStarts.at(-1)?.settings).toMatchObject({
+          transcriptionMode: "local-whisper",
+          transcriptionModelId: "small.en",
+        }),
+      );
+      expect(api.settings.transcriptionModelId).toBe("large-v3-turbo");
+    });
+
+    it("warns that an English-only model makes the language lock the model's, not the app's", async () => {
+      installFakeApi();
+      renderHome();
+
+      const select = (await screen.findByLabelText(t.transcriptModel)) as HTMLSelectElement;
+      await userEvent.selectOptions(select, "local-parakeet");
+
+      expect(
+        screen.getByText(
+          "parakeet-tdt-0.6b-v2 hears English only; pick a multilingual model to change that.",
+        ),
+      ).toBeInTheDocument();
+    });
   });
 
   describe("pick up where you left off", () => {

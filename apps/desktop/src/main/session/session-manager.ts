@@ -40,6 +40,7 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
     transcriptionMode: settings.transcriptionMode,
     reasoningMode: settings.reasoningMode,
     localReasoningModelId: settings.localReasoningModelId,
+    transcriptionModelId: settings.transcriptionModelId,
   };
 }
 

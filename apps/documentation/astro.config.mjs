@@ -23,6 +23,7 @@ export default defineConfig({
           label: "Desktop overlay",
           items: [
             { slug: "desktop" },
+            { slug: "desktop/setting-up-a-machine" },
             { slug: "desktop/transcription-pipeline" },
             { slug: "desktop/invented-text" },
             { slug: "desktop/transcription-engines" },

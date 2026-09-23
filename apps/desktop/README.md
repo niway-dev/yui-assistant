@@ -64,6 +64,43 @@ Installed artifacts:
 | Language engine     | llama.cpp `b10865`                                                  | `runtimes/llama-server/b10865/llama-server`     |
 | Language model      | Qwen3.5 4B Instruct Q4_K_M (medium tier), pinned revision + SHA-256 | `models/llm/Qwen_Qwen3.5-4B-Q4_K_M.gguf`        |
 
+### The Parakeet engine (optional, ADR-0017)
+
+A session can transcribe with Parakeet instead of Whisper — half Whisper's word
+error rate on LibriSpeech and about 5× faster per segment, on CPU, but English
+only. It is installed separately, because it is a different engine with its own
+runtime:
+
+```bash
+bash apps/desktop/scripts/setup-local-sherpa.sh          # ~690 MB
+bash apps/desktop/scripts/setup-local-sherpa.sh --user-data "/absolute/path"
+```
+
+It installs `sherpa-onnx v1.13.8` (prebuilt, 59 MB) under
+`runtimes/sherpa-onnx/` and Parakeet TDT 0.6B v2 int8 (631 MB) under
+`models/parakeet/`. **Known gap:** unlike Whisper's and Silero's, this download
+is not checksum-pinned yet (ADR-0017). Pick the engine on Home before starting
+a session, or set the default in Settings → Transcription engine.
+
+### Disk budget
+
+Everything lives under `userData`, never inside the app:
+
+| Artifact                 | Size               | Needed for                                     |
+| ------------------------ | ------------------ | ---------------------------------------------- |
+| `whisper-server`         | 3.5 MB             | Whisper transcription                          |
+| Whisper `large-v3-turbo` | 1.5 GB             | 99 languages                                   |
+| Whisper `small.en`       | 465 MB             | English only, the small option                 |
+| Silero VAD               | 868 KB             | The speech gate (ADR-0016) — always install it |
+| sherpa-onnx + Parakeet   | 690 MB             | Parakeet transcription                         |
+| `llama-server`           | 14 MB              | Local answers                                  |
+| Qwen3.5 2B / 4B / 9B     | 1.4 / 3.0 / 6.2 GB | Local answers, one tier is enough              |
+
+A comfortable default is about **4.6 GB** (turbo + Qwen 4B). On a machine short
+of space, `--whisper-model small.en` with `--llm-model qwen3.5-2b-instruct` is
+about **1.9 GB**, and Parakeet instead of turbo is about **2.1 GB** with better
+English accuracy.
+
 Weights total approximately 4.6 GB with the default model. Both binaries are compiled locally with Metal
 support. Re-running setup reuses installed binaries, verifies existing weights,
 and resumes interrupted downloads. A corrupt final file is reported rather than
