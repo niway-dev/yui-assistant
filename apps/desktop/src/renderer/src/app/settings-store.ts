@@ -1,0 +1,160 @@
+import { create } from "zustand";
+import type { Locale } from "@invisible-assistant/i18n";
+import type {
+  AppSettings,
+  AudioMode,
+  ReasoningMode,
+  ThemePreference,
+  TranscriptionMode,
+} from "@shared/types";
+
+/**
+ * The renderer's copy of the app's persisted preferences (ADR-0018).
+ *
+ * **The main process stays the single source of truth.** Every setter here
+ * round-trips through `settings:update` IPC, main sanitizes the patch
+ * (`src/main/infrastructure/settings-store.ts`), writes
+ * `userData/settings.json`, and returns the result — which is what this
+ * store then holds. A change made in the tray and one made in a window
+ * converge on the same value because both go through the same file.
+ *
+ * **Why there is no `persist` middleware here**, which is the first thing
+ * anyone reaching for zustand will look for: `persist` assumes the client
+ * owns the state and keeps a copy in `localStorage`. Both halves are wrong
+ * for this app. Main owns the state — it validates every write and is free
+ * to hand back something other than what was asked for. And a renderer's
+ * `localStorage` is invisible to main, which is the process that actually
+ * *uses* these values: it decides whether to spawn `whisper-server` or the
+ * sherpa child (`transcription/engines.ts`), which reasoning provider to
+ * build (`ai/reasoning-provider.ts`), and it runs the post-session digest
+ * from `bootstrap()` before any window exists at all
+ * (`index.ts`'s `resumePendingDigests()`). A preference kept only in the
+ * renderer would show one engine in the dropdown while main started the
+ * other — the exact failure this app already shipped once and fixed
+ * (`docs/handoffs/2026-09-22-transcription-state.md`).
+ *
+ * So the storage layer is main, reached over IPC, and each setter *is* the
+ * write. The general, product-agnostic version of this rule lives in the
+ * knowledge hub: `general-knowledge/architecture/client-state-persistence.md`.
+ *
+ * zustand earns its place on the other side of the boundary: this replaced a
+ * React context whose value was a 13-dependency `useMemo` rebuilt on every
+ * settings change, and it lets non-component code (`hydrateSettings` below)
+ * read and write settings without a provider in the tree.
+ */
+interface SettingsState {
+  /** `null` until {@link hydrateSettings} has run — see {@link useSettings}. */
+  settings: AppSettings | null;
+  setLocale: (locale: Locale) => Promise<void>;
+  setTheme: (theme: ThemePreference) => Promise<void>;
+  setAudioMode: (audioMode: AudioMode) => Promise<void>;
+  setCaptureDisplayId: (captureDisplayId: string | null) => Promise<void>;
+  setHasCompletedOnboarding: (hasCompletedOnboarding: boolean) => Promise<void>;
+  setTranscriptionMode: (transcriptionMode: TranscriptionMode) => Promise<void>;
+  /** Engine and model as one write — see the implementation's own comment. */
+  setTranscription: (
+    transcriptionMode: TranscriptionMode,
+    transcriptionModelId?: string,
+  ) => Promise<void>;
+  setReasoningMode: (reasoningMode: ReasoningMode) => Promise<void>;
+  setTranscriptionModelId: (transcriptionModelId: string) => Promise<void>;
+  setLocalReasoningModelId: (localReasoningModelId: string) => Promise<void>;
+  setRecapReasoningMode: (recapReasoningMode: ReasoningMode) => Promise<void>;
+}
+
+/** What a hydrated store looks like: the same shape, with `settings` known to be present. */
+export type Settings = Omit<SettingsState, "settings"> & { settings: AppSettings };
+
+export const useSettingsStore = create<SettingsState>((set) => {
+  /**
+   * Every setter is this one call. The patch goes to main, main decides what
+   * the settings actually become, and the answer replaces local state —
+   * never the optimistic patch, so a value main refused (an unknown model
+   * id, a malformed accelerator) can never linger in the UI as if it had
+   * been accepted.
+   */
+  const write = async (patch: Partial<AppSettings>): Promise<void> => {
+    set({ settings: await window.api.settings.update(patch) });
+  };
+
+  return {
+    settings: null,
+    setLocale: (locale) => write({ locale }),
+    setTheme: (theme) => write({ theme }),
+    setAudioMode: (audioMode) => write({ audioMode }),
+    setCaptureDisplayId: (captureDisplayId) => write({ captureDisplayId }),
+    setHasCompletedOnboarding: (hasCompletedOnboarding) => write({ hasCompletedOnboarding }),
+    setTranscriptionMode: (transcriptionMode) => write({ transcriptionMode }),
+    /**
+     * Engine and model in one write (ADR-0017). Two separate updates would
+     * leave the store, for one render, claiming an engine paired with a
+     * model that belongs to the other one.
+     */
+    setTranscription: (transcriptionMode, transcriptionModelId) =>
+      write({
+        transcriptionMode,
+        ...(transcriptionModelId === undefined ? {} : { transcriptionModelId }),
+      }),
+    setReasoningMode: (reasoningMode) => write({ reasoningMode }),
+    setTranscriptionModelId: (transcriptionModelId) => write({ transcriptionModelId }),
+    setLocalReasoningModelId: (localReasoningModelId) => write({ localReasoningModelId }),
+    setRecapReasoningMode: (recapReasoningMode) => write({ recapReasoningMode }),
+  };
+});
+
+/**
+ * Seeds the store with the settings main already read from disk.
+ *
+ * Called before the first paint rather than from an effect (`main.tsx`), for
+ * the reason that module's own comment gives: settings decide the language
+ * and the palette, so reading them after mount would flash the wrong ones.
+ * That ordering is also what lets {@link useSettings} treat an unhydrated
+ * store as a programming error rather than a state every component must
+ * handle.
+ *
+ * Deliberately touches nothing but the store — no `window.api`, no
+ * subscription — which is what lets a test seed settings without first
+ * standing up a fake IPC bridge. Live updates are
+ * {@link subscribeToSettings}'s separate job.
+ */
+export function hydrateSettings(settings: AppSettings): void {
+  useSettingsStore.setState({ settings });
+}
+
+/** The live `settings:changed` subscription, so subscribing twice never leaves two. */
+let unsubscribe: (() => void) | null = null;
+
+/**
+ * Follows main's own broadcasts, so a change made anywhere — the tray,
+ * another window, a Settings page in a second surface — lands here too.
+ *
+ * Replaces its own previous subscription rather than adding one, so the
+ * count this installs stays exactly one however many times it is called;
+ * `i18n-root.test.tsx` asserts that count.
+ */
+export function subscribeToSettings(): void {
+  unsubscribe?.();
+  unsubscribe = window.api.settings.onChanged((next) => {
+    useSettingsStore.setState({ settings: next });
+  });
+}
+
+/**
+ * The store, with `settings` narrowed to non-null.
+ *
+ * Throws when nothing has hydrated it yet — the same failure the old
+ * `SettingsProvider` raised for a component mounted outside it, kept
+ * deliberately. The alternative, seeding the store with a plausible-looking
+ * default `AppSettings`, would mean a component could render somebody's
+ * settings as English/system-theme/Whisper when they are none of those, and
+ * nothing would say so.
+ */
+export function useSettings(): Settings {
+  const store = useSettingsStore();
+  if (store.settings === null) {
+    throw new Error(
+      "useSettings: settings have not been hydrated — call hydrateSettings() before rendering (see main.tsx).",
+    );
+  }
+  return store as Settings;
+}

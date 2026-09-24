@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import {
-  TRANSCRIPTION_OPTIONS,
   transcriptionOptionFor,
+  transcriptionOptionsByAvailability,
   type TranscriptionEngineOption,
+  type TranscriptionMode,
 } from "@shared/types";
-import { useSettings } from "@renderer/app/settings-context";
+import { useSettings } from "@renderer/app/settings-store";
 import { Card } from "@renderer/ui/card";
 import { formatModelSize } from "./model-size";
 import styles from "./catalog-row.module.css";
@@ -48,6 +49,10 @@ export function TranscriptionEngineSection() {
     settings.transcriptionModelId,
   );
 
+  /** `null` while the list loads: unknown is not "missing". */
+  const engineInstalled = (mode: TranscriptionMode): boolean | null =>
+    engines.find((entry) => entry.mode === mode)?.installed ?? null;
+
   return (
     <div data-testid="transcription-engine-section">
       <Card title={t("transcriptionEngine.title")} description={t("transcriptionEngine.hint")}>
@@ -59,12 +64,14 @@ export function TranscriptionEngineSection() {
           })}
         </p>
         <div role="radiogroup" aria-label={t("transcriptionEngine.title")}>
-          {TRANSCRIPTION_OPTIONS.map((option) => {
+          {/* Same order as Home's own list: an engine that cannot run here
+              still appears, saying so, but never first (ADR-0018). */}
+          {transcriptionOptionsByAvailability(engineInstalled).map((option) => {
             const engine = t(ENGINE_LABELS[option.mode as keyof typeof ENGINE_LABELS]);
             const label = `${engine} ${option.label}`;
-            // `undefined` while the list loads: unknown is not "missing", and
+            // `null` while the list loads: unknown is not "missing", and
             // greying out a working engine for a moment reads as a bug.
-            const installed = engines.find((entry) => entry.mode === option.mode)?.installed;
+            const installed = engineInstalled(option.mode);
             return (
               <div className={styles.row} key={option.value}>
                 <div className={styles.content}>

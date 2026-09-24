@@ -11,8 +11,8 @@ import {
   type ModelTier,
   type ReasoningMode,
   parseTranscriptionValue,
-  TRANSCRIPTION_OPTIONS,
   transcriptionOptionFor,
+  transcriptionOptionsByAvailability,
   type TranscriptionEngineOption,
   type TranscriptionMode,
 } from "@shared/types";
@@ -431,8 +431,10 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 >
                   {/* Engine and model as one option, because they are one
                       decision: "Whisper" alone does not say whether this
-                      session hears 99 languages or only English. */}
-                  {TRANSCRIPTION_OPTIONS.map((option) => {
+                      session hears 99 languages or only English. An engine
+                      whose runtime is missing still appears, saying so, but
+                      never first (ADR-0018). */}
+                  {transcriptionOptionsByAvailability(engineInstalled).map((option) => {
                     const installed = engineInstalled(option.mode);
                     const label = `${t(TRANSCRIPTION_ENGINE_KEYS[option.mode])} ${option.label}`;
                     return (
@@ -481,11 +483,16 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                       draft.setLocalReasoningModel(next.slice(LOCAL_ANSWER_PREFIX.length));
                   }}
                 >
-                  <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
                   {/* Every verified local model, by name and tier. One that
                       is not installed stays visible and selectable, saying
                       so — picking it surfaces the download panel below
-                      instead of hiding the option or refusing the choice. */}
+                      instead of hiding the option or refusing the choice.
+
+                      Local first, Gemini last (ADR-0018): answering on this
+                      machine is what the product is set up to do and what a
+                      fresh install can actually reach, and a list's first
+                      entry reads as the recommended one. Gemini needs a key
+                      that may not exist here. */}
                   {runnableLocalModels.map(({ entry, ready }) => {
                     const tier = entry.tier ? ` · ${t(ANSWER_TIER_KEYS[entry.tier])}` : "";
                     const label = `${t("home.answerLocalOption", { model: entry.id })}${tier}`;
@@ -507,6 +514,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                         {`${t("home.answerLocalOption", { model: selectedLocalModelState?.entry.id ?? selectedLocalModelId })} — ${t("home.answerLocalNotReady")}`}
                       </option>
                     )}
+                  <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
                 </Select>
               }
               // Spec §5.3: no key for the provider → the note becomes the

@@ -14,6 +14,7 @@ import {
   createSession,
   listSessions,
   readSessionEvents,
+  readSessionMetadata,
   resetSessionDigestForRetry,
   sessionDir,
   type SessionMetadata,
@@ -77,6 +78,16 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
  * below takes a `deps` type with no `getCurrentSession` field on it at
  * all — not omitted from what its body happens to call, omitted from what
  * it could type-check calling. See that function's own comment.
+ *
+ * That round stopped one step short, though: "no `getCurrentSession`" rules
+ * out the *live* session, but the version that shipped then resolved every
+ * digest against `deps.getGlobalReasoningMode()` alone regardless of what
+ * the digested session itself ran with — so a session recorded
+ * `reasoningMode: "local-llama"` still had its digest fail for a missing
+ * Gemini key on a machine with no cloud credentials configured at all. See
+ * `buildDigestProviderResolver`'s own updated comment for the actual fix:
+ * the digested session's own recorded settings, read by id, not the live
+ * session and not the global default either.
  */
 export function resolveEffectiveReasoningMode(
   currentSession: CurrentSession | null,
@@ -106,8 +117,8 @@ interface ReasoningProviderResolverDeps {
 }
 
 /**
- * I1 (`final-review.md`): `buildAskProviderResolver` and
- * `buildDigestProviderResolver` below both return the *structurally
+ * I1 (`final-review.md`): at the time this was written, `buildAskProviderResolver`
+ * and `buildDigestProviderResolver` below both returned the *structurally
  * identical* type `(profile) => Promise<ReasoningSessionResult>` — nothing
  * stopped `index.ts`'s composition root from handing the digest's resolver
  * to `SessionManager` and the Ask resolver to `registerAskIpc` (or vice
@@ -123,6 +134,15 @@ interface ReasoningProviderResolverDeps {
  * in `ask-session.ts`; `SessionManagerDeps.resolveProvider` below) may
  * accept it. Swapping which resolver `index.ts` hands to which slot is a
  * compile error, not a promise.
+ *
+ * The digest-own-settings fix below (`buildDigestProviderResolver`'s own
+ * comment) also changed `DigestProviderResolver`'s *arity* — it now takes
+ * `(sessionId, profile)`, not `(profile)` alone — so an Ask/Digest swap
+ * would now also be caught by a plain structural mismatch, belt-and-braces
+ * on top of the brand. `RecapProviderResolver` stays the original
+ * `(profile) => ...` shape, structurally identical to `AskProviderResolver`
+ * once more, so the brand is still the *only* thing stopping an Ask/Recap
+ * swap — the reasoning above still holds for that pair exactly as written.
  */
 declare const ASK_PROVIDER_RESOLVER_BRAND: unique symbol;
 declare const DIGEST_PROVIDER_RESOLVER_BRAND: unique symbol;
@@ -134,7 +154,15 @@ export type AskProviderResolver = ((
   readonly [ASK_PROVIDER_RESOLVER_BRAND]: true;
 };
 
+/**
+ * `sessionId` is an explicit, required first argument — not optional, not
+ * folded into `profile` — precisely so a call site cannot resolve a digest
+ * without naming *which* session it is digesting. See
+ * `buildDigestProviderResolver`'s own comment for why that is the actual
+ * fix, not just a brand exercise.
+ */
 export type DigestProviderResolver = ((
+  sessionId: string,
   profile: ReasoningProviderProfile,
 ) => Promise<ReasoningSessionResult>) & {
   readonly [DIGEST_PROVIDER_RESOLVER_BRAND]: true;
@@ -174,7 +202,7 @@ export function fakeAskProviderResolver(
 }
 
 export function fakeDigestProviderResolver(
-  fn: (profile: ReasoningProviderProfile) => Promise<ReasoningSessionResult>,
+  fn: (sessionId: string, profile: ReasoningProviderProfile) => Promise<ReasoningSessionResult>,
 ): DigestProviderResolver {
   return fn as DigestProviderResolver;
 }
@@ -205,29 +233,91 @@ export function buildAskProviderResolver(
 }
 
 /**
- * The digest path's own resolver: `getGlobalReasoningMode()`, and nothing
- * else — this function's own `deps` parameter has no `getCurrentSession`
- * field to call, unlike {@link buildAskProviderResolver}'s. That is the
- * fix for N1 (`task-5-rereview.md`) *and* for New 1
- * (`task-5-rereview-2.md`): an earlier round split the two resolvers'
- * *behaviour* but still built both from one shared `deps` object, so
- * `getCurrentSession` stayed reachable from inside this function even
- * though its body never called it — a one-line edit inside the function
- * body was enough to reintroduce N1's exact bug, with no signature change
- * and nothing a type-checker would object to. Splitting the *dependency
- * type*, not only the function bodies, is what makes that edit fail to
- * compile instead: there is no `deps.getCurrentSession` to write, so a
- * digest for session A cannot resolve against whatever session happens to
- * be live when that digest actually runs (a manual "Generate summary"
- * retry during another session, or the `closeSession` → un-awaited
- * `runDigestDetached` race — see `resolveEffectiveReasoningMode`'s own doc
- * comment for both). `index.ts`'s `bootstrap()` is the one real caller.
+ * The digest path's own resolver: the *digested session's own* recorded
+ * `settings.reasoningMode`/`settings.localReasoningModelId` — read fresh,
+ * by the explicit `sessionId` this function is called with, via
+ * `deps.getSessionSettings`; falls back to `deps.getGlobalReasoningMode()`
+ * only when that session has no recorded settings at all (a session
+ * written before the field existed, or a corrupt record `isSessionSettings`
+ * rejects). This function's own `deps` parameter still has no
+ * `getCurrentSession` field to call, unlike {@link buildAskProviderResolver}'s
+ * — that structural absence is the fix for N1 (`task-5-rereview.md`) *and*
+ * for New 1 (`task-5-rereview-2.md`): an earlier round split the two
+ * resolvers' *behaviour* but still built both from one shared `deps`
+ * object, so `getCurrentSession` stayed reachable from inside this
+ * function even though its body never called it — a one-line edit inside
+ * the function body was enough to reintroduce N1's exact bug, with no
+ * signature change and nothing a type-checker would object to. Splitting
+ * the *dependency type*, not only the function bodies, is what makes that
+ * edit fail to compile instead: there is no `deps.getCurrentSession` to
+ * write, so a digest for session A cannot resolve against whatever session
+ * happens to be live when that digest actually runs (a manual "Generate
+ * summary" retry during another session, or the `closeSession` →
+ * un-awaited `runDigestDetached` race — see `resolveEffectiveReasoningMode`'s
+ * own doc comment for both).
+ *
+ * **That round fixed N1 for real, but stopped one step short of the actual
+ * bug.** "No `getCurrentSession`" only rules out the *live* session — it
+ * does not by itself say which session's settings a digest *should* read,
+ * and the version that shipped then read `deps.getGlobalReasoningMode()`
+ * alone, unconditionally. Every digest resolved against the `AppSettings`
+ * default regardless of what the digested session itself ran with — so a
+ * session recorded `reasoningMode: "local-llama"` still had its digest
+ * fail for a missing Gemini key on a machine with no cloud credentials
+ * configured at all (proven from real `session.json` files on disk: 15 of
+ * 15 stored sessions failed exactly this way). The right source was never
+ * the live session *or* the global default — it is this session's own
+ * recorded settings, already sitting in its `session.json` the whole time.
+ * `getCurrentSession()` above already reads exactly that file, validated
+ * with `isSessionSettings`, for the *live* session; `deps.getSessionSettings`
+ * here is the identical read (`readStoredSessionSettings` below wires it to
+ * `readSessionMetadata`, `session-store.ts`), keyed by an explicit
+ * `sessionId` argument instead of "whichever session is current" — so a
+ * digest for session A can name A without this function ever gaining a way
+ * to ask "and what's live right now?" That is also why `DigestProviderResolver`'s
+ * *signature* had to change, not just this function's body: it now takes
+ * `(sessionId, profile)` rather than `(profile)` alone, so a call site
+ * cannot resolve a digest without naming *which* session it is digesting —
+ * resolving with no session id in scope is not a discipline callers have to
+ * maintain, it is a call that does not type-check. `index.ts`'s
+ * `bootstrap()` is the one real caller; `digest.ts`'s `runSessionDigest` is
+ * what actually calls this at runtime, always with the exact `sessionId` it
+ * was asked to digest — never the live session's.
  */
 export function buildDigestProviderResolver(
-  deps: ReasoningProviderResolverDeps,
+  deps: ReasoningProviderResolverDeps & {
+    /** {@link readStoredSessionSettings} in the real app — injectable so a test can fake the disk read without a real `sessionsRoot`. */
+    getSessionSettings: (sessionId: string) => Promise<SessionSettings | null>;
+  },
 ): DigestProviderResolver {
-  return ((profile) =>
-    deps.resolveProviderWithMode(profile, deps.getGlobalReasoningMode())) as DigestProviderResolver;
+  return (async (sessionId, profile) => {
+    const sessionSettings = await deps.getSessionSettings(sessionId);
+    return deps.resolveProviderWithMode(
+      profile,
+      sessionSettings?.reasoningMode ?? deps.getGlobalReasoningMode(),
+      sessionSettings?.localReasoningModelId,
+    );
+  }) as DigestProviderResolver;
+}
+
+/**
+ * The disk read {@link buildDigestProviderResolver} above is built on: a
+ * *named* session's own recorded `SessionSettings`, `null` when that
+ * session has none recorded (an older session written before the field
+ * existed) or an unreadable/nonexistent/corrupt record `isSessionSettings`
+ * rejects — the exact same validation `SessionManager.getCurrentSession()`
+ * applies to the *live* session's record, applied here to a session named
+ * by id instead of "whichever one is current." `index.ts`'s `bootstrap()`
+ * wires this in as `buildDigestProviderResolver`'s `getSessionSettings`
+ * dependency.
+ */
+export async function readStoredSessionSettings(
+  sessionsRoot: string,
+  sessionId: string,
+): Promise<SessionSettings | null> {
+  const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+  if (!metadata || !isSessionSettings(metadata.settings)) return null;
+  return metadata.settings;
 }
 
 /**
@@ -255,7 +345,10 @@ type RunDigestFn = (
   deps: {
     sessionsRoot: string;
     profilesRoot: string;
-    resolveProvider: (profile: DigestProfileForProvider) => Promise<ReasoningSessionResult>;
+    resolveProvider: (
+      sessionId: string,
+      profile: DigestProfileForProvider,
+    ) => Promise<ReasoningSessionResult>;
   },
 ) => Promise<DigestRunOutcome>;
 

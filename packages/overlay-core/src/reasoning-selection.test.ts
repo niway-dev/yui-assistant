@@ -11,13 +11,19 @@ import {
 } from "./reasoning-selection";
 
 describe("reasoning-selection (D12/D14 — two independent axes plus the per-profile model override)", () => {
-  describe("defaults (D14: transcribe locally, reason in the cloud)", () => {
+  describe("defaults (D14, amended by ADR-0018: both halves run on this machine)", () => {
     it("default transcription mode is local-whisper", () => {
       expect(DEFAULT_TRANSCRIPTION_MODE).toBe("local-whisper");
     });
 
-    it("default reasoning mode is gemini", () => {
-      expect(DEFAULT_REASONING_MODE).toBe("gemini");
+    /**
+     * The rule worth keeping past this constant: a default must name
+     * something a fresh install can actually reach. No Gemini API key exists
+     * on a machine nobody has configured, so `gemini` here meant every job
+     * resolving against the stored default failed for want of a credential.
+     */
+    it("default reasoning mode is local-llama, not a provider that needs a key", () => {
+      expect(DEFAULT_REASONING_MODE).toBe("local-llama");
     });
   });
 

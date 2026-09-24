@@ -55,7 +55,10 @@ describe("SettingsStore", () => {
     captureDisplayId: null,
     hasCompletedOnboarding: false,
     transcriptionMode: "local-whisper",
-    reasoningMode: "gemini",
+    // Both halves run on this machine by default (ADR-0018): a fresh install
+    // holds no Gemini API key, so defaulting to that provider shipped the app
+    // pointing at something it could not reach.
+    reasoningMode: "local-llama",
     transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",

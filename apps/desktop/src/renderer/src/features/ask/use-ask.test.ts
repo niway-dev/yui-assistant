@@ -2,18 +2,17 @@ import { createElement, type ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nRoot } from "@renderer/app/i18n-root";
-import { SettingsProvider } from "@renderer/app/settings-context";
+import { hydrateSettings } from "@renderer/app/settings-store";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS } from "@renderer/test/render";
 import { useAsk } from "./use-ask";
 
 /** `useAsk` reads translations, so every `renderHook` in this file needs an i18n context — the same one `main.tsx` mounts, minus the providers this hook never touches. */
+hydrateSettings(DEFAULT_SETTINGS);
+
 function wrapper({ children }: { children: ReactNode }) {
-  return createElement(SettingsProvider, {
-    initialSettings: DEFAULT_SETTINGS,
-    children: createElement(I18nRoot, { children }),
-  });
+  return createElement(I18nRoot, { children });
 }
 
 describe("useAsk", () => {

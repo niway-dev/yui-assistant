@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { CaptureVisibilityProvider } from "@renderer/app/capture-visibility-context";
 import { ClickThroughProvider } from "@renderer/app/click-through-context";
 import { I18nRoot } from "@renderer/app/i18n-root";
-import { SettingsProvider } from "@renderer/app/settings-context";
+import { hydrateSettings } from "@renderer/app/settings-store";
 import { ShortcutsProvider } from "@renderer/app/shortcuts-context";
 import {
   DEFAULT_LLM_MODEL_ID,
@@ -21,7 +21,7 @@ import {
  * tests need exactly that: feeding `<ThreadView>` a growing `events` array
  * against one continuous mount, simulating live arrival. `useTranslations()`
  * (used throughout `features/thread/`) needs `<I18nRoot>`, which itself
- * needs `<SettingsProvider>` and a fake `window.api` — install one with
+ * needs hydrated settings and a fake `window.api` — install one with
  * `installFakeApi()` before rendering.
  */
 export const TEST_SHORTCUTS: ShortcutSettings = Object.fromEntries(
@@ -46,21 +46,20 @@ export const TEST_SETTINGS: AppSettings = {
   recapReasoningMode: "local-llama",
 };
 
+// Seeded once at module scope, the way `main.tsx` seeds before its first
+// paint — these providers render, they do not provide settings (ADR-0018).
+hydrateSettings(TEST_SETTINGS);
+
 export function ThreadTestProviders({ children }: { children: ReactNode }) {
   return (
-    <SettingsProvider initialSettings={TEST_SETTINGS}>
-      <I18nRoot>
-        <CaptureVisibilityProvider initialCaptureVisible={false}>
-          <ClickThroughProvider initialClickThrough={false}>
-            <ShortcutsProvider
-              initialShortcuts={TEST_SHORTCUTS}
-              initialStatus={TEST_SHORTCUT_STATUS}
-            >
-              {children}
-            </ShortcutsProvider>
-          </ClickThroughProvider>
-        </CaptureVisibilityProvider>
-      </I18nRoot>
-    </SettingsProvider>
+    <I18nRoot>
+      <CaptureVisibilityProvider initialCaptureVisible={false}>
+        <ClickThroughProvider initialClickThrough={false}>
+          <ShortcutsProvider initialShortcuts={TEST_SHORTCUTS} initialStatus={TEST_SHORTCUT_STATUS}>
+            {children}
+          </ShortcutsProvider>
+        </ClickThroughProvider>
+      </CaptureVisibilityProvider>
+    </I18nRoot>
   );
 }

@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS } from "@renderer/test/render";
 import { I18nRoot } from "./i18n-root";
-import { SettingsProvider } from "./settings-context";
+import { hydrateSettings, subscribeToSettings } from "./settings-store";
 
 /**
  * The guarantee under test: a consumer of `useLocale()` re-renders when the
@@ -53,15 +53,13 @@ function Switcher() {
 function Harness() {
   const [tick, setTick] = useState(0);
   return (
-    <SettingsProvider initialSettings={DEFAULT_SETTINGS}>
-      <I18nRoot>
-        <Probe />
-        <Switcher />
-        <button type="button" onClick={() => setTick((n) => n + 1)}>
-          re-render {tick}
-        </button>
-      </I18nRoot>
-    </SettingsProvider>
+    <I18nRoot>
+      <Probe />
+      <Switcher />
+      <button type="button" onClick={() => setTick((n) => n + 1)}>
+        re-render {tick}
+      </button>
+    </I18nRoot>
   );
 }
 
@@ -69,6 +67,10 @@ describe("I18nRoot — what re-renders a useLocale() consumer", () => {
   beforeEach(() => {
     probeRenders = 0;
     installFakeApi();
+    // What `main.tsx` does before its first paint: seed the store, then follow
+    // main's broadcasts. The tests below render only the i18n half.
+    hydrateSettings(DEFAULT_SETTINGS);
+    subscribeToSettings();
   });
 
   it("does not re-render a memoised consumer when the providers above it re-render", async () => {
@@ -98,14 +100,17 @@ describe("I18nRoot — what re-renders a useLocale() consumer", () => {
   it("subscribes to settings changes once, however often the providers re-render", async () => {
     const user = userEvent.setup();
     const onChanged = vi.spyOn(window.api.settings, "onChanged");
+    // Re-installed after the spy so this assertion can see it; it replaces the
+    // one `beforeEach` made rather than adding a second.
+    subscribeToSettings();
     render(<Harness />);
 
     await user.click(screen.getByRole("button", { name: /re-render/ }));
     await user.click(screen.getByRole("button", { name: /re-render/ }));
 
-    // Two subscribers, each once: `SettingsProvider` and `I18nRoot`. Before the
-    // fix `I18nRoot` tore its subscription down and set it back up on every
-    // one of those re-renders.
+    // Two subscribers, each once: the settings store and `I18nRoot`. Before
+    // the fix `I18nRoot` tore its subscription down and set it back up on
+    // every one of those re-renders.
     expect(onChanged).toHaveBeenCalledTimes(2);
   });
 
@@ -159,6 +164,10 @@ describe("I18nProvider — with a host that passes inline callbacks", () => {
   beforeEach(() => {
     probeRenders = 0;
     installFakeApi();
+    // What `main.tsx` does before its first paint: seed the store, then follow
+    // main's broadcasts. The tests below render only the i18n half.
+    hydrateSettings(DEFAULT_SETTINGS);
+    subscribeToSettings();
   });
 
   it("does not re-render a memoised useLocale() consumer when the host re-renders", async () => {

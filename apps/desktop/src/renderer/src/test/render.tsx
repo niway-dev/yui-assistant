@@ -4,7 +4,7 @@ import { CaptureVisibilityProvider } from "@renderer/app/capture-visibility-cont
 import { ClickThroughProvider } from "@renderer/app/click-through-context";
 import { I18nRoot } from "@renderer/app/i18n-root";
 import { PlatformProvider } from "@renderer/app/platform-context";
-import { SettingsProvider } from "@renderer/app/settings-context";
+import { hydrateSettings } from "@renderer/app/settings-store";
 import { ShortcutsProvider } from "@renderer/app/shortcuts-context";
 import { SessionProvider } from "@renderer/features/session/session-context";
 import {
@@ -60,19 +60,22 @@ export function renderWithProviders(
   shortcutStatus: Record<ShortcutAction, boolean> = DEFAULT_STATUS,
   platform: Platform = "mac",
 ) {
+  // Seeds the settings store before anything renders, exactly as `main.tsx`
+  // does — a plain call, not a provider in the tree (ADR-0018). Re-seeding on
+  // every render keeps each test isolated from settings a previous one wrote.
+  hydrateSettings(settings);
+
   return rtlRender(
     <PlatformProvider initialPlatform={platform}>
-      <SettingsProvider initialSettings={settings}>
-        <I18nRoot>
-          <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
-            <ClickThroughProvider initialClickThrough={clickThrough}>
-              <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
-                <SessionProvider>{ui}</SessionProvider>
-              </ShortcutsProvider>
-            </ClickThroughProvider>
-          </CaptureVisibilityProvider>
-        </I18nRoot>
-      </SettingsProvider>
+      <I18nRoot>
+        <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
+          <ClickThroughProvider initialClickThrough={clickThrough}>
+            <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
+              <SessionProvider>{ui}</SessionProvider>
+            </ShortcutsProvider>
+          </ClickThroughProvider>
+        </CaptureVisibilityProvider>
+      </I18nRoot>
     </PlatformProvider>,
   );
 }

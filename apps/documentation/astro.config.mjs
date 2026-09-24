@@ -28,6 +28,7 @@ export default defineConfig({
             { slug: "desktop/invented-text" },
             { slug: "desktop/transcription-engines" },
             { slug: "desktop/measuring-transcription" },
+            { slug: "desktop/settings-and-memory" },
           ],
         },
         {

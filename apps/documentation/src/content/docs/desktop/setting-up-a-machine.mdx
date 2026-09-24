@@ -87,13 +87,19 @@ That line is the answer to "am I really testing what I think I am testing" —
 ## Choosing what runs
 
 - **Home**, before a session: the engine _and_ its model as one choice, each
-  option showing its size and language coverage; the model chosen there applies
-  to that session only.
-- **Settings**: the defaults a new session inherits — transcription engine and
-  model, language model, and recap model.
+  option showing its size and language coverage. **What you pick is
+  remembered** — the next session starts with it (ADR-0018).
+- **Settings**: the same values, as the defaults a new session inherits, plus
+  the language model and the recap model.
+
+The two are views of one setting, not an override and a default. A session
+still freezes what it runs the moment it starts, so changing a setting
+mid-call cannot reach the call already in progress — see
+[What the app remembers](/desktop/settings-and-memory/).
 
 A model that is not installed still appears, marked as such, with the command
-that installs it. Hiding it would hide the gap.
+that installs it. Hiding it would hide the gap — it just no longer leads the
+list, since a list's first entry reads as the recommended one.
 
 ## Useful paths
 

@@ -378,9 +378,11 @@
     "empty": "Todavía no hay sesiones — inicia una desde Inicio y pulsa Detener para verla aquí.",
     "digestNotStarted": "Sin resumen",
     "digestPending": "Resumiendo…",
+    "digestPendingError": "Esperando para reintentar…",
     "digestComplete": "Resumido",
     "digestRefused": "Confidencial — sin resumir",
     "digestFailed": "Resumen fallido",
+    "digestLastError": "El último intento falló: {message}",
     "detailTitle": "Sesión de {profileSlug}",
     "generateDigestButton": "Generar resumen"
   },

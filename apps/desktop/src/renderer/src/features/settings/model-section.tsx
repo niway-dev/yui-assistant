@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { ModelState } from "@shared/types";
-import { useSettings } from "@renderer/app/settings-context";
+import { useSettings } from "@renderer/app/settings-store";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";

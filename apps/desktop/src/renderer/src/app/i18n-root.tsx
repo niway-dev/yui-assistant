@@ -1,6 +1,6 @@
 import { useCallback, type ReactNode } from "react";
 import { I18nProvider, messages, type Locale } from "@invisible-assistant/i18n";
-import { useSettings } from "./settings-context";
+import { useSettings } from "./settings-store";
 
 /**
  * `I18nProvider` owns no storage by design — it takes `onLocaleChange` to persist
@@ -13,7 +13,7 @@ import { useSettings } from "./settings-context";
  * once at mount — but a host handing in a fresh arrow on every render is still
  * the shape that made every `useLocale()` consumer re-render with this
  * component, and hygiene at the seam costs nothing. `setLocale` is itself
- * stable (`settings-context.tsx`), so the persist callback is created once.
+ * stable (`settings-store.ts`), so the persist callback is created once.
  */
 export function I18nRoot({ children }: { children: ReactNode }) {
   const { settings, setLocale } = useSettings();

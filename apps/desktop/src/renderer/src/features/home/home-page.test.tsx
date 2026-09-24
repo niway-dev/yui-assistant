@@ -196,7 +196,7 @@ describe("HomePage", () => {
     expect(screen.getByText(t.answerModelHint)).toBeInTheDocument();
   });
 
-  it("starts the session with the local model picked on Home, leaving the Settings default untouched", async () => {
+  it("starts the session with the local model picked on Home, and remembers it", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       profiles: [{ name: "Acme — renewal call" }],
@@ -221,7 +221,10 @@ describe("HomePage", () => {
         localReasoningModelId: "qwen3.5-2b-instruct",
       }),
     );
-    expect(state.settings.localReasoningModelId).toBe(DEFAULT_SETTINGS.localReasoningModelId);
+    // ADR-0018: the choice is stored, so the next session — and the digest,
+    // which reads stored settings — start from it too.
+    await waitFor(() => expect(state.settings.localReasoningModelId).toBe("qwen3.5-2b-instruct"));
+    expect(state.settings.reasoningMode).toBe("local-llama");
   });
 
   it("shows the profile select with its name and the summary counts from profiles.get", async () => {
@@ -314,7 +317,15 @@ describe("HomePage", () => {
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
   });
 
-  it("never writes the draft back to global settings while editing it", async () => {
+  /**
+   * The rule, stated once here because it governs every control on this card
+   * (ADR-0018): editing Home edits the stored settings. It used to edit a
+   * private copy that was discarded with the window, which meant the same
+   * choices were re-made before every session and the stored values — the
+   * ones unattended jobs like the post-session digest resolve against —
+   * stayed on something nobody had picked.
+   */
+  it("remembers what was edited here, so the next session starts with it", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
     renderHome();
@@ -322,7 +333,7 @@ describe("HomePage", () => {
     const systemButton = await screen.findByRole("button", { name: "System" });
     await user.click(systemButton);
 
-    expect(state.settings.audioMode).toBe("both");
+    await waitFor(() => expect(state.settings.audioMode).toBe("system"));
   });
 
   it("starts a session with the draft's settings and shows 'Preparing…' while pending", async () => {
@@ -380,7 +391,7 @@ describe("HomePage", () => {
   });
 
   describe("the transcription engine", () => {
-    it("carries the session's own engine and model into session:start, without touching the defaults", async () => {
+    it("carries the chosen engine into session:start, and remembers it", async () => {
       // Start needs a profile; the fake seeds none by default.
       const api = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
       renderHome();
@@ -394,8 +405,8 @@ describe("HomePage", () => {
           transcriptionMode: "local-parakeet",
         }),
       );
-      // A per-session choice is exactly that: Settings still holds Whisper.
-      expect(api.settings.transcriptionMode).toBe("local-whisper");
+      // And it is remembered — this is the choice that kept resetting.
+      await waitFor(() => expect(api.settings.transcriptionMode).toBe("local-parakeet"));
     });
 
     it("carries a Whisper model change the same way", async () => {
@@ -412,7 +423,7 @@ describe("HomePage", () => {
           transcriptionModelId: "small.en",
         }),
       );
-      expect(api.settings.transcriptionModelId).toBe("large-v3-turbo");
+      await waitFor(() => expect(api.settings.transcriptionModelId).toBe("small.en"));
     });
 
     it("warns that an English-only model makes the language lock the model's, not the app's", async () => {

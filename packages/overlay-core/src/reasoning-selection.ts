@@ -37,9 +37,27 @@ export function isReasoningMode(value: unknown): value is ReasoningMode {
   return typeof value === "string" && (REASONING_MODES as readonly string[]).includes(value);
 }
 
-/** D14's own documented default combination: transcribe locally, reason in the cloud. */
 export const DEFAULT_TRANSCRIPTION_MODE: TranscriptionMode = "local-whisper";
-export const DEFAULT_REASONING_MODE: ReasoningMode = "gemini";
+
+/**
+ * D14's documented default combination was "transcribe locally, reason in the
+ * cloud". The reasoning half changed on 2026-09-24 (ADR-0018): a fresh
+ * install has no Gemini API key — there is nowhere for one to come from —
+ * so defaulting to `gemini` meant the app shipped pointing at a provider it
+ * could not reach, and every unattended job that resolves against the stored
+ * default failed with "No Gemini API key is configured yet" until somebody
+ * noticed (the post-session digest did exactly that, for every session ever
+ * recorded, until ADR-0019).
+ *
+ * `local-llama` can also be unavailable, on a machine where `setup:local`
+ * has not run — but it fails with an instruction that machine can act on
+ * ("Run bun run setup:local"), and it is what the repository's own setup
+ * installs. A default should name the thing the product is set up to do.
+ *
+ * `gemini` remains a first-class choice; it is simply no longer what someone
+ * who has chosen nothing gets.
+ */
+export const DEFAULT_REASONING_MODE: ReasoningMode = "local-llama";
 
 /** D9's shipped choice, reasoned about in full there — used whenever a profile does not override `model` (D12). */
 export const DEFAULT_GEMINI_MODEL_ID = "gemini-2.5-flash";

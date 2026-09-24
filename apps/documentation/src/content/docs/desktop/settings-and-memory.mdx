@@ -1,0 +1,121 @@
+---
+title: What the app remembers
+description: Which process owns a setting, why the renderer keeps no copy of its own, what a running session freezes, and why the post-session summary used to fail on every session.
+---
+
+Every preference this app stores lives in one file, owned by one process:
+
+```
+~/Library/Application Support/desktop/settings.json
+```
+
+Nothing is kept in the renderer's `localStorage`, and that is a decision
+rather than an omission (ADR-0018).
+
+## Who owns a setting
+
+The main process does. It is the one that **acts** on these values:
+
+| What it decides           | Who reads it                                 |
+| ------------------------- | -------------------------------------------- |
+| Spawn Whisper or Parakeet | `main/transcription/engines.ts`              |
+| Which provider answers    | `main/ai/reasoning-provider.ts`              |
+| Summarise a past session  | `bootstrap()` — **before any window exists** |
+| Draw the dropdown         | the renderer                                 |
+
+Only the last row belongs to the window. A preference kept in the renderer
+would be invisible to every other row — the dropdown would say Parakeet while
+main started Whisper, which is a bug this app has already shipped once and
+fixed.
+
+The last-but-one row is the decisive one. `resumePendingDigests()` runs during
+startup, before the first window is created. A process that has to open a
+window to read its own configuration has the architecture inverted.
+
+## How the window stays in sync
+
+The renderer holds a **mirror**, not a copy — a zustand store
+(`renderer/src/app/settings-store.ts`) with no `persist` middleware, because
+there is nothing for it to persist:
+
+1. Before the first paint, `hydrateSettings()` seeds it with what main read
+   from disk, and `subscribeToSettings()` follows main's broadcasts.
+2. Every setter sends a patch over IPC. Main validates it, writes the file,
+   and returns the result.
+3. The store holds **what came back**, never what it sent — so a value main
+   refused (an unknown model id, a malformed accelerator) cannot sit on screen
+   looking accepted.
+
+A change made in one window therefore reaches the others, because all of them
+are watching the same file through the same process.
+
+The reusable version of this rule — where persisted state belongs once a
+client app has more than one runtime, and when a `persist` middleware _is_ the
+right call — is in the
+[knowledge hub](https://github.com/csdev19/general-knowledge/blob/main/architecture/client-state-persistence.md).
+
+## Home remembers
+
+What you pick on Home is stored. Choose Parakeet, and the next session starts
+with Parakeet.
+
+This changed on 2026-09-24. Home used to edit a private copy that was thrown
+away when the window closed, so the same engine had to be picked before every
+session while the stored default kept a value nobody had chosen. Settings and
+Home are now two views of the same value; the Settings sections still describe
+themselves as what new sessions start with, which stays true.
+
+The profile is the exception — it is chosen per session, every session.
+
+## A session still freezes what it runs
+
+Remembering a choice is not the same as letting it change under a running
+call. When a session starts, `session:start` copies the settings into that
+session's own record:
+
+```json
+// sessions/<id>/session.json
+"settings": {
+  "transcriptionMode": "local-parakeet",
+  "reasoningMode": "local-llama",
+  "localReasoningModelId": "qwen3.5-4b-instruct"
+}
+```
+
+Changing a setting mid-call cannot reach the session already running. That
+guarantee lives in main, so it holds no matter what any window does.
+
+## Why summaries used to fail
+
+That frozen record is also the fix for the longest-standing bug in this app.
+Every post-session summary had failed, on every session ever recorded:
+
+```json
+"digest": { "status": "failed", "attempts": 3,
+            "lastError": "No Gemini API key is configured yet — add one in Settings before asking." }
+```
+
+Including sessions whose own record said `reasoningMode: "local-llama"`. A
+session that ran entirely on this machine still tried to summarise itself
+through a cloud provider with no key.
+
+The summary resolved against the **global default** instead of the session's
+own record. It now reads the record (ADR-0019): a digest for a session is
+resolved with that session's recorded mode and model, falling back to the
+global default only for sessions recorded before the field existed.
+
+A summary that already failed three times is terminal. **"Generate summary" in
+History resets it**, and the retry now resolves correctly — so a local session
+can finally be summarised on a machine with no Gemini key.
+
+## Defaults name something reachable
+
+A fresh install used to default to Gemini for answers, with no key and no way
+to obtain one — so anything resolving against that default failed until
+somebody noticed. The default is now `local-llama`: it can also be missing,
+but it fails with an instruction the machine can act on, and it is what
+`setup:local` installs.
+
+For the same reason, an engine whose runtime is not installed no longer leads
+either list. It still appears, saying so — hiding the gap would hide the fix —
+it simply does not go first.

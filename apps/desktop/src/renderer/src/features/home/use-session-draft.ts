@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_LLM_MODEL_ID,
   type AudioMode,
@@ -6,10 +6,10 @@ import {
   type SessionSettings,
   type TranscriptionMode,
 } from "@shared/types";
-import { useSettings } from "@renderer/app/settings-context";
+import { useSettings } from "@renderer/app/settings-store";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 
-/** The per-session copy of the defaults, edited in place and never written back (spec "Per-session settings versus defaults"). */
+/** What Home offers before a session starts: the stored settings the session will run with, plus the profile. */
 export interface SessionDraft {
   settings: SessionSettings;
   profileSlug: string;
@@ -24,47 +24,54 @@ export interface SessionDraft {
   setTranscription(mode: TranscriptionMode, modelId?: string): void;
   setCaptureDisplayId(id: string | null): void;
   setReasoningMode(mode: ReasoningMode): void;
-  /** Answers this session with the given local model; Settings keeps the default. */
+  /** Answers with the given local model, moving the mode with it. */
   setLocalReasoningModel(modelId: string): void;
 }
 
 /**
- * Home's own local copy of the capture/engine settings a session
- * cares about — seeded once from `useSettings().settings` through the same
- * shape main's own `sessionSettingsFrom` (`src/main/session/session-manager.ts`)
- * copies. That function is not imported here: the renderer never imports
- * main-process code, so these are the same fields, copied rather than
- * shared.
+ * Home's capture/engine controls, over the stored settings themselves.
  *
- * Every edit stays in this hook's own `useState` and is never routed back
- * through `useSettings()`'s setters — a session's settings are a snapshot,
- * not a live mirror of the global defaults (spec "Per-session settings
- * versus defaults"): changing them here must never change what the next
- * session starts with.
+ * **These choices are remembered** (ADR-0018). Until 2026-09-24 this hook
+ * kept a private `useState` copy seeded from settings and deliberately never
+ * wrote back, so Home was a per-session override and the stored defaults
+ * only ever changed in Settings. In practice that second screen went
+ * unfound: every session began by re-picking the same engine and the same
+ * local model, while the stored defaults kept values their owner had never
+ * chosen. That is also what broke the post-session summary — the digest
+ * resolves against *stored* values, not against what someone typed into Home
+ * before a call, so a session that ran entirely on this machine still tried
+ * to summarise itself through Gemini and failed for want of an API key
+ * (ADR-0019). Writing the choice down fixes both, and it is what "pick up
+ * where you left off" already implies everywhere else on this screen.
  *
- * `profileSlug` defaults to the first profile `useProfiles()` resolves
- * (profiles load asynchronously, so this follows the list until the person
- * picks one explicitly — tracked by `touchedRef` so a later profile-list
- * refresh never silently overrides their choice).
+ * A session is still a *snapshot*: `session:start` copies these values into
+ * the session's own `session.json`, and changing a setting mid-call cannot
+ * reach the session already running (`session-manager.ts`'s
+ * `sessionSettingsFrom`). That is the guarantee the old private copy was
+ * protecting, and it lives in main, where it holds no matter what this
+ * screen does.
+ *
+ * Each setter therefore goes through `useSettings()` — over IPC to main,
+ * which sanitises and persists it. The renderer keeps no second copy of a
+ * preference; `settings-store.ts`'s own comment explains why there is no
+ * `persist` middleware under it.
+ *
+ * `profileSlug` is the exception, because it is not a stored preference at
+ * all. It defaults to the first profile `useProfiles()` resolves (profiles
+ * load asynchronously, so this follows the list until the person picks one
+ * explicitly — tracked by `touchedRef` so a later profile-list refresh never
+ * silently overrides their choice).
  */
 export function useSessionDraft(): SessionDraft {
-  const { settings } = useSettings();
+  const {
+    settings,
+    setAudioMode,
+    setTranscription,
+    setCaptureDisplayId,
+    setReasoningMode,
+    setLocalReasoningModelId,
+  } = useSettings();
   const { profiles } = useProfiles();
-
-  const [draft, setDraft] = useState<SessionSettings>(() => ({
-    audioMode: settings.audioMode,
-    captureDisplayId: settings.captureDisplayId,
-    transcriptionMode: settings.transcriptionMode,
-    transcriptionModelId: settings.transcriptionModelId,
-    reasoningMode: settings.reasoningMode,
-    // `AppSettings.localReasoningModelId` is typed as always present, but a
-    // settings record stored before the field existed (or read past the
-    // store's own sanitize()) can still reach this hook without it — falling
-    // back to the catalog default here keeps the draft's model id in sync
-    // with `reasoningMode: "local-llama"` so the Answers select never shows
-    // Gemini while the draft says local (P2-c review item).
-    localReasoningModelId: settings.localReasoningModelId ?? DEFAULT_LLM_MODEL_ID,
-  }));
 
   const [profileSlug, setProfileSlugState] = useState("");
   const touchedRef = useRef(false);
@@ -80,42 +87,48 @@ export function useSessionDraft(): SessionDraft {
     setProfileSlugState(slug);
   }, []);
 
-  const setAudioMode = useCallback((mode: AudioMode) => {
-    setDraft((previous) => ({ ...previous, audioMode: mode }));
-  }, []);
+  /**
+   * Picking a local model also moves the mode to `local-llama` — one gesture,
+   * one meaning. Awaited in order rather than fired together so the stored
+   * settings never sit, even briefly, naming a local model while still
+   * answering with Gemini.
+   */
+  const setLocalReasoningModel = useCallback(
+    (modelId: string) => {
+      void setLocalReasoningModelId(modelId).then(() => setReasoningMode("local-llama"));
+    },
+    [setLocalReasoningModelId, setReasoningMode],
+  );
 
-  const setTranscription = useCallback((mode: TranscriptionMode, modelId?: string) => {
-    setDraft((previous) => ({
-      ...previous,
-      transcriptionMode: mode,
-      ...(modelId === undefined ? {} : { transcriptionModelId: modelId }),
-    }));
-  }, []);
-
-  const setCaptureDisplayId = useCallback((id: string | null) => {
-    setDraft((previous) => ({ ...previous, captureDisplayId: id }));
-  }, []);
-
-  const setReasoningMode = useCallback((mode: ReasoningMode) => {
-    setDraft((previous) => ({ ...previous, reasoningMode: mode }));
-  }, []);
-
-  const setLocalReasoningModel = useCallback((modelId: string) => {
-    setDraft((previous) => ({
-      ...previous,
-      reasoningMode: "local-llama",
-      localReasoningModelId: modelId,
-    }));
-  }, []);
+  // The same fields, in the same shape, main's own `sessionSettingsFrom`
+  // (`src/main/session/session-manager.ts`) copies into `session.json`. That
+  // function is not imported here: the renderer never imports main-process
+  // code, so these are the same fields, copied rather than shared.
+  const sessionSettings = useMemo<SessionSettings>(
+    () => ({
+      audioMode: settings.audioMode,
+      captureDisplayId: settings.captureDisplayId,
+      transcriptionMode: settings.transcriptionMode,
+      transcriptionModelId: settings.transcriptionModelId,
+      reasoningMode: settings.reasoningMode,
+      // `AppSettings.localReasoningModelId` is typed as always present, but a
+      // settings record stored before the field existed (or read past the
+      // store's own sanitize()) can still reach here without it — falling
+      // back to the catalog default keeps the Answers select from showing
+      // Gemini while the settings say local (P2-c review item).
+      localReasoningModelId: settings.localReasoningModelId ?? DEFAULT_LLM_MODEL_ID,
+    }),
+    [settings],
+  );
 
   return {
-    settings: draft,
+    settings: sessionSettings,
     profileSlug,
     setProfileSlug,
-    setAudioMode,
-    setTranscription,
-    setCaptureDisplayId,
-    setReasoningMode,
+    setAudioMode: (mode) => void setAudioMode(mode),
+    setTranscription: (mode, modelId) => void setTranscription(mode, modelId),
+    setCaptureDisplayId: (id) => void setCaptureDisplayId(id),
+    setReasoningMode: (mode) => void setReasoningMode(mode),
     setLocalReasoningModel,
   };
 }

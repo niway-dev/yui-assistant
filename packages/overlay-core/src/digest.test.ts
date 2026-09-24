@@ -154,6 +154,31 @@ describe("runSessionDigest", () => {
     expect(outcome).toEqual({ kind: "skipped", reason: "not-found" });
   });
 
+  // apps/desktop's `buildDigestProviderResolver` (session-manager.ts) needs
+  // to know *which* session it is resolving a reasoning mode for, so it can
+  // read that session's own recorded settings instead of the live session's
+  // or the global default's — this only works if `runSessionDigest` always
+  // passes the exact sessionId it was called with, never something else.
+  it("calls resolveProvider with the exact sessionId being digested, not just the profile", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port: fakePort("done"),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await runSessionDigest(sessionId, { sessionsRoot, profilesRoot, resolveProvider });
+
+    expect(resolveProvider).toHaveBeenCalledWith(
+      sessionId,
+      expect.objectContaining({ slug: profile.slug }),
+    );
+  });
+
   it("on success: marks the digest complete, appends the real summary to history.md, and increments attempts exactly once", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const sessionId = await makeClosedSession(profile.slug);
@@ -257,7 +282,7 @@ describe("runSessionDigest", () => {
       // resolveReasoningProvider wires it for both Ask and the digest.
       const buildGeminiPort = vi.fn(() => fakePort("should never be produced"));
       const buildLocalPort = vi.fn(() => ({ ok: false, reason: "unused" }) as const);
-      const resolveProvider = (profileForProvider: DigestProfileForProvider) =>
+      const resolveProvider = (_sessionId: string, profileForProvider: DigestProfileForProvider) =>
         Promise.resolve(
           createReasoningProvider(
             { confidential: profileForProvider.confidential, model: profileForProvider.model },

@@ -1,6 +1,6 @@
 import { useTranslations } from "@invisible-assistant/i18n";
 import { isRunnable, type LlmModelState } from "@shared/types";
-import { useSettings } from "@renderer/app/settings-context";
+import { useSettings } from "@renderer/app/settings-store";
 import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useSession } from "@renderer/features/session/session-context";

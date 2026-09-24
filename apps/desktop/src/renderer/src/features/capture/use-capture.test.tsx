@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsProvider } from "@renderer/app/settings-context";
+import { hydrateSettings } from "@renderer/app/settings-store";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS } from "@renderer/test/render";
 import { captureEngine } from "./capture-engine";
@@ -13,8 +13,10 @@ import { useCapture } from "./use-capture";
 vi.mock("./pcm-tap.worklet?worker&url", () => ({ default: "worklet.js" }));
 
 /** `useCapture` reads the audio mode and display from settings, and nothing else. */
+hydrateSettings(DEFAULT_SETTINGS);
+
 function Providers({ children }: { children: ReactNode }) {
-  return <SettingsProvider initialSettings={DEFAULT_SETTINGS}>{children}</SettingsProvider>;
+  return <>{children}</>;
 }
 
 // The engine is a module singleton that outlives the component (spec §9), so

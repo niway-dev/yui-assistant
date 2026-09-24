@@ -53,6 +53,30 @@ export const TRANSCRIPTION_OPTIONS: readonly TranscriptionOption[] = [
   },
 ];
 
+/**
+ * The same options, with the ones this machine cannot run sunk to the bottom
+ * (ADR-0018).
+ *
+ * A dropdown's first entry is read as the recommended one whether or not it
+ * is selected, so an engine whose runtime is not installed leading the list
+ * points people at the one thing that cannot work. It still *appears* —
+ * hiding it would hide the gap, and the option says how to install it — it
+ * just stops going first.
+ *
+ * `installed` returns `null` while the engine list is still loading: unknown
+ * is not "missing", so an option in that state keeps its catalog position
+ * rather than jumping to the bottom and back as the answer arrives.
+ *
+ * `Array.prototype.sort` is stable, so options that rank equally stay in
+ * catalog order — the order is a demotion, never a reshuffle.
+ */
+export function transcriptionOptionsByAvailability(
+  installed: (mode: TranscriptionMode) => boolean | null,
+): readonly TranscriptionOption[] {
+  const rank = (option: TranscriptionOption): number => (installed(option.mode) === false ? 1 : 0);
+  return [...TRANSCRIPTION_OPTIONS].sort((a, b) => rank(a) - rank(b));
+}
+
 /** The option a stored `(mode, modelId)` pair names, or `null` when nothing matches it. */
 export function transcriptionOptionFor(
   mode: TranscriptionMode,

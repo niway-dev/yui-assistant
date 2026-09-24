@@ -7387,3 +7387,71 @@ were an invented "Thank you." caused by typing and desk knocks.
 - Its per-token confidence is parsed and dropped — D25's real confidence rule
   is a separate change.
 - No orphan-record handling for the sherpa child.
+
+---
+
+## Settings are remembered, and the summary finally works (2026-09-24)
+
+**Branch:** `feat/remembered-session-defaults`.
+**Status:** implemented; ADR-0018, ADR-0019.
+
+### What was wrong
+
+Three reports, one cause. Home's engine/model choice was a per-session draft
+that was never written back, so it reset every launch — and the stored value
+it never reached is the one the post-session digest resolves against. Read off
+disk before any change: **15 of 15 stored sessions had failed their digest**
+with "No Gemini API key is configured yet", including three whose own
+`session.json` recorded `reasoningMode: "local-llama"`. The stored default was
+`gemini` because `DEFAULT_REASONING_MODE` was, and a fresh install has no key
+and no way to get one.
+
+### What was built
+
+- **`app/settings-store.ts`** — a zustand store replaces `SettingsProvider`.
+  No `persist` middleware: main owns and validates the file, so each setter
+  round-trips through `settings:update` and the store holds what came back,
+  never the optimistic patch. Seeded by `hydrateSettings()` before the first
+  paint; `subscribeToSettings()` follows main's broadcasts. Reading it
+  unhydrated throws rather than rendering plausible defaults.
+- **`useSessionDraft` writes through.** Home and the Settings sections are two
+  views of one value. `profileSlug` stays per-session. The snapshot guarantee
+  is untouched — it lives in `sessionSettingsFrom`, in main.
+- **`DEFAULT_REASONING_MODE` is `local-llama`.** A default must name something
+  a fresh install can reach.
+- **`transcriptionOptionsByAvailability`** sinks a not-installed engine to the
+  bottom of both lists; Home's Answers list puts local models above Gemini.
+  Nothing is hidden.
+- **The digest resolves against the digested session's own record**
+  (ADR-0019). `DigestProviderResolver` takes `(sessionId, profile)` — a
+  required argument, so resolving without naming the session does not compile
+  — and `readStoredSessionSettings` reads that session's `session.json`
+  through the same validation `getCurrentSession()` uses, falling back to the
+  global default only for a pre-field or corrupt record. N1 stays structurally
+  unwritable: the resolver's deps still have no `getCurrentSession`.
+- **History stops claiming work that is not happening.** A `pending` digest
+  with a recorded `lastError` reads as waiting to retry, not "Summarizing…",
+  and its error is surfaced like a failed one's.
+
+### Verification
+
+- `bun run verify` (root): exit 0 — **126 files, 1159 tests passing**, 7 turbo
+  tasks.
+- New tests worth naming: the digest for a session recorded `local-llama`
+  resolves locally while the global says Gemini; a manual retry for session A
+  while session B is live resolves against A's record — with B's mode set
+  equal to the global default, so either wrong source fails the test;
+  `readStoredSessionSettings` against real files (present / missing /
+  pre-field / corrupt); Home remembers each control it edits.
+
+### Not done
+
+- `buildRecapProviderResolver` is deliberately unchanged — Recap is a live,
+  manual action with its own `recapReasoningMode`, not a stored artifact with
+  frozen settings. Reasoning in ADR-0019.
+- No retry affordance for a `pending`-with-error digest; the badge tells the
+  truth about it, but the button stays gated to terminal states.
+- The back catalogue is not re-digested automatically (D24). The 12 sessions
+  at `attempts: 3` need "Generate summary" once each.
+- `DEFAULT_SETTINGS` in `test/render.tsx` still seeds `reasoningMode: "gemini"`
+  — a legitimate machine state, but no longer the product default.
