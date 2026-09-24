@@ -1,5 +1,21 @@
 name: PR Validation
 
+# The universal PR gate: `bun run verify` and nothing else — lint, format check,
+# build the workspace packages, type-check every workspace. It is the exact
+# script the lefthook pre-push hook runs, so "green" means the same thing
+# locally and here, and this job is only the backstop for a bypassed hook.
+#
+# NO TESTS ON THE PR PATH (2026-09-24, cost decision — docs/adr/0020 and
+# docs/backlog/ci-minutes-audit.md). Tests run locally in pre-push
+# (`bun run test:affected`) and on `main` in Desktop CI. Before this change the
+# job also ran every test suite and built web-hono/server-hono: ~4 billed
+# minutes per push, with the desktop suite (80–107 s) duplicated in Desktop CI.
+# The web/API app builds left with it; both apps are inert (ADR-0003) and
+# `check-types` still covers them.
+#
+# REVERSE THIS if red tests reach `main` often enough that a post-merge revert
+# costs more than the ~2 minutes per PR push that running them here would.
+
 on:
   pull_request:
     branches:
@@ -25,29 +41,5 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Lint
-        run: bun run lint
-
-      - name: Check formatting
-        run: bunx oxfmt --check .
-
-      - name: Build packages
-        run: bun run build --filter='@invisible-assistant/*'
-
-      - name: Type check
-        run: bun run check-types
-
-      - name: Test
-        run: bun run test
-
-      - name: Build app
-        working-directory: apps/web-hono
-        env:
-          VITE_SERVER_URL: https://placeholder.example.com
-          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
-          BETTER_AUTH_SECRET: placeholder-secret-for-build-validation
-        run: bun run build
-
-      - name: Build backend
-        working-directory: apps/server-hono
-        run: bun run build
+      - name: Verify
+        run: bun run verify

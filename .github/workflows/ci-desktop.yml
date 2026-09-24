@@ -1,96 +1,66 @@
 name: Desktop CI
 
-# The desktop app's own checks, path-filtered so they only run when the app or a
-# shared package changes. Lint and formatting for the whole repo live in the
-# universal PR Validation workflow.
+# The desktop app's own suite: unit/component tests, the electron-vite build,
+# and the Playwright smoke against the built app. Lint, format and type-check
+# for the whole repo are `bun run verify`, in PR Validation and pre-push.
 #
-# Matrix over macOS/Windows/Linux (docs/execution-plan.md Phase 0): this app is
-# the desktop overlay product from Phase 1 onward, and every risky behaviour in
-# its spec is platform-specific (content protection, system audio, global
-# shortcuts, permissions — 09-reimplementation-reference.md §10). Type-check and
-# unit/component tests run on all three; screen-capture-exclusion itself
-# (Phase 2) is not reliably exercisable in a headless CI runner and stays a
-# per-OS manual checklist regardless of this matrix — see docs/adr/ once Phase 2
-# lands.
+# LADDER RUNG 3 — `push: main` and `desktop-v*` tags, not every PR push
+# (2026-09-24, cost decision; numbers in docs/backlog/ci-minutes-audit.md, the
+# decision in docs/adr/0020, the rules in general-knowledge
+# monorepos/ci-runner-cost.md). Before this change a desktop PR push cost
+# ~20 quota units: PR Validation 4 + this workflow's Linux job 3 + a macOS E2E
+# job 13.1 (0.82 min at 10.3x). What replaced the per-PR signal: lefthook
+# pre-push runs `verify` + the affected tests (desktop's own suite whenever
+# desktop or a package it consumes changed), for free, before anything is
+# shared.
 #
-# NARROWED TO macOS FOR NOW (2026-09-04, product-owner decision): macOS is the
-# only platform being tested by hand at this stage, and the repo is private, so
-# every PR push was paying ~29 billed minutes (Linux 1x + Windows 2x + macOS
-# 10x) for two legs nobody could act on yet. The other two legs are commented
-# out in the matrix below, not deleted — restore them by uncommenting when
-# Windows/Linux work starts (or before an Electron bump, per ADR-0003). The
-# Linux-only steps further down are `if`-gated on the matrix value and simply
-# do not run meanwhile; they are kept so restoring is a one-line change. Note
-# the Windows leg's last full run caught a real Windows-only test bug
-# (docs/progress.md, Phase 4 addendum) — re-enable it before shipping there.
+# Owner of a red run: the repository owner, who merges every PR — GitHub
+# notifies the pusher of a failed `push` run. A red `main` is reverted or fixed
+# forward before the next merge; this workflow is not a decoration.
 #
-# SPLIT INTO A LINUX GATE + A macOS E2E JOB (2026-09-19, cost decision). The
-# account hit its GitHub Actions quota on 2026-09-19 and this workflow was the
-# single largest contributor: in September it ran 43 macOS jobs billing 87
-# minutes, which at the 10.3x macOS multiplier is ~900 of the account's 2,000
-# monthly quota units — about 45% of the whole allowance, for one workflow.
+# ubuntu-latest, NOT macOS: `test:e2e` runs only e2e/app.spec.ts, which has no
+# platform gate (`grep -n "process.platform\|test.skip\|skipIf\|darwin"` is
+# empty). It asserts the main window opens, `require`/`process` are unreachable
+# from the renderer, and one typed IPC call works — true on every OS, and it
+# passed 3/3 on the Linux leg this workflow had before 2026-09-04. The
+# platform-gated specs (capture, transcription-replay, credentials-safe-storage,
+# local-reasoning, overlay-acceptance) never ran in CI and still do not; they
+# need real hardware and stay manual. macOS keeps only signing/notarisation in
+# release-desktop.yml. If a platform-gated spec is ever added to CI, it goes on
+# its own macOS job with a guard test that FAILS off-platform, never skips.
 #
-# What the September data said, measured over all 44 runs via the REST API
-# (`/actions/runs`, `/runs/{id}/jobs`, `/pulls/{n}/files`):
+# `paths` watch only what desktop consumes: its own tree plus i18n,
+# overlay-core and tokens (devDependencies, none of which depends on another
+# workspace package). ADD A LINE HERE when desktop gains a workspace dependency.
+# Path filters are not evaluated for tag pushes, so a release tag always runs.
 #
-#   * The path filter is NOT the problem. Zero of the 44 runs were triggered by
-#     a `packages/**` or `bun.lock` change without `apps/desktop/**` also
-#     changing; 21 of the 23 PRs involved even touched `apps/desktop/src/main`.
-#     Narrowing the filter would have saved nothing, so it is left untouched.
-#   * Moving macOS to `push: main` would NOT have helped either. 36 of the 38
-#     first-parent commits that landed on main in September matched this filter,
-#     so a per-merge trigger costs about as much as the per-PR-push trigger it
-#     would replace, while giving up the pre-merge signal. Rejected.
-#   * The real waste was spending an expensive macOS job on failures a cheap
-#     Linux job catches. 16 of the 17 red runs failed in `Test` — the
-#     unit/component suite, which is platform-independent. Exactly one failed in
-#     E2E, all month.
-#
-# Hence the shape below: `verify` (ubuntu-latest, 1x) runs install + test +
-# build on every push to a PR, and `e2e` (macos-latest, 10.3x) is gated behind
-# it with `needs:`, so a PR whose unit tests are red never starts a macOS
-# runner at all. `Test` is not repeated on macOS. Replayed against September,
-# 43 macOS jobs / 87 billed minutes becomes 28 jobs / 53 minutes — a 40% cut
-# (~900 -> ~550 quota units) against ~90 new Linux minutes (~90 units at 1x),
-# a net saving of roughly 260 quota units a month, ~13% of the allowance.
-#
-# The coverage trade-off, stated plainly: while the unit suite is red, the macOS
-# build and E2E no longer run on that push, so a macOS-only build or E2E
-# regression introduced in the same push stays hidden until the unit tests go
-# green. It is deferred, not lost — it surfaces on the next push of the same PR,
-# still before merge. Nothing moves to merge-time. The `draft == false` guard
-# skips iteration pushes on draft PRs; September had no draft PRs, so it saved
-# nothing historically and is here for the habit of opening work as a draft,
-# where it removes the pushes that supersede each other (22 of September's 44
-# runs, 43 of its 87 macOS minutes).
-#
-# REVERSE THIS if the E2E suite starts catching regressions the unit suite does
-# not: if in any month more than ~2 red runs fail in E2E while `Test` is green,
-# the `needs:` gate is costing signal and `e2e` should run unconditionally
-# again. The next lever, if macOS minutes still hurt: skip the bun cache SAVE on
-# macOS PR runs (restore only), worth a further ~7 minutes a month.
+# REVERSE THIS (back to `pull_request`, rung 1–2) if red runs on `main` start
+# costing more than the ~5 units per PR push that pre-merge runs would: more
+# than ~2 reverts a month caused by a failure this workflow would have caught.
+# Windows/Linux product legs return as a matrix when that platform work starts.
 
 on:
-  pull_request:
+  push:
     branches:
       - main
+    tags:
+      - "desktop-v*.*.*"
     paths:
       - "apps/desktop/**"
-      - "packages/**"
+      - "packages/i18n/**"
+      - "packages/overlay-core/**"
+      - "packages/tokens/**"
       - "bun.lock"
       - ".github/workflows/ci-desktop.yml"
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # The platform-independent half, on the 1x runner. This is the gate: it is
-  # where 16 of September's 17 failures were caught, and `build` runs the
-  # type-check plus electron-vite, so a workspace package that fails to bundle
-  # into the main process still fails here.
-  verify:
-    name: Type-check, test & build (ubuntu-latest)
+  desktop:
+    name: Test, build & E2E smoke (ubuntu-latest)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -112,84 +82,29 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # The workspace packages this app uses (i18n, tokens) resolve from
-      # source, so no package build step is needed first.
+      # The workspace packages this app uses (i18n, overlay-core, tokens)
+      # resolve from source, so no package build step is needed first.
       - name: Test
         working-directory: apps/desktop
         run: bun run test
 
-      # `build` runs the type-check first, then electron-vite. It is the real
-      # check that the workspace packages bundle correctly into the main process
-      # — a type-check alone would not catch that.
-      - name: Build
-        working-directory: apps/desktop
-        run: bun run build
-
-  # The platform-specific half. Several specs gate on the platform and would
-  # silently skip rather than fail elsewhere (e2e/capture.spec.ts,
-  # e2e/transcription-replay.spec.ts, e2e/credentials-safe-storage.spec.ts), so
-  # this genuinely needs macOS. `build` is repeated here because `test:e2e`
-  # drives the built `out/` and build artifacts are not shared across runners.
-  e2e:
-    name: E2E (Playwright, built app) (${{ matrix.os }})
-    needs: verify
-    if: github.event.pull_request.draft == false
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # See the header comment: narrowed to macOS for now, restore by
-        # uncommenting.
-        os:
-          - macos-latest
-          # - windows-latest
-          # - ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.4
-
-      - name: Cache bun dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build
-        working-directory: apps/desktop
-        run: bun run build
-
       # Playwright drives the electron binary directly via CDP — no browser
       # download, but Chromium's shared libraries (libnss3, libgbm, …) still
-      # need to be present on the runner, and there is no display to attach to.
-      - name: Install Playwright system dependencies (Linux)
-        if: matrix.os == 'ubuntu-latest'
+      # need to be present on the runner, and there is no display to attach
+      # to. The binary itself is not downloaded by `bun install` (no
+      # postinstall); `test:e2e` fetches it with `setup:electron`.
+      - name: Install Playwright system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb
           bunx playwright install-deps chromium
 
-      # Playwright + Electron E2E smoke test (docs/execution-plan.md Phase 1):
-      # launches the BUILT app and asserts the window exists and the renderer
-      # cannot reach Node. `xvfb-run` gives Linux a virtual display to open a
-      # window on; `--no-sandbox` (set inside e2e/app.spec.ts when `CI` is set)
-      # works around the missing SUID sandbox helper on headless runners — see
+      # `test:e2e` runs `setup:electron`, then `build` (type-check +
+      # electron-vite — the real check that the workspace packages bundle into
+      # the main process), then the smoke. One build, not two. `xvfb-run` gives
+      # Linux a virtual display; `--no-sandbox` (set inside e2e/app.spec.ts when
+      # `CI` is set) works around the missing SUID sandbox helper — see
       # general-knowledge/monorepos/pr-checks.md.
-      - name: E2E (Playwright, built app) — Linux
-        if: matrix.os == 'ubuntu-latest'
+      - name: Build & E2E (Playwright, built app)
         working-directory: apps/desktop
         run: xvfb-run --auto-servernum bun run test:e2e
-
-      - name: E2E (Playwright, built app)
-        if: matrix.os != 'ubuntu-latest'
-        working-directory: apps/desktop
-        run: bun run test:e2e

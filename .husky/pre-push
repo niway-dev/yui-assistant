@@ -1,7 +1,0 @@
-#!/usr/bin/env sh
-. "$(dirname "$0")/_/husky.sh"
-
-# A real gate, identical to CI: lint, format check (no silent auto-fix on
-# push), type-check, tests. `git push --no-verify` is the only way around it.
-# See docs/execution-plan.md Phase 0.
-bun run verify
