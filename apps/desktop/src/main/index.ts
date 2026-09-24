@@ -47,6 +47,7 @@ import {
   buildAskProviderResolver,
   buildDigestProviderResolver,
   buildRecapProviderResolver,
+  readStoredSessionSettings,
   SessionManager,
   sessionSettingsFrom,
 } from "./session/session-manager";
@@ -302,6 +303,16 @@ async function bootstrap(): Promise<void> {
     });
   };
 
+  // docs/execution-plan.md Phase 9: session = folder (D26) — declared here,
+  // ahead of `resolveProviderForDigest` below, because that resolver's own
+  // `getSessionSettings` dependency needs to know where sessions live in
+  // order to read the *digested* session's own recorded settings off disk
+  // (`readStoredSessionSettings`, `session-manager.ts`) — see that
+  // resolver's own comment for why. `sessionManager` itself (which also
+  // needs `sessionsRoot`) is still constructed further down, once the
+  // digest-started/digest-finished broadcast hooks below are ready.
+  const sessionsRoot = join(userData, "sessions");
+
   /**
    * Two separate builders, not one factory returning two closures —
    * `buildDigestProviderResolver`'s `deps` parameter has no
@@ -325,7 +336,11 @@ async function bootstrap(): Promise<void> {
    * (`session-manager.ts`) close that: each is branded, `SessionManagerDeps.resolveProvider`
    * only accepts the digest brand and `AskSessionDeps.resolveProvider`
    * only the Ask one, so swapping the two constants below is a compile
-   * error, not a promise resting on which constant is named which.
+   * error, not a promise resting on which constant is named which. The two
+   * builders' return types now also differ in arity (the digest resolver
+   * takes an explicit `sessionId` — see its own comment), which alone would
+   * catch a swap here; the brand remains what protects Ask against Recap,
+   * whose shape is still identical.
    */
   const resolveProviderForAsk = buildAskProviderResolver({
     getCurrentSession: () => sessionManager.getCurrentSession(),
@@ -334,6 +349,11 @@ async function bootstrap(): Promise<void> {
   });
   const resolveProviderForDigest = buildDigestProviderResolver({
     getGlobalReasoningMode: () => settings.get().reasoningMode,
+    // The digested session's own recorded settings, read by id — never the
+    // live session (see `buildDigestProviderResolver`'s own doc comment for
+    // the full account of why this, and not `getGlobalReasoningMode` alone,
+    // is the actual fix).
+    getSessionSettings: (sessionId) => readStoredSessionSettings(sessionsRoot, sessionId),
     resolveProviderWithMode,
   });
   const resolveProviderForRecap = buildRecapProviderResolver({
@@ -341,19 +361,18 @@ async function bootstrap(): Promise<void> {
     resolveProviderWithMode,
   });
 
-  // docs/execution-plan.md Phase 9: session = folder, and the post-session
-  // digest loop (D17/D24/D26). Replaces Phase 7/8's single fixed placeholder
-  // event log and screenshots directory — every session now gets its own
-  // real, closeable folder under `sessionsRoot`; see `docs/progress.md`'s
-  // Phase 9 entry for the full account of what "close a session" means in
-  // this build (an explicit UI action — Home starts a session, the session
+  // docs/execution-plan.md Phase 9: the post-session digest loop
+  // (D17/D24/D26). Replaces Phase 7/8's single fixed placeholder event log
+  // and screenshots directory — every session now gets its own real,
+  // closeable folder under `sessionsRoot`; see `docs/progress.md`'s Phase 9
+  // entry for the full account of what "close a session" means in this
+  // build (an explicit UI action — Home starts a session, the session
   // widget's Stop closes it).
   //
   // `onDigestStarted`/`onDigestFinished` broadcast to every window directly
   // here (not inside `session.ipc.ts`) because they must be supplied at
   // *construction* time, before `registerSessionIpc` ever runs — see
   // `session.ipc.ts`'s own doc comment for the full reasoning.
-  const sessionsRoot = join(userData, "sessions");
   const sessionManager = new SessionManager({
     sessionsRoot,
     profilesRoot,

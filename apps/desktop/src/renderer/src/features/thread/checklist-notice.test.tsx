@@ -9,7 +9,7 @@ const ROW: ChecklistThreadRow = { kind: "checklist", itemId: "abc123", status: "
 
 describe("ChecklistNotice", () => {
   // ChecklistNotice itself never touches window.api, but renderWithProviders
-  // wraps every component in SettingsProvider/I18nRoot, which do.
+  // wraps every component in I18nRoot over a seeded settings store, which do.
   beforeEach(() => {
     installFakeApi();
   });

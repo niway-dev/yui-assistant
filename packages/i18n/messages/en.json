@@ -378,9 +378,11 @@
     "empty": "No sessions yet — start one from Home, then press Stop to see it here.",
     "digestNotStarted": "No summary",
     "digestPending": "Summarizing…",
+    "digestPendingError": "Waiting to retry…",
     "digestComplete": "Summarized",
     "digestRefused": "Confidential — not summarized",
     "digestFailed": "Summary failed",
+    "digestLastError": "Last attempt failed: {message}",
     "detailTitle": "{profileSlug} session",
     "generateDigestButton": "Generate summary"
   },

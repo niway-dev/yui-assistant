@@ -22,6 +22,31 @@ const FAILED_SESSION: SessionSummary = {
   digest: { status: "failed", attempts: 3, lastError: "boom" },
 };
 
+// The exact shape proven from real session.json files on disk: a digest
+// left `pending` with a recorded `lastError` — a previous attempt already
+// failed (D24's own attempt-cap retry, `digest.ts`'s `recordAttemptFailure`)
+// and nothing is currently summarizing it.
+const PENDING_WITH_ERROR_SESSION: SessionSummary = {
+  sessionId: "s3",
+  profileSlug: "standup",
+  startedAt: 1_700_000_400_000,
+  endedAt: 1_700_000_500_000,
+  digest: {
+    status: "pending",
+    attempts: 1,
+    lastError: "No Gemini API key is configured yet — add one in Settings before asking.",
+  },
+};
+
+// A digest genuinely queued right now — `pending`, no `lastError` on file.
+const PENDING_SESSION: SessionSummary = {
+  sessionId: "s4",
+  profileSlug: "1:1",
+  startedAt: 1_700_000_600_000,
+  endedAt: 1_700_000_700_000,
+  digest: { status: "pending", attempts: 1 },
+};
+
 describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the live view)", () => {
   it("shows an empty state with no stored sessions", async () => {
     installFakeApi({ sessionHistory: [] });
@@ -70,5 +95,42 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     await user.click(generateButton);
 
     await waitFor(() => expect(state.generateDigestCalls).toEqual(["s2"]));
+  });
+
+  // The bug: a `pending` digest with a recorded `lastError` (proven from
+  // real session.json files on disk — 2 of 15 stored sessions sat exactly
+  // here) badged identically to a digest genuinely in flight, claiming work
+  // was in progress when nothing was running.
+  it("badges a pending digest with a recorded error differently from one genuinely in progress", async () => {
+    installFakeApi({ sessionHistory: [PENDING_SESSION, PENDING_WITH_ERROR_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    expect(await screen.findByText("Summarizing…")).toBeInTheDocument();
+    expect(screen.getByText("Waiting to retry…")).toBeInTheDocument();
+    // Never the same text for both — the whole point of the distinction.
+    expect(screen.queryAllByText("Summarizing…")).toHaveLength(1);
+  });
+
+  it("surfaces the recorded lastError for a pending-with-error session, the same as for a failed one", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ sessionHistory: [FAILED_SESSION, PENDING_WITH_ERROR_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByText("standup", { exact: false }));
+    expect(
+      await screen.findByText(/No Gemini API key is configured yet/, { exact: false }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByText("meeting", { exact: false }));
+    expect(await screen.findByText(/boom/, { exact: false })).toBeInTheDocument();
+  });
+
+  it("shows no lastError text for a session whose digest never recorded one", async () => {
+    installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
+    const user = userEvent.setup();
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByText("interview", { exact: false }));
+    expect(screen.queryByText(/last attempt failed/i)).not.toBeInTheDocument();
   });
 });

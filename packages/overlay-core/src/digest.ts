@@ -14,14 +14,22 @@
  * entries (D17: N=20 by default) so the cached stable prefix
  * (`payload.ts`'s `assembleStablePrefix`) cannot grow without bound.
  *
- * **The confidential hard stop is reused, not re-derived.** `resolveProvider`
- * is deliberately the *exact same shape* `apps/desktop/src/main/ai/ask-session.ts`
- * already takes (`(profile) => Promise<ReasoningSessionResult>`), and in the
- * real app it is wired to the exact same `resolveReasoningProvider` an Ask
+ * **The confidential hard stop is reused, not re-derived.** `resolveProvider`'s
+ * *core* — `resolveProviderWithMode`, one layer down in
+ * `apps/desktop/src/main/index.ts` — is deliberately the exact same core
+ * `apps/desktop/src/main/ai/ask-session.ts` already calls, and in the real
+ * app it is wired to the exact same `resolveReasoningProvider` an Ask
  * uses — so a confidential profile's digest is refused by the identical
  * `resolveReasoningAccess` gate (`confidential-policy.ts`), for the
  * identical reason, with zero new confidential-checking logic in this file.
  * See `docs/progress.md`'s Phase 9 entry for the isolated test proving this.
+ * `resolveProvider`'s own outer shape is *not* identical to Ask's, on
+ * purpose: it takes this call's `sessionId` as an explicit first argument
+ * (see the field's own doc below) so it can resolve the reasoning mode a
+ * confidential check even runs against from the digested session's own
+ * recorded settings, never the live session's and never the global default
+ * alone — `apps/desktop`'s `buildDigestProviderResolver`
+ * (`session-manager.ts`) has the full account of why.
  *
  * **The pending-mark / attempt-cap mechanism (D24)** lives in
  * `session-store.ts`'s `SessionDigestState` — this module only ever
@@ -79,8 +87,22 @@ export interface DigestProfileForProvider {
 export interface RunDigestDeps {
   sessionsRoot: string;
   profilesRoot: string;
-  /** Reuses Phase 8's own gate — see the module doc. `apps/desktop` wires this to `resolveReasoningProvider`; tests inject a fake, or the real `createReasoningProvider` directly to prove genuine reuse. */
-  resolveProvider: (profile: DigestProfileForProvider) => Promise<ReasoningSessionResult>;
+  /**
+   * Reuses Phase 8's own gate — see the module doc. `apps/desktop` wires
+   * this to `resolveReasoningProvider`; tests inject a fake, or the real
+   * `createReasoningProvider` directly to prove genuine reuse.
+   *
+   * Takes the `sessionId` being digested as its own first argument — this
+   * function always passes the exact same `sessionId` it was called with
+   * (never a different, currently-live one) so the resolver on the other
+   * end (`apps/desktop`'s `buildDigestProviderResolver`) can look up *this*
+   * session's own recorded reasoning mode instead of resolving against the
+   * global default regardless of what the session actually ran with.
+   */
+  resolveProvider: (
+    sessionId: string,
+    profile: DigestProfileForProvider,
+  ) => Promise<ReasoningSessionResult>;
   /** D17's N — defaults to {@link DEFAULT_HISTORY_TRIM_ENTRIES}. */
   historyTrimEntries?: number;
   /** Testability only — defaults to `Date.now`. */
@@ -130,7 +152,7 @@ export async function runSessionDigest(
     return { kind: "error", message };
   }
 
-  const result = await deps.resolveProvider({
+  const result = await deps.resolveProvider(sessionId, {
     slug: metadata.profileSlug,
     confidential: profileDoc.confidential,
     model: profileDoc.model,

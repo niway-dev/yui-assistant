@@ -21,7 +21,7 @@ import {
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useClickThrough } from "@renderer/app/click-through-context";
-import { useSettings } from "@renderer/app/settings-context";
+import { useSettings } from "@renderer/app/settings-store";
 import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permission-status-label";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";

@@ -16,6 +16,7 @@ import {
   buildDigestProviderResolver,
   buildRecapProviderResolver,
   fakeDigestProviderResolver,
+  readStoredSessionSettings,
   resolveEffectiveReasoningMode,
   sessionSettingsFrom,
   SessionManager,
@@ -111,6 +112,47 @@ describe("resolveEffectiveReasoningMode (I2, task-5-review.md)", () => {
   });
 });
 
+// `buildDigestProviderResolver`'s actual disk read — proven against real
+// files under `sessionsRoot`, the same style the rest of this file uses for
+// SessionManager (real `session.json`, never a mocked filesystem).
+describe("readStoredSessionSettings", () => {
+  it("returns a real session's own recorded settings", async () => {
+    const handle = await createSession(sessionsRoot, {
+      profileSlug: "interview",
+      settings: {
+        ...DEFAULTS,
+        reasoningMode: "local-llama",
+        localReasoningModelId: "qwen3.5-4b-instruct",
+      },
+    });
+
+    const settings = await readStoredSessionSettings(sessionsRoot, handle.sessionId);
+
+    expect(settings).toEqual({
+      ...DEFAULTS,
+      reasoningMode: "local-llama",
+      localReasoningModelId: "qwen3.5-4b-instruct",
+    });
+  });
+
+  it("returns null for a session id that does not exist", async () => {
+    expect(await readStoredSessionSettings(sessionsRoot, "does-not-exist")).toBeNull();
+  });
+
+  it("returns null for a session written before the settings field existed (isSessionSettings rejects undefined)", async () => {
+    const handle = await createSession(sessionsRoot, { profileSlug: "interview" }); // no settings
+    expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toBeNull();
+  });
+
+  it("returns null for a corrupt/malformed settings record rather than throwing", async () => {
+    const handle = await createSession(sessionsRoot, {
+      profileSlug: "interview",
+      settings: { reasoningMode: "not-a-real-mode" },
+    });
+    expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toBeNull();
+  });
+});
+
 describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rereview.md; New 1, task-5-rereview-2.md)", () => {
   function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
     return {
@@ -121,17 +163,57 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     };
   }
 
-  it("buildDigestProviderResolver resolves against the global preference alone — its deps type has no getCurrentSession to call at all", async () => {
+  // The bug this closes, proven from real session.json files on disk: every
+  // digest resolved against `AppSettings.reasoningMode` (the global
+  // default) regardless of what the digested session itself ran with — a
+  // session recorded `reasoningMode: "local-llama"` still had its digest
+  // fail for a missing Gemini key on a machine with no cloud credentials at
+  // all. `buildDigestProviderResolver`'s `deps` type still has no
+  // `getCurrentSession` to call (N1 stays fixed — see the tests below), but
+  // it now takes the `sessionId` being digested and reads *that* session's
+  // own recorded settings via `getSessionSettings`, which is the actual fix.
+  it("buildDigestProviderResolver resolves against the digested session's own recorded reasoning mode, not the global default", async () => {
+    const calls: SessionSettings["reasoningMode"][] = [];
+    const resolveProviderForDigest = buildDigestProviderResolver({
+      getGlobalReasoningMode: () => "gemini",
+      getSessionSettings: async (sessionId) => {
+        expect(sessionId).toBe("session-a");
+        return {
+          ...DEFAULTS,
+          reasoningMode: "local-llama",
+          localReasoningModelId: "qwen3.5-4b-instruct",
+        };
+      },
+      resolveProviderWithMode: async (_profile, reasoningMode, localReasoningModelId) => {
+        calls.push(reasoningMode);
+        expect(localReasoningModelId).toBe("qwen3.5-4b-instruct");
+        return OK_RESULT;
+      },
+    });
+
+    await resolveProviderForDigest("session-a", { slug: "session-a-profile", confidential: false });
+
+    expect(calls).toEqual(["local-llama"]);
+  });
+
+  it("buildDigestProviderResolver falls back to the global default when the stored session has no recorded settings (pre-field session, or a corrupt record)", async () => {
     const calls: SessionSettings["reasoningMode"][] = [];
     const resolveProviderForDigest = buildDigestProviderResolver({
       getGlobalReasoningMode: () => "local-llama",
+      // `null` stands in for both a session written before `settings`
+      // existed and a record `isSessionSettings` rejects — `readStoredSessionSettings`
+      // (the real dependency this fakes) collapses both to `null`.
+      getSessionSettings: async () => null,
       resolveProviderWithMode: async (_profile, reasoningMode) => {
         calls.push(reasoningMode);
         return OK_RESULT;
       },
     });
 
-    await resolveProviderForDigest({ slug: "session-a-profile", confidential: false });
+    await resolveProviderForDigest("session-old", {
+      slug: "session-a-profile",
+      confidential: false,
+    });
 
     expect(calls).toEqual(["local-llama"]);
   });
@@ -195,17 +277,23 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
   });
 
   /**
-   * Reproduces the re-reviewer's own probe against a real `SessionManager`:
-   * session A closes (its own automatic digest completes), session B
-   * starts and becomes the live session with a *different* `reasoningMode`
-   * than the global preference, and A's digest is then manually retried
-   * (`generateDigest`, History's "Generate summary") while B is live. Under
-   * the pre-fix single shared closure, this resolved against B's mode
-   * ("gemini"); it must resolve against the global preference
-   * ("local-llama") instead, both times — the digest never reads
-   * `getCurrentSession()` at all.
+   * Reproduces the re-reviewer's own probe against a real `SessionManager`,
+   * updated for the digest-own-settings fix: session A starts and closes
+   * with its own recorded `reasoningMode: "local-llama"` (its automatic
+   * digest completes), session B then starts and becomes the live session
+   * with a *different* `reasoningMode` ("gemini" — also the global
+   * preference, so it doubles as "the wrong answer" for either failure
+   * mode below), and A's digest is manually retried (`generateDigest`,
+   * History's "Generate summary") while B is live. The correct resolution
+   * is A's own recorded mode, "local-llama" — a resolver that (incorrectly)
+   * read the live session, or one that (incorrectly, the pre-this-task bug)
+   * fell back to the global default, would both produce "gemini" here and
+   * this test would catch either. `getSessionSettings` is wired to the real
+   * `readStoredSessionSettings`, reading A's actual `session.json` off
+   * `sessionsRoot` — not a fake — so this is a genuine end-to-end proof, not
+   * just of the resolver's own unit tests above.
    */
-  it("a manual digest retry for session A, while session B is live with a different mode, resolves against the global preference — never session B's", async () => {
+  it("a manual digest retry for session A, while session B is live with a different mode, resolves against A's OWN recorded mode — never B's live mode, and never the global default either", async () => {
     const calls: SessionSettings["reasoningMode"][] = [];
     let manager!: SessionManager;
     let onFinished: (() => void) | null = null;
@@ -218,8 +306,11 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     // below, to start/close sessions), but `buildDigestProviderResolver`'s
     // own parameter type has no field that could read it, unlike round 2's
     // shared-`deps` factory this replaces (New 1, task-5-rereview-2.md).
+    // `getSessionSettings` only ever reads the *named* `sessionId` it is
+    // called with — never "whichever session happens to be live."
     const resolveProviderForDigest = buildDigestProviderResolver({
-      getGlobalReasoningMode: () => "local-llama",
+      getGlobalReasoningMode: () => "gemini",
+      getSessionSettings: (sessionId) => readStoredSessionSettings(sessionsRoot, sessionId),
       resolveProviderWithMode: async (_profile, reasoningMode) => {
         calls.push(reasoningMode);
         return OK_RESULT;
@@ -236,7 +327,7 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
       // about what `resolveProvider` is called with, not about the digest
       // outcome itself.
       runDigest: async (sessionId, deps) => {
-        await deps.resolveProvider({ slug: sessionId, confidential: false });
+        await deps.resolveProvider(sessionId, { slug: sessionId, confidential: false });
         return { kind: "complete", summary: "x" } as DigestRunOutcome;
       },
       onDigestFinished: () => onFinished?.(),
@@ -245,14 +336,16 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     let digestFinished = nextDigestFinished();
     const { sessionId: sessionAId } = await manager.startSession("session-a-profile", {
       ...DEFAULTS,
-      reasoningMode: "gemini",
+      reasoningMode: "local-llama",
     });
     await manager.closeSession();
     await digestFinished; // session A's own automatic digest, triggered by closeSession
     calls.length = 0; // not what this test is about — only the manual retry below is
 
     // Session B is now live, with its own reasoningMode ("gemini") —
-    // deliberately different from the global preference ("local-llama").
+    // deliberately different from A's own ("local-llama"), and deliberately
+    // the same as the global default, so a resolver that fell back to
+    // either wrong source would produce the same wrong answer.
     await manager.startSession("session-b-profile", { ...DEFAULTS, reasoningMode: "gemini" });
 
     digestFinished = nextDigestFinished();

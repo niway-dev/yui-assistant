@@ -75,3 +75,12 @@
   justify-content: flex-end;
   margin-bottom: 0.5rem;
 }
+
+/* The digest's own recorded lastError (failed / refused / pending-with-error
+   alike) — a status color, not the neutral --muted-foreground .hint uses,
+   since this line specifically explains why a retry is needed. */
+.digestError {
+  margin: 0 0 0.5rem;
+  color: var(--destructive);
+  font-size: 0.8125rem;
+}

@@ -15,7 +15,7 @@ const THEM_ROW: SpeechThreadRow = {
 
 describe("SpeechBubble", () => {
   // SpeechBubble itself never touches window.api, but renderWithProviders
-  // wraps every component in SettingsProvider/I18nRoot, which do.
+  // wraps every component in I18nRoot over a seeded settings store, which do.
   beforeEach(() => {
     installFakeApi();
   });

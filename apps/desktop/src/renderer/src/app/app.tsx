@@ -8,7 +8,7 @@ import type { AppSurface } from "@shared/types";
 import { useCaptureVisibility } from "./capture-visibility-context";
 import { useClickThrough } from "./click-through-context";
 import { TranslatedErrorBoundary } from "./error-boundary";
-import { useSettings } from "./settings-context";
+import { useSettings } from "./settings-store";
 import styles from "./app.module.css";
 
 /**

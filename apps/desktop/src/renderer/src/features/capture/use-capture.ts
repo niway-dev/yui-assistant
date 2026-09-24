@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { CaptureState } from "@shared/types";
-import { useSettings } from "@renderer/app/settings-context";
+import { useSettings } from "@renderer/app/settings-store";
 import { captureEngine, type CaptureErrors, type CaptureSession } from "./capture-engine";
 
 export type { CaptureErrors } from "./capture-engine";

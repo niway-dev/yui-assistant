@@ -2,16 +2,15 @@ import { createElement, type ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nRoot } from "@renderer/app/i18n-root";
-import { SettingsProvider } from "@renderer/app/settings-context";
+import { hydrateSettings } from "@renderer/app/settings-store";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS } from "@renderer/test/render";
 import { useRecap } from "./use-recap";
 
+hydrateSettings(DEFAULT_SETTINGS);
+
 function wrapper({ children }: { children: ReactNode }) {
-  return createElement(SettingsProvider, {
-    initialSettings: DEFAULT_SETTINGS,
-    children: createElement(I18nRoot, { children }),
-  });
+  return createElement(I18nRoot, { children });
 }
 
 describe("useRecap", () => {

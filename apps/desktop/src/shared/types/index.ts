@@ -60,6 +60,7 @@ export {
   parseTranscriptionValue,
   TRANSCRIPTION_OPTIONS,
   transcriptionOptionFor,
+  transcriptionOptionsByAvailability,
 } from "../models/transcription-options";
 export type { TranscriptionOption } from "../models/transcription-options";
 export type {

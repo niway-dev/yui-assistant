@@ -9,7 +9,7 @@ import { CaptureVisibilityProvider } from "./app/capture-visibility-context";
 import { ClickThroughProvider } from "./app/click-through-context";
 import { I18nRoot } from "./app/i18n-root";
 import { PlatformProvider } from "./app/platform-context";
-import { SettingsProvider } from "./app/settings-context";
+import { hydrateSettings, subscribeToSettings } from "./app/settings-store";
 import { ShortcutsProvider } from "./app/shortcuts-context";
 import { ThemeEffect } from "./app/theme";
 import { SessionProvider } from "./features/session/session-context";
@@ -48,25 +48,30 @@ async function bootstrap(): Promise<void> {
       window.api.app.getPlatform(),
     ]);
 
+  // Seeds the settings store and subscribes it to main's broadcasts, before
+  // the first paint for the reason this function's own comment gives. Not a
+  // component: nothing renders settings, so nothing needs to be in the tree
+  // for them to be readable (ADR-0018).
+  hydrateSettings(settings);
+  subscribeToSettings();
+
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <PlatformProvider initialPlatform={platform}>
-        <SettingsProvider initialSettings={settings}>
-          <ThemeEffect />
-          <I18nRoot>
-            <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
-              <ClickThroughProvider initialClickThrough={clickThrough}>
-                <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
-                  {/* One current session, one copy of it: every panel that reads
+        <ThemeEffect />
+        <I18nRoot>
+          <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
+            <ClickThroughProvider initialClickThrough={clickThrough}>
+              <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
+                {/* One current session, one copy of it: every panel that reads
                       `useSession()` must see the same one the moment it changes. */}
-                  <SessionProvider>
-                    <App surface={surface} />
-                  </SessionProvider>
-                </ShortcutsProvider>
-              </ClickThroughProvider>
-            </CaptureVisibilityProvider>
-          </I18nRoot>
-        </SettingsProvider>
+                <SessionProvider>
+                  <App surface={surface} />
+                </SessionProvider>
+              </ShortcutsProvider>
+            </ClickThroughProvider>
+          </CaptureVisibilityProvider>
+        </I18nRoot>
       </PlatformProvider>
     </StrictMode>,
   );

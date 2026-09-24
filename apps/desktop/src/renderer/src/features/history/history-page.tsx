@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import type { DigestStatus, SessionSummary } from "@shared/types";
+import type { SessionDigestState, SessionSummary } from "@shared/types";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
@@ -15,16 +15,29 @@ function formatTimestamp(t: number): string {
 type DigestStatusMessageKey =
   | "history.digestNotStarted"
   | "history.digestPending"
+  | "history.digestPendingError"
   | "history.digestComplete"
   | "history.digestRefused"
   | "history.digestFailed";
 
-function digestStatusKey(status: DigestStatus): DigestStatusMessageKey {
-  switch (status) {
+/**
+ * `pending` alone means the digest is genuinely queued right now — fired by
+ * `closeSession`'s detached digest, `resumePendingDigests` at launch, or an
+ * in-flight manual retry. `pending` *with* a recorded `lastError` means a
+ * previous attempt already failed and left the mark `pending` for another
+ * try (D24's own attempt-cap retry — `digest.ts`'s `recordAttemptFailure`
+ * only goes terminal `failed` once the cap is reached) — nothing is running
+ * until that retry actually fires, which for two stored real sessions never
+ * happened, at least not before the app was closed. Badging both cases the
+ * same "Summarizing…" text claims work is in progress that may not be;
+ * this is the one place that tells them apart.
+ */
+function digestStatusKey(digest: SessionDigestState): DigestStatusMessageKey {
+  switch (digest.status) {
     case "not-started":
       return "history.digestNotStarted";
     case "pending":
-      return "history.digestPending";
+      return digest.lastError ? "history.digestPendingError" : "history.digestPending";
     case "complete":
       return "history.digestComplete";
     case "refused":
@@ -93,9 +106,7 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
                   <span>
                     <strong>{session.profileSlug}</strong> — {formatTimestamp(session.startedAt)}
                   </span>
-                  <span className={styles.digestBadge}>
-                    {t(digestStatusKey(session.digest.status))}
-                  </span>
+                  <span className={styles.digestBadge}>{t(digestStatusKey(session.digest))}</span>
                 </button>
               </li>
             ))}
@@ -108,6 +119,18 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
           title={t("history.detailTitle", { profileSlug: selected.profileSlug })}
           description={formatTimestamp(selected.startedAt)}
         >
+          {/*
+            The recorded `lastError` is shown whenever one is on file —
+            failed, refused, and now pending-with-error alike (a `pending`
+            digest with no error is genuinely queued and has nothing to
+            report). Same field, same treatment, regardless of which status
+            it is currently attached to.
+          */}
+          {selected.digest.lastError && (
+            <p className={styles.digestError}>
+              {t("history.digestLastError", { message: selected.digest.lastError })}
+            </p>
+          )}
           <div className={styles.detailActions}>
             {(selected.digest.status === "failed" || selected.digest.status === "refused") && (
               <Button
