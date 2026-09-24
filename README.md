@@ -6,8 +6,7 @@ Architecture, TypeScript, Bun, and Turborepo.
 ## Getting Started
 
 ```bash
-bun install                                # also installs the lefthook git hooks
-# existing clone from before ADR-0020: git config --unset core.hooksPath && bun install
+bun install                                # also installs the lefthook git hooks (and unsets husky's old core.hooksPath)
 bun run --cwd apps/desktop setup:electron  # the Electron binary (no postinstall downloads it)
 # copy each app's .env.example -> .env (or .dev.vars) and fill it in
 bun run db:push

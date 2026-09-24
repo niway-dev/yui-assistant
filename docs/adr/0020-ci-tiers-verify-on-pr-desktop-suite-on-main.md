@@ -75,8 +75,11 @@ about 20.2 per push. That puts the month at roughly 375 units instead of 1,290.
   run only locally, when affected. The Hono apps they belong to are inert (ADR-0003).
 - **CI no longer launches the app on macOS.** Launch on macOS is checked by hand, as capture
   exclusion already is.
-- **Existing clones must re-point their hooks once:** `git config --unset core.hooksPath` (husky
-  set it to `.husky/_`), then `bun install`, which runs `lefthook install`.
+- **Existing clones switch over on their next `bun install`.** Husky left `core.hooksPath` pointing
+  at `.husky/_`, and a plain `lefthook install` refuses to install while it is set, which fails
+  `bun install`. So `prepare` is `lefthook install --reset-hooks-path`: it unsets that local
+  setting and installs the hooks. Nobody has to remember a manual step. This is idempotent, and it
+  also means a deliberate local `core.hooksPath` in this repository gets reset.
 - **A fresh clone needs `bun run setup:electron`** (or any `dev`, `start` or `test:e2e*` script)
   before Electron launches. `bun install` no longer downloads roughly 100 MB.
 
