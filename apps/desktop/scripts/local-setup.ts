@@ -20,6 +20,7 @@ import {
   whisperModelPath,
 } from "../src/main/transcription/runtime-locator";
 import desktopPackage from "../package.json";
+import { electronBinaryStatus } from "./electron-doctor";
 
 const { values } = parseArgs({
   options: {
@@ -147,6 +148,9 @@ if (!values.doctor) {
 }
 
 let failed = false;
+const electron = electronBinaryStatus();
+(electron.ok ? console.log : console.error)(electron.message);
+if (!electron.ok) failed = true;
 for (const [name, path, bytes, sha256] of [
   [whisper.id, whisperModelPath(userData, whisper.id), whisper.bytes, whisper.sha256],
   [llm.id, llamaModelPath(userData, llm.file), llm.bytes, llm.sha256],

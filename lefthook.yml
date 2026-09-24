@@ -1,0 +1,45 @@
+# Git hooks. Docs: https://lefthook.dev. The contract is the hub's
+# conventions/ci-cd-pipeline-strategy.md ("The local pre-push hook"):
+#   pre-commit = fix what you commit (never blocks on a slow check)
+#   commit-msg = reject what release-please cannot parse
+#   pre-push   = `bun run verify` (the same gate PR CI runs) + the affected tests
+# Pre-push is the free tier that lets PR CI run `verify` only, with no tests —
+# see docs/adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md.
+# Bypass once: LEFTHOOK=0 git <cmd>. The PR `verify` job is the backstop.
+min_version: 2.0.0
+
+pre-commit:
+  jobs:
+    - name: format
+      glob: "*.{js,jsx,cjs,mjs,ts,tsx,cts,mts,json,jsonc,md,mdx}"
+      run: bunx oxfmt --write {staged_files}
+      stage_fixed: true
+    - name: lint
+      glob: "*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}"
+      run: bunx oxlint {staged_files}
+
+commit-msg:
+  skip:
+    - merge
+    - rebase
+  jobs:
+    - name: conventional-commit
+      run: |
+        first="$(head -1 {1})"
+        echo "$first" | grep -qE '^(fixup!|squash!|Merge |Revert )' && exit 0
+        echo "$first" | grep -qE '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/-]+\))?!?: .+' && exit 0
+        echo "Commit message must follow Conventional Commits, e.g. 'feat(desktop): add the session panel'."
+        echo "release-please derives versions and changelogs from these prefixes."
+        exit 1
+
+pre-push:
+  # Sequential on purpose: `verify` builds the workspace packages the tests
+  # then import, and a type error should fail before the tests spend time.
+  piped: true
+  jobs:
+    - name: verify
+      run: bun run verify
+    # Only the packages this push changed and their dependents, from the turbo
+    # cache. Tests left the PR path; this is where they run before sharing.
+    - name: affected-tests
+      run: bun run test:affected

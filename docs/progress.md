@@ -50,7 +50,9 @@ plan and `docs/adr/` for the decisions behind each choice.
 - `package.json#scripts.verify` — `oxlint --deny-warnings && oxfmt --check . &&
 bun run check-types && bun run test`. Wired into `.husky/pre-push` (replacing
   the previous lint-then-silently-reformat hook, which never ran type-checks or
-  tests before a push at all).
+  tests before a push at all). _Superseded by ADR-0020 (2026-09-24): `verify`
+  is now lint + format check + package build + check-types with no tests,
+  lefthook replaced husky, and pre-push adds `bun run test:affected`._
 - `.github/workflows/ci-desktop.yml` — gained an OS matrix
   (`macos-latest`, `windows-latest`, `ubuntu-latest`) for exactly the reason
   Phase 2 exists: every risky behaviour in this product's spec is

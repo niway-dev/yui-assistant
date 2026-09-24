@@ -76,7 +76,7 @@ below) and has no domain layer of its own yet (that is Phase 5, a new, separate 
   `docs/adr/0001-desktop-app.md`.
 - **web-ui needs `dist/`:** `@invisible-assistant/web-ui` exports point to built files, and `dist/` is
   NOT committed — a fresh clone has none. Run `bun run build --filter='@invisible-assistant/*'` before
-  `bun run check-types`, or the apps that import web-ui fail with "Cannot find module". CI already
+  `bun run check-types` (`bun run verify` does this for you), or the apps that import web-ui fail with "Cannot find module". CI already
   builds packages first. Rebuild after editing web-ui components.
 
 ## Common Commands
