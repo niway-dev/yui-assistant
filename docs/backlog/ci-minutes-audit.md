@@ -1,7 +1,8 @@
 # CI minutes audit
 
-**Status:** proposal, awaiting review. Nothing in `.github/workflows/`, `package.json` or the git
-hooks has changed yet. The cuts below are a backlog, not the repository's current state.
+**Status:** reviewed 2026-09-24. The owner chose to apply the whole playbook, C5 included, and
+lefthook over husky. Implemented in PR #68 (`ci/cut-actions-minutes`, decision in ADR-0020). Until #68
+merges, `main` still runs the pipeline this audit measured.
 
 **Measured:** 2026-09-24, over the 30 days from 2026-08-25 (174 workflow runs, 233 jobs), via the
 REST API. Reading the API does not consume Actions minutes.
@@ -200,7 +201,18 @@ should confirm it.
 **Projected monthly:** about 1,290 units today (65% of the quota) against about 450 after C1–C4, or
 about 375 with C5 as well.
 
-## Decisions needed from the reviewer
+## Decisions (resolved 2026-09-24)
+
+The owner decided to apply everything the playbook says:
+
+- C1–C5 and C7 are implemented in #68.
+- **C5 is accepted:** Desktop CI moves to `push: main` and tags, with the owner as the named owner
+  of a red run.
+- The repository moves to **lefthook**.
+- **C6 is not done.** The playbook does not ask for it, so CI no longer launches the app on macOS.
+- The E2E job stays on **`ubuntu-latest`**, not pinned. The Ubuntu 26 migration is a watch item.
+
+The questions as they were first raised:
 
 1. **C5, `push: main` for Desktop CI.** The playbook asks for it. The data says it is worth about
    80 units a month once C1 lands, and it reverses the 2026-09-19 decision recorded in
