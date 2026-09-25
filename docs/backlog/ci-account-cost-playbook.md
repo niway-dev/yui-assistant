@@ -46,17 +46,17 @@ September run counts: **PR Validation 46** (`pull_request`), **Desktop CI 35** (
 
 Read the last column first: 🟡 means the target trigger is **not yet on `main`**.
 
-| Workflow                | Sept runs | Sept trigger       | Target trigger                                                     | State                                                 |
-| ----------------------- | --------- | ------------------ | ------------------------------------------------------------------ | ----------------------------------------------------- |
-| `ci-desktop.yml`        | 35        | `pull_request`     | `push: main` + `desktop-v*` tags + dispatch, path-filtered         | ✅ on `main` (ADR 0020)                               |
-| `customizer-test.yml`   | —         | `pull_request`     | deleted                                                            | ✅ on `main` (`0f9408f`)                              |
-| `pr-integration.yml`    | 0         | `pull_request`     | unchanged: `pull_request`, path-filtered **and** variable-gated    | ✅ kept, justified below                              |
-| `cache-cleanup.yml`     | —         | new                | `pull_request: closed`                                             | 🟡 PR #70                                             |
-| `release-desktop.yml`   | 0         | `desktop-v*` tags  | trigger unchanged; publishing job gated on a Linux `verify` job    | 🟡 this stack                                         |
-| `deploy-production.yml` | 0         | `push: production` | trigger unchanged; deploy job gated on a Linux `verify` job        | 🟡 this stack                                         |
-| `release-candidate.yml` | —         | new                | `pull_request` (label-gated) + dispatch                            | 🟡 this stack                                         |
-| `pr-validation.yml`     | 46        | `pull_request`     | `workflow_dispatch` only                                           | 🟡 not done; last in the stack, after the gates exist |
-| `release-please.yml`    | 14        | `push: main`       | `workflow_dispatch` (stays paused); path filter ready to uncomment | 🟡 this stack                                         |
+| Workflow                | Sept runs | Sept trigger       | Target trigger                                                     | State                    |
+| ----------------------- | --------- | ------------------ | ------------------------------------------------------------------ | ------------------------ |
+| `ci-desktop.yml`        | 35        | `pull_request`     | `push: main` + `desktop-v*` tags + dispatch, path-filtered         | ✅ on `main` (ADR 0020)  |
+| `customizer-test.yml`   | —         | `pull_request`     | deleted                                                            | ✅ on `main` (`0f9408f`) |
+| `pr-integration.yml`    | 0         | `pull_request`     | unchanged: `pull_request`, path-filtered **and** variable-gated    | ✅ kept, justified below |
+| `cache-cleanup.yml`     | —         | new                | `pull_request: closed`                                             | 🟡 PR #70                |
+| `release-desktop.yml`   | 0         | `desktop-v*` tags  | trigger unchanged; publishing job gated on a Linux `verify` job    | 🟡 this stack            |
+| `deploy-production.yml` | 0         | `push: production` | trigger unchanged; deploy job gated on a Linux `verify` job        | 🟡 this stack            |
+| `release-candidate.yml` | —         | new                | `pull_request` (label-gated) + dispatch                            | 🟡 this stack            |
+| `pr-validation.yml`     | 46        | `pull_request`     | `workflow_dispatch` only                                           | 🟡 this stack (last)     |
+| `release-please.yml`    | 14        | `push: main`       | `workflow_dispatch` (stays paused); path filter ready to uncomment | 🟡 this stack            |
 
 `pr-integration.yml` is the one `pull_request` trigger deliberately kept. It runs API integration
 tests against a **real Neon branch**, which the pre-push hook cannot do, and it is doubly gated: a
