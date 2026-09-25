@@ -117,11 +117,28 @@ These are account- or repository-level settings. Listed for the owner to do by h
    which is how kaipu-record-monorepo does it.
 2. **Settings → Billing:** confirm the spending limit is non-zero, and that the 90 % / 100 % usage
    notifications are on. The REST API cannot read either.
-3. **The ruleset on `main`** — only after the release-candidate gate has merged and reported once.
-   The exact call is in the PR that adds it; the rule set mirrors kaipu's `main release`: block
-   deletion, block non-fast-forward, and require the check `Release candidate verified`. **Do not
-   create it before that check exists on `main`**: GitHub treats a required-but-absent check as
-   perpetually pending and would block every open PR.
+3. **The ruleset on `main`** — only after `release-candidate.yml` is on `main` and its
+   `Release candidate verified` job has reported at least once. **Do not create it before that
+   check exists on `main`**: GitHub treats a required-but-absent check as perpetually pending and
+   would block every open PR. This mirrors kaipu-record-monorepo's `main release` ruleset (id
+   `23974690`) — block deletion, block non-fast-forward, require that one check, `strict: false`,
+   no bypass actors:
+
+   ```bash
+   gh api -X POST repos/csdev19/invisible-assistant/rulesets \
+     -f name='main release' -f target=branch -f enforcement=active \
+     -F 'conditions[ref_name][include][]=~DEFAULT_BRANCH' \
+     -F 'rules[][type]=deletion' \
+     -F 'rules[][type]=non_fast_forward' \
+     -F 'rules[][type]=required_status_checks' \
+     -F 'rules[][parameters][strict_required_status_checks_policy]=false' \
+     -F 'rules[][parameters][required_status_checks][][context]=Release candidate verified'
+   ```
+
+   What is deliberately **not** in it: no "require a pull request before merging", and
+   `Validate PR` is not required — it is the check being retired, and kaipu does not require it
+   either. Verify afterwards with
+   `gh api repos/csdev19/invisible-assistant/rulesets --jq '.[] | "\(.name) \(.enforcement)"'`.
 
 ## Next step
 
