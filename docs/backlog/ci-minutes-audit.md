@@ -1,8 +1,7 @@
 # CI minutes audit
 
-**Status:** reviewed 2026-09-24. The owner chose to apply the whole playbook, C5 included, and
-lefthook over husky. Implemented in PR #68 (`ci/cut-actions-minutes`, decision in ADR-0020). Until #68
-merges, `main` still runs the pipeline this audit measured.
+**Status:** implemented. PR #68 merged on 2026-09-24 (`522b17d`), and the decision is recorded in
+ADR-0020. The first runs after the merge were measured; see "Measured after the change" below.
 
 **Measured:** 2026-09-24, over the 30 days from 2026-08-25 (174 workflow runs, 233 jobs), via the
 REST API. Reading the API does not consume Actions minutes.
@@ -200,6 +199,22 @@ should confirm it.
 
 **Projected monthly:** about 1,290 units today (65% of the quota) against about 450 after C1–C4, or
 about 375 with C5 as well.
+
+## Measured after the change
+
+Measured on the first green runs, 2026-09-24:
+
+| Run                                    | Wall  | Billed | Units | Before                  |
+| -------------------------------------- | ----- | ------ | ----- | ----------------------- |
+| PR Validation (`verify` only), PR push | 97 s  | 2 min  | 2     | 4.05                    |
+| Desktop CI on `push: main`, Linux E2E  | 191 s | 4 min  | 4     | 16.1 (on every PR push) |
+
+Of Desktop CI's 191 s, 106 s are `Test`, 27 s `playwright install-deps`, and 27 s build + E2E.
+
+**A desktop PR push now costs 2 units, down from about 20.2, plus 4 per desktop-touching merge.**
+At the 30-day volume (about 69 PR pushes and 47 desktop merges) that is about 330 units a month,
+against about 1,290 before. Re-measure after one to two weeks of normal work, with the commands
+under "Reproduce", to confirm it.
 
 ## Decisions (resolved 2026-09-24)
 
