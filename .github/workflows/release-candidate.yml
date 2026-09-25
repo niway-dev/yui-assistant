@@ -1,0 +1,136 @@
+name: Release candidate
+
+# The candidate tier (ADR 0021): runs `verify` and the desktop suite on the release
+# PR that release-please maintains — that is, on `main` as it will be tagged, BEFORE
+# the tag exists. A failure here costs a fix and a push. The same failure in
+# release-desktop.yml costs a tag, an empty GitHub Release and a patch release,
+# because release-please creates both before the release workflow runs.
+#
+# This is the ONLY `pull_request`-triggered workflow that runs by default in this
+# repository. On every other PR the `verify` job is skipped by the `if:` below,
+# which allocates no runner and so costs nothing. `pr-integration.yml` also keeps a
+# `pull_request` trigger but its job is gated off by a repository variable.
+#
+# The `verify` LABEL is the trigger, and the gate. release-please rewrites its PR on
+# every merge to `main`, so running on each of those updates would verify a state
+# that was superseded before it ever shipped. With the label, nothing runs while
+# merges accumulate; labelling the PR says "I am releasing this", and from that
+# moment every update to it is verified until it merges. Without the label the job
+# FAILS in seconds with an instruction — it does not skip — so making the gate job a
+# required check on `main` turns the label into a precondition of merging a release,
+# the same shape as a review approval.
+#
+# Forgetting the label is not dangerous: release-desktop.yml's own `verify` job sits
+# behind `needs:`, so an unverified candidate that somehow merges still fails at the
+# tag, before anything is signed.
+#
+# See general-knowledge/monorepos/pr-checks.md, "Making a sometimes-skipped job a
+# required check".
+on:
+  pull_request:
+    branches:
+      - main
+    # `labeled`/`unlabeled` are not in the default event set and are what let a label
+    # start a run. `synchronize` is kept so a labelled PR re-verifies as it changes.
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify release candidate
+    runs-on: ubuntu-latest
+    # release-please names its branch `release-please--branches--main--components--desktop`.
+    # workflow_dispatch is the manual path, for validating a risky change in a clean
+    # environment before merging it (ADR 0021's risky-change list).
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--') }}
+    steps:
+      # Runs before checkout so the unlabelled path costs seconds, not a build. A
+      # failure here is the gate, not an error: it means "this release has not been
+      # marked ready".
+      - name: Require the verify label
+        if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'verify') }}
+        run: |
+          echo "::error title=Release not marked ready::Add the 'verify' label to this PR to run the release verification. Until it passes, this candidate is not verified and must not be merged."
+          exit 1
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      # Keyed on the lockfile + turbo config, never on `github.sha`: entries are
+      # immutable, so a per-SHA key mints one per push per caching job and eats the
+      # repository's 10 GB budget. Note that release-please's version bump changes
+      # apps/desktop/package.json, so desktop's own tasks re-run on a release
+      # candidate by design — the unchanged packages still hit.
+      - name: Cache turbo outputs
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify
+        run: bun run verify
+
+      # `verify` has no tests in this repository (ADR 0020), so the suite is invoked
+      # explicitly. Same reasoning as release-desktop.yml's gate.
+      - name: Desktop unit suite
+        run: bun run test:desktop
+
+      # The desktop bundle is otherwise built only inside release-desktop.yml, on the
+      # macOS runner, after the tag exists. Building it here surfaces a bundling
+      # failure before the tag, at no extra job.
+      - name: Build the desktop bundle
+        run: bun run --cwd apps/desktop build
+
+  # The required check. It ALWAYS runs, which is the whole point: a required check
+  # that never reports leaves the PR perpetually pending and blocks merge forever.
+  # `verify` above is skipped on ordinary PRs and fails on unlabelled release PRs, so
+  # it cannot be the required one. This job reads its result and reports for it.
+  # `if: always()` is load-bearing — without it this job is skipped whenever its
+  # dependency is, which is the exact failure it exists to prevent.
+  #
+  # Five seconds of work, billed as one minute. That is the price of the merge button
+  # greying out until a release has actually been verified.
+  gate:
+    name: Release candidate verified
+    runs-on: ubuntu-latest
+    needs: [verify]
+    if: always() && github.event_name == 'pull_request'
+    steps:
+      - name: Decide
+        env:
+          IS_RELEASE: ${{ startsWith(github.head_ref, 'release-please--') }}
+          VERIFY: ${{ needs.verify.result }}
+        run: |
+          set -euo pipefail
+          if [ "$IS_RELEASE" != "true" ]; then
+            echo "Not a release candidate; nothing to verify."
+            exit 0
+          fi
+          if [ "$VERIFY" = "success" ]; then
+            echo "Release candidate verified."
+            exit 0
+          fi
+          echo "::error title=Release candidate not verified::Add the 'verify' label to run the release verification. This PR cannot be merged until it passes (verify job: $VERIFY)."
+          exit 1

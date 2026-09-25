@@ -54,9 +54,9 @@ Read the last column first: 🟡 means the target trigger is **not yet on `main`
 | `cache-cleanup.yml`     | —         | new                | `pull_request: closed`                                             | 🟡 PR #70                                             |
 | `release-desktop.yml`   | 0         | `desktop-v*` tags  | trigger unchanged; publishing job gated on a Linux `verify` job    | 🟡 this stack                                         |
 | `deploy-production.yml` | 0         | `push: production` | trigger unchanged; deploy job gated on a Linux `verify` job        | 🟡 this stack                                         |
-| `release-candidate.yml` | —         | new                | `pull_request` (label-gated) + dispatch                            | 🟡 not written yet                                    |
+| `release-candidate.yml` | —         | new                | `pull_request` (label-gated) + dispatch                            | 🟡 this stack                                         |
 | `pr-validation.yml`     | 46        | `pull_request`     | `workflow_dispatch` only                                           | 🟡 not done; last in the stack, after the gates exist |
-| `release-please.yml`    | 14        | `push: main`       | `workflow_dispatch` (stays paused); path filter ready to uncomment | 🟡 not done                                           |
+| `release-please.yml`    | 14        | `push: main`       | `workflow_dispatch` (stays paused); path filter ready to uncomment | 🟡 this stack                                         |
 
 `pr-integration.yml` is the one `pull_request` trigger deliberately kept. It runs API integration
 tests against a **real Neon branch**, which the pre-push hook cannot do, and it is doubly gated: a
