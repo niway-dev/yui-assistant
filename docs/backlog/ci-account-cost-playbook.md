@@ -135,28 +135,34 @@ These are account- or repository-level settings. Listed for the owner to do by h
    which is how kaipu-record-monorepo does it.
 2. **Settings → Billing:** confirm the spending limit is non-zero, and that the 90 % / 100 % usage
    notifications are on. The REST API cannot read either.
-3. **The ruleset on `main`** — only after `release-candidate.yml` is on `main` and its
-   `Release candidate verified` job has reported at least once. **Do not create it before that
-   check exists on `main`**: GitHub treats a required-but-absent check as perpetually pending and
-   would block every open PR. This mirrors kaipu-record-monorepo's `main release` ruleset (id
-   `23974690`) — block deletion, block non-fast-forward, require that one check, `strict: false`,
-   no bypass actors:
+3. ~~**The ruleset on `main`.**~~ **Done 2026-09-24**, applied with `gh` once
+   `release-candidate.yml` was on `main` and its check had reported. Ruleset id `23978565`,
+   name `main release`, target `branch`, enforcement `active`, no bypass actors: blocks deletion,
+   blocks non-fast-forward, and requires the check `Release candidate verified` pinned to the
+   GitHub Actions app (`integration_id: 15368`), `strict: false`. Byte-for-byte the same shape as
+   kaipu-record-monorepo's `main release` (id `23974690`).
+
+   Deliberately absent: no "require a pull request before merging", and `Validate PR` is **not**
+   required — it is the retired check, and kaipu does not require it either.
+
+   Inspect or reverse it with:
 
    ```bash
-   gh api -X POST repos/csdev19/invisible-assistant/rulesets \
-     -f name='main release' -f target=branch -f enforcement=active \
-     -F 'conditions[ref_name][include][]=~DEFAULT_BRANCH' \
-     -F 'rules[][type]=deletion' \
-     -F 'rules[][type]=non_fast_forward' \
-     -F 'rules[][type]=required_status_checks' \
-     -F 'rules[][parameters][strict_required_status_checks_policy]=false' \
-     -F 'rules[][parameters][required_status_checks][][context]=Release candidate verified'
+   gh api repos/csdev19/invisible-assistant/rulesets/23978565
+   gh api -X DELETE repos/csdev19/invisible-assistant/rulesets/23978565   # to reverse
    ```
 
-   What is deliberately **not** in it: no "require a pull request before merging", and
-   `Validate PR` is not required — it is the check being retired, and kaipu does not require it
-   either. Verify afterwards with
-   `gh api repos/csdev19/invisible-assistant/rulesets --jq '.[] | "\(.name) \(.enforcement)"'`.
+   **Consequence on arrival:** a PR whose head commit predates `release-candidate.yml` on `main`
+   has no `Release candidate verified` status, and GitHub treats a required-but-absent check as
+   perpetually pending — so it cannot merge until it pushes once. That was true of #51, #47, #45
+   and #38 when the ruleset was created. One commit, rebase or `--allow-empty` push each fixes it.
+
+4. **The `production` and `testing` environments.** **Done 2026-09-24** with
+   `gh api -X PUT repos/csdev19/invisible-assistant/environments/<name>`. Both exist with **no
+   protection rules and no branch policy**, matching kaipu's `production`, so neither gates or
+   pauses a run. `release-desktop.yml` and `deploy-production.yml` declare `environment:
+production`; `pr-integration.yml` declares `testing`. A job only sees an environment's secrets
+   when it declares that environment, which is where the signing and Cloudflare secrets belong.
 
 ## Next step
 
