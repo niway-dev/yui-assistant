@@ -1,7 +1,8 @@
 # ADR 0020 — CI tiers: `verify` on the PR, the desktop suite on `main`
 
 - **Status:** accepted (2026-09-24, owner decision: "aplica todo lo que el playbook dice");
-  implemented on `ci/cut-actions-minutes`. Not in effect on `main` until that branch merges.
+  implemented in PR #68 (merged 2026-09-24, `522b17d`). The first runs were measured at 2 units
+  per PR push and 4 per desktop merge (`docs/backlog/ci-minutes-audit.md`).
 - **Date:** 2026-09-24
 
 ## Context
