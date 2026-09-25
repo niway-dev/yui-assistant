@@ -3,7 +3,22 @@ name: PR Integration Tests
 # API integration tests run against a REAL Neon branch, so they need a secret.
 # This job is opt-in: it stays skipped until you set the repository variable
 # RUN_INTEGRATION_TESTS=true and add the TEST_DATABASE_URL secret (see below).
-# Until then the rest of CI (PR Validation, Customizer Test) is unaffected.
+#
+# THE ONE `pull_request` TRIGGER KEPT (2026-09-24, ADR 0021). Every other
+# PR-triggered workflow was retired; this one stays, for a reason the cost review
+# accepted: it exercises a REAL Neon branch, which the lefthook pre-push hook
+# cannot do and `bun run verify` does not attempt. Retiring it would not relocate
+# that coverage anywhere — it would delete it.
+#
+# It is cheap because it is doubly gated. The `paths:` filter below restricts it to
+# `apps/server-hono` and the four packages it consumes, and the job-level `if:`
+# needs `vars.RUN_INTEGRATION_TESTS == 'true'`, which is not set. A job skipped by a
+# job-level `if:` allocates no runner, so the current cost is zero — which is also
+# why this workflow had 0 runs in September while PR Validation had 46.
+#
+# Reconsider the trigger the day RUN_INTEGRATION_TESTS is actually turned on: at
+# that point it becomes a real per-PR cost on a path that is inert today
+# (apps/server-hono, ADR-0003), and the release boundary may be the better home.
 #
 # Setup:
 #   1. Create a permanent Neon test branch.

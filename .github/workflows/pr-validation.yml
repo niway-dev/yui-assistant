@@ -1,9 +1,10 @@
 name: PR Validation
 
-# The universal PR gate: `bun run verify` and nothing else — lint, format check,
-# build the workspace packages, type-check every workspace. It is the exact
-# script the lefthook pre-push hook runs, so "green" means the same thing
-# locally and here, and this job is only the backstop for a bypassed hook.
+# The on-demand clean-environment check: `bun run verify` and nothing else —
+# lint, format check, build the workspace packages, type-check every workspace.
+# It is the exact script the lefthook pre-push hook runs, so "green" means the
+# same thing locally and here. It is dispatched by hand; see the trigger note
+# below for when.
 #
 # NO TESTS ON THE PR PATH (2026-09-24, cost decision — docs/adr/0020 and
 # docs/backlog/ci-minutes-audit.md). Tests run locally in pre-push
@@ -13,16 +14,40 @@ name: PR Validation
 # The web/API app builds left with it; both apps are inert (ADR-0003) and
 # `check-types` still covers them.
 #
-# REVERSE THIS if red tests reach `main` often enough that a post-merge revert
+# REVERSE THAT if red tests reach `main` often enough that a post-merge revert
 # costs more than the ~2 minutes per PR push that running them here would.
+#
+# ---------------------------------------------------------------------------
+# NOT A PR CHECK ANY MORE (2026-09-24, ADR 0021). This workflow no longer runs
+# on `pull_request`. In September it was 46 runs and 244 Linux minutes — 8 % of
+# the whole account's Actions cost — for a check that nothing enforced: this
+# repository has no branch protection and no rulesets, so a red `Validate PR`
+# never blocked a merge. It re-ran, in the cloud, the exact `bun run verify` that
+# the lefthook `pre-push` hook had already run on the same commit.
+#
+# Where that coverage went instead:
+#   - iteration: `pre-push` runs `verify` + `bun run test:affected`, for free;
+#   - the release candidate: `release-candidate.yml` verifies `main` as it will
+#     be tagged, and its `Release candidate verified` job is the required check;
+#   - the SHA that ships: the `verify` job that `release-desktop.yml` and
+#     `deploy-production.yml` now sit behind via `needs:`.
+#
+# WHEN TO DISPATCH THIS BY HAND (the risky-change list in ADR 0021): before
+# merging a PR that touches `bun.lock`, `scripts/`, `.github/workflows/` or a
+# package's build config — the cases where a clean environment can fail while a
+# warm local checkout passes. Actions tab -> PR Validation -> Run workflow, and
+# pick the PR's branch. Minutes per use, not per push.
+#
+# REVERSE THIS the day a second person merges: restore the `pull_request`
+# trigger and make `Validate PR` a required check. ADR 0021 names that as the
+# condition that reopens the decision.
+# ---------------------------------------------------------------------------
 
 on:
-  pull_request:
-    branches:
-      - main
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

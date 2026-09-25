@@ -46,17 +46,17 @@ September run counts: **PR Validation 46** (`pull_request`), **Desktop CI 35** (
 
 Read the last column first: 🟡 means the target trigger is **not yet on `main`**.
 
-| Workflow                | Sept runs | Sept trigger       | Target trigger                                                     | State                                                 |
-| ----------------------- | --------- | ------------------ | ------------------------------------------------------------------ | ----------------------------------------------------- |
-| `ci-desktop.yml`        | 35        | `pull_request`     | `push: main` + `desktop-v*` tags + dispatch, path-filtered         | ✅ on `main` (ADR 0020)                               |
-| `customizer-test.yml`   | —         | `pull_request`     | deleted                                                            | ✅ on `main` (`0f9408f`)                              |
-| `pr-integration.yml`    | 0         | `pull_request`     | unchanged: `pull_request`, path-filtered **and** variable-gated    | ✅ kept, justified below                              |
-| `cache-cleanup.yml`     | —         | new                | `pull_request: closed`                                             | 🟡 PR #70                                             |
-| `release-desktop.yml`   | 0         | `desktop-v*` tags  | trigger unchanged; publishing job gated on a Linux `verify` job    | 🟡 this stack                                         |
-| `deploy-production.yml` | 0         | `push: production` | trigger unchanged; deploy job gated on a Linux `verify` job        | 🟡 this stack                                         |
-| `release-candidate.yml` | —         | new                | `pull_request` (label-gated) + dispatch                            | 🟡 this stack                                         |
-| `pr-validation.yml`     | 46        | `pull_request`     | `workflow_dispatch` only                                           | 🟡 not done; last in the stack, after the gates exist |
-| `release-please.yml`    | 14        | `push: main`       | `workflow_dispatch` (stays paused); path filter ready to uncomment | 🟡 this stack                                         |
+| Workflow                | Sept runs | Sept trigger       | Target trigger                                                     | State                    |
+| ----------------------- | --------- | ------------------ | ------------------------------------------------------------------ | ------------------------ |
+| `ci-desktop.yml`        | 35        | `pull_request`     | `push: main` + `desktop-v*` tags + dispatch, path-filtered         | ✅ on `main` (ADR 0020)  |
+| `customizer-test.yml`   | —         | `pull_request`     | deleted                                                            | ✅ on `main` (`0f9408f`) |
+| `pr-integration.yml`    | 0         | `pull_request`     | unchanged: `pull_request`, path-filtered **and** variable-gated    | ✅ kept, justified below |
+| `cache-cleanup.yml`     | —         | new                | `pull_request: closed`                                             | 🟡 PR #70                |
+| `release-desktop.yml`   | 0         | `desktop-v*` tags  | trigger unchanged; publishing job gated on a Linux `verify` job    | 🟡 this stack            |
+| `deploy-production.yml` | 0         | `push: production` | trigger unchanged; deploy job gated on a Linux `verify` job        | 🟡 this stack            |
+| `release-candidate.yml` | —         | new                | `pull_request` (label-gated) + dispatch                            | 🟡 this stack            |
+| `pr-validation.yml`     | 46        | `pull_request`     | `workflow_dispatch` only                                           | 🟡 this stack (last)     |
+| `release-please.yml`    | 14        | `push: main`       | `workflow_dispatch` (stays paused); path filter ready to uncomment | 🟡 this stack            |
 
 `pr-integration.yml` is the one `pull_request` trigger deliberately kept. It runs API integration
 tests against a **real Neon branch**, which the pre-push hook cannot do, and it is doubly gated: a
@@ -117,11 +117,28 @@ These are account- or repository-level settings. Listed for the owner to do by h
    which is how kaipu-record-monorepo does it.
 2. **Settings → Billing:** confirm the spending limit is non-zero, and that the 90 % / 100 % usage
    notifications are on. The REST API cannot read either.
-3. **The ruleset on `main`** — only after the release-candidate gate has merged and reported once.
-   The exact call is in the PR that adds it; the rule set mirrors kaipu's `main release`: block
-   deletion, block non-fast-forward, and require the check `Release candidate verified`. **Do not
-   create it before that check exists on `main`**: GitHub treats a required-but-absent check as
-   perpetually pending and would block every open PR.
+3. **The ruleset on `main`** — only after `release-candidate.yml` is on `main` and its
+   `Release candidate verified` job has reported at least once. **Do not create it before that
+   check exists on `main`**: GitHub treats a required-but-absent check as perpetually pending and
+   would block every open PR. This mirrors kaipu-record-monorepo's `main release` ruleset (id
+   `23974690`) — block deletion, block non-fast-forward, require that one check, `strict: false`,
+   no bypass actors:
+
+   ```bash
+   gh api -X POST repos/csdev19/invisible-assistant/rulesets \
+     -f name='main release' -f target=branch -f enforcement=active \
+     -F 'conditions[ref_name][include][]=~DEFAULT_BRANCH' \
+     -F 'rules[][type]=deletion' \
+     -F 'rules[][type]=non_fast_forward' \
+     -F 'rules[][type]=required_status_checks' \
+     -F 'rules[][parameters][strict_required_status_checks_policy]=false' \
+     -F 'rules[][parameters][required_status_checks][][context]=Release candidate verified'
+   ```
+
+   What is deliberately **not** in it: no "require a pull request before merging", and
+   `Validate PR` is not required — it is the check being retired, and kaipu does not require it
+   either. Verify afterwards with
+   `gh api repos/csdev19/invisible-assistant/rulesets --jq '.[] | "\(.name) \(.enforcement)"'`.
 
 ## Next step
 
