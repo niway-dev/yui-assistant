@@ -46,9 +46,10 @@ jobs:
   # but a hook is bypassable with `LEFTHOOK=0` and attests nothing about the SHA
   # that ships. This job does.
   #
-  # `bun run verify` does not run tests in this repository (ADR-0020 moved them off
-  # the PR path), so the desktop unit suite is invoked explicitly. Without it the
-  # tagged SHA would be type-checked but never tested before being signed.
+  # `bun run verify` is the single definition of "verified" in this repository, and
+  # it includes the tests (ADR 0021, superseding ADR 0020's decision 1). It is the
+  # same command the pre-push hook runs, so a green gate here means exactly what a
+  # green push meant locally.
   verify:
     name: Verify the release SHA
     runs-on: ubuntu-latest
@@ -81,9 +82,6 @@ jobs:
 
       - name: Verify
         run: bun run verify
-
-      - name: Desktop unit suite
-        run: bun run test:desktop
 
   release-mac:
     name: Build, sign & notarize (macOS)

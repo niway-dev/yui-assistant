@@ -92,11 +92,6 @@ jobs:
       - name: Verify
         run: bun run verify
 
-      # `verify` has no tests in this repository (ADR 0020), so the suite is invoked
-      # explicitly. Same reasoning as release-desktop.yml's gate.
-      - name: Desktop unit suite
-        run: bun run test:desktop
-
       # The desktop bundle is otherwise built only inside release-desktop.yml, on the
       # macOS runner, after the tag exists. Building it here surfaces a bundling
       # failure before the tag, at no extra job.

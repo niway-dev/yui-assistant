@@ -6,16 +6,12 @@ name: PR Validation
 # same thing locally and here. It is dispatched by hand; see the trigger note
 # below for when.
 #
-# NO TESTS ON THE PR PATH (2026-09-24, cost decision — docs/adr/0020 and
-# docs/backlog/ci-minutes-audit.md). Tests run locally in pre-push
-# (`bun run test:affected`) and on `main` in Desktop CI. Before this change the
-# job also ran every test suite and built web-hono/server-hono: ~4 billed
-# minutes per push, with the desktop suite (80–107 s) duplicated in Desktop CI.
-# The web/API app builds left with it; both apps are inert (ADR-0003) and
-# `check-types` still covers them.
-#
-# REVERSE THAT if red tests reach `main` often enough that a post-merge revert
-# costs more than the ~2 minutes per PR push that running them here would.
+# It DOES run the tests, because `bun run verify` includes them as of ADR 0021,
+# which superseded ADR 0020's decision 1. ADR 0020 had taken them out to make the
+# per-PR job cheap; once this workflow stopped running per PR there was nothing
+# left to make cheap, and one definition of "verified" is worth more than a
+# cheaper one. It still does not build web-hono/server-hono — both apps are inert
+# (ADR-0003) and `check-types` covers them.
 #
 # ---------------------------------------------------------------------------
 # NOT A PR CHECK ANY MORE (2026-09-24, ADR 0021). This workflow no longer runs
@@ -26,7 +22,7 @@ name: PR Validation
 # the lefthook `pre-push` hook had already run on the same commit.
 #
 # Where that coverage went instead:
-#   - iteration: `pre-push` runs `verify` + `bun run test:affected`, for free;
+#   - iteration: `pre-push` runs `bun run verify` — tests included — for free;
 #   - the release candidate: `release-candidate.yml` verifies `main` as it will
 #     be tagged, and its `Release candidate verified` job is the required check;
 #   - the SHA that ships: the `verify` job that `release-desktop.yml` and

@@ -2,10 +2,13 @@
 # conventions/ci-cd-pipeline-strategy.md ("The local pre-push hook"):
 #   pre-commit = fix what you commit (never blocks on a slow check)
 #   commit-msg = reject what release-please cannot parse
-#   pre-push   = `bun run verify` (the same gate PR CI runs) + the affected tests
-# Pre-push is the free tier that lets PR CI run `verify` only, with no tests —
-# see docs/adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md.
-# Bypass once: LEFTHOOK=0 git <cmd>. The PR `verify` job is the backstop.
+#   pre-push   = `bun run verify`, the one gate the cloud release gates also run
+# One entry point, shared with the cloud, so local and cloud cannot drift.
+# `verify` includes the tests as of ADR 0021, which supersedes ADR 0020's
+# decision 1. Measured on the owner's machine 2026-09-24: ~19 s cold, ~3.6 s with
+# a warm turbo cache.
+# Bypass once: LEFTHOOK=0 git <cmd>. The release gate on the shipped SHA is the
+# real backstop — nothing runs on `pull_request` any more.
 min_version: 2.0.0
 
 pre-commit:
@@ -33,13 +36,12 @@ commit-msg:
         exit 1
 
 pre-push:
-  # Sequential on purpose: `verify` builds the workspace packages the tests
-  # then import, and a type error should fail before the tests spend time.
-  piped: true
   jobs:
+    # One entry point, shared with the cloud release gates, so local and cloud can
+    # never drift. `verify` runs lint, the format check, the package builds, the
+    # type checks and the tests, in that order; turbo parallelises and caches each
+    # task. The separate `affected-tests` job is gone — `verify` covers it, and
+    # running only the affected packages was a workaround for tests not being in
+    # `verify` at all.
     - name: verify
       run: bun run verify
-    # Only the packages this push changed and their dependents, from the turbo
-    # cache. Tests left the PR path; this is where they run before sharing.
-    - name: affected-tests
-      run: bun run test:affected

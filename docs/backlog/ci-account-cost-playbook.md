@@ -80,6 +80,24 @@ Inside `Verify`: `turbo run check-types` 42.2 s (0 of 11 tasks cached), `turbo r
 `verify` and 71 % of the job, and no `actions/cache` step existed in that workflow.** The cheap fix
 was a cache, not a trigger change — the trigger change is separate and additional.
 
+## One `verify`, tests included
+
+ADR 0020 had taken the tests out of `bun run verify` so the per-PR job would be cheap. Once
+`pr-validation.yml` stopped running per PR there was nothing left to make cheap, and the split was
+costing a second definition of "verified": the release gates had to bolt a `test:desktop` step on
+themselves, which is a shape that drifts.
+
+`verify` is now lint + format check + package builds + type checks + `turbo run test`, the same
+shape as kaipu's. Measured on the owner's machine, 2026-09-24:
+
+|                           | Cold (`.turbo/cache` removed) | Warm                         |
+| ------------------------- | ----------------------------- | ---------------------------- |
+| `bun run verify`          | **19.0 s**                    | **3.6 s** (`>>> FULL TURBO`) |
+| of which `turbo run test` | 8.3 s, 7 tasks                | 0.13 s, 7 of 7 cached        |
+
+So the local gate got the tests back for about 8 seconds cold and nothing warm. `pre-push` drops its
+separate `affected-tests` job; it was only ever a workaround for tests being absent from `verify`.
+
 ## Cache budget
 
 The Actions cache is free but capped at **10 GB per repository**. Measured 2026-09-24, before any

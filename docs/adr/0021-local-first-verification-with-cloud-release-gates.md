@@ -1,9 +1,8 @@
 # ADR 0021 — Local-first verification, with the cloud gate at the release boundary
 
 - **Status:** accepted (2026-09-24, owner instruction: "Apply the CI cost playbook from
-  kaipu-record-monorepo to invisible-assistant"); **implementation in progress**. This ADR lands
-  with the first PR of the stack. See "Implementation" for which part is in effect where — do not
-  read it as fully in force on `main` yet.
+  kaipu-record-monorepo to invisible-assistant", then "que verify haga lo mismo que kaipu, ese es
+  el patrón"). PRs #70-#73 are merged to `main`; see "Implementation" for the per-PR mapping.
 - **Date:** 2026-09-24
 - **Extends:** [ADR 0020](./0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md), which tiered the
   checks. This one moves the _enforcement point_.
@@ -61,10 +60,18 @@ The rules applied are the hub's and are not restated here:
 1. **The release boundary is the enforced gate.** Every workflow that publishes or deploys gains a
    Linux `verify` job, and its publishing job `needs:` it. It runs on the exact SHA being shipped.
    Nothing is signed, notarized, attached to a Release or pushed to Cloudflare until it passes.
-2. **`verify` at the release boundary includes tests.** The root `bun run verify` has no tests in
-   this repository (ADR 0020 moved them to pre-push and to `main`). The release gate therefore
-   invokes the desktop unit suite explicitly. A tagged SHA that is type-checked but never tested is
-   not verified.
+2. **`bun run verify` includes the tests, and is the only definition of "verified".**
+   `verify` is lint, the format check, the `@invisible-assistant/*` package builds, the
+   all-workspace type checks and `turbo run test`. Humans, hooks and every cloud gate run that one
+   command — nothing adds a test step of its own, so local and cloud cannot drift.
+
+   **This supersedes ADR 0020's decision 1**, which deliberately excluded tests to make the per-PR
+   job cheap. That trade-off died with decision 4 below: once `pr-validation.yml` stopped running
+   per PR, there was nothing left to make cheap, and a single gate is worth more than a cheaper one.
+   Measured on the owner's machine 2026-09-24: **~19 s cold, ~3.6 s with a warm turbo cache**
+   (`turbo run test` is 7 tasks, 8.3 s cold). The `pre-push` hook drops its separate
+   `affected-tests` job, which only existed as a workaround for tests being absent from `verify`.
+
 3. **Iteration is verified locally.** The lefthook `pre-push` hook already runs `bun run verify`
    plus `bun run test:affected`. That is the iteration tier, and it is free.
 4. **`pull_request` triggers are retired unless the job justifies itself.** A workflow keeps a
@@ -87,8 +94,11 @@ The rules applied are the hub's and are not restated here:
 
 Two differences, both of which change the implementation rather than the decision:
 
-- **`verify` here has no tests** (ADR 0020). Kaipu's does. So this repository's release gate has to
-  add the test invocation explicitly, and the candidate tier inherits the same gap.
+- **`verify` here excluded tests** (ADR 0020), where kaipu's always included them. That difference
+  is now closed rather than worked around: decision 2 adopts kaipu's shape, and the explicit
+  `test:desktop` steps that the first version of this stack added to the gates were removed again.
+  The remaining asymmetry is only in scope — kaipu's `verify` covers four apps, this one covers the
+  desktop overlay plus the inert Hono workspaces.
 - **Nothing in this repository has ever released.** `release-desktop.yml` and
   `deploy-production.yml` have zero runs, the `production` branch does not exist, and
   `release-please.yml` is paused because there is no binary to distribute yet. So the release gate
@@ -146,13 +156,16 @@ limit) — those are listed for the owner to do by hand.
 
 ## Implementation
 
-| PR      | What it does                                                                              |
-| ------- | ----------------------------------------------------------------------------------------- |
-| #70     | Cache hygiene: PR-close cleanup, and turbo's task cache. Independent of this ADR.         |
-| this PR | Decision 1 and 2: the `verify` gate in `release-desktop.yml` and `deploy-production.yml`. |
-| next    | Decision 5 and 6: `release-candidate.yml`, and the `release-please.yml` path filter.      |
-| then    | Decision 4: retire `pr-validation.yml`'s `pull_request` trigger.                          |
-| then    | Decision 7: the backlog page with the September baseline and the October measurement.     |
+| PR      | What it does                                                                                                           |
+| ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| #70     | Cache hygiene: PR-close cleanup, and turbo's task cache. Independent of this ADR.                                      |
+| #71     | Decision 1: the `verify` gate in `release-desktop.yml` and `deploy-production.yml`. Also decision 7, the backlog page. |
+| #72     | Decision 5 and 6: `release-candidate.yml`, and the `release-please.yml` path filter.                                   |
+| #73     | Decision 4: retire `pr-validation.yml`'s `pull_request` trigger.                                                       |
+| this PR | Decision 2: the tests move into `bun run verify`; the gates' explicit test steps come out.                             |
+
+#70-#73 are merged to `main` (`5bae30c`). The ruleset of decision 6 is a repository setting,
+applied with `gh` rather than by a PR; the exact call is in the backlog page.
 
 ## What would reopen this
 
