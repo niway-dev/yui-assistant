@@ -37,8 +37,57 @@ permissions:
   contents: write # create the GitHub Release and upload assets
 
 jobs:
+  # The release gate. Nothing is signed, notarized or attached to a GitHub Release
+  # until `verify` passes on the exact tagged SHA. It runs on Linux (1x) rather than
+  # on the macOS runner (10.3x) because none of it is platform-specific.
+  #
+  # This is the coverage that used to live on every `pull_request` and does not any
+  # more (ADR-0021, and kaipu ADR 0004): the pre-push hook runs the same `verify`,
+  # but a hook is bypassable with `LEFTHOOK=0` and attests nothing about the SHA
+  # that ships. This job does.
+  #
+  # `bun run verify` does not run tests in this repository (ADR-0020 moved them off
+  # the PR path), so the desktop unit suite is invoked explicitly. Without it the
+  # tagged SHA would be type-checked but never tested before being signed.
+  verify:
+    name: Verify the release SHA
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Cache turbo outputs
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify
+        run: bun run verify
+
+      - name: Desktop unit suite
+        run: bun run test:desktop
+
   release-mac:
     name: Build, sign & notarize (macOS)
+    needs: [verify]
     runs-on: macos-latest
     timeout-minutes: 60
     environment: production # the signing secrets live in this Environment
