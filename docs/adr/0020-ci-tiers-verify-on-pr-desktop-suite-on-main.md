@@ -28,6 +28,13 @@ The rules applied are the hub's, and they are not restated here:
 
 1. **`bun run verify`** is lint, format check, `turbo run build --filter='@invisible-assistant/*'`
    and `turbo run check-types`. It has **no tests**. Humans, agents and CI all run this same gate.
+
+   > **Superseded by [ADR 0021](./0021-local-first-verification-with-cloud-release-gates.md),
+   > decision 2 (2026-09-24).** `verify` now ends with `turbo run test`. Excluding the tests was
+   > only worth it while `verify` ran on every PR push; ADR 0021 retired that trigger, so the
+   > cheapness bought nothing while the split cost a second definition of "verified". The rest of
+   > this ADR — the tiers, lefthook, and Desktop CI on `push: main` — stands.
+
 2. **lefthook replaces husky and lint-staged.**
    - `pre-commit` formats and lints staged files.
    - `commit-msg` enforces Conventional Commits, which release-please parses.

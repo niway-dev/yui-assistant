@@ -10,9 +10,8 @@ name: Desktop CI
 # monorepos/ci-runner-cost.md). Before this change a desktop PR push cost
 # ~20 quota units: PR Validation 4 + this workflow's Linux job 3 + a macOS E2E
 # job 13.1 (0.82 min at 10.3x). What replaced the per-PR signal: lefthook
-# pre-push runs `verify` + the affected tests (desktop's own suite whenever
-# desktop or a package it consumes changed), for free, before anything is
-# shared.
+# pre-push runs `bun run verify`, which since ADR 0021 includes every test suite
+# (~19 s cold, ~3.6 s warm), for free, before anything is shared.
 #
 # Owner of a red run: the repository owner, who merges every PR — GitHub
 # notifies the pusher of a failed `push` run. A red `main` is reverted or fixed
