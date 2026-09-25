@@ -42,11 +42,31 @@ name: release-please
 # `workflow_dispatch` live means the release PR can still be cut by hand from
 # the Actions tab in the meantime, so this is paused, not disabled.
 
+# COST NOTE (2026-09-24, ADR 0021): while this ran on every push to `main` it
+# started for docs-only merges too. Each run takes 45-96 s but bills a full minute,
+# so September's 14 runs cost 53 Linux minutes — 2 % of the account's gross Actions
+# cost — for 36 consecutive failures. The `paths:` filter below is why the resume is
+# a one-line uncomment rather than a redesign: it restricts the trigger to paths that
+# can actually produce a release. Skipping a run is safe, because release-please
+# reads the whole commit history on every run, so the next matching push picks up
+# anything a skipped run did not see. Merging a release PR always touches
+# apps/desktop/package.json, so the tag itself is never skipped.
+
 on:
-  # Paused 2026-09-19 — see the header comment. Uncomment to resume.
+  # Paused 2026-09-19 — see the header comment. Uncomment the whole `push:` block to
+  # resume; the `paths:` filter is already in place and needs no edit.
   # push:
   #   branches:
   #     - main
+  #   paths:
+  #     - "apps/desktop/**"
+  #     - "packages/i18n/**"
+  #     - "packages/overlay-core/**"
+  #     - "packages/tokens/**"
+  #     - "bun.lock"
+  #     - "release-please-config.json"
+  #     - ".release-please-manifest.json"
+  #     - ".github/workflows/release-please.yml"
   workflow_dispatch:
 
 permissions:
