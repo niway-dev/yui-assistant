@@ -9,6 +9,64 @@ Everything here reads the app's **installed** runtimes and weights under
 `userData` and starts its own throwaway servers on spare ports. It never
 writes into that directory, and never touches a running session.
 
+## What a run costs
+
+Measured on an Apple M4 Pro (24 GB), 300 segments per corpus, engines run
+serially:
+
+| Step                            | Wall clock   | Notes                                               |
+| ------------------------------- | ------------ | --------------------------------------------------- |
+| `fetch-corpus.sh librispeech`   | ~1 min       | 336 MB, once — cached and hash-checked after that   |
+| `fetch-corpus.sh fleurs es_419` | ~2 min       | 582 MB                                              |
+| `prepare-*.ts --limit 300`      | ~1 min       | ffmpeg per clip                                     |
+| Parakeet, 300 segments          | **~1.5 min** | CPU only, all cores busy                            |
+| Whisper, 300 segments           | **~6 min**   | Metal, and it pins the machine — the fans will spin |
+
+So a full three-engine, two-language comparison is roughly **30 minutes and
+about 1 GB of downloads**, most of it Whisper. That is why the numbers live in
+`docs/learning/` with a `corpusDigest` beside them: this is not a suite anybody
+runs on a whim, and re-running it to answer "what was that number again?" is the
+waste this directory exists to prevent.
+
+**Cut the sample before cutting the rigour.** `--limit 100` costs a third and
+still separates engines that differ by more than a point; the 2026-09-26
+measurement found gaps of 0.6 to 78 pp, none of which needed 300 clips to see.
+Use 300 when a difference is small enough to argue about.
+
+Prefer the cheap arms when the question allows it:
+
+- **A language question** needs Parakeet only if the other engine's number for
+  that language already exists. Do not re-run Whisper to confirm a number you
+  have.
+- **A hallucination question** needs `make-noise-clips.ts` — 8 clips, seconds,
+  no download.
+- **A latency question** needs a warm engine and a handful of clips, not a WER
+  corpus.
+
+## Reproducibility: what is stored and what is rebuilt
+
+Audio is never committed, and it does not need to be — but a measurement has to
+be _checkable_, not merely repeatable. Three classes, three answers:
+
+| Class                   | Example               | Rebuilt from                      | Committed                                                                     |
+| ----------------------- | --------------------- | --------------------------------- | ----------------------------------------------------------------------------- |
+| Public corpus           | LibriSpeech, FLEURS   | its publisher, at a pinned hash   | the hash, the selection, `manifest.json`                                      |
+| Deterministic synthetic | `make-noise-clips.ts` | a seed                            | the seed, `manifest.json`                                                     |
+| The owner's own voice   | `own-voice.wav`       | **nothing — it is irreplaceable** | its reference and SHA-256; the audio itself belongs in private object storage |
+
+So a full run is: `fetch-corpus.sh` (verified download) → `prepare-*.ts`
+(writes `manifest.json` with a `corpusDigest`) → `environment.ts` (what it ran
+on) → runners → `score.ts`. Quote the `corpusDigest` and the environment beside
+any number that lands in an ADR: two machines printing the same digest measured
+the same audio, and without the model hashes a difference between two runs
+cannot be attributed.
+
+This exists because it was missing. The 2026-09-22 spike recorded Whisper at
+3.60% WER and the same configuration measured 3.75% four days later, with
+nothing in the record able to explain the gap. In the same week `engines.sh`
+still pointed at the v2 checkpoint after the app moved to v3, so a run would
+have reported old weights under the new name.
+
 ## The shape of a measurement
 
 Every tool speaks two file formats, so any fixture works with any engine:
@@ -29,8 +87,12 @@ noise-only segment.
 ## Tools
 
 | File                     | What it does                                                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `engines.sh`             | Starts/stops throwaway `whisper-server` and sherpa-onnx servers on spare ports.                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| `fetch-corpus.sh`        | Downloads a public corpus and verifies it against a pinned SHA-256. Every measurement starts here.                                                                  |
+| `manifest.ts`            | Fingerprints a prepared corpus (`manifest.json`, one `corpusDigest`), so a rebuild can be proved identical rather than assumed.                                     |
+| `environment.ts`         | Records the machine, tool versions and **model file hashes** a run was taken on.                                                                                    |
+| `prepare-fleurs.ts`      | Turns a FLEURS language into a segments directory; `--pair-with` selects the same sentences in two languages.                                                       |
+| `engines.sh`             | Starts/stops throwaway `whisper-server` and sherpa-onnx servers on spare ports. `--parakeet-model-dir` compares two checkpoints in one session.                     |     |
 | `segment.ts`             | Cuts a WAV into segments with the app's own VAD; `--silence-ms`, `--pre-roll-ms`, `--max-seconds` explore other cuts.                                               |
 | `make-noise-clips.ts`    | Writes deterministic silence/noise/typing/knock clips — the hallucination fixtures.                                                                                 |
 | `prepare-librispeech.ts` | Turns LibriSpeech into a segments directory with an exact reference.                                                                                                |
@@ -73,9 +135,28 @@ LibriSpeech as well.
 ### Is it better on someone else's voice, with an exact reference?
 
 ```sh
-curl -O https://www.openslr.org/resources/12/test-clean.tar.gz && tar xzf test-clean.tar.gz
-bun tools/stt-bench/prepare-librispeech.ts LibriSpeech/test-clean .stt-bench/libri --limit 300
+tools/stt-bench/fetch-corpus.sh librispeech
+bun tools/stt-bench/prepare-librispeech.ts .stt-bench/LibriSpeech/test-clean .stt-bench/libri --limit 300
 # then the same runners, scored against .stt-bench/libri/reference.txt
+```
+
+### Does it hear Spanish as well as it hears English?
+
+FLEURS is parallel — the same sentence ids are the same sentences in every
+language — so `--pair-with` builds two corpora that differ by language and not
+by content. `es_419` is Latin American Spanish.
+
+```sh
+tools/stt-bench/fetch-corpus.sh fleurs es_419
+tools/stt-bench/fetch-corpus.sh fleurs en_us
+bun tools/stt-bench/prepare-fleurs.ts es_419 .stt-bench/fleurs-es --limit 300 --pair-with en_us
+bun tools/stt-bench/prepare-fleurs.ts en_us .stt-bench/fleurs-en --limit 300 --pair-with es_419
+
+# Two checkpoints at once, and Whisper told the right language — with
+# `--language en` a Spanish run measures translation, not transcription.
+tools/stt-bench/engines.sh start parakeet --port 18200
+tools/stt-bench/engines.sh start parakeet --port 18201 --parakeet-model-dir parakeet-tdt-0.6b-v2-int8
+bun tools/stt-bench/run-whisper.ts .stt-bench/fleurs-es --language es > .stt-bench/fleurs-es-whisper.jsonl
 ```
 
 ### Does it invent words from noise?

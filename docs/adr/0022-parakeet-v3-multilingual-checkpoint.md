@@ -35,8 +35,9 @@ The Parakeet engine installs and runs **v3**, not v2.
    transducer exposes no language argument at all. Home's spoken-language row
    reads "Automatic" for it and says so, instead of showing the English lock
    (`TRANSCRIPTION_LANGUAGE`) that only Whisper is actually told.
-4. **Whisper stays.** v3 is adopted for coverage, not on evidence that it beats
-   v2 on English or Whisper on Spanish.
+4. **Whisper stays for now.** v3 was adopted for coverage, and the evidence
+   arrived the same day — see "Measured" below. It changes the reasons, not this
+   decision: v3 ships, and removing Whisper is ADR-0017's call, not this one's.
 
 ## Alternatives rejected
 
@@ -50,10 +51,46 @@ The Parakeet engine installs and runs **v3**, not v2.
 - **Add a forced-language setting for Parakeet.** The runtime has nothing to
   send it. A preference the engine ignores is worse than no preference.
 
+## Measured (2026-09-26, same day)
+
+Full record: `docs/learning/2026-09-26-parakeet-v3-vs-whisper.md`. Three engines,
+identical segments, one session, on an Apple M4 Pro.
+
+| Corpus                             | Whisper turbo | Parakeet v2 | Parakeet v3 |
+| ---------------------------------- | ------------- | ----------- | ----------- |
+| LibriSpeech, English (5,996 words) | 3.75%         | **1.85%**   | 2.45%       |
+| FLEURS, English (paired, 6,779)    | not run       | **6.00%**   | 9.22%       |
+| FLEURS, Spanish (paired, 7,889)    | 6.91%         | 82.18%      | **4.54%**   |
+
+Three findings, in the order they matter:
+
+1. **v3 beats Whisper in both languages**, at about a third of the latency. The
+   Spanish number is the one this ADR was taken on faith for, and it holds:
+   4.54% against 6.91%.
+2. **v3 regresses on English against v2**, on two independent corpora — 0.60 pp
+   and 3.22 pp — and lost two whole utterances on LibriSpeech that v2
+   transcribed. **This trips this ADR's own reopen condition below**, and it is
+   recorded rather than explained away.
+3. **The rejected alternative is now disproved, not merely doubted.** v2 on
+   Spanish is 82.18% WER and returns confident half-Spanish, not an error, so
+   routing English to v2 would corrupt any Spanish spoken in an English-declared
+   session — and the engine is fixed for the session's lifetime (ADR-0017).
+
+**Why v3 still ships despite (2):** the only alternative that recovers v2's
+English is routing, which (3) disproves for an owner who code-switches
+mid-sentence. Against Whisper — the engine actually being replaced — v3 wins
+everywhere measured. The 0.60 pp is a real cost, accepted with its number
+written down.
+
+**Caveat that limits (1):** the Whisper runs had no Silero gate (weights absent
+on this machine; `engines.sh` reported `vad=1` while omitting `--vad`, fixed in
+this change). Whisper's 182 Spanish insertions against v3's 39 are where a gate
+would plausibly help, so 6.91% is its ungated number.
+
 ## What was verified
 
 The bundle was installed and driven through the app's own `startSherpaServer`
-and `createSherpaTranscription` on an M5 Pro: sidecar ready in 932 ms, English
+and `createSherpaTranscription` on an Apple M4 Pro: sidecar ready in 932 ms, English
 reference clip 141 ms, Spanish 181 ms, both transcribed exactly with accents and
 punctuation, clean teardown. `"lang"` was empty in both replies, confirming the
 engine reports no language.
@@ -89,7 +126,18 @@ clips of clear studio speech.
 
 ## Reopen when
 
-A paired benchmark on the owner's own English, Spanish, mixed and technical
-speech exists. If v3 matches Whisper on Spanish, Whisper's reason to stay
-resident disappears and ADR-0017's two-engine decision is the one to revisit.
-If v3 regresses on English against v2, the checkpoint choice itself reopens.
+**Partly triggered already, on the day this was written.**
+
+- _"If v3 matches Whisper on Spanish, Whisper's reason to stay resident
+  disappears."_ — It beats it, 4.54% to 6.91%. ADR-0017's two-engine decision is
+  now the one to revisit, with two caveats first: Whisper's number was measured
+  without its Silero gate, and it covers 99 languages against Parakeet's 25.
+- _"If v3 regresses on English against v2, the checkpoint choice itself
+  reopens."_ — It does, on two corpora. Reopened and decided the same day: v3
+  ships anyway, because the only fix is routing and routing is disproved above.
+  Revisit if a v4 lands, or if a measurement on the owner's own voice makes the
+  English gap larger than FLEURS suggests.
+
+Still open, and what would move either decision: the owner's own voice,
+Spanglish, and meeting audio with crosstalk. None of it exists as a fixture yet,
+and no free code-switching corpus exists to substitute for it.

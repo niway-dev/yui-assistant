@@ -16,11 +16,15 @@
  * Needs `ffmpeg` on PATH: LibriSpeech ships FLAC, and every runner takes
  * 16 kHz mono 16-bit WAV.
  *
+ * Fetch the corpus with `tools/stt-bench/fetch-corpus.sh librispeech` first: it
+ * verifies the archive against a pinned hash, which a manual `curl` cannot.
+ *
  * Run: `bun tools/stt-bench/prepare-librispeech.ts <LibriSpeech/test-clean> <out-dir> [--limit N]`
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeManifest } from "./manifest";
 
 interface Utterance {
   id: string;
@@ -95,4 +99,16 @@ writeFileSync(
   `${JSON.stringify({ source: root, sampleRate: 16000, segments }, null, 2)}\n`,
 );
 writeFileSync(join(outDir, "reference.txt"), `${chosen.map((u) => u.reference).join("\n")}\n`);
-console.log(JSON.stringify({ available: all.length, prepared: segments.length, outDir, stride }));
+const manifest = writeManifest(outDir, {
+  corpus: "librispeech:test-clean",
+  selection: { stride, limit: Number.isFinite(limit) ? limit : null },
+});
+console.log(
+  JSON.stringify({
+    available: all.length,
+    prepared: segments.length,
+    outDir,
+    stride,
+    corpusDigest: manifest.corpusDigest,
+  }),
+);

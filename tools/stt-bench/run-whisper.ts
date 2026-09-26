@@ -7,7 +7,12 @@
  * documents, so this script never touches the app's running engine. Prints one
  * JSON line per segment: the control arm of the comparison.
  *
- * Run: `bun tools/stt-bench/run-whisper.ts <segments-dir> --port 18095`
+ * Run: `bun tools/stt-bench/run-whisper.ts <segments-dir> [--port 18095] [--language es]`
+ *
+ * `--language` exists because the app pins English (`TRANSCRIPTION_LANGUAGE`)
+ * and a Spanish benchmark run with `language=en` measures translation, not
+ * transcription — it would understate Whisper and flatter whatever it is
+ * compared against. The default stays `en`, which is what the product sends.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +30,7 @@ async function transcribe(baseUrl: string, wavPath: string) {
   form.append("file", new Blob([readFileSync(wavPath)]), "segment.wav");
   form.append("response_format", "verbose_json");
   form.append("temperature", "0");
-  form.append("language", "en");
+  form.append("language", language);
   const startedAt = performance.now();
   const response = await fetch(`${baseUrl}/inference`, { method: "POST", body: form });
   if (!response.ok) throw new Error(`whisper-server returned ${response.status}`);
@@ -51,6 +56,8 @@ async function transcribe(baseUrl: string, wavPath: string) {
 const [dir] = process.argv.slice(2);
 const portIndex = process.argv.indexOf("--port");
 const port = portIndex === -1 ? "18095" : (process.argv[portIndex + 1] ?? "18095");
+const languageIndex = process.argv.indexOf("--language");
+const language = languageIndex === -1 ? "en" : (process.argv[languageIndex + 1] ?? "en");
 if (!dir) {
   console.error("usage: bun tools/stt-bench/run-whisper.ts <segments-dir> [--port N]");
   process.exit(2);
