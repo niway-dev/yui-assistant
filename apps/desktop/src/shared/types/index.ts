@@ -56,13 +56,14 @@ export { THREAD_NAVIGATE_ACTIONS } from "./thread";
 export type { SessionEvent, ThreadNavigateAction } from "./thread";
 export { catalogEntry, isRunnable, modelDownloadUrl, WHISPER_CATALOG } from "../models/catalog";
 export {
+  languageCoverage,
   optionSpeaks,
   parseTranscriptionValue,
   TRANSCRIPTION_OPTIONS,
   transcriptionOptionFor,
   transcriptionOptionsByAvailability,
 } from "../models/transcription-options";
-export type { TranscriptionOption } from "../models/transcription-options";
+export type { LanguageCoverage, TranscriptionOption } from "../models/transcription-options";
 export type {
   ModelEntry,
   ModelInputKind,

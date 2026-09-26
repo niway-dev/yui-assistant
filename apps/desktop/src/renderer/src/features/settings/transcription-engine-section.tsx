@@ -8,8 +8,16 @@ import {
 } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
 import { Card } from "@renderer/ui/card";
+import { describeCoverage, type CoverageKeys } from "./language-coverage";
 import { formatModelSize } from "./model-size";
 import styles from "./catalog-row.module.css";
+
+/** This section's wording for the phrase `describeCoverage` builds. */
+const ENGINE_COVERAGE_KEYS: CoverageKeys = {
+  all: "transcriptionEngine.allLanguages",
+  list: "transcriptionEngine.languages",
+  count: "transcriptionEngine.languageCount",
+};
 
 /**
  * Which local engine a *new* session starts with (ADR-0017) — the default
@@ -88,13 +96,7 @@ export function TranscriptionEngineSection() {
                     <div className={styles.label}>{label}</div>
                     {/* Catalog facts, in the same order Home states them. */}
                     <p className={styles.meta}>
-                      {`${formatModelSize(option.bytes)} · ${
-                        option.languages.includes("*")
-                          ? t("transcriptionEngine.allLanguages")
-                          : t("transcriptionEngine.languages", {
-                              languages: option.languages.join(", "),
-                            })
-                      }`}
+                      {`${formatModelSize(option.bytes)} · ${describeCoverage(option, t, ENGINE_COVERAGE_KEYS)}`}
                     </p>
                     {installed === false && (
                       <p className={styles.unverified}>{t("transcriptionEngine.notInstalled")}</p>

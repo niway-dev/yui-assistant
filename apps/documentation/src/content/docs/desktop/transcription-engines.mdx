@@ -23,17 +23,39 @@ whole-file benchmark was rejected: the app never sends a whole file.
 
 ## Results
 
-|                                        | Whisper large-v3-turbo | Parakeet TDT 0.6B v2 (int8) |
-| -------------------------------------- | ---------------------- | --------------------------- |
-| WER, LibriSpeech (300)                 | 3.60%                  | **1.73%**                   |
-| Substitutions / deletions / insertions | 147 / 34 / 35          | **81 / 14 / 9**             |
-| WER, owner's voice                     | 12.72%                 | 12.72%                      |
-| Latency p50 / p95, per segment         | 950 / 1224 ms          | **195 / 544 ms**            |
-| Peak RSS                               | 1.65 GB                | **1.21 GB**                 |
-| Weights on disk                        | 1.62 GB                | **0.63 GB**                 |
-| Hardware                               | GPU (Metal)            | **CPU only**                |
-| Languages                              | 99                     | English only (v3 covers 25) |
-| Per-token confidence                   | no                     | **yes**                     |
+|                                        | Whisper large-v3-turbo | Parakeet TDT 0.6B v2 (int8)               |
+| -------------------------------------- | ---------------------- | ----------------------------------------- |
+| WER, LibriSpeech (300)                 | 3.60%                  | **1.73%**                                 |
+| Substitutions / deletions / insertions | 147 / 34 / 35          | **81 / 14 / 9**                           |
+| WER, owner's voice                     | 12.72%                 | 12.72%                                    |
+| Latency p50 / p95, per segment         | 950 / 1224 ms          | **195 / 544 ms**                          |
+| Peak RSS                               | 1.65 GB                | **1.21 GB**                               |
+| Weights on disk                        | 1.62 GB                | **0.63 GB**                               |
+| Hardware                               | GPU (Metal)            | **CPU only**                              |
+| Languages                              | 99                     | English only (this build ships v3, below) |
+| Per-token confidence                   | no                     | **yes**                                   |
+
+**These numbers are v2's.** The app now installs
+`parakeet-tdt-0.6b-v3-int8`, the 25-language checkpoint, because v2 could not
+hear Spanish at all and no setting could add it. Same architecture, same
+sherpa-onnx v1.13.8 sidecar, same `nemo_transducer` decoding — only the four
+model files changed. **v3 has not been re-benchmarked**, so treat every row
+above as v2's measurement and not a promise about what runs today. Whisper
+stays installed and selectable for exactly that reason.
+
+What _was_ checked on v3 is a smoke test, not a benchmark — two reference clips
+through the app's own sidecar and `TranscriptionPort`, on an M5 Pro:
+
+|         | Fixture                   | Latency | Transcript                                                                               |
+| ------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| English | `test_wavs/en.wav`, 3.8 s | 141 ms  | "Ask not what your country can do for you, ask what you can do for your country."        |
+| Spanish | `test_wavs/es.wav`, 5.3 s | 181 ms  | "No preguntes qué puede hacer tu país por ti, pregunta qué puedes hacer tú por tu país." |
+
+Both exact, with accents, punctuation and capitalization; the sidecar was ready
+in 932 ms and tore down clean. Two clips of clear studio speech prove the wiring
+and the tokenizer, and nothing about accent, crosstalk or Spanglish.
+`"lang"` came back **empty** on both — the engine reports no detected language,
+which is why the app records none.
 
 **The tie on the owner's voice is a fact about the fixture, not the engines.**
 The owner misread parts of the script ("Do you not think" for "I do not
@@ -57,13 +79,18 @@ unaffected either way.
 
 The control is on Home, in the session card, and lists **engine and model
 together** — `Whisper small.en`, `Whisper large-v3-turbo`, `Parakeet
-parakeet-tdt-0.6b-v2` — each with its size and language coverage, because
+parakeet-tdt-0.6b-v3` — each with its size and language coverage, because
 "Whisper" alone does not say whether a session hears 99 languages or only
 English. The choice belongs to the session that is about to start — captured when the engine starts, so a running session
 keeps the engine it began with. An option whose runtime is missing still appears, marked
 "not installed", because the app cannot fetch a binary itself (ADR-0012
 Stage 2) and hiding the choice would hide the gap. The spoken-language row
-follows the chosen model: with an English-only model it says so by name.
+follows the chosen engine, and the two engines differ in kind: Whisper is
+_told_ a language (the app pins English — `TRANSCRIPTION_LANGUAGE`, because
+per-segment `auto` misread short clips), while the Parakeet transducer takes no
+language argument at all and decodes whatever it hears among its 25. For
+Parakeet the row therefore reads "Automatic" and says so, rather than claiming
+a lock the engine does not honour.
 
 Which engine actually ran is in the log, once per session:
 
@@ -123,8 +150,15 @@ refresh interval.
 
 - No meeting audio was tested: both fixtures are one speaker at a time,
   without crosstalk or room noise.
-- Parakeet v2 is English-only. The app is locked to English today, so nothing
-  breaks now; Spanish would need v3 and its own measurement.
+- **v3's quality is unmeasured.** It was adopted for language coverage, not on
+  evidence that it beats v2 on English or Whisper on Spanish. The benchmark
+  above is v2's, and nothing has replayed it against v3 — in particular no
+  Spanish, mixed-language or technical-vocabulary fixture exists yet. Whisper
+  remains the Spanish path of record until that measurement exists.
+- **Parakeet's language is never forced.** The transducer has no language
+  argument, so a Spanish speaker with strong English terms may get either, and
+  a language outside its 25 comes back as confident nonsense rather than an
+  error. The app records no detected language, because the engine reports none.
 - **Parakeet's install is not checksum-pinned**, unlike Whisper's and
   Silero's: it unpacks a prebuilt release archive. ADR-0017 records this as
   the gap to close before a packaged release.

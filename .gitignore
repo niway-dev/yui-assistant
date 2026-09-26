@@ -66,3 +66,6 @@ __pycache__/
 
 # Throwaway engine servers started by tools/stt-bench/engines.sh
 .stt-bench/
+
+# sherpa-onnx's websocket server writes this into whatever cwd spawned it
+log.txt

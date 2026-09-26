@@ -4,6 +4,8 @@
   manera nativa… mantenemos ambos… en el home con un switch"); implemented on
   `feat/transcription-engine-choice`.
 - **Date:** 2026-09-22
+- **Amended by:** ADR-0022 — the engine now installs the v3 multilingual
+  checkpoint, so "English only" below describes v2, not what ships.
 
 ## Context
 

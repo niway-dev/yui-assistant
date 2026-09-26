@@ -134,7 +134,7 @@ describe("HomePage", () => {
     expect(labels).toEqual([
       "Whisper small.en",
       "Whisper large-v3-turbo",
-      "Parakeet parakeet-tdt-0.6b-v2",
+      "Parakeet parakeet-tdt-0.6b-v3",
       `${t.transcriptGeminiLive} — ${t.notBuilt}`,
     ]);
 
@@ -161,7 +161,7 @@ describe("HomePage", () => {
     await waitFor(() =>
       expect(
         within(select).getByRole("option", {
-          name: `Parakeet parakeet-tdt-0.6b-v2 — ${t.transcriptNotInstalled}`,
+          name: `Parakeet parakeet-tdt-0.6b-v3 — ${t.transcriptNotInstalled}`,
         }),
       ).toBeInTheDocument(),
     );
@@ -426,18 +426,21 @@ describe("HomePage", () => {
       await waitFor(() => expect(api.settings.transcriptionModelId).toBe("small.en"));
     });
 
-    it("warns that an English-only model makes the language lock the model's, not the app's", async () => {
+    it("says the language is the engine's to detect, not the app's to lock", async () => {
       installFakeApi();
       renderHome();
 
       const select = (await screen.findByLabelText(t.transcriptModel)) as HTMLSelectElement;
       await userEvent.selectOptions(select, "local-parakeet");
 
+      // The app pins English for Whisper; Parakeet takes no language at all,
+      // so claiming a lock it does not honour would be the lie.
       expect(
         screen.getByText(
-          "parakeet-tdt-0.6b-v2 hears English only; pick a multilingual model to change that.",
+          "parakeet-tdt-0.6b-v3 detects the language itself, across the 25 it knows.",
         ),
       ).toBeInTheDocument();
+      expect((screen.getByLabelText(t.language) as HTMLSelectElement).value).toBe("auto");
     });
   });
 

@@ -16,6 +16,7 @@ import {
   type TranscriptionEngineOption,
   type TranscriptionMode,
 } from "@shared/types";
+import { describeCoverage, type CoverageKeys } from "@renderer/features/settings/language-coverage";
 import { formatModelSize } from "@renderer/features/settings/model-size";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
@@ -29,6 +30,13 @@ import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./home.module.css";
 import { formatSessionDate, sessionMinutes } from "./session-meta";
 import { useSessionDraft } from "./use-session-draft";
+
+/** Home's wording for the phrase `describeCoverage` builds. */
+const HOME_COVERAGE_KEYS: CoverageKeys = {
+  all: "home.transcriptAllLanguages",
+  list: "home.transcriptLanguages",
+  count: "home.transcriptLanguageCount",
+};
 
 interface SegmentedOption<T extends string> {
   value: T;
@@ -454,13 +462,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 selectedTranscription
                   ? // Catalog facts only — size, language coverage, and where
                     // the work happens. Never "better" or "recommended".
-                    `${formatModelSize(selectedTranscription.bytes)} · ${
-                      selectedTranscription.languages.includes("*")
-                        ? t("home.transcriptAllLanguages")
-                        : t("home.transcriptLanguages", {
-                            languages: selectedTranscription.languages.join(", "),
-                          })
-                    } · ${t("home.transcriptModelHint")}`
+                    `${formatModelSize(selectedTranscription.bytes)} · ${describeCoverage(selectedTranscription, t, HOME_COVERAGE_KEYS)} · ${t("home.transcriptModelHint")}`
                   : t("home.transcriptModelHint")
               }
             />
@@ -619,14 +621,15 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
 
             <CaptureRow
               label={t("home.language")}
-              // What the *chosen* model can hear, not a blanket claim: an
-              // English-only model makes "Spanish comes next" a lie for this
-              // session, and a multilingual one makes the lock the app's
-              // choice rather than the model's limit.
+              // What the *chosen* engine does with language, not a blanket
+              // claim. An engine that picks the language itself is not locked
+              // to anything, and telling its user "English only, Spanish comes
+              // next" would describe a constraint the engine does not have.
               hint={
-                selectedTranscription && !selectedTranscription.languages.includes("*")
-                  ? t("home.languageModelEnglishOnly", {
+                selectedTranscription?.detectsLanguage
+                  ? t("home.languageAutomaticHint", {
                       model: selectedTranscription.label,
+                      count: String(selectedTranscription.languages.length),
                     })
                   : t("home.languageHint")
               }
@@ -634,10 +637,17 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 <Select
                   className={styles.select}
                   aria-label={t("home.language")}
-                  value={TRANSCRIPTION_LANGUAGE}
+                  // Decorative on both branches — there is one thing to pick
+                  // either way — but it must not say "English" for an engine
+                  // that was never told English and may not answer in it.
+                  value={selectedTranscription?.detectsLanguage ? "auto" : TRANSCRIPTION_LANGUAGE}
                   onChange={() => {}}
                 >
-                  <option value={TRANSCRIPTION_LANGUAGE}>{t("home.languageEnglish")}</option>
+                  {selectedTranscription?.detectsLanguage ? (
+                    <option value="auto">{t("home.languageAutomatic")}</option>
+                  ) : (
+                    <option value={TRANSCRIPTION_LANGUAGE}>{t("home.languageEnglish")}</option>
+                  )}
                 </Select>
               }
             />
