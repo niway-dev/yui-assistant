@@ -9,6 +9,7 @@ import type { SpeechEvent } from "./session-context";
 import {
   DEFAULT_TRANSCRIPT_FILTER_CONFIG,
   filterHallucination,
+  type HallucinationFilterReason,
   type TranscriptFilterConfig,
 } from "./transcript-filter";
 import type { TranscriptionResponse } from "./transcription-port";
@@ -25,6 +26,18 @@ export interface TranscribedSegmentInput {
 export interface SpeechFromTranscriptionConfig {
   transcriptFilter?: TranscriptFilterConfig;
   echoFilter?: EchoFilterConfig;
+  /**
+   * Called once per dropped segment, so a drop is observable instead of silent.
+   * The `low-token-confidence` threshold is calibrated on twelve clips, and a
+   * threshold that eats real speech must be visible in a log rather than
+   * inferred from a transcript with a hole in it. Optional, and this module
+   * stays pure: it reports, it does not decide.
+   */
+  onDropped?: (dropped: {
+    reason: HallucinationFilterReason;
+    text: string;
+    meanTokenLogProb: number | undefined;
+  }) => void;
 }
 
 /**
@@ -42,13 +55,24 @@ export function speechFromTranscription(
   const echoFilter = config.echoFilter ?? DEFAULT_ECHO_FILTER_CONFIG;
 
   const kept = input.response.segments
-    .filter(
-      (segment) =>
-        filterHallucination(
-          { text: segment.text, noSpeechProb: segment.noSpeechProb },
-          transcriptFilter,
-        ).keep,
-    )
+    .filter((segment) => {
+      const verdict = filterHallucination(
+        {
+          text: segment.text,
+          noSpeechProb: segment.noSpeechProb,
+          meanTokenLogProb: segment.meanTokenLogProb,
+        },
+        transcriptFilter,
+      );
+      if (!verdict.keep && verdict.reason) {
+        config.onDropped?.({
+          reason: verdict.reason,
+          text: segment.text.trim(),
+          meanTokenLogProb: segment.meanTokenLogProb,
+        });
+      }
+      return verdict.keep;
+    })
     .map((segment) => segment.text.trim())
     .filter((text) => text.length > 0);
   if (kept.length === 0) return null;

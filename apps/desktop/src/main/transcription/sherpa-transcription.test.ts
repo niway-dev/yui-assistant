@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
-import { decodeWav16, encodeUtterance, parseSherpaResult } from "./sherpa-transcription";
+import {
+  decodeWav16,
+  encodeUtterance,
+  meanTokenLogProb,
+  parseSherpaResult,
+} from "./sherpa-transcription";
 
 /** The two pure pieces of the Parakeet port — the wire format, and the reply shape. */
 describe("sherpa transcription wire format", () => {
@@ -36,8 +41,53 @@ describe("sherpa transcription wire format", () => {
   it("reports one segment with no no_speech_prob, which this engine does not have", () => {
     expect(parseSherpaResult(JSON.stringify({ text: " Yeah. ", ys_log_probs: [-0.1] }))).toEqual({
       text: "Yeah.",
-      segments: [{ text: "Yeah.", noSpeechProb: undefined }],
+      // `noSpeechProb` stays absent — this engine has no such field. Its own
+      // confidence signal is `meanTokenLogProb`, and the two are not the same
+      // measurement (`transcription-port.ts`).
+      segments: [{ text: "Yeah.", noSpeechProb: undefined, meanTokenLogProb: -0.1 }],
       language: undefined,
+    });
+  });
+
+  describe("per-token confidence", () => {
+    it("averages every token, punctuation included", () => {
+      // Matching how the threshold was measured is the whole contract here
+      // (`transcript-filter.ts`): excluding the comma would change the mean
+      // and quietly invalidate the threshold it is compared against.
+      expect(meanTokenLogProb([-0.1, -0.3, -0.2])).toBeCloseTo(-0.2, 10);
+    });
+
+    it("carries the mean through to the segment", () => {
+      // The reply shape is the real one, from `sherpa-onnx-offline-websocket-server`
+      // v1.13.8 with parakeet-tdt-0.6b-v3 — trimmed, values untouched.
+      const raw = JSON.stringify({
+        lang: "",
+        text: "No preguntes qué puede hacer tu país por ti.",
+        tokens: [" No", " preg", "unt", "es"],
+        ys_log_probs: [-0.001044, -0.000284, -0.007458, -0.000125],
+      });
+      const parsed = parseSherpaResult(raw);
+      expect(parsed.segments).toHaveLength(1);
+      expect(parsed.segments[0]?.meanTokenLogProb).toBeCloseTo(-0.00222775, 8);
+      expect(parsed.segments[0]?.noSpeechProb).toBeUndefined();
+    });
+
+    it("offers no opinion when the field is absent, empty or not numbers", () => {
+      // Each of these must read as "no signal", never as a low score: a low
+      // score deletes the segment.
+      expect(meanTokenLogProb(undefined)).toBeUndefined();
+      expect(meanTokenLogProb([])).toBeUndefined();
+      expect(meanTokenLogProb(["-0.5"])).toBeUndefined();
+      expect(
+        parseSherpaResult(JSON.stringify({ text: "Hi." })).segments[0]?.meanTokenLogProb,
+      ).toBeUndefined();
+    });
+
+    it("voids the mean when one entry is not finite", () => {
+      // -Infinity among real numbers averages to -Infinity, which would drop
+      // the segment on a parsing artefact rather than on evidence.
+      expect(meanTokenLogProb([-0.1, Number.NEGATIVE_INFINITY])).toBeUndefined();
+      expect(meanTokenLogProb([-0.1, Number.NaN])).toBeUndefined();
     });
   });
 });

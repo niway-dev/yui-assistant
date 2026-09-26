@@ -3,10 +3,14 @@ import { speechFromTranscription } from "./speech-from-transcription";
 import type { TranscriptionResponse } from "./transcription-port";
 
 const response = (
-  segments: Array<{ text: string; noSpeechProb?: number }>,
+  segments: Array<{ text: string; noSpeechProb?: number; meanTokenLogProb?: number }>,
 ): TranscriptionResponse => ({
   text: segments.map((s) => s.text).join(" "),
-  segments: segments.map((s) => ({ text: s.text, noSpeechProb: s.noSpeechProb })),
+  segments: segments.map((s) => ({
+    text: s.text,
+    noSpeechProb: s.noSpeechProb,
+    meanTokenLogProb: s.meanTokenLogProb,
+  })),
   language: "en",
 });
 
@@ -100,5 +104,56 @@ describe("speechFromTranscription", () => {
       [{ t: 4_000, speaker: "them", text: phrase }],
     );
     expect(them?.echo).toBeUndefined();
+  });
+
+  describe("reporting a dropped segment", () => {
+    it("reports the reason and the score, so a threshold can be calibrated", () => {
+      const dropped: unknown[] = [];
+      const event = speechFromTranscription(
+        {
+          channel: "mic",
+          startedAt: 1_000,
+          closedAt: 2_000,
+          response: response([{ text: "Okay.", meanTokenLogProb: -0.547 }]),
+        },
+        [],
+        { onDropped: (d) => dropped.push(d) },
+      );
+
+      expect(event).toBeNull();
+      expect(dropped).toEqual([
+        { reason: "low-token-confidence", text: "Okay.", meanTokenLogProb: -0.547 },
+      ]);
+    });
+
+    it("says nothing when every segment is kept", () => {
+      const dropped: unknown[] = [];
+      speechFromTranscription(
+        {
+          channel: "mic",
+          startedAt: 1_000,
+          closedAt: 2_000,
+          response: response([{ text: "Real speech.", meanTokenLogProb: -0.047 }]),
+        },
+        [],
+        { onDropped: (d) => dropped.push(d) },
+      );
+
+      expect(dropped).toEqual([]);
+    });
+
+    it("keeps working with no reporter attached", () => {
+      expect(
+        speechFromTranscription(
+          {
+            channel: "mic",
+            startedAt: 1_000,
+            closedAt: 2_000,
+            response: response([{ text: "Okay.", meanTokenLogProb: -0.547 }]),
+          },
+          [],
+        ),
+      ).toBeNull();
+    });
   });
 });

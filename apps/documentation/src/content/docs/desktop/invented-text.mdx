@@ -97,6 +97,41 @@ near -0.3 would drop all four fillers without touching a real answer — the
 confidence rule D25 wanted and could never have. It is twelve samples, so it is
 a lever to measure, not a constant to ship.
 
+## The signal is now the gate
+
+That lever is wired up (ADR-0023): `parseSherpaResult` reads `ys_log_probs`,
+averages it over every token, and `transcript-filter.ts` drops a Parakeet
+segment whose mean falls below **-0.3**. Whisper segments arrive with the field
+absent and pass through untouched — absent is "no opinion", never zero.
+
+This replaces Silero _for the Parakeet path only_, and not by choice: the
+sherpa-onnx offline websocket server has no VAD option at all, and the project
+ships Silero only in file-in/file-out demo binaries. The alternatives were a
+process launch per segment or a second sidecar, against a signal already in
+every reply.
+
+Verified end-to-end on an M5 Pro, through the app's own port and filter:
+
+| Clip                                       | Mean log prob | Verdict                        |
+| ------------------------------------------ | ------------- | ------------------------------ |
+| English reference speech                   | -0.0152       | kept                           |
+| Spanish reference speech                   | -0.0720       | kept                           |
+| Silence, quiet noise, synthetic keystrokes | —             | empty reply, nothing to filter |
+
+**The drop half is not verified end-to-end.** Synthetic non-speech produced
+empty replies rather than fillers, so only the unit tests exercise the drop, and
+they use the measured numbers above rather than live audio. Reproducing "Okay."
+from a keyboard needs the real recordings.
+
+One finding worth carrying into calibration: real Spanish scored **-0.0720
+against English's -0.0152** — still 4× clear of the threshold, but not 20×. If
+that holds, the margin is language-dependent, and a threshold tuned on English
+is tighter for Spanish than it looks.
+
+Every drop is logged as `transcription.segmentDropped` with its reason and
+score, and only the character count of the text. Twelve clips is not a
+calibration; the log is how the real one gets built.
+
 ## Where this is written down
 
 - `docs/adr/0016-silero-vad-gate-in-whisper-server.md` — the decision, what was
@@ -105,3 +140,5 @@ a lever to measure, not a constant to ship.
   limits.
 - `docs/learning/2026-09-21-transcription-quality-baseline.md` — the original
   root-cause measurement, including why a duration cutoff was rejected.
+- `docs/adr/0023-per-token-confidence-filter.md` — the confidence gate, why a
+  Silero sidecar was rejected for Parakeet, and what would reopen it.

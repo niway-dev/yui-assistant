@@ -501,6 +501,18 @@ export class TranscriptionService {
           response,
         },
         run.recentThem,
+        {
+          // The drop itself is the thing to watch while the confidence
+          // threshold is calibrated on twelve clips (ADR-0023): a transcript
+          // with a hole in it says nothing about why.
+          onDropped: (dropped) => {
+            log("info", "transcription.segmentDropped", {
+              reason: dropped.reason,
+              chars: dropped.text.length,
+              meanTokenLogProb: dropped.meanTokenLogProb,
+            });
+          },
+        },
       );
       if (event) {
         await this.deps.appendAndBroadcast(event);
