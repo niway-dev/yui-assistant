@@ -86,6 +86,13 @@ ADR only commits that it exists and that Stage 1 must not make it harder
 
 ## Amendments
 
+- **2026-09-27 — Stage 2's shape is decided, and it is not a download.**
+  [ADR-0024](./0024-engines-ship-inside-the-app.md) settles what this ADR left
+  open ("a separate ADR amendment or successor ADR when it is designed"):
+  engines ship inside the signed app bundle and only weights are downloaded. The
+  2026-09-16 spec that designed Stage 2 as an R2 download is redirected, keeping
+  its reproducible build job and dropping its delivery half.
+
 - **2026-09-06 (Plan 1, Task 17/20) — the build also needs
   `-DWHISPER_BUILD_EXAMPLES=ON`.** Stage 1 above quotes only
   `-DWHISPER_BUILD_SERVER=ON -DBUILD_SHARED_LIBS=OFF`. In whisper.cpp `v1.9.2`

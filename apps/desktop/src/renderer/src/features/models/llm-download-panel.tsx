@@ -24,7 +24,12 @@ export interface LlmDownloadPanelProps {
  * 1. Weights missing (`!onDisk`) — size, "Needs X GB · Y GB free"
  *    (`model.diskCheck`), and Download/Cancel/Retry, following the
  *    same on-disk/downloading/failed shape `model-section.tsx` already
- *    uses for Whisper.
+ *    uses for Whisper. **When Download is disabled, the reason is drawn**,
+ *    not left to the `title` tooltip: the panel states "Needs 2.3 GB ·
+ *    14 GB free" whether or not space is the problem, so a greyed button
+ *    beside a satisfied disk line reads as a broken button. Observed doing
+ *    exactly that on a machine whose engine was missing and whose disk was
+ *    fine.
  * 2. Weights present but the engine missing (`onDisk && !engineReady`,
  *    ADR-0012 Stage 2 — in-app engine install is out of scope) — just the
  *    one honest sentence; there is nothing to download here.
@@ -59,7 +64,11 @@ export function LlmDownloadPanel({
   if (onDisk) return null;
 
   const insufficientSpace = diskCheck !== null && !diskCheck.fits;
-  const disabledReason = !engineReady
+  // `engineMissing` names the command that fixes it, so it is worth reading.
+  // The disk reason is deliberately not repeated here: the line below already
+  // shows those numbers, and it is marked as the blocker instead.
+  const blockedByEngine = !engineReady;
+  const disabledReason = blockedByEngine
     ? t("models.engineMissing")
     : insufficientSpace
       ? t("models.diskNeeds", {
@@ -72,11 +81,22 @@ export function LlmDownloadPanel({
     <div className={styles.panel}>
       {showSize && <p className={styles.meta}>{formatModelSize(entry.bytes)}</p>}
       {diskCheck && (
-        <p className={styles.meta}>
+        // A warning when the space is the blocker, plain metadata when it is
+        // not — the same sentence has to stop reading as neutral information
+        // the moment it is the reason Download does not work.
+        <p
+          className={insufficientSpace ? styles.warning : styles.meta}
+          role={insufficientSpace ? "alert" : undefined}
+        >
           {t("models.diskNeeds", {
             needed: formatModelSize(diskCheck.requiredBytes),
             free: formatModelSize(diskCheck.freeBytes),
           })}
+        </p>
+      )}
+      {blockedByEngine && (
+        <p className={styles.warning} role="alert">
+          {t("models.engineMissing")}
         </p>
       )}
       {progress ? (

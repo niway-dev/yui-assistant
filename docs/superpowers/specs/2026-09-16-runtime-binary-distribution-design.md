@@ -1,5 +1,21 @@
 # Local runtime binary distribution (ADR-0012 Stage 2) — specification
 
+> **SUPERSEDED IN DIRECTION, 2026-09-27 — do not implement §2.1 or §2.2 as
+> written.** [ADR-0024](../../adr/0024-engines-ship-inside-the-app.md) decided
+> that engines ship **inside the signed app bundle** (`extraResources`) and only
+> weights are downloaded. This document designed the opposite: engines published
+> to R2 and fetched by the app. Bundling was never evaluated here — the word does
+> not appear below, and the rejected alternatives are all hosting choices.
+>
+> **What survives:** §4's build job (reproducible build, pinned upstream tag,
+> recorded cmake flags, `provenance.json`) and the pinned-catalog validation
+> shape. Its _output_ becomes a build input for the DMG rather than a public
+> download. **What does not:** the `runtimes/` R2 prefix, the in-app download
+> flow, and the Settings install button.
+>
+> This file is kept as the record of a design that was approved and then
+> redirected, not as a plan to follow.
+
 > **Status, 2026-09-16: design approved by the product owner; nothing here is
 > implemented.** This is the design ADR-0012 said Stage 2 would get "when it is
 > designed". It is recorded as an amendment to ADR-0012 by the implementation
