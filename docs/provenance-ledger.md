@@ -42,7 +42,12 @@ before the first external binary release — see the attestation at the bottom.
   Pinned in `SILERO_VAD_MODEL` (`runtime-locator.ts`), fetched and verified by
   `apps/desktop/scripts/setup-local-runtimes.sh`; not bundled (ADR-0016).
 
-## Parakeet engine (2026-09-22, ADR-0017)
+> **Whisper and Silero rows below are retired (2026-09-28, ADR-0025).** The app
+> no longer downloads, builds or ships either. They are kept because the ledger
+> records what this project has distributed or run, not only what it runs now —
+> and because restoring the engine would restore these obligations.
+
+## Parakeet engine (2026-09-22, ADR-0017; sole engine since ADR-0025)
 
 - **sherpa-onnx `v1.13.8`** (prebuilt `osx-arm64-shared-no-tts`, 59 MB):
   github.com/k2-fsa/sherpa-onnx, Apache-2.0. Unpacked by

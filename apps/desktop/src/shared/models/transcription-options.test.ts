@@ -27,10 +27,10 @@ describe("the Parakeet option", () => {
 
   it("decides its own language, so nothing can be told to it", () => {
     expect(parakeet?.detectsLanguage).toBe(true);
-    // Whisper is the other shape: it takes the language the app pins.
-    for (const option of TRANSCRIPTION_OPTIONS.filter((o) => o.mode === "local-whisper")) {
-      expect(option.detectsLanguage).toBeUndefined();
-    }
+    // The flag is per-option, not a global: an engine that *is* told a
+    // language would leave it unset. None exists since ADR-0025, so this
+    // asserts the shape rather than a second engine's behaviour.
+    expect(TRANSCRIPTION_OPTIONS.every((o) => o.detectsLanguage === true)).toBe(true);
   });
 });
 
@@ -40,12 +40,16 @@ describe("languageCoverage", () => {
   });
 
   it("spells out a short list", () => {
-    const englishOnly = TRANSCRIPTION_OPTIONS.find((o) => o.modelId === "small.en");
-    expect(languageCoverage(englishOnly!)).toEqual({ kind: "list", languages: ["en"] });
+    // No shipped option has a short list since ADR-0025 removed Whisper's
+    // `small.en`, so the branch is exercised against a constructed option —
+    // it is reachable by any future engine, and losing the test with the
+    // engine would leave the helper half-covered.
+    const englishOnly = { ...parakeet!, languages: ["en"] as const };
+    expect(languageCoverage(englishOnly)).toEqual({ kind: "list", languages: ["en"] });
   });
 
   it("keeps an all-languages claim its own answer rather than a count", () => {
-    const multilingual = TRANSCRIPTION_OPTIONS.find((o) => o.languages.includes("*"));
-    expect(languageCoverage(multilingual!)).toEqual({ kind: "all" });
+    const multilingual = { ...parakeet!, languages: ["*"] as const };
+    expect(languageCoverage(multilingual)).toEqual({ kind: "all" });
   });
 });

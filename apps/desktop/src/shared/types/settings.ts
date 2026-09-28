@@ -64,20 +64,8 @@ export interface AppSettings {
   transcriptionMode: TranscriptionMode;
   reasoningMode: ReasoningMode;
   /**
-   * Which catalog Whisper model `local-whisper` transcription uses — chosen
-   * in Settings (`models.select`), never prompted for at session start.
-   * `TranscriptionService` reads this through a getter *when a session
-   * starts*, not at construction, so a change here takes effect on the next
-   * session while a session already running keeps the model it started with
-   * (`src/main/transcription/transcription-service.ts`). Validated against
-   * `catalogEntry` on read, never trusted as-is — see
-   * `src/main/infrastructure/settings-store.ts`'s `sanitize()`.
-   */
-  transcriptionModelId: string;
-  /**
    * Which `LLM_CATALOG` entry `local-llama` reasoning uses — chosen in
-   * Settings' language-model control (Phase 11 Task 5), the exact
-   * counterpart of `transcriptionModelId` above. `index.ts` reads this
+   * Settings' language-model control (Phase 11 Task 5). `index.ts` reads this
    * field into *both* halves of `reasoning-provider.ts`'s own resolution
    * (C1, `final-review.md`): `computeLocalReasoningAvailable` judges the
    * entry it names, and `resolveReasoningProvider`'s
@@ -86,12 +74,10 @@ export interface AppSettings {
    * flag and the id an actual local run reports can never silently diverge,
    * because both are driven from this one field rather than each reaching
    * for its own idea of "the default entry". Validated against
-   * `llmCatalogEntry` on read, never trusted as-is, mirroring
-   * `transcriptionModelId`'s own `sanitize()` rule
+   * `llmCatalogEntry` on read, never trusted as-is
    * (`src/main/infrastructure/settings-store.ts`) — a stored id may name any
-   * catalog entry, verified or not, the same "not on disk yet is a
-   * statement of intent" allowance the transcription model selection
-   * already has.
+   * catalog entry, verified or not, because "not on disk yet" is a statement
+   * of intent rather than an invalid selection.
    */
   localReasoningModelId: string;
   /**

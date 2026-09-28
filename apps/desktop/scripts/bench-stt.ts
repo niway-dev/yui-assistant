@@ -39,10 +39,8 @@ import {
 } from "@invisible-assistant/overlay-core/vad";
 import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
 import { wordErrorRate } from "@invisible-assistant/overlay-core/wer";
-import { resolveWhisperRuntime } from "../src/main/transcription/runtime-locator";
-import { startWhisperServer } from "../src/main/transcription/whisper-process";
+import { transcriptionEngineFor } from "../src/main/transcription/engines";
 import { TranscriptionService } from "../src/main/transcription/transcription-service";
-import { createWhisperServerTranscription } from "../src/main/transcription/whisper-server-transcription";
 
 const SAMPLE_RATE = 16000;
 const SWEEP_SILENCE_MS = [350, 560, 750];
@@ -157,17 +155,24 @@ async function rssMb(pid: number): Promise<number | null> {
   }
 }
 
+/**
+ * The engine this harness drives. Read through `transcriptionEngineFor` rather
+ * than hardcoded, which is how it survived the engine changing under it
+ * (ADR-0022's checkpoint swap, ADR-0025's removal of the second engine): the
+ * bench measures whatever the app would run.
+ */
+const ENGINE = transcriptionEngineFor("local-parakeet");
+
 async function withServer<T>(
   options: BenchOptions,
   body: (baseUrl: string, pid: number) => Promise<T>,
 ): Promise<T> {
-  const resolution = await resolveWhisperRuntime(options.userData, options.modelId);
+  const resolution = await ENGINE.locate(options.userData, options.modelId);
   if (!resolution.ok) throw new Error(resolution.instructions);
   const t0 = performance.now();
-  const handle = await startWhisperServer({
+  const handle = await ENGINE.startProcess({
     binaryPath: resolution.binaryPath,
     modelPath: resolution.modelPath,
-    // The same speech gate the app runs with (ADR-0016), so the bench measures the real pipeline.
     vadModelPath: resolution.vadModelPath,
     userData: options.userData,
     engineRunId: `bench-${Date.now()}`,
@@ -202,7 +207,7 @@ function audioMsOf(fixture: Fixture): number {
 async function runThroughput(options: BenchOptions): Promise<void> {
   const wav = await loadWav(required(options.wav, "--wav", options.mode));
   await withServer(options, async (baseUrl, pid) => {
-    const port = createWhisperServerTranscription(baseUrl);
+    const port = ENGINE.createPort(baseUrl);
     const t0 = performance.now();
     const result = await port.transcribe(encodeWav16(floatTo16BitPcm(wav.samples), SAMPLE_RATE));
     const ms = performance.now() - t0;
@@ -296,7 +301,7 @@ async function runRealtime(options: BenchOptions): Promise<void> {
         stop: async () => {},
       }),
       cleanupOrphans: async () => "none",
-      createPort: () => createWhisperServerTranscription(baseUrl),
+      createPort: () => ENGINE.createPort(baseUrl),
       maxSegmentSeconds: options.maxSeconds,
     });
     const { engineRunId } = service.start("bench");
@@ -405,7 +410,7 @@ async function runAccuracy(options: BenchOptions): Promise<void> {
     "utf8",
   );
   await withServer(options, async (baseUrl) => {
-    const result = await createWhisperServerTranscription(baseUrl).transcribe(
+    const result = await ENGINE.createPort(baseUrl).transcribe(
       encodeWav16(floatTo16BitPcm(wav.samples), SAMPLE_RATE),
     );
     console.log(

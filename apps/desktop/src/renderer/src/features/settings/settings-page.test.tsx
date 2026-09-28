@@ -28,9 +28,8 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: true,
-    transcriptionMode: "local-whisper",
+    transcriptionMode: "local-parakeet",
     reasoningMode: "gemini",
-    transcriptionModelId: "large-v3-turbo",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
     ...patch,
@@ -233,11 +232,11 @@ describe("SettingsPage", () => {
       const state = installFakeApi();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ transcriptionMode: "local-whisper", reasoningMode: "gemini" }),
+        settings({ transcriptionMode: "local-parakeet", reasoningMode: "gemini" }),
       );
 
       await openGroup(user, "Transcription");
-      expect(screen.getByLabelText("Transcription")).toHaveValue("local-whisper");
+      expect(screen.getByLabelText("Transcription")).toHaveValue("local-parakeet");
       await user.selectOptions(screen.getByLabelText("Transcription"), "gemini-live");
       expect(state.settings.transcriptionMode).toBe("gemini-live");
 

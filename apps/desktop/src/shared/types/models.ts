@@ -1,4 +1,4 @@
-import type { ModelEntry, WhisperModelEntry } from "../models/catalog";
+import type { ModelEntry } from "../models/catalog";
 
 /**
  * The renderer-facing shape of a download's live progress. Structurally
@@ -20,14 +20,6 @@ export type DownloadOutcome =
   | { status: "checksum-failed"; expected: string; actual: string }
   | { status: "failed"; message: string };
 
-/** One catalog entry plus what the main process currently knows about it on disk. */
-export interface ModelState {
-  entry: WhisperModelEntry;
-  onDisk: boolean;
-  /** Present only while this model is downloading. */
-  progress: DownloadProgress | null;
-}
-
 /** Mirrors the main-only `DiskSpaceCheck` in `src/main/models/disk-space.ts` — see `DownloadProgress`'s comment above for why this is a separate, structurally-identical copy rather than a cross-boundary import. */
 export interface DiskSpaceCheck {
   requiredBytes: number;
@@ -37,9 +29,8 @@ export interface DiskSpaceCheck {
 
 /**
  * One `LLM_CATALOG` entry plus its on-disk state — the language-model
- * control's own counterpart to {@link ModelState}. `entry` is the full
- * `ModelEntry` union (unlike `ModelState`, which only ever carries a
- * `WhisperModelEntry`), because most shipped entries are `verified: false`
+ * `entry` is the full `ModelEntry` union, because most shipped entries are
+ * `verified: false`
  * (`llm-catalog.ts`'s own doc comment) and still need to be listed.
  */
 export interface LlmModelState {

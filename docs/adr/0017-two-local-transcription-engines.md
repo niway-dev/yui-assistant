@@ -6,6 +6,11 @@
 - **Date:** 2026-09-22
 - **Amended by:** ADR-0022 — the engine now installs the v3 multilingual
   checkpoint, so "English only" below describes v2, not what ships.
+- **Superseded 2026-09-28 by [ADR-0025](./0025-one-transcription-engine.md).**
+  The second engine is removed: v3 covers 25 languages (ADR-0022) and measured
+  better than Whisper in both languages tested, and ADR-0023 gave this engine a
+  speech gate of its own. The `TranscriptionEngine` interface this ADR
+  introduced stays.
 
 ## Context
 

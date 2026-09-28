@@ -25,7 +25,7 @@ import {
 const DEFAULTS: SessionSettings = {
   audioMode: "both",
   captureDisplayId: null,
-  transcriptionMode: "local-whisper",
+  transcriptionMode: "local-parakeet",
   reasoningMode: "gemini",
 };
 
@@ -58,9 +58,8 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: true,
-    transcriptionMode: "local-whisper",
+    transcriptionMode: "local-parakeet",
     reasoningMode: "gemini",
-    transcriptionModelId: "large-v3-turbo",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
     ...overrides,
@@ -81,10 +80,9 @@ describe("sessionSettingsFrom", () => {
     expect(sessionSettingsFrom(settings)).toEqual({
       audioMode: "both",
       captureDisplayId: null,
-      transcriptionMode: "local-whisper",
+      transcriptionMode: "local-parakeet",
       // The transcription axis freezes its model the same way the reasoning
       // axis does (ADR-0017): a session that started on turbo keeps turbo.
-      transcriptionModelId: "large-v3-turbo",
       reasoningMode: "local-llama",
       localReasoningModelId: "qwen3.5-9b-instruct",
     });

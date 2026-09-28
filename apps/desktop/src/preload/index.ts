@@ -251,18 +251,6 @@ const api: DesktopApi = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.panelVisibilityChanged, handler);
     },
   },
-  models: {
-    list: () => ipcRenderer.invoke(IPC_CHANNELS.modelsList),
-    download: (modelId: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.modelsDownload, modelId) as Promise<DownloadOutcome>,
-    cancel: (modelId: string) => ipcRenderer.invoke(IPC_CHANNELS.modelsCancel, modelId),
-    remove: (modelId: string) => ipcRenderer.invoke(IPC_CHANNELS.modelsRemove, modelId),
-    onProgress: (listener: (progress: DownloadProgress) => void) => {
-      const handler = (_event: unknown, progress: DownloadProgress): void => listener(progress);
-      ipcRenderer.on(IPC_CHANNELS.modelsProgressChanged, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.modelsProgressChanged, handler);
-    },
-  },
   llmModels: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.llmModelsList) as Promise<LlmModelState[]>,
     available: () => ipcRenderer.invoke(IPC_CHANNELS.llmModelsAvailable) as Promise<boolean>,

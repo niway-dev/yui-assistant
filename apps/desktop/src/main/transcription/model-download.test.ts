@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { WhisperModelEntry } from "../../shared/models/catalog";
+import type { ModelEntry } from "../../shared/models/catalog";
 import { downloadModel, type DownloadModelOptions } from "./model-download";
 
 // Stands in for the real model bytes (real weights are 1.6 GB — never
@@ -15,7 +15,9 @@ const body = Buffer.from("a".repeat(64), "utf8");
 // size mismatch, which would trivially fail the hash for the wrong reason.
 const corrupted = Buffer.concat([Buffer.from("Z"), body.subarray(1)]);
 
-const entry: WhisperModelEntry = {
+// A verified entry — `downloadModel` is engine-agnostic (the LLM catalog uses
+// it too), so the fixture only needs the verified half of the union.
+const entry: Extract<ModelEntry, { verified: true }> = {
   id: "test-model",
   file: "ggml-test-model.bin",
   verified: true,
@@ -25,7 +27,6 @@ const entry: WhisperModelEntry = {
   runtime: "v1.9.2",
   license: "MIT",
   accepts: ["text"],
-  benchmark: null,
 };
 
 let server: Server;

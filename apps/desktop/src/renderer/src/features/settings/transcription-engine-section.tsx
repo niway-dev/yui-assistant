@@ -39,23 +39,19 @@ const ENGINE_COVERAGE_KEYS: CoverageKeys = {
  * (`docs/learning/2026-09-22-streaming-stt-spike.md`).
  */
 const ENGINE_LABELS = {
-  "local-whisper": "transcriptionEngine.whisper",
   "local-parakeet": "transcriptionEngine.parakeet",
 } as const;
 
 export function TranscriptionEngineSection() {
   const t = useTranslations();
-  const { settings, setTranscription } = useSettings();
+  const { settings, setTranscriptionMode } = useSettings();
   const [engines, setEngines] = useState<TranscriptionEngineOption[]>([]);
 
   useEffect(() => {
     void window.api.transcription.engines().then(setEngines);
   }, []);
 
-  const selected = transcriptionOptionFor(
-    settings.transcriptionMode,
-    settings.transcriptionModelId,
-  );
+  const selected = transcriptionOptionFor(settings.transcriptionMode, undefined);
 
   /** `null` while the list loads: unknown is not "missing". */
   const engineInstalled = (mode: TranscriptionMode): boolean | null =>
@@ -67,7 +63,9 @@ export function TranscriptionEngineSection() {
         <p className={styles.nextSession}>
           {t("transcriptionEngine.nextSession", {
             engine: selected
-              ? `${t(ENGINE_LABELS[selected.mode as keyof typeof ENGINE_LABELS])} ${selected.label}`
+              ? t("transcriptionEngine.localModel", {
+                  engine: t(ENGINE_LABELS[selected.mode as keyof typeof ENGINE_LABELS]),
+                })
               : settings.transcriptionMode,
           })}
         </p>
@@ -75,8 +73,11 @@ export function TranscriptionEngineSection() {
           {/* Same order as Home's own list: an engine that cannot run here
               still appears, saying so, but never first (ADR-0018). */}
           {transcriptionOptionsByAvailability(engineInstalled).map((option) => {
-            const engine = t(ENGINE_LABELS[option.mode as keyof typeof ENGINE_LABELS]);
-            const label = `${engine} ${option.label}`;
+            // "Local model (Parakeet)" — the checkpoint is a detail, shown in
+            // the meta line below rather than in the name of the choice.
+            const label = t("transcriptionEngine.localModel", {
+              engine: t(ENGINE_LABELS[option.mode as keyof typeof ENGINE_LABELS]),
+            });
             // `null` while the list loads: unknown is not "missing", and
             // greying out a working engine for a moment reads as a bug.
             const installed = engineInstalled(option.mode);
@@ -89,14 +90,14 @@ export function TranscriptionEngineSection() {
                     className={styles.select}
                     checked={selected?.value === option.value}
                     disabled={installed === false}
-                    onChange={() => void setTranscription(option.mode, option.modelId)}
+                    onChange={() => void setTranscriptionMode(option.mode)}
                     aria-label={t("transcriptionEngine.select", { engine: label })}
                   />
                   <div>
                     <div className={styles.label}>{label}</div>
                     {/* Catalog facts, in the same order Home states them. */}
                     <p className={styles.meta}>
-                      {`${formatModelSize(option.bytes)} · ${describeCoverage(option, t, ENGINE_COVERAGE_KEYS)}`}
+                      {`${option.label} · ${formatModelSize(option.bytes)} · ${describeCoverage(option, t, ENGINE_COVERAGE_KEYS)}`}
                     </p>
                     {installed === false && (
                       <p className={styles.unverified}>{t("transcriptionEngine.notInstalled")}</p>

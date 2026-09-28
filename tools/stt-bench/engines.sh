@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # Starts and stops throwaway engine servers for the benchmark.
 #
+# One engine since ADR-0025. The `whisper` arm and its `--no-vad` control
+# (which measured the ungated hallucination baseline) went with it; the
+# confidence gate that replaced Silero is measured from the runner's own
+# `ys_log_probs` instead (ADR-0023), with no server flag to toggle.
+#
 # It never touches the engines the app itself runs: each server gets its own
 # spare port and its own PID file under the run directory, and it reads the
 # binaries and weights the app installed without writing into that directory.
 #
 # Usage:
-#   tools/stt-bench/engines.sh start whisper [--port 18095] [--no-vad]
 #   tools/stt-bench/engines.sh start parakeet [--port 18200] [--parakeet-model-dir NAME]
-#   tools/stt-bench/engines.sh stop [whisper|parakeet|all]
+#   tools/stt-bench/engines.sh stop [parakeet|all]
 #
 # The run directory defaults to .stt-bench/ (git-ignored); override with
 # STT_BENCH_DIR.
@@ -16,7 +20,6 @@ set -euo pipefail
 
 USER_DATA="${STT_BENCH_USER_DATA:-$HOME/Library/Application Support/desktop}"
 RUN_DIR="${STT_BENCH_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/.stt-bench}"
-WHISPER_VERSION="v1.9.2"
 SHERPA_VERSION="v1.13.8"
 
 # The Parakeet checkpoint directory is read from the app's own source, not
@@ -35,39 +38,6 @@ PARAKEET_MODEL_DIR="$USER_DATA/models/parakeet/$PARAKEET_MODEL_NAME"
 PARAKEET_MODEL_NAME_EFFECTIVE="$PARAKEET_MODEL_NAME"
 
 mkdir -p "$RUN_DIR"
-
-start_whisper() {
-  local port="$1" vad="$2"
-  local binary="$USER_DATA/runtimes/whisper-server/$WHISPER_VERSION/whisper-server"
-  local model="$USER_DATA/models/whisper/ggml-large-v3-turbo.bin"
-  local vad_model="$USER_DATA/models/vad/ggml-silero-v5.1.2.bin"
-  [[ -x "$binary" ]] || { echo "whisper-server is not installed: $binary" >&2; exit 1; }
-  local args=(-m "$model" --host 127.0.0.1 --port "$port" -t 4)
-  # The gate is on by default because that is what the app ships (ADR-0016);
-  # --no-vad is how the hallucination measurements get their control arm.
-  # Fail rather than quietly drop the gate. This line used to be a silent
-  # `&& -f`, and on a machine without the Silero weights it started Whisper with
-  # no neural gate while the readiness message still said `vad=1` — so a
-  # hallucination measurement would have compared a gated engine against an
-  # ungated one and called the difference a model property. `--no-vad` is how a
-  # control arm is asked for, explicitly.
-  if [[ "$vad" == "1" ]]; then
-    [[ -f "$vad_model" ]] || {
-      echo "the Silero VAD model is missing: $vad_model" >&2
-      echo "Install it with apps/desktop/scripts/setup-local-runtimes.sh, or pass" >&2
-      echo "--no-vad to measure the ungated control arm on purpose." >&2
-      exit 1
-    }
-    args+=(--vad --vad-model "$vad_model")
-  fi
-  "$binary" "${args[@]}" > "$RUN_DIR/whisper.log" 2>&1 &
-  echo $! > "$RUN_DIR/whisper.pid"
-  for _ in $(seq 1 120); do
-    curl -s -o /dev/null "http://127.0.0.1:$port/" && { echo "whisper ready on $port (vad=$vad, gate=$([[ "$vad" == "1" ]] && echo silero || echo none))"; return; }
-    sleep 1
-  done
-  echo "whisper-server was not ready in time; see $RUN_DIR/whisper.log" >&2; exit 1
-}
 
 start_parakeet() {
   local port="$1"
@@ -121,11 +91,10 @@ COMMAND="${1:-}"; shift || true
 case "$COMMAND" in
   start)
     ENGINE="${1:-}"; shift || true
-    PORT=""; VAD=1
+    PORT=""
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --port) PORT="$2"; shift 2 ;;
-        --no-vad) VAD=0; shift ;;
         # A checkpoint directory name under models/parakeet/, for comparing two
         # checkpoints in one session (ADR-0022's v2-against-v3 measurement).
         --parakeet-model-dir)
@@ -136,17 +105,15 @@ case "$COMMAND" in
       esac
     done
     case "$ENGINE" in
-      whisper) start_whisper "${PORT:-18095}" "$VAD" ;;
           parakeet) start_parakeet "${PORT:-18200}" ;;
-      *) echo "usage: engines.sh start [whisper|parakeet]" >&2; exit 2 ;;
+      *) echo "usage: engines.sh start parakeet" >&2; exit 2 ;;
     esac ;;
   stop)
     case "${1:-all}" in
-      whisper) stop_one whisper ;;
       # Every parakeet, whatever port it took.
       parakeet) stop_all_parakeet ;;
-      all) stop_one whisper; stop_all_parakeet ;;
-      *) echo "usage: engines.sh stop [whisper|parakeet|all]" >&2; exit 2 ;;
+      all) stop_all_parakeet ;;
+      *) echo "usage: engines.sh stop [parakeet|all]" >&2; exit 2 ;;
     esac ;;
   *) echo "usage: engines.sh [start|stop] …" >&2; exit 2 ;;
 esac

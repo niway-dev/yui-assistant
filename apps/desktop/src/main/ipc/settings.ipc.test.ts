@@ -127,9 +127,8 @@ describe("settings IPC — settings:update", () => {
       audioMode: "microphone",
       captureDisplayId: "42",
       hasCompletedOnboarding: true,
-      transcriptionMode: "local-whisper",
+      transcriptionMode: "local-parakeet",
       reasoningMode: "local-llama",
-      transcriptionModelId: store.get().transcriptionModelId,
       localReasoningModelId: OTHER_LLM_MODEL_ID,
       recapReasoningMode: "gemini",
     };

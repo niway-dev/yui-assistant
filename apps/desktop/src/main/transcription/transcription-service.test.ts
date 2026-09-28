@@ -8,7 +8,7 @@ import type {
 } from "@invisible-assistant/overlay-core/transcription-port";
 import type { SubmittedSegment, TranscriptionEngineState } from "@shared/types";
 import { TranscriptionService, type TranscriptionServiceDeps } from "./transcription-service";
-import type { WhisperProcessHandle } from "./whisper-process";
+import type { EngineProcessHandle } from "./engine-process";
 
 /** A port whose every call is a deferred the test resolves or rejects by hand, in order. */
 function controlledPort() {
@@ -44,7 +44,7 @@ function controlledPort() {
  * yet. Pre-resolving it here would make the service's exit watcher fire on the
  * first microtask of every run.
  */
-function fakeHandle(): WhisperProcessHandle & {
+function fakeHandle(): EngineProcessHandle & {
   stopped: boolean;
   resolveExited: (code: number | null) => void;
 } {
@@ -203,10 +203,10 @@ describe("TranscriptionService lifecycle", () => {
    * app exits, and the child is left loading with nobody to kill it.
    */
   it("stop({ awaitChild: true }) waits for a child that is still starting up", async () => {
-    let release!: (h: WhisperProcessHandle) => void;
+    let release!: (h: EngineProcessHandle) => void;
     const s = service({
       startProcess: () =>
-        new Promise<WhisperProcessHandle>((resolve) => {
+        new Promise<EngineProcessHandle>((resolve) => {
           release = resolve;
         }),
     });
@@ -257,7 +257,7 @@ describe("TranscriptionService lifecycle", () => {
       await flush();
       await flush();
       expect(records.find((r) => r.event === "transcription.ready")?.fields).toEqual({
-        engine: "local-whisper",
+        engine: "local-parakeet",
         model: "large-v3-turbo",
         vad: false,
       });

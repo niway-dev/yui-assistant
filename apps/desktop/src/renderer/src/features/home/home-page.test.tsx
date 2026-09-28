@@ -131,12 +131,7 @@ describe("HomePage", () => {
     const labels = within(select)
       .getAllByRole("option")
       .map((option) => option.textContent ?? "");
-    expect(labels).toEqual([
-      "Whisper small.en",
-      "Whisper large-v3-turbo",
-      "Parakeet parakeet-tdt-0.6b-v3",
-      `${t.transcriptGeminiLive} — ${t.notBuilt}`,
-    ]);
+    expect(labels).toEqual(["Local model (Parakeet)", `${t.transcriptGeminiLive} — ${t.notBuilt}`]);
 
     const geminiLive = within(select).getByRole("option", {
       name: `${t.transcriptGeminiLive} — ${t.notBuilt}`,
@@ -144,24 +139,23 @@ describe("HomePage", () => {
     expect(geminiLive.disabled).toBe(true);
     // The default is the Settings model, and its note is catalog fact: size,
     // language coverage, what it does.
-    expect(select.value).toBe("local-whisper:large-v3-turbo");
-    expect(screen.getByText(/1\.5 GB · 99 languages · Turns both voices/)).toBeInTheDocument();
+    expect(select.value).toBe("local-parakeet");
+    // The checkpoint leads the note: it is the answer to "which local model",
+    // which the label deliberately no longer carries.
+    expect(
+      screen.getByText(/parakeet-tdt-0\.6b-v3 · 642 MB · 25 languages · Turns both voices/),
+    ).toBeInTheDocument();
   });
 
   it("says a model is not installed inside its own option, rather than hiding it", async () => {
-    installFakeApi({
-      transcriptionEngines: [
-        { mode: "local-whisper", installed: true },
-        { mode: "local-parakeet", installed: false },
-      ],
-    });
+    installFakeApi({ transcriptionEngines: [{ mode: "local-parakeet", installed: false }] });
     renderHome();
 
     const select = (await screen.findByLabelText(t.transcriptModel)) as HTMLSelectElement;
     await waitFor(() =>
       expect(
         within(select).getByRole("option", {
-          name: `Parakeet parakeet-tdt-0.6b-v3 — ${t.transcriptNotInstalled}`,
+          name: `Local model (Parakeet) — ${t.transcriptNotInstalled}`,
         }),
       ).toBeInTheDocument(),
     );
@@ -289,14 +283,16 @@ describe("HomePage", () => {
     expect(within(select).getByText("Display 2 — Dell U2723")).toBeInTheDocument();
   });
 
-  it("has exactly one language option, 'English'", () => {
+  it("has one language option, and it says the engine decides", () => {
+    // It read "English" until ADR-0025: that was Whisper's pinned language,
+    // and the only engine left takes no language argument at all.
     installFakeApi();
     renderHome();
 
     const select = screen.getByLabelText("Spoken language") as HTMLSelectElement;
     expect(select.options).toHaveLength(1);
-    expect(select.options[0]?.textContent).toBe("English");
-    expect(screen.getByText(t.languageHint)).toBeInTheDocument();
+    expect(select.options[0]?.textContent).toBe(t.languageAutomatic);
+    expect(select.value).toBe("auto");
   });
 
   it("'Change defaults' leaves for Settings instead of editing anything here", async () => {
@@ -358,8 +354,7 @@ describe("HomePage", () => {
         settings: {
           audioMode: "system",
           captureDisplayId: "7",
-          transcriptionMode: "local-whisper",
-          transcriptionModelId: DEFAULT_SETTINGS.transcriptionModelId,
+          transcriptionMode: "local-parakeet",
           reasoningMode: "gemini",
           localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
         },
@@ -409,21 +404,22 @@ describe("HomePage", () => {
       await waitFor(() => expect(api.settings.transcriptionMode).toBe("local-parakeet"));
     });
 
-    it("carries a Whisper model change the same way", async () => {
+    it("records no transcription model id, because there is nothing to choose", async () => {
+      // The engine ships one checkpoint (ADR-0022), so a new session's record
+      // carries the engine and no model id — the field only survives on
+      // `SessionSettings` for records written before ADR-0025.
       const api = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
       renderHome();
 
-      const select = (await screen.findByLabelText(t.transcriptModel)) as HTMLSelectElement;
-      await userEvent.selectOptions(select, "local-whisper:small.en");
-
+      // Await the engine select first, the way the sibling tests do: profiles
+      // load asynchronously and Start is a no-op until one is resolved.
+      await screen.findByLabelText(t.transcriptModel);
       fireEvent.click(await screen.findByRole("button", { name: "Start session" }));
-      await waitFor(() =>
-        expect(api.sessionStarts.at(-1)?.settings).toMatchObject({
-          transcriptionMode: "local-whisper",
-          transcriptionModelId: "small.en",
-        }),
-      );
-      await waitFor(() => expect(api.settings.transcriptionModelId).toBe("small.en"));
+      await waitFor(() => expect(api.sessionStarts.at(-1)).toBeDefined());
+      expect(api.sessionStarts.at(-1)?.settings).toMatchObject({
+        transcriptionMode: "local-parakeet",
+      });
+      expect(api.sessionStarts.at(-1)?.settings?.transcriptionModelId).toBeUndefined();
     });
 
     it("says the language is the engine's to detect, not the app's to lock", async () => {

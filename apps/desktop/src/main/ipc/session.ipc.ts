@@ -2,7 +2,6 @@ import { listSessions, readSessionEvents } from "@invisible-assistant/overlay-co
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { BrowserWindow, ipcMain } from "electron";
 import {
-  catalogEntry,
   IPC_CHANNELS,
   isSessionSettings,
   llmCatalogEntry,
@@ -33,8 +32,8 @@ export interface RegisterSessionIpcOptions {
  * The optional `onStarted`/`onClosing`/`onClosed` hooks are the one seam
  * another subsystem hangs off the session lifecycle (Phase 11's
  * transcription engine — see `bootstrap()`). They are deliberately *not* a
- * second `SessionManager` responsibility: starting/stopping a Whisper child
- * is an app-composition concern, and keeping it here leaves `SessionManager`
+ * second `SessionManager` responsibility: starting/stopping a transcription
+ * child is an app-composition concern, and keeping it here leaves `SessionManager`
  * free of it.
  *
  * The `digest-started`/`digest-finished` *broadcast* channels are
@@ -90,18 +89,10 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
           `session:start expects localReasoningModelId to be a known catalog id, got "${rawSettings.localReasoningModelId}"`,
         );
       }
-      // Same rule on the transcription axis (ADR-0017): an unknown id would
-      // start a session whose record claims one model while the engine
-      // resolves another.
-      if (
-        rawSettings !== undefined &&
-        rawSettings.transcriptionModelId !== undefined &&
-        catalogEntry(rawSettings.transcriptionModelId) === null
-      ) {
-        throw new Error(
-          `session:start expects transcriptionModelId to be a known catalog id, got "${rawSettings.transcriptionModelId}"`,
-        );
-      }
+      // `transcriptionModelId` is no longer validated against a catalog:
+      // ADR-0025 removed the only engine that offered a choice of checkpoint,
+      // so there is no catalog to check against. `SessionSettings` still
+      // carries the field because sessions recorded before then have one.
       const result = await sessionManager.startSession(rawProfileSlug, rawSettings);
       options.onStarted?.(result.sessionId);
       broadcast(IPC_CHANNELS.sessionChanged, sessionManager.getCurrentSession());

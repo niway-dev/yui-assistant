@@ -4,7 +4,9 @@ import {
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
   isReasoningMode,
+  isRetiredTranscriptionMode,
   isTranscriptionMode,
+  migrateTranscriptionMode,
   resolveGeminiModelId,
   resolveReasoningMode,
   resolveTranscriptionMode,
@@ -12,8 +14,10 @@ import {
 
 describe("reasoning-selection (D12/D14 — two independent axes plus the per-profile model override)", () => {
   describe("defaults (D14, amended by ADR-0018: both halves run on this machine)", () => {
-    it("default transcription mode is local-whisper", () => {
-      expect(DEFAULT_TRANSCRIPTION_MODE).toBe("local-whisper");
+    it("default transcription mode is the only local engine left", () => {
+      // Was local-whisper until ADR-0025 removed that engine. A default has to
+      // name something an engine implements.
+      expect(DEFAULT_TRANSCRIPTION_MODE).toBe("local-parakeet");
     });
 
     /**
@@ -30,9 +34,47 @@ describe("reasoning-selection (D12/D14 — two independent axes plus the per-pro
   describe("resolveTranscriptionMode", () => {
     it("is purely the global preference — no per-profile override exists for this axis", () => {
       expect(resolveTranscriptionMode({ transcriptionMode: "gemini-live" })).toBe("gemini-live");
-      expect(resolveTranscriptionMode({ transcriptionMode: "local-whisper" })).toBe(
-        "local-whisper",
+      expect(resolveTranscriptionMode({ transcriptionMode: "local-parakeet" })).toBe(
+        "local-parakeet",
       );
+    });
+  });
+
+  describe("a retired transcription mode", () => {
+    it("does not validate as a mode, so nothing resolves an engine for it", () => {
+      // The point of keeping it out of TRANSCRIPTION_MODES: a stored
+      // "local-whisper" must not reach `transcriptionEngineFor`, which throws.
+      expect(isTranscriptionMode("local-whisper")).toBe(false);
+      expect(isRetiredTranscriptionMode("local-whisper")).toBe(true);
+    });
+
+    it("migrates to the only local engine left, and says where it came from", () => {
+      // A machine that chose Whisper before ADR-0025 has this in settings.json
+      // and in every session record it wrote. It has to mean something.
+      expect(migrateTranscriptionMode("local-whisper")).toEqual({
+        mode: "local-parakeet",
+        migratedFrom: "local-whisper",
+      });
+    });
+
+    it("leaves a live mode alone", () => {
+      expect(migrateTranscriptionMode("gemini-live")).toEqual({
+        mode: "gemini-live",
+        migratedFrom: null,
+      });
+    });
+
+    it("treats an unrecognised value as absent, not as retired", () => {
+      // "garbage" is a corrupt record; "local-whisper" is a decision we
+      // removed. Reporting both as a migration would hide file corruption.
+      expect(migrateTranscriptionMode("garbage")).toEqual({
+        mode: DEFAULT_TRANSCRIPTION_MODE,
+        migratedFrom: null,
+      });
+      expect(migrateTranscriptionMode(undefined)).toEqual({
+        mode: DEFAULT_TRANSCRIPTION_MODE,
+        migratedFrom: null,
+      });
     });
   });
 
@@ -69,8 +111,10 @@ describe("reasoning-selection (D12/D14 — two independent axes plus the per-pro
 
   describe("type guards", () => {
     it("isTranscriptionMode/isReasoningMode accept only the closed set of values", () => {
-      expect(isTranscriptionMode("local-whisper")).toBe(true);
+      expect(isTranscriptionMode("local-parakeet")).toBe(true);
       expect(isTranscriptionMode("gemini-live")).toBe(true);
+      // Retired, not accepted — see "a retired transcription mode" below.
+      expect(isTranscriptionMode("local-whisper")).toBe(false);
       expect(isTranscriptionMode("something-else")).toBe(false);
       expect(isTranscriptionMode(42)).toBe(false);
 

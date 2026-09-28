@@ -25,7 +25,7 @@ describe("useSessionCapture", () => {
         settings: {
           audioMode: "microphone",
           captureDisplayId: "7",
-          transcriptionMode: "local-whisper",
+          transcriptionMode: "local-parakeet",
           reasoningMode: "gemini",
         },
       },

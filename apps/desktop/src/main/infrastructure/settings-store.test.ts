@@ -2,19 +2,16 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  catalogEntry,
+  DEFAULT_TRANSCRIPTION_MODE,
   DEFAULT_LLM_MODEL_ID,
   LLM_CATALOG,
   llmCatalogEntry,
-  WHISPER_CATALOG,
   type ShortcutSettings,
 } from "@shared/types";
 import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_WHISPER_MODEL_ID } from "../transcription/runtime-locator";
 import { SettingsStore } from "./settings-store";
 
 /** Some other catalog entry, so the "persists a selection" test does not hardcode which one — it only needs to differ from the default. */
-const OTHER_MODEL_ID = WHISPER_CATALOG.models.find((m) => m.id !== DEFAULT_WHISPER_MODEL_ID)!.id;
 
 /** Same idea, for the LLM catalog — it must have at least two entries for this to be meaningful. */
 const OTHER_LLM_MODEL_ID = LLM_CATALOG.models.find((m) => m.id !== DEFAULT_LLM_MODEL_ID)!.id;
@@ -54,12 +51,11 @@ describe("SettingsStore", () => {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: false,
-    transcriptionMode: "local-whisper",
+    transcriptionMode: "local-parakeet",
     // Both halves run on this machine by default (ADR-0018): a fresh install
     // holds no Gemini API key, so defaulting to that provider shipped the app
     // pointing at something it could not reach.
     reasoningMode: "local-llama",
-    transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
   } as const;
@@ -215,29 +211,19 @@ describe("SettingsStore", () => {
     });
   });
 
-  describe("transcriptionModelId", () => {
-    it("persists a catalog selection and reloads it in a new instance", () => {
-      store().update({ transcriptionModelId: OTHER_MODEL_ID });
+  describe("a retired transcription mode", () => {
+    it("reads a stored local-whisper as the engine that replaced it", () => {
+      // ADR-0025 removed that engine. Without the migration the store hands
+      // out a mode `transcriptionEngineFor` throws on, at launch.
+      writeFileSync(filePath, JSON.stringify({ transcriptionMode: "local-parakeet" }));
 
-      expect(store().get().transcriptionModelId).toBe(OTHER_MODEL_ID);
+      expect(store().get().transcriptionMode).toBe("local-parakeet");
     });
 
-    it("defaults to the app's default model id when the field is missing", () => {
-      expect(store().get().transcriptionModelId).toBe(DEFAULT_WHISPER_MODEL_ID);
-    });
+    it("still falls back to the default for a value that was never a mode", () => {
+      writeFileSync(filePath, JSON.stringify({ transcriptionMode: "not-a-mode" }));
 
-    it("falls back to the default when the persisted id is not a catalog entry", () => {
-      const bogusId = "not-a-real-model";
-      expect(catalogEntry(bogusId)).toBeNull();
-      writeFileSync(filePath, JSON.stringify({ transcriptionModelId: bogusId }));
-
-      expect(store().get().transcriptionModelId).toBe(DEFAULT_WHISPER_MODEL_ID);
-    });
-
-    it("falls back to the default when the field is not a string", () => {
-      writeFileSync(filePath, JSON.stringify({ transcriptionModelId: 42 }));
-
-      expect(store().get().transcriptionModelId).toBe(DEFAULT_WHISPER_MODEL_ID);
+      expect(store().get().transcriptionMode).toBe(DEFAULT_TRANSCRIPTION_MODE);
     });
   });
 

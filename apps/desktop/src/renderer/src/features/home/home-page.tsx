@@ -163,9 +163,15 @@ export interface HomePageProps {
   onOpenHistory: (sessionId?: string) => void;
 }
 
-/** Engine names, by mode — the vendor half of an option's label. */
+/**
+ * Engine names, by mode — the *detail*, not the label.
+ *
+ * The option used to read "Parakeet parakeet-tdt-0.6b-v3", which says the
+ * vendor twice and the checkpoint once, and tells a person nothing they
+ * wanted. What they are choosing is "the local model"; which local model is a
+ * detail, so the label says the former and the note carries the latter.
+ */
 const TRANSCRIPTION_ENGINE_KEYS = {
-  "local-whisper": "home.transcriptionWhisper",
   "local-parakeet": "home.transcriptionParakeet",
   "gemini-live": "home.transcriptGeminiLive",
 } as const satisfies Record<TranscriptionMode, MessageKey>;
@@ -245,10 +251,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
     void window.api.transcription.engines().then(setEngines);
   }, []);
 
-  const selectedTranscription = transcriptionOptionFor(
-    draft.settings.transcriptionMode,
-    draft.settings.transcriptionModelId,
-  );
+  const selectedTranscription = transcriptionOptionFor(draft.settings.transcriptionMode, undefined);
 
   /** `null` while the list is still loading — never "missing", which would grey out a working engine. */
   const engineInstalled = (mode: TranscriptionMode): boolean | null =>
@@ -434,7 +437,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   value={selectedTranscription?.value ?? ""}
                   onChange={(event) => {
                     const next = parseTranscriptionValue(event.target.value);
-                    if (next) draft.setTranscription(next.mode, next.modelId);
+                    if (next) draft.setTranscription(next.mode);
                   }}
                 >
                   {/* Engine and model as one option, because they are one
@@ -444,7 +447,10 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                       never first (ADR-0018). */}
                   {transcriptionOptionsByAvailability(engineInstalled).map((option) => {
                     const installed = engineInstalled(option.mode);
-                    const label = `${t(TRANSCRIPTION_ENGINE_KEYS[option.mode])} ${option.label}`;
+                    // "Local model (Parakeet)" — what it is, then which one.
+                    const label = t("home.transcriptLocalModel", {
+                      engine: t(TRANSCRIPTION_ENGINE_KEYS[option.mode]),
+                    });
                     return (
                       <option key={option.value} value={option.value}>
                         {installed === false
@@ -462,7 +468,10 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 selectedTranscription
                   ? // Catalog facts only — size, language coverage, and where
                     // the work happens. Never "better" or "recommended".
-                    `${formatModelSize(selectedTranscription.bytes)} · ${describeCoverage(selectedTranscription, t, HOME_COVERAGE_KEYS)} · ${t("home.transcriptModelHint")}`
+                    // The checkpoint goes here rather than in the label: it is
+                    // the detail that answers "which one", beside size and
+                    // language coverage.
+                    `${selectedTranscription.label} · ${formatModelSize(selectedTranscription.bytes)} · ${describeCoverage(selectedTranscription, t, HOME_COVERAGE_KEYS)} · ${t("home.transcriptModelHint")}`
                   : t("home.transcriptModelHint")
               }
             />

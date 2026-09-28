@@ -1,15 +1,15 @@
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
-import { WHISPER_CATALOG } from "./catalog";
 
 /**
- * Every engine-and-model pair a session can transcribe with, as one list
- * (ADR-0017).
+ * Every engine-and-model pair a session can transcribe with, as one list.
  *
- * One list rather than two controls, because they are one decision: "Whisper"
- * alone does not say whether this session hears 99 languages or only English —
- * `small.en` and `large-v3-turbo` differ on exactly that, and by 1.1 GB.
- * Splitting engine and model across two rows would let a person pick a
- * combination whose consequences they never saw.
+ * **One option today** (ADR-0025 removed Whisper), and still a list. ADR-0017
+ * built it as engine-and-model-together because "Whisper" alone did not say
+ * whether a session heard 99 languages or only English, and splitting the two
+ * across separate rows would have let someone pick a combination whose
+ * consequences they never saw. That reasoning is why the shape survives a
+ * one-entry catalog: the next engine or checkpoint arrives as a row, not as a
+ * new control.
  *
  * Shared between Home (which offers the choice) and the Settings default, so
  * the two lists cannot drift.
@@ -80,14 +80,6 @@ const PARAKEET_V3_LANGUAGES = [
 ] as const;
 
 export const TRANSCRIPTION_OPTIONS: readonly TranscriptionOption[] = [
-  ...WHISPER_CATALOG.models.map((entry) => ({
-    value: `local-whisper:${entry.id}`,
-    mode: "local-whisper" as const,
-    modelId: entry.id,
-    label: entry.id,
-    bytes: entry.bytes,
-    languages: entry.languages,
-  })),
   {
     value: "local-parakeet",
     mode: "local-parakeet" as const,
@@ -127,10 +119,11 @@ export function transcriptionOptionFor(
   mode: TranscriptionMode,
   modelId: string | undefined,
 ): TranscriptionOption | null {
-  if (mode === "local-whisper") {
-    return TRANSCRIPTION_OPTIONS.find((o) => o.mode === mode && o.modelId === modelId) ?? null;
-  }
-  return TRANSCRIPTION_OPTIONS.find((o) => o.mode === mode) ?? null;
+  // `modelId` is still matched when an option declares one, so an engine that
+  // ships several checkpoints works without changing this — none does today.
+  const byMode = TRANSCRIPTION_OPTIONS.filter((o) => o.mode === mode);
+  const exact = byMode.find((o) => o.modelId === modelId);
+  return exact ?? byMode.find((o) => o.modelId === undefined) ?? null;
 }
 
 /** Splits a `<select>` value back into what a session stores. */

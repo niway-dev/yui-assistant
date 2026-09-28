@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { WHISPER_CATALOG } from "./catalog";
 import { assertLlmCatalogEntry, isRunnable, LLM_CATALOG, llmCatalogEntry } from "./llm-catalog";
 
 describe("LLM_CATALOG", () => {
@@ -31,10 +30,6 @@ describe("LLM_CATALOG", () => {
     const pending = LLM_CATALOG.models.find((m) => !m.verified);
     expect(pending, "this test is pointless once every entry is measured").toBeDefined();
     expect(isRunnable(pending!)).toBe(false);
-  });
-
-  it("keeps every Whisper entry verified — those numbers were measured", () => {
-    for (const entry of WHISPER_CATALOG.models) expect(isRunnable(entry)).toBe(true);
   });
 
   it("looks entries up by id, and reports a missing id as null", () => {

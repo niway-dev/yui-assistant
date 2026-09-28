@@ -27,7 +27,6 @@ import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
 import { LanguageModelSection } from "./language-model-section";
-import { ModelSection } from "./model-section";
 import { TranscriptionEngineSection } from "./transcription-engine-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import styles from "./settings.module.css";
@@ -373,8 +372,6 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
             </Card>
 
             <TranscriptionEngineSection />
-
-            <ModelSection />
           </>
         )}
 

@@ -19,7 +19,6 @@
     "test:e2e:capture": "bun run setup:electron && bun run build && playwright test e2e/capture.spec.ts",
     "test:e2e:transcription": "bun run setup:electron && bun run build && playwright test e2e/transcription-replay.spec.ts",
     "test:e2e:local": "bun run setup:electron && bun run build && playwright test e2e/local-reasoning.spec.ts",
-    "runtimes:setup": "bash scripts/setup-local-runtimes.sh",
     "setup:local": "bun scripts/local-setup.ts",
     "doctor:local": "bun run setup:local --doctor",
     "setup:electron": "install-electron",

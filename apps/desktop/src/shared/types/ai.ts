@@ -12,6 +12,7 @@ export {
   DEFAULT_TRANSCRIPTION_MODE,
   isReasoningMode,
   isTranscriptionMode,
+  migrateTranscriptionMode,
   REASONING_MODES,
   TRANSCRIPTION_MODES,
 } from "@invisible-assistant/overlay-core/reasoning-selection";
