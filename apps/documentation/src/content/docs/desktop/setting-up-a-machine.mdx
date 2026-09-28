@@ -39,15 +39,16 @@ bash apps/desktop/scripts/setup-local-sherpa.sh    # ~690 MB
 | Whisper `large-v3-turbo` | 1.5 GB             | 99 languages                         |
 | Whisper `small.en`       | 465 MB             | English only                         |
 | Silero VAD               | 868 KB             | The speech gate — always install it  |
-| sherpa-onnx + Parakeet   | 690 MB             | Parakeet transcription, English only |
+| sherpa-onnx + Parakeet   | 700 MB             | Parakeet transcription, 25 languages |
 | `llama-server`           | 14 MB              | Local answers                        |
 | Qwen3.5 2B / 4B / 9B     | 1.4 / 3.0 / 6.2 GB | Local answers; one tier is enough    |
 
 - **Comfortable default:** turbo + Qwen 4B, about **4.6 GB**.
 - **Short on disk:** `--whisper-model small.en --llm-model qwen3.5-2b-instruct`,
   about **1.9 GB**.
-- **Short on disk, English only:** Parakeet + Qwen 2B, about **2.1 GB**, and
-  more accurate than `small.en` on English.
+- **Short on disk:** Parakeet + Qwen 2B, about **2.1 GB**. On the v2 checkpoint
+  this beat `small.en` on English; the installed checkpoint is now v3, which
+  covers 25 languages and has not been measured.
 
 ```bash
 bun run setup:local --whisper-model small.en --llm-model qwen3.5-2b-instruct

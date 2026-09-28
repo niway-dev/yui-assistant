@@ -21,6 +21,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeManifest } from "./manifest";
 import { encodeWav16 } from "../../packages/overlay-core/src/wav";
 
 const SAMPLE_RATE = 16_000;
@@ -141,4 +142,11 @@ writeFileSync(
   join(outDir, "index.json"),
   `${JSON.stringify({ source: "synthetic-noise", sampleRate: SAMPLE_RATE, seed, segments: index }, null, 2)}\n`,
 );
-console.log(JSON.stringify({ clips: clips.length, outDir, seed }));
+const manifest = writeManifest(outDir, {
+  corpus: "synthetic-noise",
+  // The seed is the whole corpus: these clips are rebuilt from it, never stored.
+  selection: { seed },
+});
+console.log(
+  JSON.stringify({ clips: clips.length, outDir, seed, corpusDigest: manifest.corpusDigest }),
+);

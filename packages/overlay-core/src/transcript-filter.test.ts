@@ -130,9 +130,64 @@ describe("filterHallucination", () => {
   it("respects a fully custom config", () => {
     const result = filterHallucination(
       { text: "beep boop" },
-      { noSpeechProbThreshold: 0.5, junkPhrases: ["beep boop"] },
+      { noSpeechProbThreshold: 0.5, meanTokenLogProbThreshold: -0.3, junkPhrases: ["beep boop"] },
     );
     expect(result).toEqual({ keep: false, reason: "junk-phrase" });
+  });
+
+  describe("the per-token confidence branch", () => {
+    // The numbers are the spike's measurements, not invented examples:
+    // docs/learning/2026-09-22-streaming-stt-spike.md, "Per-token confidence".
+    it.each([
+      ["quiet noise", "Okay.", -0.474],
+      ["0.5 s typing", "Okay.", -0.547],
+      ["a single knock", "Uh", -1.015],
+      ["breath noise", "Uh", -1.04],
+    ])("drops what %s invented (%s at %d)", (_input, text, meanTokenLogProb) => {
+      expect(filterHallucination({ text, meanTokenLogProb })).toEqual({
+        keep: false,
+        reason: "low-token-confidence",
+      });
+    });
+
+    it.each([
+      ["a quiet real Yeah.", "Yeah.", -0.091],
+      ["a real Not yet.", "Not yet.", -0.014],
+      ["a real 10 s sentence", "Some real sentence.", -0.047],
+    ])("keeps %s (%s at %d)", (_input, text, meanTokenLogProb) => {
+      expect(filterHallucination({ text, meanTokenLogProb })).toEqual({ keep: true });
+    });
+
+    it("treats an absent value as no opinion, not as zero", () => {
+      // Whisper reports no such signal. Defaulting it to 0 would read as
+      // perfect confidence; defaulting it low would delete every Whisper
+      // segment. Absent must simply not decide.
+      expect(filterHallucination({ text: "Real speech." })).toEqual({ keep: true });
+    });
+
+    it("names the engine signal even when a text pattern would also match", () => {
+      // Reason attribution is the calibration record: "junk-phrase" would hide
+      // that the confidence threshold is what fired.
+      expect(filterHallucination({ text: "Thanks for watching", meanTokenLogProb: -0.9 })).toEqual({
+        keep: false,
+        reason: "low-token-confidence",
+      });
+    });
+
+    it("keeps a segment exactly at the threshold", () => {
+      // The rule is "below", so the boundary value survives — stated as a test
+      // because an off-by-one here silently eats real speech.
+      expect(filterHallucination({ text: "Yes.", meanTokenLogProb: -0.3 })).toEqual({
+        keep: true,
+      });
+    });
+  });
+
+  it("the default confidence threshold sits in the measured gap", () => {
+    // Invented text was measured at -0.474 and below, real speech at -0.091
+    // and above. A default outside that gap is a bug, not a tuning choice.
+    expect(DEFAULT_TRANSCRIPT_FILTER_CONFIG.meanTokenLogProbThreshold).toBeGreaterThan(-0.474);
+    expect(DEFAULT_TRANSCRIPT_FILTER_CONFIG.meanTokenLogProbThreshold).toBeLessThan(-0.091);
   });
 
   it("the default config's threshold matches D25 (0.6)", () => {

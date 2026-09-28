@@ -68,8 +68,10 @@ function toResponse(raw: unknown): TranscriptionResponse {
         const s = segment as Record<string, unknown>;
         const segmentText = typeof s["text"] === "string" ? s["text"].trim() : "";
         const prob = typeof s["no_speech_prob"] === "number" ? s["no_speech_prob"] : undefined;
-        return [{ text: segmentText, noSpeechProb: prob }];
+        // No `meanTokenLogProb`: whisper-server reports no per-token
+        // confidence, and absent is "no opinion" (`transcription-port.ts`).
+        return [{ text: segmentText, noSpeechProb: prob, meanTokenLogProb: undefined }];
       })
-    : [{ text, noSpeechProb: undefined }];
+    : [{ text, noSpeechProb: undefined, meanTokenLogProb: undefined }];
   return { text, segments, language };
 }

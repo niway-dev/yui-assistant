@@ -27,7 +27,12 @@ import { findFreePort, type WhisperProcessHandle } from "./whisper-process";
  */
 
 export const SHERPA_VERSION = "v1.13.8";
-export const PARAKEET_MODEL_DIR = "parakeet-tdt-0.6b-v2-int8";
+/**
+ * The checkpoint directory, named after the checkpoint on purpose: the four
+ * files are one unit, so v3 installs beside v2 rather than over it and a
+ * half-finished migration cannot leave a v3 encoder next to v2's tokens.
+ */
+export const PARAKEET_MODEL_DIR = "parakeet-tdt-0.6b-v3-int8";
 
 export interface StartSherpaServerOptions {
   userData: string;

@@ -31,6 +31,23 @@ export interface TranscriptFilterConfig {
    * probability.
    */
   noSpeechProbThreshold: number;
+  /**
+   * Parakeet's answer to the question `no_speech_prob` failed to answer: the
+   * mean `ys_log_probs` over the segment's tokens. Segments **below** this
+   * value are dropped — the number is negative, so lower is less confident.
+   *
+   * **Measured on n=12** (`docs/learning/2026-09-22-streaming-stt-spike.md`
+   * §"Per-token confidence"): everything the engine invented from silence,
+   * typing, knocks and breath scored -0.474 or below; every real utterance,
+   * including a quiet "Yeah.", scored -0.091 or above. -0.3 sits in that gap
+   * with roughly 3× headroom on each side.
+   *
+   * Twelve clips is a promising lever, not a tuned constant. The mean is taken
+   * over **every** token including punctuation, which is how those numbers were
+   * measured — changing that changes what this threshold means, so do both
+   * together or neither.
+   */
+  meanTokenLogProbThreshold: number;
   /** Exact junk phrases (case-insensitive, trailing punctuation ignored) dropped regardless of no_speech_prob. */
   junkPhrases: readonly string[];
 }
@@ -58,6 +75,7 @@ export const DEFAULT_JUNK_PHRASES: readonly string[] = [
 
 export const DEFAULT_TRANSCRIPT_FILTER_CONFIG: TranscriptFilterConfig = {
   noSpeechProbThreshold: 0.6,
+  meanTokenLogProbThreshold: -0.3,
   junkPhrases: DEFAULT_JUNK_PHRASES,
 };
 
@@ -65,9 +83,15 @@ export interface TranscriptSegment {
   text: string;
   /** A future transcription engine's own confidence that this segment is not speech at all. Optional — this module works even without it. */
   noSpeechProb?: number;
+  /** Mean per-token log probability, where the engine reports one. Optional, and absent is "no opinion" — never treated as 0. */
+  meanTokenLogProb?: number;
 }
 
-export type HallucinationFilterReason = "no-speech-prob" | "bracketed-tag" | "junk-phrase";
+export type HallucinationFilterReason =
+  | "no-speech-prob"
+  | "low-token-confidence"
+  | "bracketed-tag"
+  | "junk-phrase";
 
 export interface TranscriptFilterResult {
   keep: boolean;
@@ -103,6 +127,10 @@ export function isKnownJunkPhrase(
 }
 
 /**
+ * The `low-token-confidence` branch is the only one of these with measured
+ * discrimination, and it fires only for an engine that reports the signal
+ * (Parakeet today; Whisper leaves it absent).
+ *
  * The `no-speech-prob` branch below is measured inert with whisper-server
  * v1.9.2 (see `noSpeechProbThreshold` above and
  * `docs/learning/2026-09-21-transcription-quality-baseline.md` §4): silence
@@ -115,6 +143,14 @@ export function filterHallucination(
 ): TranscriptFilterResult {
   if (segment.noSpeechProb !== undefined && segment.noSpeechProb >= config.noSpeechProbThreshold) {
     return { keep: false, reason: "no-speech-prob" };
+  }
+  // Checked before the text branches so the reason names the engine's own
+  // signal rather than whichever phrase pattern happened to match too.
+  if (
+    segment.meanTokenLogProb !== undefined &&
+    segment.meanTokenLogProb < config.meanTokenLogProbThreshold
+  ) {
+    return { keep: false, reason: "low-token-confidence" };
   }
   if (isBracketedNonSpeechTag(segment.text)) {
     return { keep: false, reason: "bracketed-tag" };

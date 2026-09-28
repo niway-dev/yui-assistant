@@ -30,10 +30,54 @@ export interface TranscriptionOption {
   bytes: number;
   /** BCP-47-ish tags from the catalog; `["*"]` means the model's card claims all of them. */
   languages: readonly string[];
+  /**
+   * Whether the engine picks the language itself from the audio, with no
+   * language to send it. True for the Parakeet transducer, which exposes no
+   * language argument at all: it transcribes what it hears among the languages
+   * it knows. Whisper is the other shape — it takes a language, and this app
+   * pins it (`TRANSCRIPTION_LANGUAGE`) because per-segment `auto` misread
+   * short clips. The distinction is the model's, not a preference, so a
+   * session cannot set it.
+   */
+  detectsLanguage?: boolean;
 }
 
-/** Measured, not estimated: `du` on the installed directory (ADR-0017's own table). */
-const PARAKEET_BYTES = 663_000_000;
+/** Measured, not estimated: `du -sh` on the installed v3 directory (642 MiB). */
+const PARAKEET_BYTES = 673_000_000;
+
+/**
+ * The 25 languages the `parakeet-tdt-0.6b-v3` model card claims, not `["*"]`:
+ * the list is long but finite, and Japanese or Mandarin speech would come back
+ * as confident nonsense in one of these. Stating it lets the UI say "25
+ * languages" and `optionSpeaks` answer honestly for any one of them.
+ */
+const PARAKEET_V3_LANGUAGES = [
+  "bg",
+  "cs",
+  "da",
+  "de",
+  "el",
+  "en",
+  "es",
+  "et",
+  "fi",
+  "fr",
+  "hr",
+  "hu",
+  "it",
+  "lt",
+  "lv",
+  "mt",
+  "nl",
+  "pl",
+  "pt",
+  "ro",
+  "ru",
+  "sk",
+  "sl",
+  "sv",
+  "uk",
+] as const;
 
 export const TRANSCRIPTION_OPTIONS: readonly TranscriptionOption[] = [
   ...WHISPER_CATALOG.models.map((entry) => ({
@@ -47,9 +91,10 @@ export const TRANSCRIPTION_OPTIONS: readonly TranscriptionOption[] = [
   {
     value: "local-parakeet",
     mode: "local-parakeet" as const,
-    label: "parakeet-tdt-0.6b-v2",
+    label: "parakeet-tdt-0.6b-v3",
     bytes: PARAKEET_BYTES,
-    languages: ["en"],
+    languages: PARAKEET_V3_LANGUAGES,
+    detectsLanguage: true,
   },
 ];
 
@@ -103,4 +148,27 @@ export function parseTranscriptionValue(value: string): {
 /** Whether this option can transcribe the app's locked language (`TRANSCRIPTION_LANGUAGE`). */
 export function optionSpeaks(option: TranscriptionOption, language: string): boolean {
   return option.languages.includes("*") || option.languages.includes(language);
+}
+
+/**
+ * How to state an option's language coverage, decided here so Home and
+ * Settings cannot describe the same model differently.
+ *
+ * A short list reads better spelled out ("en only"); Parakeet v3's 25 tags
+ * spelled out is a wall of text nobody reads, so past `LANGUAGE_LIST_MAX` the
+ * honest summary is the count. `"*"` stays its own answer rather than a count,
+ * because "all" is a claim about languages the card never enumerates.
+ */
+const LANGUAGE_LIST_MAX = 3;
+
+export type LanguageCoverage =
+  | { kind: "all" }
+  | { kind: "list"; languages: readonly string[] }
+  | { kind: "count"; count: number };
+
+export function languageCoverage(option: TranscriptionOption): LanguageCoverage {
+  if (option.languages.includes("*")) return { kind: "all" };
+  if (option.languages.length > LANGUAGE_LIST_MAX)
+    return { kind: "count", count: option.languages.length };
+  return { kind: "list", languages: option.languages };
 }

@@ -16,10 +16,9 @@ import type {
  *
  * `noSpeechProb` stays `undefined`: this engine has no such field, and D25's
  * filter treats an absent value as "no opinion" rather than as zero. What it
- * does have is `ys_log_probs`, a per-token confidence — the signal D25 wanted
- * and never got from whisper-server. It is not consumed yet; using it is a
- * change to `TranscriptionSegmentResult`, which belongs in the engine ADR, not
- * in a spike.
+ * has instead is `ys_log_probs`, a log probability per emitted token. Its mean
+ * is the signal D25 wanted and never got from whisper-server, and it is what
+ * `meanTokenLogProb` carries to the filter (ADR-0023).
  */
 
 const MAX_FRAME_BYTES = 10_240;
@@ -58,6 +57,27 @@ export function encodeUtterance(samples: Float32Array, sampleRate: number): Uint
   return payload;
 }
 
+/**
+ * The mean of `ys_log_probs`, or `undefined` when the server sent nothing
+ * usable. Every token counts, punctuation included, because that is how the
+ * threshold in `transcript-filter.ts` was measured — the two only mean
+ * something together.
+ *
+ * A non-finite entry voids the whole mean rather than being skipped: one
+ * `-Infinity` among real numbers would drag an average to nonsense, and a
+ * confidence that cannot be computed must read as "no opinion", never as a
+ * low score that drops real speech.
+ */
+export function meanTokenLogProb(raw: unknown): number | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  let total = 0;
+  for (const entry of raw) {
+    if (typeof entry !== "number" || !Number.isFinite(entry)) return undefined;
+    total += entry;
+  }
+  return total / raw.length;
+}
+
 export function parseSherpaResult(raw: string): TranscriptionResponse {
   let body: unknown;
   try {
@@ -70,11 +90,12 @@ export function parseSherpaResult(raw: string): TranscriptionResponse {
     typeof (body as { text?: unknown }).text === "string"
       ? (body as { text: string }).text.trim()
       : "";
+  const confidence = meanTokenLogProb((body as { ys_log_probs?: unknown }).ys_log_probs);
   return {
     text,
     // One segment per utterance: this engine returns a single decoded result,
     // not whisper's list, so inventing segment boundaries here would be a lie.
-    segments: text ? [{ text, noSpeechProb: undefined }] : [],
+    segments: text ? [{ text, noSpeechProb: undefined, meanTokenLogProb: confidence }] : [],
     language: undefined,
   };
 }

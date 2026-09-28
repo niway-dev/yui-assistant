@@ -48,11 +48,30 @@ before the first external binary release — see the attestation at the bottom.
   github.com/k2-fsa/sherpa-onnx, Apache-2.0. Unpacked by
   `apps/desktop/scripts/setup-local-sherpa.sh`; development-only, not
   distributed, **not checksum-pinned yet** — see ADR-0017's consequences.
-- **Parakeet TDT 0.6B v2, int8 ONNX:**
-  `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8`, revision
-  `1ab9323565ddb038682214b292f588070a538ce2`, 633 MB. Weights are NVIDIA's
-  Parakeet under CC-BY-4.0; the sherpa-onnx conversion is Apache-2.0.
-  Downloaded at that pinned revision, not bundled.
+- **Parakeet TDT 0.6B v3, int8 ONNX** (installed since 2026-09-26, ADR-0022):
+  `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, revision
+  `2bda32ec70b097a55adaa07d9a7173915b43cc78`, 670,478,772 bytes across four
+  files. Weights are NVIDIA's Parakeet under **CC-BY-4.0** — attribution must
+  survive into any distributed model notice; the sherpa-onnx conversion is
+  Apache-2.0. Downloaded at that pinned revision, not bundled. Measured
+  SHA-256 of the installed files:
+
+  | File                | SHA-256                                                            |
+  | ------------------- | ------------------------------------------------------------------ |
+  | `encoder.int8.onnx` | `acfc2b4456377e15d04f0243af540b7fe7c992f8d898d751cf134c3a55fd2247` |
+  | `decoder.int8.onnx` | `179e50c43d1a9de79c8a24149a2f9bac6eb5981823f2a2ed88d655b24248db4e` |
+  | `joiner.int8.onnx`  | `3164c13fc2821009440d20fcb5fdc78bff28b4db2f8d0f0b329101719c0948b3` |
+  | `tokens.txt`        | `d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d` |
+
+  These are measured locally, not published by the author: they record which
+  bytes this machine ran, and are not independent proof of authenticity. The
+  setup script still pins only the revision, not these hashes — ADR-0017's
+  checksum gap, still open.
+
+- **Parakeet TDT 0.6B v2, int8 ONNX** (superseded 2026-09-26, retained for
+  rollback): `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8`, revision
+  `1ab9323565ddb038682214b292f588070a538ce2`, 633 MB. Same licences. English
+  only, which is why ADR-0022 replaced it.
 
 Rows are added as each phase lands; "Reviewer" and "Date" are filled when the
 corresponding PR merges, not when the row is opened.

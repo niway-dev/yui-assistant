@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Installs the sherpa-onnx offline websocket server and the Parakeet TDT 0.6B
-# v2 (int8) weights where `sherpa-process.ts` looks, so a session can choose
+# v3 (int8) weights where `sherpa-process.ts` looks, so a session can choose
 # the Parakeet engine on Home (ADR-0017).
+#
+# v3 replaces the English-only v2 checkpoint with the 25-language one. The four
+# files are one unit: a v3 encoder with v2's tokens decodes to noise, so the
+# model directory is named after the checkpoint and never updated in place.
 #
 # macOS arm64 only. Usage:
 #   bash apps/desktop/scripts/setup-local-sherpa.sh [--user-data "<userData>"]
@@ -13,8 +17,8 @@
 set -euo pipefail
 
 SHERPA_VERSION="v1.13.8"
-MODEL_REVISION="1ab9323565ddb038682214b292f588070a538ce2"
-MODEL_REPO="csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
+MODEL_REVISION="2bda32ec70b097a55adaa07d9a7173915b43cc78"
+MODEL_REPO="csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 USER_DATA="$HOME/Library/Application Support/desktop"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -28,7 +32,7 @@ for TOOL in curl tar shasum; do
 done
 
 RUNTIME_DIR="$USER_DATA/runtimes/sherpa-onnx/$SHERPA_VERSION"
-MODEL_DIR="$USER_DATA/models/parakeet/parakeet-tdt-0.6b-v2-int8"
+MODEL_DIR="$USER_DATA/models/parakeet/parakeet-tdt-0.6b-v3-int8"
 mkdir -p "$RUNTIME_DIR" "$MODEL_DIR"
 
 if [[ ! -x "$RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server" ]]; then
