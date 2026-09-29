@@ -1,12 +1,8 @@
-import { useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import {
-  transcriptionOptionFor,
-  transcriptionOptionsByAvailability,
-  type TranscriptionEngineOption,
-  type TranscriptionMode,
-} from "@shared/types";
+import { transcriptionOptionFor, transcriptionOptionsByAvailability } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
+import { ModelDownloadPanel } from "@renderer/features/models/llm-download-panel";
+import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
 import { Card } from "@renderer/ui/card";
 import { describeCoverage, type CoverageKeys } from "./language-coverage";
 import { formatModelSize } from "./model-size";
@@ -30,8 +26,9 @@ const ENGINE_COVERAGE_KEYS: CoverageKeys = {
  * "new sessions" wording already says when it applies.
  *
  * An engine that is not installed is shown and disabled rather than hidden,
- * with the command that installs it — the app cannot fetch a binary itself
- * (ADR-0012 Stage 2), so the honest thing is to name the gap.
+ * with the download for its model right under it (ADR-0024: weights are
+ * downloaded in-app). When the engine binary itself is missing, the panel
+ * says so instead of offering a download that could not help.
  *
  * Never a claim that one engine is better. Both notes are catalog facts:
  * language coverage, and that one is faster *on this machine*, which is a
@@ -45,17 +42,16 @@ const ENGINE_LABELS = {
 export function TranscriptionEngineSection() {
   const t = useTranslations();
   const { settings, setTranscriptionMode } = useSettings();
-  const [engines, setEngines] = useState<TranscriptionEngineOption[]>([]);
-
-  useEffect(() => {
-    void window.api.transcription.engines().then(setEngines);
-  }, []);
+  const {
+    installed: engineInstalled,
+    modelFor,
+    pending: downloadPending,
+    error: downloadError,
+    download,
+    cancel,
+  } = useTranscriptionEngines();
 
   const selected = transcriptionOptionFor(settings.transcriptionMode, undefined);
-
-  /** `null` while the list loads: unknown is not "missing". */
-  const engineInstalled = (mode: TranscriptionMode): boolean | null =>
-    engines.find((entry) => entry.mode === mode)?.installed ?? null;
 
   return (
     <div data-testid="transcription-engine-section">
@@ -81,6 +77,7 @@ export function TranscriptionEngineSection() {
             // `null` while the list loads: unknown is not "missing", and
             // greying out a working engine for a moment reads as a bug.
             const installed = engineInstalled(option.mode);
+            const model = modelFor(option.mode);
             return (
               <div className={styles.row} key={option.value}>
                 <div className={styles.content}>
@@ -101,6 +98,16 @@ export function TranscriptionEngineSection() {
                     </p>
                     {installed === false && (
                       <p className={styles.unverified}>{t("transcriptionEngine.notInstalled")}</p>
+                    )}
+                    {installed === false && model && (
+                      <ModelDownloadPanel
+                        model={model}
+                        pending={downloadPending}
+                        error={downloadError}
+                        onDownload={() => download(model.id)}
+                        onCancel={() => cancel(model.id)}
+                        showSize={false}
+                      />
                     )}
                   </div>
                 </div>

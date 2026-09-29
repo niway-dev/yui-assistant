@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Installs the sherpa-onnx offline websocket server and the Parakeet TDT 0.6B
-# v3 (int8) weights where `sherpa-process.ts` looks, so a session can choose
-# the Parakeet engine on Home (ADR-0017).
+# v3 (int8) weights where `sherpa-process.ts` looks. The app downloads the
+# weights itself (Home or Settings); this script is the development path, and
+# the only way to get the engine binary until ADR-0024 bundles it. Weights are
+# checked against `src/shared/models/parakeet-catalog.json`.
 #
 # v3 replaces the English-only v2 checkpoint with the 25-language one. The four
 # files are one unit: a v3 encoder with v2's tokens decodes to noise, so the
@@ -17,8 +19,13 @@
 set -euo pipefail
 
 SHERPA_VERSION="v1.13.8"
-MODEL_REVISION="2bda32ec70b097a55adaa07d9a7173915b43cc78"
-MODEL_REPO="csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+# The checkpoint comes from the catalog the app's in-app download also reads,
+# so the two cannot disagree about which bytes are right.
+CATALOG="$(cd "$(dirname "$0")/.." && pwd)/src/shared/models/parakeet-catalog.json"
+catalog() { python3 -c "import json,sys; c=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))" "$CATALOG" "$1"; }
+MODEL_REPO="$(catalog 'c["source"]["repository"]')"
+MODEL_REVISION="$(catalog 'c["source"]["revision"]')"
+MODEL_DIR_NAME="$(catalog 'c["directory"]')"
 USER_DATA="$HOME/Library/Application Support/desktop"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -27,12 +34,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ "$(uname -s)-$(uname -m)" == "Darwin-arm64" ]] || { echo "this script targets macOS arm64 only" >&2; exit 1; }
-for TOOL in curl tar shasum; do
+for TOOL in curl tar shasum python3; do
   command -v "$TOOL" >/dev/null || { echo "$TOOL is required" >&2; exit 1; }
 done
 
 RUNTIME_DIR="$USER_DATA/runtimes/sherpa-onnx/$SHERPA_VERSION"
-MODEL_DIR="$USER_DATA/models/parakeet/parakeet-tdt-0.6b-v3-int8"
+MODEL_DIR="$USER_DATA/models/parakeet/$MODEL_DIR_NAME"
 mkdir -p "$RUNTIME_DIR" "$MODEL_DIR"
 
 if [[ ! -x "$RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server" ]]; then
@@ -46,13 +53,19 @@ if [[ ! -x "$RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server" ]]; then
 fi
 echo "sherpa-onnx: $RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server"
 
-for FILE in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do
+while read -r FILE SHA256; do
   TARGET="$MODEL_DIR/$FILE"
   if [[ ! -f "$TARGET" ]]; then
     echo "downloading $FILE"
     curl -L --fail -o "$TARGET.partial" \
       "https://huggingface.co/$MODEL_REPO/resolve/$MODEL_REVISION/$FILE"
+    ACTUAL="$(shasum -a 256 "$TARGET.partial" | cut -d' ' -f1)"
+    if [[ "$ACTUAL" != "$SHA256" ]]; then
+      rm -f "$TARGET.partial"
+      echo "$FILE: checksum mismatch (expected $SHA256, got $ACTUAL)" >&2
+      exit 1
+    fi
     mv "$TARGET.partial" "$TARGET"
   fi
   echo "model: $TARGET"
-done
+done < <(catalog '"\n".join(f["file"] + " " + f["sha256"] for f in c["files"])')

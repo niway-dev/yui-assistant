@@ -37,6 +37,7 @@ import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
+import { registerTranscriptionModelIpc } from "./ipc/transcription-model.ipc";
 import { installLogging } from "./observability/install";
 import { registerLocalReasoning } from "./reasoning/local-reasoning";
 import type { MoveDirection } from "./overlay/overlay-move";
@@ -415,6 +416,14 @@ async function bootstrap(): Promise<void> {
     isModelInUse: (modelId) => localReasoning.activeModelId() === modelId,
   });
 
+  // The transcription checkpoint's in-app download (ADR-0024: weights are
+  // downloaded, engines ship with the app). Its state rides on the engine
+  // list below, so Home and Settings read both from one call.
+  const transcriptionModel = registerTranscriptionModelIpc({
+    userData,
+    broadcast: broadcastToAllWindows,
+  });
+
   // docs/execution-plan.md Phase 7: the live session thread — now backed by
   // the current session's own real event log/screenshots folder (via
   // `sessionManager`) instead of Phase 7's single fixed placeholder file.
@@ -462,6 +471,7 @@ async function bootstrap(): Promise<void> {
         LOCAL_TRANSCRIPTION_MODES.map(async (mode) => ({
           mode,
           installed: await transcriptionEngineInstalled(mode, userData, ""),
+          model: await transcriptionModel.modelState(),
         })),
       ),
   });

@@ -1,5 +1,7 @@
 import { deriveProfileSlug } from "@invisible-assistant/overlay-core/profile";
 import {
+  PARAKEET_CATALOG,
+  parakeetTotalBytes,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
   type AskCutoffReply,
@@ -47,6 +49,7 @@ import {
   type SystemAudioStrategy,
   type ThreadNavigateAction,
   type TranscriptionEngineState,
+  type TranscriptionModelState,
   pickAllowedSettingsFields,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
@@ -126,6 +129,34 @@ function completeLlmModelSeed(seed: LlmModelSeed): LlmModelState {
   };
 }
 
+/**
+ * A test's shorthand for one `transcription.engines()` row — `model` is
+ * completed from `installed` when omitted (on disk when installed, engine
+ * present, room to download), so tests that only care whether an engine can
+ * run keep saying just that.
+ */
+export type TranscriptionEngineSeed = Omit<TranscriptionEngineOption, "model"> & {
+  model?: Partial<TranscriptionModelState>;
+};
+
+function completeTranscriptionEngineSeed(seed: TranscriptionEngineSeed): TranscriptionEngineOption {
+  const bytes = parakeetTotalBytes(PARAKEET_CATALOG);
+  return {
+    ...seed,
+    model: {
+      id: PARAKEET_CATALOG.id,
+      bytes,
+      onDisk: seed.installed,
+      engineReady: true,
+      progress: null,
+      diskCheck: seed.installed
+        ? null
+        : { requiredBytes: bytes, freeBytes: 50 * 1024 ** 3, fits: true },
+      ...seed.model,
+    },
+  };
+}
+
 export interface FakeProfileSeed {
   name: string;
   confidential?: boolean;
@@ -184,8 +215,10 @@ export function installFakeApi(
     transcriptionState?: Partial<TranscriptionEngineState>;
     /** Seeds `transcription.getReplayFixtures()`. Defaults to none, matching the real "empty unless the replay env vars are set" contract. */
     replayFixtures?: ReplayFixture[];
-    /** Seeds `transcription.engines()`. Defaults to both local engines installed. */
-    transcriptionEngines?: TranscriptionEngineOption[];
+    /** Seeds `transcription.engines()`. Defaults to the local engine installed. */
+    transcriptionEngines?: TranscriptionEngineSeed[];
+    /** What `transcription.downloadModel()` resolves with. Defaults to `{ status: "done" }`. */
+    transcriptionModelDownloadOutcome?: DownloadOutcome;
     /** Seeds `panel.isVisible()` — whether the panel *window* is on screen. Defaults to hidden, which is what it is before a session starts. */
     panelVisible?: boolean;
     /**
@@ -305,6 +338,14 @@ export function installFakeApi(
   llmModelCancelCalls: string[];
   /** Publishes a `llm-models:progress-changed`-shaped event to every subscriber, and updates the matching entry in `llmModels` too — the fake's stand-in for main's own download broadcasts. */
   emitLlmModelProgress: (progress: DownloadProgress) => void;
+  /** What `transcription.engines()` currently reflects — driven by `downloadModel()` like the real subsystem. */
+  transcriptionEngines: TranscriptionEngineOption[];
+  /** Every model id `transcription.downloadModel()` was called with, in order. */
+  transcriptionModelDownloadCalls: string[];
+  /** Every model id `transcription.cancelModelDownload()` was called with, in order. */
+  transcriptionModelCancelCalls: string[];
+  /** Publishes a `transcription:model-progress-changed`-shaped event to every subscriber. */
+  emitTranscriptionModelProgress: (progress: DownloadProgress) => void;
   /** Every record `log.record()` was called with, in order — the renderer log bridge's own call log. */
   logRecords: { level: LogLevel; event: string; fields?: LogFields; err?: LogRecord["err"] }[];
 } {
@@ -381,6 +422,11 @@ export function installFakeApi(
     llmModels: (initial.llmModels ?? []).map(completeLlmModelSeed),
     llmModelDownloadCalls: [] as string[],
     llmModelCancelCalls: [] as string[],
+    transcriptionEngines: (
+      initial.transcriptionEngines ?? [{ mode: "local-parakeet", installed: true }]
+    ).map(completeTranscriptionEngineSeed),
+    transcriptionModelDownloadCalls: [] as string[],
+    transcriptionModelCancelCalls: [] as string[],
     /** Every record `log.record()` was called with, in order — pins what a component actually forwarded. */
     logRecords: [] as {
       level: LogLevel;
@@ -440,6 +486,14 @@ export function installFakeApi(
       );
       for (const listener of llmModelsProgressListeners) listener(progress);
     },
+    emitTranscriptionModelProgress: (progress: DownloadProgress): void => {
+      state.transcriptionEngines = state.transcriptionEngines.map((engine) =>
+        engine.model.id === progress.modelId
+          ? { ...engine, model: { ...engine.model, progress } }
+          : engine,
+      );
+      for (const listener of transcriptionModelProgressListeners) listener(progress);
+    },
   };
 
   let revisionCounter = 0;
@@ -485,6 +539,7 @@ export function installFakeApi(
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
   const llmModelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
+  const transcriptionModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
 
   const api: DesktopApi = {
     app: {
@@ -864,13 +919,40 @@ export function installFakeApi(
         state.captureStateReports = [...state.captureStateReports, report];
       },
       getReplayFixtures: async () => initial.replayFixtures ?? [],
-      // Both engines installed unless a test says otherwise, so every test
-      // that does not care about runtimes gets the ordinary case.
+      // Installed unless a test says otherwise, so every test that does not
+      // care about runtimes gets the ordinary case.
       engines: async () =>
-        initial.transcriptionEngines ?? [
-          { mode: "local-parakeet", installed: true },
-          { mode: "local-parakeet", installed: true },
-        ],
+        state.transcriptionEngines.map((engine) => ({ ...engine, model: { ...engine.model } })),
+      downloadModel: async (modelId: string): Promise<DownloadOutcome> => {
+        state.transcriptionModelDownloadCalls = [...state.transcriptionModelDownloadCalls, modelId];
+        const outcome = initial.transcriptionModelDownloadOutcome ?? {
+          status: "done",
+          path: `/fake/models/parakeet/${modelId}`,
+        };
+        const done = outcome.status === "done";
+        state.transcriptionEngines = state.transcriptionEngines.map((engine) =>
+          engine.model.id === modelId
+            ? {
+                ...engine,
+                installed: done ? engine.model.engineReady : engine.installed,
+                model: {
+                  ...engine.model,
+                  onDisk: done || engine.model.onDisk,
+                  progress: null,
+                  diskCheck: done ? null : engine.model.diskCheck,
+                },
+              }
+            : engine,
+        );
+        return outcome;
+      },
+      cancelModelDownload: async (modelId: string): Promise<void> => {
+        state.transcriptionModelCancelCalls = [...state.transcriptionModelCancelCalls, modelId];
+      },
+      onModelProgress: (listener: (progress: DownloadProgress) => void) => {
+        transcriptionModelProgressListeners.add(listener);
+        return () => transcriptionModelProgressListeners.delete(listener);
+      },
     },
     credentials: {
       geminiHasKey: async () => state.geminiHasKey,

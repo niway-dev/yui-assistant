@@ -204,6 +204,19 @@ const api: DesktopApi = {
       ipcRenderer.invoke(IPC_CHANNELS.transcriptionReportCaptureState, report),
     getReplayFixtures: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionGetReplayFixtures),
     engines: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionEngines),
+    downloadModel: (modelId: string) =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.transcriptionModelDownload,
+        modelId,
+      ) as Promise<DownloadOutcome>,
+    cancelModelDownload: (modelId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.transcriptionModelCancel, modelId),
+    onModelProgress: (listener: (progress: DownloadProgress) => void) => {
+      const handler = (_event: unknown, progress: DownloadProgress): void => listener(progress);
+      ipcRenderer.on(IPC_CHANNELS.transcriptionModelProgressChanged, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.transcriptionModelProgressChanged, handler);
+    },
   },
   credentials: {
     geminiHasKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiHasKey),

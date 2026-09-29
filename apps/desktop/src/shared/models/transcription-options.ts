@@ -1,4 +1,5 @@
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+import { PARAKEET_CATALOG, parakeetTotalBytes } from "./parakeet-catalog";
 
 /**
  * Every engine-and-model pair a session can transcribe with, as one list.
@@ -42,8 +43,8 @@ export interface TranscriptionOption {
   detectsLanguage?: boolean;
 }
 
-/** Measured, not estimated: `du -sh` on the installed v3 directory (642 MiB). */
-const PARAKEET_BYTES = 673_000_000;
+/** The checkpoint's files summed, from the same catalog the download verifies against. */
+const PARAKEET_BYTES = parakeetTotalBytes(PARAKEET_CATALOG);
 
 /**
  * The 25 languages the `parakeet-tdt-0.6b-v3` model card claims, not `["*"]`:

@@ -72,6 +72,12 @@ export {
   llmModelDownloadUrl,
 } from "../models/llm-catalog";
 export type { LlmCatalog } from "../models/llm-catalog";
+export {
+  PARAKEET_CATALOG,
+  parakeetFileDownloadUrl,
+  parakeetTotalBytes,
+} from "../models/parakeet-catalog";
+export type { ParakeetCatalog, ParakeetFile } from "../models/parakeet-catalog";
 export type { DiskSpaceCheck, DownloadOutcome, DownloadProgress, LlmModelState } from "./models";
 export {
   DEFAULT_GEMINI_MODEL_ID,
@@ -131,6 +137,7 @@ export type {
   TranscriptionEngineOption,
   TranscriptionEngineState,
   TranscriptionEngineStatus,
+  TranscriptionModelState,
 } from "./transcription";
 export type { AskPendingDecision } from "./ask";
 export type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from "./recap";

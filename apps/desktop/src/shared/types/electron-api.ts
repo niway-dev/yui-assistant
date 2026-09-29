@@ -252,6 +252,10 @@ export interface DesktopApi {
     getReplayFixtures(): Promise<ReplayFixture[]>;
     /** Which local engines are installed — what Home's engine control reads (ADR-0017). */
     engines(): Promise<TranscriptionEngineOption[]>;
+    /** Downloads the transcription checkpoint by catalog id — the same outcome shape as `llmModels.download`. */
+    downloadModel(modelId: string): Promise<DownloadOutcome>;
+    cancelModelDownload(modelId: string): Promise<void>;
+    onModelProgress(listener: (progress: DownloadProgress) => void): () => void;
   };
   /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6). The renderer

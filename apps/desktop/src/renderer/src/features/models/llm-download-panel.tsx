@@ -1,19 +1,36 @@
 import { useTranslations } from "@invisible-assistant/i18n";
-import { isRunnable, type LlmModelState } from "@shared/types";
+import { isRunnable, type LlmModelState, type TranscriptionModelState } from "@shared/types";
 import { Button } from "@renderer/ui/button";
 import { formatModelSize } from "../settings/model-size";
 import styles from "./llm-download-panel.module.css";
 
-export interface LlmDownloadPanelProps {
-  model: LlmModelState;
-  /** Whether `download()` is currently in flight for this model — distinct from `model.progress`, which is `null` until the first byte lands. */
+/**
+ * The download facts a panel draws, shared by a language model
+ * (`LlmModelState`) and the transcription checkpoint
+ * (`TranscriptionModelState`) so both use one panel.
+ */
+export type DownloadableModel = Pick<
+  TranscriptionModelState,
+  "bytes" | "onDisk" | "engineReady" | "progress" | "diskCheck"
+>;
+
+interface DownloadPanelCallbacks {
+  /** Whether `download()` is currently in flight — distinct from `progress`, which is `null` until the first byte lands. */
   pending: boolean;
   /** `"checksum-failed"` (translated here) or the exact message main reported — `null` if the last attempt did not fail. */
   error: string | null;
   onDownload: () => void;
   onCancel: () => void;
-  /** `false` when the caller already renders the catalog size itself (Settings' `LanguageModelRow`) — Home has nowhere else to show it, so it defaults to `true`. */
+  /** `false` when the caller already renders the size itself. */
   showSize?: boolean;
+}
+
+export interface ModelDownloadPanelProps extends DownloadPanelCallbacks {
+  model: DownloadableModel;
+}
+
+export interface LlmDownloadPanelProps extends DownloadPanelCallbacks {
+  model: LlmModelState;
 }
 
 /**
@@ -38,18 +55,22 @@ export interface LlmDownloadPanelProps {
  * this at all — it returns `null` for anything else as a defensive guard,
  * not a state this component itself decides to draw.
  */
-export function LlmDownloadPanel({
+export function LlmDownloadPanel({ model, ...rest }: LlmDownloadPanelProps) {
+  if (!isRunnable(model.entry)) return null;
+  return <ModelDownloadPanel model={{ ...model, bytes: model.entry.bytes }} {...rest} />;
+}
+
+/** The panel itself, for any model with measured bytes — see `LlmDownloadPanel` for the states it draws. */
+export function ModelDownloadPanel({
   model,
   pending,
   error,
   onDownload,
   onCancel,
   showSize = true,
-}: LlmDownloadPanelProps) {
+}: ModelDownloadPanelProps) {
   const t = useTranslations();
-  const { entry, onDisk, engineReady, progress, diskCheck } = model;
-
-  if (!isRunnable(entry)) return null;
+  const { bytes, onDisk, engineReady, progress, diskCheck } = model;
 
   if (onDisk && !engineReady) {
     return (
@@ -79,7 +100,7 @@ export function LlmDownloadPanel({
 
   return (
     <div className={styles.panel}>
-      {showSize && <p className={styles.meta}>{formatModelSize(entry.bytes)}</p>}
+      {showSize && <p className={styles.meta}>{formatModelSize(bytes)}</p>}
       {diskCheck && (
         // A warning when the space is the blocker, plain metadata when it is
         // not — the same sentence has to stop reading as neutral information

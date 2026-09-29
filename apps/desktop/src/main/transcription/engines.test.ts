@@ -61,3 +61,27 @@ describe("transcriptionEngineInstalled", () => {
     expect(await transcriptionEngineInstalled("local-parakeet", userData, "parakeet")).toBe(false);
   });
 });
+
+describe("the Parakeet engine's missing-runtime instructions", () => {
+  it("points at the in-app download when only the weights are missing", async () => {
+    await installParakeet();
+    await rm(join(userData, "models", "parakeet", PARAKEET_MODEL_DIR), { recursive: true });
+
+    const resolution = await transcriptionEngineFor("local-parakeet").locate(userData, "parakeet");
+
+    expect(resolution.ok).toBe(false);
+    if (resolution.ok) return;
+    expect(resolution.instructions).toMatch(/Download it from Home or Settings/);
+    expect(resolution.instructions).not.toMatch(/setup-local-sherpa/);
+    expect(resolution.missing.every((m) => m.what === "model")).toBe(true);
+  });
+
+  it("still names the setup script when the engine binary itself is missing", async () => {
+    const resolution = await transcriptionEngineFor("local-parakeet").locate(userData, "parakeet");
+
+    expect(resolution.ok).toBe(false);
+    if (resolution.ok) return;
+    expect(resolution.instructions).toMatch(/setup-local-sherpa/);
+    expect(resolution.missing.some((m) => m.what === "binary")).toBe(true);
+  });
+});
