@@ -411,10 +411,12 @@ describe("HomePage", () => {
       const api = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
       renderHome();
 
-      // Await the engine select first, the way the sibling tests do: profiles
-      // load asynchronously and Start is a no-op until one is resolved.
-      await screen.findByLabelText(t.transcriptModel);
-      fireEvent.click(await screen.findByRole("button", { name: "Start session" }));
+      // Profiles load asynchronously and Start stays disabled until one is
+      // resolved; a click on the disabled button is silently dropped. Wait
+      // for the button itself — the engine select renders before the profile.
+      const startButton = await screen.findByRole("button", { name: "Start session" });
+      await waitFor(() => expect(startButton).toBeEnabled());
+      fireEvent.click(startButton);
       await waitFor(() => expect(api.sessionStarts.at(-1)).toBeDefined());
       expect(api.sessionStarts.at(-1)?.settings).toMatchObject({
         transcriptionMode: "local-parakeet",
