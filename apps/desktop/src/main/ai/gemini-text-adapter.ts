@@ -30,6 +30,7 @@ import type {
   TextOptions,
 } from "@tanstack/ai";
 import type { StructuredOutputOptions, StructuredOutputResult } from "@tanstack/ai/adapters";
+import { logError } from "../observability/log";
 import type {
   GeminiContent,
   GeminiContentPart,
@@ -252,6 +253,15 @@ export class GeminiTextAdapter implements AnyTextAdapter {
       yield* this.processStream(stream, { runId, threadId, messageId, logger });
     } catch (error) {
       const message = friendlyGeminiError(error);
+      // `friendlyGeminiError` is a UI concern: it deliberately collapses
+      // every unrecognised failure into one calm sentence, and that sentence
+      // is the only thing downstream — `ask-session`'s own `ask.failed`
+      // record included — ever sees. Logged here, before the collapse, so a
+      // provider failure is diagnosable from the log file at all; without
+      // this, "Gemini is unavailable right now" is the whole record and the
+      // real cause (a retired model, a rejected tool schema, a bad key) is
+      // gone. `logError` redacts on the way out. See ADR-0027.
+      logError("gemini.chatStream", error, { model: this.model });
       logger.errors("gemini.chatStream fatal", { error, source: "gemini.chatStream" });
       yield {
         type: EventType.RUN_ERROR,

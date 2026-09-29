@@ -2640,7 +2640,9 @@ gone; this build's own output _proved_ it was not, until this line existed.
   `resolveTranscriptionMode` (purely the global preference — no per-profile override exists for this axis
   anywhere in the spec), `resolveReasoningMode` (D13/D14: a confidential profile always forces
   `local-llama`, regardless of the global preference), `resolveGeminiModelId` (D12's per-profile `model:`
-  override, falling back to `DEFAULT_GEMINI_MODEL_ID = "gemini-2.5-flash"`).
+  override, falling back to `DEFAULT_GEMINI_MODEL_ID`, `"gemini-2.5-flash"` as shipped here and
+  `"gemini-3.8-flash"` since 2026-09-25, when Google retired 2.5-flash for new API consumers and every
+  cloud call started returning `404 NOT_FOUND` naming 3.8-flash as its successor — ADR-0026).
 - `src/reasoning-session.ts` (+ `.test.ts`) — `createReasoningProvider`, the orchestration that ties the
   gate and the selection together behind one function anything wanting a reasoning provider actually
   calls; see the hard-stop section below for why this is where the structural guarantee actually lives.

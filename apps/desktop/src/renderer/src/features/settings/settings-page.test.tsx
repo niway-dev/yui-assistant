@@ -299,7 +299,7 @@ describe("SettingsPage", () => {
       await openGroup(user, "Reasoning");
       await user.click(await screen.findByRole("button", { name: "Test" }));
 
-      expect(await screen.findByRole("status")).toHaveTextContent("Works · gemini-2.5-flash");
+      expect(await screen.findByRole("status")).toHaveTextContent("Works · gemini-3.8-flash");
     });
 
     it("Test shows Google's own refusal, verbatim, when the key is not accepted", async () => {
