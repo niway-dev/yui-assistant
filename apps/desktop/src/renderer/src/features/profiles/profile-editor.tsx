@@ -331,7 +331,7 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
  * which is closed and versioned) and inventing one here would be exactly
  * the kind of guessing at unmeasured data this plan refuses to do
  * elsewhere. Google's own Gemini model ids are conventionally
- * `gemini-*` (`DEFAULT_GEMINI_MODEL_ID` is `"gemini-3.8-flash"`), so a value
+ * `gemini-*` (`DEFAULT_GEMINI_MODEL_ID` is `"gemini-3.5-flash"`), so a value
  * starting with that prefix is treated as an ordinary Gemini id and never
  * flagged — only a value that both fails to resolve as a local catalog
  * entry *and* does not look like a Gemini id gets the note, which is

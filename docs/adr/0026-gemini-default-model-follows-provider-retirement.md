@@ -1,14 +1,79 @@
-# ADR 0026 — The default Gemini model is `gemini-3.8-flash`, and the thinking knob follows the model's generation
+# ADR 0026 — The default Gemini model is a stable one, and the thinking knob follows the model's generation
 
-- **Status:** accepted by the product owner (2026-09-29). **Implemented in the working
-  tree, not yet committed**. Verified by unit tests and type checks. Verified live
-  only as far as "the 404 is gone": as of 2026-09-28 no call to `gemini-3.8-flash`
-  has completed successfully, because every attempt that day hit a provider-side
-  `503` (see ADR-0027).
-- **Date:** 2026-09-29 (incident 2026-09-25)
+- **Status:** accepted by the product owner (2026-09-29), then **amended the same
+  day**. The default moved again, from `gemini-3.8-flash` to `gemini-3.5-flash`
+  (see the Amendment below). The first decision was implemented in #81. The
+  amendment is verified by unit tests and type checks, and live by the product
+  owner: on 2026-09-29 the Settings **Test** button answered on
+  `gemini-3.5-flash` with the same key that got `503`s from `gemini-3.8-flash`.
+- **Date:** 2026-09-29 (the `404` on 2026-09-25; the `503`s recorded 2026-09-28 and 2026-09-29)
 - **Amends:** D9, the shipped default-model choice that
   `packages/overlay-core/src/reasoning-selection.ts` cites for
   `DEFAULT_GEMINI_MODEL_ID`. D12, the per-profile `model:` override, is unchanged.
+
+## Amendment (2026-09-29): `gemini-3.5-flash`, because a default has to answer
+
+**Decision.** `DEFAULT_GEMINI_MODEL_ID = "gemini-3.5-flash"`. Everything else in
+this ADR still holds: the thinking knob, the key test, and the Ask path running at
+the model's default level.
+
+**Why the first choice did not hold.** `gemini-3.8-flash` was picked because the
+404 for the retired model named it. It is also Google's newest and most capable
+Flash model, and Google's model list recommends it for new projects. Every call
+to it that ADR-0027's raw error record captured, on 2026-09-28 and again on
+2026-09-29, came back as:
+
+> `503 UNAVAILABLE` — "This model is currently experiencing high demand. Spikes in
+> demand are usually temporary. Please try again later."
+
+That record only exists from 2026-09-28. An Ask on 2026-09-25, made right after
+the switch, also failed about 750 ms in, but its cause was never recorded. It
+matches a `503` without proving one. Two days of nothing but `503` is not a
+spike. The last "Reopen when" condition below was written for exactly this case,
+and it fired.
+
+The product owner's requirement, stated directly: _a stable, usable model,
+"nada high, nada max"_. The default's job is to answer during a live call. Being
+the most capable model is secondary.
+
+**Why `gemini-3.5-flash`.** Google's model list marks it **Stable** and describes
+it as the "legacy baseline model": a previous-generation Flash, not the headline
+one. Google's thinking documentation confirms it is a Gemini 3 model and takes
+`thinkingLevel`, including `"low"`, so `verify-gemini-key.ts` needs no change.
+
+**Alternatives considered in this amendment:**
+
+- **`gemini-3.5-flash-lite`**: stable, and one of the two models Google names for
+  new projects. It was not chosen because it trades capability for cost, and an
+  Ask during a live call needs a real answer more than it needs a cheaper one. It
+  is the next candidate if 3.5-flash also turns out to be unavailable.
+- **`gemini-3.7-flash` / `gemini-3.6-flash`**: also stable, but closer to the
+  headline model, so they are more likely to share its demand.
+- **Stay on 3.8-flash and add retry/backoff**: rejected as a substitute. Retrying
+  a model that has been saturated for days only delays the same error.
+  Retry is still an open question in ADR-0027, as a complement to this decision.
+
+**How it was verified.** A keychain-gated diagnostic that would have tried the
+candidates directly never got its prompt shown, and was abandoned. The
+verification was the Settings **Test** button instead. Its first run seemed to
+fail with the same `503`, but only because the running app predated the change
+and was still asking `gemini-3.8-flash`: the process had started at 15:53 and
+the default changed at 17:04. After a real restart, Test answered on
+`gemini-3.5-flash`. The lesson for the next model change: before you believe a
+live test, check that the process's start time is later than the change.
+
+The Test button's result is not written to the JSONL, so this verification is
+the product owner's report, not a log record. The first successful Ask will be
+the first logged evidence.
+
+**Reopen when**, in addition to the conditions at the end of this ADR:
+
+- `gemini-3.5-flash` returns `503` or `404` persistently. Try
+  `gemini-3.5-flash-lite` next.
+- Google retires the 3.5 generation, which its model list already calls "legacy".
+
+The rest of this ADR is the original decision of 2026-09-29, kept as written.
+Where it says `gemini-3.8-flash` is the default, read the amendment above.
 
 ## Context
 
