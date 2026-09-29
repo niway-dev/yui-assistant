@@ -105,8 +105,24 @@ export const DEFAULT_TRANSCRIPTION_MODE: TranscriptionMode = "local-parakeet";
  */
 export const DEFAULT_REASONING_MODE: ReasoningMode = "local-llama";
 
-/** D9's shipped choice, reasoned about in full there — used whenever a profile does not override `model` (D12). */
-export const DEFAULT_GEMINI_MODEL_ID = "gemini-2.5-flash";
+/**
+ * Used whenever a profile does not override `model` (D12).
+ *
+ * D9's shipped choice was `gemini-2.5-flash`. Google retired it for new API
+ * consumers on 2026-09-25: every call — an Ask, a recap, and the Settings
+ * "Test" button alike — came back `404 NOT_FOUND`, "This model
+ * models/gemini-2.5-flash is no longer available to new users. Please update
+ * your code to use models/gemini-3.8-flash". The id below is Google's own
+ * named successor from that error, not a guess.
+ *
+ * It is a Gemini 3 model, which changes one call-site detail: the thinking
+ * knob is `thinkingConfig.thinkingLevel` ("low" | "medium" | "high"; medium
+ * is the default), not 2.5's `thinkingConfig.thinkingBudget`, which Gemini 3
+ * accepts only for backwards compatibility. See `verify-gemini-key.ts`.
+ *
+ * Decision record: `docs/adr/0026-gemini-default-model-follows-provider-retirement.md`.
+ */
+export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.8-flash";
 
 export interface TranscriptionPreferences {
   transcriptionMode: TranscriptionMode;

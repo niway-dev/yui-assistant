@@ -66,8 +66,8 @@ for (const stage of ["opening", "reading"] as const) {
         ][]
       )[0][0];
       expect(call.config?.abortSignal?.aborted).toBe(true);
-      expect(call.config?.maxOutputTokens).toBe(8);
-      expect(call.config?.thinkingConfig?.thinkingBudget).toBe(0);
+      expect(call.config?.maxOutputTokens).toBe(256);
+      expect(call.config?.thinkingConfig?.thinkingLevel).toBe("low");
     } finally {
       vi.useRealTimers();
     }

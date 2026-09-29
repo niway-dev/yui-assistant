@@ -69,7 +69,14 @@ export interface GeminiContent {
 export interface GeminiGenerateContentConfig {
   abortSignal?: AbortSignal;
   maxOutputTokens?: number;
-  thinkingConfig?: { thinkingBudget: number };
+  /**
+   * Two generations of the same knob, both real in the current SDK: Gemini
+   * 2.5 takes a `thinkingBudget` token count, Gemini 3 takes a
+   * `thinkingLevel` and accepts `thinkingBudget` only for backwards
+   * compatibility. Both optional so a call site can send whichever its model
+   * actually supports.
+   */
+  thinkingConfig?: { thinkingBudget?: number; thinkingLevel?: "low" | "medium" | "high" };
   systemInstruction?: string;
   tools?: Array<{ functionDeclarations: GeminiFunctionDeclaration[] }>;
 }
