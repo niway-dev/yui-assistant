@@ -3,6 +3,11 @@ title: What the app remembers
 description: Which process owns a setting, why the renderer keeps no copy of its own, what a running session freezes, and why the post-session summary used to fail on every session.
 ---
 
+> **Updated 2026-09-28 (ADR-0025).** There is one transcription engine, so
+> Settings no longer has a "Transcription model" section and
+> `transcriptionModelId` is gone from `AppSettings` — a session record written
+> before then still carries one.
+
 Every preference this app stores lives in one file, owned by one process:
 
 ```

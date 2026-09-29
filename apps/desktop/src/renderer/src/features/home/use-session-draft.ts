@@ -21,7 +21,7 @@ export interface SessionDraft {
    * whether it hears 99 languages or only English. `modelId` is ignored by
    * engines that ship a single model.
    */
-  setTranscription(mode: TranscriptionMode, modelId?: string): void;
+  setTranscription(mode: TranscriptionMode): void;
   setCaptureDisplayId(id: string | null): void;
   setReasoningMode(mode: ReasoningMode): void;
   /** Answers with the given local model, moving the mode with it. */
@@ -66,7 +66,7 @@ export function useSessionDraft(): SessionDraft {
   const {
     settings,
     setAudioMode,
-    setTranscription,
+    setTranscriptionMode,
     setCaptureDisplayId,
     setReasoningMode,
     setLocalReasoningModelId,
@@ -109,7 +109,6 @@ export function useSessionDraft(): SessionDraft {
       audioMode: settings.audioMode,
       captureDisplayId: settings.captureDisplayId,
       transcriptionMode: settings.transcriptionMode,
-      transcriptionModelId: settings.transcriptionModelId,
       reasoningMode: settings.reasoningMode,
       // `AppSettings.localReasoningModelId` is typed as always present, but a
       // settings record stored before the field existed (or read past the
@@ -126,7 +125,7 @@ export function useSessionDraft(): SessionDraft {
     profileSlug,
     setProfileSlug,
     setAudioMode: (mode) => void setAudioMode(mode),
-    setTranscription: (mode, modelId) => void setTranscription(mode, modelId),
+    setTranscription: (mode) => void setTranscriptionMode(mode),
     setCaptureDisplayId: (id) => void setCaptureDisplayId(id),
     setReasoningMode: (mode) => void setReasoningMode(mode),
     setLocalReasoningModel,

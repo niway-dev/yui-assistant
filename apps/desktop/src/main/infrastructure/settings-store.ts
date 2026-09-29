@@ -2,20 +2,18 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
 import {
-  catalogEntry,
   DEFAULT_LLM_MODEL_ID,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
   isAudioMode,
   isReasoningMode,
   isThemePreference,
-  isTranscriptionMode,
+  migrateTranscriptionMode,
   llmCatalogEntry,
   SHORTCUT_ACTIONS,
   type AppSettings,
   type ShortcutSettings,
 } from "@shared/types";
-import { DEFAULT_WHISPER_MODEL_ID } from "../transcription/runtime-locator";
 
 /**
  * The app's persisted preferences, as a small JSON file.
@@ -48,7 +46,6 @@ export class SettingsStore {
       hasCompletedOnboarding: false,
       transcriptionMode: DEFAULT_TRANSCRIPTION_MODE,
       reasoningMode: DEFAULT_REASONING_MODE,
-      transcriptionModelId: DEFAULT_WHISPER_MODEL_ID,
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
       recapReasoningMode: "local-llama",
     };
@@ -103,21 +100,18 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
       typeof value.hasCompletedOnboarding === "boolean"
         ? value.hasCompletedOnboarding
         : defaults.hasCompletedOnboarding,
-    transcriptionMode: isTranscriptionMode(value.transcriptionMode)
-      ? value.transcriptionMode
-      : defaults.transcriptionMode,
+    // `migrateTranscriptionMode`, not `isTranscriptionMode`, so a stored
+    // `local-whisper` becomes the engine that replaced it instead of falling
+    // back to the default by accident (ADR-0025). The two happen to agree
+    // today — the default *is* the only local engine — and would stop agreeing
+    // the moment another mode is added, which is exactly when a silent
+    // fallback would start losing a person's choice.
+    transcriptionMode: migrateTranscriptionMode(value.transcriptionMode).mode,
     reasoningMode: isReasoningMode(value.reasoningMode)
       ? value.reasoningMode
       : defaults.reasoningMode,
     // Validated against the catalog, not a closed enum: a stored id that is
-    // not a `catalogEntry` falls back rather than reaching a path built from
-    // an id nothing on disk can ever match.
-    transcriptionModelId:
-      typeof value.transcriptionModelId === "string" &&
-      catalogEntry(value.transcriptionModelId) !== null
-        ? value.transcriptionModelId
-        : defaults.transcriptionModelId,
-    // Same rule as transcriptionModelId above, against the LLM catalog
+    // not an `llmCatalogEntry` falls back rather than reaching a path built
     // instead: a stored id that is not an `llmCatalogEntry` (verified or
     // not — see that field's own doc comment) falls back rather than
     // reaching `resolveLocalModelId` with something nothing on disk can

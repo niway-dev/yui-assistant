@@ -36,7 +36,7 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 const DEFAULTS: SessionSettings = {
   audioMode: "both",
   captureDisplayId: null,
-  transcriptionMode: "local-whisper",
+  transcriptionMode: "local-parakeet",
   reasoningMode: "gemini",
 };
 
@@ -109,7 +109,7 @@ describe("registerSessionIpc", () => {
     expect(current?.settings).toEqual({
       audioMode: "both",
       captureDisplayId: null,
-      transcriptionMode: "local-whisper",
+      transcriptionMode: "local-parakeet",
       reasoningMode: "gemini",
     });
   });

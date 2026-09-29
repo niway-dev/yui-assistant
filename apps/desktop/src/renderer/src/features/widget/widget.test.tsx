@@ -62,7 +62,7 @@ function installSessionApi(audioMode: "both" | "microphone" | "system" = "both")
       settings: {
         audioMode,
         captureDisplayId: DISPLAY.id,
-        transcriptionMode: "local-whisper",
+        transcriptionMode: "local-parakeet",
         reasoningMode: "gemini",
       },
     },

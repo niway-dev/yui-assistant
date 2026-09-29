@@ -3,6 +3,11 @@ title: Setting up a machine
 description: What to install on a new Mac, in what order, how much disk each piece costs, and how to check it actually works.
 ---
 
+> **Updated 2026-09-28 (ADR-0025).** Whisper and Silero are no longer installed:
+> one engine, and it gates on its own confidence (ADR-0023) rather than a
+> separate VAD model. That took roughly 2 GB and a cmake build out of a first
+> install.
+
 Everything the overlay runs is installed **outside the app**, under Electron's
 `userData` directory (`~/Library/Application Support/desktop` in development).
 Nothing is bundled, nothing is downloaded silently, and the app says so when a
@@ -14,7 +19,7 @@ piece is missing instead of pretending to record.
 xcode-select --install          # only if the command-line tools are missing
 brew install cmake              # only if CMake is missing
 bun install --frozen-lockfile
-bun run setup:local             # Whisper + Silero + llama.cpp + Qwen (~4.6 GB)
+bun run setup:local             # sherpa-onnx + Parakeet + llama.cpp + Qwen (~3.7 GB)
 bun run doctor:local --smoke    # hashes every file, then really transcribes and answers
 bun run dev:desktop
 ```
@@ -33,25 +38,21 @@ bash apps/desktop/scripts/setup-local-sherpa.sh    # ~690 MB
 
 ## Disk
 
-| Artifact                 | Size               | Needed for                           |
-| ------------------------ | ------------------ | ------------------------------------ |
-| `whisper-server`         | 3.5 MB             | Whisper transcription                |
-| Whisper `large-v3-turbo` | 1.5 GB             | 99 languages                         |
-| Whisper `small.en`       | 465 MB             | English only                         |
-| Silero VAD               | 868 KB             | The speech gate — always install it  |
-| sherpa-onnx + Parakeet   | 700 MB             | Parakeet transcription, 25 languages |
-| `llama-server`           | 14 MB              | Local answers                        |
-| Qwen3.5 2B / 4B / 9B     | 1.4 / 3.0 / 6.2 GB | Local answers; one tier is enough    |
+| Artifact               | Size               | Needed for                           |
+| ---------------------- | ------------------ | ------------------------------------ |
+| sherpa-onnx + Parakeet | 700 MB             | Parakeet transcription, 25 languages |
+| `llama-server`         | 14 MB              | Local answers                        |
+| Qwen3.5 2B / 4B / 9B   | 1.4 / 3.0 / 6.2 GB | Local answers; one tier is enough    |
 
 - **Comfortable default:** turbo + Qwen 4B, about **4.6 GB**.
-- **Short on disk:** `--whisper-model small.en --llm-model qwen3.5-2b-instruct`,
+- **Short on disk:** `--llm-model qwen3.5-2b-instruct`,
   about **1.9 GB**.
 - **Short on disk:** Parakeet + Qwen 2B, about **2.1 GB**. On the v2 checkpoint
   this beat `small.en` on English; the installed checkpoint is now v3, which
   covers 25 languages and has not been measured.
 
 ```bash
-bun run setup:local --whisper-model small.en --llm-model qwen3.5-2b-instruct
+bun run setup:local --llm-model qwen3.5-2b-instruct
 ```
 
 A second Qwen tier can be downloaded from inside the app once `llama-server`
@@ -79,7 +80,7 @@ development that is your terminal or IDE, not Electron:
    `~/Library/Application Support/desktop/logs/desktop-<date>.jsonl`:
 
 ```json
-{"event":"transcription.ready","fields":{"engine":"local-whisper","model":"large-v3-turbo","vad":true}}
+{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"","vad":false}}
 ```
 
 That line is the answer to "am I really testing what I think I am testing" —

@@ -27,7 +27,6 @@ describe("useSessionDraft", () => {
       audioMode: DEFAULT_SETTINGS.audioMode,
       captureDisplayId: DEFAULT_SETTINGS.captureDisplayId,
       transcriptionMode: DEFAULT_SETTINGS.transcriptionMode,
-      transcriptionModelId: DEFAULT_SETTINGS.transcriptionModelId,
       reasoningMode: DEFAULT_SETTINGS.reasoningMode,
       localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
     });

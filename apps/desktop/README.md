@@ -35,9 +35,12 @@ bun run package:mac      # signed (and notarized) macOS build — see Signing be
 
 ## Local setup (macOS Apple Silicon)
 
-The app uses **Whisper** for local transcription and **llama.cpp** for local text
-reasoning. Ollama is not required. The runtime-distribution PR merged the design
-and plan; downloadable engine releases are not implemented yet.
+The app uses **sherpa-onnx with the Parakeet checkpoint** for local
+transcription and **llama.cpp** for local text reasoning. Ollama is not
+required. Whisper was the transcription engine until 2026-09-28 and was removed
+once Parakeet measured better in both tested languages (ADR-0025). ADR-0024
+decided engines should ship inside the signed app; that is not built, so setup
+still installs them under `userData`.
 
 From the repository root, with Homebrew and Bun available:
 
@@ -57,21 +60,21 @@ app can have a different directory. Setup prints its target before installing.
 
 Installed artifacts:
 
-| Component           | Pin                                                                 | Location under `userData`                       |
-| ------------------- | ------------------------------------------------------------------- | ----------------------------------------------- |
-| Whisper engine      | whisper.cpp `v1.9.2`                                                | `runtimes/whisper-server/v1.9.2/whisper-server` |
-| Transcription model | `large-v3-turbo`, catalog revision + SHA-256                        | `models/whisper/ggml-large-v3-turbo.bin`        |
-| Language engine     | llama.cpp `b10865`                                                  | `runtimes/llama-server/b10865/llama-server`     |
-| Language model      | Qwen3.5 4B Instruct Q4_K_M (medium tier), pinned revision + SHA-256 | `models/llm/Qwen_Qwen3.5-4B-Q4_K_M.gguf`        |
+| Component            | Pin                                                                 | Location under `userData`                    |
+| -------------------- | ------------------------------------------------------------------- | -------------------------------------------- |
+| Transcription engine | sherpa-onnx `v1.13.8` (prebuilt)                                    | `runtimes/sherpa-onnx/v1.13.8/`              |
+| Transcription model  | Parakeet TDT 0.6B v3 int8, pinned revision                          | `models/parakeet/parakeet-tdt-0.6b-v3-int8/` |
+| Language engine      | llama.cpp `b10865`                                                  | `runtimes/llama-server/b10865/llama-server`  |
+| Language model       | Qwen3.5 4B Instruct Q4_K_M (medium tier), pinned revision + SHA-256 | `models/llm/Qwen_Qwen3.5-4B-Q4_K_M.gguf`     |
 
-### The Parakeet engine (optional, ADR-0017)
+### The transcription engine
 
-A session can transcribe with Parakeet instead of Whisper — on CPU, and on the
-v2 checkpoint, half Whisper's word error rate on LibriSpeech and about 5×
-faster per segment. This build installs **v3**, the 25-language checkpoint, so
-the engine is no longer English-only; v3's own accuracy is not measured yet, so
-those two numbers are v2's. It is installed separately, because it is a
-different engine with its own runtime:
+Parakeet on CPU, through a sherpa-onnx sidecar. Measured against Whisper on the
+same segments (`docs/learning/2026-09-26-parakeet-v3-vs-whisper.md`): **2.45%
+WER against 3.75% on English, 4.54% against 6.91% on Spanish**, at roughly a
+third of the latency — which is why Whisper is gone (ADR-0025). It installs
+separately from `setup:local`, because it is a prebuilt release rather than a
+source build:
 
 ```bash
 bash apps/desktop/scripts/setup-local-sherpa.sh          # ~700 MB
@@ -84,8 +87,9 @@ It installs `sherpa-onnx v1.13.8` (prebuilt, 59 MB) under
 checkpoint because the four files are one unit — a v3 encoder beside v2's
 tokens decodes to noise — so **a machine that installed v2 must re-run this
 script**; until it does, Home shows Parakeet as not installed and the old v2
-directory can be deleted by hand. **Known gap:** unlike Whisper's and Silero's,
-this download is not checksum-pinned yet (ADR-0017). Pick the engine on Home
+directory can be deleted by hand. **Known gap:** this download pins a revision
+but not a per-file hash (ADR-0017's gap, still open; the measured hashes are in
+`docs/provenance-ledger.md`). Pick the engine on Home
 before starting a session, or set the default in Settings → Transcription
 engine.
 
@@ -93,21 +97,16 @@ engine.
 
 Everything lives under `userData`, never inside the app:
 
-| Artifact                 | Size               | Needed for                                     |
-| ------------------------ | ------------------ | ---------------------------------------------- |
-| `whisper-server`         | 3.5 MB             | Whisper transcription                          |
-| Whisper `large-v3-turbo` | 1.5 GB             | 99 languages                                   |
-| Whisper `small.en`       | 465 MB             | English only, the small option                 |
-| Silero VAD               | 868 KB             | The speech gate (ADR-0016) — always install it |
-| sherpa-onnx + Parakeet   | 700 MB             | Parakeet transcription, 25 languages           |
-| `llama-server`           | 14 MB              | Local answers                                  |
-| Qwen3.5 2B / 4B / 9B     | 1.4 / 3.0 / 6.2 GB | Local answers, one tier is enough              |
+| Artifact               | Size               | Needed for                        |
+| ---------------------- | ------------------ | --------------------------------- |
+| sherpa-onnx + Parakeet | 700 MB             | Transcription, 25 languages       |
+| `llama-server`         | 14 MB              | Local answers                     |
+| Qwen3.5 2B / 4B / 9B   | 1.4 / 3.0 / 6.2 GB | Local answers, one tier is enough |
 
-A comfortable default is about **4.6 GB** (turbo + Qwen 4B). On a machine short
-of space, `--whisper-model small.en` with `--llm-model qwen3.5-2b-instruct` is
-about **1.9 GB**, and Parakeet instead of turbo is about **2.1 GB**.
-
-Weights total approximately 4.6 GB with the default model. Both binaries are compiled locally with Metal
+A comfortable default is about **3.7 GB** (Parakeet + Qwen 4B). On a machine
+short of space, `--llm-model qwen3.5-2b-instruct` brings it to about **2.1 GB**.
+Removing Whisper took roughly 2 GB out of a first install, and with it the
+whisper.cpp compile — only `llama-server` is still built locally, with Metal
 support. Re-running setup reuses installed binaries, verifies existing weights,
 and resumes interrupted downloads. A corrupt final file is reported rather than
 overwritten: move that named file aside, then rerun setup. An interrupted build
@@ -132,9 +131,7 @@ the free space it needs, and a **Download** button with progress, cancel and
 retry — no `setup:local --llm-model` round trip required for a tier you did
 not install up front (`docs/specs/2026-09-21-local-usability-roadmap.md` §1).
 `--llm-file "/path/to/model.gguf"` reuses an existing model only after its size and
-hash match the catalog. `--whisper-model small.en` selects
-the smaller English-only transcription model; select the same model in Settings.
-`bun run setup:local --help` lists all options. `doctor:local` is a read-only
+hash match the catalog. `bun run setup:local --help` lists all options. `doctor:local` is a read-only
 artifact check unless `--smoke` is requested; the smoke run uses temporary PID
 records and synthetic audio, and terminates both engines afterwards.
 

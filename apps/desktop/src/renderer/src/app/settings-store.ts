@@ -51,13 +51,7 @@ interface SettingsState {
   setCaptureDisplayId: (captureDisplayId: string | null) => Promise<void>;
   setHasCompletedOnboarding: (hasCompletedOnboarding: boolean) => Promise<void>;
   setTranscriptionMode: (transcriptionMode: TranscriptionMode) => Promise<void>;
-  /** Engine and model as one write — see the implementation's own comment. */
-  setTranscription: (
-    transcriptionMode: TranscriptionMode,
-    transcriptionModelId?: string,
-  ) => Promise<void>;
   setReasoningMode: (reasoningMode: ReasoningMode) => Promise<void>;
-  setTranscriptionModelId: (transcriptionModelId: string) => Promise<void>;
   setLocalReasoningModelId: (localReasoningModelId: string) => Promise<void>;
   setRecapReasoningMode: (recapReasoningMode: ReasoningMode) => Promise<void>;
 }
@@ -85,18 +79,7 @@ export const useSettingsStore = create<SettingsState>((set) => {
     setCaptureDisplayId: (captureDisplayId) => write({ captureDisplayId }),
     setHasCompletedOnboarding: (hasCompletedOnboarding) => write({ hasCompletedOnboarding }),
     setTranscriptionMode: (transcriptionMode) => write({ transcriptionMode }),
-    /**
-     * Engine and model in one write (ADR-0017). Two separate updates would
-     * leave the store, for one render, claiming an engine paired with a
-     * model that belongs to the other one.
-     */
-    setTranscription: (transcriptionMode, transcriptionModelId) =>
-      write({
-        transcriptionMode,
-        ...(transcriptionModelId === undefined ? {} : { transcriptionModelId }),
-      }),
     setReasoningMode: (reasoningMode) => write({ reasoningMode }),
-    setTranscriptionModelId: (transcriptionModelId) => write({ transcriptionModelId }),
     setLocalReasoningModelId: (localReasoningModelId) => write({ localReasoningModelId }),
     setRecapReasoningMode: (recapReasoningMode) => write({ recapReasoningMode }),
   };

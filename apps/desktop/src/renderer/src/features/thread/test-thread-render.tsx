@@ -39,9 +39,8 @@ export const TEST_SETTINGS: AppSettings = {
   audioMode: "both",
   captureDisplayId: null,
   hasCompletedOnboarding: true,
-  transcriptionMode: "local-whisper",
+  transcriptionMode: "local-parakeet",
   reasoningMode: "gemini",
-  transcriptionModelId: "large-v3-turbo",
   localReasoningModelId: DEFAULT_LLM_MODEL_ID,
   recapReasoningMode: "local-llama",
 };

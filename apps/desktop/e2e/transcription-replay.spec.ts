@@ -1,13 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, test, type Page } from "@playwright/test";
 import {
-  DEFAULT_WHISPER_MODEL_ID,
-  WHISPER_SERVER_VERSION,
-  whisperBinaryPath,
-  whisperModelPath,
-} from "../src/main/transcription/runtime-locator";
+  PARAKEET_MODEL_DIR,
+  SHERPA_VERSION,
+  parakeetModelDirectory,
+  sherpaBinaryPath,
+} from "../src/main/transcription/sherpa-process";
 import type { CaptureCutoff, DesktopApi } from "../src/shared/types";
 
 /**
@@ -17,13 +18,13 @@ import type { CaptureCutoff, DesktopApi } from "../src/shared/types";
  *
  *  1. fixture audio becomes `THEM` bubbles in the live thread,
  *  2. a tab switch does not stop them,
- *  3. the `whisper-server` child is gone after the session is closed.
+ *  3. the transcription child is gone after the session is closed.
  *
  * Only `getUserMedia` is bypassed. `OVERLAY_REPLAY_WAV_SYSTEM` makes main
  * decode the fixture and hand it to the renderer (`replay-fixtures.ts`), and
  * from there everything is production code: the real VAD, the real
  * `transcription:submit-segment` IPC, the real `TranscriptionService`, a real
- * `whisper-server` child process, and the real thread rendering.
+ * transcription child process, and the real thread rendering.
  *
  * The fixture is `fixtures/replay-them.wav` — 4.8 s, 16 kHz mono 16-bit PCM,
  * macOS `say -v Samantha` speaking exactly:
@@ -54,33 +55,39 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
   // The version and model id come from `runtime-locator.ts` itself, so a
   // runtime bump makes this test fail loudly instead of self-skipping forever
   // against a path the app no longer uses.
-  const binary = whisperBinaryPath(RUNTIME_USER_DATA);
-  const model = whisperModelPath(RUNTIME_USER_DATA, DEFAULT_WHISPER_MODEL_ID);
+  const binary = sherpaBinaryPath(RUNTIME_USER_DATA);
+  const model = join(parakeetModelDirectory(RUNTIME_USER_DATA), "encoder.int8.onnx");
   test.skip(
     !existsSync(binary) || !existsSync(model),
-    `whisper-server ${WHISPER_SERVER_VERSION} or model ${DEFAULT_WHISPER_MODEL_ID} is not installed under ${RUNTIME_USER_DATA} — run \`bun run runtimes:setup\` first`,
+    `sherpa-onnx ${SHERPA_VERSION} or ${PARAKEET_MODEL_DIR} is not installed under ${RUNTIME_USER_DATA} — run \`bash apps/desktop/scripts/setup-local-sherpa.sh\` first`,
   );
-  // Spawning the child, loading a 1.6 GB model and transcribing for real is far
+  // Spawning the child, loading a 642 MB model and transcribing for real is far
   // past the suite's default 30 s.
   test.setTimeout(240_000);
 
   const userDataDir = mkdtempSync(join(tmpdir(), "invisible-assistant-e2e-replay-"));
   // A throwaway profile keeps the developer's real settings and sessions out of
   // this run, but the runtime layout has to be visible under it — symlinked,
-  // never copied (the model alone is 1.6 GB). `rm -r` over the temp directory
+  // never copied (the model alone is 642 MB). `rm -r` over the temp directory
   // unlinks these, it does not follow them.
   //
-  // Deliberately the *leaves*, not the whole `runtimes` directory: this run's
-  // `whisper-server.json` record must land inside the temp profile. Symlinking
-  // `runtimes` itself would write it into the developer's real profile, where
-  // it would clobber a live instance's record and leave this run's cleanup
-  // deleting someone else's file.
+  // Still the *leaf*, not the whole `runtimes` directory. The reason changed
+  // with the engine: Whisper wrote a `whisper-server.json` record that had to
+  // land inside the temp profile, and Parakeet writes none (ADR-0025) — but
+  // symlinking `runtimes` itself would still hand this run write access to the
+  // developer's real profile, which is not something a test should have.
   mkdirSync(join(userDataDir, "runtimes"), { recursive: true });
   symlinkSync(
-    join(RUNTIME_USER_DATA, "runtimes", "whisper-server"),
-    join(userDataDir, "runtimes", "whisper-server"),
+    join(RUNTIME_USER_DATA, "runtimes", "sherpa-onnx"),
+    join(userDataDir, "runtimes", "sherpa-onnx"),
   );
   symlinkSync(join(RUNTIME_USER_DATA, "models"), join(userDataDir, "models"));
+
+  // The child's pid, by difference rather than from a record file: this engine
+  // writes none, and a bare `pgrep` would also match a benchmark server the
+  // developer left running. Sampled before launch, so only a process this test
+  // caused can be attributed to it.
+  const sherpaPidsBefore = new Set(sherpaPids());
 
   const args = [APP_ENTRY, `--user-data-dir=${userDataDir}`];
   if (process.env.CI) args.push("--no-sandbox");
@@ -208,15 +215,13 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // the system channel, and by now it has been transcribed.
     expect(liveCutoff?.lastFrameIndexByChannel.system).toBeGreaterThan(0);
 
-    // The pid to watch, taken from the run's own record file — written inside
-    // this temp profile, not the developer's — rather than from any process
-    // listing, and checked against the engine run that wrote it, so a stale
-    // record could never stand in for this one.
-    const record = JSON.parse(
-      readFileSync(join(userDataDir, "runtimes", "whisper-server.json"), "utf8"),
-    ) as { pid: number; engineRunId: string };
-    expect(record.engineRunId).toBe(engineRunId);
-    expect(isAlive(record.pid)).toBe(true);
+    // The pid to watch: whichever sherpa-onnx server appeared since launch.
+    // Exactly one should have, and asserting that is what keeps this from
+    // silently watching an unrelated process.
+    const spawned = sherpaPids().filter((pid) => !sherpaPidsBefore.has(pid));
+    expect(spawned).toHaveLength(1);
+    const enginePid = spawned[0]!;
+    expect(isAlive(enginePid)).toBe(true);
 
     // Exit criterion 2, second half: an already-rendered bubble survives the
     // same round trip, and so does the engine's own state.
@@ -234,7 +239,7 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     // is the one control that closes a session now — scoped to the widget
     // because the panel below it repeats other control names.
     await sessionPage.getByTestId("widget").getByRole("button", { name: /^Stop/ }).click();
-    await expect.poll(() => isAlive(record.pid), { timeout: 30_000 }).toBe(false);
+    await expect.poll(() => isAlive(enginePid), { timeout: 30_000 }).toBe(false);
 
     // With the session closed there is nothing left to freeze, and the broker
     // says so instead of waiting on a window that owns no run — the same
@@ -273,6 +278,21 @@ function brokerCaptureCutoff(page: Page): Promise<CaptureCutoff | null> {
 }
 
 /** Signal 0 asks the kernel whether the pid exists, without touching it. */
+/** Every running `sherpa-onnx-offline-websocket-server`, by pid. */
+function sherpaPids(): number[] {
+  try {
+    return execFileSync("pgrep", ["-f", "sherpa-onnx-offline-websocket-server"], {
+      encoding: "utf8",
+    })
+      .split("\n")
+      .map((line) => Number(line.trim()))
+      .filter((pid) => Number.isInteger(pid) && pid > 0);
+  } catch {
+    // `pgrep` exits 1 when nothing matches, which is not an error here.
+    return [];
+  }
+}
+
 function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);

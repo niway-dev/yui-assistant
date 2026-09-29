@@ -3,6 +3,10 @@ title: The transcription pipeline
 description: Every stage between a microphone and a line of transcript, what it decides, and the file that implements it.
 ---
 
+> **Whisper was removed on 2026-09-28 (ADR-0025).** Where this page says
+> whisper-server, the sidecar is now sherpa-onnx with Parakeet; the VAD,
+> segmentation and IPC shape it describes are unchanged.
+
 Audio crosses five stages before it becomes a line someone can read. Each one
 makes a decision the next cannot undo, which is why a problem that looks like
 "the model is bad" is usually a stage earlier than the model.

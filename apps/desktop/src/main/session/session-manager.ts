@@ -41,7 +41,9 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
     transcriptionMode: settings.transcriptionMode,
     reasoningMode: settings.reasoningMode,
     localReasoningModelId: settings.localReasoningModelId,
-    transcriptionModelId: settings.transcriptionModelId,
+    // No `transcriptionModelId`: the only engine ships one checkpoint
+    // (ADR-0022/0025), so a new session has nothing to record. The field
+    // stays on `SessionSettings` for records written before that.
   };
 }
 

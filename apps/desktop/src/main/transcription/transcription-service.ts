@@ -4,6 +4,7 @@ import { DEFAULT_ECHO_FILTER_CONFIG } from "@invisible-assistant/overlay-core/ec
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { speechFromTranscription } from "@invisible-assistant/overlay-core/speech-from-transcription";
 import type { TranscriptionPort } from "@invisible-assistant/overlay-core/transcription-port";
+import { migrateTranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { DEFAULT_VAD_CONFIG } from "@invisible-assistant/overlay-core/vad";
 import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
 import {
@@ -20,7 +21,7 @@ import { log } from "../observability/log";
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { transcriptionEngineFor } from "./engines";
 import { type RuntimeResolution } from "./runtime-locator";
-import { type WhisperProcessHandle } from "./whisper-process";
+import { type EngineProcessHandle } from "./engine-process";
 
 export interface TranscriptionServiceDeps {
   userData: string;
@@ -49,7 +50,7 @@ export interface TranscriptionServiceDeps {
     modelPath: string;
     userData: string;
     engineRunId: string;
-  }) => Promise<WhisperProcessHandle>;
+  }) => Promise<EngineProcessHandle>;
   cleanupOrphans?: (userData: string) => Promise<unknown>;
   createPort?: (baseUrl: string) => TranscriptionPort;
   /**
@@ -77,7 +78,7 @@ interface Run {
   mode: TranscriptionMode;
   /** Captured once, from `getModelId()`, at `start()` — never re-read for the life of this run. */
   modelId: string;
-  handle: WhisperProcessHandle | null;
+  handle: EngineProcessHandle | null;
   /**
    * The in-flight `prepare()`, held only so `stop({ awaitChild: true })` can
    * wait for it. Between the spawn and `/health` answering there is a child
@@ -176,7 +177,11 @@ export class TranscriptionService {
       // retroactively change which model this run resolves and spawns. The
       // engine is read the same way, and for the same reason.
       modelId: this.deps.getModelId(),
-      mode: this.deps.getTranscriptionMode?.() ?? "local-whisper",
+      // A stored `local-whisper` still exists on any machine that chose it
+      // before ADR-0025, and no engine implements it — `transcriptionEngineFor`
+      // throws. The migration turns it into the only local engine left rather
+      // than failing a session on a preference the person cannot now change.
+      mode: migrateTranscriptionMode(this.deps.getTranscriptionMode?.()).mode,
       handle: null,
       preparing: null,
       port: null,

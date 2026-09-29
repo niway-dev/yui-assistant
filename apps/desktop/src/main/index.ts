@@ -27,7 +27,6 @@ import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerLlmModelsIpc } from "./ipc/llm-models.ipc";
 import { registerLogIpc } from "./ipc/log.ipc";
-import { registerModelsIpc } from "./ipc/models.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
@@ -56,7 +55,6 @@ import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/glob
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
 import { loadReplayFixtures } from "./transcription/replay-fixtures";
 import { LOCAL_TRANSCRIPTION_MODES, transcriptionEngineInstalled } from "./transcription/engines";
-import { whisperModelsDirectory } from "./transcription/runtime-locator";
 import { TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { gatherLayout, isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
@@ -402,21 +400,9 @@ async function bootstrap(): Promise<void> {
   // the Phase 8 placeholder that always reported unlocked.
   registerProfilesIpc({ profilesRoot, isSessionActive: () => sessionManager.isSessionActive() });
 
-  // The models subsystem (`.superpowers/sdd/2026-09-07-in-app-model-download`):
-  // the seam between the renderer and the catalog/downloader that already
-  // existed but that nothing called. Reuses `sessionManager.isSessionActive`
-  // for the same reason `registerProfilesIpc` does just above — a 1.5 GB
-  // transfer competes with a live session for the same network, so a
-  // download is refused outright rather than queued for later.
-  registerModelsIpc({
-    modelsDirectory: whisperModelsDirectory(userData),
-    isSessionActive: () => sessionManager.isSessionActive(),
-    broadcast: broadcastToAllWindows,
-  });
-
   // The language-model counterpart (Phase 11 Task 5, extended by roadmap §1
   // with in-app downloads) — `llm-models.ipc.ts`'s own doc comment explains
-  // the differences from `models.ipc.ts` just above. `getLocalReasoningModelId`
+  // the differences the retired Whisper model IPC used to show. `getLocalReasoningModelId`
   // is read fresh on every call, the same "never cached" contract
   // `resolveProviderWithMode`'s own `computeLocalReasoningAvailable` call
   // keeps. `isModelInUse` reads the local reasoning subsystem's own one
@@ -450,13 +436,11 @@ async function bootstrap(): Promise<void> {
   const transcriptionService = new TranscriptionService({
     userData,
     // Read at every `start()`, not fixed here at construction: this is what
-    // makes "Next session uses: …" in Settings (`ModelSection`) true of the
-    // next session rather than of the launch the app happened to boot with.
-    // The session's own model when it named one, the Settings default
-    // otherwise — the same precedence the engine itself follows just below.
-    getModelId: () =>
-      sessionManager.getCurrentSession()?.settings.transcriptionModelId ??
-      settings.get().transcriptionModelId,
+    // The session's own transcription model when a record names one. Nothing
+    // sets it any more — the only engine ships one checkpoint (ADR-0022), so
+    // there is nothing to choose — but a session recorded before ADR-0025 has
+    // a Whisper model id in it, and the locator takes the argument.
+    getModelId: () => sessionManager.getCurrentSession()?.settings.transcriptionModelId ?? "",
     // The session that is starting owns this choice (ADR-0017): Home's
     // control writes `SessionSettings.transcriptionMode`, and Settings only
     // supplies the default a session inherits when it starts. Read at
@@ -477,11 +461,7 @@ async function bootstrap(): Promise<void> {
       Promise.all(
         LOCAL_TRANSCRIPTION_MODES.map(async (mode) => ({
           mode,
-          installed: await transcriptionEngineInstalled(
-            mode,
-            userData,
-            settings.get().transcriptionModelId,
-          ),
+          installed: await transcriptionEngineInstalled(mode, userData, ""),
         })),
       ),
   });

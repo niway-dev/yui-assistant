@@ -16,7 +16,7 @@ describe("useSession", () => {
       settings: {
         audioMode: "both",
         captureDisplayId: null,
-        transcriptionMode: "local-whisper",
+        transcriptionMode: "local-parakeet",
         reasoningMode: "gemini",
       },
     });

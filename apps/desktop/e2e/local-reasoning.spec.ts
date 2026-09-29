@@ -3,11 +3,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
 import { DEFAULT_LLM_MODEL_ID, llmCatalogEntry } from "../src/shared/models/llm-catalog";
-import {
-  llamaBinaryPath,
-  llamaModelPath,
-  whisperBinaryPath,
-} from "../src/main/transcription/runtime-locator";
+import { llamaBinaryPath, llamaModelPath } from "../src/main/transcription/runtime-locator";
+import { sherpaBinaryPath } from "../src/main/transcription/sherpa-process";
 import type { DesktopApi } from "../src/shared/types";
 
 const runtimeData =
@@ -21,14 +18,14 @@ test("a confidential profile gets a real local answer through the built app with
   );
   test.skip(
     !existsSync(llamaBinaryPath(runtimeData)) ||
-      !existsSync(whisperBinaryPath(runtimeData)) ||
+      !existsSync(sherpaBinaryPath(runtimeData)) ||
       !existsSync(llamaModelPath(runtimeData, llmCatalogEntry(DEFAULT_LLM_MODEL_ID)!.file)),
     "run bun run setup:local first",
   );
   test.setTimeout(240_000);
   const userData = mkdtempSync(join(tmpdir(), "invisible-local-e2e-"));
   mkdirSync(join(userData, "runtimes"));
-  for (const engine of ["llama-server", "whisper-server"]) {
+  for (const engine of ["llama-server", "sherpa-onnx"]) {
     symlinkSync(join(runtimeData, "runtimes", engine), join(userData, "runtimes", engine));
   }
   symlinkSync(join(runtimeData, "models"), join(userData, "models"));
@@ -60,7 +57,7 @@ test("a confidential profile gets a real local answer through the built app with
       await api.session.start(profile.value.slug, {
         audioMode: "system",
         captureDisplayId: null,
-        transcriptionMode: "local-whisper",
+        transcriptionMode: "local-parakeet",
         reasoningMode: "gemini",
       });
       return await new Promise<string>((resolve, reject) => {

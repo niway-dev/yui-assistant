@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
-import { findFreePort, type WhisperProcessHandle } from "./whisper-process";
+import { findFreePort, type EngineProcessHandle } from "./engine-process";
 
 /**
  * The `sherpa-onnx-offline-websocket-server` child this app runs for Parakeet
@@ -148,7 +148,7 @@ async function probe(url: string, timeoutMs: number): Promise<boolean> {
 
 export async function startSherpaServer(
   options: StartSherpaServerOptions,
-): Promise<WhisperProcessHandle> {
+): Promise<EngineProcessHandle> {
   const port = await (options.findFreePort ?? findFreePort)();
   const deadline = Date.now() + (options.readinessTimeoutMs ?? 60_000);
   const args = sherpaServerArgs(options.userData, port, options.threads);

@@ -1,5 +1,4 @@
 import { isLocale } from "@invisible-assistant/i18n";
-import { catalogEntry } from "../models/catalog";
 import { llmCatalogEntry } from "../models/llm-catalog";
 import { isReasoningMode, isTranscriptionMode } from "./ai";
 import { isAudioMode } from "./capture";
@@ -28,7 +27,6 @@ export const SETTINGS_PATCH_FIELDS = [
   "hasCompletedOnboarding",
   "transcriptionMode",
   "reasoningMode",
-  "transcriptionModelId",
   "localReasoningModelId",
   "recapReasoningMode",
 ] as const satisfies readonly (keyof AppSettings)[];
@@ -47,10 +45,8 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
     transcriptionMode: (value): value is AppSettings["transcriptionMode"] =>
       isTranscriptionMode(value),
     reasoningMode: (value): value is AppSettings["reasoningMode"] => isReasoningMode(value),
-    transcriptionModelId: (value): value is AppSettings["transcriptionModelId"] =>
-      typeof value === "string" && catalogEntry(value) !== null,
-    // Validated against the catalog, not a closed enum — same rule as
-    // `transcriptionModelId` above, against the LLM catalog instead.
+    // Validated against the catalog, not a closed enum: a stored id may name
+    // any entry, verified or not.
     localReasoningModelId: (value): value is AppSettings["localReasoningModelId"] =>
       typeof value === "string" && llmCatalogEntry(value) !== null,
     recapReasoningMode: (value): value is AppSettings["recapReasoningMode"] =>

@@ -1,24 +1,25 @@
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 import type { TranscriptionPort } from "@invisible-assistant/overlay-core/transcription-port";
+import type { EngineProcessHandle } from "./engine-process";
 import type { RuntimeResolution } from "./runtime-locator";
-import { resolveWhisperRuntime } from "./runtime-locator";
 import { createSherpaTranscription } from "./sherpa-transcription";
 import { resolveSherpaRuntime, startSherpaServer } from "./sherpa-process";
-import { createWhisperServerTranscription } from "./whisper-server-transcription";
-import { cleanupOrphanedWhisperServer, startWhisperServer } from "./whisper-process";
-import type { WhisperProcessHandle } from "./whisper-process";
 
 /**
- * The two local transcription engines this app can run, behind one shape
- * (ADR-0017). `TranscriptionService` holds no knowledge of either: it asks
- * for the engine a session chose and drives whatever comes back.
+ * The local transcription engine this app runs, behind one shape.
+ * `TranscriptionService` holds no knowledge of it: it asks for the engine a
+ * session chose and drives whatever comes back.
  *
- * Both are child processes, because that is the only thing that works —
+ * **One engine, and the shape stays.** ADR-0017 introduced this indirection for
+ * two engines and ADR-0025 removed the second, so this is now a single
+ * implementation behind an interface — deliberately. The seam is what let a
+ * checkpoint be swapped (ADR-0022) and an engine be measured against another
+ * before being deleted, and it is what a replacement would arrive through. It
+ * costs one file.
+ *
+ * It is a child process because that is the only thing that works:
  * sherpa-onnx's N-API addon throws "External buffers are not allowed" inside
- * Electron, and `utilityProcess` runs the same Node. The shapes differ only
- * in their protocol (HTTP multipart against whisper-server, a binary
- * websocket frame against sherpa-onnx) and in what readiness means, both of
- * which each adapter hides.
+ * Electron, and `utilityProcess` runs the same Node.
  *
  * `gemini-live` has no adapter: the mode exists on the preference axis (D14)
  * and nothing implements it, so asking for it here is a programming error
@@ -34,19 +35,11 @@ export interface TranscriptionEngine {
     vadModelPath?: string | null;
     userData: string;
     engineRunId: string;
-  }): Promise<WhisperProcessHandle>;
+  }): Promise<EngineProcessHandle>;
   createPort(baseUrl: string): TranscriptionPort;
   /** Reaps a child a previous launch left behind, before this run spawns its own. */
   cleanupOrphans(userData: string): Promise<unknown>;
 }
-
-const whisper: TranscriptionEngine = {
-  mode: "local-whisper",
-  locate: resolveWhisperRuntime,
-  startProcess: startWhisperServer,
-  createPort: createWhisperServerTranscription,
-  cleanupOrphans: cleanupOrphanedWhisperServer,
-};
 
 const parakeet: TranscriptionEngine = {
   mode: "local-parakeet",
@@ -70,7 +63,7 @@ const parakeet: TranscriptionEngine = {
       missing: resolution.missing.map((expectedPath) => ({ what: "model" as const, expectedPath })),
       instructions:
         "The Parakeet engine is not installed for this app yet, and the app cannot download it " +
-        "(ADR-0012 keeps binary distribution in Stage 2). From the repository root run:\n" +
+        "(ADR-0024 bundles engines into the signed app; that is not built). From the repository root run:\n" +
         "  bash apps/desktop/scripts/setup-local-sherpa.sh",
     };
   },
@@ -83,13 +76,11 @@ const parakeet: TranscriptionEngine = {
 
 /** The modes a person can actually pick, in the order Home lists them. */
 export const LOCAL_TRANSCRIPTION_MODES = [
-  "local-whisper",
   "local-parakeet",
 ] as const satisfies readonly TranscriptionMode[];
 
 export function transcriptionEngineFor(mode: TranscriptionMode): TranscriptionEngine {
   if (mode === "local-parakeet") return parakeet;
-  if (mode === "local-whisper") return whisper;
   throw new Error(`transcription: no engine implements "${mode}"`);
 }
 
@@ -99,7 +90,7 @@ export async function transcriptionEngineInstalled(
   userData: string,
   modelId: string,
 ): Promise<boolean> {
-  if (mode === "gemini-live") return false;
+  if (mode !== "local-parakeet") return false;
   const resolution = await transcriptionEngineFor(mode).locate(userData, modelId);
   return resolution.ok;
 }

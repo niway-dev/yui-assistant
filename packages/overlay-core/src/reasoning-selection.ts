@@ -1,11 +1,11 @@
 /**
  * The two independent axes (D14, carried per the spec's own decision-
- * inheritance table): `transcription: 'local-whisper' | 'gemini-live'` and
+ * inheritance table): `transcription: 'local-parakeet' | 'gemini-live'` and
  * `reasoning: 'gemini' | 'local-llama'` are two separate preferences, not one
  * combined mode. Plus D12's per-profile model override within whichever
  * concrete cloud model the reasoning axis resolves to.
  *
- * Local Whisper and local Parakeet transcription both run for real
+ * Local Parakeet transcription runs for real
  * (`apps/desktop/src/main/transcription/transcription-service.ts`). Local
  * llama reasoning's engine exists too (Phase 11 Tasks 2-4 —
  * `apps/desktop/src/main/reasoning/llama-process.ts`,
@@ -18,13 +18,59 @@
  */
 
 /**
- * `local-parakeet` (2026-09-22, ADR-0017) is a second *local* engine on the
- * same axis, not a second axis: a session transcribes with exactly one of
- * them, chosen on Home before it starts, defaulting to whatever Settings
- * holds. Whisper stays because Parakeet v2 hears English only.
+ * `local-parakeet` is the only local engine (ADR-0025). ADR-0017 had two and
+ * kept Whisper because the Parakeet v2 checkpoint heard English only; v3 covers
+ * 25 languages (ADR-0022) and measured better than Whisper in both languages
+ * tested, at a third of the latency, so the second engine stopped paying for
+ * itself. `gemini-live` remains on this axis and is still unimplemented.
  */
-export const TRANSCRIPTION_MODES = ["local-whisper", "local-parakeet", "gemini-live"] as const;
+export const TRANSCRIPTION_MODES = ["local-parakeet", "gemini-live"] as const;
 export type TranscriptionMode = (typeof TRANSCRIPTION_MODES)[number];
+
+/**
+ * A transcription mode this app used to offer, still present in settings and
+ * session records written before ADR-0025.
+ *
+ * It is not in `TRANSCRIPTION_MODES`, on purpose: no new value may be it, and
+ * `isTranscriptionMode` must reject it so nothing resolves an engine for it.
+ * It exists only so `migrateTranscriptionMode` can recognise a stored value
+ * rather than treat it as corrupt — the difference between "this session used
+ * the engine we removed" and "this file is garbage".
+ */
+export const RETIRED_TRANSCRIPTION_MODES = ["local-whisper"] as const;
+export type RetiredTranscriptionMode = (typeof RETIRED_TRANSCRIPTION_MODES)[number];
+
+export function isRetiredTranscriptionMode(value: unknown): value is RetiredTranscriptionMode {
+  return (
+    typeof value === "string" && (RETIRED_TRANSCRIPTION_MODES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * What a stored transcription mode means now.
+ *
+ * A machine that chose Whisper before ADR-0025 has `local-whisper` in
+ * `settings.json` and in every session record it wrote. Without this, the app
+ * reads a mode no engine implements and `transcriptionEngineFor` throws on
+ * launch — the stored value has to mean *something*, and the only local engine
+ * left is the honest answer.
+ *
+ * Deliberately **not** silent about which: it returns the mapping so a caller
+ * can log or surface it. A session's *history* still shows what it was recorded
+ * with; this is only about what to run next.
+ */
+export function migrateTranscriptionMode(value: unknown): {
+  mode: TranscriptionMode;
+  migratedFrom: RetiredTranscriptionMode | null;
+} {
+  if (isRetiredTranscriptionMode(value)) {
+    return { mode: "local-parakeet", migratedFrom: value };
+  }
+  return {
+    mode: isTranscriptionMode(value) ? value : DEFAULT_TRANSCRIPTION_MODE,
+    migratedFrom: null,
+  };
+}
 
 export const REASONING_MODES = ["gemini", "local-llama"] as const;
 export type ReasoningMode = (typeof REASONING_MODES)[number];
@@ -37,7 +83,7 @@ export function isReasoningMode(value: unknown): value is ReasoningMode {
   return typeof value === "string" && (REASONING_MODES as readonly string[]).includes(value);
 }
 
-export const DEFAULT_TRANSCRIPTION_MODE: TranscriptionMode = "local-whisper";
+export const DEFAULT_TRANSCRIPTION_MODE: TranscriptionMode = "local-parakeet";
 
 /**
  * D14's documented default combination was "transcribe locally, reason in the

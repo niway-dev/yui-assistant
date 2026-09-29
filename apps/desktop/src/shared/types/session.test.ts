@@ -8,7 +8,7 @@ describe("isSessionSettings", () => {
       isSessionSettings({
         audioMode: "both",
         captureDisplayId: null,
-        transcriptionMode: "local-whisper",
+        transcriptionMode: "local-parakeet",
         reasoningMode: "gemini",
       }),
     ).toBe(true);
@@ -16,7 +16,7 @@ describe("isSessionSettings", () => {
       isSessionSettings({
         audioMode: "stereo",
         captureDisplayId: null,
-        transcriptionMode: "local-whisper",
+        transcriptionMode: "local-parakeet",
         reasoningMode: "gemini",
       }),
     ).toBe(false);
@@ -32,7 +32,7 @@ describe("isSessionSettings", () => {
       isSessionSettings({
         audioMode: "both",
         captureDisplayId: null,
-        transcriptionMode: "local-whisper",
+        transcriptionMode: "local-parakeet",
         reasoningMode: "local-llama",
       }),
     ).toBe(true);
@@ -46,7 +46,7 @@ describe("isSessionSettings", () => {
       isSessionSettings({
         audioMode: "both",
         captureDisplayId: null,
-        transcriptionMode: "local-whisper",
+        transcriptionMode: "local-parakeet",
         reasoningMode: "local-llama",
         localReasoningModelId: "not-a-real-catalog-id",
       }),

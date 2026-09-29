@@ -33,7 +33,7 @@ import styles from "./catalog-row.module.css";
  * here: no product rule has asked for one yet.
  *
  * Selection here writes `AppSettings.localReasoningModelId` — the exact
- * counterpart of `transcriptionModelId` on the Whisper side, and the one
+ * the one
  * `reasoning-provider.ts`'s `computeLocalReasoningAvailable` judges (see
  * that function's own doc comment). Selecting an unverified entry is not
  * offered: unlike a Whisper row (always verified, so "not on disk yet" is

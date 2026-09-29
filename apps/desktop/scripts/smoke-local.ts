@@ -5,31 +5,40 @@ import { join } from "node:path";
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
 import { registerLocalReasoning } from "../src/main/reasoning/local-reasoning";
 import { startLlamaServer } from "../src/main/reasoning/llama-process";
-import { startWhisperServer } from "../src/main/transcription/whisper-process";
-import { createWhisperServerTranscription } from "../src/main/transcription/whisper-server-transcription";
-import { whisperBinaryPath, whisperModelPath } from "../src/main/transcription/runtime-locator";
+import { transcriptionEngineFor } from "../src/main/transcription/engines";
 
-/** Real inference, using the production adapters and isolated PID records. */
-export async function smokeLocal(userData: string, whisperModel: string, llmModel: string) {
+/**
+ * Real inference, using the production adapters and isolated PID records.
+ *
+ * `transcriptionModelId` is passed through to the engine's locator and is
+ * unused by the only engine there is — Parakeet ships one checkpoint
+ * (ADR-0022) — kept because the locator signature takes it and a second
+ * checkpoint would need it.
+ */
+export async function smokeLocal(userData: string, transcriptionModelId: string, llmModel: string) {
   const records = await mkdtemp(join(tmpdir(), "invisible-local-smoke-"));
-  let whisper: Awaited<ReturnType<typeof startWhisperServer>> | undefined;
+  const engine = transcriptionEngineFor("local-parakeet");
+  let transcriber: Awaited<ReturnType<typeof engine.startProcess>> | undefined;
   let local: Awaited<ReturnType<typeof registerLocalReasoning>> | undefined;
   try {
-    whisper = await startWhisperServer({
-      userData: records,
-      binaryPath: whisperBinaryPath(userData),
-      modelPath: whisperModelPath(userData, whisperModel),
+    const resolution = await engine.locate(userData, transcriptionModelId);
+    if (!resolution.ok) throw new Error(resolution.instructions);
+    transcriber = await engine.startProcess({
+      userData,
+      binaryPath: resolution.binaryPath,
+      modelPath: resolution.modelPath,
+      vadModelPath: resolution.vadModelPath,
       engineRunId: randomUUID(),
-      readinessTimeoutMs: 120_000,
     });
     const wav = await readFile(new URL("../e2e/fixtures/replay-them.wav", import.meta.url));
-    const transcript = await createWhisperServerTranscription(whisper.baseUrl).transcribe(
-      wav,
-      AbortSignal.timeout(120_000),
-    );
-    if (!transcript.text.trim()) throw new Error("Whisper returned an empty transcript");
-    console.log(`Whisper inference: ${transcript.text}`);
-    // Keep Whisper loaded to prove both models fit in memory together.
+    const transcript = await engine
+      .createPort(transcriber.baseUrl)
+      .transcribe(wav, AbortSignal.timeout(120_000));
+    if (!transcript.text.trim()) {
+      throw new Error("the transcription engine returned an empty transcript");
+    }
+    console.log(`Transcription inference: ${transcript.text}`);
+    // Keep the transcriber loaded to prove both models fit in memory together.
     local = await registerLocalReasoning({
       userData,
       cleanupOrphans: async () => "none",
@@ -49,7 +58,7 @@ export async function smokeLocal(userData: string, whisperModel: string, llmMode
     console.log(`Local reasoning: ${answer.text}`);
   } finally {
     await local?.stop();
-    await whisper?.stop();
+    await transcriber?.stop();
     await rm(records, { recursive: true, force: true });
   }
   console.log("Real local transcription and reasoning passed; both child processes stopped.");

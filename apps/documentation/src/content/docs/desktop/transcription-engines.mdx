@@ -3,6 +3,19 @@ title: Choosing an engine
 description: Whisper against Parakeet — accuracy, latency, memory, integration cost, and what a provisional caption layer would buy.
 ---
 
+> **One engine since 2026-09-28 (ADR-0025).** Whisper was removed after the
+> 2026-09-26 measurement: Parakeet v3 scored **2.45% against 3.75%** on English
+> (LibriSpeech, 5,996 reference words) and **4.54% against 6.91%** on Spanish
+> (FLEURS, paired, 7,889 words), at roughly a third of the latency. Full record
+> in `docs/learning/2026-09-26-parakeet-v3-vs-whisper.md`.
+>
+> Two caveats are recorded in the ADR rather than buried: Whisper's numbers were
+> measured **without** its Silero gate, so its error rate is a ceiling; and it
+> covered 99 languages against Parakeet's 25, which nothing has tested outside.
+>
+> This page is kept as the comparison that decided it. Read it as history, not
+> as a description of what the app offers.
+
 The app ships **both** engines and asks which one a session should use
 (ADR-0017): Whisper on the capture card by default, Parakeet one click away,
 and Settings holding the default a new session inherits. This page is the

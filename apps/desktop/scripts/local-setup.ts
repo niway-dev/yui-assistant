@@ -6,26 +6,18 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFile, spawn } from "node:child_process";
 import { parseArgs, promisify } from "node:util";
-import { catalogEntry } from "../src/shared/models/catalog";
 import {
   DEFAULT_LLM_MODEL_ID,
   isRunnable,
   llmCatalogEntry,
 } from "../src/shared/models/llm-catalog";
-import {
-  DEFAULT_WHISPER_MODEL_ID,
-  llamaBinaryPath,
-  llamaModelPath,
-  whisperBinaryPath,
-  whisperModelPath,
-} from "../src/main/transcription/runtime-locator";
+import { llamaBinaryPath, llamaModelPath } from "../src/main/transcription/runtime-locator";
 import desktopPackage from "../package.json";
 import { electronBinaryStatus } from "./electron-doctor";
 
 const { values } = parseArgs({
   options: {
     "user-data": { type: "string" },
-    "whisper-model": { type: "string", default: DEFAULT_WHISPER_MODEL_ID },
     "llm-model": { type: "string", default: DEFAULT_LLM_MODEL_ID },
     "llm-file": { type: "string" },
     doctor: { type: "boolean", default: false },
@@ -36,9 +28,8 @@ const { values } = parseArgs({
 });
 
 if (values.help) {
-  console.log(`Local macOS arm64 setup (Whisper + llama.cpp)
+  console.log(`Local macOS arm64 setup (sherpa-onnx/Parakeet + llama.cpp)
 Usage: bun run setup:local [--user-data <absolute directory>]
-  --whisper-model <id>  Default: ${DEFAULT_WHISPER_MODEL_ID}
   --llm-model <id>      Default: ${DEFAULT_LLM_MODEL_ID}
   --llm-file <path>     Copy an existing GGUF after checksum verification
   --doctor             Verify installed binaries and model hashes without installing
@@ -54,9 +45,7 @@ if (process.platform !== "darwin" || process.arch !== "arm64") {
 const userData =
   values["user-data"] ?? join(homedir(), "Library", "Application Support", desktopPackage.name);
 if (!isAbsolute(userData)) throw new Error("--user-data must be an absolute path");
-const whisper = catalogEntry(values["whisper-model"]);
 const llm = llmCatalogEntry(values["llm-model"]);
-if (!whisper) throw new Error("Unknown Whisper model");
 if (!llm || !isRunnable(llm) || !llm.source)
   throw new Error("The selected language model has no verified download source");
 const scripts = dirname(fileURLToPath(import.meta.url));
@@ -127,14 +116,10 @@ if (!values.doctor) {
     );
   });
   try {
-    await run("bash", [
-      join(scripts, "setup-local-runtimes.sh"),
-      "--user-data",
-      userData,
-      "--model",
-      whisper.id,
-      ...(values.rebuild ? ["--rebuild"] : []),
-    ]);
+    // The transcription engine: a prebuilt sherpa-onnx release plus the
+    // Parakeet checkpoint (ADR-0022). Unlike whisper-server it is not built
+    // from source, so `--rebuild` does not apply to it.
+    await run("bash", [join(scripts, "setup-local-sherpa.sh"), "--user-data", userData]);
     await run("bash", [
       join(scripts, "setup-local-llama.sh"),
       "--user-data",
@@ -152,7 +137,6 @@ const electron = electronBinaryStatus();
 (electron.ok ? console.log : console.error)(electron.message);
 if (!electron.ok) failed = true;
 for (const [name, path, bytes, sha256] of [
-  [whisper.id, whisperModelPath(userData, whisper.id), whisper.bytes, whisper.sha256],
   [llm.id, llamaModelPath(userData, llm.file), llm.bytes, llm.sha256],
 ] as const) {
   const valid = await matches(path, bytes, sha256);
@@ -160,7 +144,6 @@ for (const [name, path, bytes, sha256] of [
   if (!valid) failed = true;
 }
 for (const [name, path, flag] of [
-  ["whisper-server", whisperBinaryPath(userData), "--help"],
   ["llama-server", llamaBinaryPath(userData), "--version"],
 ] as const) {
   try {
@@ -175,7 +158,7 @@ if (failed) process.exitCode = 1;
 else {
   if (values.smoke) {
     const { smokeLocal } = await import("./smoke-local");
-    await smokeLocal(userData, whisper.id, llm.id);
+    await smokeLocal(userData, "", llm.id);
   }
   console.log(
     "Local artifacts are ready. Start the app, select Local reasoning in Settings, and grant Microphone and Screen Recording permissions. Use a text Ask to test local reasoning.",

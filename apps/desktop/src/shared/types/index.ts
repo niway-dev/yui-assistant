@@ -54,7 +54,7 @@ export type {
 } from "./profiles";
 export { THREAD_NAVIGATE_ACTIONS } from "./thread";
 export type { SessionEvent, ThreadNavigateAction } from "./thread";
-export { catalogEntry, isRunnable, modelDownloadUrl, WHISPER_CATALOG } from "../models/catalog";
+export { isRunnable } from "../models/catalog";
 export {
   languageCoverage,
   optionSpeaks,
@@ -64,13 +64,7 @@ export {
   transcriptionOptionsByAvailability,
 } from "../models/transcription-options";
 export type { LanguageCoverage, TranscriptionOption } from "../models/transcription-options";
-export type {
-  ModelEntry,
-  ModelInputKind,
-  ModelTier,
-  WhisperCatalog,
-  WhisperModelEntry,
-} from "../models/catalog";
+export type { ModelEntry, ModelInputKind, ModelTier } from "../models/catalog";
 export {
   DEFAULT_LLM_MODEL_ID,
   LLM_CATALOG,
@@ -78,19 +72,14 @@ export {
   llmModelDownloadUrl,
 } from "../models/llm-catalog";
 export type { LlmCatalog } from "../models/llm-catalog";
-export type {
-  DiskSpaceCheck,
-  DownloadOutcome,
-  DownloadProgress,
-  LlmModelState,
-  ModelState,
-} from "./models";
+export type { DiskSpaceCheck, DownloadOutcome, DownloadProgress, LlmModelState } from "./models";
 export {
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
   isReasoningMode,
   isTranscriptionMode,
+  migrateTranscriptionMode,
   REASONING_MODES,
   TRANSCRIPTION_LANGUAGE,
   TRANSCRIPTION_MODES,
