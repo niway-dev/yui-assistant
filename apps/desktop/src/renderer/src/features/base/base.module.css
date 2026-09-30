@@ -92,10 +92,27 @@
   color: var(--foreground);
 }
 
+/*
+ * The active destination reads as a Chicha "Brand as text" pill: a violet
+ * quiet tint, pill-radius corners, and a small violet dot ahead of the icon
+ * (the same dot language the live indicator elsewhere in the app uses for
+ * "this one, right now"). Brand as FILL never appears here — a fully-lit
+ * violet nav row would compete with Start for "the one thing to press".
+ */
 .navItemActive {
-  background: var(--ov-card-raised);
-  border-color: var(--ov-line);
+  background: var(--ov-accent-quiet);
+  border-color: transparent;
+  border-radius: var(--radius-pill);
   color: var(--foreground);
+}
+
+.navItemActive::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
 }
 
 .navIcon {
@@ -109,13 +126,16 @@
   flex: 1 1 auto;
 }
 
-/* A count, so it is mono — the rule is every number, not just the big ones. */
+/* A count, so it is mono — the rule is every number, not just the big ones.
+   Brand as text: a checklist count is the one number on this page that
+   names a source (Profiles, History) rather than a plain measurement, so it
+   takes the accent ink instead of t3. */
 .badge {
   flex: 0 0 auto;
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
-  color: var(--text-tertiary);
+  color: var(--ring);
 }
 
 .footer {
