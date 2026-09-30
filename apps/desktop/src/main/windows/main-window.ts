@@ -76,7 +76,7 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     minWidth: MAIN_WINDOW_MIN_SIZE.width,
     minHeight: MAIN_WINDOW_MIN_SIZE.height,
     show: false,
-    title: "Invisible Assistant",
+    title: "Yui",
     autoHideMenuBar: true,
     ...titleBarChrome(),
     /* Glass here too. The design doc gives this window an opaque

@@ -53,7 +53,7 @@ test("the built app opens a window whose renderer cannot reach Node", async () =
     // app's identity is the sidebar's brand, not an `h1`: the heading belongs
     // to whichever page is open, and the base app opens on Home, whose title
     // is product copy free to change (it reads "Start a session." today).
-    await expect(page.getByRole("navigation", { name: "Invisible Assistant" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Yui" })).toBeVisible();
 
     // Exit criterion (docs/execution-plan.md Phase 1): the renderer cannot
     // reach Node. `contextIsolation: true` + `nodeIntegration: false`
