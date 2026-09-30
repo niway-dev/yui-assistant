@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { bundledEnginesDirectory, preferBundled } from "./bundled-engines";
 
 /**
  * Where the app looks for local runtimes (spec §5; ADR-0012 Stage 1). Fixed
@@ -52,8 +53,19 @@ function modelsDirectory(userData: string, engine: string): string {
  */
 export const LLAMA_SERVER_VERSION = "b10865";
 
-export function llamaBinaryPath(userData: string): string {
-  return runtimeBinaryPath(userData, "llama-server", LLAMA_SERVER_VERSION);
+/**
+ * The signed app's own copy first (ADR-0024), then the development build that
+ * `setup-local-llama.sh` installs under `userData`.
+ */
+export function llamaBinaryPath(
+  userData: string,
+  resourcesPath: string | undefined = process.resourcesPath,
+): string {
+  const engines = bundledEnginesDirectory(resourcesPath);
+  return preferBundled(
+    engines && join(engines, "llama-server", "llama-server"),
+    runtimeBinaryPath(userData, "llama-server", LLAMA_SERVER_VERSION),
+  );
 }
 
 /**

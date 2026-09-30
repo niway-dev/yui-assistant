@@ -1,6 +1,6 @@
 name: Release Desktop
 
-# Builds the macOS desktop app (arm64 + x64), signs it with a Developer ID,
+# Builds the macOS desktop app (arm64 only, ADR-0024), signs it with a Developer ID,
 # notarizes it, and attaches the DMGs to a GitHub Release.
 #
 # Trigger: push a `desktop-v*` tag (e.g. `desktop-v0.1.0`), or run it manually
@@ -101,6 +101,20 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # ADR-0024: the engines ship inside the signed app, so every release builds
+      # them from the pinned upstream versions on this runner rather than taking
+      # a binary from a laptop. llama-server is compiled from source; sherpa-onnx
+      # is its upstream arm64 release (setup-local-sherpa.sh's KNOWN GAP).
+      # stage-engines.sh then copies only what the app spawns into engines/ and
+      # fails the release if anything is missing.
+      - name: Build the bundled engines
+        working-directory: apps/desktop
+        run: |
+          ENGINES_SRC="$RUNNER_TEMP/engines-src"
+          bash scripts/setup-local-llama.sh --user-data "$ENGINES_SRC"
+          bash scripts/setup-local-sherpa.sh --runtime-only --user-data "$ENGINES_SRC"
+          bash scripts/stage-engines.sh --user-data "$ENGINES_SRC"
+
       - name: Prepare Apple API key file
         # @electron/notarize wants the .p8 as a file path, so materialize it into
         # the runner's temp dir and expose that path to later steps. Accepts either
@@ -127,7 +141,9 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           bun run build
-          bunx electron-builder --mac --arm64 --x64 --publish never
+          # arm64 only: the bundled engines are arm64 builds (ADR-0024), so an
+          # x64 DMG would install an app whose local models cannot start.
+          bunx electron-builder --mac --arm64 --publish never
 
       - name: Publish update feed + installers to the update bucket
         # Inert until you set the repository variable PUBLISH_UPDATES to "true"
@@ -156,7 +172,7 @@ jobs:
             --exclude "*" --include "*-mac.zip" --include "*-mac.zip.blockmap" --include "latest-mac.yml" \
             --endpoint-url "$ENDPOINT"
           # Installers -> download/<version>/ and download/latest/
-          for arch in arm64 x64; do
+          for arch in arm64; do
             SRC="dist/desktop-${VERSION}-${arch}.dmg"
             aws s3 cp "$SRC" "s3://${R2_BUCKET}/download/${VERSION}/desktop-${arch}.dmg" --endpoint-url "$ENDPOINT"
             aws s3 cp "$SRC" "s3://${R2_BUCKET}/download/latest/desktop-${arch}.dmg" --endpoint-url "$ENDPOINT"

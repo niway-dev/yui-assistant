@@ -1,9 +1,10 @@
 # ADR 0024 — Engines ship inside the signed app; only weights are downloaded
 
 - **Status:** accepted by the product owner (2026-09-27, "ya tenemos que empezar
-  a pensar en una app bundled ya quiero distribuir una beta"); **not implemented**
-  — this fixes the direction, and `docs/superpowers/specs/2026-09-16-runtime-binary-distribution-design.md`
-  needs rewriting against it before any code.
+  a pensar en una app bundled ya quiero distribuir una beta"). **Implemented on
+  branch `wip/composer-and-bundled-engines` (2026-09-30), amended below**; the
+  bundle has been packaged unsigned and inspected, but no signed build has run
+  yet, so the signed path is not verified.
 - **Date:** 2026-09-27
 - **Amends:** ADR-0012 Stage 2, and redirects the 2026-09-16 runtime-distribution
   spec (design-approved, nothing implemented).
@@ -74,6 +75,44 @@ from it:
    (version, upstream commit, hash) rather than as a download manifest. Provenance
    is a licensing obligation, not an artefact of downloading.
 
+## Amendment, 2026-09-30 — how the beta implements it
+
+The owner chose to build the engines inside the existing release job rather than
+write `release-runtimes.yml` and rewrite the 2026-09-16 spec first. Decision 4's
+precondition ("CI produces the binaries") is met that way; its provenance half is
+deferred. What changed against the text above:
+
+- **CI builds the engines inside `release-desktop.yml`**, on the same macOS arm64
+  runner that signs and notarizes: `setup-local-llama.sh` compiles llama-server
+  from the pinned tag, `setup-local-sherpa.sh --runtime-only` fetches the pinned
+  sherpa-onnx release, and `scripts/stage-engines.sh` copies what the app spawns
+  into `apps/desktop/engines/`, which `extraResources` ships as
+  `Contents/Resources/engines/`. There is no separate `release-runtimes.yml` and
+  no public binary anywhere. Cost: every release recompiles llama.cpp.
+- **One dylib, not three.** `otool -L` shows the sherpa server links only
+  `libonnxruntime.dylib`, through its own `@loader_path/../lib` rpath; the C and
+  C++ API dylibs are unused. The staged engines are **44 MB**, not ~47.
+- **The catalog is `engines/manifest.json`**, written by `stage-engines.sh` with
+  each file's upstream version and SHA-256. It is a record inside the bundle, not
+  yet the upstream-commit and cmake-flags `provenance.json` decision 5 names.
+- **The release is arm64 only.** The engines are arm64 builds, so the job no
+  longer produces an x64 DMG that would install an app whose local models
+  cannot start.
+- **Packaging refuses to run without engines.** `stage-engines.sh` fails when a
+  file is missing or not arm64; `package:dev`, `build-mac-local.sh` and the
+  release job all run it first. This closes the consequence below about a DMG
+  silently having no engines.
+- **Engines are signed with `entitlements.mac.inherit.plist`**, which lost
+  `com.apple.security.inherit`: that key requests the parent's App Sandbox, and
+  this app is not sandboxed.
+- The locator checks `process.resourcesPath/engines/` first and falls back to the
+  `userData` development layout (`src/main/transcription/bundled-engines.ts`).
+
+Still open: the sherpa-onnx engine is an upstream prebuilt with no pinned
+checksum (`setup-local-sherpa.sh`'s KNOWN GAP), and ADR-0002's provenance
+attestation before the first external binary is an owner decision that this
+amendment does not take.
+
 ## Why, beyond size
 
 - **Signing and notarization stop being a problem.** One artefact, one
@@ -132,8 +171,8 @@ from it:
 - Windows and Linux, which are unverified for local models already (ADR-0012).
 - In-app engine _updates_. An engine changes with the app.
 - Removing the development setup scripts.
-- Implementing any of this. The spec is rewritten first, because the CI question
-  — who produces a signed, reproducible binary — has no answer on paper yet.
+- ~~Implementing any of this before the spec is rewritten.~~ Superseded by the
+  2026-09-30 amendment: the release job answers the CI question directly.
 
 ## Reopen when
 

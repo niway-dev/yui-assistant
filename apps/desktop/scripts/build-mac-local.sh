@@ -22,8 +22,12 @@ set +a
 echo "-> Signing identities available:"
 security find-identity -v -p codesigning | grep "Developer ID Application" || true
 
-# 1) build renderer + main with electron-vite (runs the type-check first)
+# 1) copy the engines the app ships into engines/ (ADR-0024); fails if one is
+#    missing rather than producing a DMG with no local models
+bash scripts/stage-engines.sh
+
+# 2) build renderer + main with electron-vite (runs the type-check first)
 bun run build
 
-# 2) package + sign (+ notarize + staple when the APPLE_API_* vars are set)
+# 3) package + sign (+ notarize + staple when the APPLE_API_* vars are set)
 bunx electron-builder --mac --publish never

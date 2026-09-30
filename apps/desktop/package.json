@@ -20,11 +20,12 @@
     "test:e2e:transcription": "bun run setup:electron && bun run build && playwright test e2e/transcription-replay.spec.ts",
     "test:e2e:local": "bun run setup:electron && bun run build && playwright test e2e/local-reasoning.spec.ts",
     "setup:local": "bun scripts/local-setup.ts",
+    "stage:engines": "bash scripts/stage-engines.sh",
     "doctor:local": "bun run setup:local --doctor",
     "setup:electron": "install-electron",
     "doctor:electron": "bun scripts/electron-doctor.ts",
     "bench:stt": "bun scripts/bench-stt.ts",
-    "package:dev": "bun run build && electron-builder --dir",
+    "package:dev": "bash scripts/stage-engines.sh && bun run build && electron-builder --dir",
     "package:mac": "bash scripts/build-mac-local.sh",
     "package:win": "bun run build && electron-builder --win --publish never",
     "package:linux": "bun run build && electron-builder --linux --publish never"

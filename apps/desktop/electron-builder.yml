@@ -22,6 +22,15 @@ files:
   - "!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}"
   - "!{.env,.env.*,.npmrc,pnpm-lock.yaml,bun.lock}"
   - "!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}"
+  - "!engines/**"
+# The local engines ship inside the signed app (ADR-0024), outside the asar so
+# they can be spawned, at Contents/Resources/engines/. scripts/stage-engines.sh
+# fills engines/ and refuses to run when one is missing; every mac packaging
+# path runs it first, because a bundle without engines builds and launches
+# fine and simply has no local models.
+extraResources:
+  - from: engines
+    to: engines
 asarUnpack:
   # The tray icon is read from disk at runtime, so it must not stay inside the
   # asar archive.

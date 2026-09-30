@@ -28,3 +28,7 @@ bench-fixtures/
 # build output. The root .gitignore "build" rule would drop them, so re-include.
 !build/
 !build/**
+
+# The engines staged into the app bundle by scripts/stage-engines.sh (ADR-0024):
+# build inputs copied from a local or CI build, never committed.
+engines/

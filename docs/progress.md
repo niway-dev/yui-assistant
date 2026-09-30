@@ -7460,3 +7460,42 @@ and no way to get one.
   at `attempts: 3` need "Generate summary" once each.
 - `DEFAULT_SETTINGS` in `test/render.tsx` still seeds `reasoningMode: "gemini"`
   — a legitimate machine state, but no longer the product default.
+
+## Engines inside the signed app, composer fixes, move shortcut (2026-09-30)
+
+**Status:** code done and packaged unsigned; the signed/notarized build has not
+run yet. Branch `wip/composer-and-bundled-engines`.
+
+### What was built
+
+- **ADR-0024 implemented, as amended 2026-09-30.** `llamaBinaryPath` and the
+  sherpa locator look in `Contents/Resources/engines/` first, then under
+  `userData`. `scripts/stage-engines.sh` copies llama-server, the sherpa
+  offline websocket server and `libonnxruntime.dylib` (44 MB) into
+  `apps/desktop/engines/` with a SHA-256 manifest, and fails on a missing or
+  non-arm64 file. `electron-builder.yml` ships that directory through
+  `extraResources`. `release-desktop.yml` builds the engines on its macOS runner
+  and releases arm64 only.
+- **Composer.** The inner input no longer draws a second focus ring inside the
+  row's. The primary button is never disabled for being empty: "Assist me"
+  while empty, "Ask" once text is typed, and it keeps the in-flight run's label.
+- **Move shortcuts** default to Command+Option+Arrow on macOS; Option+Arrow
+  stole word-by-word cursor movement system-wide. A stored retired default is
+  upgraded on load, a real rebinding kept.
+
+### Verification
+
+- `bun run package:dev` (unsigned): the `.app` holds the four files under
+  `Contents/Resources/engines/`, none in `app.asar`; the staged sherpa server
+  and llama-server both start from `engines/` with no `DYLD_LIBRARY_PATH`.
+- The packaged app was not launched against a `userData` without runtimes, so
+  "a fresh install uses the bundled engines" is covered by unit tests only.
+
+### Not done
+
+- The signed and notarized build. The owner's signing and R2 secrets are in the
+  `production` environment as of 2026-09-30; no run has used them yet.
+- `publish.url` is still `https://example.com/updates/`, so auto-update does not
+  work.
+- The quick-actions row still has a ghost "Assist me" that duplicates the
+  primary button while the composer is empty.
