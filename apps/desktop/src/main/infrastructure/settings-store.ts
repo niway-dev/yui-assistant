@@ -10,6 +10,7 @@ import {
   isThemePreference,
   migrateTranscriptionMode,
   llmCatalogEntry,
+  RETIRED_DEFAULT_SHORTCUTS,
   SHORTCUT_ACTIONS,
   type AppSettings,
   type ShortcutSettings,
@@ -137,6 +138,9 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
  * `tryRegister` already captures that failure per action in its status map.
  * This layer's job is narrower: a corrupted value must not crash the app or
  * silently become `undefined`/a non-string in `Record<ShortcutAction, string>`.
+ * It also upgrades a stored value equal to a retired default
+ * (`RETIRED_DEFAULT_SHORTCUTS`) to the current one, since the file stores
+ * defaults and rebinds alike.
  */
 function sanitizeShortcuts(raw: unknown, defaults: ShortcutSettings): ShortcutSettings {
   const value = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -144,7 +148,11 @@ function sanitizeShortcuts(raw: unknown, defaults: ShortcutSettings): ShortcutSe
   for (const action of SHORTCUT_ACTIONS) {
     const candidate = value[action];
     result[action] =
-      typeof candidate === "string" && candidate.trim().length > 0 ? candidate : defaults[action];
+      typeof candidate === "string" &&
+      candidate.trim().length > 0 &&
+      candidate !== RETIRED_DEFAULT_SHORTCUTS[action]
+        ? candidate
+        : defaults[action];
   }
   return result as ShortcutSettings;
 }

@@ -53,8 +53,12 @@
   box-shadow: none;
 }
 
+/* The row's `:focus-within` ring is the focus affordance; without the
+ * `outline` reset, base.css's global `:focus-visible` draws a second ring
+ * inside it. */
 .row > input:focus-visible {
   border-color: transparent;
+  outline: none;
   box-shadow: none;
 }
 

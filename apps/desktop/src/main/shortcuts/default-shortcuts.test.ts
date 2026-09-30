@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { resolveDefaultShortcuts } from "./default-shortcuts";
 
 describe("resolveDefaultShortcuts", () => {
-  it("uses the Alt-based move accelerators and CommandOrControl toggles on macOS", () => {
+  it("uses the Command+Option move accelerators and CommandOrControl toggles on macOS", () => {
     expect(resolveDefaultShortcuts("darwin")).toEqual({
-      moveWidgetUp: "Alt+Up",
-      moveWidgetDown: "Alt+Down",
-      moveWidgetLeft: "Alt+Left",
-      moveWidgetRight: "Alt+Right",
+      moveWidgetUp: "Command+Alt+Up",
+      moveWidgetDown: "Command+Alt+Down",
+      moveWidgetLeft: "Command+Alt+Left",
+      moveWidgetRight: "Command+Alt+Right",
       toggleClickThrough: "CommandOrControl+M",
       captureScreenshot: "CommandOrControl+Return",
       previousAnswer: "CommandOrControl+[",

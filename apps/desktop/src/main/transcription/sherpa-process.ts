@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
+import { bundledEnginesDirectory, preferBundled } from "./bundled-engines";
 import { findFreePort, type EngineProcessHandle } from "./engine-process";
 
 /**
@@ -43,19 +44,30 @@ export interface StartSherpaServerOptions {
   findFreePort?: () => Promise<number>;
 }
 
-export function sherpaBinaryPath(userData: string): string {
-  return join(
-    userData,
-    "runtimes",
-    "sherpa-onnx",
-    SHERPA_VERSION,
-    "bin",
-    "sherpa-onnx-offline-websocket-server",
-  );
+/**
+ * The signed app's own copy first (ADR-0024), then the development install
+ * under `userData`. Both keep the upstream `bin/` + `lib/` layout because the
+ * server finds `libonnxruntime.dylib` through its `@loader_path/../lib` rpath.
+ */
+function sherpaRoot(userData: string, resourcesPath: string | undefined): string {
+  const engines = bundledEnginesDirectory(resourcesPath);
+  const bundled = engines && join(engines, "sherpa-onnx");
+  const development = join(userData, "runtimes", "sherpa-onnx", SHERPA_VERSION);
+  return preferBundled(bundled, development);
 }
 
-export function sherpaLibraryPath(userData: string): string {
-  return join(userData, "runtimes", "sherpa-onnx", SHERPA_VERSION, "lib");
+export function sherpaBinaryPath(
+  userData: string,
+  resourcesPath: string | undefined = process.resourcesPath,
+): string {
+  return join(sherpaRoot(userData, resourcesPath), "bin", "sherpa-onnx-offline-websocket-server");
+}
+
+export function sherpaLibraryPath(
+  userData: string,
+  resourcesPath: string | undefined = process.resourcesPath,
+): string {
+  return join(sherpaRoot(userData, resourcesPath), "lib");
 }
 
 export function parakeetModelDirectory(userData: string): string {
