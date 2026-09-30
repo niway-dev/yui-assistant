@@ -112,17 +112,24 @@ export const DEFAULT_REASONING_MODE: ReasoningMode = "local-llama";
  * consumers on 2026-09-25: every call — an Ask, a recap, and the Settings
  * "Test" button alike — came back `404 NOT_FOUND`, "This model
  * models/gemini-2.5-flash is no longer available to new users. Please update
- * your code to use models/gemini-3.8-flash". The id below is Google's own
- * named successor from that error, not a guess.
+ * your code to use models/gemini-3.8-flash".
  *
- * It is a Gemini 3 model, which changes one call-site detail: the thinking
- * knob is `thinkingConfig.thinkingLevel` ("low" | "medium" | "high"; medium
- * is the default), not 2.5's `thinkingConfig.thinkingBudget`, which Gemini 3
- * accepts only for backwards compatibility. See `verify-gemini-key.ts`.
+ * That named successor was the first replacement, and it did not hold.
+ * `gemini-3.8-flash` is Google's newest, most capable Flash model, and every
+ * recorded call to it on 2026-09-28 and 2026-09-29 returned `503 UNAVAILABLE`,
+ * "This model is currently experiencing high demand". The default is now
+ * `gemini-3.5-flash`: a stable model from the previous generation, which
+ * Google's model list calls the "legacy baseline". A default has to answer
+ * every time. Being the best model when it answers matters less.
+ *
+ * It is still a Gemini 3 model, so the thinking knob is
+ * `thinkingConfig.thinkingLevel` (medium is the default), not 2.5's
+ * `thinkingConfig.thinkingBudget`, which Gemini 3 accepts only for backwards
+ * compatibility. See `verify-gemini-key.ts`.
  *
  * Decision record: `docs/adr/0026-gemini-default-model-follows-provider-retirement.md`.
  */
-export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.8-flash";
+export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.5-flash";
 
 export interface TranscriptionPreferences {
   transcriptionMode: TranscriptionMode;
