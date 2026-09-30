@@ -10,7 +10,12 @@ export {
 } from "./settings-validation";
 export { PLATFORMS, isPlatform, platformFromNodePlatform } from "./platform";
 export type { Platform } from "./platform";
-export { SHORTCUT_ACTIONS, SHORTCUT_DEFINITIONS, isShortcutAction } from "./shortcuts";
+export {
+  RETIRED_DEFAULT_SHORTCUTS,
+  SHORTCUT_ACTIONS,
+  SHORTCUT_DEFINITIONS,
+  isShortcutAction,
+} from "./shortcuts";
 export type { ShortcutAction, ShortcutDefinition, ShortcutSettings } from "./shortcuts";
 export {
   AUDIO_MODES,

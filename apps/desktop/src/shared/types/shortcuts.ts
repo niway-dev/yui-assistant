@@ -116,8 +116,10 @@ export interface ShortcutDefinition {
  * `CommandOrControl+…`: Electron's own cross-platform accelerator token
  * resolves to Cmd on macOS and Ctrl on Windows/Linux from a single string,
  * so both platform columns are identical for that action — unlike the move
- * actions, which use a literally different modifier per platform (`Alt` vs
- * `Control`).
+ * actions, which use a literally different chord per platform
+ * (`Command+Alt` vs `Control`). On macOS they were `Alt` alone until the
+ * owner asked for them back: a global `Option+Arrow` steals word-by-word
+ * cursor movement from every text field on the system.
  *
  * Phase 7's five additions all use `CommandOrControl+…` too, for the same
  * reason — `09` §8's own table gives one accelerator per action, not a
@@ -137,28 +139,28 @@ export interface ShortcutDefinition {
 export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
   {
     action: "moveWidgetUp",
-    macAccelerator: "Alt+Up",
+    macAccelerator: "Command+Alt+Up",
     otherAccelerator: "Control+Up",
     label: "shortcuts.moveWidgetUp.label",
     description: "shortcuts.moveWidgetUp.description",
   },
   {
     action: "moveWidgetDown",
-    macAccelerator: "Alt+Down",
+    macAccelerator: "Command+Alt+Down",
     otherAccelerator: "Control+Down",
     label: "shortcuts.moveWidgetDown.label",
     description: "shortcuts.moveWidgetDown.description",
   },
   {
     action: "moveWidgetLeft",
-    macAccelerator: "Alt+Left",
+    macAccelerator: "Command+Alt+Left",
     otherAccelerator: "Control+Left",
     label: "shortcuts.moveWidgetLeft.label",
     description: "shortcuts.moveWidgetLeft.description",
   },
   {
     action: "moveWidgetRight",
-    macAccelerator: "Alt+Right",
+    macAccelerator: "Command+Alt+Right",
     otherAccelerator: "Control+Right",
     label: "shortcuts.moveWidgetRight.label",
     description: "shortcuts.moveWidgetRight.description",
@@ -243,3 +245,16 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     description: "shortcuts.askAboutTheCall.description",
   },
 ];
+
+/**
+ * macOS move-action defaults the app used to ship. `settings.json` persists
+ * every accelerator, not only the ones a person rebound, so changing a default
+ * alone never reaches an existing install: a stored value equal to a retired
+ * default is read as "never rebound" and replaced with the current default.
+ */
+export const RETIRED_DEFAULT_SHORTCUTS: Readonly<Partial<Record<ShortcutAction, string>>> = {
+  moveWidgetUp: "Alt+Up",
+  moveWidgetDown: "Alt+Down",
+  moveWidgetLeft: "Alt+Left",
+  moveWidgetRight: "Alt+Right",
+};

@@ -17,10 +17,10 @@ import { SettingsStore } from "./settings-store";
 const OTHER_LLM_MODEL_ID = LLM_CATALOG.models.find((m) => m.id !== DEFAULT_LLM_MODEL_ID)!.id;
 
 const DEFAULT_SHORTCUTS: ShortcutSettings = {
-  moveWidgetUp: "Alt+Up",
-  moveWidgetDown: "Alt+Down",
-  moveWidgetLeft: "Alt+Left",
-  moveWidgetRight: "Alt+Right",
+  moveWidgetUp: "Command+Alt+Up",
+  moveWidgetDown: "Command+Alt+Down",
+  moveWidgetLeft: "Command+Alt+Left",
+  moveWidgetRight: "Command+Alt+Right",
   toggleClickThrough: "CommandOrControl+M",
   captureScreenshot: "CommandOrControl+Return",
   previousAnswer: "CommandOrControl+[",
@@ -110,7 +110,7 @@ describe("SettingsStore", () => {
     settings.shortcuts.moveWidgetUp = "Control+Up";
 
     expect(s.get().theme).toBe("system");
-    expect(s.get().shortcuts.moveWidgetUp).toBe("Alt+Up");
+    expect(s.get().shortcuts.moveWidgetUp).toBe(DEFAULT_SHORTCUTS.moveWidgetUp);
   });
 
   it("writes valid JSON to disk", () => {
@@ -208,6 +208,27 @@ describe("SettingsStore", () => {
       );
 
       expect(store().get().shortcuts).not.toHaveProperty("emergencyErase");
+    });
+
+    it("upgrades a stored retired default to the current one, and keeps a real rebinding", () => {
+      writeFileSync(
+        filePath,
+        JSON.stringify({
+          locale: "en",
+          theme: "system",
+          shortcuts: {
+            ...DEFAULT_SHORTCUTS,
+            moveWidgetLeft: "Alt+Left",
+            moveWidgetRight: "Alt+Right",
+            moveWidgetUp: "Control+Shift+Up",
+          },
+        }),
+      );
+
+      expect(store().get().shortcuts).toEqual({
+        ...DEFAULT_SHORTCUTS,
+        moveWidgetUp: "Control+Shift+Up",
+      });
     });
   });
 
