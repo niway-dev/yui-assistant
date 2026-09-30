@@ -1,5 +1,5 @@
 import type { MutableRefObject } from "react";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
@@ -354,7 +354,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(input).not.toBeDisabled();
   });
 
-  it("the Ask button stays disabled with no question typed, and disables again while a run is in flight, keeping its label", async () => {
+  it("the primary button is a live Assist me while empty, becomes Ask once text is typed, and disables while a run is in flight, keeping its label", async () => {
     const user = userEvent.setup();
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
@@ -363,15 +363,34 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     renderWithProviders(<AskPanel />);
 
     const input = await waitForComposerReady();
-    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+    const composerRow = within(input.parentElement!);
+    expect(composerRow.getByRole("button", { name: "Assist me" })).not.toBeDisabled();
+    expect(composerRow.queryByRole("button", { name: "Ask" })).not.toBeInTheDocument();
 
     await user.type(input, "hi");
-    expect(screen.getByRole("button", { name: "Ask" })).not.toBeDisabled();
+    expect(composerRow.getByRole("button", { name: "Ask" })).not.toBeDisabled();
 
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    // The label stays "Ask" while asking (composer cleanup plan, PR 1) — the
-    // in-flight state is the pending row's, not a second copy on this button.
-    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+    await user.click(composerRow.getByRole("button", { name: "Ask" }));
+    // The label stays "Ask" while asking (composer cleanup plan, PR 1) even
+    // though sending emptied the input — the in-flight state is the pending
+    // row's, not a second copy on this button.
+    expect(composerRow.getByRole("button", { name: "Ask" })).toBeDisabled();
+  });
+
+  it("the primary button sends an assist-me action with a null question when the composer is empty", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.click(within(input.parentElement!).getByRole("button", { name: "Assist me" }));
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ action: "assist-me", question: null });
+    expect(within(input.parentElement!).getByRole("button", { name: "Assist me" })).toBeDisabled();
   });
 
   /**
@@ -514,7 +533,11 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
       const input = await screen.findByPlaceholderText(/ask something/i);
       await waitFor(() => expect(input).toBeDisabled());
-      expect(screen.getByRole("button", { name: t.submit })).toBeDisabled();
+      // Empty composer: the primary button reads "Assist me", and it is
+      // disabled for having no session, not for being empty.
+      expect(
+        within(input.parentElement!).getByRole("button", { name: "Assist me" }),
+      ).toBeDisabled();
 
       expect(state.askCalls).toHaveLength(0);
     });
