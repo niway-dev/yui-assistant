@@ -397,6 +397,7 @@
     "cloud": "Cloud, your keys",
     "cloudHint": "Transcription stays on this Mac. Your answer provider receives the transcript and attached context.",
     "cloudProfileOverride": "This profile keeps answers on this Mac",
+    "cloudProfileConfidential": "This profile is confidential, so answers stay on this Mac",
     "notBuilt": "Not built yet",
     "profile": "Profile",
     "profileSummary": "{notes, plural, one {# note} other {# notes}} · {items, plural, one {# checklist item} other {# checklist items}}",

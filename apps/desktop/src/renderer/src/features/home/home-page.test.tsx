@@ -183,6 +183,19 @@ describe("HomePage", () => {
       const thisMac = screen.getByRole("button", { name: "This Mac" });
       expect(thisMac).toBeEnabled();
     });
+
+    // D13: `resolveReasoningMode` forces a confidential profile local with no
+    // `model:` override at all, so Cloud must not look reachable for it either.
+    it("disables Cloud with the confidentiality reason when the profile is confidential", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", confidential: true }],
+      });
+      renderHome();
+
+      const cloud = await screen.findByRole("button", { name: /Cloud, your keys/ });
+      await waitFor(() => expect(cloud).toBeDisabled());
+      expect(cloud).toHaveAccessibleName(new RegExp(t.cloudProfileConfidential));
+    });
   });
 
   it("offers every engine-and-model pair, with Gemini Live drawn but disabled", async () => {

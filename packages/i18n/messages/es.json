@@ -397,6 +397,7 @@
     "cloud": "Nube, tus claves",
     "cloudHint": "La transcripción se queda en esta Mac. Tu proveedor de respuestas recibe la transcripción y el contexto adjunto.",
     "cloudProfileOverride": "Este perfil mantiene las respuestas en esta Mac",
+    "cloudProfileConfidential": "Este perfil es confidencial, así que las respuestas se quedan en esta Mac",
     "notBuilt": "Aún no disponible",
     "profile": "Perfil",
     "profileSummary": "{notes, plural, one {# nota} other {# notas}} · {items, plural, one {# elemento de la lista} other {# elementos de la lista}}",

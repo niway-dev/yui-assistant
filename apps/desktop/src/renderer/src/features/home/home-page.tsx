@@ -312,6 +312,14 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   // "Answers run on" is currently set to, so Cloud must be disabled — with
   // this reason — whether or not the draft happens to be on Cloud already.
   const profileForcesLocal = profileLocalOverrideEntry !== null;
+  // D13: a confidential profile is forced to `local-llama` at runtime
+  // (`resolveReasoningMode`), so Cloud is just as unreachable for it — and the
+  // reason shown is the confidentiality, not a model override.
+  const cloudBlockedReason: MessageKey | undefined = selectedProfile?.confidential
+    ? "home.cloudProfileConfidential"
+    : profileForcesLocal
+      ? "home.cloudProfileOverride"
+      : undefined;
 
   // P2-c (review): the draft's own selected model, whether or not
   // `llmModels.list()` currently reports it as ready to run — falls back to
@@ -394,8 +402,8 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                       // answers on this Mac no matter what this row says
                       // (ADR-0015 "Model precedence") — Cloud stays
                       // reachable in the UI only when it could actually run.
-                      disabled: profileForcesLocal,
-                      note: profileForcesLocal ? t("home.cloudProfileOverride") : undefined,
+                      disabled: cloudBlockedReason !== undefined,
+                      note: cloudBlockedReason ? t(cloudBlockedReason) : undefined,
                     },
                   ]}
                 />
