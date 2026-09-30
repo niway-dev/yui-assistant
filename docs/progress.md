@@ -7499,3 +7499,29 @@ run yet. Branch `wip/composer-and-bundled-engines`.
   work.
 - The quick-actions row still has a ghost "Assist me" that duplicates the
   primary button while the composer is empty.
+
+## Gemini answers from the next model when one fails (2026-09-30)
+
+**Status:** code done, unit-tested; not yet exercised against the live API.
+
+### What was built
+
+- A Gemini request coalesces over a model chain: `gemini-3.5-flash`, then
+  `gemini-3.6-flash`, then `gemini-3.5-flash-lite`, one attempt each. It moves on
+  for a retired (`404`), overloaded (`503`/`500`) or rate-limited (`429`) model,
+  and only before any text or tool call has streamed. Asks, recaps and digests
+  all get it. ADR-0026 amended, ADR-0027's open problem updated.
+- A retired model says so, instead of "Try again in a moment".
+
+### Why
+
+A real interview on 2026-09-30 lost every Ask: first to the retired
+`gemini-2.5-flash` (a stale branch was checked out), then to a `503` on
+`gemini-3.5-flash`.
+
+### Not done
+
+- The fallback ids are not verified against the API; a wrong one costs a round
+  trip, not an answer. The owner's four React interview questions are the live
+  check.
+- No fallback to local reasoning when every Gemini model fails.

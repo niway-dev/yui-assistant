@@ -131,6 +131,32 @@ export const DEFAULT_REASONING_MODE: ReasoningMode = "local-llama";
  */
 export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.5-flash";
 
+/**
+ * Tried in order, one attempt each, when the requested model fails because it
+ * is retired, overloaded or rate-limited, before any answer text has
+ * streamed. A live call cannot wait out a provider spike: on 2026-09-30 a real
+ * interview lost every Ask, first to a retired model (`404`) and then to a
+ * `503` "high demand" on the default itself. Separate models have separate
+ * capacity, so the next one usually answers.
+ *
+ * Ordered by what the answer should be: a same-tier Flash first, the faster
+ * and lighter Flash-Lite last. No Pro model: it is slower than a live answer
+ * can afford. An id Google does not serve simply fails with `404` and the
+ * chain moves on. Decision record: ADR-0026's 2026-09-30 amendment.
+ */
+export const GEMINI_FALLBACK_MODEL_IDS: readonly string[] = [
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+];
+
+/**
+ * The models one Gemini request tries: the requested one, then every fallback
+ * that is not the requested one, without repeats.
+ */
+export function geminiModelChain(requested: string): string[] {
+  return [requested, ...GEMINI_FALLBACK_MODEL_IDS.filter((id) => id !== requested)];
+}
+
 export interface TranscriptionPreferences {
   transcriptionMode: TranscriptionMode;
 }
