@@ -1,5 +1,6 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
@@ -225,22 +226,25 @@ describe("Widget — pause and stop", () => {
     installSessionApi();
     await renderWidget(widgetProps({ paused: true }));
 
-    expect(screen.getByText(t.paused)).toBeInTheDocument();
+    // Two places say "Paused" now — the timer's own tag and Yui's status
+    // label (`Widget — Yui's status` covers the latter directly) — so this
+    // scopes to the timer, which is what the test originally meant.
+    expect(within(screen.getByTestId("widget-timer")).getByText(t.paused)).toBeInTheDocument();
   });
 
   /**
-   * Collapsed, the count is all that fits: the sentence is a second line, and
-   * a second line does not fit a 52px window — it grew the bar past its own
-   * bounds and came out clipped. Stop's accessible name still carries the
-   * whole thing, on both states.
+   * The count used to also ride inline on Stop itself while collapsed. That
+   * bare number is gone now — Yui's status label carries the context instead
+   * (spec "Yui becomes the session's status indicator") — but Stop's
+   * accessible name still says in full what pressing it would discard.
    */
-  it("reads the pending count on Stop, without the sentence that will not fit", async () => {
+  it("keeps the pending-count wording on Stop's name, with no visible number on the button", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ processing: 3 }));
 
     const stop = screen.getByRole("button", { name: "Stop (3 processing)" });
     expect(stop).toBeInTheDocument();
-    expect(stop).toHaveTextContent("3");
+    expect(stop).not.toHaveTextContent(/\d/);
     expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
   });
 
@@ -352,5 +356,127 @@ describe("Widget — what the window is exposing", () => {
       "data-exposure",
       "capture-visible",
     );
+  });
+});
+
+/**
+ * Yui replaces the bare pending count as the bar's status indicator (spec
+ * "Yui becomes the session's status indicator"). Deriving the right status
+ * from `askStatus`/`processing`/`paused` is `session-status.test.ts`'s own
+ * job in isolation; these prove the widget actually wires that derivation up
+ * and renders it, and that clicking it does what the spec says.
+ */
+describe("Widget — Yui's status", () => {
+  it("shows Listening by default, with no visible number anywhere on the bar", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+
+    const status = screen.getByTestId("widget-status");
+    expect(status).toHaveAttribute("data-status", "listening");
+    expect(status).toHaveTextContent(t.statusListening);
+    expect(screen.queryByText(/^\d+$/)).not.toBeInTheDocument();
+  });
+
+  it("shows Paused, reusing the same word the timer's own paused tag uses", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ paused: true }));
+
+    const status = screen.getByTestId("widget-status");
+    expect(status).toHaveAttribute("data-status", "paused");
+    expect(status).toHaveTextContent(t.paused);
+  });
+
+  it("shows Transcribing while segments are queued or in flight, with the count moved to its accessible name", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ processing: 3 }));
+
+    const status = screen.getByTestId("widget-status");
+    expect(status).toHaveAttribute("data-status", "transcribing");
+    expect(status).toHaveTextContent(t.statusTranscribing);
+    expect(status).toHaveAccessibleName("Transcribing 3 segments — Stop would discard them");
+  });
+
+  it("shows Thinking once an ask starts streaming, even while segments are also transcribing", async () => {
+    const state = installSessionApi();
+    await renderWidget(widgetProps({ processing: 2 }));
+
+    act(() => state.emitAskChunk("ask-1", { type: "text-delta", text: "Hi" }));
+
+    const status = screen.getByTestId("widget-status");
+    await waitFor(() => expect(status).toHaveAttribute("data-status", "thinking"));
+    expect(status).toHaveTextContent(t.statusThinking);
+  });
+
+  it("shows Something failed once the ask errors", async () => {
+    const state = installSessionApi();
+    await renderWidget(widgetProps());
+
+    act(() => state.emitAskChunk("ask-1", { type: "error", message: "boom" }));
+
+    const status = screen.getByTestId("widget-status");
+    await waitFor(() => expect(status).toHaveAttribute("data-status", "failed"));
+    expect(status).toHaveTextContent(t.statusFailed);
+  });
+
+  describe("clicking it", () => {
+    it("opens the panel when it is not already visible", async () => {
+      const user = userEvent.setup();
+      installSessionApi();
+      const props = widgetProps({ panelVisible: false });
+      await renderWidget(props);
+
+      await user.click(screen.getByTestId("widget-status"));
+
+      expect(props.onTogglePanel).toHaveBeenCalledTimes(1);
+    });
+
+    it("does nothing when the panel is already visible", async () => {
+      const user = userEvent.setup();
+      installSessionApi();
+      const props = widgetProps({ panelVisible: true });
+      await renderWidget(props);
+
+      await user.click(screen.getByTestId("widget-status"));
+
+      expect(props.onTogglePanel).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * A small harness that keeps `panelVisible` as its own state, flipped by a
+   * plain button — so the *same* `Widget` instance receives the new prop,
+   * exactly as `WidgetSurface` re-rendering it with main's broadcast would.
+   * Remounting a fresh `Widget` per `panelVisible` value would reset its
+   * internal ask status along with it, which is not what happens for real.
+   */
+  function PanelVisibilityHarness(props: Omit<WidgetProps, "panelVisible">) {
+    const [panelVisible, setPanelVisible] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setPanelVisible(true)}>
+          simulate-panel-shown
+        </button>
+        <Widget {...props} panelVisible={panelVisible} />
+      </>
+    );
+  }
+
+  it("shows Answer ready once the ask completes, and clears it once the panel is shown", async () => {
+    const user = userEvent.setup();
+    const state = installSessionApi();
+    renderWithProviders(<PanelVisibilityHarness {...widgetProps()} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    act(() => state.emitAskChunk("ask-1", { type: "done", text: "42", finishReason: "stop" }));
+
+    const status = screen.getByTestId("widget-status");
+    await waitFor(() => expect(status).toHaveAttribute("data-status", "ready"));
+    expect(status).toHaveTextContent(t.statusReady);
+
+    await user.click(screen.getByRole("button", { name: "simulate-panel-shown" }));
+
+    await waitFor(() => expect(status).toHaveAttribute("data-status", "listening"));
   });
 });

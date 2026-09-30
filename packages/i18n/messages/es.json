@@ -475,7 +475,13 @@
     "pausedNote": "En pausa desde {time}. No se está capturando nada.",
     "badgeVisible": "Visible",
     "badgeClickThrough": "Clics",
-    "recording": "Grabando"
+    "recording": "Grabando",
+    "statusListening": "Escuchando",
+    "statusTranscribing": "Transcribiendo…",
+    "statusThinking": "Pensando…",
+    "statusReady": "Respuesta lista",
+    "statusFailed": "Algo falló",
+    "statusTranscribingHint": "Transcribiendo {count} segmentos — Detener los descartaría"
   },
   "panel": {
     "answers": "Pregunta a Yui",
