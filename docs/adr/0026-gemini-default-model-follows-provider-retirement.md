@@ -1,7 +1,8 @@
 # ADR 0026 — The default Gemini model is a stable one, and the thinking knob follows the model's generation
 
 - **Status:** accepted by the product owner (2026-09-29), then **amended the same
-  day**. The default moved again, from `gemini-3.8-flash` to `gemini-3.5-flash`
+  day**, and amended again on 2026-09-30 with a model chain (see the first
+  Amendment below). The default moved again, from `gemini-3.8-flash` to `gemini-3.5-flash`
   (see the Amendment below). The first decision was implemented in #81. The
   amendment is verified by unit tests and type checks, and live by the product
   owner: on 2026-09-29 the Settings **Test** button answered on
@@ -10,6 +11,46 @@
 - **Amends:** D9, the shipped default-model choice that
   `packages/overlay-core/src/reasoning-selection.ts` cites for
   `DEFAULT_GEMINI_MODEL_ID`. D12, the per-profile `model:` override, is unchanged.
+
+## Amendment (2026-09-30): a model chain, because one model is not enough in a live call
+
+**Decision.** A Gemini request tries `geminiModelChain(model)`: the requested
+model, then `GEMINI_FALLBACK_MODEL_IDS` (`gemini-3.6-flash`, then
+`gemini-3.5-flash-lite`), one attempt each. It moves on only when the failure is
+the model's own — `404` retired, `503`/`500` overloaded, `429` rate-limited — and
+only before any answer text or tool call has reached the caller. A bad key, a
+rejected request or a failure after text has streamed is reported as before. This
+reverses the non-goal "automatic fallback to another model" below.
+
+**Why.** On 2026-09-30 a real interview lost every Ask twice over: first to the
+retired `gemini-2.5-flash` (the app was running a stale branch), then, on current
+code, to a `503` "high demand" on `gemini-3.5-flash` itself. The reopen condition
+below asks for _persistent_ `503`s on the default, and one is not persistent. The
+owner reopened it anyway, on the product need: during a live call an Ask that
+fails has no second chance, and a default model alone cannot promise to answer.
+
+**Why these models.** Separate models draw on separate capacity, so the next one
+usually answers when one is saturated. A same-tier Flash comes first so the
+answer is comparable; Flash-Lite, the fastest and lightest, is last. No Pro model:
+it is too slow for a live answer.
+
+**Consequences.**
+
+- The same chain covers Asks, recaps and session digests, since all three go
+  through `createGeminiProvider`.
+- A saturated or retired model costs one extra round trip before the answer. The
+  log names each hop (`provider.fallback`) and the model that answered
+  (`provider.answered_by`).
+- **The two fallback ids are not verified against the API.** They are taken from
+  the names Google's Gemini app shows (3.6 Flash, 3.5 Flash-Lite). An id the API
+  does not serve fails with `404`, which the chain treats as "move on", so a wrong
+  id costs a round trip, never an answer.
+- A retired model now reads "This Gemini model is no longer available. Update the
+  app to use a current model." instead of "Try again in a moment", which could
+  never have worked.
+
+**Not decided here:** falling back to local reasoning when every Gemini model
+fails. It needs a downloaded local model, and it is slower.
 
 ## Amendment (2026-09-29): `gemini-3.5-flash`, because a default has to answer
 
@@ -160,8 +201,8 @@ emits any text.
   latency and cost. It is a product trade-off (answer quality against speed
   during a live call) and needs its own measurement.
 - Migrating stored per-profile overrides.
-- Automatic fallback to another model when the default is retired or overloaded.
-  ADR-0027 records the overload case as an open problem.
+- ~~Automatic fallback to another model when the default is retired or
+  overloaded.~~ Reversed by the 2026-09-30 amendment.
 - Adopting the Interactions API.
 
 ## Reopen when
