@@ -7499,3 +7499,32 @@ run yet. Branch `wip/composer-and-bundled-engines`.
   work.
 - The quick-actions row still has a ghost "Assist me" that duplicates the
   primary button while the composer is empty.
+
+## Yui UI refresh: widget status, Chicha palette, honest "Answers run on" (2026-09-30)
+
+**Status:** code done and verified by `bun run verify`; not yet looked at in
+the running app. Branch `feat/yui-ui-refresh`.
+
+### What was built
+
+- **Yui is the widget's status.** The bare pending-segment count on Stop is
+  gone. Yui's face, a coloured dot and a short label say Listening, Paused,
+  Transcribing…, Thinking…, Answer ready or Something failed; clicking her
+  opens the panel. Ask status comes from the `ask:chunk` broadcast every
+  window already receives — no new IPC. Capture failures do not drive the
+  failed state yet: there is no transient capture-failure event.
+- **Chicha semantic palette** in `theme.css`, plus `--status-thinking` and
+  `--status-success`. Error text uses `#FF4D6F` (derived from `#FF1744`,
+  which fails 4.5:1 on its own quiet tint).
+- **"Answers run on"** replaces the decorative "Runs on" row and writes
+  `reasoningMode`; Answers lists only that side's models; Transcript states it
+  always runs on this Mac. Cloud is disabled for a profile with a local
+  `model:` override or `confidential: true`.
+- **The app is called Yui** (ADR-0028). `appId` unchanged; `userData` pinned
+  to `…/Application Support/desktop`.
+
+### Not done
+
+- The landing web app (TanStack Start + i18n) waits for its spec.
+- Home colours two notes by row position (`:nth-child`); reordering Home's
+  rows moves the colour with it.
