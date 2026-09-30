@@ -4,7 +4,8 @@
     "errorBody": "This panel stopped responding. Closing and reopening it usually fixes it."
   },
   "common": {
-    "appName": "Invisible Assistant",
+    "appName": "Yui",
+    "appTagline": "Call assistant",
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -229,7 +230,7 @@
   },
   "onboarding": {
     "title": "Onboarding",
-    "welcomeTitle": "Set up Invisible Assistant",
+    "welcomeTitle": "Set up Yui",
     "welcomeDescription": "A couple of quick permission checks — each one shows the real result from your operating system.",
     "micTitle": "Microphone",
     "micDescription": "Used to capture what you say, labelled as \"me\" in the transcript.",

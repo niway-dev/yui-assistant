@@ -4,7 +4,8 @@
     "errorBody": "Este panel dejó de responder. Cerrarlo y volver a abrirlo suele arreglarlo."
   },
   "common": {
-    "appName": "Invisible Assistant",
+    "appName": "Yui",
+    "appTagline": "Asistente virtual",
     "save": "Guardar",
     "cancel": "Cancelar",
     "delete": "Eliminar",
@@ -229,7 +230,7 @@
   },
   "onboarding": {
     "title": "Configuración inicial",
-    "welcomeTitle": "Configura Invisible Assistant",
+    "welcomeTitle": "Configura Yui",
     "welcomeDescription": "Un par de verificaciones rápidas de permisos — cada una muestra el resultado real de tu sistema operativo.",
     "micTitle": "Micrófono",
     "micDescription": "Se usa para capturar lo que dices, etiquetado como «yo» en la transcripción.",

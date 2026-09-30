@@ -41,7 +41,7 @@ const SESSIONS: SessionSummary[] = [
  * it lives in.
  */
 function navItemFor(label: string): HTMLElement {
-  const el = within(screen.getByRole("navigation", { name: "Invisible Assistant" }))
+  const el = within(screen.getByRole("navigation", { name: "Yui" }))
     .getByText(label)
     .closest("button");
   if (!el) throw new Error(`no <button> ancestor for nav label "${label}"`);

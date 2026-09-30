@@ -1,4 +1,4 @@
-# desktop — Invisible Assistant
+# desktop — Yui
 
 The desktop overlay: a memory assistant for live conversations (meetings, interviews) that
 listens, watches and accumulates context quietly, and answers only when asked. See
@@ -178,7 +178,7 @@ shortcut for.
 from a terminal or IDE, macOS attributes every TCC request (Microphone, Screen Recording) to that
 parent app — so "Electron" never appears in System Settings, and what the app's permission checks
 report is whatever cmux/Cursor/Terminal has been granted. Grant those two to your terminal to test
-capture in dev; the packaged app (`bun run package:dev` → `dist/mac-arm64/Invisible Assistant.app`)
+capture in dev; the packaged app (`bun run package:dev` → `dist/mac-arm64/Yui.app`)
 has its own identity and icon in those lists. System audio deliberately stays under the Screen
 Recording permission (`docs/adr/0011-macos-system-audio-under-screen-recording.md`), so those two
 grants are all capture needs. `bun run test:e2e:capture` proves it end to end on a machine where

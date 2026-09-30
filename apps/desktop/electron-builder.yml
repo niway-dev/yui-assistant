@@ -4,11 +4,17 @@
 # what macOS keys TCC (Screen Recording/Microphone) permission entries on, per
 # the built app's Info.plist. Real values (not `com.example.desktop`/`Desktop`
 # placeholders), so `package:dev`/`package:mac` builds show up in System
-# Settings' privacy panels as "Invisible Assistant" with the real app icon
-# instead of an unlabelled, generically-iconed entry — see
-# docs/progress.md's permission-identity note.
+# Settings' privacy panels with the real app icon instead of an unlabelled,
+# generically-iconed entry — see docs/progress.md's permission-identity note.
+#
+# `productName` is the display name only (Dock, menu bar, Finder, this file's
+# own `${productName}` substitutions below) — ADR-0028. `appId` stays
+# `com.invisibleassistant.desktop` on purpose: it is what macOS keys TCC
+# permissions on, and Electron's default `userData` directory name is pinned
+# explicitly in `src/main/index.ts` regardless of either value, so renaming
+# the display name here cannot move a user's data to an empty folder.
 appId: com.invisibleassistant.desktop
-productName: Invisible Assistant
+productName: Yui
 directories:
   buildResources: build
 files:
@@ -75,10 +81,10 @@ mac:
   # kept anyway: harmless, and required the day that path is re-enabled.
   extendInfo:
     NSMicrophoneUsageDescription: >-
-      Invisible Assistant listens during a live conversation so it can build a
+      Yui listens during a live conversation so it can build a
       transcript, on your explicit request.
     NSAudioCaptureUsageDescription: >-
-      Invisible Assistant captures system/call audio during a live
+      Yui captures system/call audio during a live
       conversation so it can build a transcript, on your explicit request.
   # electron-builder@26: `notarize` is a boolean — the older {teamId} object is
   # rejected by the schema. Notarization activates only when the APPLE_API_* env
