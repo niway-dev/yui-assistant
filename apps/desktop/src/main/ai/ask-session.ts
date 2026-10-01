@@ -61,6 +61,7 @@ import {
   writeEvidence,
   type AskEvidenceSnapshot,
 } from "./evidence-store";
+import { ASK_OVERALL_TIMEOUT_MS, EXPLAIN_FIRST_CHUNK_TIMEOUT_MS } from "./ask-deadlines";
 import { runProviderStream } from "./provider-stream";
 
 /**
@@ -349,6 +350,8 @@ export async function* runAsk(
     model: result.modelId,
     systemPrompt: assembled.stablePrefix,
     messages: [{ role: "user", content }],
+    // A live answer: the first word has to land within seconds of asking.
+    reasoningEffort: "low",
   };
 
   log("info", "ask.started", {
@@ -617,6 +620,8 @@ async function* runExplain(
         content: `${actionQuestion(EXPLAIN_INSTRUCTION, request.question)}${toolSection}`,
       },
     ],
+    // Asked for after the answer, to go deeper: depth over speed.
+    reasoningEffort: "medium",
   };
 
   log("info", "explain.started", {
@@ -643,7 +648,11 @@ async function* runExplain(
     port: result.port,
     providerRequest,
     signal,
-    deadlines: deps.deadlines,
+    deadlines:
+      deps.deadlines ??
+      (result.reasoningMode === "local-llama"
+        ? undefined
+        : { firstChunkMs: EXPLAIN_FIRST_CHUNK_TIMEOUT_MS, overallMs: ASK_OVERALL_TIMEOUT_MS }),
     onFirstChunk: () => log("info", "explain.first_chunk", { explanationId, ms: elapsed() }),
     onTimeout: (kind) =>
       log("error", "explain.timeout", { explanationId, parentAskId, ms: elapsed(), kind }),

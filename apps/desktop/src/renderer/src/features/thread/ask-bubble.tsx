@@ -150,9 +150,9 @@ function AskBubbleImpl({
         <AnswerMarkdown text={row.answer} />
       ) : (
         <>
-          <p className={`${styles.pending} ${styles.faceRow}`}>
+          <p className={`${styles.pending} ${styles.faceRow}`} role="status">
             <YuiFace state="thinking" size={20} />
-            {t("thread.answerPending")}
+            <span className={styles.thinkingText}>{t("thread.answerPending")}</span>
           </p>
           {searching && <p className={styles.pending}>{t("ask.toolCallNotice")}</p>}
           {decision ? (
@@ -201,7 +201,12 @@ function AskBubbleImpl({
             ) : pendingExplanation ? (
               <ExplanationBlock text={pendingExplanation} />
             ) : (
-              <p className={styles.pending}>{t("thread.explanationPending")}</p>
+              // Same "still working" row as a pending answer: an explanation
+              // thinks at `medium` and can be silent for tens of seconds.
+              <p className={`${styles.pending} ${styles.faceRow}`} role="status">
+                <YuiFace state="thinking" size={20} />
+                <span className={styles.thinkingText}>{t("thread.explanationPending")}</span>
+              </p>
             )}
           </div>
         )}

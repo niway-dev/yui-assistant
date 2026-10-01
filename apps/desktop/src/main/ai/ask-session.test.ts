@@ -1007,6 +1007,8 @@ describe("runAsk explain", () => {
     expect(seen!.messages[1]).toEqual({ role: "assistant", content: "ORIGINAL" });
     expect(seen!.messages[2]!.content).toContain(EXPLAIN_INSTRUCTION);
     expect(seen!.messages[2]!.content).toContain('searchProfileNotes({"query":"q"})');
+    // Depth over speed: an explanation is asked for after the answer.
+    expect(seen!.reasoningEffort).toBe("medium");
     const appended = eventLog.append.mock.calls.at(-1)![0];
     expect(appended).toMatchObject({
       kind: "explanation",
@@ -1519,6 +1521,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
   function recordingProvider(): {
     resolveProvider: AskProviderResolver;
     transcript: () => string;
+    request: () => ProviderRequest | undefined;
   } {
     let captured: ProviderRequest | undefined;
     const port: ProviderPort = {
@@ -1530,6 +1533,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
       },
     };
     return {
+      request: () => captured,
       resolveProvider: fakeAskProviderResolver(async () => ({
         ok: true,
         port,
@@ -1545,6 +1549,29 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
       },
     };
   }
+
+  it("asks a live answer to think at low effort, so its first word lands within seconds", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const provider = recordingProvider();
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "How do you fetch in React?" },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: provider.resolveProvider,
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+        },
+        "ask-low",
+        unaborted(),
+      ),
+    );
+
+    expect(provider.request()?.reasoningEffort).toBe("low");
+  });
 
   it("prepares the context before reading events, and excludes what was spoken after the cutoff", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });

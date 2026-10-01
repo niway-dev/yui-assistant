@@ -12,6 +12,31 @@
   `packages/overlay-core/src/reasoning-selection.ts` cites for
   `DEFAULT_GEMINI_MODEL_ID`. D12, the per-profile `model:` override, is unchanged.
 
+## Amendment (2026-10-01): live answers think at `low`, explanations at `medium`
+
+**Decision.** `ProviderRequest.reasoningEffort` carries how much the model may
+think. Every live Ask (`ask`, `assist-me`, `analyze-screen`) sends `low`; an
+Explain sends `medium` and waits up to 60 s for its first word instead of 20.
+Gemini maps it to `thinkingConfig.thinkingLevel`; Flash-Lite models get no knob.
+Recaps and digests are unchanged (provider default). This settles the non-goal
+"Tuning `thinkingLevel` for Asks" below, which was waiting on a measurement.
+
+**The measurement (2026-10-01, owner's log).** At the default level,
+`gemini-3.5-flash` spent 542 and 662 hidden thinking tokens on two simple
+interview answers, and the first visible word took 6.5 s and 10.6 s. An Explain
+on the same model sent nothing for 20 s and was cut off by the first-chunk
+deadline (`explain.timeout`, `kind: first-chunk`); a thinking model is silent
+until it has finished thinking. `gemini-3.5-flash-lite` reported zero thinking
+tokens.
+
+**Trade-off, chosen by the owner.** A live answer is useful only if it lands
+while the question is still on the table, so it trades depth for speed. An
+explanation is asked for after the answer, to go deeper, so it keeps the depth
+and gets a longer wait.
+
+**Not verified yet:** how much `low` actually cuts the first-word latency. The
+owner's four React interview questions are the check.
+
 ## Amendment (2026-09-30): a model chain, because one model is not enough in a live call
 
 **Decision.** A Gemini request tries `geminiModelChain(model)`: the requested
@@ -197,9 +222,7 @@ emits any text.
 
 ## Non-goals
 
-- Tuning `thinkingLevel` for Asks. Setting `low` on the Ask path would cut
-  latency and cost. It is a product trade-off (answer quality against speed
-  during a live call) and needs its own measurement.
+- ~~Tuning `thinkingLevel` for Asks.~~ Decided by the 2026-10-01 amendment.
 - Migrating stored per-profile overrides.
 - ~~Automatic fallback to another model when the default is retired or
   overloaded.~~ Reversed by the 2026-09-30 amendment.

@@ -88,6 +88,24 @@ function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
 
 export interface GeminiTextAdapterConfig {
   client: GeminiSdkClient;
+  /** `ProviderRequest.reasoningEffort`, mapped to Gemini 3's `thinkingLevel`. */
+  reasoningEffort?: "low" | "medium";
+}
+
+/**
+ * The thinking level to send, or `undefined` to send none. Measured on
+ * 2026-10-01: `gemini-3.5-flash` at its default level spent 540–660 hidden
+ * thinking tokens and 6.5–10.6 s before the first visible word of a simple
+ * interview answer, and an Explain thought past the 20 s first-chunk deadline.
+ * Flash-Lite models reported no thinking tokens at all, so they get no knob
+ * rather than one that could be rejected.
+ */
+export function geminiThinkingLevel(
+  model: string,
+  effort: "low" | "medium" | undefined,
+): "low" | "medium" | undefined {
+  if (effort === undefined || model.includes("-lite")) return undefined;
+  return effort;
 }
 
 /**
@@ -231,6 +249,14 @@ function extractSystemInstruction(
     .join("\n\n");
 }
 
+function thinkingConfigFor(
+  model: string,
+  effort: "low" | "medium" | undefined,
+): { thinkingConfig?: { thinkingLevel: "low" | "medium" } } {
+  const thinkingLevel = geminiThinkingLevel(model, effort);
+  return thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {};
+}
+
 export class GeminiTextAdapter implements AnyTextAdapter {
   readonly kind = "text" as const;
   readonly name = "gemini" as const;
@@ -247,9 +273,11 @@ export class GeminiTextAdapter implements AnyTextAdapter {
   lastFailure: GeminiFailureKind | null = null;
 
   private readonly client: GeminiSdkClient;
+  private readonly reasoningEffort: "low" | "medium" | undefined;
 
   constructor(config: GeminiTextAdapterConfig, model: string) {
     this.client = config.client;
+    this.reasoningEffort = config.reasoningEffort;
     this.model = model;
   }
 
@@ -277,6 +305,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
             ? { systemInstruction: extractSystemInstruction(options) }
             : {}),
           ...(functionDeclarations.length > 0 ? { tools: [{ functionDeclarations }] } : {}),
+          ...thinkingConfigFor(this.model, this.reasoningEffort),
         },
       });
 

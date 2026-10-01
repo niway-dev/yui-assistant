@@ -61,6 +61,14 @@ export interface ProviderRequest {
   systemPrompt: string;
   /** The conversation turn(s) to send. v1 sends exactly one user message per Ask (D15: "a single entry point for asking") — this stays an array so a future multi-turn Ask can extend it without a port-shape change. */
   messages: ProviderMessage[];
+  /**
+   * How much the model may think before it answers, for a provider that
+   * exposes the knob. `low` for live answers, where the first word has to
+   * arrive within seconds; `medium` for an explanation the person asked for,
+   * where depth matters more than speed. Absent: the provider's own default.
+   * A provider without the knob ignores it.
+   */
+  reasoningEffort?: "low" | "medium";
 }
 
 /**

@@ -240,7 +240,10 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
     ): AsyncIterable<ProviderStreamEvent> {
       const chain = geminiModelChain(request.model);
       for (const [index, model] of chain.entries()) {
-        const adapter = new GeminiTextAdapter({ client: config.client }, model);
+        const adapter = new GeminiTextAdapter(
+          { client: config.client, reasoningEffort: request.reasoningEffort },
+          model,
+        );
         const next = chain[index + 1];
         let yielded = false;
         for await (const event of runOnModel(request, adapter, signal)) {
@@ -253,13 +256,14 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
             failure !== null &&
             failure !== "other";
           if (retryable) {
-            log("warn", "provider.fallback", { from: model, to: next, reason: failure });
+            log("warn", "provider.fallback", { model, nextModel: next, reason: failure });
             break;
           }
           yielded = true;
           yield event;
           if (event.type === "done") {
-            if (index > 0) log("info", "provider.answered_by", { model, requested: request.model });
+            if (index > 0)
+              log("info", "provider.answered_by", { model, requestedModel: request.model });
             return;
           }
           if (event.type === "error") return;

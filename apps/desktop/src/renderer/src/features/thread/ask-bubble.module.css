@@ -45,6 +45,35 @@
   gap: 0.5rem;
 }
 
+/* "Still working" for a wait the model gives no output during: thinking
+   happens before the first word and can take tens of seconds, and a still
+   line reads as frozen. A light band sweeps across the words. The global
+   reduced-motion rule (theme.css) stops it, leaving plain t2 text. */
+.thinkingText {
+  background: linear-gradient(
+    90deg,
+    var(--ov-t2) 0%,
+    var(--ov-t2) 35%,
+    var(--ov-t1) 50%,
+    var(--ov-t2) 65%,
+    var(--ov-t2) 100%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: thinking-sweep 1.8s linear infinite;
+}
+
+@keyframes thinking-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
 .explanation {
   margin-top: 0.5rem;
   border-left: 2px solid var(--ov-line);
