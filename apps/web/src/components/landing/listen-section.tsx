@@ -11,7 +11,7 @@ export function ListenSection() {
       <div className="grid gap-10 md:grid-cols-2 md:items-center">
         <div className="max-w-[840px]">
           <Eyebrow color="call">{t("eyebrow")}</Eyebrow>
-          <h2 className="mt-3 text-3xl font-bold tracking-tighter text-foreground md:text-6xl">
+          <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] leading-[1.05] text-foreground md:text-6xl">
             {t("headline")}
           </h2>
           <p className="mt-4 text-base font-medium text-foreground/90">{t("lead")}</p>

@@ -49,7 +49,7 @@ export function UnderstandSection() {
 
         <div className="order-1 max-w-[840px] md:order-2">
           <Eyebrow color="thinking">{t("eyebrow")}</Eyebrow>
-          <h2 className="mt-3 text-3xl font-bold tracking-tighter text-foreground md:text-6xl">
+          <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] leading-[1.05] text-foreground md:text-6xl">
             {t("headline")}
           </h2>
           <p className="mt-4 max-w-[480px] text-base text-muted-foreground">{t("body")}</p>

@@ -127,6 +127,14 @@ body {
   inset: 0;
   z-index: -1;
   pointer-events: none;
+  /* Fades the glow layer itself to transparent at its own top and bottom
+     edge, so where one wrapper's box ends and the next section's begins
+     there is no visible seam — without this, the `::before` is simply
+     clipped by `inset: 0` at a hard rectangular boundary, and if the
+     radial gradient hasn't fully faded out by then (it usually hasn't),
+     that boundary shows as a straight line. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 85%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 85%, transparent);
 }
 
 .page-glow::before {

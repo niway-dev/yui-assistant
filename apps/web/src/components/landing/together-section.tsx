@@ -6,7 +6,7 @@ export function TogetherSection() {
 
   return (
     <section className="mx-auto max-w-[1100px] px-4 py-20 text-center md:py-28">
-      <h2 className="mx-auto max-w-[640px] text-3xl font-bold tracking-tighter text-foreground md:text-6xl">
+      <h2 className="mx-auto max-w-[640px] text-3xl font-bold tracking-[-0.035em] leading-[1.05] text-foreground md:text-6xl">
         {t("headline")}
       </h2>
 

@@ -17,7 +17,7 @@ export function Hero() {
             {t("chip")}
           </div>
 
-          <h1 className="text-5xl font-bold tracking-tighter text-foreground md:text-[88px] md:leading-[0.95]">
+          <h1 className="text-5xl font-bold tracking-[-0.04em] leading-[1.05] text-foreground md:text-[88px] md:leading-[1.0]">
             {t("headlineLine1")}
             <br />
             <span className="font-serif italic text-brand-text">{t("headlineAccent")}</span>

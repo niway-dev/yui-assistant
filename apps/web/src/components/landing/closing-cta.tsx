@@ -13,7 +13,7 @@ export function ClosingCta() {
         <YuiMascot variant="closed" size={72} />
       </div>
 
-      <h2 className="mx-auto mt-6 max-w-[640px] text-3xl font-bold tracking-tighter text-foreground md:text-6xl">
+      <h2 className="mx-auto mt-6 max-w-[640px] text-3xl font-bold tracking-[-0.035em] leading-[1.05] text-foreground md:text-6xl">
         {t("headline")}
       </h2>
       <p className="mt-4 text-lg text-foreground/90">

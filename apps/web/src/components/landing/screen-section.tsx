@@ -18,7 +18,7 @@ export function ScreenSection() {
       <div className="grid gap-10 md:grid-cols-2 md:items-center">
         <div className="max-w-[840px]">
           <Eyebrow color="screen">{t("eyebrow")}</Eyebrow>
-          <h2 className="mt-3 text-3xl font-bold tracking-tighter text-foreground md:text-6xl">
+          <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] leading-[1.05] text-foreground md:text-6xl">
             {t("headline")}
           </h2>
           <p className="mt-4 max-w-[520px] text-base text-muted-foreground">{t("body")}</p>

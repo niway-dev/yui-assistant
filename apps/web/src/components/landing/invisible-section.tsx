@@ -23,7 +23,7 @@ export function InvisibleSection() {
     <section className="mx-auto max-w-[1100px] px-4 py-20 md:py-28">
       <div className="mx-auto max-w-[640px] text-center">
         <Eyebrow color="grey">{t("eyebrow")}</Eyebrow>
-        <h2 className="mt-3 text-3xl font-bold tracking-tighter text-foreground md:text-6xl">
+        <h2 className="mt-3 text-3xl font-bold tracking-[-0.035em] leading-[1.05] text-foreground md:text-6xl">
           {t("headlineLead")}
           <br />
           <span className="font-serif italic text-brand-text">{t("headlineAccent")}</span>
