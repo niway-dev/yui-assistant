@@ -500,5 +500,138 @@
     "recapsEmpty": "No recap yet. Press Recap to summarise the conversation so far.",
     "recapCoverage": "{start}–{end}",
     "recapExpand": "Details"
+  },
+  "landing": {
+    "meta": {
+      "title": "Yui — your call assistant",
+      "description": "Yui listens to your call, understands the context, and helps you answer — without showing up on your shared screen."
+    },
+    "nav": {
+      "brand": "Yui",
+      "linkHowItWorks": "How it works",
+      "linkPrivacy": "Privacy",
+      "linkDownload": "Download",
+      "cta": "Download for Mac",
+      "switchLocale": "Switch language"
+    },
+    "hero": {
+      "chip": "Yui for macOS",
+      "headlineLine1": "You talk.",
+      "headlineAccent": "Yui keeps up.",
+      "body": "Yui listens to you and your computer, understands what was just said, and helps you answer with the context that matters — without showing up on your shared screen.",
+      "ctaPrimary": "Download Yui for Mac",
+      "ctaSecondary": "See Yui in action",
+      "finePrint": "Free during beta · Apple silicon · Runs locally or with your own keys",
+      "mockWidgetTime": "12:48",
+      "mockYou": "YOU",
+      "mockThem": "THEM",
+      "mockCallTitle": "Acme renewal — video call",
+      "mockAvatarInitials": "MR",
+      "mockAvatarName": "Marina Reyes",
+      "mockThreadTitle": "Thread",
+      "mockThreadStatus": "Listening",
+      "mockMarinaLabel": "MARINA",
+      "mockMarinaLine": "If we grow to 60 seats mid-term, what happens to the price?",
+      "mockYouLabel": "YOU",
+      "mockYouLine": "Good question — one sec."
+    },
+    "listen": {
+      "eyebrow": "Listen",
+      "headline": "Yui hears both sides.",
+      "lead": "Your microphone. Your computer audio. One live conversation.",
+      "body": "Yui transcribes both sides while the call happens, keeping the conversation available as context when you need help.",
+      "youLabel": "YOU",
+      "themLabel": "THEM",
+      "line1Time": "12:31",
+      "line1": "Them — And if we grow to 60 seats mid-term?",
+      "line2Time": "12:36",
+      "line2": "You — Then we'd want to lock the rate now."
+    },
+    "understand": {
+      "eyebrow": "Understand",
+      "headline": "Not just a transcript.",
+      "transcriptLine1Time": "12:04",
+      "transcriptLine1": "Them — Our board wants a multi-year deal before Q4.",
+      "transcriptLine2Time": "12:18",
+      "transcriptLine2": "You — We can do two years if the seat count holds.",
+      "transcriptLine3Time": "12:44",
+      "transcriptLine3": "Them — What would that do to the price?",
+      "answerPrompt": "What should I answer?",
+      "answerBody": "They want a multi-year deal that survives growth. Offer two years at S/ 34 a seat, with the rate holding up to 60 seats.",
+      "thinkingLabel": "Thinking",
+      "body": "Yui keeps track of what was just discussed and uses reasoning models to understand the conversation around your question.",
+      "closingLead": "Ask",
+      "closingAccent": "“What should I answer?”",
+      "closingTail": "and Yui already knows what led up to it."
+    },
+    "context": {
+      "eyebrow": "Your context",
+      "headline": "Bring what you already know.",
+      "body": "Give Yui notes and documents before the call. When you need an answer, Yui can combine what you're hearing now with the material you already had.",
+      "filePricingName": "pricing.md",
+      "filePricingSize": "2 KB",
+      "fileInterviewName": "interview-notes.md",
+      "fileInterviewSize": "6 KB",
+      "fileAcmeName": "acme-context.pdf",
+      "fileAcmeSize": "4 pages"
+    },
+    "screen": {
+      "eyebrow": "Screen",
+      "headline": "Sometimes the answer is right in front of you.",
+      "body": "Show Yui what you're looking at. A slide. An error. A question. A dashboard. Capture the screen and ask about what's actually in front of you.",
+      "dashboardTitle": "Churn by segment · Q3",
+      "dashboardTag": "dashboard",
+      "segmentEdu": "Edu",
+      "segmentGov": "Gov",
+      "segmentSmb": "SMB",
+      "segmentMid": "Mid",
+      "segmentEnt": "Ent",
+      "quote": "“Look at this.”",
+      "answerBody": "SMB churn is about double the rest. That's the bar they're pointing at — ask what changed for small teams in Q3."
+    },
+    "together": {
+      "headline": "Yui brings the pieces together.",
+      "cardListen": "What they're saying.",
+      "cardContextFilePricing": "pricing.md",
+      "cardContextFileNotes": "notes.md",
+      "cardContext": "What you already know.",
+      "cardScreen": "What's on your screen.",
+      "closingLead": "One question.",
+      "closingAccent": "The context is already there."
+    },
+    "invisible": {
+      "eyebrow": "Invisible",
+      "headlineLead": "Yui is there for you.",
+      "headlineAccent": "Not for everyone else.",
+      "body": "The widget and assistant panel stay outside your screen capture at the system level. Keep your call on screen. Keep Yui to yourself.",
+      "themPanelTitle": "What they see · Your shared screen",
+      "themPanelBadge": "You're sharing this screen",
+      "youPanelTitle": "What you see · Yui sits on top, just for you",
+      "widgetTime": "12:48"
+    },
+    "privacy": {
+      "eyebrow": "Privacy",
+      "headline": "Your call doesn't start until you say so.",
+      "checklistItem1": "No recording before Start.",
+      "checklistItem2": "Pause actually pauses.",
+      "checklistItem3": "Local models stay local.",
+      "checklistItem4": "Your own API keys stay yours.",
+      "checklistItem5": "Sessions can live as files on your Mac."
+    },
+    "closing": {
+      "headline": "Bring Yui to your next call.",
+      "lead": "You handle the conversation.",
+      "accent": "Yui handles the context.",
+      "cta": "Download Yui for Mac",
+      "finePrint": "macOS · Apple silicon · free during beta"
+    },
+    "footer": {
+      "brand": "Yui",
+      "privacy": "Privacy",
+      "copyright": "© 2026 Yui"
+    },
+    "mascot": {
+      "alt": "Yui's mascot"
+    }
   }
 }

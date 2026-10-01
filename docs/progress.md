@@ -7568,3 +7568,94 @@ the running app. Branch `feat/yui-ui-refresh`.
 - Logs: `explanationId`, `parentAskId` and the fallback's `nextModel` /
   `requestedModel` are now kept verbatim instead of reduced to `…Chars`, so an
   explain record can be tied to its answer and a fallback names its models.
+
+## Yui landing site: `apps/web`, 10 sections, EN/ES prerendered (2026-10-01)
+
+**Status:** code done, `bun run verify` passes; not deployed, not visually
+reviewed against the design beyond the HTML/CSS described below.
+
+### What was built
+
+- A new `apps/web` (package name `web`): TanStack Start + React 19 + Tailwind
+  v4, built as prerendered static HTML with no server data, no auth and no
+  oRPC — `vite.config.ts`'s `tanstackStart({ prerender: { enabled: true,
+crawlLinks: true } })`. `bun run --cwd apps/web build` emits
+  `dist/client/index.html`, `dist/client/en/index.html` and
+  `dist/client/es/index.html`. Deployed the same shape as `apps/web-hono`
+  (Cloudflare Workers static assets), minus the SSR fallback and the API
+  service binding it doesn't need.
+- All 10 sections from issue #86, in order: sticky nav, hero, LISTEN,
+  UNDERSTAND (mirrored), YOUR CONTEXT, SCREEN, Together, INVISIBLE, PRIVACY,
+  closing CTA, footer — `apps/web/src/components/landing/`. A web-only
+  `YuiMascot` copies the `BLOB` path from
+  `apps/desktop/src/renderer/src/ui/yui-face.tsx` (comment names the source)
+  in the dark treatment the issue specifies, with `open`/`closed`/`sparks`
+  variants — kept as a sibling component, not a shared one, since the issue
+  leaves "are the two mascots one character?" as its own open question.
+- i18n: reused `@invisible-assistant/i18n` as-is (ADR-0004), no second
+  library. Routes `/en` and `/es`, plus `/` which renders the English page
+  (chosen over a redirect, so every route is a complete static document).
+  Landing copy lives under a new `landing.*` namespace in both
+  `packages/i18n/messages/{en,es}.json`; the parity test passes. Spanish is a
+  natural rewrite, not a literal translation; "Yui" stays untranslated.
+  `src/lib/locale-routing.ts` maps a pathname to its locale and computes the
+  nav's EN/ES switch target, with its own unit tests.
+- Styling: the Llimp'i Chicha palette as Tailwind v4 `@theme` tokens in
+  `apps/web/src/styles/theme.css` — the one Tailwind source for this app (hub:
+  `web/tailwind-v4-split-css-cascade.md`). Geist + Geist Mono + Instrument
+  Serif italic (for the accent phrases), reduced-motion-aware CSS animations
+  for the UNDERSTAND section's thinking dots and the waveform bars, and an
+  `IntersectionObserver`-backed `useReveal` hook for the scroll fade/slide-up.
+- Copy adjustments applied as directed: the SCREEN quote is "Look at this." /
+  "Mira esto." (no voice wake word), every Download button reads
+  `DOWNLOAD_URL` from `apps/web/src/config.ts` (currently `#download`, with a
+  comment explaining there is no signed build yet), and the INVISIBLE section
+  carries a code comment flagging the macOS 15+ ScreenCaptureKit claim as
+  pending verification (issue #86's own checklist item).
+- SEO: title, meta description, OG tags and en/es/x-default hreflang
+  alternates, built per-route in `src/lib/seo.ts` from the same `landing.meta`
+  catalog keys — verified in the actual prerendered HTML, not just at the
+  component level.
+- A smoke test (`apps/web/src/components/landing/__tests__/landing-page.test.tsx`)
+  renders the full landing page in both locales and asserts exactly one `h1`
+  with the right headline and that every "Download" button points at
+  `DOWNLOAD_URL`, plus the locale-routing unit tests. `apps/web` is wired into
+  root `verify` the same way every other workspace package is (turbo
+  auto-discovers its `check-types`/`test` scripts; `lint`/`format` already
+  scan the whole repo).
+
+### A real bug found along the way
+
+`@invisible-assistant/i18n` declares `"react": "^19"` as a loose peer
+dependency, while every app in this repo pins an exact `"19.2.3"`. Bun's
+isolated linker resolved that loose range to a different patch (`19.2.4`) for
+i18n's own `node_modules`, so `use-intl` (nested inside it) rendered with a
+second React instance — "Invalid hook call" the moment a test actually
+mounted `<I18nProvider>`. `apps/desktop/vitest.config.ts`'s renderer project
+already works around exactly this with `resolve.dedupe` plus
+`test.server.deps.inline: [/use-intl/]` (not the top-level, dev-server
+`server` key — the bug in an earlier draft of `apps/web/vitest.config.ts` was
+putting it there, where Vitest never reads it). `apps/web/vitest.config.ts`
+now carries the same fix with a comment pointing at the sibling config. The
+underlying version mismatch itself is unfixed — it would reappear for any
+new workspace package that renders `<I18nProvider>` under test.
+
+### Not done
+
+- `DOWNLOAD_URL` is still the placeholder (`#download`) — no signed public
+  build exists yet (same gap `publish.url` has in the desktop updater
+  config). `SITE_URL` in `apps/web/src/config.ts` is also a placeholder
+  domain, used only so OG/hreflang tags are valid absolute URLs; replace both
+  before the first real deploy.
+- The macOS 15+ "stays outside your screen capture at the system level" claim
+  ships as designed (owner-approved default) but is unverified against
+  ScreenCaptureKit — flagged in code at the INVISIBLE section, not resolved.
+- Not deployed to Cloudflare; `wrangler deploy` has not been run. No real
+  domain, so hreflang/OG absolute URLs point at a placeholder.
+- Visual review was HTML/CSS-level only (prerendered output inspected with
+  `curl` against a `vite preview` server, and the generated class lists read
+  by hand) — no screenshot or browser-rendered comparison against the issue's
+  mocks.
+- The connector lines from each Together-section card into the mascot are a
+  short decorative gradient tick, not literal curved paths into the mascot's
+  position a few rows below — called out in that component's own comment.

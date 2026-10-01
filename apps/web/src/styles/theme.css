@@ -1,0 +1,161 @@
+/*
+ * Yui landing site — the Llimp'i Chicha palette as Tailwind v4 theme tokens.
+ *
+ * This is the one Tailwind source for this app (see the hub's
+ * web/tailwind-v4-split-css-cascade.md): `@invisible-assistant/web-ui`
+ * contributes its component source (scanned below via `@source`) and base
+ * shadcn token *names*, but this file is the only place those names get
+ * redefined for Yui, exactly the same technique apps/desktop's theme.css
+ * uses to retint the same component set without touching a single
+ * component.
+ *
+ * Palette (same source as apps/desktop/src/renderer/src/assets/theme.css):
+ *   Background          #0D0B10   the ground every section sits on
+ *   Brand / primary      #7A00FF  Yui, the primary CTA fill — FILL ONLY, never small text
+ *   Brand as text         #C3A6FF accent labels, the italic serif accent phrase
+ *   Screen / capture       #FF1E8C the SCREEN section's eyebrow and quote
+ *   Listening / call        #00E5FF the LISTEN section's eyebrow and waveform
+ *   Thinking                #FFE600 the UNDERSTAND section's "thinking" dots
+ *   Success                  #00FF85 the PRIVACY checklist's checkmarks
+ *   Warning                   #FFC400 reserved, not used on this page yet
+ *   Error                      #FF1744 reserved, not used on this page yet
+ */
+
+@import "@invisible-assistant/web-ui/styles.css";
+
+/* Normal weights; Instrument Serif ships only 400 (and 400 italic) by design
+   — it is used exclusively for the accent phrase, always italic. */
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+@source "../components/**/*.tsx";
+@source "../routes/**/*.tsx";
+
+:root {
+  /* Base surface tokens, overridden for the whole site — there is no light
+     mode: a translucent light surface over the mock call window reads just
+     as unreadable here as it does in the app itself. */
+  --background: #0d0b10;
+  --foreground: #f2f2f4;
+  --card: rgba(122, 0, 255, 0.07);
+  --card-foreground: #f2f2f4;
+  --popover: #180a28;
+  --popover-foreground: #f2f2f4;
+  --primary: #7a00ff; /* fill only — 3.05:1 on the ground as text, fails contrast */
+  --primary-foreground: #ffffff;
+  --secondary: rgba(255, 255, 255, 0.05);
+  --secondary-foreground: #f2f2f4;
+  --muted: rgba(255, 255, 255, 0.09);
+  --muted-foreground: rgba(255, 255, 255, 0.72);
+  --accent: rgba(255, 255, 255, 0.13);
+  --accent-foreground: #f2f2f4;
+  --destructive: #ff4d6f;
+  --border: rgba(255, 255, 255, 0.17);
+  --input: rgba(255, 255, 255, 0.17);
+  --ring: #c3a6ff;
+  --radius: 14px;
+}
+
+@theme inline {
+  /* Chicha accents, each with exactly one meaning on this page — reused from
+     apps/desktop/src/renderer/src/assets/theme.css's own comment: violet
+     stays the identity, pink is "your screen", cyan is "the call". */
+  --color-brand-text: #c3a6ff; /* "Brand as text" — the italic serif accent phrase */
+  --color-call: #00e5ff; /* "Listening / call" — LISTEN section */
+  --color-screen: #ff1e8c; /* "Screen / capture" — SCREEN section */
+  --color-thinking: #ffe600; /* "Thinking" — UNDERSTAND section's dots, never a warning */
+  --color-success: #00ff85; /* PRIVACY section's checkmarks */
+  --color-warning: #ffc400;
+  --color-error: #ff1744;
+  --color-eyebrow-grey: rgba(255, 255, 255, 0.5); /* INVISIBLE / PRIVACY eyebrows */
+
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+
+  /* Soft radial glows behind the sections (hero description's "ground and
+     glow"), as theme tokens so any section can reuse them without
+     redeclaring the colour stops. */
+  --color-glow-magenta: #ff1e8c;
+  --color-glow-violet: #7a00ff;
+  --color-glow-amber: #ffc400;
+}
+
+/* The three fixed background glows (magenta top-left, violet top-right,
+   amber mid-right), applied once on <body> rather than per-section so they
+   drift softly behind the whole page instead of resetting at each
+   section's edge. Opacity is intentionally low — they are atmosphere, never
+   something that competes with body text contrast. */
+body {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(
+      900px 600px at 0% 0%,
+      color-mix(in srgb, var(--color-glow-magenta) 22%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 600px at 100% 0%,
+      color-mix(in srgb, var(--color-glow-violet) 26%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      800px 700px at 100% 45%,
+      color-mix(in srgb, var(--color-glow-amber) 14%, transparent),
+      transparent 65%
+    );
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+/* Scroll-reveal: cards fade/slide up as they enter the viewport (see
+   components/landing/use-reveal.ts). Disabled under reduced motion by
+   simply never applying the hidden starting state. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal="pending"] {
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity 500ms var(--ease, ease-out),
+      transform 500ms var(--ease, ease-out);
+  }
+
+  [data-reveal="visible"] {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes yui-thinking-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .yui-thinking-dot {
+    animation: yui-thinking-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes yui-waveform-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.6);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .yui-waveform-bar {
+    animation: yui-waveform-pulse 1.6s ease-in-out infinite;
+  }
+}

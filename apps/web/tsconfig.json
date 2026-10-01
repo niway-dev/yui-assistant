@@ -1,0 +1,11 @@
+{
+  "extends": "@invisible-assistant/config/tsconfig.web.json",
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"],
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  }
+}
