@@ -1,1 +1,276 @@
+/*
+ * Yui landing site — the Llimp'i Chicha palette as Tailwind v4 theme tokens.
+ *
+ * This is the one Tailwind source for this app (see the hub's
+ * web/tailwind-v4-split-css-cascade.md): `@invisible-assistant/web-ui`
+ * contributes its component source (scanned below via `@source`) and base
+ * shadcn token *names*, but this file is the only place those names get
+ * redefined for Yui, exactly the same technique apps/desktop's theme.css
+ * uses to retint the same component set without touching a single
+ * component.
+ *
+ * Ported from apps/web/src/styles/theme.css when the landing moved into this
+ * app (the template's own auth/todos pages render under the shadcn defaults
+ * these overrides replace — see docs/adr/0029-web-hono-serves-the-landing.md).
+ *
+ * Palette (same source as apps/desktop/src/renderer/src/assets/theme.css):
+ *   Background          #0D0B10   the ground every section sits on
+ *   Brand / primary      #7A00FF  Yui, the primary CTA fill — FILL ONLY, never small text
+ *   Brand as text         #C3A6FF accent labels, the italic serif accent phrase
+ *   Screen / capture       #FF1E8C the SCREEN section's eyebrow and quote
+ *   Listening / call        #00E5FF the LISTEN section's eyebrow and waveform
+ *   Thinking                #FFE600 the UNDERSTAND section's "thinking" dots
+ *   Success                  #00FF85 the PRIVACY checklist's checkmarks
+ *   Warning                   #FFC400 reserved, not used on this page yet
+ *   Error                      #FF1744 reserved, not used on this page yet
+ */
+
 @import "@invisible-assistant/web-ui/styles.css";
+
+/* Normal weights; Instrument Serif ships only 400 (and 400 italic) by design
+   — it is used exclusively for the accent phrase, always italic. */
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+@source "./components/**/*.tsx";
+@source "./routes/**/*.tsx";
+
+:root {
+  /* Base surface tokens, overridden for the whole site — there is no light
+     mode: a translucent light surface over the mock call window reads just
+     as unreadable here as it does in the app itself. */
+  --background: #0d0b10;
+  --foreground: #f2f2f4;
+  --card: rgba(122, 0, 255, 0.07);
+  --card-foreground: #f2f2f4;
+  --popover: #180a28;
+  --popover-foreground: #f2f2f4;
+  --primary: #7a00ff; /* fill only — 3.05:1 on the ground as text, fails contrast */
+  --primary-foreground: #ffffff;
+  --secondary: rgba(255, 255, 255, 0.05);
+  --secondary-foreground: #f2f2f4;
+  --muted: rgba(255, 255, 255, 0.09);
+  --muted-foreground: rgba(255, 255, 255, 0.72);
+  --accent: rgba(255, 255, 255, 0.13);
+  --accent-foreground: #f2f2f4;
+  --destructive: #ff4d6f;
+  --border: rgba(255, 255, 255, 0.17);
+  --input: rgba(255, 255, 255, 0.17);
+  --ring: #c3a6ff;
+  --radius: 14px;
+}
+
+@theme inline {
+  /* Chicha accents, each with exactly one meaning on this page — reused from
+     apps/desktop/src/renderer/src/assets/theme.css's own comment: violet
+     stays the identity, pink is "your screen", cyan is "the call". */
+  --color-brand-text: #c3a6ff; /* "Brand as text" — the italic serif accent phrase */
+  --color-call: #00e5ff; /* "Listening / call" — LISTEN section */
+  --color-screen: #ff1e8c; /* "Screen / capture" — SCREEN section */
+  --color-thinking: #ffe600; /* "Thinking" — UNDERSTAND section's dots, never a warning */
+  --color-success: #00ff85; /* PRIVACY section's checkmarks */
+  --color-warning: #ffc400;
+  --color-error: #ff1744;
+  --color-eyebrow-grey: rgba(255, 255, 255, 0.5); /* INVISIBLE / PRIVACY eyebrows */
+
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+
+  /* Geist for every section (the hub's "one Tailwind source" rule means
+     redeclaring these here, in this app's own @theme block, is the only
+     reliable way to win — see packages/web-ui/src/index.ts's comment for
+     the duplicate-stylesheet bug that silently dropped this earlier). */
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  /* Soft radial glows behind the sections (hero description's "ground and
+     glow"), as theme tokens so any section can reuse them without
+     redeclaring the colour stops. */
+  --color-glow-magenta: #ff1e8c;
+  --color-glow-violet: #7a00ff;
+  --color-glow-amber: #ffc400;
+}
+
+body {
+  background-color: var(--background);
+  font-family: var(--font-sans);
+}
+
+/* Large, clearly visible soft glows that recur down the page rather than
+ * one faint pass pinned to the first viewport (issue #86's "ground and
+ * glow" drifts behind every section, not just the hero). Three layers:
+ *
+ * 1. `.page-glow` on the hero/closing wrapper — magenta top-left, violet
+ *    top-right, amber mid-right, the literal hero description.
+ * 2. `.section-glow-violet` wraps LISTEN + UNDERSTAND.
+ * 3. `.section-glow-magenta` wraps SCREEN + Together.
+ *
+ * Each is `position: relative` with a `::before` pseudo-element painting the
+ * gradient behind that wrapper's own content (not `background-attachment:
+ * fixed`, which only ever paints the first viewport and never recurs on a
+ * page this tall).
+ */
+.page-glow,
+.section-glow-violet,
+.section-glow-magenta {
+  /* `z-index: 0` (not just `position: relative`) matters: without a z-index
+     here, this element creates no stacking context of its own, so the
+     `::before`'s `z-index: -1` below resolves against the nearest ancestor
+     that DOES have one — which can be all the way up at <body>, painting
+     the glow behind body's own opaque background-color and making it
+     invisible instead of merely "behind this element's text". */
+  position: relative;
+  z-index: 0;
+}
+
+.page-glow::before,
+.section-glow-violet::before,
+.section-glow-magenta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* Fades the glow layer itself to transparent at its own top and bottom
+     edge, so where one wrapper's box ends and the next section's begins
+     there is no visible seam — without this, the `::before` is simply
+     clipped by `inset: 0` at a hard rectangular boundary, and if the
+     radial gradient hasn't fully faded out by then (it usually hasn't),
+     that boundary shows as a straight line. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 85%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 85%, transparent);
+}
+
+.page-glow::before {
+  background-image:
+    radial-gradient(
+      1100px 750px at -5% -10%,
+      color-mix(in srgb, var(--color-glow-magenta) 40%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      1000px 700px at 105% -5%,
+      color-mix(in srgb, var(--color-glow-violet) 42%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 800px at 110% 55%,
+      color-mix(in srgb, var(--color-glow-amber) 26%, transparent),
+      transparent 65%
+    );
+}
+
+.section-glow-violet::before {
+  background-image: radial-gradient(
+    1000px 800px at 50% 10%,
+    color-mix(in srgb, var(--color-glow-violet) 28%, transparent),
+    transparent 65%
+  );
+}
+
+.section-glow-magenta::before {
+  background-image:
+    radial-gradient(
+      900px 700px at -5% 30%,
+      color-mix(in srgb, var(--color-glow-magenta) 30%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      900px 700px at 105% 70%,
+      color-mix(in srgb, var(--color-glow-violet) 24%, transparent),
+      transparent 62%
+    );
+}
+
+/* The mascot's violet glow (issue #86: "the mascot has a violet glow behind
+ * it", Together section). A blurred radial gradient behind the SVG rather
+ * than an SVG drop-shadow filter — a filter clips hard at the tight viewBox
+ * edge and reads as a ring instead of a soft glow. */
+.yui-mascot-glow {
+  position: relative;
+}
+
+.yui-mascot-glow::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  z-index: -1;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-glow-violet) 55%, transparent),
+    transparent 70%
+  );
+  filter: blur(16px);
+}
+
+/*
+ * Scroll-reveal: cards fade/slide up as they enter the viewport.
+ *
+ * Pure CSS (`animation-timeline: view()`), not the IntersectionObserver
+ * version this shipped with originally. That JS version started every
+ * `.reveal` element at `opacity: 0` in the *prerendered* markup itself
+ * (the hook's initial state) and depended on React hydrating, attaching an
+ * observer, and that observer's callback firing before anything painted —
+ * confirmed empirically to race and lose under headless-Chrome screenshot
+ * tooling (`--virtual-time-budget` fast-forwards timers, not real
+ * hydration/compositor work), leaving whole sections permanently invisible.
+ * A CSS scroll-driven animation needs no JS at all, so there is no race:
+ * content is visible the instant it's laid out, full stop, and `@supports`
+ * below is the only thing gating the animation itself (never the content).
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: yui-reveal-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 25%;
+    }
+  }
+}
+
+@keyframes yui-reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes yui-thinking-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .yui-thinking-dot {
+    animation: yui-thinking-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes yui-waveform-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.6);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .yui-waveform-bar {
+    animation: yui-waveform-pulse 1.6s ease-in-out infinite;
+  }
+}

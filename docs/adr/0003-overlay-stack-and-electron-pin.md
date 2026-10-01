@@ -1,6 +1,7 @@
 # ADR 0003 — Stack and Electron pin for the desktop overlay product
 
-- **Status:** accepted
+- **Status:** accepted. Superseded in part by ADR-0029 (the "`apps/web-hono` stays inert"
+  clause only — `apps/web-hono` now serves Yui's public landing site).
 - **Date:** 2026-09-03
 - **Applies to:** the desktop overlay product (Phases 0–12 of `docs/execution-plan.md`)
 

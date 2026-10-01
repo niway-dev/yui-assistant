@@ -5,11 +5,29 @@ import { defineConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { cloudflare } from "@cloudflare/vite-plugin";
 
+// The landing routes ("/", "/en", "/es") are pure static copy (no server
+// data, no auth), so they're prerendered to static HTML at build time; every
+// other route (auth, todos, api/*) keeps running through the SSR Worker
+// entry in wrangler.jsonc's `main`. `pages` lists exactly those three routes
+// instead of `crawlLinks: true` discovering them (crawling would also try to
+// prerender the template's SSR-only routes it can reach by link), and
+// `autoStaticPathsDiscovery: false` is required too — left at its default,
+// the plugin still prerenders every statically-pathed route in the tree
+// (confirmed empirically: a first attempt with only `crawlLinks: false` still
+// prerendered `/auth/login`, `/auth/signup` and `/todos/`, baking an
+// unauthenticated snapshot of those pages into static HTML).
 export default defineConfig({
   plugins: [
     tailwindcss(),
     tsconfigPaths(),
-    tanstackStart(),
+    tanstackStart({
+      pages: [{ path: "/" }, { path: "/en" }, { path: "/es" }],
+      prerender: {
+        enabled: true,
+        crawlLinks: false,
+        autoStaticPathsDiscovery: false,
+      },
+    }),
     cloudflare({ viteEnvironment: { name: "ssr" }, inspectorPort: 9233 }),
     viteReact(),
   ],

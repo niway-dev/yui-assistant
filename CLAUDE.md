@@ -8,10 +8,13 @@ two unrelated products:
   `44.1.1`, Kaipu Record shape (`src/main` / `src/preload` / `src/renderer` / `src/shared`).
   **Read `docs/progress.md` before touching this app** — it is the single source of truth for what
   phase the build is in and what already exists.
-- **`apps/web-hono`** (TanStack Start) + **`apps/server-hono`** (Hono + oRPC API) — the template's
-  DDD + Hexagonal Client-Server Hono pattern, kept inert alongside the overlay build by explicit
-  decision (`docs/adr/0003-overlay-stack-and-electron-pin.md`). Not wired into the overlay's
-  `verify`/CI gate; touch only if a real product need for a server component appears.
+- **`apps/web-hono`** (TanStack Start) + **`apps/server-hono`** (Hono + oRPC API) — the web
+  product's home. `apps/web-hono` serves Yui's public landing site (`/`, `/en`, `/es`, prerendered
+  — see `docs/adr/0029-web-hono-serves-the-landing.md`) alongside the template's DDD + Hexagonal
+  Client-Server Hono auth/todos example, behind a pathless layout route that keeps the landing free
+  of the template's session fetch and chrome. No longer kept inert (that clause of
+  `docs/adr/0003-overlay-stack-and-electron-pin.md` is superseded by ADR-0029); still not wired
+  into the overlay's `verify`/CI gate, since the two products remain unrelated.
 
 Plus `apps/documentation` (Astro Starlight, describes the Hono pattern, not the overlay product).
 

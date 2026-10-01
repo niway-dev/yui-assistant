@@ -7571,8 +7571,14 @@ the running app. Branch `feat/yui-ui-refresh`.
 
 ## Yui landing site: `apps/web`, 10 sections, EN/ES prerendered (2026-10-01)
 
-**Status:** code done, `bun run verify` passes; not deployed, not visually
-reviewed against the design beyond the HTML/CSS described below.
+**Status:** superseded the same day — see the entry below. `apps/web` no
+longer exists; everything built here was ported into `apps/web-hono`
+verbatim (ADR-0029). This entry is kept for the history of what was built
+and the real bug found along the way; read paths below as historical.
+
+**Status (as shipped here, now historical):** code done, `bun run verify`
+passes; not deployed, not visually reviewed against the design beyond the
+HTML/CSS described below.
 
 ### What was built
 
@@ -7659,3 +7665,104 @@ new workspace package that renders `<I18nProvider>` under test.
 - The connector lines from each Together-section card into the mascot are a
   short decorative gradient tick, not literal curved paths into the mascot's
   position a few rows below — called out in that component's own comment.
+
+## Yui landing site moves into `apps/web-hono`; `apps/web` deleted (2026-10-01)
+
+**Status:** code done, `bun run verify` and `bun run --cwd apps/web-hono build`
+both exit 0; `/`, `/en/`, `/es/` and `/auth/login` verified live against a
+built, served app with `server-hono` NOT running; not deployed.
+
+### What moved
+
+Everything the entry above describes — `src/components/landing/`,
+`src/lib/{seo,locale-routing}.ts` (+ their tests), `src/config.ts`, the three
+landing routes, `src/styles/theme.css`, and the vitest config — ported
+unchanged into `apps/web-hono`. `apps/web` is deleted; ADR-0029 has the full
+decision record, including why (the owner is about to add a database and a
+real Cloudflare env to `apps/web-hono`, making it the web product's actual
+home, which leaves no reason for a second, nearly-identical app).
+
+### The restructuring the merge required
+
+- A new pathless layout, `apps/web-hono/src/routes/_app.tsx`, now owns the
+  template's `Header`, `Toaster`, and dev-only router/query devtools, plus
+  the one `getAuthSession()` call that used to run in `__root.tsx`'s
+  `beforeLoad` for every route. `auth/login`, `auth/signup`, `_authenticated`
+  and its `todos` child moved under it (same URLs — pathless layouts add no
+  path segment). The landing routes (`/`, `/en`, `/es`) are siblings of
+  `_app`, not children, so none of that chrome or the session fetch runs for
+  them — confirmed live: the landing renders correctly with `server-hono` not
+  running at all.
+- `apps/web-hono/src/routes/__root.tsx` lost the template's `Header` render
+  and its `beforeLoad`; its default `<title>` is now "Yui" (was "Monorepo
+  Template") and `<html lang>` follows the ported `localeFromPathname` on
+  every route (landing routes get "en"/"es", everything else falls back to
+  "en", same fallback the original `apps/web` used for its own non-locale
+  paths).
+- `apps/web-hono/src/index.css` gained the Chicha palette from
+  `apps/web/src/styles/theme.css`, with `@import
+"@invisible-assistant/web-ui/styles.css"` kept first and the `@source` globs
+  adjusted for the file's new location (`./components`, `./routes` instead of
+  `../components`, `../routes`).
+- `apps/web-hono` stays a hybrid SSR Worker, not a fully static site like the
+  old `apps/web` was: `vite.config.ts` now prerenders exactly `/`, `/en` and
+  `/es` (`tanstackStart({ pages: [...], prerender: { enabled: true,
+crawlLinks: false, autoStaticPathsDiscovery: false } })`), while `auth/*`,
+  `/todos` and `/api/*` still run through the SSR Worker entry. A real
+  surprise along the way: `crawlLinks: false` alone was not enough — a first
+  build still prerendered `/auth/login`, `/auth/signup` and `/todos/` (baking
+  an unauthenticated snapshot of each into static HTML) because
+  `autoStaticPathsDiscovery` defaults to discovering every statically-pathed
+  route in the tree regardless of `crawlLinks`. Setting it `false` explicitly
+  fixed it; confirmed by inspecting the build's own `[prerender] Prerendered
+N pages:` log, which now lists exactly three.
+- `apps/web-hono/package.json` gained the landing's runtime deps
+  (`@invisible-assistant/i18n`, the three Fontsource packages) and a `test`
+  script (`vitest run`); `apps/web-hono/vitest.config.ts` and
+  `src/vitest.setup.ts` are new, ported from `apps/web` unchanged (same
+  `resolve.dedupe` + `test.server.deps.inline: [/use-intl/]` workaround for
+  the duplicate-React-instance bug the original build found). No
+  `check-types` script was added: `apps/web-hono/vitest.config.ts` doesn't
+  type-check cleanly under `tsc --noEmit` in this repo today (two different
+  resolved `vite` versions — `7.3.0` and `7.3.1` — produce structurally
+  incompatible `Plugin` types for `vitest/config`'s `defineConfig` overload).
+  `apps/web`'s own `tsconfig.json` scoped `include` to `src/**/*` and never
+  hit this, since its vitest config lived at the app root; `apps/web-hono`'s
+  broader `include` would hit it the moment a `check-types` script exists.
+  This is a pre-existing, repo-wide duplicate-dependency issue, not something
+  this port introduced — left unfixed as out of scope, and flagged here so it
+  doesn't get rediscovered as a surprise later.
+
+### Verified
+
+- `bun install` then `bun run verify` exit 0 (lint, format check, package
+  builds, `check-types`, `test` across every workspace).
+  `apps/web-hono`'s own test run: 2 test files, 13 tests, all passing
+  (`src/lib/__tests__/locale-routing.test.ts`,
+  `src/components/landing/__tests__/landing-page.test.tsx`).
+- `bun run --cwd apps/web-hono build` exits 0 and prerenders exactly
+  `dist/client/index.html`, `dist/client/en/index.html`,
+  `dist/client/es/index.html`.
+- Served the build with `vite preview` on port 4173 (`server-hono` not
+  running): `curl -sL` against `/`, `/en/` and `/es/` all return HTTP 200,
+  the right `<html lang>` (en/en/es), the right `h1` ("You talk." / "Tú
+  hablas."), and no "Monorepo Template" anywhere in the HTML. `/auth/login`
+  also returns HTTP 200 (the session fetch to an unreachable `server-hono`
+  fails and is caught, so the page renders as "not authenticated" instead of
+  erroring) — though its `Header` nav link still reads "Monorepo Template",
+  since rebranding the kept-as-is auth/todos example was out of this port's
+  scope.
+- A headless-Chrome screenshot of `/en/` at 1440×950 confirms the violet CTA
+  buttons, Geist headlines, the italic serif accent phrase, the pill nav, and
+  the magenta/violet glows, with no template header on the page.
+
+### Not done
+
+- Everything already listed as "Not done" in the entry above still applies
+  (`DOWNLOAD_URL`/`SITE_URL` placeholders, the ScreenCaptureKit claim
+  unverified, no deploy, the Together-section connector lines).
+- The template `Header`'s nav brand text ("Monorepo Template") on
+  `/auth/login`, `/auth/signup` and `/todos` was left as-is — out of this
+  port's scope (see "Verified" above).
+- The pre-existing duplicate-`vite`-version `tsc` issue on
+  `apps/web-hono/vitest.config.ts` (see above) is unfixed.

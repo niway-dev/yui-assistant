@@ -1,14 +1,15 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
-import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
+import {
+  HeadContent,
+  Outlet,
+  Scripts,
+  createRootRouteWithContext,
+  useRouterState,
+} from "@tanstack/react-router";
 
-import { Toaster } from "@invisible-assistant/web-ui";
-
-import Header from "../components/header";
+import { localeFromPathname } from "@/lib/locale-routing";
 import appCss from "../index.css?url";
-import { getAuthSession } from "@/lib/auth/get-auth-session";
 import type { AuthSession } from "@/lib/auth/types";
 
 export interface RouterAppContext {
@@ -28,7 +29,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         content: "width=device-width, initial-scale=1",
       },
       {
-        title: "Monorepo Template",
+        title: "Yui",
       },
     ],
     links: [
@@ -36,53 +37,44 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         rel: "stylesheet",
         href: appCss,
       },
+      {
+        rel: "icon",
+        href: "/favicon.ico",
+      },
     ],
   }),
   component: RootDocument,
-  staleTime: 10 * 60 * 1000, // 10 minutes
-  beforeLoad: async () => {
-    const session = await getAuthSession();
-    return {
-      session: session ?? null,
-      isAuthenticated: !!session,
-    };
-  },
 });
 
-// Critical inline styles to prevent flash of unstyled content
+// Critical inline styles to prevent a flash of unstyled (light) content
+// before index.css loads — the Chicha palette this site uses (see
+// ../index.css) is dark-only by design, same as apps/desktop's overlay.
 const criticalStyles = `
   html, body {
-    background-color: oklch(14.5% 0 0);
-    color: oklch(98.5% 0 0);
+    background-color: #0d0b10;
+    color: #f2f2f4;
     margin: 0;
     padding: 0;
   }
 `;
 
 function RootDocument() {
-  const context = Route.useRouteContext();
-  const { isAuthenticated, session } = context;
+  // The landing routes ("/", "/en", "/es") are prerendered with a fixed
+  // locale and have no client-side locale switch to react to; every other
+  // route (auth, todos) has no locale segment at all and falls back to the
+  // default "en" — see `localeFromPathname`'s own doc comment. Reading the
+  // current path once per render is enough either way.
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const locale = localeFromPathname(pathname);
 
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang={locale} className="dark" suppressHydrationWarning>
       <head>
         <style dangerouslySetInnerHTML={{ __html: criticalStyles }} />
         <HeadContent />
       </head>
       <body suppressHydrationWarning>
-        <div className="min-h-svh">
-          <Header
-            isAuthenticated={isAuthenticated}
-            userName={session?.user?.name ?? ""}
-            userEmail={session?.user?.email ?? ""}
-          />
-          <main className="pt-12">
-            <Outlet />
-          </main>
-        </div>
-        <Toaster richColors />
-        <TanStackRouterDevtools position="bottom-left" />
-        <ReactQueryDevtools position="bottom" buttonPosition="bottom-right" />
+        <Outlet />
         <Scripts />
       </body>
     </html>

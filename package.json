@@ -56,7 +56,6 @@
     "dev:desktop": "turbo run dev -F desktop",
     "setup:local": "bun run --cwd apps/desktop setup:local",
     "doctor:local": "bun run setup:local --doctor",
-    "dev:web": "turbo run dev -F web",
     "dev:web-hono": "turbo run dev -F web-hono",
     "dev:server-hono": "turbo run dev -F server-hono",
     "db:push": "dotenvx run -f apps/server-hono/.env -- turbo run db:push -F @invisible-assistant/infra-db",
