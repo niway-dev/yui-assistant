@@ -18,6 +18,7 @@ import {
   mergeDisableFeaturesSwitch,
   resolveDisabledChromiumFeatures,
 } from "./capture/system-audio-strategy";
+import { resolvePinnedUserDataPath } from "./infrastructure/pinned-user-data";
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerAskIpc } from "./ipc/ask.ipc";
@@ -75,11 +76,26 @@ function broadcastToAllWindows(channel: string, payload: unknown): void {
   }
 }
 
-// Namespaces the app's data directory, the Windows taskbar grouping, and —
-// via the built app's Info.plist `CFBundleIdentifier` — what macOS keys TCC
-// (Screen Recording/Microphone) permission entries on. Must match `appId` in
-// electron-builder.yml.
+// The Windows taskbar grouping id, and — via the built app's Info.plist
+// `CFBundleIdentifier` — what macOS keys TCC (Screen Recording/Microphone)
+// permission entries on. Must match `appId` in electron-builder.yml.
+//
+// ADR-0028 renames the assistant's *display* name to "Yui" without touching
+// this. Changing it would re-key every macOS permission grant as if this
+// were a new app, so it stays `com.invisibleassistant.desktop` regardless of
+// what `productName` says.
 const APP_ID = "com.invisibleassistant.desktop";
+
+// Electron's default `userData` directory follows the app's *display*
+// name (see pinned-user-data.ts), which ADR-0028 is about to change. Pin it
+// to the fixed path it has always resolved to, before anything below reads
+// it — `app.requestSingleInstanceLock()`, a few lines down, is the first
+// thing that does, via its lock file.
+const pinnedUserData = resolvePinnedUserDataPath(
+  app.commandLine.hasSwitch("user-data-dir"),
+  app.getPath("appData"),
+);
+if (pinnedUserData !== null) app.setPath("userData", pinnedUserData);
 
 let tray: AppTray | null = null;
 let quitting = false;

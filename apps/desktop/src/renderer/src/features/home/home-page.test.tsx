@@ -106,21 +106,96 @@ describe("HomePage", () => {
     );
   });
 
-  it("shows 'This Mac' selected and enabled, 'Cloud, your keys' disabled with the not-built note", () => {
-    installFakeApi();
-    renderHome();
+  describe("Answers run on", () => {
+    it("shows 'Cloud, your keys' selected and enabled when Answers is Gemini, with the cloud note", () => {
+      installFakeApi();
+      renderHome();
 
-    const thisMac = screen.getByRole("button", { name: "This Mac" });
-    expect(thisMac).toBeEnabled();
-    expect(thisMac).toHaveAttribute("aria-pressed", "true");
-    // Answers is Gemini, so "nothing leaves this machine" would be a lie:
-    // the note says where each half goes.
-    expect(screen.getByText(t.thisMacGeminiHint)).toBeInTheDocument();
-    expect(screen.queryByText(t.thisMacHint)).not.toBeInTheDocument();
+      const cloud = screen.getByRole("button", { name: "Cloud, your keys" });
+      expect(cloud).toBeEnabled();
+      expect(cloud).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText(t.cloudHint)).toBeInTheDocument();
+      expect(screen.queryByText(t.thisMacHint)).not.toBeInTheDocument();
 
-    const cloud = screen.getByRole("button", { name: /Cloud, your keys/ });
-    expect(cloud).toBeDisabled();
-    expect(cloud).toHaveAccessibleName(/Not built yet/);
+      const thisMac = screen.getByRole("button", { name: "This Mac" });
+      expect(thisMac).toBeEnabled();
+      expect(thisMac).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("selecting 'This Mac' writes reasoningMode local-llama and swaps the Answers list to local models", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+      renderHome();
+
+      await user.click(screen.getByRole("button", { name: "This Mac" }));
+
+      await waitFor(() => expect(state.settings.reasoningMode).toBe("local-llama"));
+      expect(screen.getByRole("button", { name: "This Mac" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByText(t.thisMacHint)).toBeInTheDocument();
+
+      const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
+      expect(within(select).queryByText(t.answerGemini)).not.toBeInTheDocument();
+    });
+
+    it("selecting 'Cloud, your keys' writes reasoningMode gemini and swaps the Answers list to Gemini", async () => {
+      const user = userEvent.setup();
+      const LOCAL: AppSettings = { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" };
+      const state = installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        settings: LOCAL,
+      });
+      renderHome({}, { settings: LOCAL });
+
+      await user.click(screen.getByRole("button", { name: "Cloud, your keys" }));
+
+      await waitFor(() => expect(state.settings.reasoningMode).toBe("gemini"));
+      expect(screen.getByRole("button", { name: "Cloud, your keys" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByText(t.cloudHint)).toBeInTheDocument();
+
+      const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
+      expect(within(select).getAllByRole("option")).toHaveLength(1);
+      expect(within(select).getByText(t.answerGemini)).toBeInTheDocument();
+    });
+
+    // P2-b/ADR-0015: a profile's own local `model:` override beats the
+    // session's choice, so picking Cloud on this profile could never
+    // actually run in the cloud — Cloud stays reachable in the UI only when
+    // it could honestly do something.
+    it("disables Cloud with the profile's reason when the profile forces a local model, even while Cloud is the current choice", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", model: "qwen3.5-9b-instruct" }],
+      });
+      renderHome();
+
+      const cloud = await screen.findByRole("button", { name: /Cloud, your keys/ });
+      // The profile resolves asynchronously (`useProfiles`), so the
+      // override — and the disabled state it drives — arrives a tick after
+      // the button itself first renders.
+      await waitFor(() => expect(cloud).toBeDisabled());
+      expect(cloud).toHaveAccessibleName(new RegExp(t.cloudProfileOverride));
+
+      const thisMac = screen.getByRole("button", { name: "This Mac" });
+      expect(thisMac).toBeEnabled();
+    });
+
+    // D13: `resolveReasoningMode` forces a confidential profile local with no
+    // `model:` override at all, so Cloud must not look reachable for it either.
+    it("disables Cloud with the confidentiality reason when the profile is confidential", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", confidential: true }],
+      });
+      renderHome();
+
+      const cloud = await screen.findByRole("button", { name: /Cloud, your keys/ });
+      await waitFor(() => expect(cloud).toBeDisabled());
+      expect(cloud).toHaveAccessibleName(new RegExp(t.cloudProfileConfidential));
+    });
   });
 
   it("offers every engine-and-model pair, with Gemini Live drawn but disabled", async () => {
@@ -141,9 +216,11 @@ describe("HomePage", () => {
     // language coverage, what it does.
     expect(select.value).toBe("local-parakeet");
     // The checkpoint leads the note: it is the answer to "which local model",
-    // which the label deliberately no longer carries.
+    // which the label deliberately no longer carries. It ends by stating
+    // transcription is always local — there is no cloud transcription
+    // engine to imply otherwise (ADR-0025).
     expect(
-      screen.getByText(/parakeet-tdt-0\.6b-v3 · 642 MB · 25 languages · Turns both voices/),
+      screen.getByText(/parakeet-tdt-0\.6b-v3 · 642 MB · 25 languages · Always on this Mac/),
     ).toBeInTheDocument();
   });
 
@@ -162,15 +239,17 @@ describe("HomePage", () => {
   });
 
   it("lists each verified local model by name and tier, keeping a not-installed one selectable", async () => {
+    const LOCAL: AppSettings = { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" };
     installFakeApi({
       geminiHasKey: true,
+      settings: LOCAL,
       llmModels: [
         { entry: requireLlm("qwen3.5-4b-instruct"), onDisk: true, ready: true },
         { entry: requireLlm("qwen3.5-9b-instruct"), onDisk: false, ready: false },
         { entry: requireLlm("llama-3.1-8b-instruct"), onDisk: false, ready: false },
       ],
     });
-    renderHome();
+    renderHome({}, { settings: LOCAL });
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
     const balanced = (await within(select).findByText(
@@ -180,7 +259,9 @@ describe("HomePage", () => {
       "This Mac · qwen3.5-9b-instruct · Heavy — not installed",
     ) as HTMLOptionElement;
 
-    expect((within(select).getByText(t.answerGemini) as HTMLOptionElement).disabled).toBe(false);
+    // Answers run on This Mac, so the list is local models only — no Gemini
+    // option to disagree with the row above it.
+    expect(within(select).queryByText(t.answerGemini)).not.toBeInTheDocument();
     expect(balanced.disabled).toBe(false);
     // Not installed, but still selectable — picking it surfaces the
     // download panel below instead of refusing the choice.
@@ -192,15 +273,17 @@ describe("HomePage", () => {
 
   it("starts the session with the local model picked on Home, and remembers it", async () => {
     const user = userEvent.setup();
+    const LOCAL: AppSettings = { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" };
     const state = installFakeApi({
       profiles: [{ name: "Acme — renewal call" }],
       displays: [DISPLAY],
+      settings: LOCAL,
       llmModels: [
         { entry: requireLlm("qwen3.5-2b-instruct"), onDisk: true, ready: true },
         { entry: requireLlm("qwen3.5-4b-instruct"), onDisk: true, ready: true },
       ],
     });
-    renderHome();
+    renderHome({}, { settings: LOCAL });
 
     const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
     await within(select).findByText("This Mac · qwen3.5-2b-instruct · Light");

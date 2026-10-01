@@ -21,6 +21,27 @@
  * Dark only, by decision (doc §1): a translucent light surface is unreadable
  * over a video call. There is no light branch anywhere in this file, and no
  * `prefers-color-scheme` query — the values below are the app's only palette.
+ *
+ * Palette: "Llimp'i Chicha" (owner's semantic colour table). Every hue below
+ * traces back to exactly one entry in that table, and each entry owns exactly
+ * one meaning — violet never small text, pink only "your screen", cyan only
+ * "the call", thinking yellow never a warning:
+ *
+ *   Background          #0D0B10   the black that does the work (page ground)
+ *   Brand / primary      #7A00FF   Yui, Start, Ask — FILL ONLY, never text
+ *   Brand as text        #C3A6FF   accent labels, notes source, focus ring
+ *   Screen / capture      #FF1E8C  capture button, screen chips, "Looking"
+ *   Listening / call       #00E5FF audio meter, call source, "Listening"
+ *   Thinking               #FFE600 processing status only, never a warning
+ *   Success                #00FF85 answer ready, unread badge
+ *   Warning                #FFC400 visible in captures, unknown protection
+ *   Error                   #FF1744 failed request, protection failed
+ *
+ * Error as *text* is the one hue that does not clear 4.5:1 in the place it is
+ * actually read — on its own 16%-alpha quiet tint, not on the plain ground —
+ * so `--destructive` / `--status-danger` carry a lighter tint derived from it
+ * (comment at the declaration) rather than the saturated hex itself. The
+ * saturated hex is kept for the quiet backgrounds and any future dot/fill.
  */
 
 /* Normal weights across every subset; the italic faces are not shipped. */
@@ -34,23 +55,31 @@
 
   /* The main window's ground. Opaque on purpose: only the widget and the
      panel are translucent, and a page that is 80% of the pixels has nothing
-     useful to show through. */
-  --background: #0e1013; /* --surface-page */
-  --foreground: #f2f2f4; /* --text-primary */
+     useful to show through. Chicha "Background" — the black that does the
+     work. */
+  --background: #0d0b10; /* --surface-page */
+  --foreground: #f2f2f4; /* --text-primary — 19.6:1 on the new ground */
 
-  --card: rgba(255, 255, 255, 0.1); /* --surface-card */
+  /* A slightly violet-tinted dark, not a hex grey: 7% of Chicha "Brand"
+     (#7a00ff) laid over the ground, same technique as --ov-accent-quiet
+     below. Reads as "a touch lighter than the page, with a faint violet
+     cast" rather than a flat panel. */
+  --card: rgba(122, 0, 255, 0.07); /* --surface-card */
   --card-foreground: #f2f2f4; /* --text-primary */
 
   /* A menu that opens over glass must not be see-through as well: a popover
      is the one surface read against whatever it covers, so it takes an opaque
-     hex rather than a white alpha. */
-  --popover: #191c22;
+     hex rather than a white alpha — here, 10% Brand over the ground,
+     pre-composited (#180a28). One step more violet than --card: it sits
+     above it, not beside it. */
+  --popover: #180a28;
   --popover-foreground: #f2f2f4;
 
-  /* Violet as FILL stays brand 500 — white on it is 7.4:1 (doc §3). Violet as
-     INK lifts to 300 and lives in --ov-accent / --ring; #6C2BFF as text is
-     2.6:1 and is never used for one. */
-  --primary: #6c2bff; /* --accent-primary */
+  /* Chicha "Brand / primary" (#7a00ff) as FILL — white on it is 6.4:1 (doc
+     §3). Brand as INK never uses this hex (3.05:1 on the ground, fails as
+     text); it lives in --ring / --ov-accent as Chicha "Brand as text"
+     (#c3a6ff) instead. */
+  --primary: #7a00ff; /* --accent-primary */
   --primary-foreground: #ffffff;
 
   --secondary: rgba(255, 255, 255, 0.05); /* --surface-secondary */
@@ -64,11 +93,18 @@
   --accent: rgba(255, 255, 255, 0.13); /* --surface-hover */
   --accent-foreground: #f2f2f4;
 
-  --destructive: #ff8a8d; /* status danger, as a light hue */
+  /* Chicha "Error" is #ff1744, but that hex is the one hue in the table that
+     does not clear 4.5:1 where danger text is actually read — on its own
+     16%-alpha quiet tint (4.49:1), not on the plain ground (5.09:1). Derived
+     from #ff1744: same hue/saturation, lightness raised from 0.545 to 0.65 in
+     HSL. 6.10:1 on the ground, 5.38:1 on --status-danger-quiet. The
+     saturated #ff1744 itself is kept below for quiet tints and any future
+     dot/fill. */
+  --destructive: #ff4d6f; /* status danger, as a light hue — derived from #ff1744 */
 
   --border: rgba(255, 255, 255, 0.17); /* --border-subtle */
   --input: rgba(255, 255, 255, 0.17); /* control edge */
-  --ring: #b99cff; /* focus ring — violet as ink */
+  --ring: #c3a6ff; /* focus ring — Chicha "Brand as text", 9.5:1 on the ground */
 
   /* The doc's t3. No DS counterpart, so it keeps its own name. Labels and
      mono meta only, never a sentence. */
@@ -105,7 +141,7 @@
    * material, not from the doc's 0.40 floor for a tint-only shell.
    */
   --ov-shell-alpha: 0.3;
-  --ov-shell: rgba(13, 15, 19, var(--ov-shell-alpha));
+  --ov-shell: rgba(13, 11, 16, var(--ov-shell-alpha)); /* --background's own RGB */
   --ov-blur: blur(26px) saturate(150%);
   --ov-border: rgba(255, 255, 255, 0.15);
   --ov-shadow: 0 26px 70px rgba(0, 0, 0, 0.62);
@@ -117,10 +153,22 @@
   --ov-t1: #f2f2f4;
   --ov-t2: rgba(255, 255, 255, 0.7);
   --ov-t3: rgba(255, 255, 255, 0.5);
-  --ov-accent: #b99cff;
-  --ov-accent-quiet: rgba(108, 43, 255, 0.18);
-  --ov-warn-quiet: rgba(255, 176, 32, 0.16);
-  --ov-warn-text: #ffcb6b;
+  --ov-accent: #c3a6ff; /* Chicha "Brand as text" — same value as --ring */
+  --ov-accent-quiet: rgba(
+    122,
+    0,
+    255,
+    0.16
+  ); /* Chicha "Brand" (#7a00ff) at the standard quiet alpha */
+  --ov-warn-quiet: rgba(
+    255,
+    196,
+    0,
+    0.16
+  ); /* Chicha "Warning" (#ffc400) at the standard quiet alpha */
+  /* #ffc400 reads 12.3:1 on the ground as text, so it needs no lighter
+     derivative the way Error does — this is the same hex as --status-warn. */
+  --ov-warn-text: #ffc400;
 
   /* Surface elevation (doc §5): six steps, one colour at six alphas. Do not
      introduce a seventh. */
@@ -133,14 +181,40 @@
    * Status — a light hue on a low-alpha tint of itself, never a saturated
    * fill. The live dot is the one exception and takes --status-live at full
    * saturation.
+   *
+   * --status-live/-soft/-quiet are deliberately untouched by the Chicha
+   * table below: this trio already covers three different "green is good"
+   * readings at once (permission granted, a live audio channel, the
+   * checklist's own notice pill) and none of the table's entries names that
+   * meaning precisely enough to safely rename it. --status-success is added
+   * next to it, not instead of it, for the table's actual "answer ready /
+   * unread badge" meaning.
    * ------------------------------------------------------------------ */
   --status-live: #16d397;
   --status-live-soft: #5fe3b6;
   --status-live-quiet: rgba(22, 211, 151, 0.16);
-  --status-warn: #ffcb6b;
-  --status-warn-quiet: rgba(255, 176, 32, 0.16);
-  --status-danger: #ff8a8d;
-  --status-danger-quiet: rgba(229, 72, 77, 0.2);
+  /* Chicha "Warning" (#ffc400) reads 12.3:1 as text on the ground, so it
+     needs no lighter derivative — see --ov-warn-text above, same value. */
+  --status-warn: #ffc400;
+  --status-warn-quiet: rgba(255, 196, 0, 0.16);
+  /* Chicha "Error" is #ff1744; as *text* it is under 4.5:1 on its own quiet
+     tint (4.49:1 on --status-danger-quiet below), so this carries the same
+     lighter derivative as --destructive (#ff4d6f, derived from #ff1744 —
+     see that declaration for the derivation and the ratios). The quiet tint
+     itself keeps the true saturated hex. */
+  --status-danger: #ff4d6f;
+  --status-danger-quiet: rgba(255, 23, 68, 0.16);
+
+  /* Chicha "Thinking" (#ffe600) — processing status only, never a warning:
+     never reuse --status-warn for "the app is working", and never reuse
+     this for "something needs attention". 15.5:1 on the ground as text. */
+  --status-thinking: #ffe600;
+  --status-thinking-quiet: rgba(255, 230, 0, 0.16);
+
+  /* Chicha "Success" (#00ff85) — answer ready, an unread badge. 14.6:1 on
+     the ground as text. */
+  --status-success: #00ff85;
+  --status-success-quiet: rgba(0, 255, 133, 0.16);
 
   /* ---------------------------------------------------------------------
    * Chicha accents (the Yui direction, study "Quiet Chicha"): violet stays
@@ -148,10 +222,10 @@
    * pink is "your screen" (capture, screenshots), cyan is "the call"
    * (audio, transcript). Never use either as a generic highlight.
    * ------------------------------------------------------------------ */
-  --accent-screen: #ff2e88;
-  --accent-screen-quiet: rgba(255, 46, 136, 0.16);
-  --accent-call: #35d6e6;
-  --accent-call-quiet: rgba(53, 214, 230, 0.16);
+  --accent-screen: #ff1e8c; /* Chicha "Screen / capture" — 5.4:1 on the ground as text */
+  --accent-screen-quiet: rgba(255, 30, 140, 0.16);
+  --accent-call: #00e5ff; /* Chicha "Listening / call" — 12.7:1 on the ground as text */
+  --accent-call-quiet: rgba(0, 229, 255, 0.16);
 
   /* Yui, the mascot (ui/yui-face.tsx): a light body with a dark face and
      pink spark marks. Retint per surface by overriding these, not by

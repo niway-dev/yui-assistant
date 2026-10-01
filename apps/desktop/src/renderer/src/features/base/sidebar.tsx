@@ -77,7 +77,10 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
     <nav className={styles.sidebar} aria-label={t("common.appName")}>
       <div className={styles.brand}>
         <YuiFace size={20} state="idle" />
-        {t("common.appName")}
+        <span className={styles.brandText}>
+          <span className={styles.brandName}>{t("common.appName")}</span>
+          <span className={styles.brandTagline}>{t("common.appTagline")}</span>
+        </span>
       </div>
       <ul className={styles.navList}>
         {PAGES.map((candidate) => {

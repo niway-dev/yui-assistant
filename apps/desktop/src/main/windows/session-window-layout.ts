@@ -20,14 +20,16 @@ import type { SessionWindowLayout } from "@shared/types";
 export const SESSION_WINDOW_SIZES = {
   /**
    * 52 tall is the doc's. The width is ours — the doc fixes the bar's height
-   * and the card's width, never this — and 420 is what the row of controls
-   * needs with the exposure badge in it (`ExposureBadge`). Twenty pixels of
-   * headroom on a floating bar costs nothing; a row that overflows costs a
-   * horizontal scrollbar, and a horizontal scrollbar takes its height out of
-   * the layout viewport, which is how a shell ends up shorter than its own
-   * window. See `app.module.css`'s `.shell`.
+   * and the card's width, never this — and was 420 for the row of controls
+   * with the exposure badge in it (`ExposureBadge`). It is 512 now: Yui
+   * carries a status dot and a label beside her (`SessionStatus` in
+   * `widget.tsx`, spec "Yui becomes the session's status indicator"), and
+   * "Transcribing…" has to fit without pushing Pause, Stop, the timer,
+   * Capture and the panel toggle into a horizontal scrollbar — which takes
+   * its height out of the layout viewport, which is how a shell ends up
+   * shorter than its own window. See `app.module.css`'s `.shell`.
    */
-  collapsed: { width: 420, height: 52 },
+  collapsed: { width: 512, height: 52 },
   /**
    * 358 is the expanded card's own content height, measured in the running
    * app rather than guessed: header 36, profile 49, session 45, meters 48,
