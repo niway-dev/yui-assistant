@@ -115,10 +115,15 @@ This ADR records only how this product applies it on the provider boundary.
   is mapped to "Gemini is unavailable right now", which is accurate. Nothing
   retries it, and nothing falls back to another model or to local reasoning. On
   2026-09-28 that meant no Gemini call succeeded all day.
+  **Decided 2026-09-30 in ADR-0026's amendment:** a retired, overloaded or
+  rate-limited model now falls back to the next model in a chain before anything
+  has streamed. Falling back to local reasoning is still open. A retired model
+  also gets its own message instead of "Try again in a moment".
 
 ## Non-goals
 
-- Retry, backoff or model fallback on `503`.
+- Retry or backoff on `503`. (Model fallback was decided later, in ADR-0026's
+  2026-09-30 amendment.)
 - Showing a distinct message for "overloaded" as opposed to "unavailable" on the
   row.
 - Passing a correlation id (an `askId` or a recap id) into the adapter. This is

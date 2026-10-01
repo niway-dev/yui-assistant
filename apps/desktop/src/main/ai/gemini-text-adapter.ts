@@ -91,6 +91,22 @@ export interface GeminiTextAdapterConfig {
 }
 
 /**
+ * Why a Gemini call failed, as far as choosing what to do next goes. The first
+ * three are failures of *this model* that another model may not share, so the
+ * provider moves down its model chain on them; `other` (a bad key, a rejected
+ * request, a network failure) would fail the same way on any model.
+ */
+export type GeminiFailureKind = "retired" | "overloaded" | "rate-limited" | "other";
+
+export function classifyGeminiError(error: unknown): GeminiFailureKind {
+  const raw = error instanceof Error ? error.message : String(error);
+  if (/\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i.test(raw)) return "rate-limited";
+  if (/\b404\b|NOT_FOUND|no longer available/i.test(raw)) return "retired";
+  if (/\b50[03]\b|UNAVAILABLE|INTERNAL|high demand|overloaded/i.test(raw)) return "overloaded";
+  return "other";
+}
+
+/**
  * Gemini returns quota failures as a nested JSON string. That is useful to a
  * log, but hostile in a live-call UI; turn the known, recoverable 429 into an
  * action a person can take and never leak the provider payload to them.
@@ -103,6 +119,11 @@ export function friendlyGeminiError(error: unknown): string {
     return seconds
       ? `Gemini has reached its request limit. Try again in about ${seconds} seconds.`
       : "Gemini has reached its request limit. Try again shortly, or check your plan and billing.";
+  }
+  // A retired model never comes back, so "try again" would be a false promise:
+  // the fix is a newer app build, not patience.
+  if (classifyGeminiError(error) === "retired") {
+    return "This Gemini model is no longer available. Update the app to use a current model.";
   }
   return "Gemini is unavailable right now. Try again in a moment.";
 }
@@ -217,6 +238,14 @@ export class GeminiTextAdapter implements AnyTextAdapter {
   /** Type-only — never assigned at runtime, matching `@tanstack/ai`'s own `BaseTextAdapter` pattern. */
   declare "~types": AnyTextAdapter["~types"];
 
+  /**
+   * Why the last `chatStream` call failed, or `null` if it did not. The
+   * `RUN_ERROR` event only carries the friendly sentence, so this is how the
+   * provider tells a failure worth retrying on another model from one that is
+   * not.
+   */
+  lastFailure: GeminiFailureKind | null = null;
+
   private readonly client: GeminiSdkClient;
 
   constructor(config: GeminiTextAdapterConfig, model: string) {
@@ -232,6 +261,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
     const threadId = options.threadId ?? runId;
     const messageId = `${runId}-msg`;
     const functionDeclarations = toGeminiFunctionDeclarations(options.tools);
+    this.lastFailure = null;
 
     try {
       logger.request(
@@ -252,6 +282,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
       yield* this.processStream(stream, { runId, threadId, messageId, logger });
     } catch (error) {
+      this.lastFailure = classifyGeminiError(error);
       const message = friendlyGeminiError(error);
       // `friendlyGeminiError` is a UI concern: it deliberately collapses
       // every unrecognised failure into one calm sentence, and that sentence
