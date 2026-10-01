@@ -63,6 +63,14 @@ export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   "level",
   "sessionId",
   "askId",
+  // Random hex ids like `askId`, so an explain record can be tied to the
+  // answer it explains.
+  "explanationId",
+  "parentAskId",
+  // The model a fallback moved to and the one originally requested
+  // (`provider.fallback`, `provider.answered_by`): catalog ids, never text.
+  "nextModel",
+  "requestedModel",
   "recapId",
   "imageRef",
 ]);

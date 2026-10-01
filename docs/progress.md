@@ -7554,3 +7554,17 @@ the running app. Branch `feat/yui-ui-refresh`.
 - The landing web app (TanStack Start + i18n) waits for its spec.
 - Home colours two notes by row position (`:nth-child`); reordering Home's
   rows moves the colour with it.
+
+## Faster live answers, an Explain that is not cut off, and a visible wait (2026-10-01)
+
+**Status:** code done, unit-tested; latency not yet re-measured live.
+
+- Live Asks think at `low`, Explain at `medium` with a 60 s first-word deadline
+  (was 20 s, which cut off a real Explain). ADR-0026 amended with the
+  measurement behind it.
+- A pending answer and a pending explanation both show Yui thinking and a
+  sweeping highlight over the waiting text; the explanation used to be a still
+  line of text.
+- Logs: `explanationId`, `parentAskId` and the fallback's `nextModel` /
+  `requestedModel` are now kept verbatim instead of reduced to `…Chars`, so an
+  explain record can be tied to its answer and a fallback names its models.

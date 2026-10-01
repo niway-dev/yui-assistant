@@ -506,3 +506,47 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
     expect(models).toEqual(["gemini-3.5-flash"]);
   });
 });
+
+describe("createGeminiProvider — reasoning effort (2026-10-01)", () => {
+  it("sends the requested thinking level to a Flash model and none to a Flash-Lite model", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sent: GeminiGenerateContentParams[] = [];
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          sent.push(params);
+          if (params.model === "gemini-3.5-flash") {
+            throw new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}');
+          }
+          if (params.model === "gemini-3.6-flash") {
+            throw new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}');
+          }
+          return streamOf([
+            { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] },
+          ]);
+        },
+      },
+    };
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+    });
+
+    await collectProviderResponse(
+      port.sendToProvider({
+        model: "gemini-3.5-flash",
+        systemPrompt: "instructions",
+        messages: [{ role: "user", content: "hi" }],
+        reasoningEffort: "low",
+      }),
+    );
+
+    expect(sent.map((p) => [p.model, p.config?.thinkingConfig?.thinkingLevel])).toEqual([
+      ["gemini-3.5-flash", "low"],
+      ["gemini-3.6-flash", "low"],
+      ["gemini-3.5-flash-lite", undefined],
+    ]);
+  });
+});
