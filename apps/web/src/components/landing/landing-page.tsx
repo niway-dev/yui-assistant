@@ -23,15 +23,27 @@ export function LandingPage({ locale, pathname }: { locale: Locale; pathname: st
     <I18nProvider initialLocale={locale} messagesByLocale={messages}>
       <LandingNav pathname={pathname} />
       <main>
-        <Hero />
-        <ListenSection />
-        <UnderstandSection />
+        {/* Background glows recur down the page (issue #86): magenta
+           top-left for the hero and the closing area, violet behind
+           LISTEN/UNDERSTAND, magenta behind SCREEN/Together — see
+           theme.css's `.page-glow` / `.section-glow-*` classes. */}
+        <div className="page-glow">
+          <Hero />
+        </div>
+        <div className="section-glow-violet">
+          <ListenSection />
+          <UnderstandSection />
+        </div>
         <ContextSection />
-        <ScreenSection />
-        <TogetherSection />
+        <div className="section-glow-magenta">
+          <ScreenSection />
+          <TogetherSection />
+        </div>
         <InvisibleSection />
         <PrivacySection />
-        <ClosingCta />
+        <div className="page-glow">
+          <ClosingCta />
+        </div>
       </main>
       <LandingFooter />
     </I18nProvider>

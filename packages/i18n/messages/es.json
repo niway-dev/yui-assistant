@@ -607,7 +607,8 @@
       "themPanelTitle": "Lo que ellos ven · La pantalla que compartes",
       "themPanelBadge": "Estás compartiendo esta pantalla",
       "youPanelTitle": "Lo que tú ves · Yui está encima, solo para ti",
-      "widgetTime": "12:48"
+      "widgetTime": "12:48",
+      "youTileLabel": "Tú"
     },
     "privacy": {
       "eyebrow": "Privacidad",

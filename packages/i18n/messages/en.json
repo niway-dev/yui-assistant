@@ -607,7 +607,8 @@
       "themPanelTitle": "What they see · Your shared screen",
       "themPanelBadge": "You're sharing this screen",
       "youPanelTitle": "What you see · Yui sits on top, just for you",
-      "widgetTime": "12:48"
+      "widgetTime": "12:48",
+      "youTileLabel": "You"
     },
     "privacy": {
       "eyebrow": "Privacy",

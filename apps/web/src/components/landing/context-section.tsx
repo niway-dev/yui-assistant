@@ -2,11 +2,9 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { FileText } from "lucide-react";
 import { Eyebrow } from "./eyebrow";
 import { YuiMascot } from "./yui-mascot";
-import { useReveal } from "./use-reveal";
 
 export function ContextSection() {
   const t = useTranslations("landing.context");
-  const { ref, state } = useReveal<HTMLDivElement>();
 
   const files = [
     { name: t("filePricingName"), size: t("filePricingSize") },
@@ -15,21 +13,17 @@ export function ContextSection() {
   ];
 
   return (
-    <section className="mx-auto max-w-[1100px] px-4 py-16 md:py-24">
+    <section className="mx-auto max-w-[1100px] px-4 py-20 md:py-28">
       <div className="grid gap-10 md:grid-cols-2 md:items-center">
         <div className="max-w-[840px]">
           <Eyebrow color="brand-text">{t("eyebrow")}</Eyebrow>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+          <h2 className="mt-3 text-3xl font-bold tracking-tighter text-foreground md:text-6xl">
             {t("headline")}
           </h2>
           <p className="mt-4 max-w-[520px] text-base text-muted-foreground">{t("body")}</p>
         </div>
 
-        <div
-          ref={ref}
-          data-reveal={state}
-          className="flex items-center gap-4 rounded-2xl border border-border/60 bg-card p-6 shadow-lg"
-        >
+        <div className="reveal flex items-center gap-4 rounded-2xl border border-border/60 bg-card p-6 shadow-lg">
           <div aria-hidden="true" className="flex-1 space-y-2">
             {files.map((file) => (
               <div

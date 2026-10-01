@@ -29,6 +29,14 @@ export interface YuiMascotProps {
   variant?: YuiMascotVariant;
   size?: number;
   className?: string;
+  /**
+   * A stronger, wider violet glow behind the mascot (the Together section's
+   * "the mascot has a violet glow behind it"). Implemented as a CSS
+   * `::before` on a wrapping element (theme.css's `.yui-mascot-glow`)
+   * rather than an SVG `drop-shadow` filter — a filter clips hard at the
+   * SVG's own viewBox edge and reads as a ring, not a soft glow.
+   */
+  glow?: boolean;
 }
 
 /**
@@ -36,23 +44,23 @@ export interface YuiMascotProps {
  * carries the meaning in real text, per the issue's accessibility note
  * ("decorative mocks aria-hidden with the meaning carried by text").
  */
-export function YuiMascot({ variant = "open", size = 56, className }: YuiMascotProps) {
-  return (
+export function YuiMascot({
+  variant = "open",
+  size = 56,
+  className,
+  glow = false,
+}: YuiMascotProps) {
+  const svg = (
     <svg
       viewBox="-10 -10 208 203"
       height={size}
       width={size * (208 / 203)}
-      className={className}
+      className={glow ? undefined : className}
       aria-hidden="true"
       data-variant={variant}
+      style={{ filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.5))" }}
     >
-      <path
-        d={BLOB}
-        fill="#1a1620"
-        stroke="rgba(255,255,255,0.14)"
-        strokeWidth="2"
-        style={{ filter: "drop-shadow(0 0 24px rgba(122,0,255,0.35))" }}
-      />
+      <path d={BLOB} fill="#1a1a1f" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" />
       {variant === "closed" ? (
         <>
           <rect x="44.4" y="113.6" width="25" height="6" rx="3" fill="#f2f2f4" />
@@ -71,5 +79,13 @@ export function YuiMascot({ variant = "open", size = 56, className }: YuiMascotP
         </g>
       ) : null}
     </svg>
+  );
+
+  if (!glow) return svg;
+
+  return (
+    <span className={`yui-mascot-glow inline-flex ${className ?? ""}`} aria-hidden="true">
+      {svg}
+    </span>
   );
 }

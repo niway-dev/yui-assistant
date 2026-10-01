@@ -1,11 +1,9 @@
 import { useTranslations } from "@invisible-assistant/i18n";
 import { Eyebrow } from "./eyebrow";
 import { YuiMascot } from "./yui-mascot";
-import { useReveal } from "./use-reveal";
 
 export function ScreenSection() {
   const t = useTranslations("landing.screen");
-  const { ref, state } = useReveal<HTMLDivElement>();
 
   const bars = [
     { key: "segmentEdu", height: 28 },
@@ -16,17 +14,17 @@ export function ScreenSection() {
   ] as const;
 
   return (
-    <section className="mx-auto max-w-[1100px] px-4 py-16 md:py-24">
+    <section className="mx-auto max-w-[1100px] px-4 py-20 md:py-28">
       <div className="grid gap-10 md:grid-cols-2 md:items-center">
         <div className="max-w-[840px]">
           <Eyebrow color="screen">{t("eyebrow")}</Eyebrow>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+          <h2 className="mt-3 text-3xl font-bold tracking-tighter text-foreground md:text-6xl">
             {t("headline")}
           </h2>
           <p className="mt-4 max-w-[520px] text-base text-muted-foreground">{t("body")}</p>
         </div>
 
-        <div ref={ref} data-reveal={state} className="space-y-4">
+        <div className="reveal space-y-4">
           {/* The dashboard mock, framed by pink capture-corner brackets. */}
           <div
             aria-hidden="true"

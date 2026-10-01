@@ -3,12 +3,13 @@ import { Button } from "@invisible-assistant/web-ui";
 import { Download } from "lucide-react";
 import { DOWNLOAD_URL } from "@/config";
 import { YuiMascot } from "./yui-mascot";
+import { Waveform } from "./waveform";
 
 export function Hero() {
   const t = useTranslations("landing.hero");
 
   return (
-    <section id="top" className="mx-auto max-w-[1100px] px-4 pt-16 pb-20 md:pt-24">
+    <section id="top" className="mx-auto max-w-[1100px] px-4 pt-20 pb-24 md:pt-28 md:pb-32">
       <div className="grid gap-12 md:grid-cols-2 md:items-center">
         <div className="max-w-[840px]">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-border/60 bg-card px-3 py-1 font-mono text-xs text-muted-foreground">
@@ -16,7 +17,7 @@ export function Hero() {
             {t("chip")}
           </div>
 
-          <h1 className="text-4xl font-bold tracking-tight text-foreground md:text-6xl">
+          <h1 className="text-5xl font-bold tracking-tighter text-foreground md:text-[88px] md:leading-[0.95]">
             {t("headlineLine1")}
             <br />
             <span className="font-serif italic text-brand-text">{t("headlineAccent")}</span>
@@ -46,29 +47,25 @@ export function Hero() {
           {/* The mini widget pill: a live meter for each side of the call. */}
           <div className="flex w-fit items-center gap-3 rounded-full border border-border/60 bg-card px-3 py-1.5 font-mono text-xs text-muted-foreground shadow-sm">
             <span>{t("mockWidgetTime")}</span>
-            <span className="flex items-center gap-1 text-brand-text">
+            <span className="flex items-center gap-1.5 text-brand-text">
               {t("mockYou")}
-              <span className="flex gap-0.5">
-                {[6, 10, 4].map((h, i) => (
-                  <span
-                    key={i}
-                    className="yui-waveform-bar w-0.5 rounded-full bg-brand-text"
-                    style={{ height: h, animationDelay: `${i * 120}ms` }}
-                  />
-                ))}
-              </span>
+              <Waveform
+                colorClass="bg-brand-text"
+                bars={14}
+                barWidth={1.5}
+                minHeight={2}
+                maxHeight={12}
+              />
             </span>
-            <span className="flex items-center gap-1 text-call">
+            <span className="flex items-center gap-1.5 text-call">
               {t("mockThem")}
-              <span className="flex gap-0.5">
-                {[4, 11, 7].map((h, i) => (
-                  <span
-                    key={i}
-                    className="yui-waveform-bar w-0.5 rounded-full bg-call"
-                    style={{ height: h, animationDelay: `${i * 160}ms` }}
-                  />
-                ))}
-              </span>
+              <Waveform
+                colorClass="bg-call"
+                bars={14}
+                barWidth={1.5}
+                minHeight={2}
+                maxHeight={12}
+              />
             </span>
           </div>
 
@@ -110,7 +107,7 @@ export function Hero() {
                 {t("mockYouLine")}
               </p>
             </div>
-            <YuiMascot size={40} className="absolute -top-5 -right-3" />
+            <YuiMascot size={44} className="absolute -top-6 -right-4" />
           </div>
         </div>
       </div>

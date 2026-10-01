@@ -1,17 +1,15 @@
 import { useTranslations } from "@invisible-assistant/i18n";
 import { Eyebrow } from "./eyebrow";
 import { YuiMascot } from "./yui-mascot";
-import { useReveal } from "./use-reveal";
 
 /** Mirrored layout (issue #86: "this section is mirrored: text on the right"). */
 export function UnderstandSection() {
   const t = useTranslations("landing.understand");
-  const { ref, state } = useReveal<HTMLDivElement>();
 
   return (
-    <section className="mx-auto max-w-[1100px] px-4 py-16 md:py-24">
+    <section className="mx-auto max-w-[1100px] px-4 py-20 md:py-28">
       <div className="grid gap-10 md:grid-cols-2 md:items-center">
-        <div ref={ref} data-reveal={state} className="order-2 md:order-1">
+        <div className="reveal order-2 md:order-1">
           <div
             aria-hidden="true"
             className="space-y-1.5 bg-gradient-to-t from-transparent to-background/60 font-mono text-xs text-muted-foreground"
@@ -51,7 +49,7 @@ export function UnderstandSection() {
 
         <div className="order-1 max-w-[840px] md:order-2">
           <Eyebrow color="thinking">{t("eyebrow")}</Eyebrow>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+          <h2 className="mt-3 text-3xl font-bold tracking-tighter text-foreground md:text-6xl">
             {t("headline")}
           </h2>
           <p className="mt-4 max-w-[480px] text-base text-muted-foreground">{t("body")}</p>
