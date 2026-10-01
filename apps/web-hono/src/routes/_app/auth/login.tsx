@@ -16,7 +16,7 @@ function LoginPage() {
   );
 }
 
-export const Route = createFileRoute("/auth/login")({
+export const Route = createFileRoute("/_app/auth/login")({
   component: LoginPage,
   beforeLoad: async (ctx) => {
     const { isAuthenticated } = ctx.context;

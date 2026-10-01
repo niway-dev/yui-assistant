@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 
 import SignUpForm from "@/components/sign-up-form";
 
-export const Route = createFileRoute("/auth/signup")({
+export const Route = createFileRoute("/_app/auth/signup")({
   component: SignUpPage,
   beforeLoad: async (ctx) => {
     const { isAuthenticated } = ctx.context;

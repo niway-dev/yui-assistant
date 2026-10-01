@@ -500,5 +500,139 @@
     "recapsEmpty": "Aún no hay resúmenes. Pulsa Resumen para resumir la conversación hasta ahora.",
     "recapCoverage": "{start}–{end}",
     "recapExpand": "Detalles"
+  },
+  "landing": {
+    "meta": {
+      "title": "Yui — tu asistente de llamadas",
+      "description": "Yui escucha tu llamada, entiende el contexto y te ayuda a responder, sin aparecer en la pantalla que compartes."
+    },
+    "nav": {
+      "brand": "Yui",
+      "linkHowItWorks": "Cómo funciona",
+      "linkPrivacy": "Privacidad",
+      "linkDownload": "Descargar",
+      "cta": "Descargar para Mac",
+      "switchLocale": "Cambiar idioma"
+    },
+    "hero": {
+      "chip": "Yui para macOS",
+      "headlineLine1": "Tú hablas.",
+      "headlineAccent": "Yui no se pierde.",
+      "body": "Yui te escucha a ti y a tu computadora, entiende lo que se acaba de decir, y te ayuda a responder con el contexto que importa, sin aparecer en la pantalla que compartes.",
+      "ctaPrimary": "Descargar Yui para Mac",
+      "ctaSecondary": "Ver a Yui en acción",
+      "finePrint": "Gratis durante el beta · Apple silicon · Corre en local o con tus propias claves",
+      "mockWidgetTime": "12:48",
+      "mockYou": "TÚ",
+      "mockThem": "ELLOS",
+      "mockCallTitle": "Renovación Acme — videollamada",
+      "mockAvatarInitials": "MR",
+      "mockAvatarName": "Marina Reyes",
+      "mockThreadTitle": "Hilo",
+      "mockThreadStatus": "Escuchando",
+      "mockMarinaLabel": "MARINA",
+      "mockMarinaLine": "Si llegamos a 60 asientos a mitad de contrato, ¿qué pasa con el precio?",
+      "mockYouLabel": "TÚ",
+      "mockYouLine": "Buena pregunta — un segundo."
+    },
+    "listen": {
+      "eyebrow": "Escucha",
+      "headline": "Yui escucha a ambos lados.",
+      "lead": "Tu micrófono. El audio de tu computadora. Una sola conversación en vivo.",
+      "body": "Yui transcribe ambos lados mientras la llamada ocurre, manteniendo la conversación disponible como contexto cuando necesitas ayuda.",
+      "youLabel": "TÚ",
+      "themLabel": "ELLOS",
+      "line1Time": "12:31",
+      "line1": "Ellos — ¿Y si llegamos a 60 asientos a mitad de contrato?",
+      "line2Time": "12:36",
+      "line2": "Tú — Entonces conviene fijar la tarifa ahora."
+    },
+    "understand": {
+      "eyebrow": "Entiende",
+      "headline": "No es solo una transcripción.",
+      "transcriptLine1Time": "12:04",
+      "transcriptLine1": "Ellos — La directiva quiere un contrato multianual antes del Q4.",
+      "transcriptLine2Time": "12:18",
+      "transcriptLine2": "Tú — Podemos hacer dos años si se mantiene la cantidad de asientos.",
+      "transcriptLine3Time": "12:44",
+      "transcriptLine3": "Ellos — ¿Y eso qué le haría al precio?",
+      "answerPrompt": "¿Qué debería responder?",
+      "answerBody": "Quieren un contrato multianual que aguante el crecimiento. Ofrece dos años a S/ 34 por asiento, manteniendo la tarifa hasta 60 asientos.",
+      "thinkingLabel": "Pensando",
+      "body": "Yui lleva el hilo de lo que se acaba de hablar y usa modelos de razonamiento para entender la conversación alrededor de tu pregunta.",
+      "closingLead": "Pregunta",
+      "closingAccent": "«¿Qué debería responder?»",
+      "closingTail": "y Yui ya sabe qué llevó a esa pregunta."
+    },
+    "context": {
+      "eyebrow": "Tu contexto",
+      "headline": "Trae lo que ya sabes.",
+      "body": "Dale a Yui tus notas y documentos antes de la llamada. Cuando necesites una respuesta, Yui puede combinar lo que está escuchando ahora con el material que ya tenías.",
+      "filePricingName": "pricing.md",
+      "filePricingSize": "2 KB",
+      "fileInterviewName": "interview-notes.md",
+      "fileInterviewSize": "6 KB",
+      "fileAcmeName": "acme-context.pdf",
+      "fileAcmeSize": "4 páginas"
+    },
+    "screen": {
+      "eyebrow": "Pantalla",
+      "headline": "A veces la respuesta está justo enfrente.",
+      "body": "Muéstrale a Yui lo que estás viendo. Una diapositiva. Un error. Una pregunta. Un dashboard. Captura la pantalla y pregunta sobre lo que realmente tienes enfrente.",
+      "dashboardTitle": "Churn por segmento · Q3",
+      "dashboardTag": "dashboard",
+      "segmentEdu": "Edu",
+      "segmentGov": "Gob",
+      "segmentSmb": "SMB",
+      "segmentMid": "Mid",
+      "segmentEnt": "Ent",
+      "quote": "«Mira esto.»",
+      "answerBody": "El churn de SMB es casi el doble que el resto. Esa es la barra que están señalando — pregunta qué cambió para los equipos pequeños en el Q3."
+    },
+    "together": {
+      "headline": "Yui junta todas las piezas.",
+      "cardListen": "Lo que están diciendo.",
+      "cardContextFilePricing": "pricing.md",
+      "cardContextFileNotes": "notes.md",
+      "cardContext": "Lo que ya sabes.",
+      "cardScreen": "Lo que tienes en pantalla.",
+      "closingLead": "Una pregunta.",
+      "closingAccent": "El contexto ya está ahí."
+    },
+    "invisible": {
+      "eyebrow": "Invisible",
+      "headlineLead": "Yui está ahí para ti.",
+      "headlineAccent": "No para los demás.",
+      "body": "El widget y el panel del asistente se quedan fuera de la captura de pantalla a nivel del sistema. Mantén tu llamada en pantalla. Mantén a Yui para ti.",
+      "themPanelTitle": "Lo que ellos ven · La pantalla que compartes",
+      "themPanelBadge": "Estás compartiendo esta pantalla",
+      "youPanelTitle": "Lo que tú ves · Yui está encima, solo para ti",
+      "widgetTime": "12:48",
+      "youTileLabel": "Tú"
+    },
+    "privacy": {
+      "eyebrow": "Privacidad",
+      "headline": "Tu llamada no empieza hasta que tú lo decidas.",
+      "checklistItem1": "Nada se graba antes de pulsar Iniciar.",
+      "checklistItem2": "Pausar realmente pausa.",
+      "checklistItem3": "Los modelos locales se quedan en local.",
+      "checklistItem4": "Tus propias claves de API son solo tuyas.",
+      "checklistItem5": "Las sesiones pueden quedar como archivos en tu Mac."
+    },
+    "closing": {
+      "headline": "Lleva a Yui a tu próxima llamada.",
+      "lead": "Tú manejas la conversación.",
+      "accent": "Yui maneja el contexto.",
+      "cta": "Descargar Yui para Mac",
+      "finePrint": "macOS · Apple silicon · gratis durante el beta"
+    },
+    "footer": {
+      "brand": "Yui",
+      "privacy": "Privacidad",
+      "copyright": "© 2026 Yui"
+    },
+    "mascot": {
+      "alt": "La mascota de Yui"
+    }
   }
 }
