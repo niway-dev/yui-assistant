@@ -22,6 +22,18 @@ export * from "./components/alert-dialog";
 export * from "./lib/utils";
 export * from "./lib/normalize-markdown";
 
-import "./styles.css";
+// No `import "./styles.css"` here on purpose (hub: web/web-ui-package.md,
+// "One Tailwind build per app — the app owns it"). A side-effect import of
+// this package's own Tailwind build gets bundled into whatever JS chunk
+// pulls in a component from here, duplicating the whole utilities/base
+// layer into a SECOND stylesheet. In a route-code-split app that second
+// stylesheet loads after the app's own theme CSS, and — same specificity,
+// later source — silently wins the cascade for every `:root`/`.dark` token
+// the app redefines (confirmed empirically in apps/web: every Chicha
+// palette override lost to web-ui's shadcn defaults until this line was
+// removed). Every consumer already does its own
+// `@import "@invisible-assistant/web-ui/styles.css"` in its entry CSS
+// (apps/web-hono/src/index.css, apps/web/src/styles/theme.css), which is
+// the one copy that should exist.
 
 // import "./components/markdown-content.css";

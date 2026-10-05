@@ -26,7 +26,7 @@ import {
 
 const DEFAULT_PAGE_SIZE = 5;
 
-export const Route = createFileRoute("/_authenticated/todos/")({
+export const Route = createFileRoute("/_app/_authenticated/todos/")({
   loader: ({ context }) =>
     context.queryClient.ensureQueryData(todosQueryOptions({ page: 1, limit: DEFAULT_PAGE_SIZE })),
   component: TodosPage,

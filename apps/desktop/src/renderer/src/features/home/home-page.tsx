@@ -135,17 +135,18 @@ function CaptureRow({
 const NO_DISPLAY_VALUE = "";
 
 /**
- * Where this session runs. Cloud is drawn but not selectable yet, so the
- * value is a constant rather than state — the moment a setting backs it, this
- * becomes `draft.settings`' own field and nothing else on the screen moves.
+ * Where *answers* run — the real `reasoningMode` axis (D14), not a separate
+ * preference. Transcription has no cloud option at all (ADR-0025: one local
+ * engine, nothing else to choose), so this row used to be drawn as a "Runs
+ * on" toggle with Cloud permanently disabled — a control for a decision the
+ * app was not actually making. "This Mac" now means `local-llama` and
+ * "Cloud, your keys" means `gemini`, the same values the Answers select
+ * already switches between; this row only decides *which side* of that
+ * select is offered.
  */
-type RunsOn = "thisMac" | "cloud";
-const RUNS_ON: RunsOn = "thisMac";
-
-/** Each mode states its own consequence; the row's note shows the selected one's. */
-const RUNS_ON_HINT_KEY: Record<RunsOn, MessageKey> = {
-  thisMac: "home.thisMacHint",
-  cloud: "home.cloudHint",
+const ANSWERS_RUN_ON_HINT_KEY: Record<ReasoningMode, MessageKey> = {
+  "local-llama": "home.thisMacHint",
+  gemini: "home.cloudHint",
 };
 
 /** How many finished sessions the side column offers by name; the rest are behind "All". */
@@ -200,16 +201,17 @@ const ANSWER_TIER_KEYS = {
  * configuration to reach the button inverts the priority. The body is what
  * scrolls, and only on a window smaller than the design's minimum.
  *
- * Every row the design calls for is drawn, including the ones this build
- * genuinely cannot run at all (Cloud, Gemini Live streaming) — shown
+ * Every row the design calls for is drawn, including the one this build
+ * genuinely cannot run at all (Gemini Live streaming transcription) — shown
  * disabled with `home.notBuilt` rather than hidden, so the product's whole
- * shape stays visible. The local answer model is different in kind: it is
- * built, so each verified local model is listed by name and tier, disabled
- * only while `llmModels.list()` reports it is not ready to run. The choice
- * belongs to this session; Settings keeps the default. Because
- * Cloud cannot be selected, the model lists do not swap with it yet; the
- * day a setting backs "Runs on", each mode gets its own two lists and no
- * single combined dropdown.
+ * shape stays visible. "Answers run on" is not that kind of row: it is the
+ * real `reasoningMode` axis (D14), so both sides are selectable — This Mac
+ * and Cloud, your keys — and the Answers select below swaps between the
+ * local catalog and Gemini with it, never mixing the two. The local answer
+ * model is different again in kind from either: it is built, so each
+ * verified local model is listed by name and tier, disabled only while
+ * `llmModels.list()` reports it is not ready to run. The choice belongs to
+ * this session; Settings keeps the default.
  */
 export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const t = useTranslations();
@@ -307,6 +309,19 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
     : null;
   const profilePinsLocalModel =
     draft.settings.reasoningMode === "local-llama" && profileLocalOverrideEntry !== null;
+  // Same override, independent of the draft's current side: a profile that
+  // names a real local model keeps answers on this Mac regardless of what
+  // "Answers run on" is currently set to, so Cloud must be disabled — with
+  // this reason — whether or not the draft happens to be on Cloud already.
+  const profileForcesLocal = profileLocalOverrideEntry !== null;
+  // D13: a confidential profile is forced to `local-llama` at runtime
+  // (`resolveReasoningMode`), so Cloud is just as unreachable for it — and the
+  // reason shown is the confidentiality, not a model override.
+  const cloudBlockedReason: MessageKey | undefined = selectedProfile?.confidential
+    ? "home.cloudProfileConfidential"
+    : profileForcesLocal
+      ? "home.cloudProfileOverride"
+      : undefined;
 
   // P2-c (review): the draft's own selected model, whether or not
   // `llmModels.list()` currently reports it as ready to run — falls back to
@@ -376,33 +391,30 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
             <SettingRow
               label={t("home.runsOn")}
               control={
-                <Segmented
+                <Segmented<ReasoningMode>
                   ariaLabel={t("home.runsOn")}
-                  value={RUNS_ON}
-                  // No real setting backs this yet — Cloud is drawn disabled so
-                  // the product's future shape stays visible, and "This Mac" is
-                  // the only selectable (already-selected) option, so there is
-                  // nothing for a real handler to do today.
-                  onChange={() => {}}
+                  value={draft.settings.reasoningMode}
+                  onChange={draft.setReasoningMode}
                   options={[
-                    { value: "thisMac", label: t("home.thisMac") },
+                    { value: "local-llama", label: t("home.thisMac") },
                     {
-                      value: "cloud",
+                      value: "gemini",
                       label: t("home.cloud"),
-                      disabled: true,
-                      note: t("home.notBuilt"),
+                      // A profile that names a real local model keeps
+                      // answers on this Mac no matter what this row says
+                      // (ADR-0015 "Model precedence") — Cloud stays
+                      // reachable in the UI only when it could actually run.
+                      disabled: cloudBlockedReason !== undefined,
+                      note: cloudBlockedReason ? t(cloudBlockedReason) : undefined,
                     },
                   ]}
                 />
               }
-              // "Nothing leaves this machine" is false the moment Answers is
-              // Gemini, whatever "Runs on" says — the note tells the truth
-              // about the session that is about to run, not about the toggle.
-              note={
-                draft.settings.reasoningMode === "gemini"
-                  ? t("home.thisMacGeminiHint")
-                  : t(RUNS_ON_HINT_KEY[RUNS_ON])
-              }
+              // What is true for the side that is actually selected — This
+              // Mac says nothing leaves the machine, Cloud says transcription
+              // still stays local while the answer provider sees the
+              // transcript and attached context.
+              note={t(ANSWERS_RUN_ON_HINT_KEY[draft.settings.reasoningMode])}
             />
 
             <SettingRow
@@ -511,38 +523,43 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                       draft.setLocalReasoningModel(next.slice(LOCAL_ANSWER_PREFIX.length));
                   }}
                 >
-                  {/* Every verified local model, by name and tier. One that
-                      is not installed stays visible and selectable, saying
-                      so — picking it surfaces the download panel below
-                      instead of hiding the option or refusing the choice.
-
-                      Local first, Gemini last (ADR-0018): answering on this
-                      machine is what the product is set up to do and what a
-                      fresh install can actually reach, and a list's first
-                      entry reads as the recommended one. Gemini needs a key
-                      that may not exist here. */}
-                  {runnableLocalModels.map(({ entry, ready }) => {
-                    const tier = entry.tier ? ` · ${t(ANSWER_TIER_KEYS[entry.tier])}` : "";
-                    const label = `${t("home.answerLocalOption", { model: entry.id })}${tier}`;
-                    return (
-                      <option key={entry.id} value={localAnswerValue(entry.id)}>
-                        {ready ? label : `${label} — ${t("home.answerLocalNotReady")}`}
-                      </option>
-                    );
-                  })}
-                  {/* P2-c (review): the draft's own selection (e.g. seeded
-                      from an unverified Settings default) may not be among
-                      the runnable options above — rendering it anyway,
-                      disabled, keeps the select honest about what the draft
-                      actually says instead of silently showing a different
-                      model than the one that will run. */}
-                  {draft.settings.reasoningMode === "local-llama" &&
-                    !selectedLocalModelIsRendered && (
-                      <option value={localAnswerValue(selectedLocalModelId)} disabled>
-                        {`${t("home.answerLocalOption", { model: selectedLocalModelState?.entry.id ?? selectedLocalModelId })} — ${t("home.answerLocalNotReady")}`}
-                      </option>
-                    )}
-                  <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
+                  {/* "Answers run on" (above) decides the side; this list
+                      only names what runs on that side, never both — picking
+                      Cloud shows Gemini, picking This Mac shows the local
+                      catalog, so the two rows cannot disagree about where a
+                      session answers. */}
+                  {draft.settings.reasoningMode === "local-llama" ? (
+                    <>
+                      {/* Every verified local model, by name and tier. One
+                          that is not installed stays visible and selectable,
+                          saying so — picking it surfaces the download panel
+                          below instead of hiding the option or refusing the
+                          choice. */}
+                      {runnableLocalModels.map(({ entry, ready }) => {
+                        const tier = entry.tier ? ` · ${t(ANSWER_TIER_KEYS[entry.tier])}` : "";
+                        const label = `${t("home.answerLocalOption", { model: entry.id })}${tier}`;
+                        return (
+                          <option key={entry.id} value={localAnswerValue(entry.id)}>
+                            {ready ? label : `${label} — ${t("home.answerLocalNotReady")}`}
+                          </option>
+                        );
+                      })}
+                      {/* P2-c (review): the draft's own selection (e.g.
+                          seeded from an unverified Settings default) may not
+                          be among the runnable options above — rendering it
+                          anyway, disabled, keeps the select honest about
+                          what the draft actually says instead of silently
+                          showing a different model than the one that will
+                          run. */}
+                      {!selectedLocalModelIsRendered && (
+                        <option value={localAnswerValue(selectedLocalModelId)} disabled>
+                          {`${t("home.answerLocalOption", { model: selectedLocalModelState?.entry.id ?? selectedLocalModelId })} — ${t("home.answerLocalNotReady")}`}
+                        </option>
+                      )}
+                    </>
+                  ) : (
+                    <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
+                  )}
                 </Select>
               }
               // Spec §5.3: no key for the provider → the note becomes the

@@ -196,7 +196,7 @@ export function installFakeApi(
     /** What `recap.generate()` reports back as `alreadyRunning` — the single-flight slot already held by another run. Defaults to `false`. */
     recapAlreadyRunning?: boolean;
     geminiHasKey?: boolean;
-    /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-2.5-flash`; with no key set the fake answers the same "no key stored" line main does. */
+    /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-3.5-flash`; with no key set the fake answers the same "no key stored" line main does. */
     geminiVerifyResult?: GeminiKeyVerification;
     /**
      * Seeds `session.getCurrent()` — omitted (default) means no session is
@@ -964,7 +964,7 @@ export function installFakeApi(
       },
       geminiVerifyKey: async () =>
         state.geminiHasKey
-          ? (initial.geminiVerifyResult ?? { ok: true, model: "gemini-2.5-flash" })
+          ? (initial.geminiVerifyResult ?? { ok: true, model: "gemini-3.5-flash" })
           : { ok: false, message: "No Gemini API key is stored on this Mac." },
     },
     session: {

@@ -13,6 +13,7 @@
  */
 
 import { searchProfileNotes } from "@invisible-assistant/overlay-core/profile-notes-tool";
+import { geminiModelChain } from "@invisible-assistant/overlay-core/reasoning-selection";
 import type {
   ProviderMessage,
   ProviderPort,
@@ -23,6 +24,7 @@ import type {
 import { chat, fromSpecTokenUsage, toolDefinition } from "@tanstack/ai";
 import type { ModelMessage } from "@tanstack/ai";
 import { z } from "zod";
+import { log } from "../observability/log";
 import { GeminiTextAdapter } from "./gemini-text-adapter";
 import type { GeminiSdkClient } from "./gemini-sdk-types";
 
@@ -140,87 +142,133 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
     ? [buildSearchProfileNotesTool(config.profilesRoot, config.profileSlug)]
     : [];
 
+  /**
+   * One attempt on the adapter's model. The caller keeps the adapter so it can
+   * read `lastFailure` when the attempt ends in an error.
+   */
+  async function* runOnModel(
+    request: ProviderRequest,
+    adapter: GeminiTextAdapter,
+    signal?: AbortSignal,
+  ): AsyncGenerator<ProviderStreamEvent> {
+    const stream = chat({
+      adapter,
+      systemPrompts: [request.systemPrompt],
+      messages: request.messages.map(toModelMessage),
+      tools,
+      ...(signal ? { abortController: abortControllerFromSignal(signal) } : {}),
+    });
+
+    let accumulatedText = "";
+    let lastFinishReason: "stop" | "length" = "stop";
+    let usage: ProviderUsage | undefined;
+    // The public/normalized TOOL_CALL_END event (unlike our own adapter's
+    // internal yield) does not carry the tool's name — only TOOL_CALL_START
+    // does (@tanstack/ai's own AG-UI type narrowing, confirmed empirically
+    // by this module's own test). Tracked here, keyed by toolCallId.
+    const toolNamesByCallId = new Map<string, string>();
+
+    // A tool-calling run emits one RUN_STARTED/RUN_FINISHED pair PER TURN
+    // (one before the tool call, one after chat()'s agent loop re-invokes
+    // the adapter with the tool's result appended) — the stream only
+    // genuinely ends once the whole run is done, not on the first
+    // RUN_FINISHED. `done` is therefore yielded once, after the loop
+    // drains naturally, using whatever text/finishReason accumulated
+    // across every turn. RUN_ERROR is different: it is a true terminal for
+    // the whole run, so it returns immediately.
+    for await (const event of stream) {
+      if (
+        event.type === "TEXT_MESSAGE_CONTENT" &&
+        "delta" in event &&
+        typeof event.delta === "string"
+      ) {
+        accumulatedText += event.delta;
+        yield { type: "text-delta", text: event.delta };
+      } else if (event.type === "TOOL_CALL_START" && "toolCallId" in event) {
+        const toolName = "toolCallName" in event ? String(event.toolCallName ?? "") : "";
+        toolNamesByCallId.set(event.toolCallId, toolName);
+      } else if (event.type === "TOOL_CALL_END" && "toolCallId" in event) {
+        yield {
+          type: "tool-call",
+          toolCallId: event.toolCallId,
+          toolName: toolNamesByCallId.get(event.toolCallId) ?? "",
+          input: "input" in event ? event.input : undefined,
+        };
+      } else if (event.type === "TOOL_CALL_RESULT" && "toolCallId" in event) {
+        yield {
+          type: "tool-result",
+          toolCallId: event.toolCallId,
+          // Looked up by call id like `tool-call` above, not read off a
+          // single tool constant: there may be no tool registered at all.
+          toolName: toolNamesByCallId.get(event.toolCallId) ?? "",
+          output: "content" in event ? event.content : undefined,
+        };
+      } else if (event.type === "RUN_FINISHED") {
+        if ("finishReason" in event && event.finishReason === "length") lastFinishReason = "length";
+        // A tool-calling run emits one RUN_FINISHED per turn. Assigned
+        // unconditionally on every one seen, including when this turn's
+        // own mapping is `undefined` — "last wins" means the LAST turn's
+        // answer is what `done` reports, not an earlier turn's usage
+        // surviving because a later turn happened to report none.
+        usage = "usage" in event ? toProviderUsage(event.usage) : undefined;
+      } else if (event.type === "RUN_ERROR") {
+        const message = "message" in event ? String(event.message) : "Unknown provider error.";
+        yield { type: "error", message };
+        return;
+      }
+    }
+
+    yield {
+      type: "done",
+      text: accumulatedText,
+      finishReason: lastFinishReason,
+      ...(usage !== undefined ? { usage } : {}),
+    };
+  }
+
   return {
+    /**
+     * Coalesces over `geminiModelChain(request.model)`: the first model that
+     * answers wins. It moves to the next model only when the failure belongs
+     * to the model (retired, overloaded, rate-limited) and nothing has been
+     * yielded yet — once text or a tool call has reached the caller, a second
+     * model would repeat or contradict it, so the error stands.
+     */
     async *sendToProvider(
       request: ProviderRequest,
       signal?: AbortSignal,
     ): AsyncIterable<ProviderStreamEvent> {
-      const adapter = new GeminiTextAdapter({ client: config.client }, request.model);
-
-      const stream = chat({
-        adapter,
-        systemPrompts: [request.systemPrompt],
-        messages: request.messages.map(toModelMessage),
-        tools,
-        ...(signal ? { abortController: abortControllerFromSignal(signal) } : {}),
-      });
-
-      let accumulatedText = "";
-      let lastFinishReason: "stop" | "length" = "stop";
-      let usage: ProviderUsage | undefined;
-      // The public/normalized TOOL_CALL_END event (unlike our own adapter's
-      // internal yield) does not carry the tool's name — only TOOL_CALL_START
-      // does (@tanstack/ai's own AG-UI type narrowing, confirmed empirically
-      // by this module's own test). Tracked here, keyed by toolCallId.
-      const toolNamesByCallId = new Map<string, string>();
-
-      // A tool-calling run emits one RUN_STARTED/RUN_FINISHED pair PER TURN
-      // (one before the tool call, one after chat()'s agent loop re-invokes
-      // the adapter with the tool's result appended) — the stream only
-      // genuinely ends once the whole run is done, not on the first
-      // RUN_FINISHED. `done` is therefore yielded once, after the loop
-      // drains naturally, using whatever text/finishReason accumulated
-      // across every turn. RUN_ERROR is different: it is a true terminal for
-      // the whole run, so it returns immediately.
-      for await (const event of stream) {
-        if (
-          event.type === "TEXT_MESSAGE_CONTENT" &&
-          "delta" in event &&
-          typeof event.delta === "string"
-        ) {
-          accumulatedText += event.delta;
-          yield { type: "text-delta", text: event.delta };
-        } else if (event.type === "TOOL_CALL_START" && "toolCallId" in event) {
-          const toolName = "toolCallName" in event ? String(event.toolCallName ?? "") : "";
-          toolNamesByCallId.set(event.toolCallId, toolName);
-        } else if (event.type === "TOOL_CALL_END" && "toolCallId" in event) {
-          yield {
-            type: "tool-call",
-            toolCallId: event.toolCallId,
-            toolName: toolNamesByCallId.get(event.toolCallId) ?? "",
-            input: "input" in event ? event.input : undefined,
-          };
-        } else if (event.type === "TOOL_CALL_RESULT" && "toolCallId" in event) {
-          yield {
-            type: "tool-result",
-            toolCallId: event.toolCallId,
-            // Looked up by call id like `tool-call` above, not read off a
-            // single tool constant: there may be no tool registered at all.
-            toolName: toolNamesByCallId.get(event.toolCallId) ?? "",
-            output: "content" in event ? event.content : undefined,
-          };
-        } else if (event.type === "RUN_FINISHED") {
-          if ("finishReason" in event && event.finishReason === "length")
-            lastFinishReason = "length";
-          // A tool-calling run emits one RUN_FINISHED per turn. Assigned
-          // unconditionally on every one seen, including when this turn's
-          // own mapping is `undefined` — "last wins" means the LAST turn's
-          // answer is what `done` reports, not an earlier turn's usage
-          // surviving because a later turn happened to report none.
-          usage = "usage" in event ? toProviderUsage(event.usage) : undefined;
-        } else if (event.type === "RUN_ERROR") {
-          const message = "message" in event ? String(event.message) : "Unknown provider error.";
-          yield { type: "error", message };
-          return;
+      const chain = geminiModelChain(request.model);
+      for (const [index, model] of chain.entries()) {
+        const adapter = new GeminiTextAdapter(
+          { client: config.client, reasoningEffort: request.reasoningEffort },
+          model,
+        );
+        const next = chain[index + 1];
+        let yielded = false;
+        for await (const event of runOnModel(request, adapter, signal)) {
+          const failure = adapter.lastFailure;
+          const retryable =
+            event.type === "error" &&
+            !yielded &&
+            next !== undefined &&
+            !signal?.aborted &&
+            failure !== null &&
+            failure !== "other";
+          if (retryable) {
+            log("warn", "provider.fallback", { model, nextModel: next, reason: failure });
+            break;
+          }
+          yielded = true;
+          yield event;
+          if (event.type === "done") {
+            if (index > 0)
+              log("info", "provider.answered_by", { model, requestedModel: request.model });
+            return;
+          }
+          if (event.type === "error") return;
         }
       }
-
-      yield {
-        type: "done",
-        text: accumulatedText,
-        finishReason: lastFinishReason,
-        ...(usage !== undefined ? { usage } : {}),
-      };
     },
   };
 }

@@ -142,6 +142,11 @@ export function AskPanel({
   const profileSlug = currentSession?.profileSlug ?? null;
   const isAsking = state.status === "streaming" || state.status === "context-incomplete";
   const isDisabled = disabled || profileSlug === null;
+  const hasQuestion = question.trim().length > 0;
+  // The primary button's label follows the input, except while a run is in
+  // flight: sending clears the input, and the label must not flip to
+  // "Assist me" under a typed question that is still being answered.
+  const primaryAsks = isAsking ? inFlight?.action === "ask" : hasQuestion;
 
   // The `askAboutTheCall` global shortcut (spec
   // `2026-09-07-ask-about-the-call-design.md`): main already substitutes the
@@ -404,13 +409,16 @@ export function AskPanel({
         >
           <ImagePlus size={15} aria-hidden="true" />
         </Button>
+        {/* Never disabled for being empty: a greyed-out primary read as
+            broken. Empty, it is "Assist me" (the same ask ⌘⇧A runs); once
+            the person types, it becomes "Ask" about what they wrote. */}
         <Button
           type="button"
           variant="primary"
-          disabled={isDisabled || isAsking || question.trim().length === 0}
-          onClick={() => submit("general")}
+          disabled={isDisabled || isAsking}
+          onClick={primaryAsks ? () => submit("general") : assistMe}
         >
-          {t("ask.submit")}
+          {primaryAsks ? t("ask.submit") : t("ask.assistMe")}
         </Button>
       </div>
 

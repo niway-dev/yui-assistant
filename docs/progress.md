@@ -2640,7 +2640,10 @@ gone; this build's own output _proved_ it was not, until this line existed.
   `resolveTranscriptionMode` (purely the global preference — no per-profile override exists for this axis
   anywhere in the spec), `resolveReasoningMode` (D13/D14: a confidential profile always forces
   `local-llama`, regardless of the global preference), `resolveGeminiModelId` (D12's per-profile `model:`
-  override, falling back to `DEFAULT_GEMINI_MODEL_ID = "gemini-2.5-flash"`).
+  override, falling back to `DEFAULT_GEMINI_MODEL_ID`, `"gemini-2.5-flash"` as shipped here and
+  `"gemini-3.8-flash"` since 2026-09-25, when Google retired 2.5-flash for new API consumers and every
+  cloud call started returning `404 NOT_FOUND` naming 3.8-flash as its successor, and `"gemini-3.5-flash"`
+  since 2026-09-29, after every recorded call to 3.8-flash returned `503` high demand — ADR-0026).
 - `src/reasoning-session.ts` (+ `.test.ts`) — `createReasoningProvider`, the orchestration that ties the
   gate and the selection together behind one function anything wanting a reasoning provider actually
   calls; see the hard-stop section below for why this is where the structural guarantee actually lives.
@@ -7457,3 +7460,309 @@ and no way to get one.
   at `attempts: 3` need "Generate summary" once each.
 - `DEFAULT_SETTINGS` in `test/render.tsx` still seeds `reasoningMode: "gemini"`
   — a legitimate machine state, but no longer the product default.
+
+## Engines inside the signed app, composer fixes, move shortcut (2026-09-30)
+
+**Status:** code done and packaged unsigned; the signed/notarized build has not
+run yet. Branch `wip/composer-and-bundled-engines`.
+
+### What was built
+
+- **ADR-0024 implemented, as amended 2026-09-30.** `llamaBinaryPath` and the
+  sherpa locator look in `Contents/Resources/engines/` first, then under
+  `userData`. `scripts/stage-engines.sh` copies llama-server, the sherpa
+  offline websocket server and `libonnxruntime.dylib` (44 MB) into
+  `apps/desktop/engines/` with a SHA-256 manifest, and fails on a missing or
+  non-arm64 file. `electron-builder.yml` ships that directory through
+  `extraResources`. `release-desktop.yml` builds the engines on its macOS runner
+  and releases arm64 only.
+- **Composer.** The inner input no longer draws a second focus ring inside the
+  row's. The primary button is never disabled for being empty: "Assist me"
+  while empty, "Ask" once text is typed, and it keeps the in-flight run's label.
+- **Move shortcuts** default to Command+Option+Arrow on macOS; Option+Arrow
+  stole word-by-word cursor movement system-wide. A stored retired default is
+  upgraded on load, a real rebinding kept.
+
+### Verification
+
+- `bun run package:dev` (unsigned): the `.app` holds the four files under
+  `Contents/Resources/engines/`, none in `app.asar`; the staged sherpa server
+  and llama-server both start from `engines/` with no `DYLD_LIBRARY_PATH`.
+- The packaged app was not launched against a `userData` without runtimes, so
+  "a fresh install uses the bundled engines" is covered by unit tests only.
+
+### Not done
+
+- The signed and notarized build. The owner's signing and R2 secrets are in the
+  `production` environment as of 2026-09-30; no run has used them yet.
+- `publish.url` is still `https://example.com/updates/`, so auto-update does not
+  work.
+- The quick-actions row still has a ghost "Assist me" that duplicates the
+  primary button while the composer is empty.
+
+## Gemini answers from the next model when one fails (2026-09-30)
+
+**Status:** code done, unit-tested; not yet exercised against the live API.
+
+### What was built
+
+- A Gemini request coalesces over a model chain: `gemini-3.5-flash`, then
+  `gemini-3.6-flash`, then `gemini-3.5-flash-lite`, one attempt each. It moves on
+  for a retired (`404`), overloaded (`503`/`500`) or rate-limited (`429`) model,
+  and only before any text or tool call has streamed. Asks, recaps and digests
+  all get it. ADR-0026 amended, ADR-0027's open problem updated.
+- A retired model says so, instead of "Try again in a moment".
+
+### Why
+
+A real interview on 2026-09-30 lost every Ask: first to the retired
+`gemini-2.5-flash` (a stale branch was checked out), then to a `503` on
+`gemini-3.5-flash`.
+
+### Not done
+
+- The fallback ids are not verified against the API; a wrong one costs a round
+  trip, not an answer. The owner's four React interview questions are the live
+  check.
+- No fallback to local reasoning when every Gemini model fails.
+
+## Yui UI refresh: widget status, Chicha palette, honest "Answers run on" (2026-09-30)
+
+**Status:** code done and verified by `bun run verify`; not yet looked at in
+the running app. Branch `feat/yui-ui-refresh`.
+
+### What was built
+
+- **Yui is the widget's status.** The bare pending-segment count on Stop is
+  gone. Yui's face, a coloured dot and a short label say Listening, Paused,
+  Transcribing…, Thinking…, Answer ready or Something failed; clicking her
+  opens the panel. Ask status comes from the `ask:chunk` broadcast every
+  window already receives — no new IPC. Capture failures do not drive the
+  failed state yet: there is no transient capture-failure event.
+- **Chicha semantic palette** in `theme.css`, plus `--status-thinking` and
+  `--status-success`. Error text uses `#FF4D6F` (derived from `#FF1744`,
+  which fails 4.5:1 on its own quiet tint).
+- **"Answers run on"** replaces the decorative "Runs on" row and writes
+  `reasoningMode`; Answers lists only that side's models; Transcript states it
+  always runs on this Mac. Cloud is disabled for a profile with a local
+  `model:` override or `confidential: true`.
+- **The app is called Yui** (ADR-0028). `appId` unchanged; `userData` pinned
+  to `…/Application Support/desktop`.
+
+### Not done
+
+- The landing web app (TanStack Start + i18n) waits for its spec.
+- Home colours two notes by row position (`:nth-child`); reordering Home's
+  rows moves the colour with it.
+
+## Faster live answers, an Explain that is not cut off, and a visible wait (2026-10-01)
+
+**Status:** code done, unit-tested; latency not yet re-measured live.
+
+- Live Asks think at `low`, Explain at `medium` with a 60 s first-word deadline
+  (was 20 s, which cut off a real Explain). ADR-0026 amended with the
+  measurement behind it.
+- A pending answer and a pending explanation both show Yui thinking and a
+  sweeping highlight over the waiting text; the explanation used to be a still
+  line of text.
+- Logs: `explanationId`, `parentAskId` and the fallback's `nextModel` /
+  `requestedModel` are now kept verbatim instead of reduced to `…Chars`, so an
+  explain record can be tied to its answer and a fallback names its models.
+
+## Yui landing site: `apps/web`, 10 sections, EN/ES prerendered (2026-10-01)
+
+**Status:** superseded the same day — see the entry below. `apps/web` no
+longer exists; everything built here was ported into `apps/web-hono`
+verbatim (ADR-0029). This entry is kept for the history of what was built
+and the real bug found along the way; read paths below as historical.
+
+**Status (as shipped here, now historical):** code done, `bun run verify`
+passes; not deployed, not visually reviewed against the design beyond the
+HTML/CSS described below.
+
+### What was built
+
+- A new `apps/web` (package name `web`): TanStack Start + React 19 + Tailwind
+  v4, built as prerendered static HTML with no server data, no auth and no
+  oRPC — `vite.config.ts`'s `tanstackStart({ prerender: { enabled: true,
+crawlLinks: true } })`. `bun run --cwd apps/web build` emits
+  `dist/client/index.html`, `dist/client/en/index.html` and
+  `dist/client/es/index.html`. Deployed the same shape as `apps/web-hono`
+  (Cloudflare Workers static assets), minus the SSR fallback and the API
+  service binding it doesn't need.
+- All 10 sections from issue #86, in order: sticky nav, hero, LISTEN,
+  UNDERSTAND (mirrored), YOUR CONTEXT, SCREEN, Together, INVISIBLE, PRIVACY,
+  closing CTA, footer — `apps/web/src/components/landing/`. A web-only
+  `YuiMascot` copies the `BLOB` path from
+  `apps/desktop/src/renderer/src/ui/yui-face.tsx` (comment names the source)
+  in the dark treatment the issue specifies, with `open`/`closed`/`sparks`
+  variants — kept as a sibling component, not a shared one, since the issue
+  leaves "are the two mascots one character?" as its own open question.
+- i18n: reused `@invisible-assistant/i18n` as-is (ADR-0004), no second
+  library. Routes `/en` and `/es`, plus `/` which renders the English page
+  (chosen over a redirect, so every route is a complete static document).
+  Landing copy lives under a new `landing.*` namespace in both
+  `packages/i18n/messages/{en,es}.json`; the parity test passes. Spanish is a
+  natural rewrite, not a literal translation; "Yui" stays untranslated.
+  `src/lib/locale-routing.ts` maps a pathname to its locale and computes the
+  nav's EN/ES switch target, with its own unit tests.
+- Styling: the Llimp'i Chicha palette as Tailwind v4 `@theme` tokens in
+  `apps/web/src/styles/theme.css` — the one Tailwind source for this app (hub:
+  `web/tailwind-v4-split-css-cascade.md`). Geist + Geist Mono + Instrument
+  Serif italic (for the accent phrases), reduced-motion-aware CSS animations
+  for the UNDERSTAND section's thinking dots and the waveform bars, and an
+  `IntersectionObserver`-backed `useReveal` hook for the scroll fade/slide-up.
+- Copy adjustments applied as directed: the SCREEN quote is "Look at this." /
+  "Mira esto." (no voice wake word), every Download button reads
+  `DOWNLOAD_URL` from `apps/web/src/config.ts` (currently `#download`, with a
+  comment explaining there is no signed build yet), and the INVISIBLE section
+  carries a code comment flagging the macOS 15+ ScreenCaptureKit claim as
+  pending verification (issue #86's own checklist item).
+- SEO: title, meta description, OG tags and en/es/x-default hreflang
+  alternates, built per-route in `src/lib/seo.ts` from the same `landing.meta`
+  catalog keys — verified in the actual prerendered HTML, not just at the
+  component level.
+- A smoke test (`apps/web/src/components/landing/__tests__/landing-page.test.tsx`)
+  renders the full landing page in both locales and asserts exactly one `h1`
+  with the right headline and that every "Download" button points at
+  `DOWNLOAD_URL`, plus the locale-routing unit tests. `apps/web` is wired into
+  root `verify` the same way every other workspace package is (turbo
+  auto-discovers its `check-types`/`test` scripts; `lint`/`format` already
+  scan the whole repo).
+
+### A real bug found along the way
+
+`@invisible-assistant/i18n` declares `"react": "^19"` as a loose peer
+dependency, while every app in this repo pins an exact `"19.2.3"`. Bun's
+isolated linker resolved that loose range to a different patch (`19.2.4`) for
+i18n's own `node_modules`, so `use-intl` (nested inside it) rendered with a
+second React instance — "Invalid hook call" the moment a test actually
+mounted `<I18nProvider>`. `apps/desktop/vitest.config.ts`'s renderer project
+already works around exactly this with `resolve.dedupe` plus
+`test.server.deps.inline: [/use-intl/]` (not the top-level, dev-server
+`server` key — the bug in an earlier draft of `apps/web/vitest.config.ts` was
+putting it there, where Vitest never reads it). `apps/web/vitest.config.ts`
+now carries the same fix with a comment pointing at the sibling config. The
+underlying version mismatch itself is unfixed — it would reappear for any
+new workspace package that renders `<I18nProvider>` under test.
+
+### Not done
+
+- `DOWNLOAD_URL` is still the placeholder (`#download`) — no signed public
+  build exists yet (same gap `publish.url` has in the desktop updater
+  config). `SITE_URL` in `apps/web/src/config.ts` is also a placeholder
+  domain, used only so OG/hreflang tags are valid absolute URLs; replace both
+  before the first real deploy.
+- The macOS 15+ "stays outside your screen capture at the system level" claim
+  ships as designed (owner-approved default) but is unverified against
+  ScreenCaptureKit — flagged in code at the INVISIBLE section, not resolved.
+- Not deployed to Cloudflare; `wrangler deploy` has not been run. No real
+  domain, so hreflang/OG absolute URLs point at a placeholder.
+- Visual review was HTML/CSS-level only (prerendered output inspected with
+  `curl` against a `vite preview` server, and the generated class lists read
+  by hand) — no screenshot or browser-rendered comparison against the issue's
+  mocks.
+- The connector lines from each Together-section card into the mascot are a
+  short decorative gradient tick, not literal curved paths into the mascot's
+  position a few rows below — called out in that component's own comment.
+
+## Yui landing site moves into `apps/web-hono`; `apps/web` deleted (2026-10-01)
+
+**Status:** code done, `bun run verify` and `bun run --cwd apps/web-hono build`
+both exit 0; `/`, `/en/`, `/es/` and `/auth/login` verified live against a
+built, served app with `server-hono` NOT running; not deployed.
+
+### What moved
+
+Everything the entry above describes — `src/components/landing/`,
+`src/lib/{seo,locale-routing}.ts` (+ their tests), `src/config.ts`, the three
+landing routes, `src/styles/theme.css`, and the vitest config — ported
+unchanged into `apps/web-hono`. `apps/web` is deleted; ADR-0029 has the full
+decision record, including why (the owner is about to add a database and a
+real Cloudflare env to `apps/web-hono`, making it the web product's actual
+home, which leaves no reason for a second, nearly-identical app).
+
+### The restructuring the merge required
+
+- A new pathless layout, `apps/web-hono/src/routes/_app.tsx`, now owns the
+  template's `Header`, `Toaster`, and dev-only router/query devtools, plus
+  the one `getAuthSession()` call that used to run in `__root.tsx`'s
+  `beforeLoad` for every route. `auth/login`, `auth/signup`, `_authenticated`
+  and its `todos` child moved under it (same URLs — pathless layouts add no
+  path segment). The landing routes (`/`, `/en`, `/es`) are siblings of
+  `_app`, not children, so none of that chrome or the session fetch runs for
+  them — confirmed live: the landing renders correctly with `server-hono` not
+  running at all.
+- `apps/web-hono/src/routes/__root.tsx` lost the template's `Header` render
+  and its `beforeLoad`; its default `<title>` is now "Yui" (was "Monorepo
+  Template") and `<html lang>` follows the ported `localeFromPathname` on
+  every route (landing routes get "en"/"es", everything else falls back to
+  "en", same fallback the original `apps/web` used for its own non-locale
+  paths).
+- `apps/web-hono/src/index.css` gained the Chicha palette from
+  `apps/web/src/styles/theme.css`, with `@import
+"@invisible-assistant/web-ui/styles.css"` kept first and the `@source` globs
+  adjusted for the file's new location (`./components`, `./routes` instead of
+  `../components`, `../routes`).
+- `apps/web-hono` stays a hybrid SSR Worker, not a fully static site like the
+  old `apps/web` was: `vite.config.ts` now prerenders exactly `/`, `/en` and
+  `/es` (`tanstackStart({ pages: [...], prerender: { enabled: true,
+crawlLinks: false, autoStaticPathsDiscovery: false } })`), while `auth/*`,
+  `/todos` and `/api/*` still run through the SSR Worker entry. A real
+  surprise along the way: `crawlLinks: false` alone was not enough — a first
+  build still prerendered `/auth/login`, `/auth/signup` and `/todos/` (baking
+  an unauthenticated snapshot of each into static HTML) because
+  `autoStaticPathsDiscovery` defaults to discovering every statically-pathed
+  route in the tree regardless of `crawlLinks`. Setting it `false` explicitly
+  fixed it; confirmed by inspecting the build's own `[prerender] Prerendered
+N pages:` log, which now lists exactly three.
+- `apps/web-hono/package.json` gained the landing's runtime deps
+  (`@invisible-assistant/i18n`, the three Fontsource packages) and a `test`
+  script (`vitest run`); `apps/web-hono/vitest.config.ts` and
+  `src/vitest.setup.ts` are new, ported from `apps/web` unchanged (same
+  `resolve.dedupe` + `test.server.deps.inline: [/use-intl/]` workaround for
+  the duplicate-React-instance bug the original build found). No
+  `check-types` script was added: `apps/web-hono/vitest.config.ts` doesn't
+  type-check cleanly under `tsc --noEmit` in this repo today (two different
+  resolved `vite` versions — `7.3.0` and `7.3.1` — produce structurally
+  incompatible `Plugin` types for `vitest/config`'s `defineConfig` overload).
+  `apps/web`'s own `tsconfig.json` scoped `include` to `src/**/*` and never
+  hit this, since its vitest config lived at the app root; `apps/web-hono`'s
+  broader `include` would hit it the moment a `check-types` script exists.
+  This is a pre-existing, repo-wide duplicate-dependency issue, not something
+  this port introduced — left unfixed as out of scope, and flagged here so it
+  doesn't get rediscovered as a surprise later.
+
+### Verified
+
+- `bun install` then `bun run verify` exit 0 (lint, format check, package
+  builds, `check-types`, `test` across every workspace).
+  `apps/web-hono`'s own test run: 2 test files, 13 tests, all passing
+  (`src/lib/__tests__/locale-routing.test.ts`,
+  `src/components/landing/__tests__/landing-page.test.tsx`).
+- `bun run --cwd apps/web-hono build` exits 0 and prerenders exactly
+  `dist/client/index.html`, `dist/client/en/index.html`,
+  `dist/client/es/index.html`.
+- Served the build with `vite preview` on port 4173 (`server-hono` not
+  running): `curl -sL` against `/`, `/en/` and `/es/` all return HTTP 200,
+  the right `<html lang>` (en/en/es), the right `h1` ("You talk." / "Tú
+  hablas."), and no "Monorepo Template" anywhere in the HTML. `/auth/login`
+  also returns HTTP 200 (the session fetch to an unreachable `server-hono`
+  fails and is caught, so the page renders as "not authenticated" instead of
+  erroring) — though its `Header` nav link still reads "Monorepo Template",
+  since rebranding the kept-as-is auth/todos example was out of this port's
+  scope.
+- A headless-Chrome screenshot of `/en/` at 1440×950 confirms the violet CTA
+  buttons, Geist headlines, the italic serif accent phrase, the pill nav, and
+  the magenta/violet glows, with no template header on the page.
+
+### Not done
+
+- Everything already listed as "Not done" in the entry above still applies
+  (`DOWNLOAD_URL`/`SITE_URL` placeholders, the ScreenCaptureKit claim
+  unverified, no deploy, the Together-section connector lines).
+- The template `Header`'s nav brand text ("Monorepo Template") on
+  `/auth/login`, `/auth/signup` and `/todos` was left as-is — out of this
+  port's scope (see "Verified" above).
+- The pre-existing duplicate-`vite`-version `tsc` issue on
+  `apps/web-hono/vitest.config.ts` (see above) is unfixed.

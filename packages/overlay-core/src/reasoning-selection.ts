@@ -105,8 +105,57 @@ export const DEFAULT_TRANSCRIPTION_MODE: TranscriptionMode = "local-parakeet";
  */
 export const DEFAULT_REASONING_MODE: ReasoningMode = "local-llama";
 
-/** D9's shipped choice, reasoned about in full there — used whenever a profile does not override `model` (D12). */
-export const DEFAULT_GEMINI_MODEL_ID = "gemini-2.5-flash";
+/**
+ * Used whenever a profile does not override `model` (D12).
+ *
+ * D9's shipped choice was `gemini-2.5-flash`. Google retired it for new API
+ * consumers on 2026-09-25: every call — an Ask, a recap, and the Settings
+ * "Test" button alike — came back `404 NOT_FOUND`, "This model
+ * models/gemini-2.5-flash is no longer available to new users. Please update
+ * your code to use models/gemini-3.8-flash".
+ *
+ * That named successor was the first replacement, and it did not hold.
+ * `gemini-3.8-flash` is Google's newest, most capable Flash model, and every
+ * recorded call to it on 2026-09-28 and 2026-09-29 returned `503 UNAVAILABLE`,
+ * "This model is currently experiencing high demand". The default is now
+ * `gemini-3.5-flash`: a stable model from the previous generation, which
+ * Google's model list calls the "legacy baseline". A default has to answer
+ * every time. Being the best model when it answers matters less.
+ *
+ * It is still a Gemini 3 model, so the thinking knob is
+ * `thinkingConfig.thinkingLevel` (medium is the default), not 2.5's
+ * `thinkingConfig.thinkingBudget`, which Gemini 3 accepts only for backwards
+ * compatibility. See `verify-gemini-key.ts`.
+ *
+ * Decision record: `docs/adr/0026-gemini-default-model-follows-provider-retirement.md`.
+ */
+export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.5-flash";
+
+/**
+ * Tried in order, one attempt each, when the requested model fails because it
+ * is retired, overloaded or rate-limited, before any answer text has
+ * streamed. A live call cannot wait out a provider spike: on 2026-09-30 a real
+ * interview lost every Ask, first to a retired model (`404`) and then to a
+ * `503` "high demand" on the default itself. Separate models have separate
+ * capacity, so the next one usually answers.
+ *
+ * Ordered by what the answer should be: a same-tier Flash first, the faster
+ * and lighter Flash-Lite last. No Pro model: it is slower than a live answer
+ * can afford. An id Google does not serve simply fails with `404` and the
+ * chain moves on. Decision record: ADR-0026's 2026-09-30 amendment.
+ */
+export const GEMINI_FALLBACK_MODEL_IDS: readonly string[] = [
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+];
+
+/**
+ * The models one Gemini request tries: the requested one, then every fallback
+ * that is not the requested one, without repeats.
+ */
+export function geminiModelChain(requested: string): string[] {
+  return [requested, ...GEMINI_FALLBACK_MODEL_IDS.filter((id) => id !== requested)];
+}
 
 export interface TranscriptionPreferences {
   transcriptionMode: TranscriptionMode;

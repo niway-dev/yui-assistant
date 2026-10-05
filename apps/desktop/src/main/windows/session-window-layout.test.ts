@@ -10,7 +10,7 @@ describe("resolveSessionWindowSize", () => {
   /** The doc's 52px-tall bar, and the window is exactly the bar. */
   it("collapsed: the widget's fixed collapsed size, not resizable", () => {
     expect(resolveSessionWindowSize({ widget: "collapsed" })).toEqual({
-      width: 420,
+      width: 512,
       height: 52,
       resizable: false,
     });
@@ -88,7 +88,7 @@ describe("resolveSessionWindowSize — the measured expanded height", () => {
   /** The collapsed bar is one fixed row: a height reported for the other state must not reach it. */
   it("ignores it while collapsed", () => {
     expect(resolveSessionWindowSize({ widget: "collapsed", expandedHeight: 500 })).toEqual({
-      width: 420,
+      width: 512,
       height: 52,
       resizable: false,
     });

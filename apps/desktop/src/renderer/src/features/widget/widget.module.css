@@ -143,12 +143,106 @@
 }
 
 /*
- * The mascot beside the grip, both states. No `.noDrag`: it is not a control,
- * so it needs no opinion on drag at all — it just must not stretch the row,
- * hence the fixed flex-basis every other fixed-size glyph in this row gets.
+ * Yui, her status dot and her label, one button (`SessionStatus` in
+ * `widget.tsx`) — the session's status indicator, replacing the bare
+ * `stopCount` this file used to carry. `min-width: 0` plus the shrinking
+ * label below is what lets it give way to the fixed-width controls beside it
+ * in the expanded card's tighter 272px row, instead of pushing them into a
+ * horizontal scrollbar the way a `white-space: nowrap` button would.
+ */
+.statusButton {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  gap: 0.3125rem;
+  padding: 0 0.1875rem;
+  border: none;
+  border-radius: var(--radius-check);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.statusButton:focus-visible {
+  outline: 2px solid var(--accent-call);
+  outline-offset: 2px;
+}
+
+/*
+ * The mascot beside the grip, both states. It sits inside `.statusButton` now
+ * rather than beside it as a plain decorative glyph — Yui herself is part of
+ * the control, not only her dot and label.
  */
 .mascot {
   flex: 0 0 auto;
+}
+
+/* Paused reads as a quieter Yui, not a different character (spec: "Yui idle
+   dimmed"). Opacity only — her states already carry the rest through
+   geometry (sparks, tilt), same as `yui-face.module.css`'s own states. */
+.mascotDimmed {
+  opacity: 0.55;
+}
+
+/*
+ * The coloured dot beside Yui: the same "what is happening" signal the timer's
+ * own dot gives for "is capture live", one size down and recoloured per
+ * status. `--status-thinking`/`--status-success` are a parallel branch's
+ * theme tokens (see `theme.css`'s own header note); the fallbacks are what
+ * keep this branch buildable and legible before that one lands.
+ */
+.statusDot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-pill);
+  transition: background-color var(--dur-hover) var(--ease);
+}
+
+.statusDot[data-status="listening"] {
+  background: var(--accent-call);
+}
+
+.statusDot[data-status="paused"] {
+  background: var(--ov-t3);
+}
+
+.statusDot[data-status="transcribing"],
+.statusDot[data-status="thinking"] {
+  background: var(--status-thinking, #ffe600);
+}
+
+/* A one-shot bounce entering "ready" — calm, and already reduced-motion-safe:
+   `--dur-expand` zeroes under `prefers-reduced-motion` (theme.css's own
+   global rule), the same mechanism `yui-face.module.css`'s `ready` pop uses. */
+.statusDot[data-status="ready"] {
+  background: var(--status-success, #00ff85);
+  animation: statusPop var(--dur-expand) var(--ease) both;
+}
+
+.statusDot[data-status="failed"] {
+  background: var(--status-danger);
+}
+
+@keyframes statusPop {
+  from {
+    transform: scale(0.5);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.statusLabel {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--ov-t2);
 }
 
 .noDrag {
@@ -263,19 +357,6 @@
   color: var(--ov-warn-text);
   font-size: 0.75rem;
   line-height: 1.4;
-}
-
-/*
- * The collapsed bar's whole answer to "Stop would discard three segments": a
- * number on the button, in the warning hue, mono like every other count. The
- * sentence is expanded-only; Stop's accessible name carries it on both.
- */
-.stopCount {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  color: var(--ov-warn-text);
 }
 
 /* Expanded only — see `Widget`'s own comment on `warning`. */

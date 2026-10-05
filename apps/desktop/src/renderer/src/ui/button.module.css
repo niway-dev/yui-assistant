@@ -30,7 +30,7 @@
   opacity: 0.45;
 }
 
-/* Violet as fill stays brand 500; white on it is 7.4:1 (doc §3). */
+/* Violet as fill stays Chicha "Brand"; white on it is 6.4:1 (doc §3). */
 .primary {
   background: var(--primary);
   color: var(--primary-foreground);
@@ -46,9 +46,9 @@
  * screen" (`--accent-screen`). Capture is the one control that fires that,
  * so it is the one button that wears this fill rather than the brand one.
  *
- * Dark ink, where `.primary` above takes white: white on this pink is 3.5:1
+ * Dark ink, where `.primary` above takes white: white on this pink is 3.6:1
  * and this label is 13px, so white would fail AA on the app's loudest button.
- * The ink reads 5.4:1 on the same fill, which keeps the study's vivid pink
+ * The ink reads 5.2:1 on the same fill, which keeps the study's vivid pink
  * instead of darkening it until white happens to pass.
  */
 .screen {

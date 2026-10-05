@@ -23,8 +23,14 @@ export async function verifyGeminiKey(
         contents: [{ role: "user", parts: [{ text: "Reply with the single word: ok" }] }],
         config: {
           abortSignal: controller.signal,
-          maxOutputTokens: 8,
-          thinkingConfig: { thinkingBudget: 0 },
+          // Gemini 3 (the default model since 2026-09-25) meters thinking as
+          // output and has no "off" setting — `minimal` is rejected outright,
+          // so `low` is the floor, and the cap has to leave room for it or
+          // every key test truncates before the model says anything. Neither
+          // bound is a correctness condition: this call proves the key
+          // reaches the model, and reads nothing out of the response.
+          maxOutputTokens: 256,
+          thinkingConfig: { thinkingLevel: "low" },
         },
       });
       for await (const _chunk of stream) {

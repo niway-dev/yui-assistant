@@ -413,3 +413,140 @@ describe("toProviderUsage", () => {
     expect(toProviderUsage("nonsense")).toBeUndefined();
   });
 });
+
+describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)", () => {
+  const OVERLOADED = new Error(
+    '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}',
+  );
+  const RETIRED = new Error(
+    '{"error":{"code":404,"message":"This model models/gemini-2.5-flash is no longer available to new users.","status":"NOT_FOUND"}}',
+  );
+
+  function answer(text: string): AsyncGenerator<GeminiStreamChunk> {
+    return streamOf([{ candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }] }]);
+  }
+
+  async function portWith(
+    respond: (model: string) => Promise<AsyncIterable<GeminiStreamChunk>>,
+  ): Promise<{ port: ReturnType<typeof createGeminiProvider>; models: string[] }> {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const models: string[] = [];
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          models.push(params.model);
+          return respond(params.model);
+        },
+      },
+    };
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+    });
+    return { port, models };
+  }
+
+  const request = {
+    model: "gemini-3.5-flash",
+    systemPrompt: "instructions",
+    messages: [{ role: "user" as const, content: "How do you fetch in React?" }],
+  };
+
+  it("answers from the next model when the requested one is overloaded", async () => {
+    const { port, models } = await portWith(async (model) => {
+      if (model === "gemini-3.5-flash") throw OVERLOADED;
+      return answer(`answered by ${model}`);
+    });
+
+    const response = await collectProviderResponse(port.sendToProvider(request));
+
+    expect(response.text).toBe("answered by gemini-3.6-flash");
+    expect(models).toEqual(["gemini-3.5-flash", "gemini-3.6-flash"]);
+  });
+
+  it("walks the whole chain for a retired model, then says the model is gone rather than to retry", async () => {
+    const { port, models } = await portWith(async () => {
+      throw RETIRED;
+    });
+
+    await expect(collectProviderResponse(port.sendToProvider(request))).rejects.toThrow(
+      "This Gemini model is no longer available. Update the app to use a current model.",
+    );
+    expect(models).toEqual(["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]);
+  });
+
+  it("does not try another model for a failure every model would share", async () => {
+    const { port, models } = await portWith(async () => {
+      throw new Error("API key not valid. Please pass a valid API key.");
+    });
+
+    await expect(collectProviderResponse(port.sendToProvider(request))).rejects.toThrow();
+    expect(models).toEqual(["gemini-3.5-flash"]);
+  });
+
+  it("never switches models once answer text has reached the caller", async () => {
+    const { port, models } = await portWith(async () =>
+      (async function* () {
+        yield { candidates: [{ content: { parts: [{ text: "Use useEffect and " }] } }] };
+        throw OVERLOADED;
+      })(),
+    );
+
+    const texts: string[] = [];
+    let failed = false;
+    for await (const event of port.sendToProvider(request)) {
+      if (event.type === "text-delta") texts.push(event.text);
+      if (event.type === "error") failed = true;
+    }
+
+    expect(texts).toEqual(["Use useEffect and "]);
+    expect(failed).toBe(true);
+    expect(models).toEqual(["gemini-3.5-flash"]);
+  });
+});
+
+describe("createGeminiProvider — reasoning effort (2026-10-01)", () => {
+  it("sends the requested thinking level to a Flash model and none to a Flash-Lite model", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sent: GeminiGenerateContentParams[] = [];
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          sent.push(params);
+          if (params.model === "gemini-3.5-flash") {
+            throw new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}');
+          }
+          if (params.model === "gemini-3.6-flash") {
+            throw new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}');
+          }
+          return streamOf([
+            { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] },
+          ]);
+        },
+      },
+    };
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+    });
+
+    await collectProviderResponse(
+      port.sendToProvider({
+        model: "gemini-3.5-flash",
+        systemPrompt: "instructions",
+        messages: [{ role: "user", content: "hi" }],
+        reasoningEffort: "low",
+      }),
+    );
+
+    expect(sent.map((p) => [p.model, p.config?.thinkingConfig?.thinkingLevel])).toEqual([
+      ["gemini-3.5-flash", "low"],
+      ["gemini-3.6-flash", "low"],
+      ["gemini-3.5-flash-lite", undefined],
+    ]);
+  });
+});

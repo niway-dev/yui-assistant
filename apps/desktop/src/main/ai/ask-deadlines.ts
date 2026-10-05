@@ -11,6 +11,13 @@ export const ASK_FIRST_CHUNK_TIMEOUT_MS = 20_000;
 /** Includes bounded cold model loading and prompt evaluation on the local CPU/GPU. */
 export const LOCAL_FIRST_CHUNK_TIMEOUT_MS = 90_000;
 export const ASK_OVERALL_TIMEOUT_MS = 120_000;
+/**
+ * An explanation thinks at `medium` on purpose (ADR-0026's 2026-10-01
+ * amendment), and a thinking model sends nothing until it has finished
+ * thinking. 20 s cut a real one off on 2026-10-01; it is asked for after the
+ * answer, so it can afford to wait.
+ */
+export const EXPLAIN_FIRST_CHUNK_TIMEOUT_MS = 60_000;
 
 export type DeadlineKind = "first-chunk" | "overall";
 

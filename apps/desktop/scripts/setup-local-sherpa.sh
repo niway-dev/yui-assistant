@@ -10,7 +10,9 @@
 # model directory is named after the checkpoint and never updated in place.
 #
 # macOS arm64 only. Usage:
-#   bash apps/desktop/scripts/setup-local-sherpa.sh [--user-data "<userData>"]
+#   bash apps/desktop/scripts/setup-local-sherpa.sh [--runtime-only] [--user-data "<userData>"]
+# --runtime-only skips the 642 MB of weights: packaging needs the engine alone
+# (stage-engines.sh), and the app downloads the weights itself.
 #
 # KNOWN GAP: unlike `setup-local-runtimes.sh`, this does NOT build from source
 # and pins no checksum for the prebuilt archive. ADR-0012 is explicit that
@@ -27,9 +29,11 @@ MODEL_REPO="$(catalog 'c["source"]["repository"]')"
 MODEL_REVISION="$(catalog 'c["source"]["revision"]')"
 MODEL_DIR_NAME="$(catalog 'c["directory"]')"
 USER_DATA="$HOME/Library/Application Support/desktop"
+RUNTIME_ONLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --user-data) USER_DATA="$2"; shift 2 ;;
+    --runtime-only) RUNTIME_ONLY=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -52,6 +56,7 @@ if [[ ! -x "$RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server" ]]; then
   cp -R "$WORK/sherpa-onnx-$SHERPA_VERSION-osx-arm64-shared-no-tts/." "$RUNTIME_DIR/"
 fi
 echo "sherpa-onnx: $RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server"
+[[ $RUNTIME_ONLY -eq 1 ]] && exit 0
 
 while read -r FILE SHA256; do
   TARGET="$MODEL_DIR/$FILE"

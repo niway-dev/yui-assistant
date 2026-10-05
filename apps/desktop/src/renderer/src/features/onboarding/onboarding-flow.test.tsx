@@ -12,7 +12,7 @@ describe("OnboardingFlow", () => {
   it("starts on the welcome step, before any permission is shown", () => {
     renderWithProviders(<OnboardingFlow onFinish={vi.fn()} />);
 
-    expect(screen.getByText("Set up Invisible Assistant")).toBeInTheDocument();
+    expect(screen.getByText("Set up Yui")).toBeInTheDocument();
     expect(screen.queryByText("Grant")).not.toBeInTheDocument();
   });
 

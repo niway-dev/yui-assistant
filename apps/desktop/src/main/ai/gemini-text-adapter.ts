@@ -30,6 +30,7 @@ import type {
   TextOptions,
 } from "@tanstack/ai";
 import type { StructuredOutputOptions, StructuredOutputResult } from "@tanstack/ai/adapters";
+import { logError } from "../observability/log";
 import type {
   GeminiContent,
   GeminiContentPart,
@@ -87,6 +88,40 @@ function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
 
 export interface GeminiTextAdapterConfig {
   client: GeminiSdkClient;
+  /** `ProviderRequest.reasoningEffort`, mapped to Gemini 3's `thinkingLevel`. */
+  reasoningEffort?: "low" | "medium";
+}
+
+/**
+ * The thinking level to send, or `undefined` to send none. Measured on
+ * 2026-10-01: `gemini-3.5-flash` at its default level spent 540–660 hidden
+ * thinking tokens and 6.5–10.6 s before the first visible word of a simple
+ * interview answer, and an Explain thought past the 20 s first-chunk deadline.
+ * Flash-Lite models reported no thinking tokens at all, so they get no knob
+ * rather than one that could be rejected.
+ */
+export function geminiThinkingLevel(
+  model: string,
+  effort: "low" | "medium" | undefined,
+): "low" | "medium" | undefined {
+  if (effort === undefined || model.includes("-lite")) return undefined;
+  return effort;
+}
+
+/**
+ * Why a Gemini call failed, as far as choosing what to do next goes. The first
+ * three are failures of *this model* that another model may not share, so the
+ * provider moves down its model chain on them; `other` (a bad key, a rejected
+ * request, a network failure) would fail the same way on any model.
+ */
+export type GeminiFailureKind = "retired" | "overloaded" | "rate-limited" | "other";
+
+export function classifyGeminiError(error: unknown): GeminiFailureKind {
+  const raw = error instanceof Error ? error.message : String(error);
+  if (/\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i.test(raw)) return "rate-limited";
+  if (/\b404\b|NOT_FOUND|no longer available/i.test(raw)) return "retired";
+  if (/\b50[03]\b|UNAVAILABLE|INTERNAL|high demand|overloaded/i.test(raw)) return "overloaded";
+  return "other";
 }
 
 /**
@@ -102,6 +137,11 @@ export function friendlyGeminiError(error: unknown): string {
     return seconds
       ? `Gemini has reached its request limit. Try again in about ${seconds} seconds.`
       : "Gemini has reached its request limit. Try again shortly, or check your plan and billing.";
+  }
+  // A retired model never comes back, so "try again" would be a false promise:
+  // the fix is a newer app build, not patience.
+  if (classifyGeminiError(error) === "retired") {
+    return "This Gemini model is no longer available. Update the app to use a current model.";
   }
   return "Gemini is unavailable right now. Try again in a moment.";
 }
@@ -209,6 +249,14 @@ function extractSystemInstruction(
     .join("\n\n");
 }
 
+function thinkingConfigFor(
+  model: string,
+  effort: "low" | "medium" | undefined,
+): { thinkingConfig?: { thinkingLevel: "low" | "medium" } } {
+  const thinkingLevel = geminiThinkingLevel(model, effort);
+  return thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {};
+}
+
 export class GeminiTextAdapter implements AnyTextAdapter {
   readonly kind = "text" as const;
   readonly name = "gemini" as const;
@@ -216,10 +264,20 @@ export class GeminiTextAdapter implements AnyTextAdapter {
   /** Type-only — never assigned at runtime, matching `@tanstack/ai`'s own `BaseTextAdapter` pattern. */
   declare "~types": AnyTextAdapter["~types"];
 
+  /**
+   * Why the last `chatStream` call failed, or `null` if it did not. The
+   * `RUN_ERROR` event only carries the friendly sentence, so this is how the
+   * provider tells a failure worth retrying on another model from one that is
+   * not.
+   */
+  lastFailure: GeminiFailureKind | null = null;
+
   private readonly client: GeminiSdkClient;
+  private readonly reasoningEffort: "low" | "medium" | undefined;
 
   constructor(config: GeminiTextAdapterConfig, model: string) {
     this.client = config.client;
+    this.reasoningEffort = config.reasoningEffort;
     this.model = model;
   }
 
@@ -231,6 +289,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
     const threadId = options.threadId ?? runId;
     const messageId = `${runId}-msg`;
     const functionDeclarations = toGeminiFunctionDeclarations(options.tools);
+    this.lastFailure = null;
 
     try {
       logger.request(
@@ -246,12 +305,23 @@ export class GeminiTextAdapter implements AnyTextAdapter {
             ? { systemInstruction: extractSystemInstruction(options) }
             : {}),
           ...(functionDeclarations.length > 0 ? { tools: [{ functionDeclarations }] } : {}),
+          ...thinkingConfigFor(this.model, this.reasoningEffort),
         },
       });
 
       yield* this.processStream(stream, { runId, threadId, messageId, logger });
     } catch (error) {
+      this.lastFailure = classifyGeminiError(error);
       const message = friendlyGeminiError(error);
+      // `friendlyGeminiError` is a UI concern: it deliberately collapses
+      // every unrecognised failure into one calm sentence, and that sentence
+      // is the only thing downstream — `ask-session`'s own `ask.failed`
+      // record included — ever sees. Logged here, before the collapse, so a
+      // provider failure is diagnosable from the log file at all; without
+      // this, "Gemini is unavailable right now" is the whole record and the
+      // real cause (a retired model, a rejected tool schema, a bad key) is
+      // gone. `logError` redacts on the way out. See ADR-0027.
+      logError("gemini.chatStream", error, { model: this.model });
       logger.errors("gemini.chatStream fatal", { error, source: "gemini.chatStream" });
       yield {
         type: EventType.RUN_ERROR,

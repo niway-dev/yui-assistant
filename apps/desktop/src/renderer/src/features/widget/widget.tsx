@@ -1,5 +1,6 @@
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { useEffect } from "react";
 import {
   Camera,
   ChevronDown,
@@ -17,6 +18,13 @@ import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import type { AudioMode, WidgetState } from "@shared/types";
+import {
+  deriveSessionStatusKind,
+  SESSION_STATUS_LABEL_KEY,
+  SESSION_STATUS_YUI_STATE,
+  type SessionStatusKind,
+} from "./session-status";
+import { useAskWidgetStatus } from "./use-ask-widget-status";
 import { useContentHeight } from "./use-content-height";
 import { useDisplayLabel } from "./use-display-label";
 import { useProfileSummary } from "./use-profile-summary";
@@ -119,6 +127,64 @@ function DragHandle() {
 }
 
 /**
+ * Yui, her status dot and the short label beside it — one control (spec
+ * "Yui becomes the session's status indicator"), replacing the bare
+ * `stopCount` that used to be the only account of "what is happening right
+ * now" on the bar.
+ *
+ * A click always means "show me what that is": it opens the panel when it
+ * is not already showing, and does nothing when it is — Yui is never the
+ * control that hides the panel, only the one that offers to open it.
+ *
+ * `aria-label`/`title` carry the fuller context the bare number used to
+ * give (e.g. how many segments are transcribing); the visible label stays
+ * short, in a `role="status"`/`aria-live="polite"` span so a screen reader
+ * hears every change without anyone having to refocus it.
+ */
+function SessionStatus({
+  kind,
+  label,
+  ariaLabel,
+  panelVisible,
+  onOpenPanel,
+}: {
+  kind: SessionStatusKind;
+  label: string;
+  ariaLabel: string;
+  panelVisible: boolean;
+  onOpenPanel(): void;
+}) {
+  return (
+    <button
+      type="button"
+      className={[styles.noDrag, styles.statusButton].join(" ")}
+      // `data-status` is this control's own state, queried directly by tests
+      // rather than through a CSS module class name — the dot's colour is
+      // the stylesheet's business, but "which status is showing" is not.
+      data-testid="widget-status"
+      data-status={kind}
+      aria-label={ariaLabel}
+      title={ariaLabel}
+      onClick={() => {
+        if (!panelVisible) onOpenPanel();
+      }}
+    >
+      <YuiFace
+        size={20}
+        state={SESSION_STATUS_YUI_STATE[kind]}
+        className={[styles.mascot, kind === "paused" && styles.mascotDimmed]
+          .filter(Boolean)
+          .join(" ")}
+      />
+      <span className={styles.statusDot} data-status={kind} aria-hidden="true" />
+      <span className={styles.statusLabel} role="status" aria-live="polite">
+        {label}
+      </span>
+    </button>
+  );
+}
+
+/**
  * The recording dot, the elapsed time and — expanded only — which channels
  * the session is listening to. `data-paused` is what makes "paused" visible
  * as state rather than only as a word, the same way the meters distinguish
@@ -181,8 +247,14 @@ function PauseControl({
 
 /**
  * Stop closes the session, so it carries the pending-work count in its own
- * name — the warning Plan 1 put on the base app's Close button, moved onto
- * the control that now does the closing (spec "Pause and Stop").
+ * accessible name — the warning Plan 1 put on the base app's Close button,
+ * moved onto the control that now does the closing (spec "Pause and Stop").
+ *
+ * It used to also show the count inline, on the button itself, while
+ * collapsed. That context now lives on Yui's status label instead (spec
+ * "Yui becomes the session's status indicator": "a bare number without
+ * context is useless"), so Stop stays a plain icon button in both states —
+ * its name still says exactly what pressing it would discard.
  */
 function StopControl({
   processing,
@@ -204,15 +276,6 @@ function StopControl({
       onClick={onStop}
     >
       <Square size={13} fill="currentColor" aria-hidden="true" />
-      {/* Collapsed, the count rides on the button itself. The sentence that
-          explains it does not fit a 52px bar (see `Widget` below), and a bare
-          Stop that silently discards three segments is exactly the surprise
-          the sentence exists to prevent — so the number stays, inline. */}
-      {iconOnly && processing > 0 && (
-        <span className={styles.stopCount} aria-hidden="true">
-          {processing}
-        </span>
-      )}
       {!iconOnly && label}
     </Button>
   );
@@ -342,6 +405,29 @@ export function Widget(props: WidgetProps) {
     ? t(CHANNEL_MODE_KEY[currentSession.settings.audioMode])
     : undefined;
 
+  // Yui's status (spec "Yui becomes the session's status indicator"): read
+  // off the same `ask:chunk` broadcast every window already gets, folded
+  // together with the transcription count and the pause flag this component
+  // already has as props. `ready` is sticky until the panel is actually
+  // shown — the effect below is the one place that clears it, the instant
+  // `panelVisible` says the person can see the answer.
+  const { status: askStatus, clearReady } = useAskWidgetStatus(currentSession?.sessionId ?? null);
+  useEffect(() => {
+    if (props.panelVisible) clearReady();
+  }, [props.panelVisible, clearReady]);
+  const statusKind = deriveSessionStatusKind({
+    askStatus,
+    processing: props.processing,
+    paused: props.paused,
+  });
+  const statusLabel = t(SESSION_STATUS_LABEL_KEY[statusKind]);
+  // Only "transcribing" carries the extra context the bare count used to —
+  // the other states are already fully said by their short label.
+  const statusAriaLabel =
+    statusKind === "transcribing"
+      ? t("widget.statusTranscribingHint", { count: props.processing })
+      : statusLabel;
+
   /* The one thing the person loses by pressing Stop, next to the button that
      does it — in both states, because Stop is in both states (spec §7). */
   /**
@@ -368,10 +454,13 @@ export function Widget(props: WidgetProps) {
       >
         <div className={styles.barRow}>
           <DragHandle />
-          {/* The mascot's presence on the bar itself, not only inside the
-              panel — decorative, so it carries no `.noDrag`: it is not a
-              control, just the character sitting beside the grip. */}
-          <YuiFace size={20} state="idle" className={styles.mascot} />
+          <SessionStatus
+            kind={statusKind}
+            label={statusLabel}
+            ariaLabel={statusAriaLabel}
+            panelVisible={props.panelVisible}
+            onOpenPanel={props.onTogglePanel}
+          />
           <ExposureBadge state={exposureState(props.exposure)} />
           <PauseControl
             paused={props.paused}
@@ -402,7 +491,13 @@ export function Widget(props: WidgetProps) {
     <div ref={measureCard} className={styles.card} data-testid="widget" data-state="expanded">
       <div className={styles.barRow}>
         <DragHandle />
-        <YuiFace size={20} state="idle" className={styles.mascot} />
+        <SessionStatus
+          kind={statusKind}
+          label={statusLabel}
+          ariaLabel={statusAriaLabel}
+          panelVisible={props.panelVisible}
+          onOpenPanel={props.onTogglePanel}
+        />
         <ExposureBadge state={exposureState(props.exposure)} />
         <PauseControl
           paused={props.paused}
