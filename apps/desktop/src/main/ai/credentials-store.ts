@@ -41,7 +41,11 @@ export interface SafeStorageLike {
 interface CredentialsFileShape {
   /** Base64 of `safeStorage.encryptString(...)`'s own output — never the plaintext key, never even base64 of the plaintext. */
   geminiApiKeyEncryptedBase64?: string;
+  /** Same encoding, for the OpenAI key (ADR-0030). */
+  openaiApiKeyEncryptedBase64?: string;
 }
+
+type KeyField = "geminiApiKeyEncryptedBase64" | "openaiApiKeyEncryptedBase64";
 
 function isEnoent(error: unknown): boolean {
   return (
@@ -97,6 +101,51 @@ export class CredentialsStore {
   async hasGeminiApiKey(): Promise<boolean> {
     const data = await this.readFileOrDefault();
     return Boolean(data.geminiApiKeyEncryptedBase64);
+  }
+
+  async getOpenaiApiKey(): Promise<string | null> {
+    return this.getKey("openaiApiKeyEncryptedBase64");
+  }
+
+  async setOpenaiApiKey(apiKey: string): Promise<void> {
+    await this.setKey("openaiApiKeyEncryptedBase64", apiKey);
+  }
+
+  async clearOpenaiApiKey(): Promise<void> {
+    const data = await this.readFileOrDefault();
+    delete data.openaiApiKeyEncryptedBase64;
+    await this.writeFileAtomic(data);
+  }
+
+  async hasOpenaiApiKey(): Promise<boolean> {
+    const data = await this.readFileOrDefault();
+    return Boolean(data.openaiApiKeyEncryptedBase64);
+  }
+
+  /** The Gemini getter's contract, for any stored key. */
+  private async getKey(field: KeyField): Promise<string | null> {
+    const data = await this.readFileOrDefault();
+    const stored = data[field];
+    if (!stored) return null;
+    if (!this.safeStorage.isEncryptionAvailable()) return null;
+    try {
+      return this.safeStorage.decryptString(Buffer.from(stored, "base64"));
+    } catch {
+      return null;
+    }
+  }
+
+  /** The Gemini setter's contract, for any stored key: never plaintext. */
+  private async setKey(field: KeyField, apiKey: string): Promise<void> {
+    if (!this.safeStorage.isEncryptionAvailable()) {
+      throw new Error(
+        "credentials-store.ts: OS-level encryption is not available on this machine; refusing to store the API key at all rather than write it in plaintext.",
+      );
+    }
+    const encrypted = this.safeStorage.encryptString(apiKey);
+    const data = await this.readFileOrDefault();
+    data[field] = encrypted.toString("base64");
+    await this.writeFileAtomic(data);
   }
 
   private async readFileOrDefault(): Promise<CredentialsFileShape> {

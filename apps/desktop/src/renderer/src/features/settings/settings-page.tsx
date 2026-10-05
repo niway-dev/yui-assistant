@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   SUPPORTED_LOCALES,
   isLocale,
@@ -16,7 +16,6 @@ import {
   isThemePreference,
   isTranscriptionMode,
   type CaptureDisplayOption,
-  type GeminiKeyVerification,
   type PermissionStatus,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
@@ -26,6 +25,7 @@ import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permi
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
+import { ApiKeyRow, type ApiKeyApi } from "./api-key-row";
 import { LanguageModelSection } from "./language-model-section";
 import { TranscriptionEngineSection } from "./transcription-engine-section";
 import { ShortcutsSection } from "./shortcuts-section";
@@ -53,6 +53,7 @@ const TRANSCRIPTION_MODE_LABEL = {
 } as const;
 const REASONING_MODE_LABEL = {
   gemini: "settings.reasoningModeGemini",
+  openai: "settings.reasoningModeOpenai",
   "local-llama": "settings.reasoningModeLocalLlama",
 } as const;
 
@@ -85,11 +86,27 @@ const GROUP_LABEL_KEY: Record<SettingsGroup, MessageKey> = {
 };
 
 /** A row another screen can send a person straight to — Home's "Add a key" names the Gemini key row. */
-export type SettingsSection = "geminiKey";
+export type SettingsSection = "geminiKey" | "openaiKey";
 
 /** The group each linkable row lives in — the link must open it before it can scroll to it. */
 const SECTION_GROUP: Record<SettingsSection, SettingsGroup> = {
   geminiKey: "reasoning",
+  openaiKey: "reasoning",
+};
+
+/** Built once at module scope, so `ApiKeyRow`'s effect does not re-run on every render. */
+const GEMINI_KEY_API: ApiKeyApi = {
+  hasKey: () => window.api.credentials.geminiHasKey(),
+  setKey: (apiKey) => window.api.credentials.geminiSetKey(apiKey),
+  clearKey: () => window.api.credentials.geminiClearKey(),
+  verifyKey: () => window.api.credentials.geminiVerifyKey(),
+};
+
+const OPENAI_KEY_API: ApiKeyApi = {
+  hasKey: () => window.api.credentials.openaiHasKey(),
+  setKey: (apiKey) => window.api.credentials.openaiSetKey(apiKey),
+  clearKey: () => window.api.credentials.openaiClearKey(),
+  verifyKey: () => window.api.credentials.openaiVerifyKey(),
 };
 
 export interface SettingsPageProps {
@@ -118,63 +135,10 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
   );
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus | null>(null);
-  const [geminiHasKey, setGeminiHasKey] = useState<boolean | null>(null);
-  const [geminiKeyDraft, setGeminiKeyDraft] = useState("");
-  /** `"testing"` while the one real call is in flight; the verdict after; `null` until Test is pressed or the key changes. */
-  const [geminiVerification, setGeminiVerification] = useState<
-    "testing" | GeminiKeyVerification | null
-  >(null);
-  const verificationRevision = useRef(0);
-  const geminiKeyRowRef = useRef<HTMLDivElement>(null);
-  const geminiKeyInputRef = useRef<HTMLInputElement>(null);
-
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
     void window.api.permissions.check().then(setPermissionStatus);
-    void window.api.credentials.geminiHasKey().then(setGeminiHasKey);
   }, []);
-
-  // A link from another screen ("Add a key" on Home) lands on the row it
-  // named, not at the top of the page — its group is already open (initial
-  // state above). Once, after the key's own state has resolved, so the
-  // input it focuses is the one actually rendered.
-  useEffect(() => {
-    if (focusSection !== "geminiKey" || geminiHasKey === null) return;
-    geminiKeyRowRef.current?.scrollIntoView({ block: "center" });
-    geminiKeyInputRef.current?.focus();
-  }, [focusSection, geminiHasKey]);
-
-  const saveGeminiKey = async (): Promise<void> => {
-    if (geminiKeyDraft.trim().length === 0) return;
-    await window.api.credentials.geminiSetKey(geminiKeyDraft.trim());
-    verificationRevision.current += 1;
-    setGeminiKeyDraft("");
-    setGeminiHasKey(true);
-    setGeminiVerification(null);
-  };
-
-  const clearGeminiKey = async (): Promise<void> => {
-    await window.api.credentials.geminiClearKey();
-    verificationRevision.current += 1;
-    setGeminiHasKey(false);
-    setGeminiVerification(null);
-  };
-
-  const testGeminiKey = async (): Promise<void> => {
-    setGeminiVerification("testing");
-    const revision = ++verificationRevision.current;
-    try {
-      const result = await window.api.credentials.geminiVerifyKey();
-      if (revision === verificationRevision.current) setGeminiVerification(result);
-    } catch (error) {
-      if (revision === verificationRevision.current) {
-        setGeminiVerification({
-          ok: false,
-          message: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-  };
 
   return (
     <div className={styles.layout}>
@@ -436,78 +400,20 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 </Select>
               </div>
 
-              <div className={`${styles.row} ${styles.keyRow}`} ref={geminiKeyRowRef}>
-                <div>
-                  <div className={styles.label}>{t("settings.geminiApiKeyTitle")}</div>
-                  <p className={styles.hint}>{t("settings.geminiApiKeyHint")}</p>
-                  {/* The verdict of one real call, stated here where the key was
-                      pasted: a key can be well-formed and still refused. Google's
-                      own message, verbatim, on failure. */}
-                  {geminiVerification === "testing" ? (
-                    <p className={styles.hint} role="status">
-                      {t("settings.geminiApiKeyTesting")}
-                    </p>
-                  ) : geminiVerification?.ok ? (
-                    <p className={styles.verifyOk} role="status">
-                      {t("settings.geminiApiKeyWorks", { model: geminiVerification.model })}
-                    </p>
-                  ) : geminiVerification ? (
-                    <p className={styles.verifyError} role="alert">
-                      {geminiVerification.message}
-                    </p>
-                  ) : null}
-                </div>
-                <div className={styles.keyControls}>
-                  <span className={styles.accelerator}>
-                    {geminiHasKey === null
-                      ? "…"
-                      : geminiHasKey
-                        ? t("settings.geminiApiKeySet")
-                        : t("settings.geminiApiKeyNotSet")}
-                  </span>
-                  {geminiHasKey ? (
-                    <>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={geminiVerification === "testing"}
-                        onClick={() => void testGeminiKey()}
-                      >
-                        {t("settings.geminiApiKeyTest")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => void clearGeminiKey()}
-                      >
-                        {t("settings.geminiApiKeyClear")}
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <input
-                        ref={geminiKeyInputRef}
-                        type="password"
-                        className={styles.keyInput}
-                        autoComplete="off"
-                        spellCheck={false}
-                        value={geminiKeyDraft}
-                        placeholder={t("settings.geminiApiKeyPlaceholder")}
-                        aria-label={t("settings.geminiApiKeyTitle")}
-                        onChange={(event) => setGeminiKeyDraft(event.target.value)}
-                      />
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={geminiKeyDraft.trim().length === 0}
-                        onClick={() => void saveGeminiKey()}
-                      >
-                        {t("settings.geminiApiKeySave")}
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
+              <ApiKeyRow
+                id="gemini"
+                api={GEMINI_KEY_API}
+                titleKey="settings.geminiApiKeyTitle"
+                hintKey="settings.geminiApiKeyHint"
+                focus={focusSection === "geminiKey"}
+              />
+              <ApiKeyRow
+                id="openai"
+                api={OPENAI_KEY_API}
+                titleKey="settings.openaiApiKeyTitle"
+                hintKey="settings.openaiApiKeyHint"
+                focus={focusSection === "openaiKey"}
+              />
             </Card>
 
             <LanguageModelSection />

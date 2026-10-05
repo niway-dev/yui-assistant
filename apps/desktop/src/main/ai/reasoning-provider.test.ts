@@ -52,8 +52,14 @@ vi.mock("../reasoning/local-provider", () => ({
   })),
 }));
 
-function fakeCredentialsStore(apiKey: string | null): CredentialsStore {
-  return { getGeminiApiKey: vi.fn(async () => apiKey) } as unknown as CredentialsStore;
+function fakeCredentialsStore(
+  apiKey: string | null,
+  openaiApiKey: string | null = null,
+): CredentialsStore {
+  return {
+    getGeminiApiKey: vi.fn(async () => apiKey),
+    getOpenaiApiKey: vi.fn(async () => openaiApiKey),
+  } as unknown as CredentialsStore;
 }
 
 beforeEach(() => {
@@ -663,5 +669,53 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
       "This profile is marked confidential and no local reasoning model is available in this build yet, " +
         "so no cloud provider will be used for it. Nothing about this conversation was sent anywhere.",
     );
+  });
+});
+
+describe("resolveReasoningProvider — openai mode (ADR-0030)", () => {
+  it("builds an OpenAI port on gpt-6-sol when the openai mode is chosen and a key is stored", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: false, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null, "sk-test-openai-key-123456"),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "openai",
+        localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
+        localReasoningModelId: "qwen",
+      },
+    );
+
+    expect(result).toMatchObject({ ok: true, modelId: "gpt-6-sol", reasoningMode: "openai" });
+  });
+
+  it("answers with a clear error, not a crash, when no OpenAI key is stored", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: false, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null, null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "openai",
+        localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
+        localReasoningModelId: "qwen",
+      },
+    );
+    if (!result.ok) throw new Error("expected a port");
+
+    const events: unknown[] = [];
+    for await (const event of result.port.sendToProvider({
+      model: "gpt-6-sol",
+      systemPrompt: "s",
+      messages: [{ role: "user", content: "hi" }],
+    }))
+      events.push(event);
+
+    expect(events).toEqual([
+      {
+        type: "error",
+        message: "No OpenAI API key is configured yet — add one in Settings before asking.",
+      },
+    ]);
   });
 });

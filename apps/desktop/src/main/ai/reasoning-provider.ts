@@ -37,6 +37,7 @@ import {
   type ModelEntry,
 } from "@shared/models/llm-catalog";
 import { createGeminiProvider } from "./gemini-provider";
+import { createOpenaiProvider } from "./openai-provider";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { log } from "../observability/log";
 import { createLocalProvider } from "../reasoning/local-provider";
@@ -258,6 +259,7 @@ export async function resolveReasoningProvider(
   deps: ResolveReasoningProviderDeps,
 ): Promise<ReasoningSessionResult> {
   const apiKey = await deps.credentialsStore.getGeminiApiKey();
+  const openaiApiKey = await deps.credentialsStore.getOpenaiApiKey();
 
   return createReasoningProvider(
     { confidential: profile.confidential, model: profile.model },
@@ -285,6 +287,25 @@ export async function resolveReasoningProvider(
         const client = createGeminiSdkClient(apiKey);
         return createGeminiProvider({
           client,
+          profilesRoot: deps.profilesRoot,
+          profileSlug: profile.slug,
+          withProfileNotesTool: profile.notesTool === true,
+        });
+      },
+      buildOpenaiPort: (_token, _modelId) => {
+        if (!openaiApiKey) {
+          // Same reasoning as the missing Gemini key above.
+          return {
+            async *sendToProvider() {
+              yield {
+                type: "error" as const,
+                message: "No OpenAI API key is configured yet — add one in Settings before asking.",
+              };
+            },
+          };
+        }
+        return createOpenaiProvider({
+          apiKey: openaiApiKey,
           profilesRoot: deps.profilesRoot,
           profileSlug: profile.slug,
           withProfileNotesTool: profile.notesTool === true,

@@ -147,6 +147,7 @@ const NO_DISPLAY_VALUE = "";
 const ANSWERS_RUN_ON_HINT_KEY: Record<ReasoningMode, MessageKey> = {
   "local-llama": "home.thisMacHint",
   gemini: "home.cloudHint",
+  openai: "home.cloudHint",
 };
 
 /** How many finished sessions the side column offers by name; the rest are behind "All". */
@@ -159,7 +160,7 @@ interface ProfileSummary {
 
 export interface HomePageProps {
   /** "Change defaults" and "Add a key" — the links on this screen that edit stored values, and they navigate away to do it. `section` names the Settings row to land on. */
-  onOpenSettings: (section?: "geminiKey") => void;
+  onOpenSettings: (section?: "geminiKey" | "openaiKey") => void;
   /** "All", and each resumable card: History, with that session already open when one is named. */
   onOpenHistory: (sessionId?: string) => void;
 }
@@ -178,6 +179,12 @@ const TRANSCRIPTION_ENGINE_KEYS = {
 } as const satisfies Record<TranscriptionMode, MessageKey>;
 
 const GEMINI_ANSWER_VALUE = "gemini" satisfies ReasoningMode;
+const OPENAI_ANSWER_VALUE = "openai" satisfies ReasoningMode;
+
+/** Which cloud provider a draft names, if any: the "Cloud" side of "Answers run on" covers both. */
+function cloudModeOf(mode: ReasoningMode): "gemini" | "openai" | null {
+  return mode === "gemini" || mode === "openai" ? mode : null;
+}
 const LOCAL_ANSWER_PREFIX = "local:";
 
 function localAnswerValue(modelId: string): string {
@@ -240,6 +247,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   // "add a key" note never flashes for a person who has one. Re-read on
   // every mount: coming back from Settings after pasting one shows it.
   const [geminiHasKey, setGeminiHasKey] = useState<boolean | null>(null);
+  const [openaiHasKey, setOpenaiHasKey] = useState<boolean | null>(null);
   const {
     installed: engineInstalled,
     modelFor: transcriptionModelFor,
@@ -251,6 +259,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
 
   useEffect(() => {
     void window.api.credentials.geminiHasKey().then(setGeminiHasKey);
+    void window.api.credentials.openaiHasKey().then(setOpenaiHasKey);
   }, []);
 
   const selectedTranscription = transcriptionOptionFor(draft.settings.transcriptionMode, undefined);
@@ -398,7 +407,10 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   options={[
                     { value: "local-llama", label: t("home.thisMac") },
                     {
-                      value: "gemini",
+                      // "Cloud" keeps whichever cloud provider the draft
+                      // already names; the Answers list below picks between
+                      // them (ADR-0030).
+                      value: cloudModeOf(draft.settings.reasoningMode) ?? "gemini",
                       label: t("home.cloud"),
                       // A profile that names a real local model keeps
                       // answers on this Mac no matter what this row says
@@ -512,13 +524,13 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   className={styles.select}
                   aria-label={t("home.answerModel")}
                   value={
-                    draft.settings.reasoningMode === "gemini"
-                      ? GEMINI_ANSWER_VALUE
-                      : localAnswerValue(selectedLocalModelId)
+                    cloudModeOf(draft.settings.reasoningMode) ??
+                    localAnswerValue(selectedLocalModelId)
                   }
                   onChange={(event) => {
                     const next = event.target.value;
                     if (next === GEMINI_ANSWER_VALUE) draft.setReasoningMode("gemini");
+                    else if (next === OPENAI_ANSWER_VALUE) draft.setReasoningMode("openai");
                     else if (next.startsWith(LOCAL_ANSWER_PREFIX))
                       draft.setLocalReasoningModel(next.slice(LOCAL_ANSWER_PREFIX.length));
                   }}
@@ -558,7 +570,10 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                       )}
                     </>
                   ) : (
-                    <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
+                    <>
+                      <option value={OPENAI_ANSWER_VALUE}>{t("home.answerOpenai")}</option>
+                      <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
+                    </>
                   )}
                 </Select>
               }
@@ -576,6 +591,18 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   t("home.answerModelProfileOverride", {
                     model: profileLocalOverrideEntry?.id ?? "",
                   })
+                ) : draft.settings.reasoningMode === "openai" && openaiHasKey === false ? (
+                  <>
+                    {t("home.answerNoOpenaiKey")}{" "}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className={styles.addKeyButton}
+                      onClick={() => onOpenSettings("openaiKey")}
+                    >
+                      {t("home.answerAddKey")}
+                    </Button>
+                  </>
                 ) : draft.settings.reasoningMode === "gemini" && geminiHasKey === false ? (
                   <>
                     {t("home.answerNoKey")}{" "}

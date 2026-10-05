@@ -17,7 +17,10 @@ export const MAX_MESSAGE_CHARS = 300;
 export const MAX_STACK_CHARS = 4_000;
 
 /** Google API keys are `AIza` + 35 URL-safe characters. */
-const API_KEY = /AIza[0-9A-Za-z_-]{10,}/g;
+// Google (`AIza…`) and OpenAI (`sk-…`, including `sk-proj-…`) API keys. An
+// OpenAI error can echo part of the key it rejected, so the provider's raw
+// message is not safe to log without this.
+const API_KEY = /AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g;
 
 /**
  * The structural vocabulary this app logs. A string value is kept verbatim

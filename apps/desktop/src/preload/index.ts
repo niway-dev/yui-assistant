@@ -224,6 +224,11 @@ const api: DesktopApi = {
       ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiSetKey, apiKey),
     geminiClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiClearKey),
     geminiVerifyKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiVerifyKey),
+    openaiHasKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiHasKey),
+    openaiSetKey: (apiKey: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiSetKey, apiKey),
+    openaiClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiClearKey),
+    openaiVerifyKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiVerifyKey),
   },
   session: {
     getCurrent: () => ipcRenderer.invoke(IPC_CHANNELS.sessionGetCurrent),
