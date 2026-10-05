@@ -7785,3 +7785,12 @@ packaged build.
   now fails a transfer that receives no byte for 30 s. Before, a connection
   that stayed open without sending hung the download forever at the same
   percentage. The partial is kept, so the retry resumes.
+
+## Each Gemini model gets its own wait (2026-10-05)
+
+**Status:** code done, unit-tested; not yet seen live under saturation.
+
+A model silent past its budget (6 s live, 20 s explain/recap/digest) is skipped
+without waiting for its `503`, and Flash-Lite is now second in the chain. On
+2026-10-05 a 17 s `503` from `gemini-3.6-flash` used up the Ask's whole 20 s
+deadline before Flash-Lite could start. ADR-0026 amended.

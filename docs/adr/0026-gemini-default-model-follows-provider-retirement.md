@@ -12,6 +12,21 @@
   `packages/overlay-core/src/reasoning-selection.ts` cites for
   `DEFAULT_GEMINI_MODEL_ID`. D12, the per-profile `model:` override, is unchanged.
 
+## Amendment (2026-10-05): each model in the chain gets its own wait
+
+**Decision.** A model that has produced nothing within its budget is given up on
+and the next one is tried, without waiting for its error: 6 s for a live answer
+(`low`), 20 s for an explanation or a recap/digest. The last model has no budget
+of its own; the caller's deadline still applies. The chain is reordered to
+`gemini-3.5-flash` → `gemini-3.5-flash-lite` → `gemini-3.6-flash`.
+
+**Why.** On 2026-10-05, with a paid key, `gemini-3.5-flash` returned `503` after
+2 s and `gemini-3.6-flash` took **17 s** to return its own `503`. Flash-Lite was
+reached at 19.7 s and the Ask's 20 s first-chunk deadline, which spans the whole
+chain, cut it off after 0.3 s. Every model was tried and none was given time to
+answer. Flash-Lite moves up because it is the one model that answered under
+saturation on 2026-10-01.
+
 ## Amendment (2026-10-01): live answers think at `low`, explanations at `medium`
 
 **Decision.** `ProviderRequest.reasoningEffort` carries how much the model may

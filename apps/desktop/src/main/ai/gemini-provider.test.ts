@@ -428,6 +428,7 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
 
   async function portWith(
     respond: (model: string) => Promise<AsyncIterable<GeminiStreamChunk>>,
+    firstChunkBudgetMs?: number,
   ): Promise<{ port: ReturnType<typeof createGeminiProvider>; models: string[] }> {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const models: string[] = [];
@@ -444,6 +445,7 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
       profilesRoot,
       profileSlug: profile.slug,
       withProfileNotesTool: false,
+      ...(firstChunkBudgetMs !== undefined ? { firstChunkBudgetMs } : {}),
     });
     return { port, models };
   }
@@ -462,8 +464,8 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
 
     const response = await collectProviderResponse(port.sendToProvider(request));
 
-    expect(response.text).toBe("answered by gemini-3.6-flash");
-    expect(models).toEqual(["gemini-3.5-flash", "gemini-3.6-flash"]);
+    expect(response.text).toBe("answered by gemini-3.5-flash-lite");
+    expect(models).toEqual(["gemini-3.5-flash", "gemini-3.5-flash-lite"]);
   });
 
   it("walks the whole chain for a retired model, then says the model is gone rather than to retry", async () => {
@@ -474,7 +476,7 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
     await expect(collectProviderResponse(port.sendToProvider(request))).rejects.toThrow(
       "This Gemini model is no longer available. Update the app to use a current model.",
     );
-    expect(models).toEqual(["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]);
+    expect(models).toEqual(["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"]);
   });
 
   it("does not try another model for a failure every model would share", async () => {
@@ -484,6 +486,31 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
 
     await expect(collectProviderResponse(port.sendToProvider(request))).rejects.toThrow();
     expect(models).toEqual(["gemini-3.5-flash"]);
+  });
+
+  it("moves on from a model that stays silent past its budget, without waiting for its 503", async () => {
+    const { port, models } = await portWith(async (model) => {
+      // The 2026-10-05 failure: a saturated model that took 17 s to say so.
+      if (model === "gemini-3.5-flash") return new Promise<never>(() => {});
+      return answer(`answered by ${model}`);
+    }, 20);
+
+    const response = await collectProviderResponse(port.sendToProvider(request));
+
+    expect(response.text).toBe("answered by gemini-3.5-flash-lite");
+    expect(models).toEqual(["gemini-3.5-flash", "gemini-3.5-flash-lite"]);
+  });
+
+  it("gives the last model in the chain no budget of its own", async () => {
+    const { port } = await portWith(async (model) => {
+      if (model !== "gemini-3.6-flash") throw OVERLOADED;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return answer("late but answered");
+    }, 20);
+
+    const response = await collectProviderResponse(port.sendToProvider(request));
+
+    expect(response.text).toBe("late but answered");
   });
 
   it("never switches models once answer text has reached the caller", async () => {
@@ -518,9 +545,6 @@ describe("createGeminiProvider — reasoning effort (2026-10-01)", () => {
           if (params.model === "gemini-3.5-flash") {
             throw new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}');
           }
-          if (params.model === "gemini-3.6-flash") {
-            throw new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}');
-          }
           return streamOf([
             { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] },
           ]);
@@ -545,7 +569,6 @@ describe("createGeminiProvider — reasoning effort (2026-10-01)", () => {
 
     expect(sent.map((p) => [p.model, p.config?.thinkingConfig?.thinkingLevel])).toEqual([
       ["gemini-3.5-flash", "low"],
-      ["gemini-3.6-flash", "low"],
       ["gemini-3.5-flash-lite", undefined],
     ]);
   });
