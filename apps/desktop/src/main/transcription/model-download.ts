@@ -53,7 +53,19 @@ export interface DownloadModelOptions {
   signal: AbortSignal;
   onProgress: (progress: DownloadProgress) => void;
   fetchImpl?: typeof fetch;
+  /**
+   * How long the transfer may go without a byte before it is abandoned as
+   * `failed`. Defaults to `DOWNLOAD_STALL_TIMEOUT_MS`.
+   */
+  stallTimeoutMs?: number;
 }
+
+/**
+ * A connection that stays open but stops sending (Wi-Fi dropping without a
+ * reset) never errors by itself, so without this the download would wait
+ * forever at the same percentage. Long enough for a slow link between chunks.
+ */
+export const DOWNLOAD_STALL_TIMEOUT_MS = 30_000;
 
 /**
  * Fetches one catalog model, resuming an interrupted transfer and verifying
@@ -69,11 +81,32 @@ export interface DownloadModelOptions {
  * A checksum failure deletes the partial (a body that already hashed wrong
  * is not a resumption point — resuming it would fail forever). Cancelling
  * does not: the partial is left exactly where it is, so cancelling now and
- * resuming later costs nothing.
+ * resuming later costs nothing. A stall (no byte for `stallTimeoutMs`) is a
+ * `failed`, and keeps the partial the same way.
  */
 export async function downloadModel(options: DownloadModelOptions): Promise<DownloadOutcome> {
   const { entry, directory, url, signal, onProgress } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
+  const stallTimeoutMs = options.stallTimeoutMs ?? DOWNLOAD_STALL_TIMEOUT_MS;
+
+  // Aborts the request when no byte arrives in time; re-armed on every chunk.
+  const stall = new AbortController();
+  let stallTimer: ReturnType<typeof setTimeout> | undefined;
+  const armStallTimer = () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => stall.abort(), stallTimeoutMs);
+  };
+  const requestSignal = AbortSignal.any([signal, stall.signal]);
+  const interrupted = (error: unknown): DownloadOutcome => {
+    if (signal.aborted) return { status: "cancelled" };
+    if (stall.signal.aborted) {
+      return {
+        status: "failed",
+        message: `download stalled: no data for ${Math.round(stallTimeoutMs / 1000)} s`,
+      };
+    }
+    return { status: "failed", message: describeError(error) };
+  };
 
   mkdirSync(directory, { recursive: true });
   const finalPath = join(directory, entry.file);
@@ -88,14 +121,16 @@ export async function downloadModel(options: DownloadModelOptions): Promise<Down
   }
 
   let response: Response;
+  armStallTimer();
   try {
-    response = await fetchImpl(url, { headers, signal });
+    response = await fetchImpl(url, { headers, signal: requestSignal });
   } catch (error) {
-    if (signal.aborted) return { status: "cancelled" };
-    return { status: "failed", message: describeError(error) };
+    clearTimeout(stallTimer);
+    return interrupted(error);
   }
 
   if (!response.ok) {
+    clearTimeout(stallTimer);
     await discardBody(response);
     return { status: "failed", message: `download returned ${response.status}` };
   }
@@ -112,6 +147,7 @@ export async function downloadModel(options: DownloadModelOptions): Promise<Down
   }
 
   if (!response.body) {
+    clearTimeout(stallTimer);
     return { status: "failed", message: "download response had no body" };
   }
 
@@ -121,6 +157,7 @@ export async function downloadModel(options: DownloadModelOptions): Promise<Down
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      armStallTimer();
       await writeChunk(writeStream, value);
       receivedBytes += value.byteLength;
       onProgress({ modelId: entry.id, receivedBytes, totalBytes: entry.bytes });
@@ -130,8 +167,9 @@ export async function downloadModel(options: DownloadModelOptions): Promise<Down
     await endStream(writeStream).catch(() => {
       /* best-effort flush of whatever was already written */
     });
-    if (signal.aborted) return { status: "cancelled" };
-    return { status: "failed", message: describeError(error) };
+    return interrupted(error);
+  } finally {
+    clearTimeout(stallTimer);
   }
 
   const actual = await hashFile(partialPath);
