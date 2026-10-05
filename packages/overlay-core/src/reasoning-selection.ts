@@ -139,14 +139,15 @@ export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.5-flash";
  * `503` "high demand" on the default itself. Separate models have separate
  * capacity, so the next one usually answers.
  *
- * Ordered by what the answer should be: a same-tier Flash first, the faster
- * and lighter Flash-Lite last. No Pro model: it is slower than a live answer
- * can afford. An id Google does not serve simply fails with `404` and the
+ * Flash-Lite comes first: on 2026-10-01 it was the one model that answered
+ * when both Flash models were saturated, and on 2026-10-05 `gemini-3.6-flash`
+ * took 17 s just to return its `503`. The newer Flash is the last resort. No
+ * Pro model: it is slower than a live answer can afford. An id Google does not serve simply fails with `404` and the
  * chain moves on. Decision record: ADR-0026's 2026-09-30 amendment.
  */
 export const GEMINI_FALLBACK_MODEL_IDS: readonly string[] = [
-  "gemini-3.6-flash",
   "gemini-3.5-flash-lite",
+  "gemini-3.6-flash",
 ];
 
 /**

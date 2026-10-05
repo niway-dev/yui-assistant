@@ -41,6 +41,44 @@ export interface GeminiProviderConfig {
    * silently register the tool.
    */
   withProfileNotesTool: boolean;
+  /** Test seam: overrides {@link firstChunkBudgetMs}'s per-effort budgets. */
+  firstChunkBudgetMs?: number;
+}
+
+/**
+ * How long one model in the chain may stay silent before the next is tried.
+ * A live answer thinks at `low`, so its first word normally lands within a
+ * couple of seconds; an explanation (`medium`) or a recap/digest (provider
+ * default) thinks longer before writing anything.
+ */
+export function firstChunkBudgetMs(
+  effort: ProviderRequest["reasoningEffort"],
+  override?: number,
+): number {
+  if (override !== undefined) return override;
+  return effort === "low" ? 6_000 : 20_000;
+}
+
+/**
+ * The iterator's first result, or `"timeout"` if it takes longer than
+ * `budgetMs`. The pending `next()` is left to settle on its own after a
+ * timeout, with its rejection swallowed, since the attempt is abandoned.
+ */
+async function withinBudget<T>(
+  iterator: AsyncIterator<T>,
+  budgetMs: number,
+): Promise<IteratorResult<T> | "timeout"> {
+  const pending = iterator.next();
+  pending.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), budgetMs);
+  });
+  try {
+    return await Promise.race([pending, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function buildSearchProfileNotesTool(profilesRoot: string, profileSlug: string) {
@@ -229,44 +267,75 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
   return {
     /**
      * Coalesces over `geminiModelChain(request.model)`: the first model that
-     * answers wins. It moves to the next model only when the failure belongs
-     * to the model (retired, overloaded, rate-limited) and nothing has been
-     * yielded yet — once text or a tool call has reached the caller, a second
-     * model would repeat or contradict it, so the error stands.
+     * answers wins. It moves to the next model when one fails for a reason
+     * of its own (retired, overloaded, rate-limited) or stays silent past its
+     * first-chunk budget, and only while nothing has been yielded — once text
+     * or a tool call has reached the caller, a second model would repeat or
+     * contradict it, so the error stands.
      */
     async *sendToProvider(
       request: ProviderRequest,
       signal?: AbortSignal,
     ): AsyncIterable<ProviderStreamEvent> {
       const chain = geminiModelChain(request.model);
+      const budgetMs = firstChunkBudgetMs(request.reasoningEffort, config.firstChunkBudgetMs);
       for (const [index, model] of chain.entries()) {
         const adapter = new GeminiTextAdapter(
           { client: config.client, reasoningEffort: request.reasoningEffort },
           model,
         );
         const next = chain[index + 1];
-        let yielded = false;
-        for await (const event of runOnModel(request, adapter, signal)) {
-          const failure = adapter.lastFailure;
-          const retryable =
-            event.type === "error" &&
-            !yielded &&
-            next !== undefined &&
-            !signal?.aborted &&
-            failure !== null &&
-            failure !== "other";
-          if (retryable) {
-            log("warn", "provider.fallback", { model, nextModel: next, reason: failure });
-            break;
+        // Each attempt gets its own controller, so a model that is given up on
+        // can be aborted without aborting the caller's run.
+        const attempt = new AbortController();
+        const onCallerAbort = (): void => attempt.abort();
+        if (signal?.aborted) attempt.abort();
+        else signal?.addEventListener("abort", onCallerAbort, { once: true });
+        const iterator = runOnModel(request, adapter, attempt.signal)[Symbol.asyncIterator]();
+
+        try {
+          // A model that has not produced anything within its budget is given
+          // up on while it still might answer, if another model is left to
+          // try: a saturated model can take longer to say so than a live
+          // answer can wait (17 s for a `503` on 2026-10-05). The last model
+          // gets no per-model budget; the caller's own deadline still applies.
+          const first =
+            next === undefined ? await iterator.next() : await withinBudget(iterator, budgetMs);
+          if (first === "timeout") {
+            attempt.abort();
+            void iterator.return?.(undefined).catch(() => {});
+            log("warn", "provider.fallback", { model, nextModel: next, reason: "slow" });
+            continue;
           }
-          yielded = true;
-          yield event;
-          if (event.type === "done") {
-            if (index > 0)
-              log("info", "provider.answered_by", { model, requestedModel: request.model });
-            return;
+
+          let yielded = false;
+          let result: IteratorResult<ProviderStreamEvent> = first;
+          while (!result.done) {
+            const event = result.value;
+            const failure = adapter.lastFailure;
+            const retryable =
+              event.type === "error" &&
+              !yielded &&
+              next !== undefined &&
+              !signal?.aborted &&
+              failure !== null &&
+              failure !== "other";
+            if (retryable) {
+              log("warn", "provider.fallback", { model, nextModel: next, reason: failure });
+              break;
+            }
+            yielded = true;
+            yield event;
+            if (event.type === "done") {
+              if (index > 0)
+                log("info", "provider.answered_by", { model, requestedModel: request.model });
+              return;
+            }
+            if (event.type === "error") return;
+            result = await iterator.next();
           }
-          if (event.type === "error") return;
+        } finally {
+          signal?.removeEventListener("abort", onCallerAbort);
         }
       }
     },
