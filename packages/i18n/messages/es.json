@@ -129,7 +129,7 @@
     "select": "Usar {engine} en las sesiones nuevas",
     "parakeet": "Parakeet",
     "localModel": "Modelo local ({engine})",
-    "notInstalled": "Todavía no está instalado; ejecuta apps/desktop/scripts/setup-local-sherpa.sh",
+    "notInstalled": "Todavía no está en esta máquina; descarga el modelo abajo.",
     "allLanguages": "99 idiomas",
     "languages": "solo {languages}",
     "languageCount": "{count} idiomas"
@@ -409,6 +409,7 @@
     "transcriptLanguages": "solo {languages}",
     "transcriptLanguageCount": "{count} idiomas",
     "transcriptNotInstalled": "sin instalar",
+    "transcriptModelMissing": "El modelo local todavía no está en esta máquina.",
     "answerModel": "Respuestas",
     "answerModelHint": "Responde lo que preguntas, a partir de tu material.",
     "answerNoKey": "Aún no hay clave de Gemini en este Mac.",

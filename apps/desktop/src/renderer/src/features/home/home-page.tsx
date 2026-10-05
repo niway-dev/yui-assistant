@@ -13,15 +13,15 @@ import {
   parseTranscriptionValue,
   transcriptionOptionFor,
   transcriptionOptionsByAvailability,
-  type TranscriptionEngineOption,
   type TranscriptionMode,
 } from "@shared/types";
 import { describeCoverage, type CoverageKeys } from "@renderer/features/settings/language-coverage";
 import { formatModelSize } from "@renderer/features/settings/model-size";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
-import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
+import { LlmDownloadPanel, ModelDownloadPanel } from "@renderer/features/models/llm-download-panel";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
+import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
@@ -240,24 +240,26 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   // "add a key" note never flashes for a person who has one. Re-read on
   // every mount: coming back from Settings after pasting one shows it.
   const [geminiHasKey, setGeminiHasKey] = useState<boolean | null>(null);
-  const [engines, setEngines] = useState<TranscriptionEngineOption[]>([]);
+  const {
+    installed: engineInstalled,
+    modelFor: transcriptionModelFor,
+    pending: transcriptionDownloadPending,
+    error: transcriptionDownloadError,
+    download: downloadTranscriptionModel,
+    cancel: cancelTranscriptionModelDownload,
+  } = useTranscriptionEngines();
 
   useEffect(() => {
     void window.api.credentials.geminiHasKey().then(setGeminiHasKey);
   }, []);
 
-  // Read once per Home mount rather than once per app launch: a person can
-  // install an engine from a terminal while the app is open, and coming back
-  // to Home is when they would expect to see it.
-  useEffect(() => {
-    void window.api.transcription.engines().then(setEngines);
-  }, []);
-
   const selectedTranscription = transcriptionOptionFor(draft.settings.transcriptionMode, undefined);
-
-  /** `null` while the list is still loading — never "missing", which would grey out a working engine. */
-  const engineInstalled = (mode: TranscriptionMode): boolean | null =>
-    engines.find((engine) => engine.mode === mode)?.installed ?? null;
+  // The selected engine's checkpoint, when it still has to be downloaded —
+  // the panel below the choice, like the Answers row's.
+  const missingTranscriptionModel =
+    selectedTranscription && engineInstalled(selectedTranscription.mode) === false
+      ? transcriptionModelFor(selectedTranscription.mode)
+      : null;
 
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
@@ -477,14 +479,29 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                 </Select>
               }
               note={
-                selectedTranscription
-                  ? // Catalog facts only — size, language coverage, and where
-                    // the work happens. Never "better" or "recommended".
-                    // The checkpoint goes here rather than in the label: it is
-                    // the detail that answers "which one", beside size and
-                    // language coverage.
-                    `${selectedTranscription.label} · ${formatModelSize(selectedTranscription.bytes)} · ${describeCoverage(selectedTranscription, t, HOME_COVERAGE_KEYS)} · ${t("home.transcriptModelHint")}`
-                  : t("home.transcriptModelHint")
+                missingTranscriptionModel ? (
+                  <>
+                    {t("home.transcriptModelMissing")}
+                    <ModelDownloadPanel
+                      model={missingTranscriptionModel}
+                      pending={transcriptionDownloadPending}
+                      error={transcriptionDownloadError}
+                      onDownload={() => downloadTranscriptionModel(missingTranscriptionModel.id)}
+                      onCancel={() =>
+                        cancelTranscriptionModelDownload(missingTranscriptionModel.id)
+                      }
+                    />
+                  </>
+                ) : selectedTranscription ? (
+                  // Catalog facts only — size, language coverage, and where
+                  // the work happens. Never "better" or "recommended".
+                  // The checkpoint goes here rather than in the label: it is
+                  // the detail that answers "which one", beside size and
+                  // language coverage.
+                  `${selectedTranscription.label} · ${formatModelSize(selectedTranscription.bytes)} · ${describeCoverage(selectedTranscription, t, HOME_COVERAGE_KEYS)} · ${t("home.transcriptModelHint")}`
+                ) : (
+                  t("home.transcriptModelHint")
+                )
               }
             />
 

@@ -187,6 +187,14 @@ export const IPC_CHANNELS = {
    * session start and fail on a missing runtime.
    */
   transcriptionEngines: "transcription:engines",
+  /**
+   * Downloads the transcription checkpoint in-app, all files or none
+   * (`parakeet-download.ts`). Takes the catalog id, never a path.
+   */
+  transcriptionModelDownload: "transcription:model-download",
+  transcriptionModelCancel: "transcription:model-cancel",
+  /** main -> all windows, on every progress tick of the checkpoint download. */
+  transcriptionModelProgressChanged: "transcription:model-progress-changed",
   /** Ask's "recent speech still processing" decision: wait / proceed / cancel. */
   askResolvePending: "ask:resolve-pending",
   /**

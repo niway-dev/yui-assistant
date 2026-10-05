@@ -83,7 +83,9 @@ afterEach(async () => {
 });
 
 function opts(
-  overrides: Partial<Pick<DownloadModelOptions, "signal" | "onProgress" | "fetchImpl">> & {
+  overrides: Partial<
+    Pick<DownloadModelOptions, "signal" | "onProgress" | "fetchImpl" | "stallTimeoutMs">
+  > & {
     body?: Buffer;
     stallAfter?: number;
   } = {},
@@ -98,6 +100,7 @@ function opts(
     // `DownloadModelOptions.url` field.
     url: "https://example.invalid/ggml-test-model.bin",
     signal: overrides.signal ?? new AbortController().signal,
+    stallTimeoutMs: overrides.stallTimeoutMs,
     onProgress: overrides.onProgress ?? (() => {}),
     // Ignores the catalog URL entirely and always hits the local mock
     // server — the download function must never be pointed at Hugging Face
@@ -205,5 +208,24 @@ describe("downloadModel", () => {
     expect(outcome).toHaveProperty("message", expect.stringContaining("ECONNREFUSED"));
     expect(existsSync(join(dir, entry.file))).toBe(false);
     expect(existsSync(join(dir, `${entry.file}.partial`))).toBe(true);
+  });
+
+  /**
+   * A connection that stays open but stops sending — Wi-Fi dropping without a
+   * reset — never errors on its own. Without a watchdog the download waits
+   * forever at the same percentage, and only a manual cancel frees it.
+   */
+  it("fails a transfer that stops sending, keeping the partial to resume from", async () => {
+    const outcome = await downloadModel(opts({ stallAfter: 16, stallTimeoutMs: 100 }));
+
+    expect(outcome.status).toBe("failed");
+    expect(outcome).toHaveProperty("message", expect.stringContaining("stalled"));
+    expect(existsSync(join(dir, entry.file))).toBe(false);
+    expect(readFileSync(join(dir, `${entry.file}.partial`)).length).toBe(16);
+  });
+
+  it("does not time out a transfer that keeps sending", async () => {
+    const outcome = await downloadModel(opts({ stallTimeoutMs: 1_000 }));
+    expect(outcome).toEqual({ status: "done", path: join(dir, entry.file) });
   });
 });

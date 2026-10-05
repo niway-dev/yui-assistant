@@ -7766,3 +7766,22 @@ N pages:` log, which now lists exactly three.
   port's scope (see "Verified" above).
 - The pre-existing duplicate-`vite`-version `tsc` issue on
   `apps/web-hono/vitest.config.ts` (see above) is unfixed.
+
+## The Parakeet checkpoint downloads from the app (2026-10-05)
+
+**Status:** code done, unit-tested; the real 639 MB download not yet run from a
+packaged build.
+
+- Home and Settings offer the transcription checkpoint's download under the
+  engine choice, with progress, cancel and retry. Before this, a fresh machine
+  showed "model missing" and the only fix was `scripts/setup-local-sherpa.sh`.
+  Weights are data and are downloaded; the engine is not (ADR-0024).
+- `shared/models/parakeet-catalog.json` pins the Hugging Face revision and each
+  of the four files' size and SHA-256. The app and the setup script both read it.
+- All-or-nothing: files land in `<model>.partial/`, each verified by SHA-256,
+  and the directory is renamed into place only when all four are. The engine
+  never sees a partial checkpoint; a retry fetches only what is missing.
+- The shared downloader (`model-download.ts`, also used for language models)
+  now fails a transfer that receives no byte for 30 s. Before, a connection
+  that stayed open without sending hung the download forever at the same
+  percentage. The partial is kept, so the retry resumes.

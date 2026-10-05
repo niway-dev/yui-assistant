@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import {
   llmCatalogEntry,
+  PARAKEET_CATALOG,
   type AppSettings,
   type ModelEntry,
   type SessionSummary,
@@ -220,7 +221,7 @@ describe("HomePage", () => {
     // transcription is always local — there is no cloud transcription
     // engine to imply otherwise (ADR-0025).
     expect(
-      screen.getByText(/parakeet-tdt-0\.6b-v3 · 642 MB · 25 languages · Always on this Mac/),
+      screen.getByText(/parakeet-tdt-0\.6b-v3 · 639 MB · 25 languages · Always on this Mac/),
     ).toBeInTheDocument();
   });
 
@@ -236,6 +237,24 @@ describe("HomePage", () => {
         }),
       ).toBeInTheDocument(),
     );
+  });
+
+  it("offers the transcription model's download right under the choice, and clears the warning once it lands", async () => {
+    const fake = installFakeApi({
+      transcriptionEngines: [{ mode: "local-parakeet", installed: false }],
+    });
+    renderHome();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Download" }));
+
+    const select = screen.getByLabelText(t.transcriptModel) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(
+        within(select).getByRole("option", { name: "Local model (Parakeet)" }),
+      ).toBeInTheDocument(),
+    );
+    expect(fake.transcriptionModelDownloadCalls).toEqual([PARAKEET_CATALOG.id]);
+    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
   });
 
   it("lists each verified local model by name and tier, keeping a not-installed one selectable", async () => {

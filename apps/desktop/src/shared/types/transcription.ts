@@ -1,5 +1,6 @@
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { CAPTURE_CHANNELS, type CaptureChannel } from "./capture";
+import type { DiskSpaceCheck, DownloadProgress } from "./models";
 
 export const TRANSCRIPTION_ENGINE_STATUSES = ["stopped", "preparing", "ready", "error"] as const;
 export type TranscriptionEngineStatus = (typeof TRANSCRIPTION_ENGINE_STATUSES)[number];
@@ -9,6 +10,28 @@ export interface TranscriptionEngineOption {
   mode: TranscriptionMode;
   /** Every runtime and weight this engine needs is on disk. */
   installed: boolean;
+  /** The engine's weights and their in-app download state. */
+  model: TranscriptionModelState;
+}
+
+/**
+ * The transcription checkpoint's download state — the same facts
+ * `LlmModelState` carries for a language model, so both render through one
+ * download panel.
+ */
+export interface TranscriptionModelState {
+  /** The catalog id `download`/`cancel` take. */
+  id: string;
+  /** The whole checkpoint, every file summed. */
+  bytes: number;
+  /** Every file of the checkpoint is at the path the engine loads. */
+  onDisk: boolean;
+  /** The engine binary itself is present, independent of the weights. */
+  engineReady: boolean;
+  /** Present only while the checkpoint is downloading. */
+  progress: DownloadProgress | null;
+  /** `null` once the checkpoint is on disk: nothing left to check. */
+  diskCheck: DiskSpaceCheck | null;
 }
 
 export const SEGMENT_END_REASONS = ["silence", "max-length", "flush"] as const;

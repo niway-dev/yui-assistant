@@ -3,7 +3,7 @@ import type { TranscriptionPort } from "@invisible-assistant/overlay-core/transc
 import type { EngineProcessHandle } from "./engine-process";
 import type { RuntimeResolution } from "./runtime-locator";
 import { createSherpaTranscription } from "./sherpa-transcription";
-import { resolveSherpaRuntime, startSherpaServer } from "./sherpa-process";
+import { resolveSherpaRuntime, sherpaBinaryPath, startSherpaServer } from "./sherpa-process";
 
 /**
  * The local transcription engine this app runs, behind one shape.
@@ -58,13 +58,22 @@ const parakeet: TranscriptionEngine = {
         vadModelPath: null,
       };
     }
+    const binary = sherpaBinaryPath(userData);
+    const engineMissing = resolution.missing.includes(binary);
     return {
       ok: false,
-      missing: resolution.missing.map((expectedPath) => ({ what: "model" as const, expectedPath })),
-      instructions:
-        "The Parakeet engine is not installed for this app yet, and the app cannot download it " +
-        "(ADR-0024 bundles engines into the signed app; that is not built). From the repository root run:\n" +
-        "  bash apps/desktop/scripts/setup-local-sherpa.sh",
+      missing: resolution.missing.map((expectedPath) => ({
+        what: expectedPath === binary ? ("binary" as const) : ("model" as const),
+        expectedPath,
+      })),
+      // Weights are downloaded in-app; the engine ships with the app
+      // (ADR-0024), which is not built yet, so a missing binary still needs
+      // the development script.
+      instructions: engineMissing
+        ? "The Parakeet engine is not installed for this app yet (ADR-0024 bundles it into the " +
+          "signed app; that is not built). From the repository root run:\n" +
+          "  bash apps/desktop/scripts/setup-local-sherpa.sh"
+        : "The Parakeet model is not downloaded yet. Download it from Home or Settings.",
     };
   },
   startProcess: (options) => startSherpaServer({ userData: options.userData }),
