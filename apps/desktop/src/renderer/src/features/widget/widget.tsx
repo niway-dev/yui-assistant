@@ -17,7 +17,7 @@ import { useCapture } from "@renderer/features/capture/use-capture";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
-import type { AudioMode, WidgetState } from "@shared/types";
+import type { AudioMode, CaptureChannel, WidgetState } from "@shared/types";
 import {
   deriveSessionStatusKind,
   SESSION_STATUS_LABEL_KEY,
@@ -25,6 +25,7 @@ import {
   type SessionStatusKind,
 } from "./session-status";
 import { useAskWidgetStatus } from "./use-ask-widget-status";
+import { useCaptureFailures } from "./use-capture-failures";
 import { useContentHeight } from "./use-content-height";
 import { useDisplayLabel } from "./use-display-label";
 import { useProfileSummary } from "./use-profile-summary";
@@ -109,6 +110,12 @@ function ExposureBadge({ state }: { state: ExposureState | undefined }) {
 const CHANNEL_MODE_KEY: Record<AudioMode, MessageKey> = {
   both: "widget.channelsBoth",
   microphone: "widget.channelsMic",
+  system: "widget.channelsSystem",
+};
+
+/** One capture channel, named the same way the channel-mode row names it. */
+const CHANNEL_KEY: Record<CaptureChannel, MessageKey> = {
+  mic: "widget.channelsMic",
   system: "widget.channelsSystem",
 };
 
@@ -415,18 +422,35 @@ export function Widget(props: WidgetProps) {
   useEffect(() => {
     if (props.panelVisible) clearReady();
   }, [props.panelVisible, clearReady]);
+  // Capture failures come from main's transient `capture:failure-changed`,
+  // not from this window's own engine errors: the same broadcast says
+  // "failed" and, later, "recovered", so the dot clears by the same route
+  // it lit up.
+  const captureFailures = useCaptureFailures(currentSession?.sessionId ?? null);
   const statusKind = deriveSessionStatusKind({
     askStatus,
+    captureFailed: captureFailures.length > 0,
     processing: props.processing,
     paused: props.paused,
   });
   const statusLabel = t(SESSION_STATUS_LABEL_KEY[statusKind]);
-  // Only "transcribing" carries the extra context the bare count used to —
-  // the other states are already fully said by their short label.
+  // Only "transcribing" and "capture-failed" carry extra context — the
+  // count the bare number used to give, and which channel failed with what
+  // the platform actually said. The other states are already fully said by
+  // their short label.
   const statusAriaLabel =
     statusKind === "transcribing"
       ? t("widget.statusTranscribingHint", { count: props.processing })
-      : statusLabel;
+      : statusKind === "capture-failed"
+        ? captureFailures
+            .map((failure) =>
+              t("widget.statusCaptureFailedHint", {
+                channel: t(CHANNEL_KEY[failure.channel]),
+                message: failure.message,
+              }),
+            )
+            .join(" ")
+        : statusLabel;
 
   /* The one thing the person loses by pressing Stop, next to the button that
      does it — in both states, because Stop is in both states (spec §7). */

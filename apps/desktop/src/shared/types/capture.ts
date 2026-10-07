@@ -71,6 +71,38 @@ export interface CaptureState {
   system: CaptureChannelState;
 }
 
+/** One channel whose last acquisition attempt failed, with the platform's own message — never a fabricated one. */
+export interface CaptureFailure {
+  channel: CaptureChannel;
+  message: string;
+}
+
+/**
+ * main -> all windows, broadcast on `capture:failure-changed` whenever the
+ * set of failed channels changes for the current engine run: when capture
+ * fails, and again — with `failures` empty — once it recovers. Transient on
+ * purpose: it is never persisted, never part of `TranscriptionEngineState`,
+ * and a window that was not listening when it fired does not get it later.
+ * Yui's status dot is what reads it (`features/widget/use-capture-failures.ts`).
+ */
+export interface CaptureFailureEvent {
+  sessionId: string;
+  /** In `CAPTURE_CHANNELS` order; empty once every wanted channel is captured again. */
+  failures: CaptureFailure[];
+}
+
+/** The failed channels of one capture-state report, in `CAPTURE_CHANNELS` order. */
+export function captureFailuresFrom(
+  errors: Record<CaptureChannel, string | null>,
+): CaptureFailure[] {
+  const failures: CaptureFailure[] = [];
+  for (const channel of CAPTURE_CHANNELS) {
+    const message = errors[channel];
+    if (message !== null) failures.push({ channel, message });
+  }
+  return failures;
+}
+
 /** `09-reimplementation-reference.md` §2: "audioMode is persisted as speaker_only, mic_only, or both." Renamed to plain English, camelCase to match this codebase's own convention (`ThemePreference`, `ShortcutAction`). */
 export const AUDIO_MODES = ["system", "microphone", "both"] as const;
 export type AudioMode = (typeof AUDIO_MODES)[number];

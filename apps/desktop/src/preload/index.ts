@@ -8,6 +8,7 @@ import {
   type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
+  type CaptureFailureEvent,
   type CaptureStateReport,
   type CreateProfileInput,
   type CurrentSession,
@@ -107,6 +108,11 @@ const api: DesktopApi = {
     getScreenSource: (displayId?: string | null) =>
       ipcRenderer.invoke(IPC_CHANNELS.captureGetScreenSource, displayId),
     getSystemAudioStrategy: () => ipcRenderer.invoke(IPC_CHANNELS.captureGetSystemAudioStrategy),
+    onFailureChanged: (listener: (event: CaptureFailureEvent) => void) => {
+      const handler = (_event: unknown, payload: CaptureFailureEvent): void => listener(payload);
+      ipcRenderer.on(IPC_CHANNELS.captureFailureChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.captureFailureChanged, handler);
+    },
   },
   profiles: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.profilesList),

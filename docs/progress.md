@@ -7794,3 +7794,26 @@ A model silent past its budget (6 s live, 20 s explain/recap/digest) is skipped
 without waiting for its `503`, and Flash-Lite is now second in the chain. On
 2026-10-05 a 17 s `503` from `gemini-3.6-flash` used up the Ask's whole 20 s
 deadline before Flash-Lite could start. ADR-0026 amended.
+
+## The widget shows capture failures (2026-10-07)
+
+**Status:** code done, unit-tested; not yet forced in the running app.
+
+- Main broadcasts a transient `capture:failure-changed` event from the capture
+  owner's own `transcription:report-capture-state` reports: once when a channel
+  fails (`failures: [{ channel, message }]`, the platform's own text), once
+  more — empty — when capture recovers. Fires only on a transition, never on
+  the repeated reports a speaking change sends, and a new engine run starts
+  clean. Logged as `capture.failed` (warn) and `capture.recovered` (info).
+- Yui's dot has a `capture-failed` state, "Capture failed", above every other
+  status including an Ask error: nothing is being heard, which every later Ask
+  inherits. Its accessible name says which channel and what the platform said.
+  Pause, then Resume, is the retry; a clean report after it clears the state.
+- Closes the gap named in "Yui UI refresh": capture failures now drive the
+  failed state.
+
+### Not done
+
+- A track that ends mid-session (device unplugged, source revoked) is still
+  not noticed by the capture engine, so it still reaches no report and no
+  widget state. Only an acquisition failure — at Start or Resume — is covered.

@@ -13,7 +13,8 @@ export type SessionStatusKind =
   | "transcribing"
   | "thinking"
   | "ready"
-  | "failed";
+  | "failed"
+  | "capture-failed";
 
 /**
  * Priority order, highest first, for the one case more than one thing is
@@ -21,16 +22,21 @@ export type SessionStatusKind =
  * points directly ("answer generation wins over transcribing" and "clears
  * when the panel is shown") — so the rest is this hook's own call, in order
  * of how much the person needs to know right now: a failure is always the
- * most urgent thing to surface; live work (answering or transcribing) beats
- * a result already sitting there; a ready answer outranks "paused" because
- * it is the more actionable fact; "paused" still outranks the quiet default.
+ * most urgent thing to surface, and a capture failure outranks an Ask
+ * failure because it means nothing is being heard, which every later Ask
+ * inherits; live work (answering or transcribing) beats a result already
+ * sitting there; a ready answer outranks "paused" because it is the more
+ * actionable fact; "paused" still outranks the quiet default.
  */
 export function deriveSessionStatusKind(input: {
   askStatus: AskWidgetStatus;
+  /** Main's transient `capture:failure-changed` says a channel is down right now (`use-capture-failures.ts`). */
+  captureFailed: boolean;
   /** Queued plus in-flight transcription segments — same count Stop reads. */
   processing: number;
   paused: boolean;
 }): SessionStatusKind {
+  if (input.captureFailed) return "capture-failed";
   if (input.askStatus === "error") return "failed";
   if (input.askStatus === "answering") return "thinking";
   if (input.processing > 0) return "transcribing";
@@ -47,6 +53,7 @@ export const SESSION_STATUS_YUI_STATE: Record<SessionStatusKind, YuiState> = {
   thinking: "thinking",
   ready: "ready",
   failed: "failed",
+  "capture-failed": "failed",
 };
 
 /** The short label shown beside the dot, in both the collapsed bar and the expanded header. */
@@ -59,4 +66,8 @@ export const SESSION_STATUS_LABEL_KEY: Record<SessionStatusKind, MessageKey> = {
   thinking: "widget.statusThinking",
   ready: "widget.statusReady",
   failed: "widget.statusFailed",
+  // Its own words, not "Something failed": the fix for a dead microphone
+  // (Pause, then Resume; or System Settings) is nothing like the fix for a
+  // failed answer (ask again), so the label has to say which one it is.
+  "capture-failed": "widget.statusCaptureFailed",
 };

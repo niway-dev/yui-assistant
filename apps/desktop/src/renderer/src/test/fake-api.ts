@@ -11,6 +11,7 @@ import {
   type AskStreamEvent,
   type CaptureCutoff,
   type CaptureDisplayOption,
+  type CaptureFailureEvent,
   type CaptureStateReport,
   type CreateProfileInput,
   type DeleteProfileInput,
@@ -273,6 +274,8 @@ export function installFakeApi(
   cancelCalls: string[];
   /** Publishes one `ask:chunk`-shaped event to every `ask.onChunk` subscriber, for a given askId — the fake's manual-control counterpart to the auto-delivered `askEvents` default. */
   emitAskChunk: (askId: string, event: AskStreamEvent) => void;
+  /** Publishes a `capture:failure-changed`-shaped event to every `capture.onFailureChanged` subscriber — the fake's stand-in for main's transient broadcast. */
+  emitCaptureFailure: (event: CaptureFailureEvent) => void;
   /** Every cutoff `ask.provideCutoff()` received, in order — pins what the capture owner actually froze. */
   cutoffReplies: AskCutoffReply[];
   /** Publishes an `ask:cutoff-request`-shaped event to every subscriber — the fake's stand-in for main asking the capture owner to freeze a cutoff. */
@@ -450,6 +453,9 @@ export function installFakeApi(
     emitAskChunk: (askId: string, event: AskStreamEvent): void => {
       for (const listener of askChunkListeners) listener({ askId, event });
     },
+    emitCaptureFailure: (event: CaptureFailureEvent): void => {
+      for (const listener of captureFailureListeners) listener(event);
+    },
     emitCutoffRequest: (request: AskCutoffRequest): void => {
       for (const listener of cutoffRequestListeners) listener(request);
     },
@@ -526,6 +532,7 @@ export function installFakeApi(
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
   const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
+  const captureFailureListeners = new Set<(event: CaptureFailureEvent) => void>();
   const recapEventListeners = new Set<
     (payload: { recapId: string; event: RecapStreamEvent }) => void
   >();
@@ -631,6 +638,10 @@ export function installFakeApi(
           ? { id: "screen:0:0", name: "Screen 1", displayId: "1" }
           : initial.screenSource,
       getSystemAudioStrategy: async () => initial.systemAudioStrategy ?? "desktop-capturer-legacy",
+      onFailureChanged: (listener) => {
+        captureFailureListeners.add(listener);
+        return () => captureFailureListeners.delete(listener);
+      },
     },
     profiles: {
       list: async (): Promise<ProfileSummaryDto[]> =>

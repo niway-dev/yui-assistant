@@ -78,6 +78,113 @@ beforeEach(() => {
   ]);
 });
 
+describe("capture:failure-changed", () => {
+  function register(currentRunId: () => string | null = () => "run"): TranscriptionService {
+    const service = { ...fakeService(), currentRunId } as unknown as TranscriptionService;
+    registerTranscriptionIpc({
+      service,
+      getReplayFixtures: async () => [],
+      listEngines: async () => [],
+    });
+    return service;
+  }
+
+  const failureEvents = () =>
+    sentTo.filter((s) => s.channel === IPC_CHANNELS.captureFailureChanged).map((s) => s.payload);
+
+  const report = (captureErrors: CaptureStateReport["captureErrors"], engineRunId = "run") =>
+    invoke(IPC_CHANNELS.transcriptionReportCaptureState, {
+      ...REPORT,
+      engineRunId,
+      captureErrors,
+    });
+
+  it("broadcasts a failure once a channel fails, and an empty set once it recovers", async () => {
+    register();
+
+    await report({ mic: "Permission denied by system", system: null });
+    expect(failureEvents()).toEqual([
+      {
+        sessionId: "s1",
+        failures: [{ channel: "mic", message: "Permission denied by system" }],
+      },
+    ]);
+
+    await report({ mic: null, system: null });
+    expect(failureEvents()).toHaveLength(2);
+    expect(failureEvents()[1]).toEqual({ sessionId: "s1", failures: [] });
+  });
+
+  /** Reports arrive on every speaking change and repeat the same errors; the event is a transition, not a heartbeat. */
+  it("does not repeat an unchanged failure set", async () => {
+    register();
+
+    await report({ mic: "boom", system: null });
+    await report({ mic: "boom", system: null });
+    await report({ mic: "boom", system: null });
+
+    expect(failureEvents()).toHaveLength(1);
+  });
+
+  it("broadcasts again when the set of failed channels changes", async () => {
+    register();
+
+    await report({ mic: "boom", system: null });
+    await report({ mic: "boom", system: "no source" });
+
+    expect(failureEvents()).toHaveLength(2);
+    expect(failureEvents()[1]).toEqual({
+      sessionId: "s1",
+      failures: [
+        { channel: "mic", message: "boom" },
+        { channel: "system", message: "no source" },
+      ],
+    });
+  });
+
+  /** A run that starts clean has nothing to clear, so its first report says nothing — "recovered" only ever follows a failure. */
+  it("says nothing for a clean report when nothing had failed", async () => {
+    register();
+
+    await report({ mic: null, system: null });
+    await report({ mic: null, system: null });
+
+    expect(failureEvents()).toEqual([]);
+  });
+
+  it("forgets the previous run's failures: a new run starts clean", async () => {
+    let runId = "run";
+    register(() => runId);
+
+    await report({ mic: "boom", system: null }, "run");
+    runId = "run-2";
+    await report({ mic: null, system: null }, "run-2");
+
+    // No "recovered" for run-2: it never failed. The one event is run's failure.
+    expect(failureEvents()).toHaveLength(1);
+  });
+
+  it("ignores a report from a run that is no longer current", async () => {
+    register(() => "run-2");
+
+    await report({ mic: "boom", system: null }, "run");
+
+    expect(failureEvents()).toEqual([]);
+  });
+
+  it("refuses a report whose captureErrors are not per-channel strings or null", async () => {
+    const service = register();
+
+    await expect(
+      invoke(IPC_CHANNELS.transcriptionReportCaptureState, {
+        ...REPORT,
+        captureErrors: { mic: 3, system: null },
+      }),
+    ).rejects.toThrow(/report-capture-state/);
+    expect(service.reportCaptureState).not.toHaveBeenCalled();
+  });
+});
+
 describe("registerTranscriptionIpc", () => {
   it("routes submit/get-state/report to the service and broadcasts state changes", async () => {
     const submit = vi.fn(() => ({ accepted: true }));

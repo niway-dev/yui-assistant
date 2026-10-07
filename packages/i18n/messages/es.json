@@ -483,6 +483,8 @@
     "statusThinking": "Pensando…",
     "statusReady": "Respuesta lista",
     "statusFailed": "Algo falló",
+    "statusCaptureFailed": "La captura falló",
+    "statusCaptureFailedHint": "Falló la captura de {channel}: {message}",
     "statusTranscribingHint": "Transcribiendo {count} segmentos — Detener los descartaría"
   },
   "panel": {

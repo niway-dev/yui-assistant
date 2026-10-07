@@ -59,6 +59,16 @@ export const IPC_CHANNELS = {
   /** Which real, documented Electron capability this platform has for system audio — see `src/main/capture/system-audio-strategy.ts`. */
   captureGetSystemAudioStrategy: "capture:get-system-audio-strategy",
   /**
+   * main -> all windows, broadcast when the set of failed capture channels
+   * changes for the current engine run — derived from the capture owner's
+   * own `transcription:report-capture-state` reports, so it is the one
+   * signal a window that does not own capture (or does, but is asking
+   * about the session rather than a channel) gets of "capture is down" and
+   * "capture is back". Transient: never persisted, never part of engine
+   * state. See `CaptureFailureEvent`.
+   */
+  captureFailureChanged: "capture:failure-changed",
+  /**
    * The profile editor (`docs/execution-plan.md` Phase 6). Every one of
    * these accepts profile/note *ids* (a slug, a note filename), never a raw
    * filesystem path — `src/main/ipc/profiles.ipc.ts` validates and resolves

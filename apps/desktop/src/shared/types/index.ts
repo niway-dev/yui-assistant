@@ -25,6 +25,7 @@ export {
   PERMISSION_STATES,
   SYSTEM_AUDIO_STRATEGIES,
   audioModeWantsChannel,
+  captureFailuresFrom,
   isAudioMode,
   isPermissionKind,
 } from "./capture";
@@ -33,6 +34,8 @@ export type {
   CaptureChannel,
   CaptureChannelState,
   CaptureDisplayOption,
+  CaptureFailure,
+  CaptureFailureEvent,
   CaptureState,
   PermissionKind,
   PermissionState,

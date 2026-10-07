@@ -8,6 +8,7 @@ import type {
 } from "./ask";
 import type {
   CaptureDisplayOption,
+  CaptureFailureEvent,
   PermissionKind,
   PermissionStatus,
   SystemAudioStrategy,
@@ -123,6 +124,13 @@ export interface DesktopApi {
     ): Promise<{ id: string; name: string; displayId: string } | null>;
     /** Which real Electron capability this platform has for system audio — see `src/main/capture/system-audio-strategy.ts`. */
     getSystemAudioStrategy(): Promise<SystemAudioStrategy>;
+    /**
+     * Fired when the set of failed capture channels changes: once when
+     * capture fails, once more — with `failures` empty — when it recovers.
+     * Transient and never replayed; a subscriber that mounts between the two
+     * learns nothing until the next change. Yui's status dot is the consumer.
+     */
+    onFailureChanged(listener: (event: CaptureFailureEvent) => void): () => void;
   };
   /**
    * The profile editor (`docs/execution-plan.md` Phase 6). Every mutating

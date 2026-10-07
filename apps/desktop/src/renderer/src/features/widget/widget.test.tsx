@@ -418,6 +418,58 @@ describe("Widget — Yui's status", () => {
     expect(status).toHaveTextContent(t.statusFailed);
   });
 
+  it("shows Capture failed, naming the channel and the platform's message, once main reports a capture failure", async () => {
+    const state = installSessionApi();
+    await renderWidget(widgetProps());
+
+    act(() =>
+      state.emitCaptureFailure({
+        sessionId: "s1",
+        failures: [{ channel: "mic", message: "Permission denied by system" }],
+      }),
+    );
+
+    const status = screen.getByTestId("widget-status");
+    await waitFor(() => expect(status).toHaveAttribute("data-status", "capture-failed"));
+    expect(status).toHaveTextContent(t.statusCaptureFailed);
+    expect(status).toHaveAccessibleName("Microphone capture failed: Permission denied by system");
+  });
+
+  it("clears Capture failed once main reports capture recovered", async () => {
+    const state = installSessionApi();
+    await renderWidget(widgetProps());
+    act(() =>
+      state.emitCaptureFailure({
+        sessionId: "s1",
+        failures: [{ channel: "mic", message: "boom" }],
+      }),
+    );
+    const status = screen.getByTestId("widget-status");
+    await waitFor(() => expect(status).toHaveAttribute("data-status", "capture-failed"));
+
+    act(() => state.emitCaptureFailure({ sessionId: "s1", failures: [] }));
+
+    await waitFor(() => expect(status).toHaveAttribute("data-status", "listening"));
+    expect(status).toHaveTextContent(t.statusListening);
+  });
+
+  /** A dead microphone is the more consequential failure: every later Ask inherits it. */
+  it("prefers Capture failed over an ask error", async () => {
+    const state = installSessionApi();
+    await renderWidget(widgetProps());
+
+    act(() => state.emitAskChunk("ask-1", { type: "error", message: "boom" }));
+    act(() =>
+      state.emitCaptureFailure({
+        sessionId: "s1",
+        failures: [{ channel: "system", message: "no source" }],
+      }),
+    );
+
+    const status = screen.getByTestId("widget-status");
+    await waitFor(() => expect(status).toHaveAttribute("data-status", "capture-failed"));
+  });
+
   describe("clicking it", () => {
     it("opens the panel when it is not already visible", async () => {
       const user = userEvent.setup();

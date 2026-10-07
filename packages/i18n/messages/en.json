@@ -483,6 +483,8 @@
     "statusThinking": "Thinking…",
     "statusReady": "Answer ready",
     "statusFailed": "Something failed",
+    "statusCaptureFailed": "Capture failed",
+    "statusCaptureFailedHint": "{channel} capture failed: {message}",
     "statusTranscribingHint": "Transcribing {count} segments — Stop would discard them"
   },
   "panel": {

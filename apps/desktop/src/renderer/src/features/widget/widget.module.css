@@ -221,7 +221,8 @@
   animation: statusPop var(--dur-expand) var(--ease) both;
 }
 
-.statusDot[data-status="failed"] {
+.statusDot[data-status="failed"],
+.statusDot[data-status="capture-failed"] {
   background: var(--status-danger);
 }
 
