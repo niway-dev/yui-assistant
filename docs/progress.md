@@ -7794,3 +7794,27 @@ A model silent past its budget (6 s live, 20 s explain/recap/digest) is skipped
 without waiting for its `503`, and Flash-Lite is now second in the chain. On
 2026-10-05 a 17 s `503` from `gemini-3.6-flash` used up the Ask's whole 20 s
 deadline before Flash-Lite could start. ADR-0026 amended.
+
+## First-run setup wizard (2026-10-07, NIW2-81)
+
+**Status:** code done, unit-tested; not yet clicked through in the running app.
+First profile step and RAM-based local tier recommendation not built.
+
+- The 4-step permission onboarding is replaced by a guided setup:
+  Welcome → Permissions → Audio → Transcript → Answers → Done
+  (`features/onboarding/setup-wizard.tsx`). Reopened from Settings › General
+  ("Run setup again"), prefilled with the saved defaults; there the escape
+  hatch is Cancel, which writes nothing.
+- Transcript is one row (ADR-0025): on this Mac, Parakeet, with the same
+  in-app download panel Settings uses. The download runs in main, so it keeps
+  going after the wizard moves on or closes.
+- Preferences are a draft until "Save as my default", which sends one
+  `settings:update` with the defaults and `setupVersion`. Readiness on the
+  review step is read live (`transcription.engines()`,
+  `llmModels.available()`, `credentials.geminiHasKey()`), never inferred from
+  a saved preference.
+- New `AppSettings.setupVersion` (`0` = never saved). A settings file from
+  before this reads as `0`, so an existing user who only finished the old
+  permission onboarding is not treated as set up; Settings says "Not
+  finished". `hasCompletedOnboarding` still only decides whether the wizard
+  opens by itself (Skip sets it, not `setupVersion`).
