@@ -11,6 +11,24 @@ export function isThemePreference(value: unknown): value is ThemePreference {
   return typeof value === "string" && (THEME_PREFERENCES as readonly string[]).includes(value);
 }
 
+/**
+ * The guided setup's own version (NIW2-81). `setupVersion` records the last
+ * version a person *saved* from the setup wizard; `0` means never. Bumped when
+ * the wizard gains a question an earlier save could not have answered, so
+ * Settings can say the setup is unfinished rather than pretending it is not.
+ */
+export const CURRENT_SETUP_VERSION = 1;
+
+/** A stored or patched `setupVersion`: a whole number from `0` to the current version. */
+export function isSetupVersion(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= CURRENT_SETUP_VERSION
+  );
+}
+
 /** Everything the app persists between launches. Kept deliberately small. */
 export interface AppSettings {
   locale: Locale;
@@ -46,6 +64,17 @@ export interface AppSettings {
    * `docs/progress.md`'s Phase 4 entry.
    */
   hasCompletedOnboarding: boolean;
+  /**
+   * Which version of the guided setup wizard the person last saved
+   * (`CURRENT_SETUP_VERSION`); `0` = never. Deliberately separate from
+   * `hasCompletedOnboarding`, which only decides whether the wizard opens by
+   * itself: someone who finished (or skipped) the old permission-only
+   * onboarding has `hasCompletedOnboarding: true` and `setupVersion: 0`, and
+   * must not be treated as set up (guided-setup spec, "Connections to the
+   * existing code"). It records saved *preferences* only — never that a model
+   * is downloaded or an engine is ready; those are read live.
+   */
+  setupVersion: number;
   /**
    * The two independent axes (D14): which transcription/reasoning engine
    * this app prefers globally. `local-whisper` transcription runs for real;

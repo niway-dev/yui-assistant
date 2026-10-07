@@ -7,6 +7,7 @@ import {
   DEFAULT_TRANSCRIPTION_MODE,
   isAudioMode,
   isReasoningMode,
+  isSetupVersion,
   isThemePreference,
   migrateTranscriptionMode,
   llmCatalogEntry,
@@ -45,6 +46,7 @@ export class SettingsStore {
       audioMode: "both",
       captureDisplayId: null,
       hasCompletedOnboarding: false,
+      setupVersion: 0,
       transcriptionMode: DEFAULT_TRANSCRIPTION_MODE,
       reasoningMode: DEFAULT_REASONING_MODE,
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
@@ -101,6 +103,11 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
       typeof value.hasCompletedOnboarding === "boolean"
         ? value.hasCompletedOnboarding
         : defaults.hasCompletedOnboarding,
+    // Never derived from `hasCompletedOnboarding`: a file written before the
+    // guided setup existed has no `setupVersion`, and its owner has not set
+    // up transcription or answers just because they once saw the permission
+    // screens — so it reads as `0`, not as done.
+    setupVersion: isSetupVersion(value.setupVersion) ? value.setupVersion : defaults.setupVersion,
     // `migrateTranscriptionMode`, not `isTranscriptionMode`, so a stored
     // `local-whisper` becomes the engine that replaced it instead of falling
     // back to the default by accident (ADR-0025). The two happen to agree

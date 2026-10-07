@@ -41,6 +41,7 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: true,
+    setupVersion: 1,
     transcriptionMode: "local-parakeet",
     reasoningMode: "gemini",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,

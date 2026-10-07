@@ -2,7 +2,7 @@ import { isLocale } from "@invisible-assistant/i18n";
 import { llmCatalogEntry } from "../models/llm-catalog";
 import { isReasoningMode, isTranscriptionMode } from "./ai";
 import { isAudioMode } from "./capture";
-import { isThemePreference, type AppSettings } from "./settings";
+import { isSetupVersion, isThemePreference, type AppSettings } from "./settings";
 
 /**
  * Every `AppSettings` field the renderer may change through
@@ -25,6 +25,7 @@ export const SETTINGS_PATCH_FIELDS = [
   "audioMode",
   "captureDisplayId",
   "hasCompletedOnboarding",
+  "setupVersion",
   "transcriptionMode",
   "reasoningMode",
   "localReasoningModelId",
@@ -42,6 +43,7 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
       value === null || typeof value === "string",
     hasCompletedOnboarding: (value): value is AppSettings["hasCompletedOnboarding"] =>
       typeof value === "boolean",
+    setupVersion: (value): value is AppSettings["setupVersion"] => isSetupVersion(value),
     transcriptionMode: (value): value is AppSettings["transcriptionMode"] =>
       isTranscriptionMode(value),
     reasoningMode: (value): value is AppSettings["reasoningMode"] => isReasoningMode(value),
