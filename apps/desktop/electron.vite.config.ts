@@ -50,10 +50,6 @@ export default defineConfig({
         ...alias,
         "@renderer": resolve("src/renderer/src"),
       },
-      // This app pins React exactly while the workspace packages it renders
-      // (i18n's provider) declare a `^19` peer that hoists to a different patch.
-      // Without deduping, two Reacts end up in the bundle and every hook throws.
-      dedupe: ["react", "react-dom"],
     },
     plugins: [react()],
   },

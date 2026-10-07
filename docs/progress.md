@@ -7794,3 +7794,41 @@ A model silent past its budget (6 s live, 20 s explain/recap/digest) is skipped
 without waiting for its `503`, and Flash-Lite is now second in the chain. On
 2026-10-05 a 17 s `503` from `gemini-3.6-flash` used up the Ask's whole 20 s
 deadline before Flash-Lite could start. ADR-0026 amended.
+
+## One React and one Vite across the workspace (2026-10-07)
+
+**Status:** done; `bun run verify` green.
+
+Closes the duplicate-dependency bug the landing-site entries above flagged
+twice ("A real bug found along the way", and the `tsc` note in "The
+restructuring the merge required").
+
+- `react` and `react-dom` now live in the root catalog (`19.2.3`). Every
+  workspace package that declared them — `apps/desktop`, `apps/web-hono`,
+  `packages/web-ui`, and the `peerDependencies` of `packages/i18n` and
+  `packages/web-ui` — uses `catalog:`. The loose `^19` peer was what bun's
+  isolated linker resolved to `19.2.4` for i18n's own `node_modules`; with the
+  peer pinned, `bun pm ls --all` shows a single `react@19.2.3`.
+- The `resolve.dedupe: ["react", "react-dom"]` + `test.server.deps.inline:
+[/use-intl/]` workaround is gone from `apps/web-hono/vitest.config.ts`,
+  `apps/desktop/vitest.config.ts` (renderer project) and
+  `apps/desktop/electron.vite.config.ts`. The 57 renderer test files and the
+  web-hono tests, which mount `<I18nProvider>`, pass without it, and the
+  built renderer bundle carries one React. `packages/web-ui/vitest.config.ts`
+  keeps its own `dedupe` — that one is about the package's bundled `dist/`
+  copy and `@base-ui/react`, a different problem.
+- Catalog `vite` moved `7.3.0` → `7.3.1`, the patch `vitest` already
+  depended on, so the two no longer disagree. Catalog `@tailwindcss/vite`
+  moved `4.1.8` → `4.1.18` (matching the `tailwindcss` catalog entry): `4.1.8`
+  only accepted `vite ^5 || ^6`, so it pulled a nested `vite@6.4.1`.
+- `apps/web-hono` has a `check-types` script (`tsc --noEmit`) and it passes,
+  which the version split used to prevent (`vitest/config`'s `defineConfig`
+  and `@vitejs/plugin-react` saw structurally different `Plugin` types).
+
+### Not done
+
+- `apps/documentation`'s Astro 5 (`astro@5.18.x`) hard-depends on
+  `vite ^6.4.1`, so one nested `vite@6.4.1` remains under `astro/` in the
+  lockfile. It is private to that app and does not reach any other module
+  graph or type-check. Removing it means moving the docs site to Astro 6+ (and
+  the matching Starlight), a separate migration.
