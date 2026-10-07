@@ -94,10 +94,12 @@ drives whatever comes back.
 | Echo (D23)          | **Flags**, never deletes, a mic turn that repeats what the system channel just said | `echo-filter.ts`               |
 | Empty result        | Drops a segment whose text is empty                                                 | `speech-from-transcription.ts` |
 
-D25 also checks `no_speech_prob >= 0.6`, and that check is **inert**:
-whisper-server reports about 1e-10 for silence and for speech alike, so it
-never fires. It is left in place, documented as measured-dead, rather than
-removed and rediscovered.
+D25 originally also checked Whisper's `no_speech_prob >= 0.6`, and that check
+was **inert**: whisper-server reported about 1e-10 for silence and for speech
+alike, so it never fired. It was removed on 2026-10-07, once no engine produced
+the field (ADR-0023, amendment). The engine signal today is Parakeet's
+per-token confidence: a segment whose mean `ys_log_probs` falls below -0.3 is
+dropped (ADR-0023).
 
 ## 5. The transcript — and what the model reads
 
@@ -116,5 +118,6 @@ sends it to Qwen locally or to Gemini, depending on what the session chose.
   would cost is measured in [Choosing an engine](/desktop/transcription-engines).
 - **No speaker separation inside `them`.** Everyone on the far end is one
   speaker (D6).
-- **No per-segment confidence.** whisper-server returns `avg_logprob`, the app
-  keeps only `no_speech_prob`, and the useful signal is unused.
+- **No confidence shown to the user.** The per-token confidence gates a
+  segment (ADR-0023) and is logged on every drop; it is not surfaced as a
+  score in the transcript, and it is not an accuracy measure.
