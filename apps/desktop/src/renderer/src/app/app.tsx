@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { BaseApp } from "@renderer/features/base/base-app";
-import { OnboardingFlow } from "@renderer/features/onboarding/onboarding-flow";
+import { SetupWizard } from "@renderer/features/onboarding/setup-wizard";
 import { PanelSurface } from "@renderer/features/panel-surface/panel-surface";
 import { WidgetSurface } from "@renderer/features/widget-surface/widget-surface";
 import type { AppSurface } from "@shared/types";
@@ -21,18 +21,14 @@ export function App({ surface }: { surface: AppSurface }) {
   const t = useTranslations();
   const { captureVisible } = useCaptureVisibility();
   const { clickThroughEnabled } = useClickThrough();
-  const { settings, setHasCompletedOnboarding } = useSettings();
-  // Re-enterable from Settings without touching the persisted flag — the
-  // flag only gates the *automatic* first-run display (see
-  // `settings-page.tsx`'s "Set up permissions again" button and
-  // `docs/progress.md`'s Phase 4 entry).
+  const { settings } = useSettings();
+  // Re-enterable from Settings ("Run setup again") without touching the
+  // persisted flag — `hasCompletedOnboarding` only gates the *automatic*
+  // first-run display. Whether the setup was ever saved is a separate fact,
+  // `setupVersion`, which only the wizard's own "Save as my default" writes
+  // (NIW2-81).
   const [replayOnboarding, setReplayOnboarding] = useState(false);
   const showOnboarding = !settings.hasCompletedOnboarding || replayOnboarding;
-
-  const finishOnboarding = (): void => {
-    if (!settings.hasCompletedOnboarding) void setHasCompletedOnboarding(true);
-    setReplayOnboarding(false);
-  };
 
   // Every surface shows these: content protection and click-through are
   // properties of a *window*, and the two session windows are exactly the
@@ -100,7 +96,12 @@ export function App({ surface }: { surface: AppSurface }) {
         <BaseApp onReplayOnboarding={() => setReplayOnboarding(true)} />
       </TranslatedErrorBoundary>
       {banners}
-      {showOnboarding && <OnboardingFlow onFinish={finishOnboarding} />}
+      {showOnboarding && (
+        <SetupWizard
+          mode={replayOnboarding ? "replay" : "first-run"}
+          onClose={() => setReplayOnboarding(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { Locale } from "@invisible-assistant/i18n";
+import { CURRENT_SETUP_VERSION } from "@shared/types";
 import type {
   AppSettings,
   AudioMode,
@@ -54,7 +55,18 @@ interface SettingsState {
   setReasoningMode: (reasoningMode: ReasoningMode) => Promise<void>;
   setLocalReasoningModelId: (localReasoningModelId: string) => Promise<void>;
   setRecapReasoningMode: (recapReasoningMode: ReasoningMode) => Promise<void>;
+  /**
+   * The setup wizard's one save ("Save as my default", NIW2-81): the
+   * reviewed defaults, the setup version they answer, and the flag that stops
+   * the wizard opening by itself — in a single `settings:update`, so a
+   * half-written setup can never be read back. Writes preferences only: it
+   * never downloads a model or starts an engine.
+   */
+  saveSetupDefaults: (defaults: SetupDefaults) => Promise<void>;
 }
+
+/** What the setup wizard reviews and saves as the person's defaults for new calls. */
+export type SetupDefaults = Pick<AppSettings, "audioMode" | "transcriptionMode" | "reasoningMode">;
 
 /** What a hydrated store looks like: the same shape, with `settings` known to be present. */
 export type Settings = Omit<SettingsState, "settings"> & { settings: AppSettings };
@@ -82,6 +94,14 @@ export const useSettingsStore = create<SettingsState>((set) => {
     setReasoningMode: (reasoningMode) => write({ reasoningMode }),
     setLocalReasoningModelId: (localReasoningModelId) => write({ localReasoningModelId }),
     setRecapReasoningMode: (recapReasoningMode) => write({ recapReasoningMode }),
+    saveSetupDefaults: (defaults) =>
+      write({
+        audioMode: defaults.audioMode,
+        transcriptionMode: defaults.transcriptionMode,
+        reasoningMode: defaults.reasoningMode,
+        setupVersion: CURRENT_SETUP_VERSION,
+        hasCompletedOnboarding: true,
+      }),
   };
 });
 

@@ -1,0 +1,226 @@
+/*
+ * The setup wizard, over the main window. A scrim rather than more glass:
+ * this sits inside an opaque window, and blurring a surface that has nothing
+ * translucent behind it only costs a compositing pass.
+ */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgb(0 0 0 / 62%);
+}
+
+/*
+ * Read against a scrim rather than the page, so it takes the opaque popover
+ * ground instead of the white alpha every other card uses (see the old
+ * onboarding's note: at 10% white over a 62% black scrim the dialog and the
+ * page behind it are the same value).
+ */
+.dialog {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  width: min(46rem, 100%);
+  max-height: calc(100vh - 3rem);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  box-shadow: var(--ov-shadow);
+  color: var(--card-foreground);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: var(--space-card);
+  border-right: 1px solid var(--ov-line);
+}
+
+.steps ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: setup-step;
+}
+
+.stepItem {
+  counter-increment: setup-step;
+  padding: 0.3125rem 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.stepItem::before {
+  content: counter(setup-step) ". ";
+  color: var(--text-tertiary);
+}
+
+.stepItem[data-state="current"] {
+  color: var(--card-foreground);
+  font-weight: 600;
+}
+
+.stepItem[data-state="past"] {
+  color: var(--status-live);
+}
+
+.stepsFooter {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-card);
+  overflow-y: auto;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.description {
+  margin: 0.25rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* Yui greets the person on the very first screen — the only "ready" face. */
+.welcomeTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.rows,
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.row,
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ov-line);
+  border-radius: var(--radius-card);
+}
+
+.choice {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.625rem;
+  cursor: pointer;
+}
+
+.choice input {
+  margin-top: 0.1875rem;
+}
+
+.choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.choiceTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.choiceLine {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.status {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/* Status as a light hue on the dark ground, never the dark hue the light
+   theme would use (doc §8). */
+.status[data-status="granted"] {
+  color: var(--status-live);
+}
+
+.status[data-status="denied"] {
+  color: var(--status-danger);
+}
+
+.status[data-status="not-determined"],
+.status[data-status="checking"] {
+  color: var(--muted-foreground);
+}
+
+.status[data-status="unavailable"] {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.summary dt {
+  color: var(--muted-foreground);
+}
+
+.summary dd {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--ov-line);
+}
+
+.body + .footer {
+  margin-top: 1.25rem;
+}

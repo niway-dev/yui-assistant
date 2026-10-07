@@ -45,7 +45,7 @@ export function useCapture(): UseCaptureResult {
   // (`docs/progress.md`'s Phase 4 entry). Re-checking on refocus is the same
   // signal real-world apps rely on: the user leaving to change a permission
   // and coming back is exactly what "refocus" means here. This also covers
-  // `OnboardingFlow` granting a permission while this hook's own initial
+  // `SetupWizard` granting a permission while this hook's own initial
   // check already ran (both mount at the same time, see `app.tsx`). Note
   // mic/camera tend to reflect a grant live; Screen Recording specifically
   // can still need a full app relaunch on some macOS versions even after this

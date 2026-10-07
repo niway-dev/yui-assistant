@@ -7,6 +7,7 @@ import {
 } from "@invisible-assistant/i18n";
 import {
   AUDIO_MODES,
+  CURRENT_SETUP_VERSION,
   PERMISSION_KINDS,
   REASONING_MODES,
   THEME_PREFERENCES,
@@ -200,6 +201,25 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
       <div className={styles.groupContent}>
         {group === "general" && (
           <Card title={t("settings.title")} description={t("settings.description")}>
+            {/* NIW2-81: the guided setup is reopened from here, prefilled with
+                the saved defaults. Its status reads `setupVersion` — never
+                `hasCompletedOnboarding`, which a person who only saw the old
+                permission screens (or pressed Skip) also has. */}
+            <div className={styles.row} data-testid="setup-status-row">
+              <div>
+                <div className={styles.label}>{t("settings.setupStatus")}</div>
+                <p className={styles.hint}>
+                  {settings.setupVersion >= CURRENT_SETUP_VERSION
+                    ? t("settings.setupStatusDone")
+                    : t("settings.setupStatusNotDone")}
+                </p>
+                <p className={styles.hint}>{t("settings.redoOnboardingHint")}</p>
+              </div>
+              <Button type="button" variant="secondary" onClick={onReplayOnboarding}>
+                {t("settings.redoOnboarding")}
+              </Button>
+            </div>
+
             <div className={styles.row}>
               <div>
                 <div className={styles.label}>{t("language.label")}</div>
@@ -527,15 +547,6 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 </span>
               </div>
             ))}
-            <div className={styles.row}>
-              <div>
-                <div className={styles.label}>{t("settings.redoOnboarding")}</div>
-                <p className={styles.hint}>{t("settings.redoOnboardingHint")}</p>
-              </div>
-              <Button type="button" variant="secondary" onClick={onReplayOnboarding}>
-                {t("settings.redoOnboarding")}
-              </Button>
-            </div>
           </Card>
         )}
 
