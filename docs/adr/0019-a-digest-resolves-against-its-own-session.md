@@ -111,6 +111,16 @@ way it already was for `failed` and `refused`.
 - A retry affordance for a `pending`-with-error digest. The badge now tells
   the truth about it; the button stays gated to terminal states.
 
+**Both non-goals were taken up on 2026-10-07** (work-queue ticket #83, from
+Linear NIW2-119), within D24's rules rather than against them. History offers
+"Retry summary" for a `pending`-with-error digest: the retry goes through the
+same `generateDigest` seam and spends one of the attempts D24 already allows
+that session, so the count is not reset and a failure at the cap still goes
+terminal. "Retry all failed summaries" re-digests every `failed` or
+`pending`-with-error session, one after another, on an explicit click — still
+never unasked, and never `refused`, which would refuse identically. See
+`docs/progress.md`, "History can retry a stuck summary, one or all".
+
 ## What would reopen this
 
 - A digest that should deliberately run somewhere other than where its session

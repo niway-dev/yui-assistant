@@ -6,6 +6,7 @@ import {
   isSessionSettings,
   llmCatalogEntry,
   type CurrentSession,
+  type RedigestFailedResult,
   type SessionSummary,
 } from "@shared/types";
 import type { SessionManager } from "../session/session-manager";
@@ -137,5 +138,12 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       }
       await sessionManager.generateDigest(rawSessionId);
     },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.sessionRedigestFailed,
+    async (): Promise<RedigestFailedResult> => ({
+      sessionIds: await sessionManager.redigestFailedSessions(),
+    }),
   );
 }

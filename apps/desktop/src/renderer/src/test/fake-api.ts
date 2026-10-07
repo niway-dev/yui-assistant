@@ -16,6 +16,7 @@ import {
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
   DEFAULT_LLM_MODEL_ID,
+  digestAwaitsRetry,
   type DesktopApi,
   type DownloadOutcome,
   type DownloadProgress,
@@ -293,6 +294,8 @@ export function installFakeApi(
   sessionCloseCalls: number;
   /** Every session id `session.generateDigest()` was called with, in order. */
   generateDigestCalls: string[];
+  /** How many times `session.redigestFailed()` was called. The fake answers with the ids `digestAwaitsRetry` selects from `sessionHistory`, exactly as main does, and runs nothing. */
+  redigestFailedCalls: number;
   sessionHistory: SessionSummary[];
   /** Publishes a `session:digest-started`-shaped event to every subscriber — the fake's manual-control counterpart to `session.close()`'s auto-delivered default. */
   emitDigestStarted: (sessionId: string) => void;
@@ -403,6 +406,7 @@ export function installFakeApi(
     panelVisible: initial.panelVisible ?? false,
     showBaseCalls: 0,
     generateDigestCalls: [] as string[],
+    redigestFailedCalls: 0,
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
     submittedSegments: [] as SubmittedSegment[],
     flushCompletes: [] as FlushComplete[],
@@ -1017,6 +1021,14 @@ export function installFakeApi(
       getEvents: async (sessionId: string) => initial.sessionEventsBySessionId?.[sessionId] ?? [],
       generateDigest: async (sessionId: string) => {
         state.generateDigestCalls = [...state.generateDigestCalls, sessionId];
+      },
+      redigestFailed: async () => {
+        state.redigestFailedCalls += 1;
+        return {
+          sessionIds: state.sessionHistory
+            .filter((session) => digestAwaitsRetry(session.digest))
+            .map((session) => session.sessionId),
+        };
       },
       onChanged: (listener) => {
         sessionChangedListeners.add(listener);

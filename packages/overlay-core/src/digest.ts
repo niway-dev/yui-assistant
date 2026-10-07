@@ -140,9 +140,15 @@ export async function runSessionDigest(
     return { kind: "skipped", reason: "cap-reached" };
   }
 
+  // The attempt mark drops any `lastError` a previous attempt recorded: while
+  // this attempt runs, `pending` with no error is the honest state (History
+  // badges it "Summarizing…"), and `pending` *with* an error means exactly
+  // "a previous attempt failed and nothing is running" — the one
+  // distinction the History badge and its retry button are built on.
+  // `recordAttemptFailure` below writes this attempt's own error if it fails.
   await updateSessionMetadata(deps.sessionsRoot, sessionId, (current) => ({
     ...current,
-    digest: { ...current.digest, status: "pending", attempts: current.digest.attempts + 1 },
+    digest: { status: "pending", attempts: current.digest.attempts + 1 },
   }));
 
   const profileDoc = await readProfileDocument(deps.profilesRoot, metadata.profileSlug);

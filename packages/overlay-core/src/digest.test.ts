@@ -20,6 +20,8 @@ import {
   closeSession,
   createSession,
   readSessionMetadata,
+  updateSessionMetadata,
+  type SessionDigestState,
 } from "./session-store";
 import type { ProviderPort } from "./provider-port";
 import type { SessionEvent } from "./session-context";
@@ -268,6 +270,37 @@ describe("runSessionDigest", () => {
     });
     expect(capped).toEqual({ kind: "skipped", reason: "cap-reached" });
     expect(resolveProvider).toHaveBeenCalledTimes(DIGEST_MAX_ATTEMPTS);
+  });
+
+  // History's "Retry summary" (ADR-0019's follow-up) relies on one rule:
+  // `pending` with a recorded `lastError` means "a previous attempt failed
+  // and nothing is running", `pending` with none means "in flight". A retry
+  // that kept the stale error on the mark while it ran would badge a
+  // running digest as still waiting.
+  it("a new attempt drops the previous attempt's lastError from the pending mark while it runs, and records its own if it fails", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    let seenDuringRun: SessionDigestState | undefined;
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => {
+      seenDuringRun = (await readSessionMetadata(sessionsRoot, sessionId))?.digest;
+      return {
+        ok: true,
+        port: erroringPort("second failure"),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      };
+    });
+
+    await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+      ...current,
+      digest: { status: "pending", attempts: 1, lastError: "first failure" },
+    }));
+
+    await runSessionDigest(sessionId, { sessionsRoot, profilesRoot, resolveProvider });
+
+    expect(seenDuringRun).toEqual({ status: "pending", attempts: 2 });
+    const after = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(after?.digest).toEqual({ status: "pending", attempts: 2, lastError: "second failure" });
   });
 
   it(

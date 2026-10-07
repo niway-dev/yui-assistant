@@ -20,6 +20,7 @@ import {
   type SessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
 import {
+  digestAwaitsRetry,
   isSessionSettings,
   type CurrentSession,
   type ReasoningMode,
@@ -506,15 +507,69 @@ export class SessionManager {
     return resumed;
   }
 
-  /** D24's own "Generate summary" manual retry — any stored session, terminal or not, is eligible; a terminal (`failed`/`refused`) digest is reset to a fresh attempt cycle first. Outcome is delivered via `onDigestFinished`, matching every other async path in this app. */
+  /**
+   * D24's own "Generate summary" manual retry — any stored session,
+   * terminal or not, is eligible. Outcome is delivered via
+   * `onDigestFinished`, matching every other async path in this app.
+   *
+   * The attempt cap is respected, not bypassed: a digest `runSessionDigest`
+   * would otherwise refuse to touch — terminal `failed`/`refused`, or a
+   * `pending` mark already at the cap (a crash mid-third-attempt leaves
+   * exactly that) — is reset to a fresh cycle first, because the explicit
+   * click *is* D24's "way back". A `pending`-with-error digest still below
+   * the cap (History's "Retry summary") is **not** reset: the retry spends
+   * one of the attempts D24 already allows it, and if that one fails at the
+   * cap the mark goes terminal `failed` like any automatic attempt would.
+   */
   async generateDigest(sessionId: string): Promise<void> {
     const sessions = await listSessions(this.deps.sessionsRoot);
     const summary = sessions.find((s) => s.sessionId === sessionId);
     if (!summary) return;
-    if (summary.digest.status === "failed" || summary.digest.status === "refused") {
+    await this.resetIfNotRunnable(summary.digest.status, summary.digest.attempts, sessionId);
+    void this.runDigestDetached(sessionId);
+  }
+
+  private async resetIfNotRunnable(
+    status: SessionMetadata["digest"]["status"],
+    attempts: number,
+    sessionId: string,
+  ): Promise<void> {
+    const terminal = status === "failed" || status === "refused";
+    const stuckAtCap = status === "pending" && attempts >= DIGEST_MAX_ATTEMPTS;
+    if (terminal || stuckAtCap) {
       await resetSessionDigestForRetry(this.deps.sessionsRoot, sessionId);
     }
-    void this.runDigestDetached(sessionId);
+  }
+
+  /**
+   * The bulk "way back" for the back catalogue: every stored session whose
+   * digest awaits a retry (`digestAwaitsRetry` — terminal `failed`, or
+   * `pending` with a recorded error; never `refused`, which would refuse
+   * identically) is re-digested. Returns instantly with the ids queued, in
+   * run order; the digests themselves run **one after another**, detached
+   * from this call, so a dozen stuck sessions never fire a dozen concurrent
+   * model calls at a local model or a rate-limited cloud one. Each one's
+   * reset happens right before its own run, so a session still waiting its
+   * turn keeps telling the truth about itself (`failed`, not "Summarizing…")
+   * and an app quit mid-way leaves the rest exactly as they were, eligible
+   * for another click. Each outcome arrives via `onDigestFinished`.
+   */
+  async redigestFailedSessions(): Promise<string[]> {
+    const sessions = await listSessions(this.deps.sessionsRoot);
+    const queued = sessions
+      .filter((summary) => digestAwaitsRetry(summary.digest))
+      .map((summary) => summary.sessionId);
+    void this.runQueuedDigestsSequentially(queued);
+    return queued;
+  }
+
+  private async runQueuedDigestsSequentially(sessionIds: readonly string[]): Promise<void> {
+    for (const sessionId of sessionIds) {
+      const metadata = await readSessionMetadata(this.deps.sessionsRoot, sessionId);
+      if (!metadata) continue;
+      await this.resetIfNotRunnable(metadata.digest.status, metadata.digest.attempts, sessionId);
+      await this.runDigestDetached(sessionId);
+    }
   }
 
   /** The live event log for whatever session is current right now — a stable object reference `thread.ipc.ts`/`ask-session.ts` hold onto unchanged; each method re-resolves `this.current` at call time. */

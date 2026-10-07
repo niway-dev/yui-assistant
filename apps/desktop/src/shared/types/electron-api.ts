@@ -34,6 +34,7 @@ import type { Platform } from "./platform";
 import type { AppSettings } from "./settings";
 import type {
   CurrentSession,
+  RedigestFailedResult,
   SessionDigestFinishedPayload,
   SessionSettings,
   SessionSummary,
@@ -293,8 +294,10 @@ export interface DesktopApi {
      * — this phase's own "same projection as the live view" requirement.
      */
     getEvents(sessionId: string): Promise<SessionEvent[]>;
-    /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. */
+    /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. Also History's "Retry summary" for a `pending`-with-error digest, which spends one of the remaining attempts rather than resetting the count. */
     generateDigest(sessionId: string): Promise<void>;
+    /** Re-digests every session `digestAwaitsRetry` selects, one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */
+    redigestFailed(): Promise<RedigestFailedResult>;
     /** main -> all windows: the current session changed (started or closed) — the session window's provider follows it without a remount. */
     onChanged(listener: (session: CurrentSession | null) => void): () => void;
   };

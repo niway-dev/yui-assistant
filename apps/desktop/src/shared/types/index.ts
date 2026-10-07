@@ -107,11 +107,12 @@ export type {
   AskStreamEvent,
   ProviderStreamEvent,
 } from "./ask";
-export { isSessionSettings } from "./session";
+export { digestAwaitsRetry, isSessionSettings } from "./session";
 export type {
   CurrentSession,
   DigestRunOutcome,
   DigestStatus,
+  RedigestFailedResult,
   SessionDigestFinishedPayload,
   SessionDigestState,
   SessionSettings,

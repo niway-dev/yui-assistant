@@ -13,6 +13,7 @@ export type {
 export type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
+import type { SessionDigestState } from "@invisible-assistant/overlay-core/session-store";
 import { isAudioMode, type AudioMode } from "./capture";
 import {
   isReasoningMode,
@@ -60,6 +61,27 @@ export interface CurrentSession {
   /** Epoch ms; the widget's timer counts from here. */
   startedAt: number;
   settings: SessionSettings;
+}
+
+/**
+ * A digest that failed and is waiting on a person: terminal `failed`
+ * (D24's attempt cap was reached), or `pending` *with* a recorded
+ * `lastError` — a previous attempt failed below the cap and the automatic
+ * resume never fired again (ADR-0019). `refused` is deliberately not
+ * included: a confidential profile refuses identically every time, so a
+ * bulk retry would spend nothing and change nothing. One definition shared
+ * by History's retry buttons (renderer) and `SessionManager`'s bulk
+ * re-digest (main), so the count the button shows is the set main runs.
+ */
+export function digestAwaitsRetry(digest: SessionDigestState): boolean {
+  return (
+    digest.status === "failed" || (digest.status === "pending" && digest.lastError !== undefined)
+  );
+}
+
+/** What `session:redigest-failed` answers: every session id it queued, in the order they will run. */
+export interface RedigestFailedResult {
+  sessionIds: string[];
 }
 
 /** main -> renderer, broadcast on `session:digest-finished` — see `session.ipc.ts`. */
