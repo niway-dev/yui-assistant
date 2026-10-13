@@ -8059,3 +8059,21 @@ still a live-test item, and 0.85 did not move.
 - `mergeTurns` (the model's bounded transcript and Recap) ends a turn at
   `t + durationMs` instead of the last event's start, and a same-speaker event
   more than 30 s after the turn ends starts a new turn.
+
+## Transcription reliability 10: confidence-gate measurement harness (2026-10-13)
+
+**Status:** harness built and self-tested on a 3-clip MLS Spanish sample and the
+noise clips (not committed; not a measurement). The -0.3 gate has **not** been
+measured on Spanish yet and has not moved.
+
+- `tools/stt-bench/prepare-hf.ts` prepares MLS Spanish (`mls-es`) and Common
+  Voice 17 Spanish (`common-voice-es`, gated, needs `HF_TOKEN`) through the
+  Hugging Face datasets-server `/rows` API, recording the dataset revision the
+  audio came from in `manifest.json`. FLEURS `es_419` keeps its pinned archive.
+- `tools/stt-bench/gate-report.ts` reports, with the app's own
+  `meanTokenLogProb`, `filterHallucination` and `wordErrorRate`: false drops on
+  real speech, the score percentiles and their margin above -0.3, WER of kept
+  versus dropped segments, a threshold sweep, and a noise arm.
+- The recipe ("Is the confidence gate dropping real Spanish speech?") is in
+  `tools/stt-bench/README.md`. Any threshold change goes through an ADR-0023
+  amendment that cites a run.
