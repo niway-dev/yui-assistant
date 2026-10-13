@@ -92,6 +92,8 @@ export {
   isTranscriptionMode,
   migrateTranscriptionMode,
   REASONING_MODES,
+  IMPLEMENTED_TRANSCRIPTION_MODES,
+  isImplementedTranscriptionMode,
   TRANSCRIPTION_LANGUAGE,
   TRANSCRIPTION_MODES,
 } from "./ai";

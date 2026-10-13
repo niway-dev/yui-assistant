@@ -20,20 +20,60 @@ export async function acquireMicStream(deviceId: string | null = null): Promise<
   });
 }
 
-/** Every audio input the OS lists right now, with its name (empty before microphone permission). */
-export async function listAudioInputs(): Promise<Array<{ deviceId: string; label: string }>> {
-  const devices = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
-  return devices
-    .filter(
-      (d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications",
-    )
-    .map((d) => ({ deviceId: d.deviceId, label: d.label }));
+/** One concrete audio input: never Chromium's `default`/`communications` alias. */
+export interface AudioInput {
+  deviceId: string;
+  label: string;
+  /** Shared by the inputs and outputs of one physical device. */
+  groupId: string;
 }
 
-/** The ids of every audio input the OS lists right now. */
-export async function listAudioInputIds(): Promise<string[]> {
-  const devices = await navigator.mediaDevices.enumerateDevices();
-  return devices.filter((d) => d.kind === "audioinput").map((d) => d.deviceId);
+/**
+ * Chromium lists the system default and the communications device a second
+ * time under these ids. They follow whatever the OS default is *now*, so a
+ * capture pinned to one would silently move with it — exactly what the owner
+ * ruled out (2026-10-13).
+ */
+const ALIAS_DEVICE_IDS = new Set(["default", "communications", ""]);
+
+export function isAliasDeviceId(deviceId: string | null | undefined): boolean {
+  return deviceId === null || deviceId === undefined || ALIAS_DEVICE_IDS.has(deviceId);
+}
+
+/**
+ * Every concrete audio input the OS lists right now, with its name (empty
+ * before microphone permission). The picker and the engine's device-presence
+ * check both read this one list, so "listed" means the same thing to both.
+ */
+export async function listAudioInputs(): Promise<AudioInput[]> {
+  const devices = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+  return devices
+    .filter((d) => d.kind === "audioinput" && !isAliasDeviceId(d.deviceId))
+    .map((d) => ({ deviceId: d.deviceId, label: d.label, groupId: d.groupId }));
+}
+
+const ALIAS_LABEL_PREFIX = /^(default|communications)\s*-\s*/i;
+
+/**
+ * The concrete input behind a track that reports an alias as its device:
+ * the one input sharing its `groupId`, else the one whose label matches the
+ * track's (minus Chromium's "Default - " prefix). `null` when neither singles
+ * one out — the caller pins nothing rather than the alias.
+ */
+export function resolveConcreteInput(
+  track: { groupId?: string | null; label?: string | null },
+  inputs: readonly AudioInput[],
+): string | null {
+  if (track.groupId) {
+    const byGroup = inputs.filter((input) => input.groupId === track.groupId);
+    if (byGroup.length === 1) return byGroup[0]!.deviceId;
+  }
+  const label = (track.label ?? "").replace(ALIAS_LABEL_PREFIX, "").trim();
+  if (label) {
+    const byLabel = inputs.filter((input) => input.label.trim() === label);
+    if (byLabel.length === 1) return byLabel[0]!.deviceId;
+  }
+  return null;
 }
 
 /** Subscribes to device additions, removals and default changes. Returns the unsubscribe. */

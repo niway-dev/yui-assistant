@@ -799,12 +799,13 @@ describe("captureEngine — input liveness (spec 2026-10-13 §4.3)", () => {
   afterEach(() => engine?.stop());
 
   /** A track that can end, mute and unmute, with the device it reads. */
-  function fakeTrack(deviceId: string) {
+  function fakeTrack(deviceId: string, extra: { groupId?: string; label?: string } = {}) {
     const listeners: Record<string, Set<() => void>> = {};
     return {
       deviceId,
+      label: extra.label ?? "",
       stopped: false,
-      getSettings: () => ({ deviceId }),
+      getSettings: () => ({ deviceId, ...(extra.groupId ? { groupId: extra.groupId } : {}) }),
       addEventListener: (type: string, fn: () => void) => {
         (listeners[type] ??= new Set()).add(fn);
       },
@@ -853,7 +854,9 @@ describe("captureEngine — input liveness (spec 2026-10-13 §4.3)", () => {
           micTracks.push(track);
           return streamOf(track);
         },
-        listAudioInputs: async () => inputs,
+        // The concrete inputs the OS lists — the same set the picker shows.
+        listAudioInputs: async () =>
+          inputs.map((id) => ({ deviceId: id, label: id, groupId: `group-${id}` })),
         onDeviceChange: (listener) => {
           deviceListener = listener;
           return () => {
@@ -1157,6 +1160,277 @@ describe("captureEngine — input liveness (spec 2026-10-13 §4.3)", () => {
       await engine.switchMic("built-in");
       await engine.start({ ...RUN, audioMode: "microphone" });
       expect(h.micRequests.at(-1)).toBe("built-in");
+    });
+  });
+
+  describe("a lost input that never comes back still becomes a gap (review finding 1)", () => {
+    it("Pause with the microphone still lost reports the hole from its last frame to the stop", async () => {
+      let wall = 1_000_000;
+      const h = livenessHarness({ now: () => wall });
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      h.taps["mic"]!(quiet);
+      const lastFrame = wall;
+
+      h.setMicAvailable(false);
+      h.micTracks[0]!.fire("ended");
+      await vi.waitFor(() => expect(h.micRequests.length).toBeGreaterThanOrEqual(2), {
+        interval: 2,
+      });
+      wall += 5_000;
+      await engine.stop({ flush: true });
+
+      const gaps = h.state.captureStateReports.flatMap((r) => r.gaps ?? []);
+      expect(gaps).toEqual([
+        { channel: "mic", startMs: lastFrame, endMs: wall, reason: "input-lost" },
+      ]);
+    });
+
+    it("a replacement rig stopped before its first frame still reports the hole it was opened for", async () => {
+      let wall = 1_000_000;
+      const h = livenessHarness({ now: () => wall });
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      h.taps["mic"]!(quiet);
+      const lastFrame = wall;
+
+      h.micTracks[0]!.fire("ended");
+      await vi.waitFor(() => expect(h.micTracks).toHaveLength(2), { interval: 2 });
+      await vi.waitFor(
+        () => expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live"),
+        { interval: 2 },
+      );
+      wall += 3_000;
+      await engine.stop({ flush: true });
+
+      const gaps = h.state.captureStateReports.flatMap((r) => r.gaps ?? []);
+      expect(gaps).toEqual([
+        { channel: "mic", startMs: lastFrame, endMs: wall, reason: "input-lost" },
+      ]);
+    });
+  });
+
+  describe("a rebuild that cannot reach an input keeps retrying it (review finding 2)", () => {
+    it("(A) every channel fails after wake: capture stays running and retries the pinned device with backoff", async () => {
+      let wall = 1_000_000;
+      const h = livenessHarness({ now: () => wall });
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      h.taps["mic"]!(quiet);
+      const lastFrame = wall;
+
+      h.setMicAvailable(false);
+      h.state.emitPowerEvent("resume");
+      await vi.waitFor(() => expect(h.micRequests.length).toBeGreaterThanOrEqual(4), {
+        interval: 2,
+      });
+      expect(new Set(h.micRequests.slice(1))).toEqual(new Set(["usb-mic"]));
+      expect(engine.getSnapshot().isRunning).toBe(true);
+      expect(h.state.captureStateReports.at(-1)).toMatchObject({
+        running: true,
+        channels: { mic: "lost" },
+      });
+
+      h.setMicAvailable(true);
+      await vi.waitFor(
+        () => expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live"),
+        { interval: 2 },
+      );
+      expect(engine.getSnapshot().errors.mic).toBeNull();
+      wall += 4_000;
+      h.taps["mic"]!(quiet);
+      const gaps = h.state.captureStateReports.flatMap((r) => r.gaps ?? []);
+      expect(gaps).toEqual([
+        { channel: "mic", startMs: lastFrame, endMs: wall, reason: "input-lost" },
+      ]);
+    });
+
+    it("(B) the microphone fails after wake while system audio comes back: the microphone is retried", async () => {
+      // Tap order: mic, system (first run); system (rebuild); mic (recovery).
+      const tapChannels: Array<"mic" | "system"> = ["mic", "system", "system", "mic"];
+      let micAvailable = true;
+      const micRequests: Array<string | null> = [];
+      const h = harness(
+        {
+          liveness: FAST,
+          acquireMic: async (deviceId) => {
+            micRequests.push(deviceId);
+            if (!micAvailable) throw new Error("Requested device not found");
+            return streamOf(fakeTrack(deviceId ?? "usb-mic"));
+          },
+          listAudioInputs: async () => [
+            { deviceId: "usb-mic", label: "USB Microphone", groupId: "g-usb" },
+          ],
+          onDeviceChange: () => () => {},
+        },
+        undefined,
+        (n) => tapChannels[n] ?? "mic",
+      );
+      engine = h.engine;
+      await engine.start(RUN);
+
+      micAvailable = false;
+      h.state.emitPowerEvent("resume");
+      await vi.waitFor(() => expect(micRequests.length).toBeGreaterThanOrEqual(3), {
+        interval: 2,
+      });
+      expect(new Set(micRequests.slice(1))).toEqual(new Set(["usb-mic"]));
+      expect(h.state.captureStateReports.at(-1)).toMatchObject({
+        running: true,
+        channels: { mic: "lost", system: "live" },
+      });
+
+      micAvailable = true;
+      await vi.waitFor(
+        () => expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live"),
+        { interval: 2 },
+      );
+    });
+
+    it("a first Start that reaches no input still stays stopped (Start is the retry)", async () => {
+      const h = livenessHarness();
+      h.setMicAvailable(false);
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      expect(engine.getSnapshot().isRunning).toBe(false);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(h.micRequests).toHaveLength(1);
+    });
+  });
+
+  describe("the microphone is never pinned to a Chromium alias (review finding 4)", () => {
+    function aliasHarness(
+      track: ReturnType<typeof fakeTrack>,
+      inputs: Array<{ deviceId: string; label: string; groupId: string }>,
+    ) {
+      const micRequests: Array<string | null> = [];
+      let first = true;
+      const h = harness(
+        {
+          liveness: FAST,
+          acquireMic: async (deviceId) => {
+            micRequests.push(deviceId);
+            if (first) {
+              first = false;
+              return streamOf(track);
+            }
+            return streamOf(fakeTrack(deviceId ?? "default"));
+          },
+          listAudioInputs: async () => inputs,
+          onDeviceChange: () => () => {},
+        },
+        undefined,
+        () => "mic",
+      );
+      return { ...h, micRequests };
+    }
+    const INPUTS = [
+      { deviceId: "usb-mic", label: "USB Microphone", groupId: "g-usb" },
+      { deviceId: "built-in", label: "MacBook Pro Microphone", groupId: "g-built-in" },
+    ];
+
+    it("resolves the default alias to the real device by groupId, and re-acquires that device", async () => {
+      const track = fakeTrack("default", { groupId: "g-built-in", label: "Default - x" });
+      const h = aliasHarness(track, INPUTS);
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      expect(engine.getSnapshot().micDeviceId).toBe("built-in");
+
+      track.fire("ended");
+      await vi.waitFor(() => expect(h.micRequests).toHaveLength(2), { interval: 2 });
+      expect(h.micRequests[1]).toBe("built-in");
+    });
+
+    it("falls back to the label when the groupId does not single one out", async () => {
+      const track = fakeTrack("default", { label: "Default - USB Microphone" });
+      const h = aliasHarness(track, INPUTS);
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      expect(engine.getSnapshot().micDeviceId).toBe("usb-mic");
+    });
+
+    it("pins nothing — never the alias — when the real device cannot be resolved", async () => {
+      const track = fakeTrack("default", { groupId: "g-unknown", label: "Something else" });
+      const h = aliasHarness(track, INPUTS);
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      expect(engine.getSnapshot().micDeviceId).toBeNull();
+    });
+
+    it("judges device presence on the same concrete list the picker shows", async () => {
+      const h = livenessHarness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      h.setMicAvailable(false);
+      h.setInputs(["default", "built-in"]);
+      h.fireDeviceChange();
+      await vi.waitFor(
+        () => expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("lost"),
+        { interval: 2 },
+      );
+    });
+  });
+
+  describe("a successful switch clears the old microphone's failure (review finding 5)", () => {
+    it("a refused microphone that is switched to a working one reports live with no error", async () => {
+      let refuse = true;
+      const h = harness(
+        {
+          liveness: FAST,
+          acquireMic: async (deviceId) => {
+            if (refuse) {
+              refuse = false;
+              throw Object.assign(new Error("Permission denied"), { name: "NotAllowedError" });
+            }
+            return streamOf(fakeTrack(deviceId ?? "usb-mic"));
+          },
+          listAudioInputs: async () => [],
+          onDeviceChange: () => () => {},
+        },
+        undefined,
+        (n) => (n === 0 ? "system" : "mic"),
+      );
+      engine = h.engine;
+      await engine.start(RUN);
+      expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("denied");
+
+      await expect(engine.switchMic("built-in")).resolves.toBe(true);
+
+      expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live");
+      expect(engine.getSnapshot().errors.mic).toBeNull();
+      expect(engine.getSnapshot().captureState.mic).not.toBe("denied");
+    });
+  });
+
+  describe("speech after a stall on the same rig is stamped when it was said (review finding 6)", () => {
+    it("re-anchors the channel clock when frames resume after a stall", async () => {
+      let wall = 1_000_000;
+      const h = livenessHarness({ now: () => wall, liveness: { ...FAST, frameStallMs: 2_000 } });
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      for (let i = 0; i < 10; i += 1) {
+        wall += 20;
+        h.taps["mic"]!(quiet);
+      }
+      wall += 3_000; // frames stop for 3 s on the same rig, then resume
+      for (let i = 0; i < 50; i += 1) {
+        wall += 20;
+        h.taps["mic"]!(loud);
+      }
+      for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1) {
+        wall += 20;
+        h.taps["mic"]!(quiet);
+      }
+      await flushMicrotasks();
+
+      const gap = h.state.captureStateReports.flatMap((r) => r.gaps ?? [])[0]!;
+      expect(gap).toMatchObject({ reason: "context-stalled" });
+      const speech = h.state.submittedSegments.at(-1)!;
+      // The speech began with the first frame after the hole: never before it.
+      expect(speech.startedAt).toBeGreaterThanOrEqual(
+        gap.endMs - DEFAULT_VAD_CONFIG.preRollMs - 2 * DEFAULT_VAD_CONFIG.frameDurationMs,
+      );
+      expect(speech.closedAt).toBeLessThanOrEqual(wall);
     });
   });
 });

@@ -2,6 +2,7 @@ import {
   DEFAULT_ECHO_FILTER_CONFIG,
   detectEcho,
   flagEcho,
+  tokenize,
   type EchoCandidateTurn,
   type EchoFilterConfig,
 } from "./echo-filter";
@@ -50,6 +51,13 @@ export interface SpeechFromTranscriptionConfig {
     chars: number;
     meanTokenLogProb: number | undefined;
   }) => void;
+  /**
+   * Called once per microphone turn with the echo filter's verdict and its
+   * best Dice score, flagged or not — how close real speech comes to the 0.85
+   * threshold is invisible otherwise (owner request). The word count, never
+   * the text.
+   */
+  onEchoScored?: (scored: { isEcho: boolean; similarity: number; words: number }) => void;
 }
 
 /**
@@ -105,5 +113,10 @@ export function speechFromTranscription(
     recentThemTurns,
     echoFilter,
   );
+  config.onEchoScored?.({
+    isEcho: result.isEcho,
+    similarity: result.similarity,
+    words: tokenize(event.text).length,
+  });
   return result.isEcho ? flagEcho(event, result) : event;
 }

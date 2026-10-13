@@ -538,6 +538,7 @@
     "statusFailed": "Algo falló",
     "statusStarting": "Iniciando transcripción…",
     "statusDown": "Sin transcribir",
+    "statusStopped": "Sin escuchar",
     "statusRecovering": "Reconectando…",
     "statusDegraded": "Se perdió audio",
     "statusMicLost": "Micrófono desconectado",

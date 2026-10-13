@@ -12,6 +12,7 @@ import {
   THEME_PREFERENCES,
   TRANSCRIPTION_MODES,
   isAudioMode,
+  isImplementedTranscriptionMode,
   isReasoningMode,
   isThemePreference,
   isTranscriptionMode,
@@ -337,7 +338,11 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                   }}
                 >
                   {TRANSCRIPTION_MODES.map((mode) => (
-                    <option key={mode} value={mode} disabled={mode === "gemini-live"}>
+                    <option
+                      key={mode}
+                      value={mode}
+                      disabled={!isImplementedTranscriptionMode(mode)}
+                    >
                       {t(TRANSCRIPTION_MODE_LABEL[mode])}
                     </option>
                   ))}

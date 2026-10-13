@@ -14,6 +14,7 @@ import type { AskWidgetStatus } from "./use-ask-widget-status";
 export type SessionStatusKind =
   | "listening"
   | "starting"
+  | "stopped"
   | "paused"
   | "transcribing"
   | "thinking"
@@ -28,7 +29,8 @@ export type SessionStatusKind =
  * Priority order, highest first, for the one case more than one thing is
  * true at once (spec 2026-10-13 transcription reliability §4.1): saving the
  * last words after Stop → `down` → Ask failed → Ask thinking → `recovering` →
- * transcribing → `degraded` → Ask ready → paused → starting → listening.
+ * transcribing → `degraded` → Ask ready → paused → stopped → starting →
+ * listening.
  *
  * `down` outranks an Ask failure because it persists and explains the
  * failures that follow it. `degraded` sits below work in progress because it
@@ -52,7 +54,10 @@ export function deriveSessionStatusKind(input: {
   if (input.processing > 0) return "transcribing";
   if (input.health === "degraded") return "degraded";
   if (input.askStatus === "ready") return "ready";
-  if (input.paused) return "paused";
+  if (input.paused || input.health === "paused") return "paused";
+  // Nothing is transcribing: the renderer's state before main's first
+  // broadcast (`STOPPED_HEALTH`), or a session with no run. Never "Listening".
+  if (input.health === "stopped") return "stopped";
   if (input.health === "starting") return "starting";
   return "listening";
 }
@@ -61,6 +66,7 @@ export function deriveSessionStatusKind(input: {
 export const SESSION_STATUS_YUI_STATE: Record<SessionStatusKind, YuiState> = {
   listening: "idle",
   starting: "idle",
+  stopped: "idle",
   paused: "idle",
   transcribing: "thinking",
   thinking: "thinking",
@@ -76,6 +82,7 @@ export const SESSION_STATUS_YUI_STATE: Record<SessionStatusKind, YuiState> = {
 export const SESSION_STATUS_LABEL_KEY: Record<SessionStatusKind, MessageKey> = {
   listening: "widget.statusListening",
   starting: "widget.statusStarting",
+  stopped: "widget.statusStopped",
   // Reuses the exact key the paused tag beside the timer already reads —
   // same fact, same word, no reason for a second translation of "Paused".
   paused: "widget.paused",

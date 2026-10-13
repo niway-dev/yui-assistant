@@ -1,7 +1,11 @@
 # ADR 0037 — Audio that is captured but not transcribed becomes a gap event
 
-- **Status:** proposed (2026-10-13). Not implemented. Needs the owner's
-  answer to the spec's open question 1.
+- **Status:** accepted (2026-10-13; the owner chose durable events, open
+  question 1). Implemented on `main` by #125, with the capture-side holes
+  reported by #122's liveness work. The 2026-10-13 review follow-up
+  (`fix/transcription-review-findings`) also writes a gap for an input that
+  is still lost when capture stops, pauses or is rebuilt. Not yet verified
+  live: the unplug and sleep/wake spans (spec §6).
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-transcription-reliability.md` §4.4.
 - **Relates to:** N7 (raw events are the durable truth), D23 (flagged echo is

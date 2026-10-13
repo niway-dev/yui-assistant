@@ -1,6 +1,12 @@
 # ADR 0036 — The engine child is supervised and restarted inside the session's run
 
-- **Status:** proposed (2026-10-13). Not implemented.
+- **Status:** accepted (2026-10-13). Implemented on `main` by #118
+  (generations, backoff, intensity limit, per-decode deadline, retry, orphan
+  reaping), on top of the readiness and logging fixes of #107. The
+  2026-10-13 review follow-up (`fix/transcription-review-findings`) hands back
+  a segment whose decode failed because the child died, even when the socket
+  error reaches main before the exit. Not yet verified live: engine kill,
+  wedge (`kill -STOP`), crash loop and orphan reaping (spec §6).
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-transcription-reliability.md` §4.2.
 - **Relates to:** ADR-0017 / ADR-0025 (the `TranscriptionEngine` seam, kept),

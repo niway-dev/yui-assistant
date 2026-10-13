@@ -176,6 +176,12 @@ function classify(
   if (reported && wanted.some((c) => c === "silent")) {
     return { state: "degraded", reason: "input-silent" };
   }
+  // ADR-0035 point 3: live is the engine ready *and* frames arriving on every
+  // wanted channel. Before the capture owner's first report, or while a
+  // wanted channel is still being acquired, the second half is not known yet.
+  if (input.capture === null || wanted.some((c) => c === "wanted")) {
+    return { state: "starting", reason: null };
+  }
   return { state: "live", reason: null };
 }
 
