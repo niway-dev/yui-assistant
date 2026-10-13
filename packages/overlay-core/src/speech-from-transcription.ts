@@ -42,7 +42,7 @@ export interface SpeechFromTranscriptionConfig {
 
 /**
  * One transcribed segment → at most one durable `speech` event (spec §6):
- * D25 hallucination filtering per Whisper segment, D6 channel labelling,
+ * D25 hallucination filtering per engine segment, D6 channel labelling,
  * audio-time `t`/`durationMs`, and D23 echo flagging for the microphone
  * only. Pure: the caller supplies the recent `them` turns.
  */
@@ -57,11 +57,7 @@ export function speechFromTranscription(
   const kept = input.response.segments
     .filter((segment) => {
       const verdict = filterHallucination(
-        {
-          text: segment.text,
-          noSpeechProb: segment.noSpeechProb,
-          meanTokenLogProb: segment.meanTokenLogProb,
-        },
+        { text: segment.text, meanTokenLogProb: segment.meanTokenLogProb },
         transcriptFilter,
       );
       if (!verdict.keep && verdict.reason) {

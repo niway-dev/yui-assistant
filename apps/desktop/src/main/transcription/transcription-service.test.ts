@@ -27,7 +27,7 @@ function controlledPort() {
   const text = (t: string): TranscriptionResponse => ({
     text: t,
     language: "en",
-    segments: [{ text: t, noSpeechProb: 0.01, meanTokenLogProb: undefined }],
+    segments: [{ text: t, meanTokenLogProb: undefined }],
   });
   return {
     port,
@@ -515,7 +515,7 @@ describe("TranscriptionService queue and events", () => {
     c.resolveNextWith({
       text: "[BLANK_AUDIO]",
       language: "en",
-      segments: [{ text: "[BLANK_AUDIO]", noSpeechProb: 0.9, meanTokenLogProb: undefined }],
+      segments: [{ text: "[BLANK_AUDIO]", meanTokenLogProb: undefined }],
     });
     await expect(wait).resolves.toEqual({ settled: true, pending: 0, cancelled: false });
     expect(appended).toEqual([]);

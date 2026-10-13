@@ -3,8 +3,10 @@
 - **Status:** accepted by the product owner (2026-09-26, "si armalo"); implemented
   on `feat/parakeet-log-prob-filter`.
 - **Date:** 2026-09-26
+- **Amended:** 2026-10-07 — the Whisper-only `no_speech_prob` branch that this
+  gate sat beside is removed (see "Amendment" at the end).
 - **Relates to:** ADR-0016 (Silero gate in whisper-server), ADR-0017 (two
-  engines), ADR-0022 (the v3 checkpoint).
+  engines), ADR-0022 (the v3 checkpoint), ADR-0025 (one engine).
 
 ## Context
 
@@ -104,3 +106,18 @@ text through. Either way the evidence arrives through
 `transcription.segmentDropped` plus the transcript, which is why that log exists
 before the calibration does. If the threshold cannot be made to hold on real
 audio, the rejected VAD-sidecar option is the fallback, not a lower threshold.
+
+## Amendment (2026-10-07): the `no_speech_prob` branch is gone
+
+Decision 1 above kept `meanTokenLogProb` _beside_ Whisper's `noSpeechProb`.
+With Whisper removed (ADR-0025), no engine produced that field, and its filter
+branch had been measured inert even when one did (baseline §4: ~1e-10 for
+silence and speech alike). Carrying a permanently-`undefined` field and a
+threshold that could never fire misled readers into thinking the pipeline had
+two engine gates. So `noSpeechProb`, `noSpeechProbThreshold` and the
+`no-speech-prob` drop reason were removed from `transcript-filter.ts`,
+`transcription-port.ts` and the shared fixtures; the fixtures that exercised
+the dead signal now exercise this ADR's signal at the spike's measured values.
+Decision 2's "absent is no opinion" still holds for any future engine without
+per-token confidence. A second engine signal returns only with its own
+measurement showing it separates the two cases, not by reviving this one.
