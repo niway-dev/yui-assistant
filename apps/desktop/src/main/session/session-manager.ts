@@ -20,7 +20,7 @@ import {
   type SessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
 import {
-  isSessionSettings,
+  readSessionSettings,
   type CurrentSession,
   type ReasoningMode,
   type SessionSettings,
@@ -318,8 +318,8 @@ export async function readStoredSessionSettings(
   sessionId: string,
 ): Promise<SessionSettings | null> {
   const metadata = await readSessionMetadata(sessionsRoot, sessionId);
-  if (!metadata || !isSessionSettings(metadata.settings)) return null;
-  return metadata.settings;
+  if (!metadata) return null;
+  return readSessionSettings(metadata.settings);
 }
 
 /**
@@ -417,9 +417,7 @@ export class SessionManager {
       sessionId: this.current.sessionId,
       profileSlug: this.current.profileSlug,
       startedAt: this.current.startedAt,
-      settings: isSessionSettings(this.current.settings)
-        ? this.current.settings
-        : this.deps.defaultSettings(),
+      settings: readSessionSettings(this.current.settings) ?? this.deps.defaultSettings(),
     };
   }
 

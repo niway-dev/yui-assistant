@@ -199,3 +199,12 @@ describe("recap rendering", () => {
     expect(md).toContain("They agreed on X.");
   });
 });
+
+describe("renderTranscriptMarkdown — gaps (ADR-0037)", () => {
+  it("writes a gap as one line with its length, channel and reason", () => {
+    const md = renderTranscriptMarkdown(SESSION, [
+      { t: 0, kind: "gap", channel: "system", durationMs: 12_000, reason: "engine-down" },
+    ]);
+    expect(md).toContain("_[gap: 12 s of them not transcribed — engine-down]");
+  });
+});

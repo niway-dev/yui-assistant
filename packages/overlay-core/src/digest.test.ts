@@ -334,3 +334,14 @@ describe("buildDigestTranscript ordering (spec §6)", () => {
     expect(text).toBe("them: first\nme: second");
   });
 });
+
+describe("buildDigestTranscript — gaps (ADR-0037)", () => {
+  it("tells the digest about a hole instead of reading across it", () => {
+    expect(
+      buildDigestTranscript([
+        { t: 1, kind: "speech", speaker: "me", text: "Hi." },
+        { t: 2, kind: "gap", channel: "mic", durationMs: 2_400, reason: "decode-failed" },
+      ]),
+    ).toBe("me: Hi.\n[gap: 2 s of me not transcribed]");
+  });
+});

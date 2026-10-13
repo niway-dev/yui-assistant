@@ -113,7 +113,23 @@ export async function downloadModel(options: DownloadModelOptions): Promise<Down
   const partialPath = `${finalPath}.partial`;
 
   let receivedBytes = existsSync(partialPath) ? statSync(partialPath).size : 0;
+  // Larger than the file can be is not a resumption point of anything.
+  if (receivedBytes > entry.bytes) {
+    unlinkSync(partialPath);
+    receivedBytes = 0;
+  }
   onProgress({ modelId: entry.id, receivedBytes, totalBytes: entry.bytes });
+
+  // Every byte is already on disk — the app quit between the last write and
+  // the rename, or while hashing. A range request for nothing earns a `416`,
+  // so the file is verified as it stands instead: installed on a match,
+  // discarded and fetched again from zero on a mismatch.
+  if (receivedBytes > 0 && receivedBytes === entry.bytes) {
+    const installed = await installIfVerified(partialPath, finalPath, entry.sha256);
+    if (installed) return installed;
+    receivedBytes = 0;
+    onProgress({ modelId: entry.id, receivedBytes, totalBytes: entry.bytes });
+  }
 
   const headers: Record<string, string> = {};
   if (receivedBytes > 0) {
@@ -127,6 +143,17 @@ export async function downloadModel(options: DownloadModelOptions): Promise<Down
   } catch (error) {
     clearTimeout(stallTimer);
     return interrupted(error);
+  }
+
+  // `416 Range Not Satisfiable`: the server holds nothing past what is on
+  // disk. Treated like a full partial — hash what is there; on a mismatch
+  // start over from zero, which sends no range and so cannot loop here.
+  if (response.status === 416 && receivedBytes > 0) {
+    clearTimeout(stallTimer);
+    await discardBody(response);
+    const installed = await installIfVerified(partialPath, finalPath, entry.sha256);
+    if (installed) return installed;
+    return downloadModel(options);
   }
 
   if (!response.ok) {
@@ -180,6 +207,23 @@ export async function downloadModel(options: DownloadModelOptions): Promise<Down
 
   renameSync(partialPath, finalPath);
   return { status: "done", path: finalPath };
+}
+
+/**
+ * Renames a `.partial` whose hash matches into place; deletes it otherwise
+ * and returns `null`, so the caller fetches it again from zero.
+ */
+async function installIfVerified(
+  partialPath: string,
+  finalPath: string,
+  sha256: string,
+): Promise<DownloadOutcome | null> {
+  if ((await hashFile(partialPath)) === sha256) {
+    renameSync(partialPath, finalPath);
+    return { status: "done", path: finalPath };
+  }
+  unlinkSync(partialPath);
+  return null;
 }
 
 async function discardBody(response: Response): Promise<void> {

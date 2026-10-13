@@ -28,6 +28,8 @@ export function rowKey(row: ThreadRow): string {
       return `checklist-${row.t}-${row.itemId}`;
     case "recap":
       return `recap-${row.recapId}`;
+    case "gap":
+      return `gap-${row.channel}-${row.t}`;
     default: {
       const exhaustive: never = row;
       throw new Error(`row-key: unhandled row kind: ${JSON.stringify(exhaustive)}`);
