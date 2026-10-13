@@ -114,6 +114,33 @@ describe("registerSessionIpc", () => {
     });
   });
 
+  /**
+   * Owner decision (2026-10-13): a session never starts on a transcription
+   * mode nothing implements. It used to start and look like it was listening.
+   */
+  it("session:start refuses a transcription mode no engine implements, and creates nothing", async () => {
+    registerSessionIpc({
+      sessionsRoot,
+      sessionManager: makeManager(),
+      transcriptionModeAvailable: (mode) => mode === "local-parakeet",
+      defaultTranscriptionMode: () => "gemini-live",
+    });
+
+    await expect(
+      invoke(IPC_CHANNELS.sessionStart, "interview", {
+        ...DEFAULTS,
+        transcriptionMode: "gemini-live",
+      }),
+    ).rejects.toThrow(/gemini-live.*not built/);
+    // No settings sent: the default it would inherit is checked the same way.
+    await expect(invoke(IPC_CHANNELS.sessionStart, "interview")).rejects.toThrow(/not built/);
+    expect(await invoke(IPC_CHANNELS.sessionGetCurrent)).toBeNull();
+
+    await expect(invoke(IPC_CHANNELS.sessionStart, "interview", DEFAULTS)).resolves.toMatchObject({
+      sessionId: expect.any(String),
+    });
+  });
+
   it("session:close returns instantly (the manager's own digest is fired, not awaited) and reports the closed session id", async () => {
     registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
     const { sessionId } = await invoke<{ sessionId: string }>("session:start", "interview");

@@ -9,6 +9,7 @@ import {
 import type { AskPendingDecision } from "@shared/types/ask";
 import { AskBubble } from "./ask-bubble";
 import { ChecklistNotice } from "./checklist-notice";
+import { GapNotice } from "./gap-notice";
 import { RecapCard } from "./recap-card";
 import { rowKey } from "./row-key";
 import { ScreenshotThumbnail } from "./screenshot-thumbnail";
@@ -279,6 +280,8 @@ function ThreadRowView({
       return <ChecklistNotice row={row} />;
     case "recap":
       return <RecapCard row={row} />;
+    case "gap":
+      return <GapNotice row={row} />;
     default: {
       const exhaustive: never = row;
       throw new Error(`thread-view.tsx: unhandled row kind: ${JSON.stringify(exhaustive)}`);

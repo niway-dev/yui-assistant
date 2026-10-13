@@ -138,6 +138,33 @@ describe("speechFromTranscription", () => {
       expect(dropped).toEqual([]);
     });
 
+    /**
+     * The margin real speech keeps above the -0.3 gate is what ADR-0023 asked
+     * to measure before any tuning, and a log of drops alone cannot show it:
+     * every engine segment is reported, kept or not, with its score.
+     */
+    it("scores every engine segment, kept and dropped alike", () => {
+      const scored: unknown[] = [];
+      speechFromTranscription(
+        {
+          channel: "system",
+          startedAt: 1_000,
+          closedAt: 2_000,
+          response: response([
+            { text: "Real speech.", meanTokenLogProb: -0.047 },
+            { text: "Okay.", meanTokenLogProb: -0.547 },
+          ]),
+        },
+        [],
+        { onScored: (s) => scored.push(s) },
+      );
+
+      expect(scored).toEqual([
+        { kept: true, reason: null, chars: 12, meanTokenLogProb: -0.047 },
+        { kept: false, reason: "low-token-confidence", chars: 5, meanTokenLogProb: -0.547 },
+      ]);
+    });
+
     it("keeps working with no reporter attached", () => {
       expect(
         speechFromTranscription(

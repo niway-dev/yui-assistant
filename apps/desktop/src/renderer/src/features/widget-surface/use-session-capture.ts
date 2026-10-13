@@ -10,6 +10,11 @@ export interface SessionCapture {
   resume(): Promise<void>;
   /** Stops capture and then closes the session — the session surface's own Close. */
   stop(): Promise<void>;
+  /**
+   * True from Stop until the session has closed: capture has flushed and main
+   * is transcribing the last words (bounded at 3 s) before it closes.
+   */
+  saving: boolean;
 }
 
 /**
@@ -27,6 +32,7 @@ export function useSessionCapture(): SessionCapture {
   const { currentSession, close } = useSession();
   const sessionId = currentSession?.sessionId ?? null;
   const [paused, setPaused] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   // Read, never depended on. `pause`/`resume`/`stop` drive the engine
   // themselves, so making `paused` an effect dependency would start a second
@@ -79,7 +85,7 @@ export function useSessionCapture(): SessionCapture {
     // old session, dropping every segment. Restart it: a fresh run also means
     // fresh VAD state and sequences for this session.
     const snapshot = captureEngine.getSnapshot();
-    if (snapshot.isRunning || snapshot.isStarting) captureEngine.stop();
+    if (snapshot.isRunning || snapshot.isStarting) void captureEngine.stop();
 
     ownsRunRef.current = true;
     await captureEngine.start({
@@ -95,7 +101,7 @@ export function useSessionCapture(): SessionCapture {
     // engine that was not yet ours, so releasing it is this call's job.
     if (!(await stillWanted(session))) {
       ownsRunRef.current = false;
-      captureEngine.stop();
+      void captureEngine.stop();
     }
   }, [stillWanted]);
 
@@ -110,7 +116,7 @@ export function useSessionCapture(): SessionCapture {
       setPaused(false);
       if (ownsRunRef.current) {
         ownsRunRef.current = false;
-        captureEngine.stop();
+        void captureEngine.stop();
       }
       return;
     }
@@ -122,7 +128,9 @@ export function useSessionCapture(): SessionCapture {
     pausedRef.current = true;
     setPaused(true);
     ownsRunRef.current = false;
-    captureEngine.stop();
+    // Flushed, not discarded: the words said just before Pause are submitted
+    // and, since the engine run stays up while paused, transcribed (spec P8).
+    void captureEngine.stop({ flush: true });
   }, []);
 
   const resume = useCallback(async (): Promise<void> => {
@@ -138,9 +146,17 @@ export function useSessionCapture(): SessionCapture {
     // part of closing, and audio submitted against an invalidated run is
     // audio that lands in a session that is already closed (spec §7).
     ownsRunRef.current = false;
-    captureEngine.stop();
-    await close();
+    // Flushed, and acknowledged, before the close IPC: the last words reach
+    // main, which then waits (bounded) for them to be transcribed as part of
+    // closing instead of discarding them.
+    setSaving(true);
+    try {
+      await captureEngine.stop({ flush: true });
+      await close();
+    } finally {
+      setSaving(false);
+    }
   }, [close]);
 
-  return { paused, pause, resume, stop };
+  return { paused, pause, resume, stop, saving };
 }
