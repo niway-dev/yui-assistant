@@ -782,6 +782,102 @@ describe("TranscriptionService queue and events", () => {
     expect(appended[1]).toMatchObject({ speaker: "me", echo: true });
   });
 
+  /**
+   * One FIFO queue meant a mic copy that closed first was judged before the
+   * system turn it echoes was known (spec P11). An overlapping system segment
+   * now goes first, so "the system turn is known before the mic turn is
+   * judged" holds without a second queue.
+   */
+  it("transcribes an overlapping system segment before a mic segment, so the echo is caught", async () => {
+    const c = controlledPort();
+    let releaseReady!: () => void;
+    const s = service(
+      {
+        startProcess: () =>
+          new Promise((r) => {
+            releaseReady = () => r(fakeHandle());
+          }),
+      },
+      c.port,
+    );
+    const run = s.start("s1").engineRunId;
+    await flush();
+    s.submit(
+      segment({
+        engineRunId: run,
+        channel: "mic",
+        sequence: 0,
+        startedAt: 14_000,
+        closedAt: 15_000,
+      }),
+    );
+    s.submit(
+      segment({
+        engineRunId: run,
+        channel: "system",
+        sequence: 0,
+        startedAt: 14_500,
+        closedAt: 15_500,
+      }),
+    );
+    releaseReady();
+    await flush();
+    await flush();
+    const phrase = "we can ship on friday if the security review passes";
+    c.resolveNext(phrase);
+    await flush();
+    await flush();
+    c.resolveNext(phrase);
+    await flush();
+    await flush();
+    expect(appended.map((e) => (e.kind === "speech" ? e.speaker : e.kind))).toEqual(["them", "me"]);
+    expect(appended[1]).toMatchObject({ speaker: "me", echo: true });
+  });
+
+  it("keeps FIFO order when no system segment overlaps the mic one", async () => {
+    const c = controlledPort();
+    let releaseReady!: () => void;
+    const s = service(
+      {
+        startProcess: () =>
+          new Promise((r) => {
+            releaseReady = () => r(fakeHandle());
+          }),
+      },
+      c.port,
+    );
+    const run = s.start("s1").engineRunId;
+    await flush();
+    s.submit(
+      segment({
+        engineRunId: run,
+        channel: "mic",
+        sequence: 0,
+        startedAt: 14_000,
+        closedAt: 15_000,
+      }),
+    );
+    s.submit(
+      segment({
+        engineRunId: run,
+        channel: "system",
+        sequence: 0,
+        startedAt: 16_000,
+        closedAt: 17_000,
+      }),
+    );
+    releaseReady();
+    await flush();
+    await flush();
+    c.resolveNext("first");
+    await flush();
+    await flush();
+    c.resolveNext("second");
+    await flush();
+    await flush();
+    expect(appended.map((e) => (e.kind === "speech" ? e.speaker : e.kind))).toEqual(["me", "them"]);
+  });
+
   it("discards a result whose session is no longer current, and counts it", async () => {
     const c = controlledPort();
     const s = service({}, c.port);

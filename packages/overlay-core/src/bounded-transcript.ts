@@ -61,6 +61,8 @@ export interface BoundedTranscript {
 
 export const EMPTY_TRANSCRIPT_PLACEHOLDER = "(nothing captured yet in this session)";
 export const FOCUS_MARKER = "--- most recent ---";
+/** Same-speaker events further apart than this are separate turns (spec 2026-10-13, P13). */
+export const SAME_SPEAKER_TURN_GAP_MS = 30_000;
 /**
  * Prefixed to a single turn's text when it alone exceeds `maxChars` and the
  * char-trim loop below has nothing left to drop a whole turn of (`turns.length`
@@ -101,11 +103,21 @@ export function mergeTurns(
     }
     if (!isSpeechEvent(event)) continue;
     const last = turns[turns.length - 1];
-    if (last && !last.gap && last.speaker === event.speaker) {
+    // A turn ends where its audio ends (`t + durationMs`), not where its last
+    // event starts: the checkpoint and window filters compare against it.
+    const endMs = event.t + (event.durationMs ?? 0);
+    // A long pause is a new turn even for the same speaker, so the model does
+    // not read two things said minutes apart as one sentence.
+    const resumesTurn =
+      last !== undefined &&
+      !last.gap &&
+      last.speaker === event.speaker &&
+      event.t - last.endMs <= SAME_SPEAKER_TURN_GAP_MS;
+    if (last && resumesTurn) {
       last.text = `${last.text} ${event.text}`.trim();
-      last.endMs = Math.max(last.endMs, event.t);
+      last.endMs = Math.max(last.endMs, endMs);
     } else {
-      turns.push({ speaker: event.speaker, text: event.text, startMs: event.t, endMs: event.t });
+      turns.push({ speaker: event.speaker, text: event.text, startMs: event.t, endMs });
     }
   }
   return turns;

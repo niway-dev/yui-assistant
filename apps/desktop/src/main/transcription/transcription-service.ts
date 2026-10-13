@@ -960,7 +960,7 @@ export class TranscriptionService {
   private async pump(run: Run): Promise<void> {
     if (run.inFlight || run.invalidated || run.down || this.status !== "ready" || !run.port) return;
     const generation = run.generation;
-    const segment = run.queue.shift();
+    const segment = nextSegment(run.queue);
     if (!segment) {
       // Draining the queue clears the overflow notice — and only then is there
       // anything to broadcast. An idle pump over an already-clean state emits
@@ -1098,6 +1098,26 @@ export class TranscriptionService {
   private emit(): void {
     this.deps.onStateChanged(this.getState());
   }
+}
+
+/**
+ * Takes the next segment to transcribe off `queue`: FIFO, except that a mic
+ * segment at the head yields to a queued system segment that started before
+ * the mic one closed. The echo filter judges a mic turn against the system
+ * turns already known (D23), so the system copy of an overlapping sentence
+ * has to be transcribed first (spec 2026-10-13, P11). `speech` events may
+ * then land slightly out of audio order across channels, which every reader
+ * already tolerates by sorting on `t`.
+ */
+function nextSegment(queue: SubmittedSegment[]): SubmittedSegment | undefined {
+  const head = queue[0];
+  if (head?.channel === "mic") {
+    const overlapping = queue.findIndex(
+      (segment) => segment.channel === "system" && segment.startedAt < head.closedAt,
+    );
+    if (overlapping > 0) return queue.splice(overlapping, 1)[0];
+  }
+  return queue.shift();
 }
 
 type Validation = { ok: true; segment: SubmittedSegment } | { ok: false; reason: string };

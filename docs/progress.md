@@ -8044,3 +8044,18 @@ transcribed]` in turn order. How Ask/Explain/Recap phrase it is the
   `session:start` refuses it in main too, so no session starts on a mode
   nothing implements. A stored value that reaches the engine anyway still reads
   `down` / "not built yet".
+
+## Transcription reliability 9: echo ordering and turn boundaries (2026-10-13)
+
+**Status:** code done, unit-tested; speakers-versus-headphones Dice scores are
+still a live-test item, and 0.85 did not move.
+
+- Echo detection compares a mic turn with a system turn that starts up to 1.5 s
+  _later_: the channels' onsets differ by pre-roll and room noise.
+- The pump transcribes a queued system segment that started before the head mic
+  segment closed first, so the system copy of a sentence is known before its
+  mic echo is judged. Speech can land slightly out of audio order across
+  channels, which every reader already sorts away.
+- `mergeTurns` (the model's bounded transcript and Recap) ends a turn at
+  `t + durationMs` instead of the last event's start, and a same-speaker event
+  more than 30 s after the turn ends starts a new turn.
