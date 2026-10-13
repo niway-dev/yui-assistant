@@ -73,6 +73,9 @@ export const DIGEST_TIMEOUT_MESSAGE = "digest: the model did not respond in time
 /** The recorded failure for a digest stopped by its caller (app quit). */
 export const DIGEST_CANCELLED_MESSAGE = "digest: cancelled before the model finished.";
 
+/** The recorded failure for an at-cap digest a previous run left `pending` with nothing running (quit or crash mid last attempt). */
+export const DIGEST_INTERRUPTED_MESSAGE = "digest: interrupted before it finished.";
+
 /** D24: "After three failed attempts it stops retrying, so one broken session cannot retry on every launch for ever." */
 export const DIGEST_MAX_ATTEMPTS = 3;
 /** D17: "`history.md` is trimmed to the last N entries (N=20) so the cached prefix cannot grow without bound." Configurable — see {@link RunDigestDeps.historyTrimEntries}. */
@@ -193,11 +196,20 @@ export async function runSessionDigest(
     return { kind: "error", message };
   }
 
-  const result = await deps.resolveProvider(sessionId, {
-    slug: metadata.profileSlug,
-    confidential: profileDoc.confidential,
-    model: profileDoc.model,
-  });
+  let result: ReasoningSessionResult;
+  try {
+    result = await deps.resolveProvider(sessionId, {
+      slug: metadata.profileSlug,
+      confidential: profileDoc.confidential,
+      model: profileDoc.model,
+    });
+  } catch (error) {
+    // A resolver that throws is a genuine failure of this attempt: record it
+    // rather than leaving `pending` with no error behind.
+    const message = error instanceof Error ? error.message : String(error);
+    await recordAttemptFailure(deps, sessionId, message);
+    return { kind: "error", message };
+  }
 
   if (!result.ok) {
     // The exact same refusal Ask would get for this profile, right now, for

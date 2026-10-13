@@ -8494,6 +8494,22 @@ the 12 sessions at `attempts: 3` each needed a separate "Generate summary".
   attempt, genuine failure still counted) and `session-manager.test.ts`
   (bulk runs get the abortable signal, quit stops the loop). Amendment in
   ADR-0019.
+- **Audit fixes (same day):**
+  - `generateDigest` and the bulk loop skip a session whose digest is in
+    flight _before_ any reset (a running 3rd attempt, `{pending, 3}`, used to
+    be reset to 0, granting extra attempts and a wrong refund). Tests: a
+    second Retry and the bulk loop both leave the mark untouched.
+  - `resumePendingDigests` settles an at-cap `pending` mark with nothing
+    running as `failed` (`DIGEST_INTERRUPTED_MESSAGE`, keeping any existing
+    error), so Retry and Retry-all cover it. Test in `session-manager.test.ts`.
+  - History's bulk button cannot stay busy: finishes that arrive before the
+    IPC reply are remembered and dropped from the queue, and main reports a
+    queued id whose session vanished as `skipped`/`not-found`. (A session
+    skipped because it is running retires when its own run reports back.)
+    Renderer test for the finish-before-reply race.
+  - `runSessionDigest` records a throwing `resolveProvider` as a failed
+    attempt instead of leaving `pending` with no error. Test in
+    `digest.test.ts`.
 
 ### Not done
 

@@ -422,6 +422,27 @@ describe("runSessionDigest", () => {
     });
   });
 
+  it("a resolveProvider that throws is recorded as a failed attempt, not left pending with no error", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => {
+        throw new Error("resolver exploded");
+      },
+    });
+
+    expect(outcome).toEqual({ kind: "error", message: "resolver exploded" });
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toEqual({
+      status: "pending",
+      attempts: 1,
+      lastError: "resolver exploded",
+    });
+  });
+
   it("a genuine failure on the last allowed attempt is still counted and ends in failed", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const sessionId = await makeClosedSession(profile.slug);

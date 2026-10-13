@@ -133,6 +133,14 @@ exactly its pre-attempt state (status, `attempts`, `lastError`), never reaches
 (`DIGEST_TIMEOUT_MESSAGE`) is a real failure and still counts. Quitting during
 a bulk "Retry all" also stops the queue before it starts the next session.
 
+Three guards keep that rule honest (same date). A retry or bulk run never
+resets a digest that is already running: a genuine last attempt is marked
+`{pending, attempts: 3}`, and resetting it would grant three extra attempts.
+On launch, an at-cap `pending` mark with nothing running (a quit or crash
+mid last attempt) is settled as `failed` ("interrupted before it finished"),
+so History's Retry and Retry-all cover it instead of badging "Summarizing…"
+for ever. And a provider resolver that throws is recorded as a failed attempt.
+
 ## What would reopen this
 
 - A digest that should deliberately run somewhere other than where its session

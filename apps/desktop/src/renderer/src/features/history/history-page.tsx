@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { digestAwaitsRetry, type SessionDigestState, type SessionSummary } from "@shared/types";
 import { ThreadView } from "@renderer/features/thread/thread-view";
@@ -89,11 +89,16 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
   // once the set is empty.
   const [bulkQueue, setBulkQueue] = useState<readonly string[]>([]);
   const [bulkTotal, setBulkTotal] = useState(0);
+  // Ids whose `digest-finished` arrived while the redigest request was still
+  // awaiting its reply (a fast or already-gone session can finish first); the
+  // reply then drops them from the queue instead of waiting for ever.
+  const finishedDuringRequest = useRef<Set<string>>(new Set());
   const { events, loading: eventsLoading } = useSessionEvents(selectedSessionId);
 
   useEffect(
     () =>
       window.api.session.onDigestFinished(({ sessionId }) => {
+        finishedDuringRequest.current.add(sessionId);
         setBulkQueue((queue) => queue.filter((id) => id !== sessionId));
       }),
     [],
@@ -117,8 +122,9 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
   };
 
   const handleRedigestFailed = async (): Promise<void> => {
+    finishedDuringRequest.current = new Set();
     const { sessionIds } = await window.api.session.redigestFailed();
-    setBulkQueue(sessionIds);
+    setBulkQueue(sessionIds.filter((id) => !finishedDuringRequest.current.has(id)));
     setBulkTotal(sessionIds.length);
     void refresh();
   };

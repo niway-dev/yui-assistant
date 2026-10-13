@@ -181,6 +181,27 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     );
   });
 
+  it("does not stay busy when every queued digest reported back before the request's reply arrived", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      sessionHistory: [FAILED_SESSION, PENDING_WITH_ERROR_SESSION],
+    });
+    const original = window.api.session.redigestFailed;
+    window.api.session.redigestFailed = async () => {
+      // Main finished both before the IPC reply reached the renderer.
+      for (const sessionId of ["s2", "s3"]) {
+        state.emitDigestFinished({ sessionId, outcome: { kind: "complete", summary: "ok" } });
+      }
+      return original();
+    };
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Retry all 2 failed summaries" }));
+
+    await waitFor(() => expect(state.redigestFailedCalls).toBe(1));
+    expect(screen.queryByRole("button", { name: /retrying/i })).not.toBeInTheDocument();
+  });
+
   it("shows no bulk retry when no digest awaits one", async () => {
     installFakeApi({ sessionHistory: [COMPLETE_SESSION, PENDING_SESSION] });
     renderWithProviders(<HistoryPage />);

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import {
+  DIGEST_INTERRUPTED_MESSAGE,
   DIGEST_MAX_ATTEMPTS,
   runSessionDigest,
   type DigestProfileForProvider,
@@ -18,6 +19,7 @@ import {
   resetSessionDigestForRetry,
   sessionDir,
   type SessionMetadata,
+  updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
 import {
   digestAwaitsRetry,
@@ -514,6 +516,29 @@ export class SessionManager {
     const sessions = await listSessions(this.deps.sessionsRoot);
     const resumed: string[] = [];
     for (const summary of sessions) {
+      // A `pending` mark at the cap with no run in flight is a last attempt
+      // a quit or crash cut short. It would badge "Summarizing…" for ever and
+      // `runSessionDigest` refuses it, so settle it as `failed`: History's
+      // Retry and Retry-all then cover it.
+      if (
+        summary.digest.status === "pending" &&
+        summary.digest.attempts >= DIGEST_MAX_ATTEMPTS &&
+        !this.inFlightDigests.has(summary.sessionId)
+      ) {
+        await updateSessionMetadata(this.deps.sessionsRoot, summary.sessionId, (current) =>
+          current.digest.status === "pending" && current.digest.attempts >= DIGEST_MAX_ATTEMPTS
+            ? {
+                ...current,
+                digest: {
+                  ...current.digest,
+                  status: "failed",
+                  lastError: current.digest.lastError ?? DIGEST_INTERRUPTED_MESSAGE,
+                },
+              }
+            : current,
+        );
+        continue;
+      }
       if (summary.digest.status === "pending" && summary.digest.attempts < DIGEST_MAX_ATTEMPTS) {
         resumed.push(summary.sessionId);
         void this.runDigestDetached(summary.sessionId);
@@ -537,6 +562,9 @@ export class SessionManager {
    * cap the mark goes terminal `failed` like any automatic attempt would.
    */
   async generateDigest(sessionId: string): Promise<void> {
+    // Before any reset: a mark `{pending, attempts: cap}` can be a genuinely
+    // running last attempt, and resetting it would hand out fresh attempts.
+    if (this.inFlightDigests.has(sessionId)) return;
     const sessions = await listSessions(this.deps.sessionsRoot);
     const summary = sessions.find((s) => s.sessionId === sessionId);
     if (!summary) return;
@@ -581,8 +609,16 @@ export class SessionManager {
   private async runQueuedDigestsSequentially(sessionIds: readonly string[]): Promise<void> {
     for (const sessionId of sessionIds) {
       if (this.quitting) return;
+      // Its own run reports back; resetting a running last attempt would
+      // grant it fresh attempts (see generateDigest).
+      if (this.inFlightDigests.has(sessionId)) continue;
       const metadata = await readSessionMetadata(this.deps.sessionsRoot, sessionId);
-      if (!metadata) continue;
+      if (!metadata) {
+        // Report back so a renderer waiting on this id never waits for ever.
+        this.deps.onDigestFinished?.(sessionId, { kind: "skipped", reason: "not-found" });
+        continue;
+      }
+      if (this.inFlightDigests.has(sessionId)) continue;
       await this.resetIfNotRunnable(metadata.digest.status, metadata.digest.attempts, sessionId);
       await this.runDigestDetached(sessionId);
     }
