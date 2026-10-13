@@ -97,9 +97,17 @@ export function ApiKeyRow({ id, api, titleKey, hintKey, focus = false }: ApiKeyR
             {t("settings.geminiApiKeyTesting")}
           </p>
         ) : verification?.ok ? (
-          <p className={styles.verifyOk} role="status">
-            {t("settings.geminiApiKeyWorks", { model: verification.model })}
-          </p>
+          <>
+            <p className={styles.verifyOk} role="status">
+              {t("settings.geminiApiKeyWorks", { model: verification.model })}
+            </p>
+            {/* A failing fallback does not fail the key: it is used only when the main model fails. */}
+            {verification.warnings?.map((warning) => (
+              <p key={warning.model} className={styles.hint} role="status" title={warning.message}>
+                {t("settings.geminiApiKeyFallbackWarning", { model: warning.model })}
+              </p>
+            ))}
+          </>
         ) : verification ? (
           <p className={styles.verifyError} role="alert">
             {verification.message}

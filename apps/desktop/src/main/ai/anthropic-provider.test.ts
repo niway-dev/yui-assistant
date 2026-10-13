@@ -10,9 +10,11 @@ import { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages"
 import {
   ANTHROPIC_FRIENDLY_MESSAGES,
   classifyAnthropicError,
+  createAnthropicAdapter,
   createAnthropicProvider,
   friendlyAnthropicError,
 } from "./anthropic-provider";
+import { completeAnthropicUsage } from "./anthropic-usage";
 
 type Script = { answer: string; cutOff?: boolean } | { error: string; code?: string };
 
@@ -168,6 +170,16 @@ describe("createAnthropicProvider (ADR-0031)", () => {
     ]);
   });
 
+  it("passes high through as output_config.effort (ADR-0040)", async () => {
+    const { createAdapter, calls } = fakeAdapters({ "claude-sonnet-5-5": { answer: "deep" } });
+
+    await collectProviderResponse(
+      provider(createAdapter).sendToProvider({ ...request, reasoningEffort: "high" }),
+    );
+
+    expect(calls[0]?.modelOptions).toEqual({ output_config: { effort: "high" } });
+  });
+
   it("leaves the effort to Anthropic's own default when the request names none", async () => {
     const { createAdapter, calls } = fakeAdapters({ "claude-sonnet-5-5": { answer: "recap" } });
 
@@ -252,6 +264,65 @@ describe("createAnthropicProvider (ADR-0031)", () => {
     // Thinking is left to the model's adaptive default: Sonnet 5.5 rejects
     // `{ type: "disabled" }` and every manual budget with a 400.
     expect(requests[0]).not.toHaveProperty("thinking");
+  });
+
+  it("through the real adapter, never lets a thinking block reach the answer (spec §6)", async () => {
+    const events = [
+      {
+        type: "message_start",
+        message: { id: "msg", usage: { input_tokens: 10, output_tokens: 0 } },
+      },
+      { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "thinking_delta", thinking: "The user wants hooks; weigh effects." },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "signature_delta", signature: "sig" },
+      },
+      { type: "content_block_stop", index: 0 },
+      { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } },
+      {
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "text_delta", text: "Use useEffect." },
+      },
+      { type: "content_block_stop", index: 1 },
+      {
+        type: "message_delta",
+        delta: { stop_reason: "end_turn" },
+        usage: { input_tokens: 10, output_tokens: 30 },
+      },
+      { type: "message_stop" },
+    ];
+    const client: AnthropicMessagesClient = {
+      beta: {
+        messages: {
+          create: (async () =>
+            (async function* () {
+              yield* events;
+            })()) as unknown as AnthropicMessagesClient["beta"]["messages"]["create"],
+        },
+      },
+    };
+    const createAdapter = (model: string): AnyTextAdapter =>
+      createAnthropicChatWithClient(
+        model as Parameters<typeof createAnthropicChatWithClient>[0],
+        client,
+      );
+
+    const streamed: string[] = [];
+    let done = "";
+    for await (const event of provider(createAdapter).sendToProvider(request)) {
+      if (event.type === "text-delta") streamed.push(event.text);
+      if (event.type === "done") done = event.text;
+    }
+
+    expect(streamed.join("")).toBe("Use useEffect.");
+    expect(done).toBe("Use useEffect.");
   });
 
   it("through the real adapter, reads an SDK error's status and body as a model failure", async () => {
@@ -410,5 +481,121 @@ describe("Anthropic errors reach the person only as product sentences (spec I6)"
 
     expect(shown).toHaveLength(1);
     expect(FRIENDLY.has(shown[0]!)).toBe(true);
+  });
+});
+
+describe("Anthropic usage (ADR-0041, D7)", () => {
+  type RawEvent = Record<string, unknown>;
+
+  /** A Messages client streaming one text answer with the given `message_start` and `message_delta` usage. */
+  function clientWith(startUsage: RawEvent, deltaUsage: RawEvent): AnthropicMessagesClient {
+    const events: RawEvent[] = [
+      { type: "message_start", message: { id: "msg", usage: startUsage } },
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: deltaUsage },
+      { type: "message_stop" },
+    ];
+    return {
+      beta: {
+        messages: {
+          create: (async () =>
+            (async function* () {
+              yield* events;
+            })()) as unknown as AnthropicMessagesClient["beta"]["messages"]["create"],
+        },
+      },
+    };
+  }
+
+  async function usageThrough(client: AnthropicMessagesClient) {
+    const createAdapter = (model: string): AnyTextAdapter =>
+      createAnthropicChatWithClient(
+        model as Parameters<typeof createAnthropicChatWithClient>[0],
+        completeAnthropicUsage(client),
+      );
+    const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
+    return response.usage;
+  }
+
+  it("fills the input and cache counts a short message_delta leaves out, from message_start", async () => {
+    const usage = await usageThrough(
+      clientWith(
+        {
+          input_tokens: 40,
+          cache_read_input_tokens: 900,
+          cache_creation_input_tokens: 60,
+          output_tokens: 1,
+        },
+        { output_tokens: 15 },
+      ),
+    );
+
+    // Billed input is every part: 40 uncached + 900 read + 60 written.
+    expect(usage).toEqual({
+      inputTokens: 1000,
+      outputTokens: 15,
+      totalTokens: 1015,
+      cachedTokens: 900,
+      cacheWriteTokens: 60,
+      turns: 1,
+    });
+  });
+
+  it("does not count twice what a full, cumulative message_delta already carries", async () => {
+    const full = {
+      input_tokens: 40,
+      cache_read_input_tokens: 900,
+      cache_creation_input_tokens: 60,
+      output_tokens: 15,
+    };
+    const usage = await usageThrough(clientWith({ ...full, output_tokens: 1 }, full));
+
+    expect(usage).toMatchObject({ inputTokens: 1000, outputTokens: 15, totalTokens: 1015 });
+  });
+
+  it("leaves a call with no cache at all as plain input and output", async () => {
+    const usage = await usageThrough(
+      clientWith({ input_tokens: 25, output_tokens: 1 }, { output_tokens: 7 }),
+    );
+
+    expect(usage).toEqual({ inputTokens: 25, outputTokens: 7, totalTokens: 32, turns: 1 });
+  });
+
+  it("is what the production adapter factory uses, over the real SDK client", async () => {
+    const sse = (event: RawEvent) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+    const body = [
+      {
+        type: "message_start",
+        message: {
+          id: "msg",
+          type: "message",
+          role: "assistant",
+          content: [],
+          model: "claude-sonnet-5-5",
+          usage: { input_tokens: 5, cache_read_input_tokens: 95, output_tokens: 1 },
+        },
+      },
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 3 } },
+      { type: "message_stop" },
+    ]
+      .map(sse)
+      .join("");
+    const fakeFetch = (async () =>
+      new Response(body, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      })) as unknown as typeof fetch;
+
+    const createAdapter = (model: string) =>
+      createAnthropicAdapter(model, "sk-ant-unused", { fetch: fakeFetch });
+    const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
+
+    expect(response.text).toBe("ok");
+    expect(response.usage).toMatchObject({ inputTokens: 100, cachedTokens: 95, outputTokens: 3 });
   });
 });

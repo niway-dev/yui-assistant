@@ -34,19 +34,31 @@ export interface ProviderImagePart {
 export type ProviderContentPart = ProviderTextPart | ProviderImagePart;
 
 /**
- * Token usage for one request, when the provider reports it. `usage` on
- * {@link ProviderStreamEvent}'s `done` case stays *optional* rather than
- * defaulting to a zero-filled object: "the provider did not report usage"
+ * Billed token totals for one run, when the provider reports them. "Run" means
+ * everything one request cost: a tool-calling Ask makes several provider calls
+ * (`turns`), and every field sums them all (ADR-0041).
+ *
+ * `usage` on {@link ProviderStreamEvent}'s `done` case stays *optional* rather
+ * than defaulting to a zero-filled object: "the provider did not report usage"
  * and "the provider reported zero" are different claims, and a consumer
- * (a later task's Ask lifecycle log) must be able to tell them apart — it
- * records `null`, never `0`, for the former.
+ * (the Ask lifecycle log) must be able to tell them apart — it records `null`,
+ * never `0`, for the former. The same holds field by field: an optional field
+ * is absent when the provider does not report it.
  */
 export interface ProviderUsage {
+  /** Every input token billed: uncached, cache read and cache write together. */
   inputTokens: number;
+  /** Every output token billed: the visible answer and the reasoning behind it. */
   outputTokens: number;
   totalTokens: number;
-  /** Tokens served from a prompt cache, when the provider reports one. */
+  /** Subset of `inputTokens` read from a prompt cache, when the provider reports one. */
   cachedTokens?: number;
+  /** Subset of `inputTokens` written to a prompt cache (Anthropic, OpenAI). */
+  cacheWriteTokens?: number;
+  /** Subset of `outputTokens` spent thinking, when the provider reports it. */
+  reasoningTokens?: number;
+  /** Provider calls summed into this record: 1 for a plain answer, more after tool round trips. */
+  turns?: number;
 }
 
 export interface ProviderMessage {
@@ -64,11 +76,14 @@ export interface ProviderRequest {
   /**
    * How much the model may think before it answers, for a provider that
    * exposes the knob. `low` for live answers, where the first word has to
-   * arrive within seconds; `medium` for an explanation the person asked for,
-   * where depth matters more than speed. Absent: the provider's own default.
-   * A provider without the knob ignores it.
+   * arrive within seconds; `medium` for work nobody watches word by word
+   * (recaps, digests); `high` for an explanation the person asked for, where
+   * depth matters more than speed. Absent: the provider's own default, which
+   * differs (`high` on Sonnet 5.5, `medium` elsewhere). Each cloud provider
+   * maps these three values one to one; a provider without the knob ignores
+   * it. Never `minimal`, which Gemini 3.8 Flash rejects.
    */
-  reasoningEffort?: "low" | "medium";
+  reasoningEffort?: "low" | "medium" | "high";
   /**
    * An opaque id of the caller's run (the `askId`, `explanationId`, `recapId`)
    * that the model chain and adapters put on their log records, so a fallback
