@@ -17,6 +17,12 @@ export interface EngineProcessHandle {
   /** Settles with the exit code when the child dies — the caller treats that as the engine dying. */
   readonly exited: Promise<number | null>;
   stop(): Promise<void>;
+  /**
+   * Kills the child at once (SIGKILL), with no grace period — for a wedged
+   * engine, which by definition will not honour a SIGTERM in time
+   * (ADR-0036). Optional so a handle without it falls back to `stop()`.
+   */
+  kill?(): void;
 }
 
 /**

@@ -1,0 +1,13 @@
+/*
+ * A hole in the transcript, inline where it happened: centred and muted, like
+ * the checklist notice, because it is a note about the conversation rather
+ * than a turn in it.
+ */
+.gap {
+  align-self: center;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-pill);
+  background: var(--ov-warn-quiet);
+  color: var(--ov-warn-text);
+  font-size: 0.6875rem;
+}

@@ -176,13 +176,44 @@ export interface RecapEvent extends BaseSessionEvent {
   chunks: number;
 }
 
+/**
+ * Why a span of captured audio was never transcribed (ADR-0037). A closed
+ * set: each surface translates it, and the model reads it as one line.
+ */
+export const GAP_REASONS = [
+  "queue-overflow",
+  "decode-failed",
+  "decode-timeout",
+  "engine-down",
+  "input-lost",
+  "context-stalled",
+  "session-closed",
+] as const;
+export type GapReason = (typeof GAP_REASONS)[number];
+
+/**
+ * Audio the app captured, or should have captured, and did not transcribe
+ * (ADR-0037): a dropped, failed or timed-out segment, an engine that was
+ * down, or an input that died. Written down so the Thread, the digest and
+ * the model all see the hole instead of reading across it as "nobody
+ * spoke". `t` is the audio-time start of the lost span. Not written for
+ * filter drops — those were judged non-speech.
+ */
+export interface GapEvent extends BaseSessionEvent {
+  kind: "gap";
+  channel: "mic" | "system";
+  durationMs: number;
+  reason: GapReason;
+}
+
 export type SessionEvent =
   | SpeechEvent
   | ScreenEvent
   | AskEvent
   | ChecklistEvent
   | ExplanationEvent
-  | RecapEvent;
+  | RecapEvent
+  | GapEvent;
 
 export type SessionEventKind = SessionEvent["kind"];
 
@@ -208,6 +239,20 @@ export function isExplanationEvent(event: SessionEvent): event is ExplanationEve
 
 export function isRecapEvent(event: SessionEvent): event is RecapEvent {
   return event.kind === "recap";
+}
+
+export function isGapEvent(event: SessionEvent): event is GapEvent {
+  return event.kind === "gap";
+}
+
+/** The speaker a gap's channel stands for: the microphone is `me`, system audio `them` (D6). */
+export function gapSpeaker(event: GapEvent): Speaker {
+  return event.channel === "mic" ? "me" : "them";
+}
+
+/** Whole seconds of a gap, never "0 s" for a loss that happened. */
+export function gapSeconds(event: GapEvent): number {
+  return Math.max(1, Math.round(event.durationMs / 1000));
 }
 
 /**

@@ -255,7 +255,9 @@ function handleSpeechFrame(
     // *detected* the end back out of the segment's content, so the emitted
     // segment reflects where speech actually stopped, not the hangover used
     // to confirm it.
-    const emitted = allFrames.slice(0, allFrames.length - consecutiveSilenceFrames);
+    // Clamped: after a flush that emitted everything, the silence run carried
+    // over can be longer than the (empty-at-the-time) open segment.
+    const emitted = allFrames.slice(0, Math.max(0, allFrames.length - consecutiveSilenceFrames));
     const idle: VadState = { mode: "idle", ring, consecutiveSilenceFrames: 0, segment: null };
     // The trim can take *every* frame, and then there is no segment to emit —
     // only a state transition. It happens when a `max-length` cut has just left
@@ -350,8 +352,21 @@ export function vadFlush(
   const remainder = frames.filter((entry) => entry.index > cutoffFrameIndexInclusive);
   const completedSegment = buildSegment(emitted, "flush", config.frameDurationMs);
   if (remainder.length === 0) {
+    // Not idle: an idle state keeps its pre-roll ring, so speech that carried
+    // on re-confirmed onset two frames later and took frames this flush had
+    // just emitted as its pre-roll — 240 ms transcribed twice (spec
+    // 2026-10-13, P4). Instead the emitted frames leave the ring and the
+    // channel stays in `speech` with an empty segment from `cutoff + 1`,
+    // exactly the state a max-length cut leaves when its remainder is empty:
+    // speech that continues is appended without re-confirmation, and silence
+    // ends the segment with nothing to emit.
     return {
-      state: { mode: "idle", ring: state.ring, consecutiveSilenceFrames: 0, segment: null },
+      state: {
+        mode: "speech",
+        ring: state.ring.filter((entry) => entry.index > cutoffFrameIndexInclusive),
+        consecutiveSilenceFrames: state.consecutiveSilenceFrames,
+        segment: { startIndex: cutoffFrameIndexInclusive + 1, frames: [] },
+      },
       completedSegment,
     };
   }
@@ -390,9 +405,10 @@ export interface VadChannel {
    * This is the state machine's own mode, not a re-derivation from the last
    * frame's RMS: a lone loud frame that has not yet met
    * {@link VadConfig.onsetConfirmFrames} is not speech, a `max-length` cut
-   * that leaves a remainder is still speech, and a flush that consumes the
-   * whole segment is not. Any caller tracking this itself would disagree with
-   * the VAD in exactly those three cases.
+   * that leaves a remainder is still speech, and a flush or cut that consumes
+   * the whole segment is not — the segment stays open, but holds no audio
+   * until a voiced frame arrives. Any caller tracking this itself would
+   * disagree with the VAD in exactly those cases.
    */
   isSpeaking(): boolean;
   reset(): void;
@@ -431,7 +447,13 @@ export function createVadChannel(
       return nextIndex - 1;
     },
     isSpeaking() {
-      return state.mode === "speech";
+      // An open segment holding only silence — what a flush or a max-length
+      // cut leaves behind until speech resumes — is not speech in progress.
+      return (
+        state.mode === "speech" &&
+        state.segment !== null &&
+        state.segment.frames.length > state.consecutiveSilenceFrames
+      );
     },
     reset() {
       state = createInitialVadState();

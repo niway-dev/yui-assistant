@@ -242,8 +242,11 @@ describe("SettingsPage", () => {
 
       await openGroup(user, "Transcription");
       expect(screen.getByLabelText("Transcription")).toHaveValue("local-parakeet");
-      await user.selectOptions(screen.getByLabelText("Transcription"), "gemini-live");
-      expect(state.settings.transcriptionMode).toBe("gemini-live");
+      // Listed, named for what it is, and not selectable (owner decision
+      // 2026-10-13): nothing implements it.
+      expect(screen.getByRole("option", { name: "Local model (Parakeet)" })).toBeEnabled();
+      expect(screen.getByRole("option", { name: "Gemini Live (not built yet)" })).toBeDisabled();
+      expect(state.settings.transcriptionMode).toBe("local-parakeet");
 
       await openGroup(user, "Reasoning");
       expect(screen.getByLabelText("Reasoning")).toHaveValue("gemini");
