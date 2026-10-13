@@ -40,7 +40,10 @@ export interface OpenaiProviderConfig {
  */
 export function classifyOpenaiError(message: string, code?: string): ModelFailureKind {
   const raw = `${code ?? ""} ${message}`;
-  if (/\b429\b|rate_limit|rate limit|insufficient_quota|quota/i.test(raw)) return "rate-limited";
+  // An empty account is not a per-model limit: the credit belongs to the
+  // account, so the fallback model would fail the same way (spec 2026-10-13, D10).
+  if (/insufficient_quota|exceeded your current quota/i.test(raw)) return "other";
+  if (/\b429\b|rate_limit|rate limit|quota/i.test(raw)) return "rate-limited";
   if (/\b404\b|model_not_found|does not exist|not found/i.test(raw)) return "retired";
   if (/\b50[0234]\b|server_error|overloaded|unavailable|timeout/i.test(raw)) return "overloaded";
   return "other";
@@ -57,6 +60,9 @@ export function friendlyOpenaiError(
 ): string {
   if (/invalid_api_key|incorrect api key|\b401\b/i.test(`${code ?? ""} ${message}`)) {
     return "OpenAI rejected the API key. Check it in Settings.";
+  }
+  if (/insufficient_quota|exceeded your current quota/i.test(`${code ?? ""} ${message}`)) {
+    return "OpenAI says this account is out of credit. Check billing at platform.openai.com.";
   }
   switch (kind) {
     case "rate-limited":

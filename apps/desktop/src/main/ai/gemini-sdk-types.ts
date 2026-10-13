@@ -24,6 +24,14 @@ export interface GeminiFunctionCall {
 export interface GeminiPart {
   text?: string;
   functionCall?: GeminiFunctionCall;
+  /** `true` on a part that carries the model's thinking, never its answer. */
+  thought?: boolean;
+  /**
+   * An opaque token for the model's reasoning at this point. Gemini 3 requires
+   * the one on a function call to come back on the follow-up request, or it
+   * answers with a 400 ("missing a `thought_signature`").
+   */
+  thoughtSignature?: string;
 }
 
 export interface GeminiCandidate {
@@ -41,6 +49,8 @@ export interface GeminiUsageMetadata {
   candidatesTokenCount?: number;
   totalTokenCount?: number;
   cachedContentTokenCount?: number;
+  /** Thinking tokens: billed as output, but not part of `candidatesTokenCount`. */
+  thoughtsTokenCount?: number;
 }
 
 export interface GeminiStreamChunk {
@@ -59,6 +69,8 @@ export interface GeminiContentPart {
   inlineData?: { mimeType: string; data: string };
   functionCall?: GeminiFunctionCall;
   functionResponse?: { name: string; response: unknown };
+  /** Replayed on a model `functionCall` part; see {@link GeminiPart.thoughtSignature}. */
+  thoughtSignature?: string;
 }
 
 export interface GeminiContent {

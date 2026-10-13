@@ -3,6 +3,11 @@ import {
   ANTHROPIC_FALLBACK_MODEL_IDS,
   DEFAULT_ANTHROPIC_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
+  DEFAULT_OPENAI_MODEL_ID,
+  GEMINI_FALLBACK_MODEL_IDS,
+  OPENAI_FALLBACK_MODEL_IDS,
+  geminiModelChain,
+  openaiModelChain,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
   isReasoningMode,
@@ -110,6 +115,28 @@ describe("reasoning-selection (D12/D14 — two independent axes plus the per-pro
     it("uses the profile's override, trimmed, when one is set", () => {
       expect(resolveGeminiModelId("gemini-2.5-pro")).toBe("gemini-2.5-pro");
       expect(resolveGeminiModelId("  gemini-2.5-pro  ")).toBe("gemini-2.5-pro");
+    });
+
+    it("ignores an override that is not a gemini-* id (ADR-0039)", () => {
+      expect(resolveGeminiModelId("gpt-6-sol")).toBe(DEFAULT_GEMINI_MODEL_ID);
+      expect(resolveGeminiModelId("claude-sonnet-5-5")).toBe(DEFAULT_GEMINI_MODEL_ID);
+    });
+
+    it("runs Gemini 3.8 Flash by default and falls back only to Flash-Lite (ADR-0039)", () => {
+      expect(DEFAULT_GEMINI_MODEL_ID).toBe("gemini-3.8-flash");
+      expect(GEMINI_FALLBACK_MODEL_IDS).toEqual(["gemini-3.5-flash-lite"]);
+      expect(geminiModelChain("gemini-3.8-flash")).toEqual([
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+      ]);
+    });
+  });
+
+  describe("the openai mode (ADR-0030, default amended 2026-10-13)", () => {
+    it("runs GPT-6.1 Sol by default and falls back to GPT-6 Luna", () => {
+      expect(DEFAULT_OPENAI_MODEL_ID).toBe("gpt-6.1-sol");
+      expect(OPENAI_FALLBACK_MODEL_IDS).toEqual(["gpt-6-luna"]);
+      expect(openaiModelChain("gpt-6.1-sol")).toEqual(["gpt-6.1-sol", "gpt-6-luna"]);
     });
   });
 
