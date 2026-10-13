@@ -7869,3 +7869,20 @@ First PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D1).
 
 **Known limit:** Google documents that a client-side abort may still be billed
 (accepted by the owner).
+
+## Answer stream reliability, PR 2: renderer run identity (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 item 7:
+cancel before the first word, re-ask at once — the second answer holds only
+its own text and the widget does not drop to idle).
+
+Second PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D8).
+
+- `use-ask` tags every `ask()` with a local run token. A run whose id arrives
+  after a newer `ask()` started is cancelled in main and never becomes the
+  active run; a Cancel clicked before the id arrived is remembered for that
+  run only, so a quick re-ask no longer clears it.
+- `use-ask` drops every event for an `askId` after its first terminal.
+- A rejected `ask:ask` shows `ask.requestFailed`, not the raw error text.
+- The widget's status follows one `askId` at a time; a late terminal from an
+  earlier run no longer resets the run being answered.

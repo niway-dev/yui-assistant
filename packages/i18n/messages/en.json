@@ -360,6 +360,7 @@
     "cancelRun": "Cancel",
     "cancelled": "Cancelled.",
     "sessionEnded": "The session ended before the answer arrived.",
+    "requestFailed": "The question could not be sent. Try again in a moment.",
     "recapRunning": "Recapping… ({chunk}/{chunks})",
     "recapFailed": "Recap failed: {message}",
     "recapDone": "Recap saved."

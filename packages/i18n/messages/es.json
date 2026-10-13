@@ -360,6 +360,7 @@
     "cancelRun": "Cancelar",
     "cancelled": "Cancelado.",
     "sessionEnded": "La sesión terminó antes de que llegara la respuesta.",
+    "requestFailed": "No se pudo enviar la pregunta. Inténtalo de nuevo en un momento.",
     "recapRunning": "Resumiendo… ({chunk}/{chunks})",
     "recapFailed": "El resumen falló: {message}",
     "recapDone": "Resumen guardado."
