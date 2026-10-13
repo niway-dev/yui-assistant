@@ -91,7 +91,7 @@ test("a session brings both of the widget's meters live, and Stop returns to the
     await page.waitForLoadState("domcontentloaded");
 
     // Fresh profile → first-run onboarding is up; it is not what is under test.
-    await page.getByRole("button", { name: "Skip for now" }).click();
+    await page.getByRole("button", { name: "Set up later" }).click();
 
     // A session needs a profile, and a fresh profile directory has none.
     // Created through the app's own UI, like every other step here. The

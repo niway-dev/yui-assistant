@@ -114,7 +114,7 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
     await page.waitForLoadState("domcontentloaded");
 
     // Fresh profile → first-run onboarding is up; it is not what is under test.
-    await page.getByRole("button", { name: "Skip for now" }).click();
+    await page.getByRole("button", { name: "Set up later" }).click();
 
     // A session needs a profile, and there are none in a fresh profile
     // directory. Created through the app's own UI, like every other step here.
