@@ -75,3 +75,50 @@ describe("useCapture permission re-check", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
+
+/** The default microphone chosen in setup is the first pin of a call (spec: setup wizard, Audio). */
+describe("useCapture default microphone", () => {
+  function listInputs(ids: string[]): void {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: async () =>
+          ids.map((deviceId) => ({
+            kind: "audioinput",
+            deviceId,
+            label: deviceId,
+            groupId: `g-${deviceId}`,
+          })),
+      },
+    });
+  }
+
+  async function startWith(saved: string | null): Promise<string | null | undefined> {
+    installFakeApi();
+    hydrateSettings({ ...DEFAULT_SETTINGS, microphoneDeviceId: saved });
+    const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+    const { result } = renderHook(() => useCapture(), { wrapper: Providers });
+    await result.current.start();
+    return start.mock.calls[0]![0].micDeviceId;
+  }
+
+  afterEach(() => hydrateSettings(DEFAULT_SETTINGS));
+
+  it("starts capture pinned to the saved microphone when it is plugged in", async () => {
+    listInputs(["built-in", "usb-mic-1"]);
+
+    expect(await startWith("usb-mic-1")).toBe("usb-mic-1");
+  });
+
+  it("takes the system default when the saved microphone is not plugged in", async () => {
+    listInputs(["built-in"]);
+
+    expect(await startWith("usb-mic-1")).toBeNull();
+  });
+
+  it("takes the system default when nothing is saved", async () => {
+    listInputs(["built-in"]);
+
+    expect(await startWith(null)).toBeNull();
+  });
+});

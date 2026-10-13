@@ -46,6 +46,7 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     reasoningMode: "gemini",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
+    microphoneDeviceId: null,
     ...patch,
   };
 }
@@ -168,7 +169,7 @@ describe("App onboarding gating", () => {
       settingsWith({ hasCompletedOnboarding: false, setupVersion: 0 }),
     );
 
-    await user.click(screen.getByText("Skip for now"));
+    await user.click(screen.getByText("Set up later"));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(state.settings.hasCompletedOnboarding).toBe(true);

@@ -5,6 +5,7 @@ import {
   DEFAULT_LLM_MODEL_ID,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
+  isAliasDeviceId,
   isAudioMode,
   isReasoningMode,
   isSetupVersion,
@@ -51,6 +52,7 @@ export class SettingsStore {
       reasoningMode: DEFAULT_REASONING_MODE,
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
       recapReasoningMode: "local-llama",
+      microphoneDeviceId: null,
     };
     this.cache = this.read();
   }
@@ -133,6 +135,11 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     recapReasoningMode: isReasoningMode(value.recapReasoningMode)
       ? value.recapReasoningMode
       : defaults.recapReasoningMode,
+    // A concrete device id or nothing; an alias would follow the OS default.
+    microphoneDeviceId:
+      typeof value.microphoneDeviceId === "string" && !isAliasDeviceId(value.microphoneDeviceId)
+        ? value.microphoneDeviceId
+        : defaults.microphoneDeviceId,
   };
 }
 

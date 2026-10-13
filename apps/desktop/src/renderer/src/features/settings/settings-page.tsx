@@ -28,7 +28,8 @@ import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permi
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
-import { ApiKeyRow, type ApiKeyApi } from "./api-key-row";
+import { ApiKeyRow } from "./api-key-row";
+import { ANTHROPIC_KEY_API, GEMINI_KEY_API, OPENAI_KEY_API } from "./api-key-apis";
 import { LanguageModelSection } from "./language-model-section";
 import { TranscriptionEngineSection } from "./transcription-engine-section";
 import { ShortcutsSection } from "./shortcuts-section";
@@ -97,28 +98,6 @@ const SECTION_GROUP: Record<SettingsSection, SettingsGroup> = {
   geminiKey: "reasoning",
   openaiKey: "reasoning",
   anthropicKey: "reasoning",
-};
-
-/** Built once at module scope, so `ApiKeyRow`'s effect does not re-run on every render. */
-const GEMINI_KEY_API: ApiKeyApi = {
-  hasKey: () => window.api.credentials.geminiHasKey(),
-  setKey: (apiKey) => window.api.credentials.geminiSetKey(apiKey),
-  clearKey: () => window.api.credentials.geminiClearKey(),
-  verifyKey: () => window.api.credentials.geminiVerifyKey(),
-};
-
-const OPENAI_KEY_API: ApiKeyApi = {
-  hasKey: () => window.api.credentials.openaiHasKey(),
-  setKey: (apiKey) => window.api.credentials.openaiSetKey(apiKey),
-  clearKey: () => window.api.credentials.openaiClearKey(),
-  verifyKey: () => window.api.credentials.openaiVerifyKey(),
-};
-
-const ANTHROPIC_KEY_API: ApiKeyApi = {
-  hasKey: () => window.api.credentials.anthropicHasKey(),
-  setKey: (apiKey) => window.api.credentials.anthropicSetKey(apiKey),
-  clearKey: () => window.api.credentials.anthropicClearKey(),
-  verifyKey: () => window.api.credentials.anthropicVerifyKey(),
 };
 
 export interface SettingsPageProps {

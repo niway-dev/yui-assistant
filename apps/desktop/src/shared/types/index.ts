@@ -23,6 +23,7 @@ export {
 } from "./shortcuts";
 export type { ShortcutAction, ShortcutDefinition, ShortcutSettings } from "./shortcuts";
 export {
+  isAliasDeviceId,
   AUDIO_MODES,
   CAPTURE_CHANNELS,
   CAPTURE_CHANNEL_STATES,
@@ -90,6 +91,8 @@ export {
 export type { ParakeetCatalog, ParakeetFile } from "../models/parakeet-catalog";
 export type { DiskSpaceCheck, DownloadOutcome, DownloadProgress, LlmModelState } from "./models";
 export {
+  DEFAULT_ANTHROPIC_MODEL_ID,
+  DEFAULT_OPENAI_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,

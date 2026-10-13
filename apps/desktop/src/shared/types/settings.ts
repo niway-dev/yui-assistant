@@ -115,4 +115,13 @@ export interface AppSettings {
    * local regardless (`resolveReasoningMode`).
    */
   recapReasoningMode: ReasoningMode;
+  /**
+   * The microphone capture starts on, by concrete device id (set in the setup
+   * wizard's Audio step). `null` takes the system default at start, as before.
+   * Never one of Chromium's `default`/`communications` aliases — they follow
+   * the OS default, which is exactly what pinning a device avoids (owner
+   * decision, 2026-10-13). If the saved device is not plugged in when a call
+   * starts, capture falls back to the default rather than failing.
+   */
+  microphoneDeviceId: string | null;
 }

@@ -60,6 +60,7 @@ describe("SettingsStore", () => {
     reasoningMode: "local-llama",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
+    microphoneDeviceId: null,
   } as const;
 
   it("starts from defaults when no file exists", () => {
@@ -338,6 +339,31 @@ describe("SettingsStore", () => {
       store().update({ recapReasoningMode: "gemini" });
 
       expect(store().get().recapReasoningMode).toBe("gemini");
+    });
+  });
+
+  describe("microphoneDeviceId", () => {
+    it("is null when the field is missing from the file", () => {
+      writeFileSync(filePath, JSON.stringify({}));
+
+      expect(store().get().microphoneDeviceId).toBeNull();
+    });
+
+    it.each(["default", "communications", "", 7, {}])(
+      "falls back to null for an alias or invalid value (%j)",
+      (value) => {
+        writeFileSync(filePath, JSON.stringify({ microphoneDeviceId: value }));
+
+        expect(store().get().microphoneDeviceId).toBeNull();
+      },
+    );
+
+    it("persists a concrete device id and clears it with null", () => {
+      store().update({ microphoneDeviceId: "usb-mic-1" });
+      expect(store().get().microphoneDeviceId).toBe("usb-mic-1");
+
+      store().update({ microphoneDeviceId: null });
+      expect(store().get().microphoneDeviceId).toBeNull();
     });
   });
 });

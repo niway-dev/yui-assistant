@@ -66,7 +66,14 @@ interface SettingsState {
 }
 
 /** What the setup wizard reviews and saves as the person's defaults for new calls. */
-export type SetupDefaults = Pick<AppSettings, "audioMode" | "transcriptionMode" | "reasoningMode">;
+export type SetupDefaults = Pick<
+  AppSettings,
+  | "audioMode"
+  | "transcriptionMode"
+  | "reasoningMode"
+  | "localReasoningModelId"
+  | "microphoneDeviceId"
+>;
 
 /** What a hydrated store looks like: the same shape, with `settings` known to be present. */
 export type Settings = Omit<SettingsState, "settings"> & { settings: AppSettings };
@@ -99,6 +106,8 @@ export const useSettingsStore = create<SettingsState>((set) => {
         audioMode: defaults.audioMode,
         transcriptionMode: defaults.transcriptionMode,
         reasoningMode: defaults.reasoningMode,
+        localReasoningModelId: defaults.localReasoningModelId,
+        microphoneDeviceId: defaults.microphoneDeviceId,
         setupVersion: CURRENT_SETUP_VERSION,
         hasCompletedOnboarding: true,
       }),

@@ -400,6 +400,7 @@ export function installFakeApi(
       // includes `src/main`.
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
       recapReasoningMode: "local-llama",
+      microphoneDeviceId: null,
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,

@@ -132,6 +132,7 @@ describe("settings IPC — settings:update", () => {
       reasoningMode: "local-llama",
       localReasoningModelId: OTHER_LLM_MODEL_ID,
       recapReasoningMode: "gemini",
+      microphoneDeviceId: "usb-mic-1",
     };
     const patch: Partial<AppSettings> = Object.fromEntries(
       SETTINGS_PATCH_FIELDS.map((field) => [field, valueFor[field]]),

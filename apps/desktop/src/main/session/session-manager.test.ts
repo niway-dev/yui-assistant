@@ -68,6 +68,7 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     reasoningMode: "gemini",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
+    microphoneDeviceId: null,
     ...overrides,
   };
 }

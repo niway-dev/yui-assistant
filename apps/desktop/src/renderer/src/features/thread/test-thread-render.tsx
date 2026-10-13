@@ -44,6 +44,7 @@ export const TEST_SETTINGS: AppSettings = {
   reasoningMode: "gemini",
   localReasoningModelId: DEFAULT_LLM_MODEL_ID,
   recapReasoningMode: "local-llama",
+  microphoneDeviceId: null,
 };
 
 // Seeded once at module scope, the way `main.tsx` seeds before its first
