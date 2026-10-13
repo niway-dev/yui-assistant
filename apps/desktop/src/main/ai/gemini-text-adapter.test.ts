@@ -12,7 +12,7 @@
 import { chat, toolDefinition } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { friendlyGeminiError, GeminiTextAdapter } from "./gemini-text-adapter";
+import { friendlyGeminiError, GeminiTextAdapter, geminiThinkingLevel } from "./gemini-text-adapter";
 import type {
   GeminiGenerateContentParams,
   GeminiSdkClient,
@@ -266,5 +266,29 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
       }
     }
     expect(sawRunFinished).toBe(true);
+  });
+});
+
+describe("geminiThinkingLevel (ADR-0039, ADR-0040)", () => {
+  it("passes low, medium and high through to a Gemini 3 Flash model", () => {
+    expect(geminiThinkingLevel("gemini-3.8-flash", "low")).toBe("low");
+    expect(geminiThinkingLevel("gemini-3.8-flash", "medium")).toBe("medium");
+    expect(geminiThinkingLevel("gemini-3.8-flash", "high")).toBe("high");
+  });
+
+  it("sends nothing when no effort was asked for", () => {
+    expect(geminiThinkingLevel("gemini-3.8-flash", undefined)).toBeUndefined();
+  });
+
+  it("sends nothing to Flash-Lite at low (its default is already minimal) and the level above it", () => {
+    expect(geminiThinkingLevel("gemini-3.5-flash-lite", "low")).toBeUndefined();
+    expect(geminiThinkingLevel("gemini-3.5-flash-lite", "medium")).toBe("medium");
+    expect(geminiThinkingLevel("gemini-3.5-flash-lite", "high")).toBe("high");
+  });
+
+  it("sends nothing to Gemini 1.x and 2.x models, which reject thinkingLevel", () => {
+    expect(geminiThinkingLevel("gemini-2.5-flash", "high")).toBeUndefined();
+    expect(geminiThinkingLevel("gemini-2.5-pro", "low")).toBeUndefined();
+    expect(geminiThinkingLevel("gemini-1.5-pro", "medium")).toBeUndefined();
   });
 });

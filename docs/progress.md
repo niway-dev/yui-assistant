@@ -8077,3 +8077,26 @@ measured on Spanish yet and has not moved.
 - The recipe ("Is the confidence gate dropping real Spanish speech?") is in
   `tools/stt-bench/README.md`. Any threshold change goes through an ADR-0023
   amendment that cites a run.
+
+## Thinking models, PR 1: Gemini chain, override rule, effort `high` (2026-10-13)
+
+**Status:** code done, unit-tested; live measurement pending (spec §7). Spec:
+`docs/specs/2026-10-13-thinking-models-and-timing.md` on the specs branch
+(PR #102); ADR-0039 is on that branch too, not yet on `main`.
+
+- Gemini default is `gemini-3.8-flash` again and the chain is
+  `gemini-3.8-flash` → `gemini-3.5-flash-lite`. `gemini-3.5-flash` had become an
+  alias of `gemini-3.6-flash`, which the old chain also listed, so one backend
+  was tried twice.
+- A profile's Gemini override must be a `gemini-*` id (same prefix rule as
+  OpenAI and Anthropic), and `thinkingLevel` is no longer sent to `gemini-1.*`
+  or `gemini-2.*`, which reject it. Flash-Lite gets nothing at `low` and the
+  level itself at `medium`/`high`.
+- OpenAI default moves to `gpt-6.1-sol` (owner answer, 2026-10-13); fallback
+  stays `gpt-6-luna`.
+- `ProviderRequest.reasoningEffort` accepts `high`, mapped one to one by the
+  Gemini, OpenAI and Anthropic providers. Nothing sends it yet: Explain keeps
+  `medium` until the timing PR, because `high` under today's 20 s per-model
+  budget would be cut off before it speaks.
+
+**Not done:** the timing PR; live Test of `gpt-6.1-sol` and `gemini-3.8-flash`.

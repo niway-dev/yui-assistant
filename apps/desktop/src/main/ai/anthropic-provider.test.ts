@@ -152,6 +152,16 @@ describe("createAnthropicProvider (ADR-0031)", () => {
     ]);
   });
 
+  it("passes high through as output_config.effort (ADR-0040)", async () => {
+    const { createAdapter, calls } = fakeAdapters({ "claude-sonnet-5-5": { answer: "deep" } });
+
+    await collectProviderResponse(
+      provider(createAdapter).sendToProvider({ ...request, reasoningEffort: "high" }),
+    );
+
+    expect(calls[0]?.modelOptions).toEqual({ output_config: { effort: "high" } });
+  });
+
   it("leaves the effort to Anthropic's own default when the request names none", async () => {
     const { createAdapter, calls } = fakeAdapters({ "claude-sonnet-5-5": { answer: "recap" } });
 
