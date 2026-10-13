@@ -37,24 +37,33 @@ export function firstChunkBudgetMs(
 }
 
 /**
- * The iterator's first result, or `"timeout"` if it takes longer than
- * `budgetMs`. The pending `next()` is left to settle on its own after a
- * timeout, with its rejection swallowed, since the attempt is abandoned.
+ * The iterator's first result, `"timeout"` if it takes longer than
+ * `budgetMs`, or `"aborted"` as soon as the caller's `signal` aborts (spec
+ * D1). The pending `next()` is left to settle on its own after either, with
+ * its rejection swallowed, since the attempt is abandoned.
  */
 async function withinBudget<T>(
   iterator: AsyncIterator<T>,
   budgetMs: number,
-): Promise<IteratorResult<T> | "timeout"> {
+  signal: AbortSignal | undefined,
+): Promise<IteratorResult<T> | "timeout" | "aborted"> {
+  if (signal?.aborted) return "aborted";
   const pending = iterator.next();
   pending.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   const timeout = new Promise<"timeout">((resolve) => {
     timer = setTimeout(() => resolve("timeout"), budgetMs);
   });
+  const aborted = new Promise<"aborted">((resolve) => {
+    onAbort = () => resolve("aborted");
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
   try {
-    return await Promise.race([pending, timeout]);
+    return await Promise.race([pending, timeout, aborted]);
   } finally {
     clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
   }
 }
 
@@ -273,6 +282,11 @@ export async function* runChat(
     }
   }
 
+  // `chat()` stops silently once aborted (no RUN_ERROR), which would read as
+  // a finished run here. An aborted stream ends without a terminal; the
+  // caller synthesises `cancelled` (ADR-0034 D2).
+  if (signal?.aborted) return;
+
   const usage = sumProviderUsage(turnUsages);
   yield {
     type: "done",
@@ -321,10 +335,11 @@ export async function* coalesceModels(options: {
       // wait (17 s for a `503` on 2026-10-05), so a silent one is given up on
       // while another model is left to try.
       const first =
-        next === undefined ? await iterator.next() : await withinBudget(iterator, options.budgetMs);
+        next === undefined
+          ? await iterator.next()
+          : await withinBudget(iterator, options.budgetMs, signal);
+      if (first === "aborted") return;
       if (first === "timeout") {
-        controller.abort();
-        void iterator.return?.(undefined)?.catch(() => {});
         log("warn", "provider.fallback", { model, nextModel: next, reason: "slow" });
         continue;
       }
@@ -357,6 +372,12 @@ export async function* coalesceModels(options: {
       }
     } finally {
       signal?.removeEventListener("abort", onCallerAbort);
+      // Every way out of an attempt — a normal finish, a fallback, a slow
+      // give-up, or a consumer that stopped pulling — aborts it and closes its
+      // stream, so no abandoned request keeps running (spec D1). Both are
+      // no-ops on an attempt that already finished.
+      controller.abort();
+      void iterator.return?.(undefined)?.catch(() => {});
     }
   }
 }

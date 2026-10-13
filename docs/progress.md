@@ -8190,3 +8190,25 @@ not been observed. Spec: `docs/specs/2026-10-13-thinking-models-and-timing.md`
 
 **Not done:** confirming the real wording of a Gemini spending-cap error; a
 misfire would show in the raw error that ADR-0027 already logs.
+
+## Answer stream reliability, PR 1: abort reaches the network (2026-10-13)
+
+**Status:** code done, unit-tested against fakes; not yet checked live (spec §6
+items 2–4: Stop during thinking closes the Gemini connection within ~1 s).
+
+First PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D1).
+
+- Gemini now receives the abort signal (`config.abortSignal`), stops between
+  chunks once aborted, and ends an aborted call without a `RUN_ERROR` or an
+  error record.
+- `withDeadlines` and the model chain's per-model wait race the abort, so
+  Cancel ends the run without waiting for the provider's next chunk or a
+  deadline.
+- Every way out of a chain attempt aborts it and closes its stream, and
+  `runProviderStream` aborts the provider's signal whenever the run ends, so
+  no abandoned request keeps streaming in the background.
+- `runChat` yields no `done` after an abort (ADR-0034's terminal-after-abort
+  rule); the caller synthesises `cancelled`.
+
+**Known limit:** Google documents that a client-side abort may still be billed
+(accepted by the owner).

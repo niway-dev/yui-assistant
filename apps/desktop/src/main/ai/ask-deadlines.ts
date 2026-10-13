@@ -55,6 +55,8 @@ export interface DeadlineOptions {
  * `onTimeout(kind)` and stops iterating — it does not itself abort anything;
  * the caller's `onTimeout` decides what "stop" means (here, `runAsk` aborts
  * its own controller, which is what actually cancels the HTTP request).
+ * An abort of `signal` is raced too, so it ends iteration at once even while
+ * the source's `next()` is still pending.
  */
 export function withDeadlines<T>(
   source: AsyncIterable<T>,
@@ -97,6 +99,15 @@ export function withDeadlines<T>(
     const startedAt = now();
     let iterator: AsyncIterator<T> | undefined;
 
+    // The third racer: a source that does not honour abort would otherwise
+    // hold a Cancel until its next chunk or a deadline (spec D1, I4).
+    let resolveAborted: (value: { kind: "aborted" }) => void = () => {};
+    const aborted = new Promise<{ kind: "aborted" }>((resolve) => {
+      resolveAborted = resolve;
+    });
+    const onAbort = () => resolveAborted({ kind: "aborted" });
+    options.signal.addEventListener("abort", onAbort, { once: true });
+
     try {
       iterator = source[Symbol.asyncIterator]();
       let first = true;
@@ -105,13 +116,18 @@ export function withDeadlines<T>(
       for (;;) {
         if (options.signal.aborted) return;
 
+        const pending = iterator.next();
+        // Left to settle on its own when another racer wins; its rejection
+        // belongs to an abandoned request.
+        pending.catch(() => {});
         const outcome = await Promise.race([
-          iterator.next().then((next) => ({ kind: "next" as const, next })),
+          pending.then((next) => ({ kind: "next" as const, next })),
           timeoutPromise.then((result) => ({ kind: "timeout" as const, result })),
+          aborted,
         ]);
 
         if (options.signal.aborted || timedOutKind !== null) return;
-        if (outcome.kind === "timeout") return;
+        if (outcome.kind !== "next") return;
         if (outcome.next.done) return;
 
         if (first) {
@@ -125,6 +141,7 @@ export function withDeadlines<T>(
       }
     } finally {
       disarm();
+      options.signal.removeEventListener("abort", onAbort);
       // Closes the source's own resources (e.g. an HTTP response body) on
       // every exit path, not just the ones today's callers happen to cover
       // by cancelling the underlying request themselves — a future source

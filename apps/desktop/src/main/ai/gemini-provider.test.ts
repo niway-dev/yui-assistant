@@ -570,6 +570,108 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
   });
 });
 
+describe("createGeminiProvider — abort reaches the network (spec D1)", () => {
+  async function portWith(
+    respond: (model: string) => Promise<AsyncIterable<GeminiStreamChunk>>,
+    firstChunkBudgetMs?: number,
+  ) {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const signals = new Map<string, AbortSignal | undefined>();
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          signals.set(params.model, params.config?.abortSignal);
+          return respond(params.model);
+        },
+      },
+    };
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+      ...(firstChunkBudgetMs !== undefined ? { firstChunkBudgetMs } : {}),
+    });
+    return { port, signals };
+  }
+
+  const request = {
+    model: "gemini-3.5-flash",
+    systemPrompt: "instructions",
+    messages: [{ role: "user" as const, content: "How do you fetch in React?" }],
+  };
+
+  /** A response that never sends anything and ignores abort, like a saturated model. */
+  const silent = () => new Promise<never>(() => {});
+
+  it("aborts the signal of an attempt given up on as slow", async () => {
+    const { port, signals } = await portWith(async (model) => {
+      if (model === "gemini-3.5-flash") return silent();
+      return streamOf([
+        { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] },
+      ]);
+    }, 20);
+
+    await collectProviderResponse(port.sendToProvider(request));
+
+    expect(signals.get("gemini-3.5-flash")?.aborted).toBe(true);
+  });
+
+  it("aborts the live attempt when its consumer stops early", async () => {
+    const { port, signals } = await portWith(async () =>
+      (async function* (): AsyncGenerator<GeminiStreamChunk> {
+        yield { candidates: [{ content: { parts: [{ text: "Use " }] } }] };
+        await new Promise<never>(() => {});
+      })(),
+    );
+
+    for await (const event of port.sendToProvider(request, new AbortController().signal)) {
+      if (event.type === "text-delta") break;
+    }
+
+    expect(signals.get("gemini-3.5-flash")?.aborted).toBe(true);
+  });
+
+  it("stops waiting on a silent model inside its budget as soon as the caller aborts", async () => {
+    const { port, signals } = await portWith(async () => silent(), 60_000);
+    const controller = new AbortController();
+
+    const events: string[] = [];
+    const run = (async () => {
+      for await (const event of port.sendToProvider(request, controller.signal)) {
+        events.push(event.type);
+      }
+    })();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    controller.abort();
+    await run;
+
+    expect(events).toEqual([]);
+    expect(signals.get("gemini-3.5-flash")?.aborted).toBe(true);
+    // The caller abort ended the chain; no further model was tried.
+    expect([...signals.keys()]).toEqual(["gemini-3.5-flash"]);
+  });
+
+  it("never yields done after its signal aborted (ADR-0034 D2)", async () => {
+    const controller = new AbortController();
+    const { port } = await portWith(async () =>
+      (async function* (): AsyncGenerator<GeminiStreamChunk> {
+        yield { candidates: [{ content: { parts: [{ text: "partial " }] } }] };
+        controller.abort();
+        yield { candidates: [{ content: { parts: [{ text: "more" }] }, finishReason: "STOP" }] };
+      })(),
+    );
+
+    const types: string[] = [];
+    for await (const event of port.sendToProvider(request, controller.signal)) {
+      types.push(event.type);
+    }
+
+    expect(types).not.toContain("done");
+    expect(types).not.toContain("error");
+  });
+});
+
 describe("createGeminiProvider — reasoning effort (2026-10-01)", () => {
   it("sends the requested thinking level to a Flash model and none to a Flash-Lite model", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
