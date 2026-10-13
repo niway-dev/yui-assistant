@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   collectProviderResponse,
+  ProviderCancelledError,
   isDoneEvent,
   isErrorEvent,
   isTextDeltaEvent,
@@ -124,5 +125,29 @@ describe("provider-port", () => {
         /without a done or error/,
       );
     });
+  });
+});
+
+describe("collectProviderResponse with a signal (spec D10)", () => {
+  it("reports cancellation, not a missing terminal, when its signal aborted", async () => {
+    const controller = new AbortController();
+    async function* stream(): AsyncGenerator<ProviderStreamEvent> {
+      yield { type: "text-delta", text: "partial" };
+      controller.abort();
+    }
+
+    await expect(
+      collectProviderResponse(stream(), { signal: controller.signal }),
+    ).rejects.toBeInstanceOf(ProviderCancelledError);
+  });
+
+  it("still reports a missing terminal when nothing aborted", async () => {
+    async function* stream(): AsyncGenerator<ProviderStreamEvent> {
+      yield { type: "text-delta", text: "partial" };
+    }
+
+    await expect(
+      collectProviderResponse(stream(), { signal: new AbortController().signal }),
+    ).rejects.toThrow(/without a done or error event/);
   });
 });

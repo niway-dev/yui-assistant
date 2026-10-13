@@ -351,6 +351,7 @@ type RunDigestFn = (
       sessionId: string,
       profile: DigestProfileForProvider,
     ) => Promise<ReasoningSessionResult>;
+    signal?: AbortSignal;
   },
 ) => Promise<DigestRunOutcome>;
 
@@ -394,6 +395,8 @@ export interface SessionManagerDeps {
 export class SessionManager {
   private current: SessionMetadata | null = null;
   private readonly inFlightDigests = new Set<string>();
+  /** One per detached digest run, so quitting the app can stop its provider call (spec D10). */
+  private readonly digestControllers = new Set<AbortController>();
 
   constructor(private readonly deps: SessionManagerDeps) {}
 
@@ -473,6 +476,8 @@ export class SessionManager {
     // that protects it across relaunches.
     if (this.inFlightDigests.has(sessionId)) return;
     this.inFlightDigests.add(sessionId);
+    const controller = new AbortController();
+    this.digestControllers.add(controller);
     this.deps.onDigestStarted?.(sessionId);
     try {
       const run = this.deps.runDigest ?? runSessionDigest;
@@ -480,11 +485,18 @@ export class SessionManager {
         sessionsRoot: this.deps.sessionsRoot,
         profilesRoot: this.deps.profilesRoot,
         resolveProvider: this.deps.resolveProvider,
+        signal: controller.signal,
       });
       this.deps.onDigestFinished?.(sessionId, outcome);
     } finally {
       this.inFlightDigests.delete(sessionId);
+      this.digestControllers.delete(controller);
     }
+  }
+
+  /** Stops every in-flight digest's provider call — app quit is the caller (spec D10). The attempt is recorded as failed and stays `pending`, so the next launch resumes it. */
+  abortDigests(): void {
+    for (const controller of this.digestControllers) controller.abort();
   }
 
   /**

@@ -168,13 +168,28 @@ export interface CollectedProviderResponse {
   usage?: ProviderUsage;
 }
 
+/**
+ * Thrown by {@link collectProviderResponse} when the stream stopped because
+ * its caller's signal aborted — a cancellation, not a malformed adapter. A
+ * port yields no terminal once aborted (ADR-0034 D2), so without the signal
+ * the two would read the same.
+ */
+export class ProviderCancelledError extends Error {
+  constructor() {
+    super("provider-port.ts: the request was cancelled");
+    this.name = "ProviderCancelledError";
+  }
+}
+
 export async function collectProviderResponse(
   events: AsyncIterable<ProviderStreamEvent>,
+  options: { signal?: AbortSignal } = {},
 ): Promise<CollectedProviderResponse> {
   const toolCalls: CollectedProviderResponse["toolCalls"] = [];
   const toolResults: CollectedProviderResponse["toolResults"] = [];
 
   for await (const event of events) {
+    if (options.signal?.aborted) throw new ProviderCancelledError();
     if (isTextDeltaEvent(event)) {
       // Deltas are for a live caller (streamed display); the `done` event's
       // own `text` field is the authoritative final text a well-behaved
@@ -206,5 +221,6 @@ export async function collectProviderResponse(
     }
   }
 
+  if (options.signal?.aborted) throw new ProviderCancelledError();
   throw new Error("provider-port.ts: stream ended without a done or error event");
 }

@@ -549,6 +549,27 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
     expect(digestWasStarted).toBe(true);
   });
 
+  it("abortDigests aborts the signal of an in-flight digest (spec D10: app quit)", async () => {
+    let digestSignal: AbortSignal | undefined;
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: (_sessionId, deps) => {
+        digestSignal = deps.signal;
+        return new Promise<DigestRunOutcome>(() => {});
+      },
+    });
+    await manager.startSession("interview");
+    await manager.closeSession();
+    await Promise.resolve();
+
+    expect(digestSignal?.aborted).toBe(false);
+    manager.abortDigests();
+    expect(digestSignal?.aborted).toBe(true);
+  });
+
   it("onDigestStarted fires synchronously-soon after close, without waiting for the digest to finish", async () => {
     const started: string[] = [];
     const manager = new SessionManager({

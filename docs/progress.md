@@ -7991,3 +7991,24 @@ applies ADR-0027 further and lifts its non-goal on `local-provider.ts`).
 - Each provider exposes its closed set of friendly sentences, and a test
   drives raw failures through each provider and checks every shown message is
   in that set.
+
+## Answer stream reliability, PR 7: the digest stream gets a signal and deadlines (2026-10-13)
+
+**Status:** code done, unit-tested; not checked live (no checklist item; quit
+the app during a digest and see the session stay `pending` for the next
+launch).
+
+Seventh PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D10).
+
+- `withDeadlines` moved to `@invisible-assistant/overlay-core/stream-deadlines`
+  (pure, unchanged); `ask-deadlines.ts` re-exports it.
+- The digest's provider call gets a run signal and the same deadline wrapper
+  as an Ask. Its values are provisional and equal to Explain's (60 s first
+  word, 120 s overall) until the thinking-models spec sets the digest's own.
+  A timeout or an abort ends the attempt as a recorded failure (status stays
+  `pending`, so the attempt cap and resume still apply), never a hang.
+- `collectProviderResponse` takes an optional signal and throws
+  `ProviderCancelledError` instead of "stream ended without a terminal" when
+  it was aborted.
+- `SessionManager` owns one controller per detached digest run and
+  `abortDigests()` stops them; app quit calls it.

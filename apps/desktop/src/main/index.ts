@@ -896,6 +896,7 @@ async function bootstrap(): Promise<void> {
     quitCoordinated = true;
     void askIpc.abortAll();
     recapIpc.abortAll();
+    sessionManager.abortDigests();
     void Promise.allSettled([
       transcriptionService.stop({ awaitChild: true }),
       localReasoning.stop(),
