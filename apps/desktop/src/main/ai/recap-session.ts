@@ -228,6 +228,9 @@ export async function* runRecap(
       outputTokens: chunkUsage?.outputTokens ?? null,
       totalTokens: chunkUsage?.totalTokens ?? null,
       cachedTokens: chunkUsage?.cachedTokens ?? null,
+      cacheWriteTokens: chunkUsage?.cacheWriteTokens ?? null,
+      reasoningTokens: chunkUsage?.reasoningTokens ?? null,
+      turns: chunkUsage?.turns ?? null,
     });
   }
 

@@ -36,7 +36,14 @@ export interface OpenaiProviderConfig {
 }
 
 /** OpenAI error codes and HTTP statuses, read exactly — never a word in the prose (spec D9). */
-const OPENAI_RATE_LIMITED = new Set(["429", "rate_limit_exceeded", "insufficient_quota"]);
+const OPENAI_RATE_LIMITED = new Set(["429", "rate_limit_exceeded"]);
+/**
+ * An empty account is not a per-model limit: the credit belongs to the
+ * account, so the fallback model would fail the same way (thinking-models
+ * spec 2026-10-13, D10). OpenAI says so in its error code, which the SDK's
+ * `APIError.code` carries and `@tanstack/ai` prefers over the HTTP status.
+ */
+const OPENAI_NO_CREDIT_CODE = "insufficient_quota";
 const OPENAI_RETIRED = new Set(["404", "model_not_found"]);
 const OPENAI_OVERLOADED = new Set(["500", "502", "503", "504", "server_error"]);
 
@@ -52,6 +59,7 @@ export function classifyOpenaiError(message: string, code?: string): ModelFailur
   const status = /^(\d{3})\b/.exec(message.trim())?.[1];
   const keys = [code, status].filter((key): key is string => key !== undefined);
   if (keys.some((key) => key === "400" || key === "invalid_request_error")) return "other";
+  if (keys.includes(OPENAI_NO_CREDIT_CODE)) return "other";
   if (keys.some((key) => OPENAI_RATE_LIMITED.has(key))) return "rate-limited";
   if (keys.some((key) => OPENAI_RETIRED.has(key))) return "retired";
   if (keys.some((key) => OPENAI_OVERLOADED.has(key))) return "overloaded";
@@ -63,6 +71,8 @@ export function classifyOpenaiError(message: string, code?: string): ModelFailur
  * which is logged (ADR-0027) and never shown in a live-call UI.
  */
 const OPENAI_BAD_KEY = "OpenAI rejected the API key. Check it in Settings.";
+const OPENAI_NO_CREDIT =
+  "OpenAI says this account is out of credit. Check billing at platform.openai.com.";
 const OPENAI_RATE_LIMITED_MESSAGE =
   "OpenAI has reached its request limit. Try again shortly, or check your plan and billing.";
 const OPENAI_RETIRED_MESSAGE =
@@ -72,6 +82,7 @@ const OPENAI_UNAVAILABLE = "OpenAI is unavailable right now. Try again in a mome
 /** Every sentence an OpenAI failure can be shown as (spec I6's closed set). */
 export const OPENAI_FRIENDLY_MESSAGES: readonly string[] = [
   OPENAI_BAD_KEY,
+  OPENAI_NO_CREDIT,
   OPENAI_RATE_LIMITED_MESSAGE,
   OPENAI_RETIRED_MESSAGE,
   OPENAI_UNAVAILABLE,
@@ -85,6 +96,7 @@ export function friendlyOpenaiError(
   if (code === "invalid_api_key" || code === "401" || /^401\b/.test(message.trim())) {
     return OPENAI_BAD_KEY;
   }
+  if (code === OPENAI_NO_CREDIT_CODE) return OPENAI_NO_CREDIT;
   switch (kind) {
     case "rate-limited":
       return OPENAI_RATE_LIMITED_MESSAGE;
