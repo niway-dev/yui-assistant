@@ -6,6 +6,8 @@ import { messages } from "@invisible-assistant/i18n";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
+import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
+import type { TranscriptionHealth } from "@shared/types";
 import { Widget, type WidgetProps } from "./widget";
 
 /** `renderWithProviders` always renders in `en` — read the copy through the same
@@ -393,7 +395,10 @@ describe("Widget — Yui's status", () => {
     const status = screen.getByTestId("widget-status");
     expect(status).toHaveAttribute("data-status", "transcribing");
     expect(status).toHaveTextContent(t.statusTranscribing);
-    expect(status).toHaveAccessibleName("Transcribing 3 segments — Stop would discard them");
+    // Stop no longer discards them: it waits, bounded, for the last words (spec D10).
+    expect(status).toHaveAccessibleName(
+      "Transcribing 3 segments — Stop waits up to 3 seconds for them",
+    );
   });
 
   it("shows Thinking once an ask starts streaming, even while segments are also transcribing", async () => {
@@ -478,5 +483,87 @@ describe("Widget — Yui's status", () => {
     await user.click(screen.getByRole("button", { name: "simulate-panel-shown" }));
 
     await waitFor(() => expect(status).toHaveAttribute("data-status", "listening"));
+  });
+});
+
+describe("Widget — transcription health (ADR-0035)", () => {
+  const health = (over: Partial<TranscriptionHealth>): TranscriptionHealth => ({
+    ...STOPPED_HEALTH,
+    channels: { mic: "live", system: "live" },
+    ...over,
+  });
+
+  it("never says Listening over a down engine", async () => {
+    installSessionApi();
+    await renderWidget(
+      widgetProps({ health: health({ state: "down", reason: "engine-crashed" }) }),
+    );
+
+    const status = screen.getByTestId("widget-status");
+    expect(status).toHaveAttribute("data-status", "down");
+    expect(status).toHaveTextContent(t.statusDown);
+    expect(status).not.toHaveTextContent(t.statusListening);
+  });
+
+  it("names a lost microphone in the collapsed label", async () => {
+    installSessionApi();
+    await renderWidget(
+      widgetProps({
+        health: health({
+          state: "degraded",
+          reason: "input-lost",
+          channels: { mic: "lost", system: "live" },
+        }),
+      }),
+    );
+
+    expect(screen.getByTestId("widget-status")).toHaveTextContent(t.statusMicLost);
+  });
+
+  it("explains a down state in plain words, with the one action that fixes it", async () => {
+    installSessionApi();
+    const onHealthAction = vi.fn();
+    const user = userEvent.setup();
+    await renderWidget(
+      widgetProps({
+        state: "expanded",
+        health: health({ state: "down", reason: "model-missing", action: "download-model" }),
+        onHealthAction,
+      }),
+    );
+
+    const notice = screen.getByTestId("widget-health");
+    expect(notice).toHaveTextContent(messages.en.transcription.reason.modelMissing);
+    await user.click(within(notice).getByRole("button", { name: t.healthActionDownload }));
+    expect(onHealthAction).toHaveBeenCalledWith("download-model");
+  });
+
+  it("says how much audio was missed while degraded", async () => {
+    installSessionApi();
+    await renderWidget(
+      widgetProps({
+        state: "expanded",
+        health: health({
+          state: "degraded",
+          reason: "falling-behind",
+          lost: { segments: 1, ms: 12_000, lastAt: 1 },
+        }),
+      }),
+    );
+
+    expect(screen.getByTestId("widget-health")).toHaveTextContent("Missed 12 s of audio");
+  });
+
+  it("says it is saving the last words after Stop", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ saving: true }));
+    expect(screen.getByTestId("widget-status")).toHaveTextContent(t.statusSaving);
+  });
+
+  it("shows no notice while live", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "expanded", health: health({ state: "live" }) }));
+
+    expect(screen.queryByTestId("widget-health")).not.toBeInTheDocument();
   });
 });

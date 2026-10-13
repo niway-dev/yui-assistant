@@ -121,6 +121,15 @@ describe("downloadParakeetModel", () => {
     expect(parakeetStagedBytes(catalog, modelDirectory)).toBe(60);
   });
 
+  it("counts the bytes of an in-progress .partial too, as its contract says", async () => {
+    corruptFile = "joiner.int8.onnx";
+    await run();
+    const staging = parakeetStagingDirectory(modelDirectory);
+    writeFileSync(join(staging, "joiner.int8.onnx.partial"), Buffer.from("j".repeat(4)));
+
+    expect(parakeetStagedBytes(catalog, modelDirectory)).toBe(64);
+  });
+
   it("reports a cancel and installs nothing", async () => {
     const controller = new AbortController();
     controller.abort();

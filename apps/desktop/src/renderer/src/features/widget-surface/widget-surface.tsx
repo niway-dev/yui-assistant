@@ -6,6 +6,7 @@ import { formatAccelerator } from "@renderer/features/settings/shortcut-accelera
 import { useSession } from "@renderer/features/session/session-context";
 import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
 import { Widget } from "@renderer/features/widget/widget";
+import type { HealthAction, TranscriptionHealth } from "@shared/types";
 import styles from "./widget-surface.module.css";
 import { useCutoffRequests } from "./use-cutoff-requests";
 import { useElapsed } from "./use-elapsed";
@@ -38,6 +39,28 @@ import { useWindowLayout } from "./use-window-layout";
  * session runs, so an Ask made while capture is paused gets its answer at once
  * instead of waiting on main's deadline.
  */
+/**
+ * What each health action does from the widget. The download and Settings
+ * live in the base app, so both show it without ending the session; a
+ * refused input opens the matching System Settings pane.
+ */
+function runHealthAction(action: HealthAction, health: TranscriptionHealth): void {
+  switch (action) {
+    case "download-model":
+    case "open-settings":
+      void window.api.app.showBase();
+      return;
+    case "open-permissions":
+      void window.api.permissions.openSystemSettings(
+        health.channels.mic === "denied" ? "microphone" : "screen",
+      );
+      return;
+    case "retry-engine":
+      void window.api.transcription.retry();
+      return;
+  }
+}
+
 export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
@@ -65,6 +88,9 @@ export function WidgetSurface() {
         onStop={() => void capture.stop()}
         elapsed={elapsed}
         processing={processing}
+        health={engine.health}
+        saving={capture.saving}
+        onHealthAction={(action) => runHealthAction(action, engine.health)}
         // The panel is an OS window, so its visibility is main's to report and
         // main's to change: this button, the panel's own collapse and the
         // `togglePanel` shortcut all reach the identical `router.togglePanel()`,

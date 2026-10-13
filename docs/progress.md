@@ -7867,3 +7867,213 @@ and first-word latency on the live API.
   `ASK_PREPARATION_LIMIT_MS`) while a session runs. Not measured.
 - The 2026-09-10 roadmap spec carries a dated amendment. No ADR made this
   decision, so none was amended.
+
+## Transcription reliability 1: observability and safe fixes (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec is pending.
+
+First PR of `docs/specs/2026-10-13-transcription-reliability.md` (§7 item 1).
+Nothing a person sees changes, except fewer dead ends.
+
+- New log records: `transcription.failed` (the raw reason, at `error`),
+  `transcription.segmentFailed` (channel, sequence, the engine's error under
+  `cause`), and `transcription.segmentScored` for every decoded segment, kept or
+  dropped, with its mean token log-prob and no text — the measurement ADR-0023
+  asks for before the -0.3 gate moves. `channel` joined the log allowlist.
+- Engine-neutral wording: a child exit reads "The transcription engine stopped
+  unexpectedly (exit code N)", and `transcription.ready` no longer logs a `vad`
+  field this engine does not have.
+- The readiness probe waits 250 ms between attempts instead of spinning, and a
+  spawn `error` (`ENOENT`, `EACCES`) now rejects the start instead of crashing
+  main as an uncaught exception.
+- `captureEngine.stop()` reports `speakingChannels: []` to main, and `fail()`
+  clears it, so the Thread line no longer keeps "speech in progress" after Pause.
+- A stored pre-ADR-0025 session (`local-whisper`) reads through the new
+  `readSessionSettings`, which normalises the retired mode, so its digest uses
+  the session's own reasoning mode instead of the global one.
+- Model download: a full-size `.partial` is hashed without a request; a `416`
+  is hashed too and restarts from zero on a mismatch; an oversize `.partial` is
+  deleted. `parakeetStagedBytes` now counts an in-progress `.partial`.
+
+## Transcription reliability 2: no lost or duplicated words (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec is pending.
+
+§7 item 2 of `docs/specs/2026-10-13-transcription-reliability.md`.
+
+- **VAD flush overlap fixed (D9).** A flush that consumed the whole open
+  segment went idle but kept the pre-roll ring, so continuing speech took
+  already-emitted frames as pre-roll. A test reproduced the audit's numbers
+  first (next segment at frame 58 after a flush through frame 69: 240 ms twice).
+  The channel now stays in `speech` with an empty segment from `cutoff + 1` and
+  the emitted frames leave the ring. `isSpeaking()` is false for an open
+  segment that holds only silence.
+- **Pause keeps the last words (§4.7, first half).**
+  `captureEngine.stop({ flush: true })` closes every open segment through its last frame, submits it,
+  tears down at once and resolves after main's ack. Pause uses it; the engine
+  keeps running while paused, so the segment is transcribed. Stop still
+  discards it until the drain lands (item 7).
+
+## Transcription reliability 3: one visible health state (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec is pending.
+Implements ADR-0035 (proposed in the spec PR, #102); `recovering` after an
+engine crash is unreachable until the supervisor lands (item 4).
+
+- New pure `overlay-core/transcription-health.ts`: `starting · live · degraded ·
+recovering · down · paused · stopped`, a closed `HealthReason` set, the
+  action each `down` reason offers, the 60 s `degraded` decay and the 3 s
+  stale-capture rule.
+- `TranscriptionService` derives it on every change and on a 1 s tick, logs
+  each transition (`transcription.health`), counts lost audio (overflow,
+  failed decode) and the last speech time, and broadcasts it inside
+  `TranscriptionEngineState.health`. A missing model, a missing engine, a mode
+  with no engine (`gemini-live`) and a crash each have their own reason.
+- Capture reports carry `running` and per-channel health, and a running capture
+  re-sends its report every second, so a silent capture owner reads as lost.
+- Widget: never "Listening" unless health is `live`; new priority (`down` first)
+  and labels ("Not transcribing", "Reconnecting…", "Missed some audio", "Mic
+  disconnected"); the expanded card explains the reason and offers Download,
+  Permissions or Settings. Retry waits for the supervisor's IPC.
+- Thread status line reads health and its reason keys, never `detail`.
+- `buildContextPreparation().prepare()` also returns the health snapshot; a
+  session with no run is never reported as a complete transcript, and no flush
+  is requested when no input is live.
+
+## Transcription reliability 4: supervised engine (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec (engine kill,
+crash loop, wedge, orphan) is pending. Implements ADR-0036 (proposed in #102).
+
+- The sherpa child is now a replaceable generation inside the session's run. A
+  crash after readiness, three failed decodes in a row, or two timed-out decodes
+  in a row restart it with 1 s / 5 s / 15 s backoff, keeping the run id, the
+  queue, the settle barrier's waiters and the capture binding. The in-flight
+  segment is retried once, then dropped. More than 3 restarts in 5 minutes →
+  `down` / `crash-loop`.
+- Every decode has a deadline: 4 s + half the audio, capped at 10 s.
+- `fail()` is terminal only for this generation: the run id stays the session's,
+  so the widget's new Retry (`transcription:retry`) revives it in place, and a
+  model download that finishes revives a `model-missing` session on its own.
+- Orphans: `<userData>/runtimes/sherpa-onnx.json` records the child's pid,
+  executable and start time and its owner's. The next run kills a leftover
+  child only when all of them match and the owner is gone
+  (`transcription.orphanReaped`); anything else is logged and left alone.
+- Logs: `transcription.restarted`, `transcription.retry`, the generation on
+  `transcription.ready`, and `decode-timeout` as a `segmentFailed` cause.
+
+## Transcription reliability 5: input liveness (2026-10-13)
+
+**Status:** code done, unit-tested with fake tracks, contexts and devices; the
+live checklist (USB unplug, AirPods, display unplug, sleep/wake) is pending.
+
+- Capture listens to each track's `ended` / `mute` / `unmute`, to
+  `devicechange`, to the `AudioContext`'s `statechange`, and runs a 1 s
+  frame-arrival watchdog (2 s without a frame = stalled). A lost input's open
+  segment is flushed and submitted, the channel reports `lost`, and it is
+  re-acquired with backoff (0.5 s, 2 s, 5 s, then every 10 s). A stalled context
+  is asked to resume and the run is rebuilt if it has not within 2 s.
+- **Capture stays on the microphone the session started with** (owner decision):
+  re-acquisition asks for that device id exactly, never the current default; a
+  device that leaves the OS list reads `lost` ("Mic disconnected") until it
+  returns. A lost system-audio display falls back to the primary display.
+- Exact-zero microphone frames for 10 s, or a track muted for 2 s, read `silent`.
+- Sleep and wake: main forwards `powerMonitor` `suspend` (flush) and `resume`
+  (one second later: rebuild) as `transcription:power-event`.
+- Capture reports carry `lastFrameAt` per channel (where a gap will begin).
+- **Bug fixed on the way:** a Resume started the rigs' sequences at 0 again for
+  the same engine run, and main refuses a seen sequence as a duplicate, so
+  speech after Pause → Resume was silently dropped until the count passed the
+  old one. Sequences now continue within an engine run, and Resume keeps the
+  pinned microphone.
+
+## Transcription reliability 6: source picker in the session toolbar (2026-10-13)
+
+**Status:** code done, unit-tested; not yet tried live with real devices.
+
+New item from the owner's answers to the transcription reliability spec: switch
+the microphone and the call-audio display during a session.
+
+- The expanded widget shows a **Microphone** row and turns its **Display** row
+  into a picker while capture is running. Choosing a microphone calls
+  `captureEngine.switchMic(deviceId)`: the new device is opened first (a device
+  that will not open leaves the current one untouched and says so), the open
+  segment is flushed and kept, sequences continue, and capture then stays on the
+  chosen device — a later re-acquisition asks for it, not the default. A pinned
+  device that left the OS list stays listed as "disconnected".
+- `captureEngine.switchDisplay(displayId)` does the same for system audio, and
+  a rebuild or re-acquisition keeps the chosen display.
+- A choice made while capture is paused applies when it resumes.
+
+## Transcription reliability 7: lost audio is a transcript gap (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist is pending. Implements
+ADR-0037 (proposed in #102); the owner chose durable events.
+
+- New durable `gap` event (`t`, `channel`, `durationMs`, `reason`): queue
+  overflow, a failed or timed-out decode, a segment dropped after a second
+  crash, audio swept or refused while the engine is down, an input that died
+  and frames that stopped (reported by capture: from the last frame before the
+  hole to the first one after). Adjacent gaps on a channel within 2 s are one
+  event; pending gaps are written when the run stops. Filter drops are not gaps.
+- The event log validates it. A reader now skips a well-formed event of an
+  unknown kind instead of failing the whole log, so a later kind will not make
+  this version call a session corrupt. Builds from before this PR still fail on
+  a log that contains a `gap`.
+- Thread: one muted row, "12 s of their audio not transcribed (transcription
+  was down)", and speech never merges across it. Transcript markdown: one line.
+  The model's bounded transcript and the digest: `[gap: 12 s of them not
+transcribed]` in turn order. How Ask/Explain/Recap phrase it is the
+  answer-stream spec's call.
+- Live/stored equivalence covers the new kind. Log: `transcription.gap`.
+
+## Transcription reliability 8: Stop keeps the last words; `gemini-live` gated (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist (Stop mid-sentence,
+`gemini-live` in Settings) is pending.
+
+- **Stop drains (owner decision on D10).** The widget's Stop flushes capture and
+  waits for the submissions to be acknowledged before the close IPC; main's
+  close then calls `transcriptionService.drain(3_000)` before `stop()`. What is
+  still queued or in flight after 3 s becomes a `session-closed` gap. The widget
+  reads "Saving the last words…" meanwhile, and the Stop warning now says Stop
+  waits up to 3 seconds. The quit path does not drain.
+- **`gemini-live` (owner decision).** Disabled in Settings, as it already was on
+  Home; Settings' transcription labels now name Parakeet instead of Whisper.
+  Home refuses to start a draft that inherited it, with the reason, and
+  `session:start` refuses it in main too, so no session starts on a mode
+  nothing implements. A stored value that reaches the engine anyway still reads
+  `down` / "not built yet".
+
+## Transcription reliability 9: echo ordering and turn boundaries (2026-10-13)
+
+**Status:** code done, unit-tested; speakers-versus-headphones Dice scores are
+still a live-test item, and 0.85 did not move.
+
+- Echo detection compares a mic turn with a system turn that starts up to 1.5 s
+  _later_: the channels' onsets differ by pre-roll and room noise.
+- The pump transcribes a queued system segment that started before the head mic
+  segment closed first, so the system copy of a sentence is known before its
+  mic echo is judged. Speech can land slightly out of audio order across
+  channels, which every reader already sorts away.
+- `mergeTurns` (the model's bounded transcript and Recap) ends a turn at
+  `t + durationMs` instead of the last event's start, and a same-speaker event
+  more than 30 s after the turn ends starts a new turn.
+
+## Transcription reliability 10: confidence-gate measurement harness (2026-10-13)
+
+**Status:** harness built and self-tested on a 3-clip MLS Spanish sample and the
+noise clips (not committed; not a measurement). The -0.3 gate has **not** been
+measured on Spanish yet and has not moved.
+
+- `tools/stt-bench/prepare-hf.ts` prepares MLS Spanish (`mls-es`) and Common
+  Voice 17 Spanish (`common-voice-es`, gated, needs `HF_TOKEN`) through the
+  Hugging Face datasets-server `/rows` API, recording the dataset revision the
+  audio came from in `manifest.json`. FLEURS `es_419` keeps its pinned archive.
+- `tools/stt-bench/gate-report.ts` reports, with the app's own
+  `meanTokenLogProb`, `filterHallucination` and `wordErrorRate`: false drops on
+  real speech, the score percentiles and their margin above -0.3, WER of kept
+  versus dropped segments, a threshold sweep, and a noise arm.
+- The recipe ("Is the confidence gate dropping real Spanish speech?") is in
+  `tools/stt-bench/README.md`. Any threshold change goes through an ADR-0023
+  amendment that cites a run.

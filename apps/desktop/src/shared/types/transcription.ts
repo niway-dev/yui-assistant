@@ -1,6 +1,18 @@
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { CAPTURE_CHANNELS, type CaptureChannel } from "./capture";
 import type { DiskSpaceCheck, DownloadProgress } from "./models";
+import type {
+  ChannelHealth,
+  TranscriptionHealth,
+} from "@invisible-assistant/overlay-core/transcription-health";
+
+export type {
+  ChannelHealth,
+  HealthAction,
+  HealthReason,
+  TranscriptionHealth,
+  TranscriptionHealthState,
+} from "@invisible-assistant/overlay-core/transcription-health";
 
 export const TRANSCRIPTION_ENGINE_STATUSES = ["stopped", "preparing", "ready", "error"] as const;
 export type TranscriptionEngineStatus = (typeof TRANSCRIPTION_ENGINE_STATUSES)[number];
@@ -77,6 +89,11 @@ export interface TranscriptionEngineState {
   /** Reported by the capture owner; open audio is not in queueDepth. */
   speakingChannels: CaptureChannel[];
   droppedCount: number;
+  /**
+   * The one health state every surface reads (ADR-0035): derived in main from
+   * this engine state and the capture owner's reports.
+   */
+  health: TranscriptionHealth;
 }
 
 /** Frozen at Ask activation in the renderer (spec §7): the last VAD frame index received per channel, and the wall clock at that instant. */
@@ -107,6 +124,13 @@ export function isCaptureCutoff(value: unknown): value is CaptureCutoff {
   );
 }
 
+/**
+ * Sleep and wake, from main's `powerMonitor`, for the capture owner: on
+ * `suspend` it closes what is open; on `resume` (sent a second after the OS
+ * event, when Chromium creates audio streams again) it rebuilds its inputs.
+ */
+export type PowerEvent = "suspend" | "resume";
+
 export interface FlushRequest {
   requestId: string;
   sessionId: string;
@@ -128,6 +152,30 @@ export interface CaptureStateReport {
   engineRunId: string;
   speakingChannels: CaptureChannel[];
   captureErrors: Record<CaptureChannel, string | null>;
+  /**
+   * Whether capture is running for this run; `false` after Pause, or when a
+   * start reached no input. Optional so an older sender still validates.
+   */
+  running?: boolean;
+  /** Each channel as capture sees it (spec §4.3). Optional for the same reason. */
+  channels?: Record<CaptureChannel, ChannelHealth>;
+  /** Epoch ms of each channel's last frame, `null` before its first — where a lost input's gap begins. */
+  lastFrameAt?: Record<CaptureChannel, number | null>;
+  /**
+   * Spans of a channel's audio that never arrived (ADR-0037): from the last
+   * frame before an input died or the context stalled to the first frame
+   * after. Main writes each as a transcript `gap`.
+   */
+  gaps?: CaptureGap[];
+}
+
+export const CAPTURE_GAP_REASONS = ["input-lost", "context-stalled"] as const;
+
+export interface CaptureGap {
+  channel: CaptureChannel;
+  startMs: number;
+  endMs: number;
+  reason: (typeof CAPTURE_GAP_REASONS)[number];
 }
 
 /** Test/benchmark only: main hands the renderer decoded fixture audio to feed the VAD instead of a microphone (env-gated, see `replay-fixtures.ts`). */

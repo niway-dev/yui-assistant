@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
-import { app, safeStorage, screen, shell, BrowserWindow } from "electron";
+import { app, powerMonitor, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import { IPC_CHANNELS, llmCatalogEntry, type AppSurface, type ReasoningMode } from "@shared/types";
@@ -38,6 +38,7 @@ import { registerSessionWindowIpc } from "./ipc/session-window.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
+import { registerPowerEvents } from "./ipc/power-events";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { registerTranscriptionModelIpc } from "./ipc/transcription-model.ipc";
 import { installLogging } from "./observability/install";
@@ -58,7 +59,7 @@ import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/glob
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
 import { loadReplayFixtures } from "./transcription/replay-fixtures";
 import { LOCAL_TRANSCRIPTION_MODES, transcriptionEngineInstalled } from "./transcription/engines";
-import { TranscriptionService } from "./transcription/transcription-service";
+import { STOP_DRAIN_MS, TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { gatherLayout, isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
 import { loadRenderer } from "./windows/load-renderer";
@@ -439,6 +440,11 @@ async function bootstrap(): Promise<void> {
   const transcriptionModel = registerTranscriptionModelIpc({
     userData,
     broadcast: broadcastToAllWindows,
+    // A session already running without the model is `down`; the download
+    // finishing revives it in place (ADR-0036). Declared below, called later.
+    onInstalled: () => {
+      transcriptionService.retryIfDown("model-missing");
+    },
   });
 
   // docs/execution-plan.md Phase 7: the live session thread — now backed by
@@ -478,6 +484,9 @@ async function bootstrap(): Promise<void> {
     appendAndBroadcast: (event) => threadIpc.appendAndBroadcast(event),
     onStateChanged: (state) => transcriptionIpc.broadcastState(state),
   });
+  // Sleep and wake reach the capture owner, which closes open audio before
+  // the lid shuts and rebuilds its inputs after (spec 2026-10-13 §4.3).
+  registerPowerEvents({ powerMonitor, broadcast: broadcastToAllWindows });
   const transcriptionIpc = registerTranscriptionIpc({
     service: transcriptionService,
     getReplayFixtures: () => loadReplayFixtures(process.env),
@@ -772,9 +781,18 @@ async function bootstrap(): Promise<void> {
       transcriptionService.start(sessionId);
       router.onSessionStarted();
     },
-    onClosing: () => {
+    // A session never starts on a transcription mode nothing implements
+    // (owner decision 2026-10-13: `gemini-live` is disabled, not removed).
+    transcriptionModeAvailable: (mode) =>
+      (LOCAL_TRANSCRIPTION_MODES as readonly string[]).includes(mode),
+    defaultTranscriptionMode: () => settings.get().transcriptionMode,
+    onClosing: async () => {
       askIpc.abortAll();
       recapIpc.abortAll();
+      // Stop waits, bounded, for the last words to be transcribed (owner
+      // decision on spec D10): what is still pending after 3 s is written
+      // down as a `session-closed` gap rather than discarded unseen.
+      await transcriptionService.drain(STOP_DRAIN_MS);
       return transcriptionService.stop();
     },
     onClosed: () => router.onSessionClosed(),

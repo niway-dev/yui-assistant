@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
 import type { TranscriptionEngineState } from "@shared/types";
 
 /**
@@ -15,6 +16,7 @@ const INITIAL: TranscriptionEngineState = {
   inFlight: false,
   speakingChannels: [],
   droppedCount: 0,
+  health: STOPPED_HEALTH,
 };
 
 /**
