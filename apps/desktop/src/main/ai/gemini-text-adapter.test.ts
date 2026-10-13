@@ -10,8 +10,11 @@
  */
 
 import { chat, toolDefinition } from "@tanstack/ai";
-import { describe, expect, it, vi } from "vitest";
+import type { TextOptions } from "@tanstack/ai";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { clearSinks, registerSink } from "../observability/log";
+import type { LogRecord } from "@shared/types/log";
 import { friendlyGeminiError, GeminiTextAdapter } from "./gemini-text-adapter";
 import type {
   GeminiGenerateContentParams,
@@ -266,5 +269,101 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
       }
     }
     expect(sawRunFinished).toBe(true);
+  });
+});
+
+/**
+ * A minimal `TextOptions` for driving `chatStream` directly, without
+ * `chat()`: `chat()` drops every chunk once its own signal is aborted, so only
+ * a direct call can see what the adapter itself yields after an abort.
+ */
+function directOptions(signal?: AbortSignal): TextOptions<Record<string, unknown>> {
+  const noop = () => {};
+  return {
+    model: "gemini-3.5-flash",
+    messages: [{ role: "user", content: "hi" }],
+    logger: { request: noop, provider: noop, errors: noop },
+    ...(signal ? { request: { signal } } : {}),
+  } as unknown as TextOptions<Record<string, unknown>>;
+}
+
+describe("GeminiTextAdapter — abort (spec D1)", () => {
+  afterEach(() => clearSinks());
+
+  it("hands the request's abort signal to generateContentStream", async () => {
+    const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
+      streamOf([{ candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] }]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.5-flash",
+    );
+    const controller = new AbortController();
+
+    const stream = chat({
+      adapter,
+      messages: [{ role: "user", content: "hi" }],
+      abortController: controller,
+    });
+    for await (const _event of stream) {
+      // drain
+    }
+
+    const signal = generateContentStream.mock.calls[0]?.[0].config?.abortSignal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    controller.abort();
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("yields nothing and logs no error when the stream fails because it was aborted", async () => {
+    const records: LogRecord[] = [];
+    registerSink({ name: "test", write: (record) => records.push(record) });
+    const controller = new AbortController();
+    const generateContentStream = vi.fn(async () =>
+      (async function* (): AsyncGenerator<GeminiStreamChunk> {
+        yield { candidates: [{ content: { parts: [{ text: "Use " }] } }] };
+        controller.abort();
+        throw new DOMException("This operation was aborted", "AbortError");
+      })(),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.5-flash",
+    );
+
+    const types: string[] = [];
+    for await (const chunk of adapter.chatStream(directOptions(controller.signal))) {
+      types.push(chunk.type);
+    }
+
+    expect(types).not.toContain("RUN_ERROR");
+    expect(types).not.toContain("RUN_FINISHED");
+    expect(adapter.lastFailure).toBeNull();
+    expect(records.filter((record) => record.level === "error")).toEqual([]);
+  });
+
+  it("stops between chunks once aborted, even if the SDK keeps delivering", async () => {
+    const controller = new AbortController();
+    const generateContentStream = vi.fn(async () =>
+      (async function* (): AsyncGenerator<GeminiStreamChunk> {
+        yield { candidates: [{ content: { parts: [{ text: "one " }] } }] };
+        controller.abort();
+        yield { candidates: [{ content: { parts: [{ text: "two" }] }, finishReason: "STOP" }] };
+      })(),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.5-flash",
+    );
+
+    const deltas: string[] = [];
+    const types: string[] = [];
+    for await (const chunk of adapter.chatStream(directOptions(controller.signal))) {
+      types.push(chunk.type);
+      if (chunk.type === "TEXT_MESSAGE_CONTENT") deltas.push(String(chunk.delta));
+    }
+
+    expect(deltas).toEqual(["one "]);
+    expect(types).not.toContain("RUN_FINISHED");
   });
 });

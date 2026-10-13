@@ -345,4 +345,65 @@ describe("runProviderStream", () => {
     });
     expect(removeSpy).toHaveBeenCalledExactlyOnceWith("abort", expect.any(Function));
   });
+
+  /**
+   * A provider that ignores its signal entirely (Gemini before it was handed
+   * `abortSignal`): Cancel must still end the run at once, not at the next
+   * chunk or the 20 s first-chunk deadline (spec I4).
+   */
+  it("yields cancelled at once when the caller aborts while a provider that ignores abort never yields", async () => {
+    vi.useFakeTimers();
+    try {
+      let providerSignal: AbortSignal | undefined;
+      const port: Pick<ProviderPort, "sendToProvider"> = {
+        sendToProvider: (_request, signal) => {
+          providerSignal = signal;
+          return {
+            [Symbol.asyncIterator]() {
+              return { next: () => new Promise<IteratorResult<ProviderStreamEvent>>(() => {}) };
+            },
+          };
+        },
+      };
+      const controller = new AbortController();
+      const iterator = runProviderStream({
+        port,
+        providerRequest: REQUEST,
+        signal: controller.signal,
+      })[Symbol.asyncIterator]();
+
+      const first = iterator.next();
+      await vi.advanceTimersByTimeAsync(0);
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(await first).toEqual({ done: false, value: { type: "cancelled" } });
+      expect(providerSignal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("aborts the signal it handed the provider when the consumer returns early", async () => {
+    let providerSignal: AbortSignal | undefined;
+    const port: Pick<ProviderPort, "sendToProvider"> = {
+      async *sendToProvider(_request, signal) {
+        providerSignal = signal;
+        yield { type: "text-delta", text: "partial" };
+        await new Promise<never>(() => {});
+      },
+    };
+    const controller = new AbortController();
+
+    for await (const _event of runProviderStream({
+      port,
+      providerRequest: REQUEST,
+      signal: controller.signal,
+    })) {
+      break;
+    }
+
+    expect(providerSignal?.aborted).toBe(true);
+    expect(controller.signal.aborted).toBe(false);
+  });
 });

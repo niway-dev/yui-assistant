@@ -143,5 +143,10 @@ export async function* runProviderStream(
     // Runs on every exit path, including a consumer breaking or throwing out
     // of its own loop early — see the doc comment above.
     signal.removeEventListener("abort", onCallerAbort);
+    // A run that ended for any reason — including a consumer that stopped
+    // pulling without aborting `signal` — stops the provider's request too,
+    // rather than leaving it to stream into nothing (spec D1). A no-op after a
+    // normal finish.
+    runController.abort();
   }
 }

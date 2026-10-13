@@ -289,6 +289,11 @@ export class GeminiTextAdapter implements AnyTextAdapter {
     const threadId = options.threadId ?? runId;
     const messageId = `${runId}-msg`;
     const functionDeclarations = toGeminiFunctionDeclarations(options.tools);
+    // `chat()` hands its abort signal over as `request.signal`. Passed on to
+    // the SDK so Cancel and a given-up chain attempt close the connection
+    // instead of waiting for Gemini's next chunk (spec D1). Google notes the
+    // service may still bill the request; the owner accepted that.
+    const signal = options.request?.signal ?? undefined;
     this.lastFailure = null;
 
     try {
@@ -306,11 +311,15 @@ export class GeminiTextAdapter implements AnyTextAdapter {
             : {}),
           ...(functionDeclarations.length > 0 ? { tools: [{ functionDeclarations }] } : {}),
           ...thinkingConfigFor(this.model, this.reasoningEffort),
+          ...(signal ? { abortSignal: signal } : {}),
         },
       });
 
-      yield* this.processStream(stream, { runId, threadId, messageId, logger });
+      yield* this.processStream(stream, { runId, threadId, messageId, logger, signal });
     } catch (error) {
+      // An abort is the caller's own ending, not a provider failure: no
+      // terminal, no error record (ADR-0034 D2).
+      if (signal?.aborted) return;
       this.lastFailure = classifyGeminiError(error);
       const message = friendlyGeminiError(error);
       // `friendlyGeminiError` is a UI concern: it deliberately collapses
@@ -339,9 +348,15 @@ export class GeminiTextAdapter implements AnyTextAdapter {
       candidates?: Array<{ content?: { parts?: unknown[] }; finishReason?: string }>;
       usageMetadata?: GeminiUsageMetadata;
     }>,
-    ctx: { runId: string; threadId: string; messageId: string; logger: TextOptions["logger"] },
+    ctx: {
+      runId: string;
+      threadId: string;
+      messageId: string;
+      logger: TextOptions["logger"];
+      signal: AbortSignal | undefined;
+    },
   ): AsyncIterable<AdapterYieldChunk> {
-    const { runId, threadId, messageId, logger } = ctx;
+    const { runId, threadId, messageId, logger, signal } = ctx;
     let hasEmittedRunStarted = false;
     let hasEmittedTextMessageStart = false;
     let accumulatedContent = "";
@@ -353,6 +368,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
     let lastUsageMetadata: GeminiUsageMetadata | undefined;
 
     for await (const chunk of stream) {
+      if (signal?.aborted) return;
       logger.provider("provider=gemini", { chunk });
 
       if (chunk.usageMetadata) lastUsageMetadata = chunk.usageMetadata;
