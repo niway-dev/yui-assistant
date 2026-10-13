@@ -299,6 +299,27 @@ describe("captureEngine", () => {
     expect(engine.getSnapshot().speakingChannels).toEqual([]);
   });
 
+  /**
+   * `stop()` cleared its own copy and never told main, so after Pause the
+   * Thread line kept "speech in progress" for a session nobody was capturing.
+   */
+  it("stop() tells main nothing is being spoken any more", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start(RUN);
+    for (let i = 0; i < 5; i += 1) h.taps["mic"]!(loud);
+    expect(h.state.captureStateReports.at(-1)?.speakingChannels).toEqual(["mic"]);
+
+    engine.stop();
+    await flushMicrotasks();
+
+    expect(h.state.captureStateReports.at(-1)).toMatchObject({
+      sessionId: "s1",
+      engineRunId: "run",
+      speakingChannels: [],
+    });
+  });
+
   it("markCutoff freezes the last received frame index; flush submits through it and keeps later audio open", async () => {
     const h = harness();
     engine = h.engine;

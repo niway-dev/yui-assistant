@@ -42,7 +42,16 @@ export interface StartSherpaServerOptions {
   /** Test seam, mirroring `StartWhisperServerOptions.command`. */
   command?: { file: string; argsPrefix: string[] };
   findFreePort?: () => Promise<number>;
+  /** Test seam: one readiness attempt against the server's URL. */
+  probe?: (url: string, timeoutMs: number) => Promise<boolean>;
 }
+
+/**
+ * The pause between readiness attempts. A refused connection fails at once,
+ * so without it the loop spins for the whole ~8 s model load (the 2026-09-04
+ * pipeline spec's whisper rule, carried over).
+ */
+export const READINESS_PROBE_INTERVAL_MS = 250;
 
 /**
  * The signed app's own copy first (ADR-0024), then the development install
@@ -179,19 +188,35 @@ export async function startSherpaServer(
   });
 
   let exitCode: number | null = null;
+  let spawnError: Error | null = null;
   const exited = new Promise<number | null>((resolve) => {
     child.once("exit", (code) => {
       exitCode = code;
       resolve(code);
     });
   });
+  // A spawn failure (`ENOENT`, `EACCES`) is emitted as `error` on the child,
+  // and an `error` with no listener is thrown as an uncaught exception in
+  // main. Caught here, it fails this start like any other start failure.
+  child.once("error", (error) => {
+    spawnError = error;
+  });
+  const failure = (): Error | null => {
+    const tail = stderrTail.join("").trim();
+    if (spawnError) return new Error(`sherpa-onnx server could not start: ${spawnError.message}`);
+    if (exitCode !== null) return new Error(`sherpa-onnx server exited with ${exitCode}: ${tail}`);
+    return null;
+  };
 
   const url = `ws://127.0.0.1:${port}`;
+  const attempt = options.probe ?? probe;
+  let first = true;
   while (Date.now() < deadline) {
-    if (exitCode !== null) {
-      throw new Error(`sherpa-onnx server exited with ${exitCode}: ${stderrTail.join("").trim()}`);
-    }
-    if (await probe(url, 2_000)) {
+    if (!first) await new Promise((r) => setTimeout(r, READINESS_PROBE_INTERVAL_MS));
+    first = false;
+    const failed = failure();
+    if (failed) throw failed;
+    if (await attempt(url, 2_000)) {
       return {
         pid: child.pid ?? -1,
         port,
@@ -207,6 +232,8 @@ export async function startSherpaServer(
       };
     }
   }
+  const failed = failure();
+  if (failed) throw failed;
   child.kill("SIGKILL");
   throw new Error(`sherpa-onnx server was not ready in time: ${stderrTail.join("").trim()}`);
 }

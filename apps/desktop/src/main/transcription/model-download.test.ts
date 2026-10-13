@@ -224,6 +224,53 @@ describe("downloadModel", () => {
     expect(readFileSync(join(dir, `${entry.file}.partial`)).length).toBe(16);
   });
 
+  /**
+   * The app quit between the last write and the rename (or while hashing):
+   * the `.partial` already holds every byte, and asking for `bytes=<size>-`
+   * only earns a `416` — which used to fail every retry for ever.
+   */
+  it("hashes a full-size partial without a request and renames it into place", async () => {
+    writeFileSync(join(dir, `${entry.file}.partial`), body);
+    const outcome = await downloadModel(opts());
+    expect(rangeHeaders).toEqual([]);
+    expect(servedBytes).toBe(0);
+    expect(outcome).toEqual({ status: "done", path: join(dir, entry.file) });
+    expect(existsSync(join(dir, `${entry.file}.partial`))).toBe(false);
+  });
+
+  it("restarts from zero when a full-size partial does not hash", async () => {
+    writeFileSync(join(dir, `${entry.file}.partial`), corrupted);
+    const outcome = await downloadModel(opts());
+    expect(outcome).toEqual({ status: "done", path: join(dir, entry.file) });
+    expect(readFileSync(join(dir, entry.file)).equals(body)).toBe(true);
+  });
+
+  it("treats a 416 as 'nothing left to fetch': hashes, and restarts from zero on a mismatch", async () => {
+    writeFileSync(join(dir, `${entry.file}.partial`), body.subarray(0, 10));
+    const requests: Array<string | null> = [];
+    const outcome = await downloadModel(
+      opts({
+        fetchImpl: (async (_url: unknown, init?: RequestInit) => {
+          const range = (init?.headers as Record<string, string> | undefined)?.Range ?? null;
+          requests.push(range);
+          if (range) return new Response(null, { status: 416 });
+          return fetch(baseUrl, init);
+        }) as typeof fetch,
+      }),
+    );
+    expect(requests).toEqual(["bytes=10-", null]);
+    expect(outcome).toEqual({ status: "done", path: join(dir, entry.file) });
+    expect(readFileSync(join(dir, entry.file)).equals(body)).toBe(true);
+  });
+
+  it("deletes a partial larger than the file and starts over", async () => {
+    writeFileSync(join(dir, `${entry.file}.partial`), Buffer.concat([body, body]));
+    const outcome = await downloadModel(opts());
+    expect(rangeHeaders).toEqual([]);
+    expect(outcome).toEqual({ status: "done", path: join(dir, entry.file) });
+    expect(readFileSync(join(dir, entry.file)).equals(body)).toBe(true);
+  });
+
   it("does not time out a transfer that keeps sending", async () => {
     const outcome = await downloadModel(opts({ stallTimeoutMs: 1_000 }));
     expect(outcome).toEqual({ status: "done", path: join(dir, entry.file) });

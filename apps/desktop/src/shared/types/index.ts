@@ -107,7 +107,7 @@ export type {
   AskStreamEvent,
   ProviderStreamEvent,
 } from "./ask";
-export { isSessionSettings } from "./session";
+export { isSessionSettings, readSessionSettings } from "./session";
 export type {
   CurrentSession,
   DigestRunOutcome,

@@ -189,7 +189,7 @@ describe("TranscriptionService lifecycle", () => {
     await flush();
     expect(s.getState()).toMatchObject({
       status: "error",
-      detail: expect.stringContaining("exited unexpectedly"),
+      detail: "The transcription engine stopped unexpectedly (exit code 1)",
     });
     expect(s.submit(segment({ engineRunId: run })).accepted).toBe(false);
   });
@@ -248,7 +248,7 @@ describe("TranscriptionService lifecycle", () => {
     );
   });
 
-  it("logs whether the speech gate is on once the engine is ready", async () => {
+  it("logs the engine and model once the engine is ready, with no speech-gate field it does not have", async () => {
     const records: LogRecord[] = [];
     registerSink({ name: "transcription-ready-test", write: (r) => records.push(r) });
     try {
@@ -259,7 +259,6 @@ describe("TranscriptionService lifecycle", () => {
       expect(records.find((r) => r.event === "transcription.ready")?.fields).toEqual({
         engine: "local-parakeet",
         model: "large-v3-turbo",
-        vad: false,
       });
     } finally {
       clearSinks();
@@ -275,6 +274,87 @@ describe("TranscriptionService lifecycle", () => {
     handle.resolveExited(0);
     await flush();
     expect(s.getState()).toMatchObject({ status: "stopped", detail: null });
+  });
+});
+
+describe("TranscriptionService observability", () => {
+  let records: LogRecord[];
+  beforeEach(() => {
+    records = [];
+    registerSink({ name: "transcription-observability-test", write: (r) => records.push(r) });
+  });
+  afterEach(() => clearSinks());
+
+  it("logs fail() with its raw reason before anything is made friendly", async () => {
+    const s = service();
+    s.start("s1");
+    await flush();
+    await flush();
+    handle.resolveExited(9);
+    await flush();
+    expect(records.find((r) => r.event === "transcription.failed")).toMatchObject({
+      level: "error",
+      fields: { reason: "The transcription engine stopped unexpectedly (exit code 9)" },
+    });
+  });
+
+  it("logs every failed decode with its channel, sequence and error", async () => {
+    const c = controlledPort();
+    const s = service({}, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run, channel: "mic", sequence: 4 }));
+    await flush();
+    c.rejectNext();
+    await flush();
+    await flush();
+    expect(records.find((r) => r.event === "transcription.segmentFailed")).toMatchObject({
+      level: "warn",
+      fields: { channel: "mic", sequence: 4, consecutiveFailures: 1, cause: "http 500" },
+    });
+  });
+
+  it("scores every decoded segment, kept or dropped, without its text", async () => {
+    const c = controlledPort();
+    const s = service({}, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run, sequence: 0 }));
+    await flush();
+    c.resolveNextWith({
+      text: "hola a todos",
+      language: "es",
+      segments: [{ text: "hola a todos", meanTokenLogProb: -0.12 }],
+    });
+    await flush();
+    await flush();
+    expect(records.find((r) => r.event === "transcription.segmentScored")?.fields).toEqual({
+      channel: "system",
+      durationMs: 1_000,
+      chars: 12,
+      meanTokenLogProb: -0.12,
+      kept: true,
+      reason: null,
+    });
+  });
+
+  it("clears the speaking channels when the engine fails, so no stale 'speech in progress' survives", async () => {
+    const s = service();
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.reportCaptureState({
+      sessionId: "s1",
+      engineRunId: run,
+      speakingChannels: ["mic"],
+      captureErrors: { mic: null, system: null },
+    });
+    expect(s.getState().speakingChannels).toEqual(["mic"]);
+    handle.resolveExited(1);
+    await flush();
+    expect(s.getState().speakingChannels).toEqual([]);
   });
 });
 

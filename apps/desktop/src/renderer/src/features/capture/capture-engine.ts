@@ -729,12 +729,16 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       delete rigs.system;
       void context?.close();
       context = null;
+      // Told to main while the run's identity is still known: once `session`
+      // is cleared nothing can report for it, and main would keep showing
+      // "speech in progress" for audio nobody is capturing.
+      publish({ speakingChannels: [] });
+      reportCaptureState();
       publish({
         isRunning: false,
         isStarting: false,
         micLevel: 0,
         systemLevel: 0,
-        speakingChannels: [],
         session: null,
       });
       recompute();

@@ -240,16 +240,12 @@ export class TranscriptionService {
       // causes, which is expected, not a failure.
       void handle.exited.then((code) => {
         if (!run.invalidated && this.run === run) {
-          this.fail(run, `whisper-server exited unexpectedly with code ${code}`);
+          this.fail(run, `The transcription engine stopped unexpectedly (exit code ${code})`);
         }
       });
-      // Whether the Silero speech gate is on is invisible in the transcript
-      // itself, so it is recorded here, once per engine run (ADR-0016).
-      log("info", "transcription.ready", {
-        engine: run.mode,
-        model: resolution.modelId,
-        vad: resolution.vadModelPath !== null,
-      });
+      // Which engine and checkpoint a session actually ran is invisible in the
+      // transcript itself, so it is recorded here, once per engine run.
+      log("info", "transcription.ready", { engine: run.mode, model: resolution.modelId });
       this.setStatus("ready");
       void this.pump(run);
     } catch (error) {
@@ -258,7 +254,12 @@ export class TranscriptionService {
   }
 
   private fail(run: Run, message: string): void {
+    // The raw reason, before any surface makes it friendly (ADR-0027): the
+    // status line shows `detail`, but only this record survives the session.
+    log("error", "transcription.failed", { engine: run.mode, reason: message });
     this.detail = message;
+    // Nothing is transcribing any more, so nothing is "in progress" either.
+    this.speakingChannels = [];
     this.setStatus("error");
     run.invalidated = true;
     run.inFlight?.abort.abort();
@@ -507,6 +508,19 @@ export class TranscriptionService {
         },
         run.recentThem,
         {
+          // Every score, kept or dropped: the margin real speech keeps above
+          // the -0.3 gate is the measurement ADR-0023 asks for before any
+          // tuning, and drops alone cannot show it. No text, only its length.
+          onScored: (scored) => {
+            log("info", "transcription.segmentScored", {
+              channel: segment.channel,
+              durationMs: segment.closedAt - segment.startedAt,
+              chars: scored.chars,
+              meanTokenLogProb: scored.meanTokenLogProb ?? null,
+              kept: scored.kept,
+              reason: scored.reason,
+            });
+          },
           // The drop itself is the thing to watch while the confidence
           // threshold is calibrated on twelve clips (ADR-0023): a transcript
           // with a hole in it says nothing about why.
@@ -528,8 +542,18 @@ export class TranscriptionService {
     } catch (error) {
       if (run.invalidated) return;
       run.consecutiveFailures += 1;
+      const message = error instanceof Error ? error.message : String(error);
+      log("warn", "transcription.segmentFailed", {
+        channel: segment.channel,
+        sequence: segment.sequence,
+        durationMs: segment.closedAt - segment.startedAt,
+        consecutiveFailures: run.consecutiveFailures,
+        // The engine's own error (a socket close, an abort), never transcript
+        // text — logged raw, before the status line makes it friendly.
+        cause: message,
+      });
       this.settle(run, segment, true);
-      this.detail = `Transcription failed: ${error instanceof Error ? error.message : String(error)}`;
+      this.detail = `Transcription failed: ${message}`;
       if (run.consecutiveFailures >= this.failureLimit) {
         this.fail(run, `${this.failureLimit} consecutive transcription failures — engine stopped`);
         return;

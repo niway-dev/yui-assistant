@@ -43,6 +43,9 @@ export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   // Which transcription engine a run started with (ADR-0017) — one of a
   // closed set of mode strings, never free text.
   "engine",
+  // `mic` or `system`, and a transcript gap's or health state's closed-set
+  // name (spec 2026-10-13 transcription reliability): never free text.
+  "channel",
   "mode",
   "profileSlug",
   "reasoningMode",

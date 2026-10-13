@@ -7867,3 +7867,30 @@ and first-word latency on the live API.
   `ASK_PREPARATION_LIMIT_MS`) while a session runs. Not measured.
 - The 2026-09-10 roadmap spec carries a dated amendment. No ADR made this
   decision, so none was amended.
+
+## Transcription reliability 1: observability and safe fixes (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec is pending.
+
+First PR of `docs/specs/2026-10-13-transcription-reliability.md` (§7 item 1).
+Nothing a person sees changes, except fewer dead ends.
+
+- New log records: `transcription.failed` (the raw reason, at `error`),
+  `transcription.segmentFailed` (channel, sequence, the engine's error under
+  `cause`), and `transcription.segmentScored` for every decoded segment, kept or
+  dropped, with its mean token log-prob and no text — the measurement ADR-0023
+  asks for before the -0.3 gate moves. `channel` joined the log allowlist.
+- Engine-neutral wording: a child exit reads "The transcription engine stopped
+  unexpectedly (exit code N)", and `transcription.ready` no longer logs a `vad`
+  field this engine does not have.
+- The readiness probe waits 250 ms between attempts instead of spinning, and a
+  spawn `error` (`ENOENT`, `EACCES`) now rejects the start instead of crashing
+  main as an uncaught exception.
+- `captureEngine.stop()` reports `speakingChannels: []` to main, and `fail()`
+  clears it, so the Thread line no longer keeps "speech in progress" after Pause.
+- A stored pre-ADR-0025 session (`local-whisper`) reads through the new
+  `readSessionSettings`, which normalises the retired mode, so its digest uses
+  the session's own reasoning mode instead of the global one.
+- Model download: a full-size `.partial` is hashed without a request; a `416`
+  is hashed too and restarts from zero on a mismatch; an oversize `.partial` is
+  deleted. `parakeetStagedBytes` now counts an in-progress `.partial`.
