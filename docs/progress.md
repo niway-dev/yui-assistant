@@ -7809,6 +7809,25 @@ deadline before Flash-Lite could start. ADR-0026 amended.
 
 **Not done:** falling back from one cloud provider to the other.
 
+## Transcription and dev tooling cleanup (2026-10-07)
+
+**Status:** code done, unit-tested; the `setup:local` refusal exercised for
+real with `--assume-free 1` against an empty user-data directory.
+
+- The Whisper-only `no_speech_prob` filter branch is gone: `noSpeechProb`,
+  `noSpeechProbThreshold` and the `no-speech-prob` reason no longer exist in
+  `transcript-filter.ts`, `transcription-port.ts` or the shared fixtures. It
+  was measured inert (baseline §4) and, since ADR-0025, produced by no engine.
+  The fixtures that used it now exercise Parakeet's per-token confidence at the
+  spike's measured values. ADR-0023 amended.
+- `setup:local` checks disk space before any download or build. It sums the
+  language model and the Parakeet checkpoint files still to fetch (crediting a
+  resumable LLM `.partial`, and counting the full size for `--llm-file`, which
+  copies), applies `disk-space.ts`'s margin once for the whole run, and refuses
+  with the artifacts, required and free amounts, and paths
+  (`scripts/local-setup-disk.ts`). The engine archive (~18 MB) and the
+  llama.cpp build tree in `mktemp -d` are still not counted, per the roadmap.
+
 ## Anthropic as a third cloud reasoning provider (2026-10-13)
 
 **Status:** code done, unit-tested against the real adapter with a fake Messages

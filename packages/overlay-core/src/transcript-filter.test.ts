@@ -95,42 +95,15 @@ describe("filterHallucination", () => {
     });
   });
 
-  it("keeps ordinary speech with no noSpeechProb given", () => {
+  it("keeps ordinary speech with no engine signal given", () => {
     const result = filterHallucination({ text: "Let's move on to the next agenda item" });
     expect(result).toEqual({ keep: true });
-  });
-
-  it("drops a segment at exactly the noSpeechProb threshold (>= 0.6)", () => {
-    const result = filterHallucination({
-      text: "hello there, genuinely something",
-      noSpeechProb: 0.6,
-    });
-    expect(result).toEqual({ keep: false, reason: "no-speech-prob" });
-  });
-
-  it("keeps a segment just under the noSpeechProb threshold", () => {
-    const result = filterHallucination({
-      text: "hello there, genuinely something",
-      noSpeechProb: 0.59,
-    });
-    expect(result).toEqual({ keep: true });
-  });
-
-  it("drops on noSpeechProb even for text that looks like real speech", () => {
-    const result = filterHallucination({ text: "I think we should proceed", noSpeechProb: 0.95 });
-    expect(result.keep).toBe(false);
-    expect(result.reason).toBe("no-speech-prob");
-  });
-
-  it("checks noSpeechProb before the text-based checks (reason reflects the first rule that fired)", () => {
-    const result = filterHallucination({ text: "[BLANK_AUDIO]", noSpeechProb: 0.9 });
-    expect(result.reason).toBe("no-speech-prob");
   });
 
   it("respects a fully custom config", () => {
     const result = filterHallucination(
       { text: "beep boop" },
-      { noSpeechProbThreshold: 0.5, meanTokenLogProbThreshold: -0.3, junkPhrases: ["beep boop"] },
+      { meanTokenLogProbThreshold: -0.3, junkPhrases: ["beep boop"] },
     );
     expect(result).toEqual({ keep: false, reason: "junk-phrase" });
   });
@@ -159,9 +132,9 @@ describe("filterHallucination", () => {
     });
 
     it("treats an absent value as no opinion, not as zero", () => {
-      // Whisper reports no such signal. Defaulting it to 0 would read as
-      // perfect confidence; defaulting it low would delete every Whisper
-      // segment. Absent must simply not decide.
+      // An engine without the signal reports nothing. Defaulting it to 0
+      // would read as perfect confidence; defaulting it low would delete
+      // every one of that engine's segments. Absent must simply not decide.
       expect(filterHallucination({ text: "Real speech." })).toEqual({ keep: true });
     });
 
@@ -190,14 +163,16 @@ describe("filterHallucination", () => {
     expect(DEFAULT_TRANSCRIPT_FILTER_CONFIG.meanTokenLogProbThreshold).toBeLessThan(-0.091);
   });
 
-  it("the default config's threshold matches D25 (0.6)", () => {
-    expect(DEFAULT_TRANSCRIPT_FILTER_CONFIG.noSpeechProbThreshold).toBe(0.6);
+  it("has no Whisper-only no_speech_prob threshold any more", () => {
+    // Measured inert (baseline §4) and produced by no engine since ADR-0025;
+    // removed 2026-10-07. Its return would need a signal that actually fires.
+    expect(DEFAULT_TRANSCRIPT_FILTER_CONFIG).not.toHaveProperty("noSpeechProbThreshold");
   });
 });
 
 describe("filterHallucination — shared fixtures (also consumed by bench/hallucination-bench.ts)", () => {
-  it.each(HALLUCINATION_FIXTURES)("$label", ({ text, noSpeechProb, expectedKeep }) => {
-    const result = filterHallucination({ text, noSpeechProb });
+  it.each(HALLUCINATION_FIXTURES)("$label", ({ text, meanTokenLogProb, expectedKeep }) => {
+    const result = filterHallucination({ text, meanTokenLogProb });
     expect(result.keep).toBe(expectedKeep);
   });
 });

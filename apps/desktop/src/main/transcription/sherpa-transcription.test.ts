@@ -38,13 +38,10 @@ describe("sherpa transcription wire format", () => {
     });
   });
 
-  it("reports one segment with no no_speech_prob, which this engine does not have", () => {
+  it("reports one segment carrying the engine's per-token confidence", () => {
     expect(parseSherpaResult(JSON.stringify({ text: " Yeah. ", ys_log_probs: [-0.1] }))).toEqual({
       text: "Yeah.",
-      // `noSpeechProb` stays absent — this engine has no such field. Its own
-      // confidence signal is `meanTokenLogProb`, and the two are not the same
-      // measurement (`transcription-port.ts`).
-      segments: [{ text: "Yeah.", noSpeechProb: undefined, meanTokenLogProb: -0.1 }],
+      segments: [{ text: "Yeah.", meanTokenLogProb: -0.1 }],
       language: undefined,
     });
   });
@@ -69,7 +66,6 @@ describe("sherpa transcription wire format", () => {
       const parsed = parseSherpaResult(raw);
       expect(parsed.segments).toHaveLength(1);
       expect(parsed.segments[0]?.meanTokenLogProb).toBeCloseTo(-0.00222775, 8);
-      expect(parsed.segments[0]?.noSpeechProb).toBeUndefined();
     });
 
     it("offers no opinion when the field is absent, empty or not numbers", () => {
