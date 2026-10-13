@@ -19,6 +19,7 @@ import {
   resolveDisabledChromiumFeatures,
 } from "./capture/system-audio-strategy";
 import { resolvePinnedUserDataPath } from "./infrastructure/pinned-user-data";
+import { quitWithDevParent } from "./infrastructure/quit-with-dev-parent";
 import { SettingsStore } from "./infrastructure/settings-store";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerAskIpc } from "./ipc/ask.ipc";
@@ -921,6 +922,8 @@ async function bootstrap(): Promise<void> {
 
 void app.whenReady().then(() => {
   electronApp.setAppUserModelId(APP_ID);
+  // A `bun run dev` whose terminal is closed must not live on as an orphan.
+  quitWithDevParent({ isPackaged: app.isPackaged, quit: () => app.quit() });
 
   // F12 toggles DevTools in dev; Cmd/Ctrl+R is ignored in production.
   app.on("browser-window-created", (_event, window) => optimizer.watchWindowShortcuts(window));
