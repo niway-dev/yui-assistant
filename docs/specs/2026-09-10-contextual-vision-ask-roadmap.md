@@ -16,6 +16,13 @@
 > `ask-session.ts`, not as an instruction the model is asked to honour: a
 > General Ask assembles no notes, history, checklist or transcript, and never
 > requests a capture cutoff.
+>
+> **Amendment 2026-10-13.** Enter and the primary button now send a _context_
+> Ask; General Ask is the secondary button, "Ask without call context". Seen
+> live: a typed question answered "I can't see the conversation" while the
+> Thread showed a transcript. The data-flow boundary above is unchanged; only
+> the default mode moved. The "Enter sends a General Ask" wording below is the
+> original P1 design and no longer describes the build.
 
 ## Why this exists
 
