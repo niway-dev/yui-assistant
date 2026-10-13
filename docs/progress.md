@@ -48,7 +48,7 @@ plan and `docs/adr/` for the decisions behind each choice.
   what this product ships; `packages/web-ui` (used only by the inert
   `apps/web-hono`) keeps its own MIT declaration untouched.
 - `package.json#scripts.verify` — `oxlint --deny-warnings && oxfmt --check . &&
-  bun run check-types && bun run test`. Wired into `.husky/pre-push` (replacing
+bun run check-types && bun run test`. Wired into `.husky/pre-push` (replacing
   the previous lint-then-silently-reformat hook, which never ran type-checks or
   tests before a push at all). _Superseded by ADR-0020 (2026-09-24): `verify`
   is now lint + format check + package build + check-types with no tests,
@@ -66,7 +66,7 @@ plan and `docs/adr/` for the decisions behind each choice.
   as a real gate without immediately tripping on unrelated template
   scaffolding: `packages/infra-db/src/enums/index.ts` deleted (genuinely
   unreferenced — not in that package's `exports` map); `packages/domain/src/
-  constants/index.ts` given a real placeholder export instead of being deleted,
+constants/index.ts` given a real placeholder export instead of being deleted,
   because `packages/domain`'s `exports` map declares `./constants` as public
   API.
 
@@ -165,7 +165,7 @@ items existed), `app/i18n-root.tsx` + `theme.tsx`, `ui/*`.
   renderer cannot reach Node (`typeof window.require`/`window.process` are
   both `"undefined"`); a real `invoke` across the preload bridge returns the
   packaged app's version. `package.json` gained `test:e2e` (`bun run build &&
-  playwright test`); `.github/workflows/ci-desktop.yml` gained per-OS E2E
+playwright test`); `.github/workflows/ci-desktop.yml` gained per-OS E2E
   steps (Linux: `xvfb-run` + `playwright install-deps chromium` +
   `--no-sandbox`, added only under `CI`), per
   `general-knowledge/monorepos/pr-checks.md`.
@@ -196,10 +196,10 @@ items existed), `app/i18n-root.tsx` + `theme.tsx`, `ui/*`.
   `shell-page.test.tsx`).
 - `cd apps/desktop && bun run test:e2e` — builds, then `playwright test`:
   **1 passed** — `e2e/app.spec.ts:21:5 › the built app opens a window whose
-  renderer cannot reach Node`. Run against the real `out/main/index.js`, not
+renderer cannot reach Node`. Run against the real `out/main/index.js`, not
   the dev server.
 - `bun run verify` (root: `oxlint --deny-warnings && oxfmt --check . &&
-  bun run check-types && bun run test`) — clean, exit 0, across all 10
+bun run check-types && bun run test`) — clean, exit 0, across all 10
   type-checked and 6 tested workspace packages/apps.
 - Fuses: not just configured — **read back from the actual signed packaged
   binary**. `bun run package:dev` (`electron-builder --dir`) produced
@@ -253,7 +253,7 @@ items existed), `app/i18n-root.tsx` + `theme.tsx`, `ui/*`.
 ### Not yet exercised
 
 - Windows/Linux E2E in CI — written per `general-knowledge/monorepos/
-  pr-checks.md`'s documented pattern, but this environment has no Windows or
+pr-checks.md`'s documented pattern, but this environment has no Windows or
   Linux hardware to run it on directly (per the environment constraint
   recorded in Phase 0). It will run for real the next time this branch's CI
   executes.
@@ -307,7 +307,7 @@ process tree, not a human's own interactive Terminal session):
    `setContentProtection`'s wiring.
 2. **No window spawned by this process tree can obtain real OS focus**,
    regardless of method tried: `BrowserWindow.focus()`, `app.focus({steal:
-   true})` (the strongest activation request Electron exposes), and even an
+true})` (the strongest activation request Electron exposes), and even an
    _external_ `osascript`/System Events "set frontmost" command aimed at the
    Electron process from outside it — all three left `isFocused()` reading
    `false`. This is a real, active, logged-in macOS session (confirmed via
@@ -378,7 +378,7 @@ record of it.
   `setVisibleOnAllWorkspaces(true, {visibleOnFullScreen:true})` →
   `setAlwaysOnTop(true, 'screen-saver', 1)` → `setSkipTaskbar(true)`. macOS:
   `setAlwaysOnTop(true)` → `setVisibleOnAllWorkspaces(true,
-  {visibleOnFullScreen:true})` → `setHiddenInMissionControl(true)`. Linux: no
+{visibleOnFullScreen:true})` → `setHiddenInMissionControl(true)`. Linux: no
   call list is named by the spec; Electron's own docs (consulted directly,
   never the old repository) scope `setContentProtection`,
   `setSkipTaskbar` and `setHiddenInMissionControl` to macOS/Windows only, so
@@ -413,7 +413,7 @@ record of it.
     `BrowserWindow`. Checks `systemPreferences.getMediaAccessStatus('screen')`
     on macOS before attempting anything; on `granted`, captures
     `desktopCapturer.getSources({types:['screen'], thumbnailSize: <real
-    display resolution>})`, saves the primary display's thumbnail as a PNG,
+display resolution>})`, saves the primary display's thumbnail as a PNG,
     and writes a JSON status report. Communicates with the test only via env
     vars and a result file (never argv — Playwright/Chromium can prepend
     debugging flags to `process.argv`, making positional parsing unreliable).
@@ -439,7 +439,7 @@ record of it.
     `capturePipelineSane`); **3** the control-build negative case includes
     the marker (same gate); **4a** `hide()`/`showInactive()` correctly
     toggle `isVisible()`, and the restored window reads `isFocused() ===
-    false` (always runs — this specific assertion is meaningful regardless
+false` (always runs — this specific assertion is meaningful regardless
     of `windowActivationAvailable`, since `showInactive()` is documented to
     never request focus in the first place); **4b** the comparative
     "the other app never loses focus" claim, including during a real capture
@@ -777,7 +777,7 @@ rather than rediscover them:
   `platformOverlayActions(platform)`'s shape exactly — takes platform as data,
   never reads `process.platform` itself.
 - `overlay/overlay-move.ts` (+ `.test.ts`, new) — `computeOverlayMove(direction,
-  current, workAreaSize)`, the pure "10% of the work area" arithmetic, kept
+current, workAreaSize)`, the pure "10% of the work area" arithmetic, kept
   separate from `overlay-window.ts` for the same reason
   `platform-overlay-actions.ts` and `content-protection-gate.ts` stay pure:
   unit-testable without a live `BrowserWindow`.
@@ -863,7 +863,7 @@ their built output), not assumed from docs — ADR-0010 flagged this as
 unconfirmed by a single canonical example, and it turned out to matter:
 
 - `useHotkeyRecorder(options): { isRecording, recordedHotkey, startRecording,
-  stopRecording, cancelRecording }` — the method names are
+stopRecording, cancelRecording }` — the method names are
   `startRecording`/`stopRecording`/`cancelRecording`, not the shorter
   `start`/`stop`/`cancel` ADR-0010's own research guessed at (those are the
   _core_ `HotkeyRecorder` class's method names; the React hook wraps them
@@ -977,7 +977,7 @@ unconfirmed by a single canonical example, and it turned out to matter:
   become i18n message keys. Confirmed empirically that a plain `string` type
   does not satisfy `useTranslations()`'s own `t()` signature (a real
   `tsc` error on the first attempt, not a guess) — `MessageKeys<Messages,
-  NestedKeyOf<Messages>>`, both re-exported from `use-intl` (already a
+NestedKeyOf<Messages>>`, both re-exported from `use-intl` (already a
   direct dependency of `@invisible-assistant/i18n`), is the exact type `t()`
   itself is checked against, so this field now gets the identical
   compile-time guarantee a literal `t("...")` call gets.
@@ -1024,7 +1024,7 @@ unconfirmed by a single canonical example, and it turned out to matter:
   worktree at the same commit, so it could not be checked out a second time.
   A new local branch (`phase-3-work`) was created at the exact same commit
   (`bd4b0e0`, `phase-3-shortcuts-clickthrough`'s own tip) via `git checkout
-  -b phase-3-work bd4b0e0`, so this phase's work sits on identical history —
+-b phase-3-work bd4b0e0`, so this phase's work sits on identical history —
   content-wise indistinguishable from continuing directly on
   `phase-3-shortcuts-clickthrough`. Flagged here in case the branch name
   itself is unexpected when this diff is reviewed.
@@ -1221,7 +1221,7 @@ Mirroring Phase 2's own precedent (a real, separate-process capture-probe, not a
   warnings for a handful of `CapturePanel`/`ShellPage`-mounting tests that turbo's own concurrency model
   exposes but a direct `bun run test`/`bunx vitest run` inside `apps/desktop` does not** (confirmed by
   running the exact same suite both ways, repeatedly). All 171 tests pass either way, and `bun run
-  verify`'s exit code is 0 either way — this is noise in stderr, not a failing assertion — but it is flagged
+verify`'s exit code is 0 either way — this is noise in stderr, not a failing assertion — but it is flagged
   here rather than silently ignored, since it was not fully root-caused. A future contributor chasing test
   suite polish, not correctness, could look at whether turbo's task runner sets an env var (e.g. a
   different `NODE_ENV`) that changes Vitest/React's own act-environment detection.
@@ -1238,7 +1238,7 @@ app now uses, yes. Decision recorded in `docs/adr/0011-macos-system-audio-under-
 
 - "The raw `node_modules/.bin/electron` binary carries no `Info.plist` at all" — wrong. The `.bin`
   shim was inspected, not the bundle it launches: `node_modules/.bun/electron@44.1.1/…/Electron.app/
-  Contents/Info.plist` **does** carry `NSAudioCaptureUsageDescription` (and `NSMicrophoneUsageDescription`).
+Contents/Info.plist` **does** carry `NSAudioCaptureUsageDescription` (and `NSMicrophoneUsageDescription`).
   The missing-key hypothesis for the dev failure was therefore false; the failure has a different cause
   (below).
 - The failure mode is a thrown `NotAllowedError: Permission denied by system`, not the "dead/silent
@@ -1288,14 +1288,14 @@ app now uses, yes. Decision recorded in `docs/adr/0011-macos-system-audio-under-
   now true by construction, in dev and packaged alike — two permissions, one `permissions:check`.
 - `src/renderer/src/features/capture/capture-state.ts` — `isPermissionRefusal` (spec'd `NotAllowedError`,
   matched by name across realms) and `describeAcquisitionError` (a `DOMException` is not `instanceof
-  Error` in every realm; the message is what the platform said, never `Name: message`).
+Error` in every realm; the message is what the platform said, never `Name: message`).
 - `use-capture.ts` — a refusal from the real attempt marks that channel `denied` (re-tested on the
   next Start, never remembered); if no wanted channel was acquired, the panel stays stopped with the
   errors visible — Start is the retry. Plus the refocus re-check from earlier in the day.
 - `onboarding-flow.tsx` — re-checks the current step on refocus (the "Open System Settings" path has
   no in-app click to hang a re-check off); "Grant" is shown only while there is something to grant.
 - Identity: `electron-builder.yml` `appId: com.invisibleassistant.desktop` / `productName: Invisible
-  Assistant` (+ `APP_ID`), replacing the template placeholders, and a real icon (`build/icon.{icns,ico,png}`,
+Assistant` (+ `APP_ID`), replacing the template placeholders, and a real icon (`build/icon.{icns,ico,png}`,
   `resources/icon.png`, source in `build/icon-source.svg`) — so the packaged app is recognisable in
   System Settings' privacy lists. `bun run dev:capture-visible` wires the existing dev-only
   `OVERLAY_DISABLE_CONTENT_PROTECTION=1` gate for screenshots of the overlay itself.
@@ -1457,7 +1457,7 @@ not just claimed in a comment.
   of "what the model reads" while leaving it in the raw array untouched (N7). The Dice-vs-subset
   distinction D23 itself argues for is directly tested with real, hand-computed numbers, not just
   trusted: a genuine "repeat the question back" case (`"and how was your day"` against `"so tell me
-  about your day, how was your day at work today"`) scores 0.4444 (well below threshold, correctly
+about your day, how was your day at work today"`) scores 0.4444 (well below threshold, correctly
   not flagged), while a near-identical one-word-differing echo scores 0.875 (correctly flagged).
 - `src/transcript-filter.ts` (+ `.test.ts`, 38 tests) — D25: drops on `no_speech_prob >= 0.6`
   (checked first, before any text-based rule), a whole-segment bracketed/parenthesised/asterisked
@@ -1508,7 +1508,7 @@ All commands below were run for real, output pasted verbatim (trimmed only where
    nothing else running.
 4. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`, including
    `@invisible-assistant/overlay-core:test` — `Test Files 11 passed (11)` / `Tests 190 passed
-   (190)` — the exact same 190 as the standalone run, run as part of the monorepo this time.
+(190)` — the exact same 190 as the standalone run, run as part of the monorepo this time.
 5. **`bun run verify` (root)** — real exit code `0` (checked via `$?` after a non-piped run, not
    assumed from a piped `tail`): `Tasks: 11 successful, 11 total`, `Cached: 11 cached, 11 total`,
    `>>> FULL TURBO`.
@@ -1792,7 +1792,7 @@ numbers_ are the one piece of upstream expression named in ADR-0002, and nothing
   `DesktopApi.profiles` surface (`list`/`get`/`create`/`updateDocument`/`updateChecklist`/
   `updateNote`/`deleteNote`/`delete`/`isLocked`).
 - `src/main/ipc/profiles.ipc.ts` (new, + `.test.ts`) — `registerProfilesIpc({ profilesRoot,
-  isSessionActive })`. Every handler validates its input (`isValidProfileSlug`/`isValidNoteFilename` —
+isSessionActive })`. Every handler validates its input (`isValidProfileSlug`/`isValidNoteFilename` —
   the exact same regexes `profile.ts` itself enforces, checked a second, independent time before any
   filesystem call) before touching `@invisible-assistant/overlay-core/profile` at all — ids only,
   never raw paths, matching every prior phase's validate-before-touching-Electron convention.
@@ -1809,8 +1809,8 @@ numbers_ are the one piece of upstream expression named in ADR-0002, and nothing
   itself — every mutating call rejected with a `locked` result while `isSessionActive()` reports
   `true`, while `list`/`get` are proven to stay unaffected.
 - `src/main/index.ts` (`bootstrap()`) — now `async`; awaits `bootstrapDefaultProfiles(join(userData,
-  "profiles"))` before registering `registerProfilesIpc({ profilesRoot, isSessionActive: () => false
-  })`. The two call sites that invoke `bootstrap()` (`app.whenReady()` and the macOS `activate`
+"profiles"))` before registering `registerProfilesIpc({ profilesRoot, isSessionActive: () => false
+})`. The two call sites that invoke `bootstrap()` (`app.whenReady()` and the macOS `activate`
   re-launch path) both now `void` it, since neither needs to block on its completion.
 - `src/preload/index.ts` — bridges the nine new channels; no logic, matching this file's existing
   "thin `invoke` wrapper only" convention.
@@ -1992,14 +1992,14 @@ All commands below were run for real, output pasted verbatim (trimmed only where
 4. **`cd apps/desktop && bun run build`** — `electron-vite build` succeeds: main 222.98 kB, preload
    8.22 kB, renderer 0.73 kB HTML + 14.10 kB CSS + 738.51 kB JS.
 5. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`; `desktop:test` — `Test Files 25 passed
-   (25)` / `Tests 199 passed (199)` (28 new since Phase 4's own count of 171: 9 for
+(25)` / `Tests 199 passed (199)` (28 new since Phase 4's own count of 171: 9 for
    `use-autosave-region.ts`, 12 for `profiles.ipc.ts`, 7 for `profiles-page.tsx`).
 6. **`bun run verify` (root)** — real exit code `0` (checked via `$?`, not assumed from piped
    output): `Tasks: 7 successful, 7 total`.
 7. **The N8 stable-prefix pinning test, in isolation**
    (`cd packages/overlay-core && bunx vitest run src/payload.test.ts --reporter=verbose`) — all 11
    tests pass, five of them under the `"N8 pinning test — the stable prefix never depends on the
-   clock or the conversation"` describe block specifically: the byte-identical-prefix-across-two-
+clock or the conversation"` describe block specifically: the byte-identical-prefix-across-two-
    different-volatile-calls pin; a check that the prefix contains none of the volatile call's own
    content; the same pin re-run against content derived from two real, 5ms-apart `Date.now()` calls;
    and the negative control (the deliberately-broken local stand-in) proving the pin's own two
@@ -2007,7 +2007,7 @@ All commands below were run for real, output pasted verbatim (trimmed only where
 8. **`cd apps/desktop && bun run test:e2e`** (Phase 1's smoke test) — `1 passed`, against the real
    built app with `registerProfilesIpc`/the new "Profiles" tab wired into `bootstrap()`/`app.tsx`.
 9. **The manual-convergence check** — `profile.test.ts`'s `"hand-edit / app-edit convergence (Phase 6
-   exit criterion)"` block: a profile folder built entirely with plain `fs` calls (no `createProfile`
+exit criterion)"` block: a profile folder built entirely with plain `fs` calls (no `createProfile`
    involved) is read back through `readProfileDocument`/`readChecklist` — the same functions the
    editor's IPC layer calls — and every field matches what was hand-written; the same profile is then
    edited through `writeProfileDocument` (as the editor would), and the disk file reflects exactly
@@ -2131,13 +2131,13 @@ projection, which is used exactly as Phase 5 left it):
 
 - `src/screenshot-ref.ts` (+ `.test.ts`) — the pure helpers behind the manual-screenshot
   relative-reference scheme: `SCREENSHOTS_DIR_NAME` ("screenshots"), `buildScreenshotFilename(t,
-  randomToken)`, `buildScreenshotImageRef(filename)` (always forward-slash, never `path.join`, so the
+randomToken)`, `buildScreenshotImageRef(filename)` (always forward-slash, never `path.join`, so the
   reference stays portable), and `isPlausibleRelativeImageRef` — a structural sanity check rejecting
   an absolute path, a Windows drive-letter path, a backslash, or a `data:` URI. Used both
   defensively (`apps/desktop`'s screenshot-store, before an event is ever built) and directly in the
   new event-log test below.
 - `src/event-log.test.ts` — extended with a new describe block, `"screen events never carry base64
-  into the log (Phase 7 exit criterion)"`: appends a real manual-screenshot `ScreenEvent` (built via
+into the log (Phase 7 exit criterion)"`: appends a real manual-screenshot `ScreenEvent` (built via
   `buildScreenshotImageRef`) through the real `createEventLogWriter`, reads the **raw** JSONL line
   back off disk, and asserts it contains no `data:`/`base64` substring and stays under 200 bytes — a
   real PNG's base64 encoding, even a tiny one, runs to thousands of characters, so this is a
@@ -2154,7 +2154,7 @@ so it cannot live in the pure package):
 
 - `src/main/capture/screenshot-capture.ts` (new) — `captureScreenshot(preferredDisplayId)`: a _still
   image_ (never audio) of the preference-selected display via `desktopCapturer.getSources({types:
-  ["screen"], thumbnailSize: <the target display's real resolution>})` — `thumbnailSize` deliberately
+["screen"], thumbnailSize: <the target display's real resolution>})` — `thumbnailSize` deliberately
   set to the real display size, since `desktopCapturer`'s default "thumbnail" is a small preview, not
   a usable screenshot. Reuses Phase 4's own `matchScreenSource` (`display-sources.ts`) for the
   string-vs-number `display_id` matching rather than duplicating it, per the task's own instruction to
@@ -2176,7 +2176,7 @@ so it cannot live in the pure package):
   to, wrapping Phase 5's real `createEventLogWriter`/`readEventLog`. See "The placeholder session
   boundary" below.
 - `src/main/ipc/thread.ipc.ts` (new, + `.test.ts`, 6 tests) — `registerThreadIpc({eventLog,
-  screenshotsRoot, getCaptureDisplayId})`: `thread:get-events`, `thread:capture-screenshot` (capture ->
+screenshotsRoot, getCaptureDisplayId})`: `thread:get-events`, `thread:capture-screenshot` (capture ->
   save PNG -> build a `screen` event whose `imageRef` is **always** `saved.imageRef`, the relative
   path `screenshot-store.ts` returns, never the buffer or a data URI -> append -> broadcast),
   `thread:get-screenshot` (reads a file, returns a transient `data:` URL for display only — never
@@ -2197,7 +2197,7 @@ so it cannot live in the pure package):
   **not** define its own DTO layer — `SessionEvent` is already exactly what crosses the IPC boundary:
   plain, JSON-serializable data with no revision/conflict concerns to translate, unlike profiles);
   `THREAD_NAVIGATE_ACTIONS`/`ThreadNavigateAction` (`"previous-answer" | "next-answer" | "scroll-up" |
-  "scroll-down"` — what the main process broadcasts when a navigation shortcut fires, since it has no
+"scroll-down"` — what the main process broadcasts when a navigation shortcut fires, since it has no
   DOM of its own to scroll or bubble to focus).
 - `src/shared/types/shortcuts.ts` — five new `SHORTCUT_ACTIONS` entries and their
   `SHORTCUT_DEFINITIONS` (accelerators confirmed directly against Electron `v44.1.1`'s own
@@ -2241,7 +2241,7 @@ so it cannot live in the pure package):
   invent a lookup this phase has nothing to back it with.
 - `thread-view.tsx` / `.module.css` (+ three test files, 15 tests total — see below) — `ThreadView`,
   the pure/`forwardRef` projector+renderer: `useMemo(() => projectThread(events, options), [events,
-  options])`, then one dispatcher (`ThreadRowView`, an exhaustive `switch` with a compile-time `never`
+options])`, then one dispatcher (`ThreadRowView`, an exhaustive `switch` with a compile-time `never`
   check) handing off to the five leaf components above. Exposes a `ThreadViewHandle`
   (`scrollBy`/`focusPreviousAnswer`/`focusNextAnswer`) imperatively rather than through props,
   specifically so the component's _rendered output_ stays a pure function of `events`/`options` alone
@@ -2432,15 +2432,15 @@ All commands below were run for real, output pasted verbatim (trimmed only where
 4. **`cd apps/desktop && bun run build`** — `electron-vite build` succeeds: main 236.66 kB, preload
    10.38 kB, renderer 0.73 kB HTML + 17.65 kB CSS + 757.05 kB JS.
 5. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`; `desktop:test` — `Test Files 38 passed
-   (38)` / `Tests 258 passed (258)` (59 new since Phase 6's own count of 199: 20 main-process tests —
+(38)` / `Tests 258 passed (258)` (59 new since Phase 6's own count of 199: 20 main-process tests —
    `screenshot-store.test.ts` 10, `session-event-log.test.ts` 4, `thread.ipc.test.ts` 6 — plus 38
    renderer tests across ten new `features/thread/*.test.{ts,tsx}` files, plus small additions to
    six pre-existing shortcut-fixture test files forced by the five new `SHORTCUT_ACTIONS` entries).
 6. **`bun run verify` (root)** — exit `0`: `Tasks: 7 successful, 7 total`, `>>> FULL TURBO` on the
    confirming re-run.
 7. **The live/stored-render-equivalence test, in isolation** (`cd apps/desktop && bunx vitest run
-   --project renderer src/renderer/src/features/thread/thread-view.equivalence.test.tsx
-   --reporter=verbose`):
+--project renderer src/renderer/src/features/thread/thread-view.equivalence.test.tsx
+--reporter=verbose`):
 
    ```
    ✓ |renderer| src/renderer/src/features/thread/thread-view.equivalence.test.tsx > ThreadView — live and stored render identically from the same events (Phase 7 exit criterion) > renders byte-identical markup whether events arrive one at a time or are read back from a real JSONL file 50ms
@@ -2450,7 +2450,7 @@ All commands below were run for real, output pasted verbatim (trimmed only where
    ```
 
 8. **The "screenshots never enter the event log as base64" test, in isolation** (`cd
-   packages/overlay-core && bunx vitest run src/event-log.test.ts --reporter=verbose`) — all 35 tests
+packages/overlay-core && bunx vitest run src/event-log.test.ts --reporter=verbose`) — all 35 tests
    pass, including both new ones:
 
    ```
@@ -3450,7 +3450,7 @@ Beyond the four scoping decisions made up front (see "Scope, decided before writ
 - **`SessionManager.eventLog`/`getScreenshotsRoot()` as live, re-resolved surfaces rather than swapping
   the object `thread.ipc.ts`/`ask-session.ts` hold onto.** Both take the exact same `{append, readAll}`
   shape Phase 7/8 already defined; only `screenshotsRoot`'s type changed (`string` -> `() => string |
-  null`), and `thread.ipc.ts`'s own test suite was extended (not rewritten) to cover the "no active
+null`), and `thread.ipc.ts`'s own test suite was extended (not rewritten) to cover the "no active
   session" case explicitly. This kept the blast radius on two already-tested, working files as small as
   the actual behavioural change (screenshots are now session-scoped) required.
 - **Deleting Phase 7's placeholder (`session-event-log.ts`) outright, not deprecating it in place.** The
@@ -4020,7 +4020,7 @@ Cross-checked against the session's durable `events.jsonl`:
   depends on it.
 - **every event whose onset is after the cutoff is absent** — 15 of them by the end of the run,
   starting with `{"t":1788679516401,"speaker":"them","text":"We never saw that problem in staging at
-  all."}` — even though several of them finished transcribing while the Ask was still waiting.
+all."}` — even though several of them finished transcribing while the Ask was still waiting.
 
 The Ask then ended with "No Gemini API key is configured yet — add one in Settings before asking." —
 the expected refusal in this environment, the same constraint Phases 8 and 9 recorded. So the
@@ -4072,7 +4072,7 @@ output. The first instance kept its single window.
    visible before closing** — demonstrated by manual items 6 and 7 (the `ps` output above, empty in
    both cases) and by the replay e2e's pid poll after Close.
 4. **A segment from a closed session never lands in a later one (unit-proven)** — `cd apps/desktop
-   && bunx vitest run src/main/transcription/transcription-service.test.ts -t "no longer current"`
+&& bunx vitest run src/main/transcription/transcription-service.test.ts -t "no longer current"`
    → `✓ discards a result whose session is no longer current, and counts it` (1 passed, 18 skipped).
    The service re-checks the session id and engine run id _after_ the model call returns, not only
    before it.
@@ -6387,7 +6387,7 @@ _analyze_ and _explain_. Nothing in the request ever asked for a solution.
   many earlier turns were omitted. A lone speaker talking past the budget has
   their turn truncated from the front, keeping the recent tail.
 - **`apps/desktop/src/shared/source-policy.ts`** — `resolveSourcePolicy(action,
-  mode)`, the one place that decides what a request may read. It replaces
+mode)`, the one place that decides what a request may read. It replaces
   `AskMode` as the enforcement point (`mode` survives only for the typed Ask)
   and now also drives the `searchProfileNotes` tool registration, renamed from
   `sourceMode` to an explicit `notesTool` boolean through
@@ -6510,7 +6510,7 @@ the blindness was not.
   of its own — which previously returned silently and left the UI streaming for
   ever.
 - **`observability/log.ts`** — `log(level, event, fields)`, `logError(fn,
-  error, fields)` and `startTimer()`, fanning out to registered sinks. A record
+error, fields)` and `startTimer()`, fanning out to registered sinks. A record
   below the active level is never built; a sink that throws cannot reach its
   caller; nothing on a request path awaits a write.
 - **`observability/redact.ts`** — redaction by **allowlist**, running inside
@@ -6879,7 +6879,7 @@ where the attempt never happened.
 ### What was built
 
 - **`AskEvent` gains `outcome?: { kind: "error" | "refused" | "cancelled";
-  phase: "capture" | "request" | "answer" | "save"; message?: string }`**
+phase: "capture" | "request" | "answer" | "save"; message?: string }`**
   (`packages/overlay-core/src/session-context.ts`). An event with `outcome`
   always has `answer: ""` and no `sources`/`evidenceRef`.
 - **`ask.ipc.ts`'s `runAndBroadcast`** writes exactly one outcome event per
@@ -6937,7 +6937,7 @@ where the attempt never happened.
   change in `ask-session.ts`; a future PR could carry `phase` as a real field
   on the stream event instead if that string-matching ever drifts.
 - **Every exception the outer `catch` block sees is recorded as `phase:
-  "save"`**, including the pre-existing "provider resolver throws
+"save"`**, including the pre-existing "provider resolver throws
   unexpectedly" defensive case — the plan's own wording ties `save` only to
   the success path's `eventLog.append` throwing, but that catch block cannot
   tell that scenario apart from any other unexpected exception with the
@@ -7207,7 +7207,7 @@ select disabled a not-installed model outright — there was no path from
   subsystem's one child slot (`local-reasoning.ts`'s new `activeModelId()`).
 - **The disk-space check is its own pure module**,
   `src/main/models/disk-space.ts`: `required = entry.bytes −
-  existingPartialBytes + margin`, margin = `max(1 GiB, 10% of bytes)`,
+existingPartialBytes + margin`, margin = `max(1 GiB, 10% of bytes)`,
   compared against `fs.statfs`'s `bavail × bsize` on the volume holding
   `userData`. Unit-tested directly (exact fit, the margin's floor/percentage
   crossover, an existing partial, insufficient space) with no real
@@ -7222,7 +7222,7 @@ select disabled a not-installed model outright — there was no path from
   missing" apart from "engine missing" — the two causes `ready: false` alone
   cannot distinguish. A model whose weights are already on disk but whose
   engine is not shows a plain "the engine is missing, run `bun run
-  setup:local`" message and no Download button at all — ADR-0012 Stage 2's
+setup:local`" message and no Download button at all — ADR-0012 Stage 2's
   in-app engine install stays out of scope; downloading weights never claims
   readiness on their own.
 - **Home's Answers select**: a not-installed verified local model is now
@@ -7595,7 +7595,7 @@ HTML/CSS described below.
 - A new `apps/web` (package name `web`): TanStack Start + React 19 + Tailwind
   v4, built as prerendered static HTML with no server data, no auth and no
   oRPC — `vite.config.ts`'s `tanstackStart({ prerender: { enabled: true,
-  crawlLinks: true } })`. `bun run --cwd apps/web build` emits
+crawlLinks: true } })`. `bun run --cwd apps/web build` emits
   `dist/client/index.html`, `dist/client/en/index.html` and
   `dist/client/es/index.html`. Deployed the same shape as `apps/web-hono`
   (Cloudflare Workers static assets), minus the SSR fallback and the API
@@ -7711,13 +7711,13 @@ home, which leaves no reason for a second, nearly-identical app).
   paths).
 - `apps/web-hono/src/index.css` gained the Chicha palette from
   `apps/web/src/styles/theme.css`, with `@import
-  "@invisible-assistant/web-ui/styles.css"` kept first and the `@source` globs
+"@invisible-assistant/web-ui/styles.css"` kept first and the `@source` globs
   adjusted for the file's new location (`./components`, `./routes` instead of
   `../components`, `../routes`).
 - `apps/web-hono` stays a hybrid SSR Worker, not a fully static site like the
   old `apps/web` was: `vite.config.ts` now prerenders exactly `/`, `/en` and
   `/es` (`tanstackStart({ pages: [...], prerender: { enabled: true,
-  crawlLinks: false, autoStaticPathsDiscovery: false } })`), while `auth/*`,
+crawlLinks: false, autoStaticPathsDiscovery: false } })`), while `auth/*`,
   `/todos` and `/api/*` still run through the SSR Worker entry. A real
   surprise along the way: `crawlLinks: false` alone was not enough — a first
   build still prerendered `/auth/login`, `/auth/signup` and `/todos/` (baking
@@ -7725,7 +7725,7 @@ home, which leaves no reason for a second, nearly-identical app).
   `autoStaticPathsDiscovery` defaults to discovering every statically-pathed
   route in the tree regardless of `crawlLinks`. Setting it `false` explicitly
   fixed it; confirmed by inspecting the build's own `[prerender] Prerendered
-  N pages:` log, which now lists exactly three.
+N pages:` log, which now lists exactly three.
 - `apps/web-hono/package.json` gained the landing's runtime deps
   (`@invisible-assistant/i18n`, the three Fontsource packages) and a `test`
   script (`vitest run`); `apps/web-hono/vitest.config.ts` and
@@ -7931,7 +7931,7 @@ Implements ADR-0035 (proposed in the spec PR, #102); `recovering` after an
 engine crash is unreachable until the supervisor lands (item 4).
 
 - New pure `overlay-core/transcription-health.ts`: `starting · live · degraded ·
-  recovering · down · paused · stopped`, a closed `HealthReason` set, the
+recovering · down · paused · stopped`, a closed `HealthReason` set, the
   action each `down` reason offers, the 60 s `degraded` decay and the 3 s
   stale-capture rule.
 - `TranscriptionService` derives it on every change and on a 1 s tick, logs
@@ -8033,7 +8033,7 @@ ADR-0037 (proposed in #102); the owner chose durable events.
 - Thread: one muted row, "12 s of their audio not transcribed (transcription
   was down)", and speech never merges across it. Transcript markdown: one line.
   The model's bounded transcript and the digest: `[gap: 12 s of them not
-  transcribed]` in turn order. How Ask/Explain/Recap phrase it is the
+transcribed]` in turn order. How Ask/Explain/Recap phrase it is the
   answer-stream spec's call.
 - Live/stored equivalence covers the new kind. Log: `transcription.gap`.
 
@@ -8544,7 +8544,7 @@ restructuring the merge required").
   isolated linker resolved to `19.2.4` for i18n's own `node_modules`; with the
   peer pinned, `bun pm ls --all` shows a single `react@19.2.3`.
 - The `resolve.dedupe: ["react", "react-dom"]` + `test.server.deps.inline:
-  [/use-intl/]` workaround is gone from `apps/web-hono/vitest.config.ts`,
+[/use-intl/]` workaround is gone from `apps/web-hono/vitest.config.ts`,
   `apps/desktop/vitest.config.ts` (renderer project) and
   `apps/desktop/electron.vite.config.ts`. The 57 renderer test files and the
   web-hono tests, which mount `<I18nProvider>`, pass without it, and the
