@@ -8151,3 +8151,23 @@ ADR-0041 is on that branch, not yet on `main`.
 (only a live call shows it); the `partial: true` log marker the spec sketches
 (`turns` counts reporting turns only); ADR-0007 and
 `prompt-caching-verification.test.ts` still carry their Gemini-only thresholds.
+
+## Thinking models, PR 5: key tests need visible text and cover the chain (2026-10-13)
+
+**Status:** code done, unit-tested with fake clients and adapters; not run
+against live keys. Spec: `docs/specs/2026-10-13-thinking-models-and-timing.md`
+(specs branch, PR #102).
+
+- Settings "Test" passes only if visible answer text comes back. Before, a
+  Gemini reply cut off by `maxOutputTokens: 256` (thinking counts toward it) and
+  an Anthropic `max_tokens: 32` stop both counted as success. The ceilings are
+  now 1024, and a cut-off with no text fails with "the model ran out of room
+  before answering".
+- Every model of the provider's chain is tested in parallel (15 s each): the
+  default must answer, a failing fallback shows as a warning under the result
+  ("X is busy right now. It is only used when the main model fails") and does
+  not fail the key. The verification result lists the models tried.
+- New `verify-openai-key.test.ts` (the OpenAI test had none).
+
+**Not done:** a live Test of each provider; the warning wording is the spec's
+suggestion, not yet seen in the UI by the owner.

@@ -310,6 +310,32 @@ describe("SettingsPage", () => {
       expect(await screen.findByRole("status")).toHaveTextContent("Works · gemini-3.8-flash");
     });
 
+    it("Test passes the key and warns, without failing it, when only a fallback model is busy", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        geminiHasKey: true,
+        geminiVerifyResult: {
+          ok: true,
+          model: "gemini-3.8-flash",
+          models: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+          warnings: [{ model: "gemini-3.5-flash-lite", message: "503 UNAVAILABLE" }],
+        },
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openGroup(user, "Reasoning");
+      await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
+
+      const row = geminiRow();
+      expect(await within(row).findByText("Works · gemini-3.8-flash")).toBeInTheDocument();
+      expect(
+        within(row).getByText(
+          "gemini-3.5-flash-lite is busy right now. It is only used when the main model fails.",
+        ),
+      ).toBeInTheDocument();
+      expect(within(row).queryByRole("alert")).not.toBeInTheDocument();
+    });
+
     it("Test shows Google's own refusal, verbatim, when the key is not accepted", async () => {
       const user = userEvent.setup();
       installFakeApi({
