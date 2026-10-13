@@ -57,6 +57,8 @@ describe("useSessionCapture", () => {
 
     act(() => result.current.pause());
     expect(stop).toHaveBeenCalledTimes(1);
+    // Flushed: the words said just before Pause are submitted, not discarded.
+    expect(stop).toHaveBeenLastCalledWith({ flush: true });
     expect(result.current.paused).toBe(true);
 
     await act(() => result.current.resume());
@@ -66,6 +68,45 @@ describe("useSessionCapture", () => {
     await act(() => result.current.stop());
     expect(stop).toHaveBeenCalledTimes(2);
     expect(state.currentSession).toBeNull();
+  });
+
+  /**
+   * Stop used to discard the open segment and main's queue with it. Now the
+   * flush is acknowledged first, and the close IPC — which drains — comes after.
+   */
+  it("Stop flushes capture and waits for it before the close IPC", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      transcriptionState: { status: "ready", engineRunId: "run-1" },
+    });
+    vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+    let releaseFlush!: () => void;
+    const stop = vi.spyOn(captureEngine, "stop").mockImplementation(
+      (options) =>
+        new Promise<void>((resolve) => {
+          if (options?.flush) releaseFlush = resolve;
+          else resolve();
+        }),
+    );
+
+    const { result } = renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+    await waitFor(() => expect(result.current.paused).toBe(false));
+    let stopping!: Promise<void>;
+    act(() => {
+      stopping = result.current.stop();
+    });
+
+    expect(stop).toHaveBeenLastCalledWith({ flush: true });
+    expect(result.current.saving).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(state.currentSession).not.toBeNull(); // close waits for the flush
+
+    await act(async () => {
+      releaseFlush();
+      await stopping;
+    });
+    expect(state.currentSession).toBeNull();
+    expect(result.current.saving).toBe(false);
   });
 
   it("does nothing without a session", async () => {
@@ -87,7 +128,7 @@ describe("useSessionCapture", () => {
     const order: string[] = [];
     const idle = captureEngine.getSnapshot();
     vi.spyOn(captureEngine, "getSnapshot").mockReturnValue({ ...idle, isRunning: true });
-    vi.spyOn(captureEngine, "stop").mockImplementation(() => {
+    vi.spyOn(captureEngine, "stop").mockImplementation(async () => {
       order.push("engine.stop");
     });
     const start = vi.spyOn(captureEngine, "start").mockImplementation(async () => {

@@ -1,3 +1,4 @@
+import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,15 @@ import { ASK_SAVE_FAILED_MESSAGE, type AskSessionDeps } from "../ai/ask-session"
 import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { fakeAskProviderResolver } from "../session/session-manager";
 import { registerAskIpc } from "./ask.ipc";
+
+/**
+ * The transcription health `buildContextPreparation` reads (spec 2026-10-13
+ * transcription reliability §4.5): a live run with both inputs delivering, so
+ * the flush protocol these tests exercise runs exactly as before.
+ */
+const liveTranscriptionState = () => ({
+  health: { ...STOPPED_HEALTH, state: "live", channels: { mic: "live", system: "live" } },
+});
 
 function collector(): LogRecord[] {
   const records: LogRecord[] = [];
@@ -511,6 +521,7 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
         return { settled: true, pending: 0, cancelled: false };
       }),
       currentRunId: () => "run",
+      getState: liveTranscriptionState,
     };
 
     registerAskIpc({
@@ -552,7 +563,11 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
       awaitFlushComplete: vi.fn(async () => null),
       broadcastState: vi.fn(),
     };
-    const service = { waitForSettled: vi.fn(), currentRunId: () => "run" };
+    const service = {
+      waitForSettled: vi.fn(),
+      currentRunId: () => "run",
+      getState: liveTranscriptionState,
+    };
 
     registerAskIpc({
       // No panel window in these fixtures: they exercise the ask itself,
@@ -603,7 +618,11 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
       awaitFlushComplete: vi.fn(async () => null),
       broadcastState: vi.fn(),
     };
-    const service = { waitForSettled: vi.fn(), currentRunId: () => "run" };
+    const service = {
+      waitForSettled: vi.fn(),
+      currentRunId: () => "run",
+      getState: liveTranscriptionState,
+    };
     const eventLog = fakeEventLog();
 
     registerAskIpc({
@@ -671,6 +690,7 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
         return { settled: false, pending: 1, cancelled: true };
       }),
       currentRunId: () => "run",
+      getState: liveTranscriptionState,
     };
     const eventLog = fakeEventLog();
 

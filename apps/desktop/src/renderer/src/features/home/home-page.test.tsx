@@ -536,6 +536,24 @@ describe("HomePage", () => {
     expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled();
   });
 
+  /**
+   * Owner decision (2026-10-13): a session never starts on `gemini-live`. A
+   * draft can still inherit it from a Settings value stored before the option
+   * was disabled; Start says why it will not start, instead of starting a
+   * session that looks like it listens.
+   */
+  it("refuses to start a draft whose transcription mode has no engine, with the reason", async () => {
+    const state = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+    renderHome({}, { settings: { ...DEFAULT_SETTINGS, transcriptionMode: "gemini-live" } });
+
+    const startButton = await screen.findByRole("button", { name: "Start session" });
+    await waitFor(() => expect(startButton).toBeEnabled());
+    fireEvent.click(startButton);
+
+    expect(await screen.findByText(messages.en.home.transcriptNotBuiltRefusal)).toBeInTheDocument();
+    expect(state.sessionStarts).toEqual([]);
+  });
+
   describe("the transcription engine", () => {
     it("carries the chosen engine into session:start, and remembers it", async () => {
       // Start needs a profile; the fake seeds none by default.

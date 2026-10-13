@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from "electron";
 import {
   CAPTURE_CHANNELS,
+  CAPTURE_GAP_REASONS,
   IPC_CHANNELS,
   type CaptureStateReport,
   type FlushComplete,
@@ -9,6 +10,7 @@ import {
   type TranscriptionEngineOption,
   type TranscriptionEngineState,
 } from "@shared/types";
+import { isChannelHealth } from "@invisible-assistant/overlay-core/transcription-health";
 import type { TranscriptionService } from "../transcription/transcription-service";
 
 export interface RegisterTranscriptionIpcOptions {
@@ -52,13 +54,43 @@ function isFlushComplete(value: unknown): value is FlushComplete {
   );
 }
 
+function isCaptureGap(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const g = value as Record<string, unknown>;
+  return (
+    (g["channel"] === "mic" || g["channel"] === "system") &&
+    typeof g["startMs"] === "number" &&
+    Number.isFinite(g["startMs"]) &&
+    typeof g["endMs"] === "number" &&
+    Number.isFinite(g["endMs"]) &&
+    g["endMs"] >= g["startMs"] &&
+    (CAPTURE_GAP_REASONS as readonly unknown[]).includes(g["reason"])
+  );
+}
+
 function isCaptureStateReport(value: unknown): value is CaptureStateReport {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
+  const channels = v["channels"];
   return (
     typeof v["sessionId"] === "string" &&
     typeof v["engineRunId"] === "string" &&
-    Array.isArray(v["speakingChannels"])
+    Array.isArray(v["speakingChannels"]) &&
+    (v["running"] === undefined || typeof v["running"] === "boolean") &&
+    (channels === undefined ||
+      (typeof channels === "object" &&
+        channels !== null &&
+        CAPTURE_CHANNELS.every((channel) =>
+          isChannelHealth((channels as Record<string, unknown>)[channel]),
+        ))) &&
+    (v["gaps"] === undefined || (Array.isArray(v["gaps"]) && v["gaps"].every(isCaptureGap))) &&
+    (v["lastFrameAt"] === undefined ||
+      (typeof v["lastFrameAt"] === "object" &&
+        v["lastFrameAt"] !== null &&
+        CAPTURE_CHANNELS.every((channel) => {
+          const at = (v["lastFrameAt"] as Record<string, unknown>)[channel];
+          return at === null || (typeof at === "number" && Number.isFinite(at));
+        })))
   );
 }
 
@@ -95,6 +127,8 @@ export function registerTranscriptionIpc(
     }
     service.reportCaptureState(report);
   });
+
+  ipcMain.handle(IPC_CHANNELS.transcriptionRetry, () => service.retry());
 
   ipcMain.handle(IPC_CHANNELS.transcriptionFlushComplete, (_event, reply: unknown) => {
     if (!isFlushComplete(reply)) {

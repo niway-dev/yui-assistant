@@ -18,12 +18,20 @@ export interface EchoFilterConfig {
   windowMs: number;
   /** Turns shorter than this many words are never flagged — too little signal to tell an echo from a short, genuine reply (D23: 5). */
   minWordCount: number;
+  /**
+   * How much *later* than the candidate an other-channel turn may start and
+   * still be compared. The channels' onsets differ by pre-roll and room
+   * noise, so a mic echo can open slightly before the system turn it copies
+   * (spec 2026-10-13, P11: 1.5 s).
+   */
+  futureToleranceMs: number;
 }
 
 export const DEFAULT_ECHO_FILTER_CONFIG: EchoFilterConfig = {
   similarityThreshold: 0.85,
   windowMs: 15_000,
   minWordCount: 5,
+  futureToleranceMs: 1_500,
 };
 
 export interface EchoCandidateTurn {
@@ -91,7 +99,7 @@ export function detectEcho(
   let best: { turn: EchoCandidateTurn; similarity: number } | null = null;
   for (const other of recentOtherChannelTurns) {
     const delta = candidate.t - other.t;
-    if (delta < 0 || delta > config.windowMs) continue;
+    if (delta < -config.futureToleranceMs || delta > config.windowMs) continue;
 
     const otherWords = tokenize(other.text);
     if (otherWords.length < config.minWordCount) continue;
