@@ -93,6 +93,13 @@ export interface TranscriptionServiceDeps {
    * not twenty.
    */
   gapCoalesceMs?: number;
+  /**
+   * How long a failed decode waits to see whether the child is exiting. A
+   * crashing server closes its socket a moment before Node sees the exit; a
+   * decode that failed *because* the child died is the supervisor's to hand
+   * back, not a dropped segment. Default 500 ms; `0` does not wait.
+   */
+  exitGraceMs?: number;
 }
 
 /**
@@ -115,6 +122,8 @@ export function decodeDeadlineMs(audioMs: number): number {
 }
 
 const DEFAULT_RESTART_BACKOFF_MS = [1_000, 5_000, 15_000] as const;
+/** See `exitGraceMs`: a real decode failure is rare, so waiting this long on one costs little. */
+const DEFAULT_EXIT_GRACE_MS = 500;
 /** A timed-out decode is a failure; this many in a row means the child is wedged. */
 const WEDGE_TIMEOUT_LIMIT = 2;
 
@@ -216,6 +225,7 @@ export class TranscriptionService {
   private readonly maxQueueDepth: number;
   private readonly maxBytes: number;
   private readonly failureLimit: number;
+  private readonly exitGraceMs: number;
   private readonly maxRestarts: number;
   private readonly restartWindowMs: number;
   private readonly restartBackoffMs: readonly number[];
@@ -240,6 +250,7 @@ export class TranscriptionService {
     const maxSeconds = deps.maxSegmentSeconds ?? DEFAULT_VAD_CONFIG.maxSegmentSeconds;
     this.maxBytes = (maxSeconds + 1) * SEGMENT_SAMPLE_RATE * 2;
     this.failureLimit = deps.consecutiveFailureLimit ?? 3;
+    this.exitGraceMs = deps.exitGraceMs ?? DEFAULT_EXIT_GRACE_MS;
     this.maxRestarts = deps.maxRestarts ?? 3;
     this.restartWindowMs = deps.restartWindowMs ?? 5 * 60_000;
     this.restartBackoffMs = deps.restartBackoffMs ?? DEFAULT_RESTART_BACKOFF_MS;
@@ -957,9 +968,24 @@ export class TranscriptionService {
     this.resolveWaiters(false);
   }
 
+  /** Whether `handle`'s child exits within the grace period (or already has). */
+  private async childExits(handle: EngineProcessHandle): Promise<boolean> {
+    if (this.exitGraceMs <= 0) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const graceOver = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), this.exitGraceMs);
+    });
+    try {
+      return await Promise.race([handle.exited.then(() => true as const), graceOver]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private async pump(run: Run): Promise<void> {
     if (run.inFlight || run.invalidated || run.down || this.status !== "ready" || !run.port) return;
     const generation = run.generation;
+    const handle = run.handle;
     const segment = nextSegment(run.queue);
     if (!segment) {
       // Draining the queue clears the overflow notice — and only then is there
@@ -1038,6 +1064,15 @@ export class TranscriptionService {
               meanTokenLogProb: dropped.meanTokenLogProb,
             });
           },
+          // The Dice score behind every echo verdict (D23's 0.85 threshold),
+          // flagged or kept: the margin is what tuning it would need.
+          onEchoScored: (scored) => {
+            log("info", "transcription.echoScored", {
+              isEcho: scored.isEcho,
+              similarity: Math.round(scored.similarity * 1000) / 1000,
+              words: scored.words,
+            });
+          },
         },
       );
       if (event) {
@@ -1048,6 +1083,20 @@ export class TranscriptionService {
       }
       this.settle(run, segment, false);
     } catch (error) {
+      if (run.invalidated || run.down || run.generation !== generation) return;
+      // A dead child fails its decode too, often before its exit is seen.
+      // That segment is the supervisor's to hand back (once, ADR-0036), not
+      // a `decode-failed` drop: the exit watcher normally does it while this
+      // waits; if it has not, the generation is lost here.
+      if (!timedOut && handle && (await this.childExits(handle))) {
+        if (run.invalidated || run.down || run.generation !== generation) return;
+        this.loseGeneration(
+          run,
+          "engine-crashed",
+          "The transcription engine stopped unexpectedly during a decode",
+        );
+        return;
+      }
       if (run.invalidated || run.down || run.generation !== generation) return;
       run.consecutiveFailures += 1;
       run.consecutiveTimeouts = timedOut ? run.consecutiveTimeouts + 1 : 0;

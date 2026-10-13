@@ -50,7 +50,7 @@ export interface EchoDetectionResult {
 
 const WORD_PATTERN = /[\p{L}\p{N}']+/gu;
 
-function tokenize(text: string): string[] {
+export function tokenize(text: string): string[] {
   return text.toLowerCase().match(WORD_PATTERN) ?? [];
 }
 

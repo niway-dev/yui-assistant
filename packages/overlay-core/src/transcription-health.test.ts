@@ -162,8 +162,27 @@ describe("deriveTranscriptionHealth — one row per state (spec §4.1)", () => {
     expect(h.channels).toEqual({ mic: "live", system: "live" });
   });
 
-  it("live before capture has reported anything: the engine is the only fact", () => {
-    expect(deriveTranscriptionHealth(inputs({ capture: null }), null).state).toBe("live");
+  /**
+   * ADR-0035 point 3: "Listening" needs the engine ready *and* frames arriving
+   * on every wanted channel. Before the capture owner said anything, the
+   * second half is unknown — so this is still starting, not live (review
+   * finding 3; this row used to read `live`).
+   */
+  it("starting, not live, before capture has reported anything", () => {
+    expect(deriveTranscriptionHealth(inputs({ capture: null }), null)).toMatchObject({
+      state: "starting",
+      reason: null,
+    });
+  });
+
+  it("starting while a wanted channel is still being acquired", () => {
+    const h = deriveTranscriptionHealth(
+      inputs({
+        capture: { running: true, reportedAt: NOW - 100, channels: channels("live", "wanted") },
+      }),
+      null,
+    );
+    expect(h.state).toBe("starting");
   });
 });
 

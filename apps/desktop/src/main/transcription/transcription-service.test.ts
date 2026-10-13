@@ -128,6 +128,8 @@ function service(over: Partial<TranscriptionServiceDeps> = {}, port?: Transcript
     cleanupOrphans: async () => "none",
     createPort: () => port ?? controlledPort().port,
     now: () => clock,
+    // A failed decode does not wait for an exit unless a test asks it to.
+    exitGraceMs: 0,
     scheduleHealthTick: (tick) => {
       healthTicks.push(tick);
       return () => {
@@ -138,6 +140,19 @@ function service(over: Partial<TranscriptionServiceDeps> = {}, port?: Transcript
   });
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
+/**
+ * What a running capture owner reports: both channels delivering. Health is
+ * `live` only with it (ADR-0035 point 3) — the engine alone is `starting`.
+ */
+const reportLiveCapture = (s: TranscriptionService, engineRunId: string) =>
+  s.reportCaptureState({
+    sessionId: "s1",
+    engineRunId,
+    speakingChannels: [],
+    captureErrors: { mic: null, system: null },
+    running: true,
+    channels: { mic: "live", system: "live" },
+  });
 
 beforeEach(() => {
   appended = [];
@@ -338,6 +353,24 @@ describe("TranscriptionService observability", () => {
     });
   });
 
+  it("logs the echo filter's Dice score for a microphone turn, without its text", async () => {
+    const c = controlledPort();
+    const s = service({}, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run, channel: "mic", sequence: 0 }));
+    await flush();
+    c.resolveNext("hola a todos");
+    await flush();
+    await flush();
+    expect(records.find((r) => r.event === "transcription.echoScored")?.fields).toEqual({
+      isEcho: false,
+      similarity: 0,
+      words: 3,
+    });
+  });
+
   it("scores every decoded segment, kept or dropped, without its text", async () => {
     const c = controlledPort();
     const s = service({}, c.port);
@@ -408,10 +441,13 @@ describe("TranscriptionService health (ADR-0035)", () => {
   it("is stopped with no session, starting while the first generation prepares, then live", async () => {
     const s = service();
     expect(s.getState().health.state).toBe("stopped");
-    s.start("s1");
+    const run = s.start("s1").engineRunId;
     expect(s.getState().health.state).toBe("starting");
     await flush();
     await flush();
+    // The engine is ready, but no frame has been reported yet.
+    expect(s.getState().health.state).toBe("starting");
+    reportLiveCapture(s, run);
     expect(s.getState().health).toMatchObject({ state: "live", reason: null, action: null });
   });
 
@@ -479,6 +515,7 @@ describe("TranscriptionService health (ADR-0035)", () => {
     const run = s.start("s1").engineRunId;
     await flush();
     await flush();
+    reportLiveCapture(s, run);
     for (let i = 0; i < 3; i += 1) s.submit(segment({ engineRunId: run, sequence: i }));
     expect(s.getState().health).toMatchObject({
       state: "degraded",
@@ -486,6 +523,7 @@ describe("TranscriptionService health (ADR-0035)", () => {
       lost: { segments: 1, ms: 1_000, lastAt: clock },
     });
     clock += 60_000;
+    reportLiveCapture(s, run);
     tickHealth();
     expect(states.at(-1)?.health.state).toBe("live");
     expect(s.getState().health.lost.segments).toBe(1);
@@ -550,9 +588,10 @@ describe("TranscriptionService health (ADR-0035)", () => {
     registerSink({ name: "transcription-health-test", write: (r) => records.push(r) });
     try {
       const s = service();
-      s.start("s1");
+      const run = s.start("s1").engineRunId;
       await flush();
       await flush();
+      reportLiveCapture(s, run);
       s.getState();
       s.getState();
       const transitions = records
@@ -1075,7 +1114,45 @@ describe("TranscriptionService supervision (ADR-0036)", () => {
     ports[1]!.resolveNext("second");
     await settleAll();
     expect(appended.map((e) => (e.kind === "speech" ? e.text : ""))).toEqual(["first", "second"]);
+    reportLiveCapture(s, run);
     expect(s.getState().health.state).toBe("live");
+  });
+
+  /**
+   * A crashing child usually closes its socket a moment before Node sees the
+   * process exit. The decode's rejection then lands first, and used to drop
+   * the segment as `decode-failed` before the exit watcher could hand it back
+   * (review finding 7).
+   */
+  it("hands back a segment whose decode failed because the child died, even when the socket error comes first", async () => {
+    const { s, handles, ports } = supervised({ exitGraceMs: 50 });
+    const run = s.start("s1").engineRunId;
+    await settleAll();
+    s.submit(segment({ engineRunId: run, sequence: 0 }));
+    await flush();
+    expect(ports[0]!.calls()).toBe(1);
+
+    ports[0]!.rejectNext(); // the socket error...
+    await flush();
+    handles[0]!.resolveExited(1); // ...then the exit
+
+    await vi.waitFor(() => expect(ports[1]?.calls()).toBe(1), { interval: 1 });
+    ports[1]!.resolveNext("said once");
+    await settleAll();
+    expect(appended.map((e) => (e.kind === "speech" ? e.text : ""))).toEqual(["said once"]);
+    expect(s.getState()).toMatchObject({ droppedCount: 0 });
+    expect(s.getState().health.lost.segments).toBe(0);
+  });
+
+  it("still drops a decode that failed while the child stayed alive", async () => {
+    const { s, ports } = supervised({ exitGraceMs: 10 });
+    const run = s.start("s1").engineRunId;
+    await settleAll();
+    s.submit(segment({ engineRunId: run, sequence: 0 }));
+    await flush();
+    ports[0]!.rejectNext();
+    await vi.waitFor(() => expect(s.getState().droppedCount).toBe(1), { interval: 1 });
+    expect(s.getState().status).toBe("ready");
   });
 
   it("drops a segment that is in flight for a second crash, instead of crash-looping on it", async () => {
@@ -1193,13 +1270,15 @@ describe("TranscriptionService supervision (ADR-0036)", () => {
             }
           : { ok: true, binaryPath: "/b", modelPath: "/m", modelId: "x", vadModelPath: null },
     });
-    s.start("s1");
+    const run = s.start("s1").engineRunId;
     await settleAll();
     expect(s.retryIfDown("engine-crashed")).toBe(false);
     missing = false;
     expect(s.retryIfDown("model-missing")).toBe(true);
     await settleAll();
     expect(startProcess).toHaveBeenCalledTimes(1);
+    expect(s.getState().status).toBe("ready");
+    reportLiveCapture(s, run);
     expect(s.getState().health.state).toBe("live");
   });
 

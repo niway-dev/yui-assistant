@@ -165,6 +165,33 @@ describe("speechFromTranscription", () => {
       ]);
     });
 
+    /** The owner asked to see the Dice score behind every echo verdict, kept or flagged. */
+    it("reports the echo score of every microphone turn, and none for system turns", () => {
+      const echoes: unknown[] = [];
+      const them = [{ t: 500, speaker: "them" as const, text: "what is a react hook exactly" }];
+      speechFromTranscription(
+        {
+          channel: "mic",
+          startedAt: 1_000,
+          closedAt: 2_000,
+          response: response([{ text: "what is a react hook exactly" }]),
+        },
+        them,
+        { onEchoScored: (e) => echoes.push(e) },
+      );
+      speechFromTranscription(
+        {
+          channel: "system",
+          startedAt: 1_000,
+          closedAt: 2_000,
+          response: response([{ text: "what is a react hook exactly" }]),
+        },
+        them,
+        { onEchoScored: (e) => echoes.push(e) },
+      );
+      expect(echoes).toEqual([{ isEcho: true, similarity: 1, words: 6 }]);
+    });
+
     it("keeps working with no reporter attached", () => {
       expect(
         speechFromTranscription(

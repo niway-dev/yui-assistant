@@ -3,6 +3,7 @@ import { type MessageKey, useLocale, useTranslations } from "@invisible-assistan
 import { Monitor, Play, ShieldCheck, ShieldOff } from "lucide-react";
 import {
   DEFAULT_LLM_MODEL_ID,
+  isImplementedTranscriptionMode,
   isRunnable,
   llmCatalogEntry,
   TRANSCRIPTION_LANGUAGE,
@@ -174,8 +175,6 @@ export interface HomePageProps {
  * wanted. What they are choosing is "the local model"; which local model is a
  * detail, so the label says the former and the note carries the latter.
  */
-/** The transcription modes an engine implements; anything else is "not built yet". */
-const LOCAL_TRANSCRIPTION_MODE_SET: ReadonlySet<TranscriptionMode> = new Set(["local-parakeet"]);
 
 const TRANSCRIPTION_ENGINE_KEYS = {
   "local-parakeet": "home.transcriptionParakeet",
@@ -360,9 +359,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
     if (!draft.profileSlug || starting) return;
     // A mode no engine implements (`gemini-live`) never starts a session —
     // main refuses it too; this says why before the round trip.
-    if (
-      !(LOCAL_TRANSCRIPTION_MODE_SET as ReadonlySet<string>).has(draft.settings.transcriptionMode)
-    ) {
+    if (!isImplementedTranscriptionMode(draft.settings.transcriptionMode)) {
       setRefusal(t("home.transcriptNotBuiltRefusal"));
       return;
     }

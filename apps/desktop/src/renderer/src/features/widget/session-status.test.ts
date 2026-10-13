@@ -89,6 +89,20 @@ describe("deriveSessionStatusKind with transcription health (ADR-0035)", () => {
     expect(deriveSessionStatusKind({ ...base, health: "live" })).toBe("listening");
   });
 
+  /**
+   * The renderer starts from `STOPPED_HEALTH` before main has said anything,
+   * and main reports `stopped` when no run exists. Neither is "Listening"
+   * (review finding 3): only `live` is.
+   */
+  it("never says listening for a stopped or paused health", () => {
+    expect(deriveSessionStatusKind({ ...base, health: "stopped" })).toBe("stopped");
+    expect(deriveSessionStatusKind({ ...base, health: "paused" })).toBe("paused");
+    expect(deriveSessionStatusKind({ ...base, askStatus: "ready", health: "stopped" })).toBe(
+      "ready",
+    );
+    expect(sessionStatusLabelKey("stopped", null)).toBe("widget.statusStopped");
+  });
+
   it("says it is saving the last words from Stop until the session closes, over everything", () => {
     expect(
       deriveSessionStatusKind({ ...base, saving: true, health: "down", askStatus: "error" }),

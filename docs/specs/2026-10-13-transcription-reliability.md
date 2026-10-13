@@ -1,11 +1,22 @@
 # Transcription reliability: transcription must never fail silently
 
-- **Status:** design proposal, not implemented. Written against `origin/main`
-  at `337c062`; every file:line below refers to that commit.
+- **Status:** accepted and implemented on `main` (2026-10-13), one PR per
+  item of §7, merged as a stack: #107 (observability and safe fixes), #110
+  (no lost or duplicated words), #115 (health, ADR-0035), #118 (supervised
+  engine, ADR-0036), #122 (input liveness), #124 (source picker, from the
+  owner answers), #125 (gap events, ADR-0037), #126 (Stop drain and
+  `gemini-live` gated), #127 (echo ordering and turn boundaries), #128
+  (confidence-gate measurement harness). A code review of the merged stack was
+  fixed in `fix/transcription-review-findings`. **Not verified live:** none of
+  §6's manual checklist has been run — in particular AirPods and the system
+  default changing mid-call, Chromium reporting the `default` alias as the
+  microphone's device id, sleep/wake recovery, engine kill and the packaged
+  build. The design below was written against `origin/main` at `337c062`;
+  every file:line refers to that commit, not to the code as implemented.
 - **Date:** 2026-10-13
 - **Sibling specs:** `2026-10-13-answer-stream-reliability.md` owns what an Ask
   does with an incomplete transcript; this spec only defines what it is told.
-- **ADRs created (proposed):** [0035](../adr/0035-transcription-health-is-always-visible.md),
+- **ADRs created (accepted):** [0035](../adr/0035-transcription-health-is-always-visible.md),
   [0036](../adr/0036-supervised-engine-inside-a-session-run.md),
   [0037](../adr/0037-lost-audio-is-a-transcript-gap.md).
 

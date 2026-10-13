@@ -530,6 +530,7 @@
     "statusFailed": "Something failed",
     "statusStarting": "Starting transcription…",
     "statusDown": "Not transcribing",
+    "statusStopped": "Not listening",
     "statusRecovering": "Reconnecting…",
     "statusDegraded": "Missed some audio",
     "statusMicLost": "Mic disconnected",

@@ -29,7 +29,7 @@
  * committed.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeManifest } from "./manifest";
@@ -83,6 +83,31 @@ function authHeaders(preset: Preset): Record<string, string> {
     );
   }
   return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/**
+ * The token goes to Hugging Face and nowhere else: an audio URL the API hands
+ * back may point at another host (a CDN), which has no business seeing it.
+ */
+function isHuggingFaceHost(url: string): boolean {
+  const host = new URL(url).hostname;
+  return (
+    host === "huggingface.co" ||
+    host.endsWith(".huggingface.co") ||
+    host === "hf.co" ||
+    host.endsWith(".hf.co")
+  );
+}
+
+/** A 16-bit mono WAV's duration, from its `data` chunk (ffmpeg may add a LIST chunk before it). */
+function wavDurationMs(wav: Buffer, sampleRate: number): number {
+  for (let at = 12; at + 8 <= wav.length; ) {
+    const id = wav.toString("ascii", at, at + 4);
+    const size = wav.readUInt32LE(at + 4);
+    if (id === "data") return Math.round((size / 2 / sampleRate) * 1000);
+    at += 8 + size + (size % 2);
+  }
+  throw new Error("no data chunk in the converted WAV");
 }
 
 async function fetchRows(preset: Preset, offset: number, length: number): Promise<Row[]> {
@@ -151,7 +176,9 @@ for (const [i, row] of rows.entries()) {
   const url = audioUrl(row, preset);
   const revision = revisionOf(url);
   if (revision) revisions.add(revision);
-  const response = await fetch(url, { headers: authHeaders(preset) });
+  const response = await fetch(url, {
+    headers: isHuggingFaceHost(url) ? authHeaders(preset) : {},
+  });
   if (!response.ok) throw new Error(`audio for row ${row.row_idx} answered ${response.status}`);
   const source = join(scratch, `${row.row_idx}`);
   writeFileSync(source, Buffer.from(await response.arrayBuffer()));
@@ -171,12 +198,13 @@ for (const [i, row] of rows.entries()) {
     "pcm_s16le",
     join(outDir, file),
   ]);
+  const durationMs = wavDurationMs(readFileSync(join(outDir, file)), 16000);
   segments.push({
     file,
     id: String(row.row_idx),
     startMs: i * 1000,
-    endMs: 0,
-    durationMs: 0,
+    endMs: i * 1000 + durationMs,
+    durationMs,
     endReason: presetName,
   });
   references.push(reference.trim().replace(/\s+/g, " "));

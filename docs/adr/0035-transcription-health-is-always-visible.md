@@ -1,6 +1,12 @@
 # ADR 0035 — Transcription health is one state, owned by main, always visible
 
-- **Status:** proposed (2026-10-13). Not implemented.
+- **Status:** accepted (2026-10-13). Implemented on `main` by #115 (health
+  model, widget, Thread line), fed by the capture reports of #122 and the
+  supervisor states of #118. The 2026-10-13 review follow-up
+  (`fix/transcription-review-findings`) made point 3 hold before the first
+  capture report (`starting`, not `live`) and stopped the widget reading a
+  `stopped` health as "Listening". Not yet verified live: none of the spec's
+  §6 manual checklist has been run.
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-transcription-reliability.md` §4.1, §4.5.
 - **Relates to:** ADR-0027 (raw error logged, friendly text shown), the

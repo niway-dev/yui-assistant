@@ -34,11 +34,20 @@ import {
 import { FRAME_SAMPLES } from "./frame-size";
 import { computeMeterLevel } from "./level-meter";
 import { log } from "@renderer/lib/log";
-import { acquireMicStream, listAudioInputIds, onAudioDeviceChange } from "./mic-capture";
+import {
+  acquireMicStream,
+  isAliasDeviceId,
+  listAudioInputs,
+  onAudioDeviceChange,
+  resolveConcreteInput,
+  type AudioInput,
+} from "./mic-capture";
 import pcmTapWorkletUrl from "./pcm-tap.worklet?worker&url";
 import { acquireSystemAudioStream } from "./system-audio-capture";
 
 const ANALYSER_FFT_SIZE = 1024;
+/** One worklet frame's span of audio, in ms. */
+const FRAME_DURATION_MS = (FRAME_SAMPLES / SEGMENT_SAMPLE_RATE) * 1000;
 
 /**
  * Little-endian signed 16-bit PCM bytes → Web-Audio floats, the inverse of
@@ -135,8 +144,12 @@ export interface CaptureEngineDeps {
     onFrame: (frame: Float32Array, contextTime?: number) => void,
   ) => { disconnect(): void };
   acquireMic: (deviceId: string | null) => Promise<MediaStream>;
-  /** The ids of every audio input the OS lists now — how a vanished microphone is told from a quiet one. */
-  listAudioInputs: () => Promise<string[]>;
+  /**
+   * The concrete audio inputs the OS lists now (no `default` alias) — how a
+   * vanished microphone is told from a quiet one, and how an alias the track
+   * reports is resolved to the device behind it. The picker reads the same list.
+   */
+  listAudioInputs: () => Promise<AudioInput[]>;
   /** `navigator.mediaDevices`' `devicechange`. Returns the unsubscribe. */
   onDeviceChange: (listener: () => void) => () => void;
   liveness: LivenessTimings;
@@ -277,7 +290,7 @@ const DEFAULT_DEPS: CaptureEngineDeps = {
     };
   },
   acquireMic: acquireMicStream,
-  listAudioInputs: listAudioInputIds,
+  listAudioInputs,
   onDeviceChange: onAudioDeviceChange,
   liveness: DEFAULT_LIVENESS,
   acquireSystem: acquireSystemAudioStream,
@@ -567,7 +580,10 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     // is the backstop — but both are faster than it when they fire.
     const track = stream.getAudioTracks?.()[0];
     if (track) {
-      rig.deviceId = track.getSettings?.().deviceId ?? null;
+      // An alias (`default`) is never a device: `resolveMicPin` finds the
+      // real one behind it once the rig exists.
+      const reported = track.getSettings?.().deviceId ?? null;
+      rig.deviceId = isAliasDeviceId(reported) ? null : reported;
       const onEnded = (): void => {
         if (rigs[channel] === rig) loseChannel(channel, "ended");
       };
@@ -608,6 +624,20 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         (rig.lastFrameAt !== null && now - rig.lastFrameAt > deps.liveness.frameStallMs
           ? rig.lastFrameAt
           : null);
+      if (holeStart !== null && rig.gapStart === null && rig.clockOriginMs !== null) {
+        // Frames stopped on this same rig and came back. Sample positions do
+        // not advance through a hole, so the clock origin is moved forward by
+        // the hole's length: this frame is stamped when it was captured, not
+        // as if it followed the last one directly. What was open is closed
+        // first, on the old origin it was captured under.
+        const expectedStartMs =
+          rig.clockOriginMs + (rig.vad.lastFrameIndex() + 1) * FRAME_DURATION_MS;
+        const shiftMs = now - FRAME_DURATION_MS - expectedStartMs;
+        if (shiftMs > 0) {
+          flushRig(rig);
+          rig.clockOriginMs += shiftMs;
+        }
+      }
       if (holeStart !== null) {
         pendingGaps.push({
           channel,
@@ -663,6 +693,61 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     rig.tap.disconnect();
     for (const track of rig.stream.getTracks()) track.stop();
     rig.analyser.disconnect();
+  };
+
+  /**
+   * The device a microphone rig really captures. Chromium can report the
+   * `default` alias as the track's device; pinning that would follow the OS
+   * default — the one thing capture must not do (owner decision 2026-10-13).
+   * The alias is resolved to the concrete input behind it, and when that
+   * cannot be told, nothing is pinned rather than the alias.
+   */
+  const resolveMicPin = async (rig: ChannelRig): Promise<void> => {
+    if (rig.deviceId !== null) return;
+    const track = rig.stream.getAudioTracks?.()[0];
+    if (!track) return;
+    const settings = track.getSettings?.() ?? {};
+    let inputs: AudioInput[] = [];
+    try {
+      inputs = await deps.listAudioInputs();
+    } catch {
+      // Unresolvable, handled below like any other miss.
+    }
+    rig.deviceId = resolveConcreteInput(
+      { groupId: settings.groupId ?? null, label: track.label ?? null },
+      inputs,
+    );
+    if (rig.deviceId === null) {
+      log("warn", "capture.micPinUnresolved", {
+        reportedDeviceId: settings.deviceId ?? null,
+        inputs: inputs.length,
+      });
+    }
+  };
+
+  /**
+   * Holes still open when the run ends: a lost input that never came back,
+   * or a replacement rig that never delivered its first frame. Without this
+   * they would end with the run and never reach the transcript (ADR-0037).
+   */
+  const recordUnclosedGaps = (): void => {
+    const now = deps.now();
+    for (const channel of CAPTURE_CHANNELS) {
+      const entry = lost[channel];
+      if (entry) {
+        pendingGaps.push({ channel, startMs: entry.since, endMs: now, reason: "input-lost" });
+      }
+      const rig = rigs[channel];
+      if (rig?.gapStart) {
+        pendingGaps.push({
+          channel,
+          startMs: rig.gapStart.at,
+          endMs: now,
+          reason: rig.gapStart.reason,
+        });
+        rig.gapStart = null;
+      }
+    }
   };
 
   // --------------------------------------------------------------- liveness
@@ -749,6 +834,9 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       rig.gapStart = { at: entry.since, reason: "input-lost" };
       delete lost[channel];
       rigs[channel] = rig;
+      if (snapshot.errors[channel] !== null) {
+        publish({ errors: { ...snapshot.errors, [channel]: null } });
+      }
       recompute();
       reportCaptureState();
     } catch {
@@ -761,13 +849,13 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
   /** Devices changed: a vanished pinned microphone is lost; a returning one is picked up at once. */
   const onDevicesChanged = async (): Promise<void> => {
     if (!snapshot.isRunning || !wanted.mic || pinnedMicId === null) return;
-    let inputs: string[];
+    let inputs: AudioInput[];
     try {
       inputs = await deps.listAudioInputs();
     } catch {
       return;
     }
-    const present = inputs.includes(pinnedMicId);
+    const present = inputs.some((input) => input.deviceId === pinnedMicId);
     if (!present && rigs.mic) loseChannel("mic", "device-removed");
     else if (present && lost.mic) scheduleReacquire("mic", true);
   };
@@ -805,11 +893,13 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     flushAll();
     rebuildGapStarts = {};
     for (const channel of CAPTURE_CHANNELS) {
-      const since = rigs[channel]?.lastFrameAt ?? lost[channel]?.since;
+      // A rig still waiting to close an earlier hole carries that hole on.
+      const rig = rigs[channel];
+      const since = rig?.gapStart?.at ?? rig?.lastFrameAt ?? lost[channel]?.since;
       if (since !== undefined && since !== null) rebuildGapStarts[channel] = since;
     }
     teardown({ report: false });
-    await engine.start({ ...options, micDeviceId: pinnedMicId });
+    await startRun({ ...options, micDeviceId: pinnedMicId }, { rebuild: true });
   };
 
   const startLiveness = (): void => {
@@ -973,6 +1063,9 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     // Cancels a start still waiting on a device: it will release whatever it
     // acquired instead of committing over this teardown.
     runToken += 1;
+    // A rebuild carries its holes to the new rigs (`rebuildGapStarts`); any
+    // other end of the run closes them here.
+    if (report) recordUnclosedGaps();
     for (const timer of [meterTimer, heartbeatTimer, watchdogTimer]) {
       if (timer) clearInterval(timer);
     }
@@ -1010,6 +1103,233 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     recompute();
   };
 
+  /**
+   * One start of the run. `rebuild` is the liveness rebuild of a run that was
+   * already capturing (wake, a context that would not resume): there, a
+   * channel that cannot be reached is lost and retried, never a reason to
+   * stop — the session goes on and says which input is missing.
+   */
+  const startRun = async (
+    options: StartCaptureOptions,
+    { rebuild: isRebuild }: { rebuild: boolean },
+  ): Promise<void> => {
+    const { audioMode, captureDisplayId, session } = options;
+
+    if (snapshot.isRunning || snapshot.isStarting) return;
+    runToken += 1;
+    const token = runToken;
+    const superseded = (): boolean => token !== runToken;
+
+    publish({ isStarting: true, errors: { mic: null, system: null }, session });
+
+    const api = resolveApi();
+    // Everything this run acquires stays local until it commits, so a
+    // `stop()` (or a later `start()`) landing on one of the awaits below can
+    // never be handed a half-built rig, and this run can never close the
+    // newer run's context or steal its slot in `rigs`.
+    const ownRigs: Partial<Record<CaptureChannel, ChannelRig>> = {};
+    let ownContext: AudioContext | null = null;
+    /**
+     * Wall clock of this run's `AudioContext` at `currentTime === 0`, read
+     * once as soon as the context exists. Every rig of the run anchors on it
+     * plus the context time of its own first frame, which is what makes the
+     * two channels' audio timestamps both comparable with each other and
+     * absolute — see `ChannelRig.clockOriginMs`. Being a local of the run
+     * being staged, it commits and is discarded with `ownRigs`.
+     */
+    let contextEpochMs = 0;
+    /** Releases what this run acquired, touching no shared state. */
+    const abandon = (): void => {
+      teardownRig(ownRigs.mic);
+      teardownRig(ownRigs.system);
+      if (ownContext) void ownContext.close();
+    };
+    /**
+     * Reports a failure that reached neither channel. Both are blamed
+     * because neither was attempted, and naming one would be a fabrication.
+     */
+    const failShared = (error: unknown): void => {
+      const message = describeAcquisitionError(error);
+      publish({
+        isStarting: false,
+        isRunning: false,
+        errors: { mic: message, system: message },
+      });
+      recompute();
+      reportCaptureState();
+    };
+
+    // Replay mode, before any device is touched: `[]` in normal use, so
+    // this is one IPC round trip and nothing else changes. See
+    // `startReplay` for what it does when a fixture is configured.
+    let fixtures: ReplayFixture[];
+    try {
+      fixtures = await api.transcription.getReplayFixtures();
+    } catch (error) {
+      // A misconfigured fixture (unreadable file, wrong sample rate) is a
+      // real failure to report — never a silent fall-through to the
+      // microphone, which would make a replay run quietly capture the room.
+      if (superseded()) return;
+      failShared(error);
+      return;
+    }
+    if (superseded()) return;
+    if (fixtures.length > 0) {
+      startReplay(fixtures);
+      return;
+    }
+
+    // Shared setup, before either channel is attempted: a failure here (no
+    // audio context available, a worklet module that will not load) is not
+    // channel-local, so it has no per-channel catch to land in. Guarded
+    // because an escaping throw would leave `isStarting: true` published
+    // for good — Start permanently disabled, with no Stop to recover
+    // through — and surface as an unhandled rejection in the caller.
+    try {
+      strategy = await api.capture.getSystemAudioStrategy();
+      ownContext = deps.createAudioContext();
+      // Read here, next to the constructor: `currentTime` is ~0 at this
+      // point, so the subtraction is the wall clock of the context's own
+      // zero — the fixed point every frame's context time is relative to.
+      contextEpochMs = deps.now() - ownContext.currentTime * 1000;
+      await deps.loadWorklet(ownContext);
+    } catch (error) {
+      abandon();
+      if (superseded()) return;
+      failShared(error);
+      return;
+    }
+    if (superseded()) return abandon();
+
+    wanted = {
+      mic: audioModeWantsChannel(audioMode, "mic"),
+      system: audioModeWantsChannel(audioMode, "system"),
+    };
+    refused = { mic: false, system: false };
+    const errors: CaptureErrors = { mic: null, system: null };
+
+    const engineRunId = session?.engineRunId ?? null;
+    // Asked for explicitly, or — on a Resume or rebuild within the same
+    // engine run — the device the run was already on.
+    const asked =
+      options.micDeviceId ??
+      (engineRunId !== null && pinnedForRun === engineRunId ? pinnedMicId : null);
+    // An alias is never pinned, so it is never asked for by name either.
+    const micDeviceId = isAliasDeviceId(asked) ? null : asked;
+    if (wanted.mic) {
+      try {
+        ownRigs.mic = await buildRig(
+          ownContext,
+          "mic",
+          await deps.acquireMic(micDeviceId),
+          contextEpochMs,
+          engineRunId,
+        );
+        if (micDeviceId === null) await resolveMicPin(ownRigs.mic);
+      } catch (error) {
+        errors.mic = describeAcquisitionError(error);
+        refused.mic = isPermissionRefusal(error);
+      }
+    }
+    if (superseded()) return abandon();
+
+    if (wanted.system) {
+      try {
+        let sourceId: string | null = null;
+        if (strategy === "desktop-capturer-legacy") {
+          sourceId = (await api.capture.getScreenSource(captureDisplayId))?.id ?? null;
+        }
+        ownRigs.system = await buildRig(
+          ownContext,
+          "system",
+          await deps.acquireSystem(strategy, sourceId),
+          contextEpochMs,
+          engineRunId,
+        );
+      } catch (error) {
+        errors.system = describeAcquisitionError(error);
+        refused.system = isPermissionRefusal(error);
+      }
+    }
+    if (superseded()) return abandon();
+
+    publish({ errors });
+    // Re-read permission status after the attempt: a request may have just
+    // resolved a not-determined prompt, or a denial is only known for real
+    // once acquisition was actually tried.
+    void engine.refreshPermissions();
+
+    // Wanted channels this start could not reach for a reason other than a
+    // refusal: they are lost, and re-acquired with backoff like any input
+    // that died mid-run. A refusal is the person's to undo, not a retry's.
+    const unreached = CAPTURE_CHANNELS.filter(
+      (channel) => wanted[channel] && !ownRigs[channel] && !refused[channel],
+    );
+
+    // Nothing was captured on a first start: "running" would be a lie and
+    // "Stop" a dead end. Stay stopped — the errors remain visible and Start is
+    // the retry. A rebuild is different: the session was capturing, the
+    // person did not stop it, and its inputs may come back (a dock still
+    // waking up) — it stays running, says which input is lost, and retries.
+    if (!ownRigs.mic && !ownRigs.system && !(isRebuild && unreached.length > 0)) {
+      abandon();
+      publish({ isStarting: false, isRunning: false });
+      recompute();
+      reportCaptureState();
+      return;
+    }
+
+    // Commit: past this point the run owns the engine's shared state, and
+    // `stop()` is what releases it.
+    context = ownContext;
+    runContextEpochMs = contextEpochMs;
+    lastStart = options;
+    // The device this run stays on: the one asked for, else the one the
+    // system default resolved to at acquisition.
+    pinnedMicId = micDeviceId ?? ownRigs.mic?.deviceId ?? null;
+    pinnedForRun = engineRunId;
+    for (const channel of unreached) {
+      lost[channel] = {
+        since: rebuildGapStarts[channel] ?? deps.now(),
+        attempt: 0,
+        timer: null,
+      };
+      log("warn", "capture.inputLost", {
+        channel,
+        cause: "acquisition-failed",
+        rebuild: isRebuild,
+      });
+    }
+    publish({ micDeviceId: pinnedMicId, captureDisplayId });
+    if (ownRigs.mic) rigs.mic = ownRigs.mic;
+    if (ownRigs.system) rigs.system = ownRigs.system;
+    // A rebuild's new rigs close the hole the old ones left.
+    for (const channel of CAPTURE_CHANNELS) {
+      const since = rebuildGapStarts[channel];
+      const rig = rigs[channel];
+      if (since !== undefined && rig) rig.gapStart = { at: since, reason: "context-stalled" };
+    }
+    rebuildGapStarts = {};
+
+    meterTimer = setInterval(() => {
+      const read = (rig?: ChannelRig): number => {
+        if (!rig) return 0;
+        rig.analyser.getFloatTimeDomainData(rig.buffer);
+        return computeMeterLevel(rig.buffer);
+      };
+      publish({ micLevel: read(rigs.mic), systemLevel: read(rigs.system) });
+    }, deps.meterIntervalMs);
+
+    unsubscribeFlush = subscribeToFlushRequests();
+
+    publish({ isStarting: false, isRunning: true });
+    startLiveness();
+    recompute();
+    reportCaptureState();
+    startHeartbeat();
+    for (const channel of unreached) scheduleReacquire(channel);
+  };
+
   // ------------------------------------------------------------ the engine
 
   const engine: CaptureEngine = {
@@ -1039,197 +1359,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       recompute();
     },
 
-    start: async (options) => {
-      const { audioMode, captureDisplayId, session } = options;
-      if (snapshot.isRunning || snapshot.isStarting) return;
-      runToken += 1;
-      const token = runToken;
-      const superseded = (): boolean => token !== runToken;
-
-      publish({ isStarting: true, errors: { mic: null, system: null }, session });
-
-      const api = resolveApi();
-      // Everything this run acquires stays local until it commits, so a
-      // `stop()` (or a later `start()`) landing on one of the awaits below can
-      // never be handed a half-built rig, and this run can never close the
-      // newer run's context or steal its slot in `rigs`.
-      const ownRigs: Partial<Record<CaptureChannel, ChannelRig>> = {};
-      let ownContext: AudioContext | null = null;
-      /**
-       * Wall clock of this run's `AudioContext` at `currentTime === 0`, read
-       * once as soon as the context exists. Every rig of the run anchors on it
-       * plus the context time of its own first frame, which is what makes the
-       * two channels' audio timestamps both comparable with each other and
-       * absolute — see `ChannelRig.clockOriginMs`. Being a local of the run
-       * being staged, it commits and is discarded with `ownRigs`.
-       */
-      let contextEpochMs = 0;
-      /** Releases what this run acquired, touching no shared state. */
-      const abandon = (): void => {
-        teardownRig(ownRigs.mic);
-        teardownRig(ownRigs.system);
-        if (ownContext) void ownContext.close();
-      };
-      /**
-       * Reports a failure that reached neither channel. Both are blamed
-       * because neither was attempted, and naming one would be a fabrication.
-       */
-      const failShared = (error: unknown): void => {
-        const message = describeAcquisitionError(error);
-        publish({
-          isStarting: false,
-          isRunning: false,
-          errors: { mic: message, system: message },
-        });
-        recompute();
-        reportCaptureState();
-      };
-
-      // Replay mode, before any device is touched: `[]` in normal use, so
-      // this is one IPC round trip and nothing else changes. See
-      // `startReplay` for what it does when a fixture is configured.
-      let fixtures: ReplayFixture[];
-      try {
-        fixtures = await api.transcription.getReplayFixtures();
-      } catch (error) {
-        // A misconfigured fixture (unreadable file, wrong sample rate) is a
-        // real failure to report — never a silent fall-through to the
-        // microphone, which would make a replay run quietly capture the room.
-        if (superseded()) return;
-        failShared(error);
-        return;
-      }
-      if (superseded()) return;
-      if (fixtures.length > 0) {
-        startReplay(fixtures);
-        return;
-      }
-
-      // Shared setup, before either channel is attempted: a failure here (no
-      // audio context available, a worklet module that will not load) is not
-      // channel-local, so it has no per-channel catch to land in. Guarded
-      // because an escaping throw would leave `isStarting: true` published
-      // for good — Start permanently disabled, with no Stop to recover
-      // through — and surface as an unhandled rejection in the caller.
-      try {
-        strategy = await api.capture.getSystemAudioStrategy();
-        ownContext = deps.createAudioContext();
-        // Read here, next to the constructor: `currentTime` is ~0 at this
-        // point, so the subtraction is the wall clock of the context's own
-        // zero — the fixed point every frame's context time is relative to.
-        contextEpochMs = deps.now() - ownContext.currentTime * 1000;
-        await deps.loadWorklet(ownContext);
-      } catch (error) {
-        abandon();
-        if (superseded()) return;
-        failShared(error);
-        return;
-      }
-      if (superseded()) return abandon();
-
-      wanted = {
-        mic: audioModeWantsChannel(audioMode, "mic"),
-        system: audioModeWantsChannel(audioMode, "system"),
-      };
-      refused = { mic: false, system: false };
-      const errors: CaptureErrors = { mic: null, system: null };
-
-      const engineRunId = session?.engineRunId ?? null;
-      // Asked for explicitly, or — on a Resume or rebuild within the same
-      // engine run — the device the run was already on.
-      const micDeviceId =
-        options.micDeviceId ??
-        (engineRunId !== null && pinnedForRun === engineRunId ? pinnedMicId : null);
-      if (wanted.mic) {
-        try {
-          ownRigs.mic = await buildRig(
-            ownContext,
-            "mic",
-            await deps.acquireMic(micDeviceId),
-            contextEpochMs,
-            engineRunId,
-          );
-        } catch (error) {
-          errors.mic = describeAcquisitionError(error);
-          refused.mic = isPermissionRefusal(error);
-        }
-      }
-      if (superseded()) return abandon();
-
-      if (wanted.system) {
-        try {
-          let sourceId: string | null = null;
-          if (strategy === "desktop-capturer-legacy") {
-            sourceId = (await api.capture.getScreenSource(captureDisplayId))?.id ?? null;
-          }
-          ownRigs.system = await buildRig(
-            ownContext,
-            "system",
-            await deps.acquireSystem(strategy, sourceId),
-            contextEpochMs,
-            engineRunId,
-          );
-        } catch (error) {
-          errors.system = describeAcquisitionError(error);
-          refused.system = isPermissionRefusal(error);
-        }
-      }
-      if (superseded()) return abandon();
-
-      publish({ errors });
-      // Re-read permission status after the attempt: a request may have just
-      // resolved a not-determined prompt, or a denial is only known for real
-      // once acquisition was actually tried.
-      void engine.refreshPermissions();
-
-      // Nothing was captured: "running" would be a lie and "Stop" a dead end.
-      // Stay stopped — the errors remain visible and Start is the retry.
-      if (!ownRigs.mic && !ownRigs.system) {
-        abandon();
-        publish({ isStarting: false, isRunning: false });
-        recompute();
-        reportCaptureState();
-        return;
-      }
-
-      // Commit: past this point the run owns the engine's shared state, and
-      // `stop()` is what releases it.
-      context = ownContext;
-      runContextEpochMs = contextEpochMs;
-      lastStart = options;
-      // The device this run stays on: the one asked for, else the one the
-      // system default resolved to at acquisition.
-      pinnedMicId = micDeviceId ?? ownRigs.mic?.deviceId ?? null;
-      pinnedForRun = engineRunId;
-      publish({ micDeviceId: pinnedMicId, captureDisplayId });
-      if (ownRigs.mic) rigs.mic = ownRigs.mic;
-      if (ownRigs.system) rigs.system = ownRigs.system;
-      // A rebuild's new rigs close the hole the old ones left.
-      for (const channel of CAPTURE_CHANNELS) {
-        const since = rebuildGapStarts[channel];
-        const rig = rigs[channel];
-        if (since !== undefined && rig) rig.gapStart = { at: since, reason: "context-stalled" };
-      }
-      rebuildGapStarts = {};
-
-      meterTimer = setInterval(() => {
-        const read = (rig?: ChannelRig): number => {
-          if (!rig) return 0;
-          rig.analyser.getFloatTimeDomainData(rig.buffer);
-          return computeMeterLevel(rig.buffer);
-        };
-        publish({ micLevel: read(rigs.mic), systemLevel: read(rigs.system) });
-      }, deps.meterIntervalMs);
-
-      unsubscribeFlush = subscribeToFlushRequests();
-
-      publish({ isStarting: false, isRunning: true });
-      startLiveness();
-      recompute();
-      reportCaptureState();
-      startHeartbeat();
-    },
-
+    start: (options) => startRun(options, { rebuild: false }),
     stop: async (options) => {
       // Closed and submitted while the run's session is still the snapshot's —
       // `submit` reads it synchronously — and before the taps go, so the
@@ -1290,9 +1420,15 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         runContextEpochMs,
         snapshot.session?.engineRunId ?? null,
       );
+      // The hole the lost microphone left closes with the new one's first frame.
+      if (entry) rig.gapStart = { at: entry.since, reason: "input-lost" };
+      if (isAliasDeviceId(deviceId)) await resolveMicPin(rig);
       rigs.mic = rig;
-      pinnedMicId = deviceId ?? rig.deviceId;
-      publish({ micDeviceId: pinnedMicId });
+      pinnedMicId = isAliasDeviceId(deviceId) ? rig.deviceId : deviceId;
+      // The old microphone's refusal or failure is not this one's: left in
+      // place, `channelHealth` would keep reporting a working input as denied.
+      refused.mic = false;
+      publish({ micDeviceId: pinnedMicId, errors: { ...snapshot.errors, mic: null } });
       log("info", "capture.sourceSwitched", { channel: "mic" });
       recompute();
       reportCaptureState();
@@ -1334,14 +1470,17 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       const entry = lost.system;
       if (entry?.timer) clearTimeout(entry.timer);
       delete lost.system;
-      rigs.system = await buildRig(
+      const rig = await buildRig(
         ctx,
         "system",
         stream,
         runContextEpochMs,
         snapshot.session?.engineRunId ?? null,
       );
-      publish({ captureDisplayId: displayId });
+      if (entry) rig.gapStart = { at: entry.since, reason: "input-lost" };
+      rigs.system = rig;
+      refused.system = false;
+      publish({ captureDisplayId: displayId, errors: { ...snapshot.errors, system: null } });
       log("info", "capture.sourceSwitched", { channel: "system" });
       recompute();
       reportCaptureState();

@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Select } from "@renderer/ui/select";
 import type { CaptureDisplayOption } from "@shared/types";
 import { captureEngine } from "./capture-engine";
-import { listAudioInputs, onAudioDeviceChange } from "./mic-capture";
+import { listAudioInputs, onAudioDeviceChange, type AudioInput } from "./mic-capture";
 import styles from "./source-picker.module.css";
 
 function useCaptureSnapshot() {
@@ -15,8 +15,8 @@ function useCaptureSnapshot() {
 }
 
 /** The audio inputs the OS lists, kept current as devices come and go. */
-function useAudioInputs(): Array<{ deviceId: string; label: string }> {
-  const [inputs, setInputs] = useState<Array<{ deviceId: string; label: string }>>([]);
+function useAudioInputs(): AudioInput[] {
+  const [inputs, setInputs] = useState<AudioInput[]>([]);
   useEffect(() => {
     let cancelled = false;
     const refresh = (): void => {

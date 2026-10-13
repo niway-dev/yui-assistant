@@ -8190,3 +8190,45 @@ not been observed. Spec: `docs/specs/2026-10-13-thinking-models-and-timing.md`
 
 **Not done:** confirming the real wording of a Gemini spending-cap error; a
 misfire would show in the raw error that ADR-0027 already logs.
+
+## Transcription reliability: code-review fixes (2026-10-13)
+
+**Status:** code done, unit-tested; nothing here was run in the live app.
+Fixes the confirmed findings of a review of the merged reliability stack
+(#107 → #128). Spec: `docs/specs/2026-10-13-transcription-reliability.md`.
+
+- **Gaps for inputs that never come back.** Stop, Pause and the end of a run
+  now write a gap for every channel still lost, and for a replacement input
+  that never delivered its first frame. Before, only a recovered input wrote one.
+- **A failed rebuild keeps retrying.** After wake, a channel the rebuild cannot
+  reach is marked lost and re-acquired with the usual backoff. If none comes
+  back, capture stays running, so the mic row and picker stay usable. A first
+  Start that reaches nothing still stays stopped, and Start is the retry.
+- **Health is not `live` without frames.** Health is `starting` until capture
+  has reported, and while a wanted channel is still being acquired (ADR-0035
+  point 3). The widget no longer reads a `stopped` health as "Listening": it
+  shows "Not listening" / "Sin escuchar", and a `paused` health shows Paused.
+- **Never pinned to Chromium's `default` alias.** A track that reports
+  `default` is resolved to the real input, by `groupId` first and then by
+  label. If neither matches, nothing is pinned, and a
+  `capture.micPinUnresolved` record is logged. The picker and the
+  device-presence check now read the same list of real inputs.
+- **Switching microphones clears the old failure.** A refused or failed
+  microphone no longer reports `denied` once a working one is switched in.
+- **Stall timestamps.** When frames resume on the same input after a stall,
+  its clock is moved forward by the length of the hole. Speech after the stall
+  is no longer stamped early by that length.
+- **A decode that failed because the engine died is handed back.** It is
+  retried once on the next engine process instead of being dropped as
+  `decode-failed`. This also covers the socket error reaching main before the
+  exit (500 ms grace).
+- Minors: one shared list of implemented transcription modes (main, Home and
+  Settings). `prepare-hf.ts` sends `HF_TOKEN` only to Hugging Face hosts and
+  writes real clip durations. The echo filter's Dice score is logged
+  (`transcription.echoScored`) for every microphone turn.
+- ADR-0035/0036/0037 and the spec now say accepted and implemented, with the
+  PR numbers.
+
+**Not done / not verified:** whether Chromium really reports `default` as a
+microphone's device id, and what the AirPods and sleep/wake cases do on real
+hardware. The spec's §6 checklist is still entirely unrun.
