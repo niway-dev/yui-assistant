@@ -27,12 +27,18 @@ name: Release candidate
 # See general-knowledge/monorepos/pr-checks.md, "Making a sometimes-skipped job a
 # required check".
 on:
+  # No `branches:` filter, on purpose. The `gate` job below is a required check, and
+  # a required check that never reports blocks the merge forever. In a stack of PRs
+  # (gh-stack, or GitHub's stacked PRs), every PR but the bottom one targets another
+  # PR's branch, not `main`; with a `main` filter this workflow never ran on them and
+  # they sat at "Not ready" with the check "Expected — Waiting for status". `verify`
+  # still runs only on release-please PRs (its `if:`), so this costs one gate minute.
   pull_request:
-    branches:
-      - main
     # `labeled`/`unlabeled` are not in the default event set and are what let a label
     # start a run. `synchronize` is kept so a labelled PR re-verifies as it changes.
-    types: [opened, reopened, synchronize, labeled, unlabeled]
+    # `edited` covers a base change: when a lower PR in a stack merges, GitHub
+    # retargets the next one, and that fires `edited`, not `synchronize`.
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
   workflow_dispatch:
 
 concurrency:
