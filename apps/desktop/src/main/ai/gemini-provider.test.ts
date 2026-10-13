@@ -502,6 +502,19 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
     expect(models).toEqual(["gemini-3.8-flash", "gemini-3.5-flash-lite"]);
   });
 
+  it("does not try another model when the project's spending cap is exhausted", async () => {
+    const { port, models } = await portWith(async () => {
+      throw new Error(
+        '{"error":{"code":429,"message":"Your project has exceeded its monthly spending cap.","status":"RESOURCE_EXHAUSTED"}}',
+      );
+    });
+
+    await expect(collectProviderResponse(port.sendToProvider(request))).rejects.toThrow(
+      "Gemini has reached the spending limit set for this project. Raise it in Google AI Studio, then try again.",
+    );
+    expect(models).toEqual(["gemini-3.8-flash"]);
+  });
+
   it("does not try another model for a failure every model would share", async () => {
     const { port, models } = await portWith(async () => {
       throw new Error("API key not valid. Please pass a valid API key.");

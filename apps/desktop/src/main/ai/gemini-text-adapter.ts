@@ -138,8 +138,19 @@ export function geminiThinkingLevel(
  */
 export type GeminiFailureKind = "retired" | "overloaded" | "rate-limited" | "other";
 
+/**
+ * A project spending cap answers `429 RESOURCE_EXHAUSTED` too, but the cap
+ * belongs to the key's project, so every model in the chain fails the same way
+ * and "try again shortly" is false. Deliberately narrow: Google's ordinary
+ * per-model quota 429 also says "check your plan and billing details", so
+ * `billing` alone must not match. `ADR-0027` logs the raw error either way, so
+ * a miss shows up in the log.
+ */
+const SPENDING_CAP = /spending cap|spend(?:ing)? limit|enforced_spend_limit/i;
+
 export function classifyGeminiError(error: unknown): GeminiFailureKind {
   const raw = error instanceof Error ? error.message : String(error);
+  if (SPENDING_CAP.test(raw)) return "other";
   if (/\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i.test(raw)) return "rate-limited";
   if (/\b404\b|NOT_FOUND|no longer available/i.test(raw)) return "retired";
   if (/\b50[03]\b|UNAVAILABLE|INTERNAL|high demand|overloaded/i.test(raw)) return "overloaded";
@@ -153,6 +164,9 @@ export function classifyGeminiError(error: unknown): GeminiFailureKind {
  */
 export function friendlyGeminiError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
+  if (SPENDING_CAP.test(raw)) {
+    return "Gemini has reached the spending limit set for this project. Raise it in Google AI Studio, then try again.";
+  }
   if (/\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i.test(raw)) {
     const retry = /retry(?:\s+in\s+|Delay[^0-9]*)(\d+(?:\.\d+)?)\s*(?:seconds?|s)\b/i.exec(raw);
     const seconds = retry?.[1] ? Math.max(1, Math.ceil(Number(retry[1]))) : null;

@@ -8171,3 +8171,22 @@ against live keys. Spec: `docs/specs/2026-10-13-thinking-models-and-timing.md`
 
 **Not done:** a live Test of each provider; the warning wording is the spec's
 suggestion, not yet seen in the UI by the owner.
+
+## Thinking models, PR 6: spending caps and exhausted quota are not retried (2026-10-13)
+
+**Status:** code done, unit-tested; the exact error text a real cap produces has
+not been observed. Spec: `docs/specs/2026-10-13-thinking-models-and-timing.md`
+(specs branch, PR #102), decision D10.
+
+- Gemini: a `429` whose text names a spending cap or spend limit now classifies
+  as `other`, so the fallback model is not tried, and the message says to raise
+  the limit in Google AI Studio instead of "try again shortly".
+- OpenAI: `insufficient_quota` (account out of credit) classifies as `other`,
+  with a message pointing to billing. Ordinary per-model rate limits still move
+  to the next model.
+- The Gemini pattern is narrower than the spec's sketch: it does not match the
+  bare word "billing", because Google's ordinary per-model quota 429 also says
+  "check your plan and billing details".
+
+**Not done:** confirming the real wording of a Gemini spending-cap error; a
+misfire would show in the raw error that ADR-0027 already logs.
