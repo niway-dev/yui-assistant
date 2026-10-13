@@ -93,4 +93,26 @@ describe("useAskWidgetStatus", () => {
 
     expect(result.current.status).toBe("idle");
   });
+
+  /** Spec F16: a late `cancelled` from a previous run must not reset the one being answered. */
+  it("ignores a late terminal from a previous askId while another run is answering", () => {
+    const state = installFakeApi({});
+    const { result } = renderHook(() => useAskWidgetStatus("s1"));
+
+    act(() => state.emitAskChunk("ask-1", { type: "text-delta", text: "Hi" }));
+    act(() => state.emitAskChunk("ask-2", { type: "text-delta", text: "Second" }));
+    act(() => state.emitAskChunk("ask-1", { type: "cancelled" }));
+
+    expect(result.current.status).toBe("answering");
+  });
+
+  it("still follows a new run whose first event is its terminal", () => {
+    const state = installFakeApi({});
+    const { result } = renderHook(() => useAskWidgetStatus("s1"));
+
+    act(() => state.emitAskChunk("ask-1", { type: "done", text: "42", finishReason: "stop" }));
+    act(() => state.emitAskChunk("ask-2", { type: "error", message: "boom" }));
+
+    expect(result.current.status).toBe("error");
+  });
 });
