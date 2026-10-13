@@ -144,6 +144,84 @@ describe("AskBubble cut-off answer (ADR-0034 D3)", () => {
   });
 });
 
+describe("AskBubble interrupted answer (ADR-0032)", () => {
+  const INTERRUPTED = {
+    kind: "ask",
+    t: 1,
+    question: "what is D22?",
+    answer: "The length-based",
+    askId: "a1",
+    action: "ask",
+    mode: "context",
+    sources: { profile: true, transcript: "bounded", image: false },
+    // Never written on an interrupted row; set here to prove the guard does
+    // not depend on it.
+    evidenceRef: "evidence/a1.json",
+    outcome: { kind: "interrupted", phase: "answer", cause: "user" },
+  } satisfies AskThreadRow;
+
+  it("renders the kept text with its cause, no Explain and no source badges, and is not a completed answer", () => {
+    installFakeApi();
+    const { container } = renderWithProviders(
+      <AskBubble row={INTERRUPTED} focused={false} locale="en" onExplain={vi.fn()} />,
+    );
+
+    expect(screen.getByText("The length-based")).toBeInTheDocument();
+    expect(screen.getByText(messages.en.thread.outcomeInterruptedUser)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: messages.en.thread.explainSolution })).toBeNull();
+    expect(screen.queryByRole("list", { name: messages.en.thread.sourcesLabel })).toBeNull();
+    expect(container.querySelector('[data-completed="false"]')).toBeInTheDocument();
+  });
+
+  it.each([
+    ["session-closed", messages.en.thread.outcomeInterruptedSessionClosed],
+    ["timeout", messages.en.thread.outcomeInterruptedTimeout],
+    ["error", messages.en.thread.outcomeInterruptedError],
+  ] as const)("names the %s cause", (cause, label) => {
+    installFakeApi();
+    renderWithProviders(
+      <AskBubble
+        row={{ ...INTERRUPTED, outcome: { kind: "interrupted", phase: "answer", cause } }}
+        focused={false}
+        locale="en"
+      />,
+    );
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("never counts a row with an outcome as completed, even with text", () => {
+    installFakeApi();
+    const { container } = renderWithProviders(
+      <AskBubble
+        row={{ ...COMPLETED, outcome: { kind: "error", phase: "answer" } }}
+        focused={false}
+        locale="en"
+      />,
+    );
+
+    expect(container.querySelector('[data-completed="false"]')).toBeInTheDocument();
+  });
+
+  it("offers Stop on a row that is still streaming text", () => {
+    installFakeApi();
+    const onCancel = vi.fn();
+    renderWithProviders(
+      <AskBubble row={COMPLETED} focused={false} locale="en" onCancel={onCancel} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: askT.stopRun }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("says a settled answer that could not be saved was not saved", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={COMPLETED} focused={false} locale="en" unsaved />);
+
+    expect(screen.getByText(messages.en.thread.answerNotSaved)).toBeInTheDocument();
+  });
+});
+
 describe("AskBubble attribution", () => {
   it("names you above the question and the assistant above the answer", () => {
     installFakeApi();

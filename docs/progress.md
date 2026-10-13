@@ -7943,3 +7943,27 @@ D3, D4, D12). With PR 1, implements ADR-0034.
 
 **Known limit:** an Anthropic refusal with no text is classified `empty`
 (retried once on Haiku), since the adapter reports it as a normal finish.
+
+## Answer stream reliability, PR 5: interrupted answers are kept (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 items 3, 6
+and 11: Stop mid-answer keeps the text labelled "Answer stopped." across a
+reload with no Explain; a session closed mid-answer leaves the interrupted
+row in that session).
+
+Fifth PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D7).
+Implements ADR-0032, and with PR 3 completes ADR-0033.
+
+- When a run ends without the provider's `done` after text was shown (Stop,
+  session close, the overall deadline, or a provider error), `runAsk` writes
+  an `ask` row with exactly the text it yielded and
+  `outcome: { kind: "interrupted", phase: "answer", cause }`, no evidence and
+  no sources, before the terminal. `ask.ipc.ts` then writes no outcome row.
+- The thread renders it like an answer plus a cause line, with no Explain,
+  no source badges and no answer navigation; `runExplain` refuses any parent
+  with an outcome. Transcript export writes `**A (interrupted)**`; the Answers
+  tab lists it with an "Interrupted" label (and counts it in its badge).
+- The streaming row shows **Stop**, wired to the existing cancel. The panel
+  keeps a partly answered row on screen instead of dropping it and does not
+  put the question back in the input; a full answer whose save failed stays
+  on screen marked "This answer could not be saved."

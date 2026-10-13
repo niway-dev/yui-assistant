@@ -80,15 +80,18 @@ export interface AskEvent extends BaseSessionEvent {
   /** `evidence/<askId>.json` relative to the session folder; absent when the snapshot could not be written. */
   evidenceRef?: string;
   /**
-   * Set exactly when this event records a failed attempt rather than a
-   * completed answer (composer cleanup plan, PR 1, decision 3: "an ask that
-   * ends in error, refused or cancelled is written to the session log with
-   * that outcome"). An event with `outcome` always has `answer: ""` and no
-   * `sources`/`evidenceRef` — there was no answer to attach either to.
-   * Written once per attempt, by `ask.ipc.ts`'s `runAndBroadcast`, and never
-   * for `action === "explain"` (a failed explain is already reported on its
-   * parent row). Absent on every event written before this field existed,
-   * and on every completed answer.
+   * Set exactly when this event records an attempt that did not complete
+   * rather than a completed answer (composer cleanup plan, PR 1, decision 3:
+   * "an ask that ends in error, refused or cancelled is written to the
+   * session log with that outcome"). An `error`/`refused`/`cancelled`
+   * outcome always has `answer: ""`; an `interrupted` one carries exactly
+   * the text the person saw before the run ended (ADR-0032). Either way
+   * there is no `sources`/`evidenceRef`. Written once per attempt — the
+   * interrupted row by `ask-session.ts`, the others by `ask.ipc.ts`'s
+   * `runAndBroadcast` — and never for `action === "explain"` (a failed
+   * explain is already reported on its parent row). Absent on every event
+   * written before this field existed, and on every completed answer:
+   * "is this an answer?" is the single check `outcome === undefined`.
    */
   outcome?: AskOutcome;
   /**
@@ -101,8 +104,16 @@ export interface AskEvent extends BaseSessionEvent {
   finishReason?: "length";
 }
 
-/** What kind of attempt outcome this is — never a completed answer (`AskEvent.outcome`'s own doc comment). */
-export type AskOutcomeKind = "error" | "refused" | "cancelled";
+/**
+ * What kind of attempt outcome this is — never a completed answer
+ * (`AskEvent.outcome`'s own doc comment). `interrupted`: the run ended
+ * without the provider finishing, after some text was already shown
+ * (ADR-0032).
+ */
+export type AskOutcomeKind = "error" | "refused" | "cancelled" | "interrupted";
+
+/** Why an answer was interrupted (ADR-0032): Stop, a session close, the overall deadline, or a provider error after text. */
+export type AskInterruptionCause = "user" | "session-closed" | "timeout" | "error";
 
 /**
  * Which stage of the attempt failed, for the human message on the row
@@ -120,6 +131,8 @@ export interface AskOutcome {
   phase: AskOutcomePhase;
   /** Kept only for `refused` — the reason is what the person needs. Dropped for `error`: the provider's text goes to the JSONL observability log only, under the same `askId`. Never set for `cancelled`. */
   message?: string;
+  /** Set only for `interrupted`: why the answer stopped short. */
+  cause?: AskInterruptionCause;
 }
 
 /** Mirrors `AskRequest["mode"]` in the desktop app's shared types; this package cannot import from there, so the two are kept in step by `ask-session.ts`, their only writer. */

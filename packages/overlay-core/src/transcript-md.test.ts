@@ -95,6 +95,23 @@ describe("renderTranscriptMarkdown", () => {
     expect(md).not.toContain("**A**:");
   });
 
+  it("exports an interrupted answer with its text and an interrupted label (ADR-0032)", () => {
+    const events: SessionEvent[] = [
+      {
+        t: 1000,
+        kind: "ask",
+        question: "what is D22?",
+        answer: "The length-based",
+        outcome: { kind: "interrupted", phase: "answer", cause: "user" },
+      },
+    ];
+    const md = renderTranscriptMarkdown(SESSION, events);
+    expect(md).toContain("**Q**");
+    expect(md).toContain("what is D22?");
+    expect(md).toContain("**A (interrupted)**: The length-based");
+    expect(md).not.toContain("**Ask (interrupted)**");
+  });
+
   it("labels speakers Me/Them, never the raw 'me'/'them' token", () => {
     const events: SessionEvent[] = [
       { t: 1000, kind: "speech", speaker: "me", text: "a" },

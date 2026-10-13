@@ -1131,6 +1131,63 @@ describe("registerAskIpc — terminal discipline (spec D5, D6)", () => {
     expect(eventLog.append).toHaveBeenCalledTimes(1);
   });
 
+  it("an error after text writes one interrupted row and no outcome row (ADR-0032, I7)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const failing = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "Use " };
+          yield { type: "error" as const, message: "Gemini is unavailable right now." };
+        })(),
+    };
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: answeringDeps(eventLog, failing),
+    });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+
+    await vi.waitFor(() => expect(terminals()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "Use ",
+        outcome: { kind: "interrupted", phase: "answer", cause: "error" },
+      }),
+    );
+  });
+
+  it("a session close mid-answer writes the interrupted row before abortAll resolves", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const streaming = {
+      sendToProvider: (_request: unknown, signal?: AbortSignal) =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "Half an answer" };
+          await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
+        })(),
+    };
+    const askIpc = registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: answeringDeps(eventLog, streaming),
+    });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+    await vi.waitFor(() => expect(chunkEvents()).toHaveLength(1));
+    await askIpc.abortAll();
+
+    expect(terminals()).toEqual([{ type: "cancelled" }]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "Half an answer",
+        outcome: { kind: "interrupted", phase: "answer", cause: "session-closed" },
+      }),
+    );
+  });
+
   it("abortAll stops waiting after its cap when an Ask cannot finish", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const eventLog = fakeEventLog();

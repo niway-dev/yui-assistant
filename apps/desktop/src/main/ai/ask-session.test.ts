@@ -32,7 +32,7 @@ import {
   GENERAL_ASK_NOTE,
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
-import { ASK_SAVE_FAILED_MESSAGE, runAsk } from "./ask-session";
+import { ASK_SAVE_FAILED_MESSAGE, EXPLAIN_NOT_AVAILABLE_MESSAGE, runAsk } from "./ask-session";
 import { EMPTY_ANSWER_MESSAGE } from "./chat-provider";
 import { ASK_NO_TERMINAL_MESSAGE, ASK_TIMEOUT_MESSAGE } from "./ask-deadlines";
 import { readEvidence, writeEvidence } from "./evidence-store";
@@ -571,7 +571,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     );
   });
 
-  it("step 4: an error mid-stream is surfaced but never persisted as a completed answer", async () => {
+  it("step 4: an error mid-stream is surfaced but never persisted as a completed answer — the text shown is kept as interrupted (ADR-0032)", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const eventLog = fakeEventLog();
     const port = fakePort([
@@ -604,7 +604,16 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     );
 
     expect(events.map((e) => e.type)).toEqual(["text-delta", "error"]);
-    expect(eventLog.append).not.toHaveBeenCalled();
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    const row = eventLog.append.mock.calls[0]![0];
+    expect(row).toMatchObject({
+      kind: "ask",
+      askId: ASK_ID,
+      answer: "partial",
+      outcome: { kind: "interrupted", phase: "answer", cause: "error" },
+    });
+    expect(row).not.toHaveProperty("evidenceRef");
+    expect(row).not.toHaveProperty("sources");
   });
 
   it("assembles the stable prefix from the real profile instructions/notes/checklist, and the volatile suffix from the real question", async () => {
@@ -1976,7 +1985,7 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
     expect(eventLog.append).not.toHaveBeenCalled();
   });
 
-  it("a port that ends without a terminal event produces exactly one error carrying ASK_NO_TERMINAL_MESSAGE, and appends nothing", async () => {
+  it("a port that ends without a terminal event produces exactly one error carrying ASK_NO_TERMINAL_MESSAGE, and keeps the shown text as interrupted", async () => {
     const port: ProviderPort = {
       sendToProvider: () =>
         (async function* () {
@@ -1991,10 +2000,16 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
       { type: "text-delta", text: "partial" },
       { type: "error", message: ASK_NO_TERMINAL_MESSAGE },
     ]);
-    expect(eventLog.append).not.toHaveBeenCalled();
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "partial",
+        outcome: { kind: "interrupted", phase: "answer", cause: "error" },
+      }),
+    );
   });
 
-  it("aborting the incoming signal mid-stream yields cancelled and appends nothing", async () => {
+  it("aborting the incoming signal mid-stream yields cancelled and keeps the shown text as an interrupted row", async () => {
     const controller = new AbortController();
     const releaseBox: { current: (() => void) | null } = { current: null };
     const port: ProviderPort = {
@@ -2055,7 +2070,13 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
     }
 
     expect(events).toEqual([{ type: "text-delta", text: "partial" }, { type: "cancelled" }]);
-    expect(eventLog.append).not.toHaveBeenCalled();
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "partial",
+        outcome: { kind: "interrupted", phase: "answer", cause: "session-closed" },
+      }),
+    );
   });
 
   it("the happy path still yields exactly one done", async () => {
@@ -2873,6 +2894,154 @@ describe("runAsk — the recorded model and an empty answer (ADR-0034)", () => {
       kind: "explanation",
       modelId: "gemini-3.5-flash-lite",
     });
+    await rm(sessionDir, { recursive: true, force: true });
+  });
+});
+
+/**
+ * ADR-0032: when a run ends without the provider's `done` after text reached
+ * the person, that text is kept, persisted and labelled — never discarded,
+ * never passed off as a completed answer.
+ */
+describe("runAsk — interrupted answers (ADR-0032, spec D7)", () => {
+  function resolverFor(port: ProviderPort) {
+    return fakeAskProviderResolver(async () => ({
+      ok: true,
+      port,
+      modelId: "gemini-3.5-flash",
+      reasoningMode: "gemini",
+    }));
+  }
+
+  async function run(port: ProviderPort, signal = unaborted(), deadlines?: typeof TEST_DEADLINES) {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: resolverFor(port),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+          ...(deadlines ? { deadlines } : {}),
+        },
+        ASK_ID,
+        signal,
+      ),
+    );
+    return { events, eventLog };
+  }
+
+  it("writes an interrupted row whose answer equals the deltas it yielded, before the terminal (I3, I9, I11)", async () => {
+    const { events, eventLog } = await run(
+      fakePort([
+        { type: "text-delta", text: "Use " },
+        { type: "text-delta", text: "useEffect" },
+        {
+          type: "error",
+          message: "Gemini is unavailable right now.",
+          model: "gemini-3.5-flash-lite",
+        },
+      ]),
+    );
+
+    const shown = events.flatMap((event) => (event.type === "text-delta" ? [event.text] : []));
+    expect(events.at(-1)).toMatchObject({ type: "error" });
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append.mock.calls[0]![0]).toEqual({
+      t: expect.any(Number),
+      kind: "ask",
+      askId: ASK_ID,
+      action: "ask",
+      question: "q",
+      answer: shown.join(""),
+      modelId: "gemini-3.5-flash-lite",
+      outcome: { kind: "interrupted", phase: "answer", cause: "error" },
+    });
+  });
+
+  it("labels a Stop as cause user", async () => {
+    const controller = new AbortController();
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          controller.abort("user");
+          await new Promise(() => {});
+        })(),
+    };
+
+    const { events, eventLog } = await run(port, controller.signal);
+
+    expect(events.at(-1)).toEqual({ type: "cancelled" });
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "partial",
+        outcome: { kind: "interrupted", phase: "answer", cause: "user" },
+      }),
+    );
+  });
+
+  it("labels the overall deadline as cause timeout", async () => {
+    const port: ProviderPort = {
+      sendToProvider: (_request, signal) =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
+        })(),
+    };
+
+    const { eventLog } = await run(port, unaborted(), { firstChunkMs: 50, overallMs: 20 });
+
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: { kind: "interrupted", phase: "answer", cause: "timeout" },
+      }),
+    );
+  });
+
+  it("writes nothing itself for a failure before any text — the outcome row stays ask.ipc's", async () => {
+    const { eventLog } = await run(fakePort([{ type: "error", message: "boom" }]));
+
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("refuses to explain a parent that has an outcome, interrupted included (I11)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "ask",
+      question: "q",
+      answer: "partial",
+      outcome: { kind: "interrupted", phase: "answer", cause: "user" },
+    });
+    const resolveProvider = vi.fn();
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-1",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: EXPLAIN_NOT_AVAILABLE_MESSAGE }]);
+    expect(resolveProvider).not.toHaveBeenCalled();
     await rm(sessionDir, { recursive: true, force: true });
   });
 });

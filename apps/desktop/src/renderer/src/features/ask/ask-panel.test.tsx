@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import type { AskPendingDecision } from "@shared/types/ask";
+import { ASK_SAVE_FAILED_MESSAGE, type AskPendingDecision } from "@shared/types/ask";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { AskPanel, type PendingAsk } from "./ask-panel";
@@ -159,6 +159,60 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     );
     // And it stays that way: the composer never follows `done` with a null.
     expect(pending.filter((entry) => entry === null)).toHaveLength(1); // the initial mount only
+  });
+
+  /**
+   * ADR-0032: text the person already read is kept on screen when the run
+   * ends early; the durable interrupted row replaces it by `askId`. The
+   * question is not put back into the input, since it was answered in part.
+   */
+  it.each([
+    ["an error", { type: "error" as const, message: "Gemini is unavailable right now." }],
+    ["a cancel", { type: "cancelled" as const }],
+  ])(
+    "keeps a partly answered row settled after %s, and does not restore the question",
+    async (_label, terminal) => {
+      const user = userEvent.setup();
+      const pending: (PendingAsk | null)[] = [];
+      installFakeApi({
+        currentSession: { sessionId: "s1", profileSlug: "interview" },
+        askEvents: [{ type: "text-delta", text: "Half an answer" }, terminal],
+      });
+      renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+
+      const input = await waitForComposerReady();
+      await user.type(input, "2 + 2?{Enter}");
+
+      await waitFor(() =>
+        expect(pending.at(-1)).toMatchObject({
+          answer: "Half an answer",
+          settled: true,
+          askId: "fake-ask-1",
+        }),
+      );
+      expect(input).toHaveValue("");
+      expect(input).not.toBeDisabled();
+    },
+  );
+
+  it("marks a full answer whose save failed as unsaved, and keeps it on screen", async () => {
+    const user = userEvent.setup();
+    const pending: (PendingAsk | null)[] = [];
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [
+        { type: "text-delta", text: "Four." },
+        { type: "error", message: ASK_SAVE_FAILED_MESSAGE },
+      ],
+    });
+    renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "2 + 2?{Enter}");
+
+    await waitFor(() =>
+      expect(pending.at(-1)).toMatchObject({ answer: "Four.", settled: true, unsaved: true }),
+    );
   });
 
   /**

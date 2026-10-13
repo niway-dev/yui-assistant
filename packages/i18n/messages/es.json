@@ -301,6 +301,11 @@
     "conflictNote": "Esta nota cambió fuera de la app. Tus cambios sin guardar están a salvo — recarga para ver la versión actual, o copia tu borrador primero."
   },
   "thread": {
+    "outcomeInterruptedUser": "Respuesta detenida.",
+    "outcomeInterruptedSessionClosed": "Respuesta interrumpida: la sesión terminó.",
+    "outcomeInterruptedTimeout": "Respuesta interrumpida: el modelo dejó de responder.",
+    "outcomeInterruptedError": "Respuesta interrumpida: el modelo se detuvo con un error.",
+    "answerNotSaved": "No se pudo guardar esta respuesta.",
     "title": "Hilo",
     "empty": "Todavía nada — el hilo se llena a medida que ocurre la conversación.",
     "speakerMe": "Yo",
@@ -341,6 +346,7 @@
     }
   },
   "ask": {
+    "stopRun": "Detener",
     "title": "Preguntar",
     "questionPlaceholder": "Pregunta algo basado en las notas de este perfil y el hilo hasta ahora…",
     "submit": "Preguntar",
@@ -498,6 +504,7 @@
     "statusTranscribingHint": "Transcribiendo {count} segmentos — Detener los descartaría"
   },
   "panel": {
+    "answerInterrupted": "Interrumpida",
     "answers": "Pregunta a Yui",
     "answersEmpty": "Todavía no has preguntado nada.",
     "thread": "Hilo",

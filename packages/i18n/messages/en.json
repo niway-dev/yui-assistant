@@ -301,6 +301,11 @@
     "conflictNote": "This note changed outside the app. Your unsaved changes are safe — reload to see the current version, or copy your draft first."
   },
   "thread": {
+    "outcomeInterruptedUser": "Answer stopped.",
+    "outcomeInterruptedSessionClosed": "Answer interrupted — the session ended.",
+    "outcomeInterruptedTimeout": "Answer interrupted — the model stopped responding.",
+    "outcomeInterruptedError": "Answer interrupted — the model stopped with an error.",
+    "answerNotSaved": "This answer could not be saved.",
     "title": "Thread",
     "empty": "Nothing yet — the thread fills in as the conversation happens.",
     "speakerMe": "Me",
@@ -341,6 +346,7 @@
     }
   },
   "ask": {
+    "stopRun": "Stop",
     "title": "Ask",
     "questionPlaceholder": "Ask something grounded in this profile's notes and the thread so far…",
     "submit": "Ask",
@@ -498,6 +504,7 @@
     "statusTranscribingHint": "Transcribing {count} segments — Stop would discard them"
   },
   "panel": {
+    "answerInterrupted": "Interrupted",
     "answers": "Ask Yui",
     "answersEmpty": "Nothing asked yet.",
     "thread": "Thread",
