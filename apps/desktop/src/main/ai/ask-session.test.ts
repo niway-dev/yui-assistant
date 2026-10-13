@@ -32,7 +32,8 @@ import {
   GENERAL_ASK_NOTE,
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
-import { runAsk } from "./ask-session";
+import { ASK_SAVE_FAILED_MESSAGE, EXPLAIN_NOT_AVAILABLE_MESSAGE, runAsk } from "./ask-session";
+import { EMPTY_ANSWER_MESSAGE } from "./chat-provider";
 import { ASK_NO_TERMINAL_MESSAGE, ASK_TIMEOUT_MESSAGE } from "./ask-deadlines";
 import { readEvidence, writeEvidence } from "./evidence-store";
 
@@ -65,11 +66,21 @@ function fakeEventLog() {
   };
 }
 
+/**
+ * A conforming port: a `done` scripted without a `model` is stamped with the
+ * requested one, as a provider that did not fall back would (ADR-0034 D1).
+ */
 function fakePort(events: Array<{ type: string; [key: string]: unknown }>): ProviderPort {
   return {
-    sendToProvider: () =>
+    sendToProvider: (request) =>
       (async function* () {
-        for (const event of events) yield event as never;
+        for (const event of events) {
+          yield (
+            event.type === "done" && !("model" in event)
+              ? { ...event, model: request.model }
+              : event
+          ) as never;
+        }
       })(),
   };
 }
@@ -114,7 +125,12 @@ async function runAskAndCaptureProviderRequest(
     sendToProvider: (request) => {
       capturedRequest = request;
       return (async function* () {
-        yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+        yield {
+          type: "done" as const,
+          model: "gemini-2.5-flash",
+          text: "ok",
+          finishReason: "stop" as const,
+        };
       })();
     },
   };
@@ -227,6 +243,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         return (async function* () {
           yield {
             type: "done" as const,
+            model: "gemini-2.5-flash",
             text: "Nobody has asked you anything yet in this call.",
             finishReason: "stop" as const,
           };
@@ -360,7 +377,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       const port: ProviderPort = {
         sendToProvider: () =>
           (async function* () {
-            yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+            yield {
+              type: "done" as const,
+              model: "gemini-2.5-flash",
+              text: "ok",
+              finishReason: "stop" as const,
+            };
           })(),
       };
       await drain(
@@ -426,7 +448,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     const port: ProviderPort = {
       sendToProvider: () =>
         (async function* () {
-          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "ok",
+            finishReason: "stop" as const,
+          };
         })(),
     };
     await drain(
@@ -544,7 +571,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     );
   });
 
-  it("step 4: an error mid-stream is surfaced but never persisted as a completed answer", async () => {
+  it("step 4: an error mid-stream is surfaced but never persisted as a completed answer — the text shown is kept as interrupted (ADR-0032)", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const eventLog = fakeEventLog();
     const port = fakePort([
@@ -577,7 +604,16 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     );
 
     expect(events.map((e) => e.type)).toEqual(["text-delta", "error"]);
-    expect(eventLog.append).not.toHaveBeenCalled();
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    const row = eventLog.append.mock.calls[0]![0];
+    expect(row).toMatchObject({
+      kind: "ask",
+      askId: ASK_ID,
+      answer: "partial",
+      outcome: { kind: "interrupted", phase: "answer", cause: "error" },
+    });
+    expect(row).not.toHaveProperty("evidenceRef");
+    expect(row).not.toHaveProperty("sources");
   });
 
   it("assembles the stable prefix from the real profile instructions/notes/checklist, and the volatile suffix from the real question", async () => {
@@ -597,7 +633,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       sendToProvider: (request) => {
         capturedRequest = request;
         return (async function* () {
-          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "ok",
+            finishReason: "stop" as const,
+          };
         })();
       },
     };
@@ -646,7 +687,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       sendToProvider: (request) => {
         capturedRequest = request;
         return (async function* () {
-          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "ok",
+            finishReason: "stop" as const,
+          };
         })();
       },
     };
@@ -706,7 +752,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       sendToProvider: (request) => {
         capturedRequest = request;
         return (async function* () {
-          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "ok",
+            finishReason: "stop" as const,
+          };
         })();
       },
     };
@@ -1165,7 +1216,14 @@ describe("runAsk explain", () => {
               async () =>
                 ({
                   ok: true,
-                  port: fakePort([{ type: "done", text: "BECAUSE", finishReason: "stop" }]),
+                  port: fakePort([
+                    {
+                      type: "done",
+
+                      text: "BECAUSE",
+                      finishReason: "stop",
+                    },
+                  ]),
                   modelId: "original-model",
                   reasoningMode: "gemini",
                 }) as const,
@@ -1241,7 +1299,12 @@ describe("runAsk explain", () => {
           await new Promise<void>((resolve) => {
             releaseBox.current = resolve;
           });
-          yield { type: "done" as const, text: "should not arrive", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "should not arrive",
+            finishReason: "stop" as const,
+          };
         })(),
     };
 
@@ -1409,7 +1472,12 @@ describe("runAsk explain", () => {
         (async function* () {
           await new Promise(() => {});
           // eslint-disable-next-line no-unreachable
-          yield { type: "done" as const, text: "unreachable", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "unreachable",
+            finishReason: "stop" as const,
+          };
         })(),
     };
 
@@ -1528,7 +1596,12 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
       sendToProvider: (request) => {
         captured = request;
         return (async function* () {
-          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "ok",
+            finishReason: "stop" as const,
+          };
         })();
       },
     };
@@ -1875,7 +1948,12 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
       sendToProvider: (_request, signal) => {
         capturedSignal = signal;
         return (async function* () {
-          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "ok",
+            finishReason: "stop" as const,
+          };
         })();
       },
     };
@@ -1892,7 +1970,12 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
           // Never yields, never ends.
           await new Promise(() => {});
           // eslint-disable-next-line no-unreachable
-          yield { type: "done" as const, text: "unreachable", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "unreachable",
+            finishReason: "stop" as const,
+          };
         })(),
     };
 
@@ -1902,7 +1985,7 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
     expect(eventLog.append).not.toHaveBeenCalled();
   });
 
-  it("a port that ends without a terminal event produces exactly one error carrying ASK_NO_TERMINAL_MESSAGE, and appends nothing", async () => {
+  it("a port that ends without a terminal event produces exactly one error carrying ASK_NO_TERMINAL_MESSAGE, and keeps the shown text as interrupted", async () => {
     const port: ProviderPort = {
       sendToProvider: () =>
         (async function* () {
@@ -1917,10 +2000,16 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
       { type: "text-delta", text: "partial" },
       { type: "error", message: ASK_NO_TERMINAL_MESSAGE },
     ]);
-    expect(eventLog.append).not.toHaveBeenCalled();
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "partial",
+        outcome: { kind: "interrupted", phase: "answer", cause: "error" },
+      }),
+    );
   });
 
-  it("aborting the incoming signal mid-stream yields cancelled and appends nothing", async () => {
+  it("aborting the incoming signal mid-stream yields cancelled and keeps the shown text as an interrupted row", async () => {
     const controller = new AbortController();
     const releaseBox: { current: (() => void) | null } = { current: null };
     const port: ProviderPort = {
@@ -1930,7 +2019,12 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
           await new Promise<void>((resolve) => {
             releaseBox.current = resolve;
           });
-          yield { type: "done" as const, text: "should not arrive", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "should not arrive",
+            finishReason: "stop" as const,
+          };
         })(),
     };
 
@@ -1976,20 +2070,33 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
     }
 
     expect(events).toEqual([{ type: "text-delta", text: "partial" }, { type: "cancelled" }]);
-    expect(eventLog.append).not.toHaveBeenCalled();
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "partial",
+        outcome: { kind: "interrupted", phase: "answer", cause: "session-closed" },
+      }),
+    );
   });
 
   it("the happy path still yields exactly one done", async () => {
     const port: ProviderPort = {
       sendToProvider: () =>
         (async function* () {
-          yield { type: "done" as const, text: "ok", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "ok",
+            finishReason: "stop" as const,
+          };
         })(),
     };
 
     const { events, eventLog } = await runWithPort(port);
 
-    expect(events).toEqual([{ type: "done", text: "ok", finishReason: "stop" }]);
+    expect(events).toEqual([
+      { type: "done", model: "gemini-2.5-flash", text: "ok", finishReason: "stop" },
+    ]);
     expect(eventLog.append).toHaveBeenCalledTimes(1);
   });
 });
@@ -2033,6 +2140,7 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
       { type: "text-delta", text: "partial " },
       {
         type: "done",
+
         text: answer,
         finishReason: "stop",
         usage: {
@@ -2177,7 +2285,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         (async function* () {
           await new Promise(() => {});
           // eslint-disable-next-line no-unreachable
-          yield { type: "done" as const, text: "unreachable", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "unreachable",
+            finishReason: "stop" as const,
+          };
         })(),
     };
     const profile = await createProfile(profilesRoot, { name: "Interview" });
@@ -2456,5 +2569,493 @@ describe("runAsk — consumer leaves the stream early (full nesting to withDeadl
 
     expect(received).toEqual([{ type: "text-delta", text: "partial" }]);
     expect(sourceReturn).toHaveBeenCalledOnce();
+  });
+});
+
+/**
+ * ADR-0033: the terminal leaves `runAsk` only after the record is written,
+ * and once the provider has finished, a cancel no longer discards the answer.
+ */
+describe("runAsk — persist before the terminal (spec D6)", () => {
+  async function setup(eventLog: ReturnType<typeof fakeEventLog>, signal: AbortSignal) {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    return { profile, eventLog, signal };
+  }
+
+  function okResolver(port: ProviderPort) {
+    return fakeAskProviderResolver(async () => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
+  }
+
+  it("appends the completed row before it yields done (I9)", async () => {
+    const { profile, eventLog } = await setup(fakeEventLog(), unaborted());
+    const appendsWhenDoneArrived: number[] = [];
+
+    for await (const event of runAsk(
+      { profileSlug: profile.slug, question: "q" },
+      {
+        profilesRoot,
+        eventLog,
+        resolveProvider: okResolver(
+          fakePort([
+            { type: "text-delta", text: "Answer." },
+            { type: "done", text: "Answer.", finishReason: "stop" },
+          ]),
+        ),
+        readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => "en",
+        getSessionDir: () => null,
+      },
+      ASK_ID,
+      unaborted(),
+    )) {
+      if (event.type === "done") appendsWhenDoneArrived.push(eventLog.append.mock.calls.length);
+    }
+
+    expect(appendsWhenDoneArrived).toEqual([1]);
+  });
+
+  it("still persists and yields done when the person cancels while the evidence is being written", async () => {
+    const controller = new AbortController();
+    const { profile, eventLog } = await setup(fakeEventLog(), controller.signal);
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: okResolver(
+            fakePort([
+              { type: "text-delta", text: "Answer." },
+              { type: "done", text: "Answer.", finishReason: "stop" },
+            ]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          // Read right before the evidence write: the cancel lands mid-persist.
+          getSessionDir: () => {
+            controller.abort("user");
+            return sessionDir;
+          },
+        },
+        ASK_ID,
+        controller.signal,
+      ),
+    );
+
+    expect(events.map((event) => event.type)).toEqual(["text-delta", "done"]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ask", askId: ASK_ID, answer: "Answer." }),
+    );
+    await rm(sessionDir, { recursive: true, force: true });
+  });
+
+  it("yields a save error and never done when the append fails", async () => {
+    const eventLog = fakeEventLog();
+    eventLog.append.mockRejectedValueOnce(new Error("disk full"));
+    const { profile } = await setup(eventLog, unaborted());
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: okResolver(
+            fakePort([
+              { type: "text-delta", text: "Answer." },
+              { type: "done", text: "Answer.", finishReason: "stop" },
+            ]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([
+      { type: "text-delta", text: "Answer." },
+      { type: "error", message: ASK_SAVE_FAILED_MESSAGE },
+    ]);
+  });
+
+  it("yields only the provider's first terminal", async () => {
+    const eventLog = fakeEventLog();
+    const { profile } = await setup(eventLog, unaborted());
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: okResolver(
+            fakePort([
+              { type: "error", message: "first" },
+              { type: "done", text: "late", finishReason: "stop" },
+            ]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: "first" }]);
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+});
+
+describe("runAsk — the recorded model and an empty answer (ADR-0034)", () => {
+  function resolverFor(port: ProviderPort, modelId = "gemini-3.5-flash") {
+    return fakeAskProviderResolver(async () => ({
+      ok: true,
+      port,
+      modelId,
+      reasoningMode: "gemini",
+    }));
+  }
+
+  it("records the model that answered on the evidence and the ask event, not the requested one (I5)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: resolverFor(
+            fakePort([
+              { type: "text-delta", text: "Answer." },
+              {
+                type: "done",
+                text: "Answer.",
+                finishReason: "stop",
+                model: "gemini-3.5-flash-lite",
+              },
+            ]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect((await readEvidence(sessionDir, ASK_ID))?.modelId).toBe("gemini-3.5-flash-lite");
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ask", modelId: "gemini-3.5-flash-lite" }),
+    );
+    await rm(sessionDir, { recursive: true, force: true });
+  });
+
+  it("records a length-limited answer's finishReason on the ask event", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: resolverFor(
+            fakePort([
+              { type: "text-delta", text: "Cut" },
+              { type: "done", text: "Cut", finishReason: "length" },
+            ]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ask", answer: "Cut", finishReason: "length" }),
+    );
+  });
+
+  it("never persists an empty done as an answer, and ends with a friendly error instead (I8)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: resolverFor(
+            fakePort([{ type: "done", text: "", finishReason: "stop" }]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: EMPTY_ANSWER_MESSAGE }]);
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("puts the askId on the provider request as its traceId", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    let seen: ProviderRequest | undefined;
+    const port: ProviderPort = {
+      sendToProvider: (request) => {
+        seen = request;
+        return fakePort([{ type: "done", text: "ok", finishReason: "stop" }]).sendToProvider(
+          request,
+        );
+      },
+    };
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: resolverFor(port),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(seen?.traceId).toBe(ASK_ID);
+  });
+
+  it("records the model that wrote an explanation (I5)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await writeEvidence(sessionDir, {
+      version: 1,
+      askId: "parent",
+      action: "ask",
+      modelId: "gemini-3.5-flash",
+      systemPrompt: "SYS",
+      volatileSuffix: "VOL",
+      imageRef: null,
+      toolResults: [],
+      locale: "en",
+    });
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "ask",
+      question: "q",
+      answer: "ORIGINAL",
+      evidenceRef: "evidence/parent.json",
+    });
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: resolverFor(
+            fakePort([
+              {
+                type: "done",
+                text: "BECAUSE",
+                finishReason: "stop",
+                model: "gemini-3.5-flash-lite",
+              },
+            ]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-1",
+        unaborted(),
+      ),
+    );
+
+    expect(eventLog.append.mock.calls.at(-1)![0]).toMatchObject({
+      kind: "explanation",
+      modelId: "gemini-3.5-flash-lite",
+    });
+    await rm(sessionDir, { recursive: true, force: true });
+  });
+});
+
+/**
+ * ADR-0032: when a run ends without the provider's `done` after text reached
+ * the person, that text is kept, persisted and labelled — never discarded,
+ * never passed off as a completed answer.
+ */
+describe("runAsk — interrupted answers (ADR-0032, spec D7)", () => {
+  function resolverFor(port: ProviderPort) {
+    return fakeAskProviderResolver(async () => ({
+      ok: true,
+      port,
+      modelId: "gemini-3.5-flash",
+      reasoningMode: "gemini",
+    }));
+  }
+
+  async function run(port: ProviderPort, signal = unaborted(), deadlines?: typeof TEST_DEADLINES) {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: resolverFor(port),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+          ...(deadlines ? { deadlines } : {}),
+        },
+        ASK_ID,
+        signal,
+      ),
+    );
+    return { events, eventLog };
+  }
+
+  it("writes an interrupted row whose answer equals the deltas it yielded, before the terminal (I3, I9, I11)", async () => {
+    const { events, eventLog } = await run(
+      fakePort([
+        { type: "text-delta", text: "Use " },
+        { type: "text-delta", text: "useEffect" },
+        {
+          type: "error",
+          message: "Gemini is unavailable right now.",
+          model: "gemini-3.5-flash-lite",
+        },
+      ]),
+    );
+
+    const shown = events.flatMap((event) => (event.type === "text-delta" ? [event.text] : []));
+    expect(events.at(-1)).toMatchObject({ type: "error" });
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append.mock.calls[0]![0]).toEqual({
+      t: expect.any(Number),
+      kind: "ask",
+      askId: ASK_ID,
+      action: "ask",
+      question: "q",
+      answer: shown.join(""),
+      modelId: "gemini-3.5-flash-lite",
+      outcome: { kind: "interrupted", phase: "answer", cause: "error" },
+    });
+  });
+
+  it("labels a Stop as cause user", async () => {
+    const controller = new AbortController();
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          controller.abort("user");
+          await new Promise(() => {});
+        })(),
+    };
+
+    const { events, eventLog } = await run(port, controller.signal);
+
+    expect(events.at(-1)).toEqual({ type: "cancelled" });
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "partial",
+        outcome: { kind: "interrupted", phase: "answer", cause: "user" },
+      }),
+    );
+  });
+
+  it("labels the overall deadline as cause timeout", async () => {
+    const port: ProviderPort = {
+      sendToProvider: (_request, signal) =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "partial" };
+          await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
+        })(),
+    };
+
+    const { eventLog } = await run(port, unaborted(), { firstChunkMs: 50, overallMs: 20 });
+
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: { kind: "interrupted", phase: "answer", cause: "timeout" },
+      }),
+    );
+  });
+
+  it("writes nothing itself for a failure before any text — the outcome row stays ask.ipc's", async () => {
+    const { eventLog } = await run(fakePort([{ type: "error", message: "boom" }]));
+
+    expect(eventLog.append).not.toHaveBeenCalled();
+  });
+
+  it("refuses to explain a parent that has an outcome, interrupted included (I11)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    const eventLog = fakeEventLog();
+    await eventLog.append({
+      kind: "ask",
+      t: 1,
+      askId: "parent",
+      action: "ask",
+      question: "q",
+      answer: "partial",
+      outcome: { kind: "interrupted", phase: "answer", cause: "user" },
+    });
+    const resolveProvider = vi.fn();
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, action: "explain", question: null, parentAskId: "parent" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => sessionDir,
+        },
+        "exp-1",
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: EXPLAIN_NOT_AVAILABLE_MESSAGE }]);
+    expect(resolveProvider).not.toHaveBeenCalled();
+    await rm(sessionDir, { recursive: true, force: true });
   });
 });

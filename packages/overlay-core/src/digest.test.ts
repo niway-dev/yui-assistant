@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   appendDigestToHistory,
   buildDigestTranscript,
+  DIGEST_CANCELLED_MESSAGE,
   DIGEST_MAX_ATTEMPTS,
+  DIGEST_TIMEOUT_MESSAGE,
   parseHistoryEntries,
   runSessionDigest,
   serializeHistoryEntries,
@@ -41,7 +43,7 @@ function fakePort(text: string): ProviderPort {
   return {
     sendToProvider: () =>
       (async function* () {
-        yield { type: "done" as const, text, finishReason: "stop" as const };
+        yield { type: "done" as const, model: "test-model", text, finishReason: "stop" as const };
       })(),
   };
 }
@@ -268,6 +270,75 @@ describe("runSessionDigest", () => {
     });
     expect(capped).toEqual({ kind: "skipped", reason: "cap-reached" });
     expect(resolveProvider).toHaveBeenCalledTimes(DIGEST_MAX_ATTEMPTS);
+  });
+
+  /** Spec D10: the one provider call that had neither a signal nor a deadline. */
+  it("a provider that never answers ends the attempt at the deadline, as a recorded failure", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    let providerSignal: AbortSignal | undefined;
+    const silent: ProviderPort = {
+      sendToProvider: (_request, signal) => {
+        providerSignal = signal;
+        return {
+          [Symbol.asyncIterator]: () => ({
+            next: () => new Promise<IteratorResult<never>>(() => {}),
+          }),
+        };
+      },
+    };
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: silent,
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+      deadlines: { firstChunkMs: 10, overallMs: 50 },
+    });
+
+    expect(outcome).toEqual({ kind: "error", message: DIGEST_TIMEOUT_MESSAGE });
+    expect(providerSignal?.aborted).toBe(true);
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toMatchObject({
+      status: "pending",
+      lastError: DIGEST_TIMEOUT_MESSAGE,
+    });
+  });
+
+  it("an abort (app quit) ends the attempt at once, as a recorded failure", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    const controller = new AbortController();
+    const silent: ProviderPort = {
+      sendToProvider: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => {
+            controller.abort();
+            return new Promise<IteratorResult<never>>(() => {});
+          },
+        }),
+      }),
+    };
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: silent,
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+      signal: controller.signal,
+    });
+
+    expect(outcome).toEqual({ kind: "error", message: DIGEST_CANCELLED_MESSAGE });
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toMatchObject({ status: "pending", attempts: 1 });
   });
 
   it(

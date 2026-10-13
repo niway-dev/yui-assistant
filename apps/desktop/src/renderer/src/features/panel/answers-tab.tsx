@@ -29,14 +29,17 @@ export interface AnswersTabProps {
  *
  * A row with `outcome` is a failed attempt, not an answer (composer cleanup
  * plan, PR 1) — excluded here exactly like the panel's own Answers badge
- * excludes it; the Thread tab is where a failed attempt shows.
+ * excludes it; the Thread tab is where a failed attempt shows. The one
+ * exception is an interrupted answer, which carries text the person read: it
+ * is listed with an "Interrupted" label (ADR-0032).
  */
 export function AnswersTab({ events }: AnswersTabProps) {
   const t = useTranslations();
 
   const asks = events
     .filter(isAskEvent)
-    .filter((event) => !event.outcome)
+    // An interrupted answer is listed, labelled (ADR-0032); any other outcome is not an answer.
+    .filter((event) => !event.outcome || event.outcome.kind === "interrupted")
     .slice()
     .sort((a, b) => a.t - b.t);
 
@@ -56,6 +59,9 @@ export function AnswersTab({ events }: AnswersTabProps) {
           <li key={`ask-${ask.t}`} className={styles.row} data-testid="answers-row">
             <p className={styles.question}>{ask.question ?? t(askRowLabelKey(ask.action))}</p>
             <AnswerMarkdown text={ask.answer} />
+            {ask.outcome?.kind === "interrupted" && (
+              <p className={styles.interrupted}>{t("panel.answerInterrupted")}</p>
+            )}
             {explanation && (
               <div className={styles.explanation} data-testid="explanation">
                 <ExplanationBlock text={explanation.text} />

@@ -2,7 +2,13 @@ import { collectProviderResponse } from "@invisible-assistant/overlay-core/provi
 import type { AnyTextAdapter, TextOptions } from "@tanstack/ai";
 import { EventType } from "@tanstack/ai";
 import { describe, expect, it } from "vitest";
-import { classifyOpenaiError, createOpenaiProvider, friendlyOpenaiError } from "./openai-provider";
+import { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
+import {
+  OPENAI_FRIENDLY_MESSAGES,
+  classifyOpenaiError,
+  createOpenaiProvider,
+  friendlyOpenaiError,
+} from "./openai-provider";
 
 type Script = { answer: string } | { error: string; code?: string };
 
@@ -158,5 +164,63 @@ describe("classifyOpenaiError / friendlyOpenaiError", () => {
     expect(friendlyOpenaiError("retired", "does not exist", "model_not_found")).toBe(
       "This OpenAI model is not available. Update the app to use a current model.",
     );
+  });
+});
+
+/** Spec D9: classifiers read codes, never a word somewhere in the prose. */
+describe("classifyOpenaiError reads codes, not prose (spec D9)", () => {
+  it.each([
+    ["400 Invalid input: you exceeded the quota of tools", "400"],
+    ["400 The request timeout parameter is invalid", "400"],
+    ["400 Value 500 is not a valid max_output_tokens", "400"],
+    ["The model said it was not found in the prompt", "invalid_request_error"],
+  ])("reads a 400/invalid request as other, even when it says %j", (message, code) => {
+    expect(classifyOpenaiError(message, code)).toBe("other");
+  });
+
+  it("reads the HTTP status the SDK puts at the start of the message when no code came", () => {
+    expect(classifyOpenaiError("429 You exceeded your current quota", undefined)).toBe(
+      "rate-limited",
+    );
+    expect(classifyOpenaiError("503 Service Unavailable", undefined)).toBe("overloaded");
+  });
+
+  it("does not read a bare word anywhere in the message as a failure kind", () => {
+    expect(classifyOpenaiError("Something about a quota and a timeout happened", undefined)).toBe(
+      "other",
+    );
+  });
+});
+
+/** Spec I6: whatever OpenAI says, only a product sentence reaches the person. */
+describe("OpenAI errors reach the person only as product sentences (spec I6)", () => {
+  const FRIENDLY = new Set([
+    ...OPENAI_FRIENDLY_MESSAGES,
+    EMPTY_ANSWER_MESSAGE,
+    BLOCKED_ANSWER_MESSAGE,
+  ]);
+
+  it.each([
+    ["400 Invalid prompt: contains forbidden <script>", "400"],
+    ["401 Incorrect API key provided: sk-abc", "invalid_api_key"],
+    ["429 You exceeded your current quota", "insufficient_quota"],
+    ["Rate limit reached for gpt-6-sol", "rate_limit_exceeded"],
+    ["The model `gpt-6-sol` does not exist", "model_not_found"],
+    ["The server had an error while processing your request", "server_error"],
+    ["fetch failed: ECONNRESET 10.0.0.1", undefined],
+    ['{"error":{"message":"weird raw payload"}}', undefined],
+  ])("turns %j into a friendly sentence", async (message, code) => {
+    const { createAdapter } = fakeAdapters({
+      "gpt-6-sol": { error: message, ...(code ? { code } : {}) },
+      "gpt-6-luna": { error: message, ...(code ? { code } : {}) },
+    });
+
+    const shown: string[] = [];
+    for await (const event of provider(createAdapter).sendToProvider(request)) {
+      if (event.type === "error") shown.push(event.message);
+    }
+
+    expect(shown).toHaveLength(1);
+    expect(FRIENDLY.has(shown[0]!)).toBe(true);
   });
 });

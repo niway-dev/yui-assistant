@@ -31,13 +31,15 @@ import type {
 } from "@tanstack/ai";
 import type { StructuredOutputOptions, StructuredOutputResult } from "@tanstack/ai/adapters";
 import type { ProviderRequest } from "@invisible-assistant/overlay-core/provider-port";
-import { logError } from "../observability/log";
+import { log, logError } from "../observability/log";
+import { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
 import type {
   GeminiContent,
   GeminiContentPart,
   GeminiFunctionDeclaration,
   GeminiPart,
   GeminiSdkClient,
+  GeminiStreamChunk,
   GeminiUsageMetadata,
 } from "./gemini-sdk-types";
 
@@ -103,7 +105,22 @@ export interface GeminiTextAdapterConfig {
   client: GeminiSdkClient;
   /** `ProviderRequest.reasoningEffort`, mapped to Gemini 3's `thinkingLevel`. */
   reasoningEffort?: ProviderRequest["reasoningEffort"];
+  /** `ProviderRequest.traceId`, put on this adapter's log records (ADR-0034 D4). */
+  traceId?: string;
 }
+
+/**
+ * Gemini finish reasons that state the provider will not answer: a safety,
+ * recitation or policy block (`@google/genai` `FinishReason`).
+ */
+const BLOCKING_FINISH_REASONS: ReadonlySet<string> = new Set([
+  "SAFETY",
+  "RECITATION",
+  "BLOCKLIST",
+  "PROHIBITED_CONTENT",
+  "SPII",
+  "IMAGE_SAFETY",
+]);
 
 /**
  * The thinking level to send, or `undefined` to send none. Measured on
@@ -136,7 +153,7 @@ export function geminiThinkingLevel(
  * provider moves down its model chain on them; `other` (a bad key, a rejected
  * request, a network failure) would fail the same way on any model.
  */
-export type GeminiFailureKind = "retired" | "overloaded" | "rate-limited" | "other";
+export type GeminiFailureKind = "retired" | "overloaded" | "rate-limited" | "blocked" | "other";
 
 /**
  * A project spending cap answers `429 RESOURCE_EXHAUSTED` too, but the cap
@@ -145,13 +162,27 @@ export type GeminiFailureKind = "retired" | "overloaded" | "rate-limited" | "oth
  * per-model quota 429 also says "check your plan and billing details", so
  * `billing` alone must not match. `ADR-0027` logs the raw error either way, so
  * a miss shows up in the log.
+ *
+ * This is the one place a classifier reads prose (answer-stream spec D9 reads
+ * codes and statuses only): Google gives the cap the same `429` and
+ * `RESOURCE_EXHAUSTED` status as an ordinary per-model quota, and no other
+ * field tells them apart. So the wording is read only once the status already
+ * says "quota": a `400` or `503` whose text mentions a spending cap is
+ * classified by its status, never as a cap.
  */
 const SPENDING_CAP = /spending cap|spend(?:ing)? limit|enforced_spend_limit/i;
+const QUOTA_EXHAUSTED = /\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i;
+const GEMINI_SPENDING_LIMIT_MESSAGE =
+  "Gemini has reached the spending limit set for this project. Raise it in Google AI Studio, then try again.";
+
+function isSpendingCap(raw: string): boolean {
+  return QUOTA_EXHAUSTED.test(raw) && SPENDING_CAP.test(raw);
+}
 
 export function classifyGeminiError(error: unknown): GeminiFailureKind {
   const raw = error instanceof Error ? error.message : String(error);
-  if (SPENDING_CAP.test(raw)) return "other";
-  if (/\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i.test(raw)) return "rate-limited";
+  if (isSpendingCap(raw)) return "other";
+  if (QUOTA_EXHAUSTED.test(raw)) return "rate-limited";
   if (/\b404\b|NOT_FOUND|no longer available/i.test(raw)) return "retired";
   if (/\b50[03]\b|UNAVAILABLE|INTERNAL|high demand|overloaded/i.test(raw)) return "overloaded";
   return "other";
@@ -164,10 +195,8 @@ export function classifyGeminiError(error: unknown): GeminiFailureKind {
  */
 export function friendlyGeminiError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
-  if (SPENDING_CAP.test(raw)) {
-    return "Gemini has reached the spending limit set for this project. Raise it in Google AI Studio, then try again.";
-  }
-  if (/\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i.test(raw)) {
+  if (isSpendingCap(raw)) return GEMINI_SPENDING_LIMIT_MESSAGE;
+  if (QUOTA_EXHAUSTED.test(raw)) {
     const retry = /retry(?:\s+in\s+|Delay[^0-9]*)(\d+(?:\.\d+)?)\s*(?:seconds?|s)\b/i.exec(raw);
     const seconds = retry?.[1] ? Math.max(1, Math.ceil(Number(retry[1]))) : null;
     return seconds
@@ -180,6 +209,28 @@ export function friendlyGeminiError(error: unknown): string {
     return "This Gemini model is no longer available. Update the app to use a current model.";
   }
   return "Gemini is unavailable right now. Try again in a moment.";
+}
+
+const GEMINI_RETRY_IN_SECONDS =
+  /^Gemini has reached its request limit\. Try again in about \d+ seconds\.$/;
+
+/**
+ * Whether `message` is one of the sentences a Gemini failure can be shown as
+ * (spec I6's closed set): `friendlyGeminiError`'s outputs, plus the shared
+ * empty/blocked sentences.
+ */
+export function isFriendlyGeminiMessage(message: string): boolean {
+  return (
+    GEMINI_RETRY_IN_SECONDS.test(message) ||
+    [
+      "Gemini has reached its request limit. Try again shortly, or check your plan and billing.",
+      GEMINI_SPENDING_LIMIT_MESSAGE,
+      "This Gemini model is no longer available. Update the app to use a current model.",
+      "Gemini is unavailable right now. Try again in a moment.",
+      BLOCKED_ANSWER_MESSAGE,
+      EMPTY_ANSWER_MESSAGE,
+    ].includes(message)
+  );
 }
 
 /**
@@ -328,10 +379,12 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
   private readonly client: GeminiSdkClient;
   private readonly reasoningEffort: ProviderRequest["reasoningEffort"];
+  private readonly trace: { traceId?: string };
 
   constructor(config: GeminiTextAdapterConfig, model: string) {
     this.client = config.client;
     this.reasoningEffort = config.reasoningEffort;
+    this.trace = config.traceId ? { traceId: config.traceId } : {};
     this.model = model;
   }
 
@@ -387,7 +440,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
       // this, "Gemini is unavailable right now" is the whole record and the
       // real cause (a retired model, a rejected tool schema, a bad key) is
       // gone. `logError` redacts on the way out. See ADR-0027.
-      logError("gemini.chatStream", error, { model: this.model });
+      logError("gemini.chatStream", error, { model: this.model, ...this.trace });
       logger.errors("gemini.chatStream fatal", { error, source: "gemini.chatStream" });
       yield {
         type: EventType.RUN_ERROR,
@@ -401,10 +454,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
   }
 
   private async *processStream(
-    stream: AsyncIterable<{
-      candidates?: Array<{ content?: { parts?: unknown[] }; finishReason?: string }>;
-      usageMetadata?: GeminiUsageMetadata;
-    }>,
+    stream: AsyncIterable<GeminiStreamChunk>,
     ctx: {
       runId: string;
       threadId: string;
@@ -423,12 +473,15 @@ export class GeminiTextAdapter implements AnyTextAdapter {
     // chunks — keep the LAST chunk that carries one, per the provider's own
     // documented behavior.
     let lastUsageMetadata: GeminiUsageMetadata | undefined;
+    let promptBlockReason: string | undefined;
+    let finished = false;
 
     for await (const chunk of stream) {
       if (signal?.aborted) return;
       logger.provider("provider=gemini", { chunk });
 
       if (chunk.usageMetadata) lastUsageMetadata = chunk.usageMetadata;
+      if (chunk.promptFeedback?.blockReason) promptBlockReason = chunk.promptFeedback.blockReason;
 
       if (!hasEmittedRunStarted) {
         hasEmittedRunStarted = true;
@@ -509,6 +562,24 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
       const finishReason = chunk.candidates?.[0]?.finishReason;
       if (finishReason) {
+        finished = true;
+        // A stated block with nothing to show is not a finished run: it is a
+        // failure no other model is expected to avoid (ADR-0034 D3).
+        if (
+          BLOCKING_FINISH_REASONS.has(finishReason) &&
+          accumulatedContent.length === 0 &&
+          toolCallOrder.length === 0
+        ) {
+          yield this.blockedRunError(runId, finishReason);
+          return;
+        }
+        if (BLOCKING_FINISH_REASONS.has(finishReason)) {
+          log("warn", "provider.blocked_mid_answer", {
+            model: this.model,
+            reason: finishReason,
+            ...this.trace,
+          });
+        }
         for (const toolCallId of toolCallOrder) {
           const data = toolCallData.get(toolCallId);
           yield {
@@ -538,11 +609,35 @@ export class GeminiTextAdapter implements AnyTextAdapter {
           threadId,
           model: this.model,
           timestamp: Date.now(),
-          finishReason: toolCallOrder.length > 0 ? "tool_calls" : "stop",
+          finishReason:
+            toolCallOrder.length > 0
+              ? "tool_calls"
+              : finishReason === "MAX_TOKENS"
+                ? "length"
+                : "stop",
           ...(usage !== undefined ? { usage } : {}),
         };
       }
     }
+
+    // A blocked prompt has no candidates, so no finish reason ever arrived.
+    if (!finished && promptBlockReason !== undefined) {
+      yield this.blockedRunError(runId, promptBlockReason);
+    }
+  }
+
+  private blockedRunError(runId: string, reason: string): AdapterYieldChunk {
+    this.lastFailure = "blocked";
+    log("warn", "gemini.blocked", { model: this.model, reason, ...this.trace });
+    return {
+      type: EventType.RUN_ERROR,
+      runId,
+      model: this.model,
+      timestamp: Date.now(),
+      message: BLOCKED_ANSWER_MESSAGE,
+      code: "blocked",
+      error: { message: BLOCKED_ANSWER_MESSAGE, code: "blocked" },
+    };
   }
 
   structuredOutput(

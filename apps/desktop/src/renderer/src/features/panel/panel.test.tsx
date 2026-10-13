@@ -132,7 +132,9 @@ describe("Panel — the in-flight exchange", () => {
 
   it("keeps a finished answer on screen until its durable event lands, then shows exactly one copy", async () => {
     const user = userEvent.setup();
-    installPanelApi({ askEvents: [{ type: "done", text: "Four.", finishReason: "stop" }] });
+    installPanelApi({
+      askEvents: [{ type: "done", model: "gemini-2.5-flash", text: "Four.", finishReason: "stop" }],
+    });
     const handle: { setEvents?: (events: SessionEvent[]) => void } = {};
     renderWithProviders(<LiveEventsHarness handle={handle} />);
     await act(async () => {

@@ -198,7 +198,9 @@ export function Panel(props: PanelProps) {
   // A row with `outcome` is a failed attempt, not an answer (composer
   // cleanup plan, PR 1) — excluded from the Answers badge exactly like the
   // Answers tab itself excludes it.
-  const askCount = props.events.filter((event) => isAskEvent(event) && !event.outcome).length;
+  const askCount = props.events.filter(
+    (event) => isAskEvent(event) && (!event.outcome || event.outcome.kind === "interrupted"),
+  ).length;
   const recapCount = props.events.filter(isRecapEvent).length;
 
   const badgeFor = (tab: PanelTab): string | null => {

@@ -84,6 +84,12 @@ export interface ProviderRequest {
    * it. Never `minimal`, which Gemini 3.8 Flash rejects.
    */
   reasoningEffort?: "low" | "medium" | "high";
+  /**
+   * An opaque id of the caller's run (the `askId`, `explanationId`, `recapId`)
+   * that the model chain and adapters put on their log records, so a fallback
+   * can be tied to its Ask (ADR-0034 D4). Never sent to a provider.
+   */
+  traceId?: string;
 }
 
 /**
@@ -95,8 +101,24 @@ export type ProviderStreamEvent =
   | { type: "text-delta"; text: string }
   | { type: "tool-call"; toolCallId: string; toolName: string; input: unknown }
   | { type: "tool-result"; toolCallId: string; toolName: string; output: unknown }
-  | { type: "done"; text: string; finishReason: "stop" | "length"; usage?: ProviderUsage }
-  | { type: "error"; message: string };
+  | {
+      type: "done";
+      text: string;
+      finishReason: "stop" | "length";
+      /**
+       * The model whose attempt produced this answer — not necessarily
+       * `request.model` once a model chain fell back (ADR-0034 D1). Every
+       * consumer records this one as the model of the answer.
+       */
+      model: string;
+      usage?: ProviderUsage;
+    }
+  | {
+      type: "error";
+      message: string;
+      /** The model whose attempt failed, when one was running. */
+      model?: string;
+    };
 
 export function isTextDeltaEvent(
   event: ProviderStreamEvent,
@@ -131,8 +153,10 @@ export function isErrorEvent(
 /**
  * The port every concrete provider adapter implements. `signal`, when
  * provided and already aborted or later aborted, lets a caller cancel an
- * in-flight call — an adapter that cannot honour it mid-stream should at
- * least stop yielding further events once `signal.aborted` is true.
+ * in-flight call. Once it has aborted, an implementation yields nothing
+ * further — `done` included; the caller reports the cancellation
+ * (ADR-0034 D2). A completion with no text and no tool call is an `error`,
+ * never a `done` (ADR-0034 D3).
  */
 export interface ProviderPort {
   sendToProvider(
@@ -151,19 +175,36 @@ export interface ProviderPort {
 export interface CollectedProviderResponse {
   text: string;
   finishReason: "stop" | "length";
+  /** The model that produced the text — see `done.model`. */
+  model: string;
   toolCalls: Array<{ toolCallId: string; toolName: string; input: unknown }>;
   toolResults: Array<{ toolCallId: string; toolName: string; output: unknown }>;
   /** Absent, not zero-filled, when the provider reported no usage — see {@link ProviderUsage}. */
   usage?: ProviderUsage;
 }
 
+/**
+ * Thrown by {@link collectProviderResponse} when the stream stopped because
+ * its caller's signal aborted — a cancellation, not a malformed adapter. A
+ * port yields no terminal once aborted (ADR-0034 D2), so without the signal
+ * the two would read the same.
+ */
+export class ProviderCancelledError extends Error {
+  constructor() {
+    super("provider-port.ts: the request was cancelled");
+    this.name = "ProviderCancelledError";
+  }
+}
+
 export async function collectProviderResponse(
   events: AsyncIterable<ProviderStreamEvent>,
+  options: { signal?: AbortSignal } = {},
 ): Promise<CollectedProviderResponse> {
   const toolCalls: CollectedProviderResponse["toolCalls"] = [];
   const toolResults: CollectedProviderResponse["toolResults"] = [];
 
   for await (const event of events) {
+    if (options.signal?.aborted) throw new ProviderCancelledError();
     if (isTextDeltaEvent(event)) {
       // Deltas are for a live caller (streamed display); the `done` event's
       // own `text` field is the authoritative final text a well-behaved
@@ -185,6 +226,7 @@ export async function collectProviderResponse(
       return {
         text: event.text,
         finishReason: event.finishReason,
+        model: event.model,
         toolCalls,
         toolResults,
         ...(event.usage !== undefined ? { usage: event.usage } : {}),
@@ -194,5 +236,6 @@ export async function collectProviderResponse(
     }
   }
 
+  if (options.signal?.aborted) throw new ProviderCancelledError();
   throw new Error("provider-port.ts: stream ended without a done or error event");
 }

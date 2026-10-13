@@ -117,6 +117,27 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
       );
       expect(classifyGeminiError(ordinary)).toBe("rate-limited");
     });
+
+    /**
+     * Classifiers read codes and statuses, not prose (answer-stream spec D9).
+     * The cap is the exception: Google sends it with the same 429 and
+     * RESOURCE_EXHAUSTED as an ordinary quota, so only its wording tells them
+     * apart. The wording is therefore read only on a quota status, and never
+     * turns another failure into "do not retry".
+     */
+    it("reads the spending-cap wording only on a quota status, never on a 400 or a 503", () => {
+      const rejected = new Error(
+        '{"error":{"code":400,"message":"Field spending_cap is unknown: no spending cap here.","status":"INVALID_ARGUMENT"}}',
+      );
+      const busy = new Error(
+        '{"error":{"code":503,"message":"Busy; your spending limit is fine.","status":"UNAVAILABLE"}}',
+      );
+      expect(classifyGeminiError(rejected)).toBe("other");
+      expect(friendlyGeminiError(rejected)).toBe(
+        "Gemini is unavailable right now. Try again in a moment.",
+      );
+      expect(classifyGeminiError(busy)).toBe("overloaded");
+    });
   });
 
   it("round-trips a real tool call through chat()'s own agent loop — the one safe tool's execute function actually runs", async () => {
@@ -425,6 +446,67 @@ describe("GeminiTextAdapter — abort (spec D1)", () => {
 
     expect(deltas).toEqual(["one "]);
     expect(types).not.toContain("RUN_FINISHED");
+  });
+});
+
+describe("GeminiTextAdapter — how a response ended (ADR-0034 D3)", () => {
+  afterEach(() => clearSinks());
+
+  async function run(chunks: GeminiStreamChunk[]) {
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream: async () => streamOf(chunks) } } },
+      "gemini-3.5-flash",
+    );
+    const events: Array<Record<string, unknown>> = [];
+    for await (const chunk of adapter.chatStream(directOptions())) {
+      events.push(chunk as unknown as Record<string, unknown>);
+    }
+    return { adapter, events };
+  }
+
+  it("reports MAX_TOKENS as finishReason length", async () => {
+    const { events } = await run([
+      { candidates: [{ content: { parts: [{ text: "A long" }] }, finishReason: "MAX_TOKENS" }] },
+    ]);
+
+    expect(events.find((event) => event.type === "RUN_FINISHED")).toMatchObject({
+      finishReason: "length",
+    });
+  });
+
+  it("reports a SAFETY stop with no text as a blocked RUN_ERROR, not a finished run", async () => {
+    const { adapter, events } = await run([
+      { candidates: [{ content: { parts: [] }, finishReason: "SAFETY" }] },
+    ]);
+
+    expect(events.find((event) => event.type === "RUN_FINISHED")).toBeUndefined();
+    expect(events.find((event) => event.type === "RUN_ERROR")).toMatchObject({
+      code: "blocked",
+      message: "The provider declined to answer this request.",
+    });
+    expect(adapter.lastFailure).toBe("blocked");
+  });
+
+  it("reports a blocked prompt (promptFeedback, no candidates) as blocked", async () => {
+    const { adapter, events } = await run([{ promptFeedback: { blockReason: "SAFETY" } }]);
+
+    expect(events.find((event) => event.type === "RUN_ERROR")).toMatchObject({ code: "blocked" });
+    expect(adapter.lastFailure).toBe("blocked");
+  });
+
+  it("keeps text that arrived before a block as a finished answer, and logs the block", async () => {
+    const records: LogRecord[] = [];
+    registerSink({ name: "test", write: (record) => records.push(record) });
+
+    const { events } = await run([
+      { candidates: [{ content: { parts: [{ text: "Partly " }] } }] },
+      { candidates: [{ content: { parts: [] }, finishReason: "RECITATION" }] },
+    ]);
+
+    expect(events.find((event) => event.type === "RUN_FINISHED")).toMatchObject({
+      finishReason: "stop",
+    });
+    expect(records.map((record) => record.event)).toContain("provider.blocked_mid_answer");
   });
 });
 

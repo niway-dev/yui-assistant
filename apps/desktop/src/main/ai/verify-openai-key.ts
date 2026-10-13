@@ -5,7 +5,7 @@ import {
 import type { GeminiKeyVerification } from "@shared/types/credentials";
 import type { AnyTextAdapter } from "@tanstack/ai";
 import { runChat } from "./chat-provider";
-import { verifyModelChain } from "./verify-chain";
+import { KEY_TEST_NO_ROOM_MESSAGE, verifyModelChain } from "./verify-chain";
 
 export const OPENAI_KEY_TEST_TIMEOUT_MS = 15_000;
 
@@ -29,6 +29,8 @@ export async function verifyOpenaiKey(
   });
   const request = async (): Promise<GeminiKeyVerification> => {
     let sawText = false;
+    let endedEmpty = false;
+    let cutOff = false;
     const events = runChat(
       adapter,
       {
@@ -40,10 +42,23 @@ export async function verifyOpenaiKey(
       [],
       controller.signal,
       { reasoning: { effort: "low" } },
+      // `runChat` reports a completion with no visible text as an `empty`
+      // error, saying whether a length stop caused it (ADR-0034 D3).
+      (_message, code, endedBy) => {
+        endedEmpty = code === "empty";
+        cutOff = endedBy === "length";
+        return undefined;
+      },
     );
     for await (const event of events) {
       if (event.type === "text-delta" && event.text.trim().length > 0) sawText = true;
-      if (event.type === "error") return { ok: false, message: event.message };
+      if (event.type === "error") {
+        if (cutOff) return { ok: false, message: KEY_TEST_NO_ROOM_MESSAGE };
+        if (endedEmpty) {
+          return { ok: false, message: "OpenAI accepted the key but returned no answer." };
+        }
+        return { ok: false, message: event.message };
+      }
       if (event.type === "done") {
         return sawText
           ? { ok: true, model }

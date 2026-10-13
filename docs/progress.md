@@ -8229,3 +8229,150 @@ Second PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D8).
 - A rejected `ask:ask` shows `ask.requestFailed`, not the raw error text.
 - The widget's status follows one `askId` at a time; a late terminal from an
   earlier run no longer resets the run being answered.
+
+## Answer stream reliability, PR 3: main terminal discipline (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 items 1 and
+6: a normal Ask persists and reloads with the same text; closing the session
+mid-answer leaves the row in that session's `events.jsonl` only).
+
+Third PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (items D5 and
+D6, without D7). Implements ADR-0033, except that interrupted rows arrive with
+PR 5.
+
+- `runAsk` writes the evidence and the completed row before it yields `done`;
+  a cancel after the provider finished no longer discards the answer. A failed
+  write ends the run with one `error` ("This answer could not be saved."),
+  never a `done` first, and no outcome row.
+- `runAndBroadcast` latches the first terminal per `askId` (later ones are
+  logged as `ask.extra_terminal`), writes at most one row per `askId`, and
+  broadcasts through a send that skips destroyed windows and never throws —
+  including the `thread:event-appended` send after a successful append.
+- Each Ask writes through the log of the session that was current when it
+  started (`SessionManager.bindCurrentSession`); a write after that session
+  ended fails instead of landing elsewhere.
+- `abortAll()` resolves once in-flight Asks have written their rows, capped
+  at 1 s; session close awaits it before stopping transcription.
+
+## Answer stream reliability, PR 4: the provider stream's terminal contract (2026-10-13)
+
+**Status:** code done, unit-tested against fakes and the real adapters with
+faked clients; not yet checked live (spec §6 items 5, 8 and 12: a forced
+fallback records the answering model and logs `traceId`; a tool-using answer
+reads as two paragraphs; a likely-blocked prompt shows "declined" with no
+second attempt). OpenAI's `incomplete`/`max_output_tokens` mapping was read
+in `@tanstack/openai-base@0.12.3` and is covered by a scripted test, not by
+the live API.
+
+Fourth PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (items D2,
+D3, D4, D12). With PR 1, implements ADR-0034.
+
+- `done` carries `model`, the model whose attempt answered; `error` carries it
+  when an attempt was running. The evidence snapshot, the `ask` event (new
+  optional `modelId`), the explanation and the recap record it instead of the
+  requested model.
+- A completion with no text and no tool call is an `error`: `empty` (moves to
+  the next model of the same provider) or `blocked` (Gemini safety/recitation
+  finishes and prompt blocks, OpenAI content filter; not retried). A
+  truncation with text is a `done` with `finishReason: "length"` for every
+  provider (Anthropic `max_tokens` is no longer shown as an outage), recorded
+  on the `ask` event and shown with a "Cut off at the model's length limit."
+  note. `runAsk` refuses to persist an empty `done` as a last line.
+- Tool turns are separated by a paragraph break, sent as a delta too.
+- `ProviderRequest.traceId` (the `askId`/`explanationId`/`recapId`) is on
+  `provider.fallback`, on `provider.answered_by` (now logged on every
+  terminal after a fallback, with `outcome`) and on the adapters' raw error
+  records; `traceId` and `outcome` join the redaction vocabulary.
+
+**Known limit:** an Anthropic refusal with no text is classified `empty`
+(retried once on Haiku), since the adapter reports it as a normal finish.
+
+## Answer stream reliability, PR 5: interrupted answers are kept (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 items 3, 6
+and 11: Stop mid-answer keeps the text labelled "Answer stopped." across a
+reload with no Explain; a session closed mid-answer leaves the interrupted
+row in that session).
+
+Fifth PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D7).
+Implements ADR-0032, and with PR 3 completes ADR-0033.
+
+- When a run ends without the provider's `done` after text was shown (Stop,
+  session close, the overall deadline, or a provider error), `runAsk` writes
+  an `ask` row with exactly the text it yielded and
+  `outcome: { kind: "interrupted", phase: "answer", cause }`, no evidence and
+  no sources, before the terminal. `ask.ipc.ts` then writes no outcome row.
+- The thread renders it like an answer plus a cause line, with no Explain,
+  no source badges and no answer navigation; `runExplain` refuses any parent
+  with an outcome. Transcript export writes `**A (interrupted)**`; the Answers
+  tab lists it with an "Interrupted" label (and counts it in its badge).
+- The streaming row shows **Stop**, wired to the existing cancel. The panel
+  keeps a partly answered row on screen instead of dropping it and does not
+  put the question back in the input; a full answer whose save failed stays
+  on screen marked "This answer could not be saved."
+
+## Answer stream reliability, PR 6: only friendly errors reach the UI (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 item 10:
+stop the local server mid-answer, the row shows a friendly sentence, never
+`local-provider: …`).
+
+Sixth PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D9;
+applies ADR-0027 further and lifts its non-goal on `local-provider.ts`).
+
+- The local provider and local reasoning log the raw cause
+  (`local.chatStream`, `local.start`) and show one of five product sentences
+  (`reasoning/local-errors.ts`): model not set up, text-only model, could not
+  start, returned an error, connection lost.
+- An unexpected exception in an Ask run is broadcast as a fixed sentence; the
+  raw error was already logged.
+- The OpenAI and Anthropic classifiers read structured fields only — the
+  adapter's code or HTTP status, the status at the start of the SDK message,
+  Anthropic's error-body `type` — never a bare word or number in the prose. A
+  `400`/`invalid_request_error` is always `other`, so it no longer moves the
+  chain.
+- Each provider exposes its closed set of friendly sentences, and a test
+  drives raw failures through each provider and checks every shown message is
+  in that set.
+
+## Answer stream reliability, PR 7: the digest stream gets a signal and deadlines (2026-10-13)
+
+**Status:** code done, unit-tested; not checked live (no checklist item; quit
+the app during a digest and see the session stay `pending` for the next
+launch).
+
+Seventh PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D10).
+
+- `withDeadlines` moved to `@invisible-assistant/overlay-core/stream-deadlines`
+  (pure, unchanged); `ask-deadlines.ts` re-exports it.
+- The digest's provider call gets a run signal and the same deadline wrapper
+  as an Ask. Its values are provisional and equal to Explain's (60 s first
+  word, 120 s overall) until the thinking-models spec sets the digest's own.
+  A timeout or an abort ends the attempt as a recorded failure (status stays
+  `pending`, so the attempt cap and resume still apply), never a hang.
+- `collectProviderResponse` takes an optional signal and throws
+  `ProviderCancelledError` instead of "stream ended without a terminal" when
+  it was aborted.
+- `SessionManager` owns one controller per detached digest run and
+  `abortDigests()` stops them; app quit calls it.
+
+## Answer stream reliability, PR 8: render cost of a streamed answer (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 item 9: a
+long answer streams smoothly and typing in the composer does not lag).
+
+Eighth and last PR of `docs/specs/2026-10-13-answer-stream-reliability.md`
+(item D11).
+
+- Main coalesces consecutive text deltas and flushes every 50 ms, or at once
+  before any other event; the first word still goes out immediately. A batch
+  is the concatenation of its deltas, so `done.text` still equals what was
+  shown.
+- Deltas and tool events go to the panel window only; every window still gets
+  a run's first event and its terminal, which is all the widget reads. With
+  no panel window, everything goes to every window as before.
+- Measured before memoising: a jsdom baseline test streams a 2,000-word answer
+  in 100 batches into a 20-row thread. It took ~540 ms in total (~5 ms per
+  update, well inside the 50 ms batch interval), and only the streaming row
+  re-rendered, so `AnswerMarkdown` was not split into memoised blocks. The
+  test keeps that baseline with a loose ceiling.

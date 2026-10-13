@@ -6,6 +6,13 @@ import type {
   ProviderRequest,
   ProviderStreamEvent,
 } from "@invisible-assistant/overlay-core/provider-port";
+import { EMPTY_ANSWER_MESSAGE } from "../ai/answer-messages";
+import { logError } from "../observability/log";
+import {
+  LOCAL_CONNECTION_LOST_MESSAGE,
+  LOCAL_IMAGE_MESSAGE,
+  LOCAL_SERVER_ERROR_MESSAGE,
+} from "./local-errors";
 
 /**
  * The concrete local adapter — implements the pure `ProviderPort` over
@@ -42,13 +49,18 @@ export function createLocalProvider(
       request: ProviderRequest,
       signal?: AbortSignal,
     ): AsyncIterable<ProviderStreamEvent> {
+      // The raw cause is logged, never shown; the person sees one of
+      // `local-errors.ts`' sentences (spec D9).
+      const fail = (raw: string, message: string): ProviderStreamEvent => {
+        logError("local.chatStream", new Error(raw), {
+          model: request.model,
+          ...(request.traceId ? { traceId: request.traceId } : {}),
+        });
+        return { type: "error", message, model: request.model };
+      };
+
       if (requestCarriesImage(request) && !modelAcceptsImage(request.model)) {
-        yield {
-          type: "error",
-          message:
-            `${request.model} is a local, text-only model and cannot analyse images. ` +
-            "Switch this profile to a cloud provider to ask about a screenshot.",
-        };
+        yield { type: "error", message: LOCAL_IMAGE_MESSAGE, model: request.model };
         return;
       }
 
@@ -69,7 +81,7 @@ export function createLocalProvider(
         });
       } catch (error) {
         if (signal?.aborted) return;
-        yield { type: "error", message: `local-provider: request failed: ${describeError(error)}` };
+        yield fail(`request failed: ${describeError(error)}`, LOCAL_CONNECTION_LOST_MESSAGE);
         return;
       }
 
@@ -78,14 +90,11 @@ export function createLocalProvider(
         // ERR_INVALID_STATE as an unhandled rejection far from this call
         // (`whisper-process.ts` hit this once in CI) — release it either way.
         await releaseBody(response);
-        yield {
-          type: "error",
-          message: `local-provider: llama-server returned ${response.status}`,
-        };
+        yield fail(`llama-server returned ${response.status}`, LOCAL_SERVER_ERROR_MESSAGE);
         return;
       }
       if (!response.body) {
-        yield { type: "error", message: "local-provider: llama-server returned no response body" };
+        yield fail("llama-server returned no response body", LOCAL_SERVER_ERROR_MESSAGE);
         return;
       }
 
@@ -104,7 +113,7 @@ export function createLocalProvider(
             // top-level `error` instead of `choices` — surfacing it here is
             // what stops it from silently becoming a `done` with whatever
             // partial text happened to accumulate before the failure.
-            yield { type: "error", message: `local-provider: ${parsed.message}` };
+            yield fail(parsed.message, LOCAL_SERVER_ERROR_MESSAGE);
             return;
           }
           const visible = parsed.delta ? thinkGuard.push(parsed.delta) : "";
@@ -131,12 +140,17 @@ export function createLocalProvider(
         // down on purpose) — the contract is to stop yielding, not to report
         // a failure for a cancellation the caller itself asked for.
         if (signal?.aborted) return;
-        yield { type: "error", message: `local-provider: stream failed: ${describeError(error)}` };
+        yield fail(`stream failed: ${describeError(error)}`, LOCAL_CONNECTION_LOST_MESSAGE);
         return;
       }
 
       if (signal?.aborted) return;
-      yield { type: "done", text: accumulatedText, finishReason };
+      // A completion with nothing in it is not an answer (ADR-0034 D3).
+      if (accumulatedText.length === 0) {
+        yield { type: "error", message: EMPTY_ANSWER_MESSAGE, model: request.model };
+        return;
+      }
+      yield { type: "done", text: accumulatedText, finishReason, model: request.model };
     },
   };
 }

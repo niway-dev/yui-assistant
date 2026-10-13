@@ -42,7 +42,8 @@
 
 import { RevisionMismatchError } from "./atomic-file";
 import { readHistory, readProfileDocument, writeHistory } from "./profile";
-import { collectProviderResponse } from "./provider-port";
+import { collectProviderResponse, ProviderCancelledError } from "./provider-port";
+import { withDeadlines, type DeadlineKind } from "./stream-deadlines";
 import type { ReasoningSessionResult } from "./reasoning-session";
 import {
   gapSeconds,
@@ -57,6 +58,19 @@ import {
   readSessionMetadata,
   updateSessionMetadata,
 } from "./session-store";
+
+/**
+ * How long a digest may wait for its first word and for the whole summary
+ * (spec D10). Provisional — equal to Explain's (`apps/desktop`'s
+ * `EXPLAIN_FIRST_CHUNK_TIMEOUT_MS` / `ASK_OVERALL_TIMEOUT_MS`) — until the
+ * thinking-models spec sets the digest's own budget.
+ */
+export const DIGEST_FIRST_CHUNK_TIMEOUT_MS = 60_000;
+export const DIGEST_OVERALL_TIMEOUT_MS = 120_000;
+/** The recorded failure for a digest the model never finished in time. */
+export const DIGEST_TIMEOUT_MESSAGE = "digest: the model did not respond in time.";
+/** The recorded failure for a digest stopped by its caller (app quit). */
+export const DIGEST_CANCELLED_MESSAGE = "digest: cancelled before the model finished.";
 
 /** D24: "After three failed attempts it stops retrying, so one broken session cannot retry on every launch for ever." */
 export const DIGEST_MAX_ATTEMPTS = 3;
@@ -123,6 +137,10 @@ export interface RunDigestDeps {
   historyTrimEntries?: number;
   /** Testability only — defaults to `Date.now`. */
   now?: () => number;
+  /** Aborted when the app quits; ends the provider call at once (spec D10). */
+  signal?: AbortSignal;
+  /** Defaults to {@link DIGEST_FIRST_CHUNK_TIMEOUT_MS} / {@link DIGEST_OVERALL_TIMEOUT_MS}; tests inject milliseconds. */
+  deadlines?: { firstChunkMs: number; overallMs: number };
 }
 
 export type DigestRunOutcome =
@@ -187,24 +205,60 @@ export async function runSessionDigest(
   }
 
   let summary: string;
+  // A run of its own, aborted by the caller's signal or by a deadline, so the
+  // provider call can neither hang nor outlive the app (spec D10).
+  const run = new AbortController();
+  const onCallerAbort = (): void => run.abort();
+  if (deps.signal?.aborted) run.abort();
+  else deps.signal?.addEventListener("abort", onCallerAbort, { once: true });
+  let timedOut: DeadlineKind | null = null;
   try {
     const events = await readSessionEvents(deps.sessionsRoot, sessionId);
     const transcript = buildDigestTranscript(events);
+    const deadlines = deps.deadlines ?? {
+      firstChunkMs: DIGEST_FIRST_CHUNK_TIMEOUT_MS,
+      overallMs: DIGEST_OVERALL_TIMEOUT_MS,
+    };
     const collected = await collectProviderResponse(
-      result.port.sendToProvider({
-        model: result.modelId,
-        systemPrompt: DIGEST_INSTRUCTIONS,
-        messages: [{ role: "user", content: `## Transcript\n${transcript}` }],
-      }),
+      withDeadlines(
+        result.port.sendToProvider(
+          {
+            model: result.modelId,
+            systemPrompt: DIGEST_INSTRUCTIONS,
+            messages: [{ role: "user", content: `## Transcript\n${transcript}` }],
+            traceId: sessionId,
+          },
+          run.signal,
+        ),
+        {
+          ...deadlines,
+          signal: run.signal,
+          onTimeout: (kind) => {
+            timedOut = kind;
+            run.abort();
+          },
+        },
+      ),
+      { signal: run.signal },
     );
     summary = collected.text.trim();
     if (summary.length === 0) {
       throw new Error("digest: the model returned an empty summary.");
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message =
+      error instanceof ProviderCancelledError
+        ? timedOut !== null
+          ? DIGEST_TIMEOUT_MESSAGE
+          : DIGEST_CANCELLED_MESSAGE
+        : error instanceof Error
+          ? error.message
+          : String(error);
     await recordAttemptFailure(deps, sessionId, message);
     return { kind: "error", message };
+  } finally {
+    deps.signal?.removeEventListener("abort", onCallerAbort);
+    run.abort();
   }
 
   await appendDigestToHistory(
