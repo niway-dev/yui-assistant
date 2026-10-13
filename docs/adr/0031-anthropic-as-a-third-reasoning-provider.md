@@ -6,7 +6,7 @@
 - **Date:** 2026-10-13
 - **Amends:** ADR-0030's non-goal "Any other provider", and D14's reasoning axis
   (`gemini | openai | local-llama` becomes `gemini | openai | anthropic |
-  local-llama`).
+local-llama`).
 
 ## Context
 

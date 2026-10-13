@@ -368,13 +368,7 @@ change and broadcasts it inside `TranscriptionEngineState`:
 
 ```ts
 type TranscriptionHealthState =
-  | "starting"
-  | "live"
-  | "degraded"
-  | "recovering"
-  | "down"
-  | "paused"
-  | "stopped";
+  | "starting" | "live" | "degraded" | "recovering" | "down" | "paused" | "stopped";
 
 interface TranscriptionHealth {
   state: TranscriptionHealthState;
@@ -568,18 +562,12 @@ A new durable event:
 
 ```ts
 interface GapEvent {
-  t: number; // audio-time start of the lost span
+  t: number;           // audio-time start of the lost span
   kind: "gap";
   channel: "mic" | "system";
   durationMs: number;
-  reason:
-    | "queue-overflow"
-    | "decode-failed"
-    | "decode-timeout"
-    | "engine-down"
-    | "input-lost"
-    | "context-stalled"
-    | "session-closed";
+  reason: "queue-overflow" | "decode-failed" | "decode-timeout" | "engine-down"
+        | "input-lost" | "context-stalled" | "session-closed";
 }
 ```
 

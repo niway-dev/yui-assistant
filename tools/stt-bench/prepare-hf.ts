@@ -101,7 +101,7 @@ function isHuggingFaceHost(url: string): boolean {
 
 /** A 16-bit mono WAV's duration, from its `data` chunk (ffmpeg may add a LIST chunk before it). */
 function wavDurationMs(wav: Buffer, sampleRate: number): number {
-  for (let at = 12; at + 8 <= wav.length;) {
+  for (let at = 12; at + 8 <= wav.length; ) {
     const id = wav.toString("ascii", at, at + 4);
     const size = wav.readUInt32LE(at + 4);
     if (id === "data") return Math.round((size / 2 / sampleRate) * 1000);

@@ -31,7 +31,7 @@ its terminal events say:
    persists that as a completed answer, and `ask-bubble.tsx:99` renders an empty
    answer as "Waiting for an answer…" forever.
 4. **A truncated completion.** Gemini `MAX_TOKENS` is mapped to `finishReason:
-   "stop"` (`gemini-text-adapter.ts:462`). Anthropic `max_tokens` arrives as
+"stop"` (`gemini-text-adapter.ts:462`). Anthropic `max_tokens` arrives as
    `RUN_ERROR` with `code: "max_tokens"`, classified `other`, shown as "Anthropic
    is unavailable", text discarded.
 

@@ -135,8 +135,9 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
     return result;
   });
 
-  ipcMain.handle(IPC_CHANNELS.sessionListHistory, (): Promise<SessionSummary[]> =>
-    listSessions(sessionsRoot),
+  ipcMain.handle(
+    IPC_CHANNELS.sessionListHistory,
+    (): Promise<SessionSummary[]> => listSessions(sessionsRoot),
   );
 
   ipcMain.handle(
@@ -159,7 +160,10 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
     },
   );
 
-  ipcMain.handle(IPC_CHANNELS.sessionRedigestFailed, async (): Promise<RedigestFailedResult> => ({
-    sessionIds: await sessionManager.redigestFailedSessions(),
-  }));
+  ipcMain.handle(
+    IPC_CHANNELS.sessionRedigestFailed,
+    async (): Promise<RedigestFailedResult> => ({
+      sessionIds: await sessionManager.redigestFailedSessions(),
+    }),
+  );
 }

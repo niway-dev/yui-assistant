@@ -76,7 +76,7 @@ Every tool speaks two file formats, so any fixture works with any engine:
   `prepare-librispeech.ts` (a public corpus) or `make-noise-clips.ts`
   (synthetic non-speech).
 - **A results file** — one JSON line per segment: `{engine, file, startMs,
-  durationMs, elapsedMs, text, …}`. Produced by the runners, consumed by
+durationMs, elapsedMs, text, …}`. Produced by the runners, consumed by
   `score.ts`.
 
 Cutting a recording the way the app cuts it is the point. A whole-file
@@ -86,24 +86,24 @@ noise-only segment.
 
 ## Tools
 
-| File | What it does |
+| File                     | What it does                                                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| `fetch-corpus.sh` | Downloads a public corpus and verifies it against a pinned SHA-256. Every measurement starts here. |
-| `manifest.ts` | Fingerprints a prepared corpus (`manifest.json`, one `corpusDigest`), so a rebuild can be proved identical rather than assumed. |
-| `environment.ts` | Records the machine, tool versions and **model file hashes** a run was taken on. |
-| `prepare-fleurs.ts` | Turns a FLEURS language into a segments directory; `--pair-with` selects the same sentences in two languages. |
-| `engines.sh` | Starts/stops throwaway `whisper-server` and sherpa-onnx servers on spare ports. `--parakeet-model-dir` compares two checkpoints in one session. | |
-| `segment.ts` | Cuts a WAV into segments with the app's own VAD; `--silence-ms`, `--pre-roll-ms`, `--max-seconds` explore other cuts. |
-| `make-noise-clips.ts` | Writes deterministic silence/noise/typing/knock clips — the hallucination fixtures. |
-| `prepare-librispeech.ts` | Turns LibriSpeech into a segments directory with an exact reference. |
-| `run-whisper.ts` | Posts each segment to whisper-server, with the app's own request shape. |
-| `run-parakeet.ts` | Sends each segment to the sherpa-onnx websocket server (**preferred**: no extra dependency, and it is the path the app would use). |
-| `run-parakeet.cjs` | The same through the `sherpa-onnx-node` addon, for decode cost without a socket. Needs `npm i sherpa-onnx-node` in a scratch directory; cannot run inside Electron. |
-| `sherpa-ws-client.ts` | The websocket wire format, shared by the runner and the probe. |
-| `provisional-probe.ts` | Re-decodes an open segment every N ms: what a provisional "grey" caption layer would cost, deliver and revise. |
-| `score.ts` | WER (the app's own `wordErrorRate`), proper nouns, negations, latency percentiles, and words invented over a silent tail. |
-| `prepare-hf.ts` | Turns a slice of a public Hugging Face speech dataset (MLS Spanish, Common Voice Spanish) into a segments directory, through the datasets-server `/rows` API. |
-| `gate-report.ts` | Measures the `low-token-confidence` gate on real speech: false drops, the score distribution and its margin above -0.3, a threshold sweep, and a noise arm. |
+| `fetch-corpus.sh`        | Downloads a public corpus and verifies it against a pinned SHA-256. Every measurement starts here.                                                                  |
+| `manifest.ts`            | Fingerprints a prepared corpus (`manifest.json`, one `corpusDigest`), so a rebuild can be proved identical rather than assumed.                                     |
+| `environment.ts`         | Records the machine, tool versions and **model file hashes** a run was taken on.                                                                                    |
+| `prepare-fleurs.ts`      | Turns a FLEURS language into a segments directory; `--pair-with` selects the same sentences in two languages.                                                       |
+| `engines.sh`             | Starts/stops throwaway `whisper-server` and sherpa-onnx servers on spare ports. `--parakeet-model-dir` compares two checkpoints in one session.                     |     |
+| `segment.ts`             | Cuts a WAV into segments with the app's own VAD; `--silence-ms`, `--pre-roll-ms`, `--max-seconds` explore other cuts.                                               |
+| `make-noise-clips.ts`    | Writes deterministic silence/noise/typing/knock clips — the hallucination fixtures.                                                                                 |
+| `prepare-librispeech.ts` | Turns LibriSpeech into a segments directory with an exact reference.                                                                                                |
+| `run-whisper.ts`         | Posts each segment to whisper-server, with the app's own request shape.                                                                                             |
+| `run-parakeet.ts`        | Sends each segment to the sherpa-onnx websocket server (**preferred**: no extra dependency, and it is the path the app would use).                                  |
+| `run-parakeet.cjs`       | The same through the `sherpa-onnx-node` addon, for decode cost without a socket. Needs `npm i sherpa-onnx-node` in a scratch directory; cannot run inside Electron. |
+| `sherpa-ws-client.ts`    | The websocket wire format, shared by the runner and the probe.                                                                                                      |
+| `provisional-probe.ts`   | Re-decodes an open segment every N ms: what a provisional "grey" caption layer would cost, deliver and revise.                                                      |
+| `score.ts`               | WER (the app's own `wordErrorRate`), proper nouns, negations, latency percentiles, and words invented over a silent tail.                                           |
+| `prepare-hf.ts`          | Turns a slice of a public Hugging Face speech dataset (MLS Spanish, Common Voice Spanish) into a segments directory, through the datasets-server `/rows` API.       |
+| `gate-report.ts`         | Measures the `low-token-confidence` gate on real speech: false drops, the score distribution and its margin above -0.3, a threshold sweep, and a noise arm.         |
 
 ## Recipes
 

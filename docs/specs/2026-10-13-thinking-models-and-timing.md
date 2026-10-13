@@ -350,13 +350,13 @@ it until the row changes.
 ```ts
 // provider-port.ts — semantics stated in the doc comment, not only in names
 export interface ProviderUsage {
-  inputTokens: number; // every input token billed for this run: uncached + cache read + cache write
-  outputTokens: number; // every output token billed: visible + reasoning
+  inputTokens: number;       // every input token billed for this run: uncached + cache read + cache write
+  outputTokens: number;      // every output token billed: visible + reasoning
   totalTokens: number;
-  cachedTokens?: number; // subset of inputTokens read from a cache
+  cachedTokens?: number;     // subset of inputTokens read from a cache
   cacheWriteTokens?: number; // subset of inputTokens written to a cache
-  reasoningTokens?: number; // subset of outputTokens spent thinking, when the provider reports it
-  turns?: number; // provider calls summed into this record (tool round trips)
+  reasoningTokens?: number;  // subset of outputTokens spent thinking, when the provider reports it
+  turns?: number;            // provider calls summed into this record (tool round trips)
 }
 ```
 
