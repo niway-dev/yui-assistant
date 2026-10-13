@@ -219,3 +219,184 @@ describe("runChat — truncation (ADR-0034 D3)", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", finishReason: "length", text: "Partial" });
   });
 });
+
+/**
+ * The thinking-models stack (ADR-0041) sums usage over every tool turn; the
+ * stream stack (ADR-0034) reshaped how a run ends. Both hold at once.
+ */
+describe("runChat — usage across turns, with the stream endings (ADR-0041 with ADR-0034)", () => {
+  const FINISHED = (usage: Record<string, unknown>, finishReason = "tool_calls") => ({
+    type: EventType.RUN_FINISHED,
+    finishReason,
+    usage,
+  });
+
+  it("sums every turn's usage into a done that also carries the turn separator and the model", async () => {
+    let call = 0;
+    const adapter = adapterFor(() => {
+      call += 1;
+      return (async function* (): AsyncGenerator<GeminiStreamChunk> {
+        if (call === 1) {
+          yield {
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: "Let me check." },
+                    { functionCall: { name: "lookup", args: { query: "x" }, id: "c1" } },
+                  ],
+                },
+                finishReason: "STOP",
+              },
+            ],
+            usageMetadata: {
+              promptTokenCount: 100,
+              candidatesTokenCount: 10,
+              totalTokenCount: 110,
+            },
+          };
+          return;
+        }
+        yield {
+          candidates: [{ content: { parts: [{ text: "The answer." }] }, finishReason: "STOP" }],
+          usageMetadata: { promptTokenCount: 130, candidatesTokenCount: 20, totalTokenCount: 150 },
+        };
+      })();
+    });
+    const lookup = toolDefinition({
+      name: "lookup",
+      description: "Look something up.",
+      inputSchema: z.object({ query: z.string() }),
+      outputSchema: z.object({ found: z.boolean() }),
+    }).server(async () => ({ found: true }));
+
+    const events = await collect(
+      runChat(adapter, REQUEST, [lookup] as never, new AbortController().signal),
+    );
+
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      text: "Let me check.\n\nThe answer.",
+      finishReason: "stop",
+      model: "gemini-3.5-flash",
+      usage: { inputTokens: 230, outputTokens: 30, totalTokens: 260, turns: 2 },
+    });
+  });
+
+  it("keeps the usage of the turns that finished when a later turn is cut off by the length limit", async () => {
+    // Turn one is a real Gemini tool call that reports usage; turn two is cut
+    // off by Anthropic-style `max_tokens` after some text.
+    const toolTurn = adapterFor(() =>
+      (async function* (): AsyncGenerator<GeminiStreamChunk> {
+        yield {
+          candidates: [
+            {
+              content: {
+                parts: [{ functionCall: { name: "lookup", args: { query: "x" }, id: "c1" } }],
+              },
+              finishReason: "STOP",
+            },
+          ],
+          usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 5, totalTokenCount: 55 },
+        };
+      })(),
+    );
+    const cutTurn = scriptedAdapter("gemini-3.5-flash", [
+      ...TEXT("A long answer"),
+      {
+        type: EventType.RUN_ERROR,
+        message: "cut off",
+        code: "max_tokens",
+        error: { message: "cut off", code: "max_tokens" },
+      },
+    ]);
+    let call = 0;
+    const adapter = {
+      ...cutTurn,
+      chatStream: (options: TextOptions<Record<string, unknown>>) =>
+        ++call === 1 ? toolTurn.chatStream(options) : cutTurn.chatStream(options),
+    } as unknown as AnyTextAdapter;
+    const lookup = toolDefinition({
+      name: "lookup",
+      description: "Look something up.",
+      inputSchema: z.object({ query: z.string() }),
+      outputSchema: z.object({ found: z.boolean() }),
+    }).server(async () => ({ found: true }));
+
+    const events = await collect(
+      runChat(adapter, REQUEST, [lookup] as never, new AbortController().signal),
+    );
+
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      text: "A long answer",
+      finishReason: "length",
+      model: "gemini-3.5-flash",
+      usage: { inputTokens: 50, outputTokens: 5, totalTokens: 55, turns: 1 },
+    });
+  });
+
+  /**
+   * `chat()` moves `finishReason` into `metadata.tanstack`; a real adapter's
+   * length stop must still reach `done` as `length` (ADR-0034 D3).
+   */
+  it("reports a Gemini MAX_TOKENS stop after some text as done/length through the real chat() engine", async () => {
+    const adapter = adapterFor(() =>
+      (async function* (): AsyncGenerator<GeminiStreamChunk> {
+        yield { candidates: [{ content: { parts: [{ text: "Partial " }] } }] };
+        yield { candidates: [{ content: { parts: [] }, finishReason: "MAX_TOKENS" }] };
+      })(),
+    );
+
+    const events = await collect(runChat(adapter, REQUEST, [], new AbortController().signal));
+
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      text: "Partial ",
+      finishReason: "length",
+      model: "gemini-3.5-flash",
+    });
+  });
+
+  /**
+   * The chain retries any `empty` the same way (ADR-0034 D3), but a key test
+   * must say "the model ran out of room" for a length stop before any text
+   * (thinking-models spec, D11). `endedBy` carries that reason.
+   */
+  it("tells onRunError that an empty answer was a length stop, for both ways a provider reports one", async () => {
+    const viaRunError = vi.fn(() => undefined);
+    await collect(
+      runChat(
+        scriptedAdapter("claude-sonnet-5-5", [
+          {
+            type: EventType.RUN_ERROR,
+            message: "cut off",
+            code: "max_tokens",
+            error: { message: "cut off", code: "max_tokens" },
+          },
+        ]),
+        REQUEST,
+        [],
+        new AbortController().signal,
+        undefined,
+        viaRunError,
+      ),
+    );
+    const viaFinish = vi.fn(() => undefined);
+    await collect(
+      runChat(
+        scriptedAdapter("gemini-3.8-flash", [
+          FINISHED({ promptTokens: 5, completionTokens: 1024, totalTokens: 1029 }, "length"),
+        ]),
+        REQUEST,
+        [],
+        new AbortController().signal,
+        undefined,
+        viaFinish,
+      ),
+    );
+
+    expect(viaRunError).toHaveBeenCalledWith(EMPTY_ANSWER_MESSAGE, "empty", "length");
+    expect(viaFinish).toHaveBeenCalledWith(EMPTY_ANSWER_MESSAGE, "empty", "length");
+  });
+});

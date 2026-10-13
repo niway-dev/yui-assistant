@@ -139,7 +139,8 @@ interface TanstackTokenUsage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
-  promptTokensDetails?: { cachedTokens?: number };
+  promptTokensDetails?: { cachedTokens?: number; cacheWriteTokens?: number };
+  completionTokensDetails?: { reasoningTokens?: number };
 }
 
 function isTanstackTokenUsage(value: unknown): value is TanstackTokenUsage {
@@ -178,6 +179,45 @@ export function toProviderUsage(usage: unknown): ProviderUsage | undefined {
     ...(tanstackUsage.promptTokensDetails?.cachedTokens !== undefined
       ? { cachedTokens: tanstackUsage.promptTokensDetails.cachedTokens }
       : {}),
+    ...(tanstackUsage.promptTokensDetails?.cacheWriteTokens !== undefined
+      ? { cacheWriteTokens: tanstackUsage.promptTokensDetails.cacheWriteTokens }
+      : {}),
+    ...(tanstackUsage.completionTokensDetails?.reasoningTokens !== undefined
+      ? { reasoningTokens: tanstackUsage.completionTokensDetails.reasoningTokens }
+      : {}),
+  };
+}
+
+/** Maps one `RUN_FINISHED` event's usage onto {@link ProviderUsage}; {@link toProviderUsage} unless a provider needs more. */
+export type UsageMapper = (usage: unknown) => ProviderUsage | undefined;
+
+/**
+ * Adds up the usage of every turn of one run (ADR-0041). A tool-calling Ask
+ * makes one provider call per turn, and each call re-sends the whole stable
+ * prefix, so keeping only the last turn's usage hid most of what the run
+ * cost. A field is summed only over the turns that reported it and stays
+ * absent when none did, so "unreported" never turns into a zero. `turns`
+ * counts the turns whose usage was summed; `undefined` when none reported.
+ */
+export function sumProviderUsage(
+  turns: ReadonlyArray<ProviderUsage | undefined>,
+): ProviderUsage | undefined {
+  const reported = turns.filter((turn): turn is ProviderUsage => turn !== undefined);
+  if (reported.length === 0) return undefined;
+  const sumOptional = (
+    field: "cachedTokens" | "cacheWriteTokens" | "reasoningTokens",
+  ): { [K in typeof field]?: number } => {
+    const values = reported.flatMap((turn) => (turn[field] === undefined ? [] : [turn[field]]));
+    return values.length === 0 ? {} : { [field]: values.reduce((a, b) => a + b, 0) };
+  };
+  return {
+    inputTokens: reported.reduce((sum, turn) => sum + turn.inputTokens, 0),
+    outputTokens: reported.reduce((sum, turn) => sum + turn.outputTokens, 0),
+    totalTokens: reported.reduce((sum, turn) => sum + turn.totalTokens, 0),
+    ...sumOptional("cachedTokens"),
+    ...sumOptional("cacheWriteTokens"),
+    ...sumOptional("reasoningTokens"),
+    turns: reported.length,
   };
 }
 
@@ -199,10 +239,34 @@ export function toModelMessage(message: ProviderMessage): ModelMessage {
 }
 
 /**
+ * A `RUN_FINISHED` event's finish reason. `chat()` strips every event to the
+ * AG-UI spec on its way out, which moves `finishReason` from the top level
+ * into `metadata.tanstack` (`@tanstack/ai` 0.64.1, strip-to-spec middleware),
+ * so reading only the top level saw every run as `stop`: a length stop never
+ * became `length` and a content filter was never noticed.
+ */
+function finishReasonOf(event: object): unknown {
+  if ("finishReason" in event && event.finishReason != null) return event.finishReason;
+  const metadata = "metadata" in event ? event.metadata : undefined;
+  if (typeof metadata !== "object" || metadata === null || !("tanstack" in metadata)) {
+    return undefined;
+  }
+  const tanstack = metadata.tanstack;
+  return typeof tanstack === "object" && tanstack !== null && "finishReason" in tanstack
+    ? tanstack.finishReason
+    : undefined;
+}
+
+/**
  * One `chat()` run on one adapter, as `ProviderStreamEvent`s. `onRunError`
  * receives the raw `RUN_ERROR` message (and code, when the adapter sends one)
  * and returns the message the caller should see instead, or `undefined` to
- * pass it through. `systemPromptMetadata`, when given, travels with the
+ * pass it through. For the `empty` and `blocked` endings `runChat` decides on
+ * its own, the message is already a product sentence, and `endedBy` is
+ * `"length"` when the empty answer was a length stop before any text (thinking
+ * used up the output ceiling): the chain treats it as any other `empty`, and a
+ * key test can still say why (spec 2026-10-13 thinking models, D11).
+ * `systemPromptMetadata`, when given, travels with the
  * system prompt (the stable prefix) for an adapter that reads per-prompt
  * metadata — Anthropic's marks it with `cache_control` (ADR-0031).
  */
@@ -212,8 +276,13 @@ export async function* runChat(
   tools: ReadonlyArray<ReturnType<typeof buildSearchProfileNotesTool>>,
   signal: AbortSignal | undefined,
   modelOptions?: Record<string, unknown>,
-  onRunError?: (message: string, code: string | undefined) => string | undefined,
+  onRunError?: (
+    message: string,
+    code: string | undefined,
+    endedBy?: "length",
+  ) => string | undefined,
   systemPromptMetadata?: Record<string, unknown>,
+  usageMapper: UsageMapper = toProviderUsage,
 ): AsyncGenerator<ProviderStreamEvent> {
   const stream = chat({
     adapter,
@@ -231,7 +300,12 @@ export async function* runChat(
   const model = adapter.model;
   let accumulatedText = "";
   let lastFinishReason: "stop" | "length" = "stop";
-  let usage: ProviderUsage | undefined;
+  const turnUsages: Array<ProviderUsage | undefined> = [];
+  // The run's usage so far, summed over every turn that reported it (ADR-0041).
+  const usageSoFar = (): { usage?: ProviderUsage } => {
+    const usage = sumProviderUsage(turnUsages);
+    return usage !== undefined ? { usage } : {};
+  };
   let sawToolCall = false;
   let blockedMidAnswer = false;
   // Tool turns (D4): a later turn's text starts after a paragraph break, sent
@@ -245,9 +319,10 @@ export async function* runChat(
     accumulatedText += separator;
     yield { type: "text-delta", text: separator };
   };
-  const failWith = (message: string, code: string): ProviderStreamEvent => ({
+  const failWith = (message: string, code: string, endedBy?: "length"): ProviderStreamEvent => ({
     type: "error",
-    message: onRunError?.(message, code) ?? message,
+    message:
+      (endedBy ? onRunError?.(message, code, endedBy) : onRunError?.(message, code)) ?? message,
     model,
   });
   // The public/normalized TOOL_CALL_END event (unlike our own adapter's
@@ -296,16 +371,12 @@ export async function* runChat(
       };
     } else if (event.type === "RUN_FINISHED") {
       turnEnded = true;
-      if ("finishReason" in event && event.finishReason === "length") lastFinishReason = "length";
-      if ("finishReason" in event && event.finishReason === "content_filter") {
-        blockedMidAnswer = true;
-      }
-      // A tool-calling run emits one RUN_FINISHED per turn. Assigned
-      // unconditionally on every one seen, including when this turn's
-      // own mapping is `undefined` — "last wins" means the LAST turn's
-      // answer is what `done` reports, not an earlier turn's usage
-      // surviving because a later turn happened to report none.
-      usage = "usage" in event ? toProviderUsage(event.usage) : undefined;
+      const finishReason = finishReasonOf(event);
+      if (finishReason === "length") lastFinishReason = "length";
+      if (finishReason === "content_filter") blockedMidAnswer = true;
+      // A tool-calling run emits one RUN_FINISHED per turn, each billed on
+      // its own: all of them are summed into `done` (ADR-0041).
+      turnUsages.push("usage" in event ? usageMapper(event.usage) : undefined);
     } else if (event.type === "RUN_ERROR") {
       const message = "message" in event ? String(event.message) : "Unknown provider error.";
       const code = "code" in event && event.code !== undefined ? String(event.code) : undefined;
@@ -313,10 +384,17 @@ export async function* runChat(
       // A truncation is not an outage: what arrived is kept (ADR-0034 D3).
       if (isTruncation(code, message)) {
         if (accumulatedText.length === 0) {
-          yield failWith(EMPTY_ANSWER_MESSAGE, "empty");
+          yield failWith(EMPTY_ANSWER_MESSAGE, "empty", "length");
           return;
         }
-        yield { type: "done", text: accumulatedText, finishReason: "length", model };
+        // The turns that did finish were billed, so their usage is kept.
+        yield {
+          type: "done",
+          text: accumulatedText,
+          finishReason: "length",
+          model,
+          ...usageSoFar(),
+        };
         return;
       }
       if (isContentFilter(code, message)) {
@@ -328,7 +406,7 @@ export async function* runChat(
           model,
           ...(request.traceId ? { traceId: request.traceId } : {}),
         });
-        yield { type: "done", text: accumulatedText, finishReason: "stop", model };
+        yield { type: "done", text: accumulatedText, finishReason: "stop", model, ...usageSoFar() };
         return;
       }
       yield { type: "error", message: onRunError?.(message, code) ?? message, model };
@@ -343,10 +421,13 @@ export async function* runChat(
 
   // Nothing came back and nothing was called: not an answer (ADR-0034 D3).
   if (accumulatedText.length === 0 && !sawToolCall) {
-    yield failWith(
-      blockedMidAnswer ? BLOCKED_ANSWER_MESSAGE : EMPTY_ANSWER_MESSAGE,
-      blockedMidAnswer ? "blocked" : "empty",
-    );
+    yield blockedMidAnswer
+      ? failWith(BLOCKED_ANSWER_MESSAGE, "blocked")
+      : failWith(
+          EMPTY_ANSWER_MESSAGE,
+          "empty",
+          lastFinishReason === "length" ? "length" : undefined,
+        );
     return;
   }
   if (blockedMidAnswer) {
@@ -361,7 +442,7 @@ export async function* runChat(
     text: accumulatedText,
     finishReason: lastFinishReason,
     model,
-    ...(usage !== undefined ? { usage } : {}),
+    ...usageSoFar(),
   };
 }
 

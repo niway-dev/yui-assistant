@@ -1,19 +1,14 @@
 import { ipcMain } from "electron";
 import { createAnthropicChat } from "@tanstack/ai-anthropic";
 import { createOpenaiChat } from "@tanstack/ai-openai";
-import {
-  DEFAULT_ANTHROPIC_MODEL_ID,
-  DEFAULT_GEMINI_MODEL_ID,
-  DEFAULT_OPENAI_MODEL_ID,
-} from "@invisible-assistant/overlay-core/reasoning-selection";
 import { IPC_CHANNELS } from "@shared/types";
 import type { GeminiKeyVerification } from "@shared/types/credentials";
 import type { CredentialsStore } from "../ai/credentials-store";
 import { createGeminiSdkClient } from "../ai/gemini-sdk-client";
 import type { GeminiSdkClient } from "../ai/gemini-sdk-types";
-import { verifyGeminiKey } from "../ai/verify-gemini-key";
-import { verifyAnthropicKey } from "../ai/verify-anthropic-key";
-import { verifyOpenaiKey } from "../ai/verify-openai-key";
+import { verifyGeminiKeyChain } from "../ai/verify-gemini-key";
+import { verifyAnthropicKeyChain } from "../ai/verify-anthropic-key";
+import { verifyOpenaiKeyChain } from "../ai/verify-openai-key";
 import type { AnyTextAdapter } from "@tanstack/ai";
 
 export interface RegisterCredentialsIpcOptions {
@@ -56,7 +51,7 @@ export function registerCredentialsIpc(
     async (): Promise<GeminiKeyVerification> => {
       const apiKey = await store.getGeminiApiKey();
       if (!apiKey) return { ok: false, message: "No Gemini API key is stored on this Mac." };
-      return verifyGeminiKey(createClient(apiKey), DEFAULT_GEMINI_MODEL_ID);
+      return verifyGeminiKeyChain(createClient(apiKey));
     },
   );
 
@@ -76,13 +71,10 @@ export function registerCredentialsIpc(
     async (): Promise<GeminiKeyVerification> => {
       const apiKey = await store.getOpenaiApiKey();
       if (!apiKey) return { ok: false, message: "No OpenAI API key is stored on this Mac." };
-      return verifyOpenaiKey(
-        options.createOpenaiAdapter?.(apiKey, DEFAULT_OPENAI_MODEL_ID) ??
-          createOpenaiChat(
-            DEFAULT_OPENAI_MODEL_ID as Parameters<typeof createOpenaiChat>[0],
-            apiKey,
-          ),
-        DEFAULT_OPENAI_MODEL_ID,
+      return verifyOpenaiKeyChain(
+        (model) =>
+          options.createOpenaiAdapter?.(apiKey, model) ??
+          createOpenaiChat(model as Parameters<typeof createOpenaiChat>[0], apiKey),
       );
     },
   );
@@ -103,13 +95,10 @@ export function registerCredentialsIpc(
     async (): Promise<GeminiKeyVerification> => {
       const apiKey = await store.getAnthropicApiKey();
       if (!apiKey) return { ok: false, message: "No Anthropic API key is stored on this Mac." };
-      return verifyAnthropicKey(
-        options.createAnthropicAdapter?.(apiKey, DEFAULT_ANTHROPIC_MODEL_ID) ??
-          createAnthropicChat(
-            DEFAULT_ANTHROPIC_MODEL_ID as Parameters<typeof createAnthropicChat>[0],
-            apiKey,
-          ),
-        DEFAULT_ANTHROPIC_MODEL_ID,
+      return verifyAnthropicKeyChain(
+        (model) =>
+          options.createAnthropicAdapter?.(apiKey, model) ??
+          createAnthropicChat(model as Parameters<typeof createAnthropicChat>[0], apiKey),
       );
     },
   );

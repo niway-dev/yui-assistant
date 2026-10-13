@@ -15,7 +15,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { clearSinks, registerSink } from "../observability/log";
 import type { LogRecord } from "@shared/types/log";
-import { friendlyGeminiError, GeminiTextAdapter } from "./gemini-text-adapter";
+import {
+  classifyGeminiError,
+  friendlyGeminiError,
+  GeminiTextAdapter,
+  geminiThinkingLevel,
+} from "./gemini-text-adapter";
 import type {
   GeminiGenerateContentParams,
   GeminiSdkClient,
@@ -89,6 +94,29 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
     expect(friendlyGeminiError(raw)).toBe(
       "Gemini has reached its request limit. Try again in about 36 seconds.",
     );
+  });
+
+  describe("a spending cap is not a per-model limit (spec 2026-10-13, D10)", () => {
+    const cap = new Error(
+      '{"error":{"code":429,"message":"Your project has exceeded its monthly spending cap. Raise it in Google AI Studio.","status":"RESOURCE_EXHAUSTED"}}',
+    );
+
+    it("classifies as other, so the fallback model is not tried", () => {
+      expect(classifyGeminiError(cap)).toBe("other");
+    });
+
+    it("says what to do instead of promising a retry", () => {
+      expect(friendlyGeminiError(cap)).toBe(
+        "Gemini has reached the spending limit set for this project. Raise it in Google AI Studio, then try again.",
+      );
+    });
+
+    it("still treats an ordinary per-model 429, even one that mentions billing, as rate-limited", () => {
+      const ordinary = new Error(
+        '{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details.","status":"RESOURCE_EXHAUSTED"}}',
+      );
+      expect(classifyGeminiError(ordinary)).toBe("rate-limited");
+    });
   });
 
   it("round-trips a real tool call through chat()'s own agent loop — the one safe tool's execute function actually runs", async () => {
@@ -213,6 +241,38 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
       completionTokens: 4,
       totalTokens: 9,
       promptTokensDetails: { cachedTokens: 2 },
+    });
+  });
+
+  it("bills thinking tokens as output and reports them as reasoning (ADR-0041)", async () => {
+    const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
+      streamOf([
+        {
+          candidates: [{ content: { parts: [{ text: "42." }] }, finishReason: "STOP" }],
+          usageMetadata: {
+            promptTokenCount: 100,
+            candidatesTokenCount: 4,
+            thoughtsTokenCount: 600,
+            totalTokenCount: 704,
+          },
+        },
+      ]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.8-flash",
+    );
+
+    let usage: unknown;
+    for await (const event of chat({ adapter, messages: [{ role: "user", content: "hi" }] })) {
+      if (event.type === "RUN_FINISHED" && "usage" in event) usage = event.usage;
+    }
+
+    expect(usage).toEqual({
+      promptTokens: 100,
+      completionTokens: 604,
+      totalTokens: 704,
+      completionTokensDetails: { reasoningTokens: 600 },
     });
   });
 
@@ -426,5 +486,163 @@ describe("GeminiTextAdapter — how a response ended (ADR-0034 D3)", () => {
       finishReason: "stop",
     });
     expect(records.map((record) => record.event)).toContain("provider.blocked_mid_answer");
+  });
+});
+
+describe("geminiThinkingLevel (ADR-0039, ADR-0040)", () => {
+  it("passes low, medium and high through to a Gemini 3 Flash model", () => {
+    expect(geminiThinkingLevel("gemini-3.8-flash", "low")).toBe("low");
+    expect(geminiThinkingLevel("gemini-3.8-flash", "medium")).toBe("medium");
+    expect(geminiThinkingLevel("gemini-3.8-flash", "high")).toBe("high");
+  });
+
+  it("sends nothing when no effort was asked for", () => {
+    expect(geminiThinkingLevel("gemini-3.8-flash", undefined)).toBeUndefined();
+  });
+
+  it("sends nothing to Flash-Lite at low (its default is already minimal) and the level above it", () => {
+    expect(geminiThinkingLevel("gemini-3.5-flash-lite", "low")).toBeUndefined();
+    expect(geminiThinkingLevel("gemini-3.5-flash-lite", "medium")).toBe("medium");
+    expect(geminiThinkingLevel("gemini-3.5-flash-lite", "high")).toBe("high");
+  });
+
+  it("sends nothing to Gemini 1.x and 2.x models, which reject thinkingLevel", () => {
+    expect(geminiThinkingLevel("gemini-2.5-flash", "high")).toBeUndefined();
+    expect(geminiThinkingLevel("gemini-2.5-pro", "low")).toBeUndefined();
+    expect(geminiThinkingLevel("gemini-1.5-pro", "medium")).toBeUndefined();
+  });
+});
+
+describe("GeminiTextAdapter, thinking parts (spec 2026-10-13, D8)", () => {
+  const searchTool = () =>
+    toolDefinition({
+      name: "searchProfileNotes",
+      description: "Search this profile's own notes for a query.",
+      inputSchema: z.object({ query: z.string() }),
+      outputSchema: z.object({ matches: z.array(z.string()) }),
+    }).server(async () => ({ matches: ["Current salary: $120k"] }));
+
+  async function runToEnd(stream: AsyncIterable<{ type: string; delta?: unknown }>) {
+    let text = "";
+    for await (const event of stream) {
+      if (event.type === "TEXT_MESSAGE_CONTENT") text += String(event.delta);
+    }
+    return text;
+  }
+
+  it("never lets a thought: true part reach the answer", async () => {
+    const generateContentStream = vi.fn(async () =>
+      streamOf([
+        {
+          candidates: [
+            { content: { parts: [{ text: "Let me think about hooks first.", thought: true }] } },
+          ],
+        },
+        {
+          candidates: [
+            {
+              content: { parts: [{ text: "Use useEffect.", thoughtSignature: "sig-text" }] },
+              finishReason: "STOP",
+            },
+          ],
+        },
+      ]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.8-flash",
+    );
+
+    const text = await runToEnd(chat({ adapter, messages: [{ role: "user", content: "hi" }] }));
+
+    expect(text).toBe("Use useEffect.");
+  });
+
+  it("replays the thoughtSignature of a streamed function call on the follow-up request", async () => {
+    const generateContentStream = vi.fn();
+    generateContentStream.mockResolvedValueOnce(
+      streamOf([
+        {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    functionCall: { name: "searchProfileNotes", args: { query: "salary" } },
+                    thoughtSignature: "sig-call-1",
+                  },
+                ],
+              },
+              finishReason: "STOP",
+            },
+          ],
+        },
+      ]),
+    );
+    generateContentStream.mockResolvedValueOnce(
+      streamOf([
+        {
+          candidates: [{ content: { parts: [{ text: "It says $120k." }] }, finishReason: "STOP" }],
+        },
+      ]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.8-flash",
+    );
+
+    const text = await runToEnd(
+      chat({
+        adapter,
+        tools: [searchTool()],
+        messages: [{ role: "user", content: "What is my salary?" }],
+      }),
+    );
+
+    expect(text).toBe("It says $120k.");
+    const secondRequest = generateContentStream.mock.calls[1]?.[0] as GeminiGenerateContentParams;
+    const replayedCall = secondRequest.contents
+      .flatMap((content) => content.parts)
+      .find((part) => part.functionCall);
+    expect(replayedCall?.functionCall?.name).toBe("searchProfileNotes");
+    expect(replayedCall?.thoughtSignature).toBe("sig-call-1");
+  });
+
+  it("keeps each call's own signature when the model calls the tool in two successive turns", async () => {
+    const callPart = (query: string, thoughtSignature: string) => ({
+      candidates: [
+        {
+          content: {
+            parts: [
+              { functionCall: { name: "searchProfileNotes", args: { query } }, thoughtSignature },
+            ],
+          },
+          finishReason: "STOP",
+        },
+      ],
+    });
+    const generateContentStream = vi.fn();
+    generateContentStream.mockResolvedValueOnce(streamOf([callPart("salary", "sig-A")]));
+    generateContentStream.mockResolvedValueOnce(streamOf([callPart("title", "sig-B")]));
+    generateContentStream.mockResolvedValueOnce(
+      streamOf([
+        { candidates: [{ content: { parts: [{ text: "Done." }] }, finishReason: "STOP" }] },
+      ]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.8-flash",
+    );
+
+    await runToEnd(
+      chat({ adapter, tools: [searchTool()], messages: [{ role: "user", content: "hi" }] }),
+    );
+
+    const thirdRequest = generateContentStream.mock.calls[2]?.[0] as GeminiGenerateContentParams;
+    const signatures = thirdRequest.contents
+      .flatMap((content) => content.parts)
+      .filter((part) => part.functionCall)
+      .map((part) => part.thoughtSignature);
+    expect(signatures).toEqual(["sig-A", "sig-B"]);
   });
 });
