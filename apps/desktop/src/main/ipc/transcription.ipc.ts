@@ -67,7 +67,14 @@ function isCaptureStateReport(value: unknown): value is CaptureStateReport {
         channels !== null &&
         CAPTURE_CHANNELS.every((channel) =>
           isChannelHealth((channels as Record<string, unknown>)[channel]),
-        )))
+        ))) &&
+    (v["lastFrameAt"] === undefined ||
+      (typeof v["lastFrameAt"] === "object" &&
+        v["lastFrameAt"] !== null &&
+        CAPTURE_CHANNELS.every((channel) => {
+          const at = (v["lastFrameAt"] as Record<string, unknown>)[channel];
+          return at === null || (typeof at === "number" && Number.isFinite(at));
+        })))
   );
 }
 

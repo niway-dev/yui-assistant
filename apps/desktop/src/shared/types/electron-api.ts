@@ -46,6 +46,7 @@ import type {
   CaptureStateReport,
   FlushComplete,
   FlushRequest,
+  PowerEvent,
   ReplayFixture,
   SubmitSegmentResult,
   SubmittedSegment,
@@ -251,6 +252,8 @@ export interface DesktopApi {
     reportCaptureState(report: CaptureStateReport): Promise<void>;
     /** Revives a session whose transcription is `down`: a new engine generation in the same run (ADR-0036). `false` when nothing was down. */
     retry(): Promise<boolean>;
+    /** Sleep and wake from main's `powerMonitor` — see {@link PowerEvent}. Returns an unsubscribe. */
+    onPowerEvent(listener: (event: PowerEvent) => void): () => void;
     getReplayFixtures(): Promise<ReplayFixture[]>;
     /** Which local engines are installed — what Home's engine control reads (ADR-0017). */
     engines(): Promise<TranscriptionEngineOption[]>;

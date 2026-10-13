@@ -43,6 +43,7 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type PowerEvent,
   type LlmModelState,
   type LogFields,
   type LogLevel,
@@ -352,6 +353,8 @@ export function installFakeApi(
   emitTranscriptionState: (state: TranscriptionEngineState) => void;
   /** Publishes a `transcription:flush-request`-shaped event to every subscriber — the fake's stand-in for main asking the capture owner to flush open audio through a cutoff. */
   emitFlushRequest: (request: FlushRequest) => void;
+  /** Simulates main's `transcription:power-event` broadcast (sleep and wake). */
+  emitPowerEvent: (event: PowerEvent) => void;
   /** Every model id `models.download()` was called with, in order. */
 
   /** Every model id `models.cancel()` was called with, in order. */
@@ -509,6 +512,9 @@ export function installFakeApi(
       state.transcriptionState = nextState;
       for (const listener of transcriptionStateListeners) listener(nextState);
     },
+    emitPowerEvent: (event: PowerEvent): void => {
+      for (const listener of powerEventListeners) listener(event);
+    },
     emitFlushRequest: (request: FlushRequest): void => {
       for (const listener of flushRequestListeners) listener(request);
     },
@@ -569,6 +575,7 @@ export function installFakeApi(
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
+  const powerEventListeners = new Set<(event: PowerEvent) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
   const llmModelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
   const transcriptionModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
@@ -949,6 +956,10 @@ export function installFakeApi(
       },
       reportCaptureState: async (report) => {
         state.captureStateReports = [...state.captureStateReports, report];
+      },
+      onPowerEvent: (listener) => {
+        powerEventListeners.add(listener);
+        return () => powerEventListeners.delete(listener);
       },
       retry: async () => {
         state.transcriptionRetryCalls += 1;

@@ -7961,3 +7961,28 @@ crash loop, wedge, orphan) is pending. Implements ADR-0036 (proposed in #102).
   (`transcription.orphanReaped`); anything else is logged and left alone.
 - Logs: `transcription.restarted`, `transcription.retry`, the generation on
   `transcription.ready`, and `decode-timeout` as a `segmentFailed` cause.
+
+## Transcription reliability 5: input liveness (2026-10-13)
+
+**Status:** code done, unit-tested with fake tracks, contexts and devices; the
+live checklist (USB unplug, AirPods, display unplug, sleep/wake) is pending.
+
+- Capture listens to each track's `ended` / `mute` / `unmute`, to
+  `devicechange`, to the `AudioContext`'s `statechange`, and runs a 1 s
+  frame-arrival watchdog (2 s without a frame = stalled). A lost input's open
+  segment is flushed and submitted, the channel reports `lost`, and it is
+  re-acquired with backoff (0.5 s, 2 s, 5 s, then every 10 s). A stalled context
+  is asked to resume and the run is rebuilt if it has not within 2 s.
+- **Capture stays on the microphone the session started with** (owner decision):
+  re-acquisition asks for that device id exactly, never the current default; a
+  device that leaves the OS list reads `lost` ("Mic disconnected") until it
+  returns. A lost system-audio display falls back to the primary display.
+- Exact-zero microphone frames for 10 s, or a track muted for 2 s, read `silent`.
+- Sleep and wake: main forwards `powerMonitor` `suspend` (flush) and `resume`
+  (one second later: rebuild) as `transcription:power-event`.
+- Capture reports carry `lastFrameAt` per channel (where a gap will begin).
+- **Bug fixed on the way:** a Resume started the rigs' sequences at 0 again for
+  the same engine run, and main refuses a seen sequence as a duplicate, so
+  speech after Pause → Resume was silently dropped until the count passed the
+  old one. Sequences now continue within an engine run, and Resume keeps the
+  pinned microphone.

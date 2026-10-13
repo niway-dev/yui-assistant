@@ -18,6 +18,7 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type PowerEvent,
   type LlmModelState,
   type LogFields,
   type LogLevel,
@@ -203,6 +204,11 @@ const api: DesktopApi = {
     reportCaptureState: (report: CaptureStateReport) =>
       ipcRenderer.invoke(IPC_CHANNELS.transcriptionReportCaptureState, report),
     retry: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionRetry),
+    onPowerEvent: (listener: (event: PowerEvent) => void) => {
+      const handler = (_event: unknown, power: PowerEvent): void => listener(power);
+      ipcRenderer.on(IPC_CHANNELS.transcriptionPowerEvent, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.transcriptionPowerEvent, handler);
+    },
     getReplayFixtures: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionGetReplayFixtures),
     engines: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionEngines),
     downloadModel: (modelId: string) =>

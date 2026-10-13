@@ -60,7 +60,12 @@ function fakeAudioContext(onClose: () => void, elapsedMs: () => number): AudioCo
  * instant it carries, and carries that instant's *start* as its context time,
  * which is what the real worklet posts alongside the samples.
  */
-function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: ReplayFixture[]) {
+function harness(
+  overrides: Partial<CaptureEngineDeps> = {},
+  replayFixtures?: ReplayFixture[],
+  /** Which channel the n-th tap belongs to; default mic first, then system. */
+  channelForTap: (n: number) => "mic" | "system" = (n) => (n === 0 ? "mic" : "system"),
+) {
   const state = installFakeApi({
     currentSession: { sessionId: "s1", profileSlug: "interview" },
     ...(replayFixtures ? { replayFixtures } : {}),
@@ -94,7 +99,7 @@ function harness(overrides: Partial<CaptureEngineDeps> = {}, replayFixtures?: Re
     },
     loadWorklet: async () => {},
     createTap: (_ctx, _stream, onFrame) => {
-      const channel = tapCount === 0 ? "mic" : "system";
+      const channel = channelForTap(tapCount);
       rawTaps[channel] = onFrame;
       taps[channel] = (frame) => deliver(channel === "mic" ? { mic: frame } : { system: frame });
       tapCount += 1;
@@ -786,5 +791,261 @@ describe("captureEngine", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("captureEngine — input liveness (spec 2026-10-13 §4.3)", () => {
+  let engine: CaptureEngine;
+  afterEach(() => engine?.stop());
+
+  /** A track that can end, mute and unmute, with the device it reads. */
+  function fakeTrack(deviceId: string) {
+    const listeners: Record<string, Set<() => void>> = {};
+    return {
+      deviceId,
+      stopped: false,
+      getSettings: () => ({ deviceId }),
+      addEventListener: (type: string, fn: () => void) => {
+        (listeners[type] ??= new Set()).add(fn);
+      },
+      removeEventListener: (type: string, fn: () => void) => listeners[type]?.delete(fn),
+      stop() {
+        this.stopped = true;
+      },
+      fire: (type: string) => {
+        for (const fn of listeners[type] ?? []) fn();
+      },
+    };
+  }
+  function streamOf(track: ReturnType<typeof fakeTrack>): MediaStream {
+    return {
+      getTracks: () => [track],
+      getAudioTracks: () => [track],
+      getVideoTracks: () => [],
+      removeTrack: () => {},
+    } as unknown as MediaStream;
+  }
+
+  const FAST = {
+    watchdogIntervalMs: 5,
+    frameStallMs: 30,
+    mutedSilentMs: 10,
+    digitalSilenceMs: 200,
+    resumeTimeoutMs: 20,
+    reacquireBackoffMs: [5, 10, 20],
+  };
+
+  function livenessHarness(over: Partial<CaptureEngineDeps> = {}) {
+    const micTracks: Array<ReturnType<typeof fakeTrack>> = [];
+    const micRequests: Array<string | null> = [];
+    let micAvailable = true;
+    let inputs = ["usb-mic", "built-in"];
+    let deviceListener: (() => void) | null = null;
+    const contexts: Array<{ state: string; onstatechange: (() => void) | null; resumes: number }> =
+      [];
+    const h = harness(
+      {
+        liveness: FAST,
+        acquireMic: async (deviceId) => {
+          micRequests.push(deviceId);
+          if (!micAvailable) throw new Error("Requested device not found");
+          const track = fakeTrack(deviceId ?? "usb-mic");
+          micTracks.push(track);
+          return streamOf(track);
+        },
+        listAudioInputs: async () => inputs,
+        onDeviceChange: (listener) => {
+          deviceListener = listener;
+          return () => {
+            deviceListener = null;
+          };
+        },
+        ...over,
+      },
+      undefined,
+      // Every liveness test captures the microphone alone, across rebuilds.
+      () => "mic",
+    );
+    return {
+      ...h,
+      micTracks,
+      micRequests,
+      contexts,
+      setMicAvailable: (value: boolean) => {
+        micAvailable = value;
+      },
+      setInputs: (next: string[]) => {
+        inputs = next;
+      },
+      fireDeviceChange: () => deviceListener?.(),
+    };
+  }
+
+  it("on `ended`, keeps the open speech, marks the channel lost, and re-acquires the same device", async () => {
+    const h = livenessHarness();
+    engine = h.engine;
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+
+    h.micTracks[0]!.fire("ended");
+
+    expect(h.state.submittedSegments.at(-1)).toMatchObject({ channel: "mic", endReason: "flush" });
+    expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("lost");
+    await vi.waitFor(() => expect(h.micRequests).toHaveLength(2), { interval: 2 });
+    expect(h.micRequests[1]).toBe("usb-mic");
+    await vi.waitFor(() => expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live"), {
+      interval: 2,
+    });
+  });
+
+  it("keeps trying the pinned microphone with backoff, and never falls back to the default", async () => {
+    const h = livenessHarness();
+    engine = h.engine;
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    h.setMicAvailable(false);
+    h.micTracks[0]!.fire("ended");
+
+    await vi.waitFor(() => expect(h.micRequests.length).toBeGreaterThanOrEqual(4), {
+      interval: 2,
+    });
+    expect(new Set(h.micRequests.slice(1))).toEqual(new Set(["usb-mic"]));
+    expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("lost");
+  });
+
+  it("treats the pinned microphone vanishing from the device list as lost, and picks it up when it returns", async () => {
+    const h = livenessHarness();
+    engine = h.engine;
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    h.setMicAvailable(false);
+    h.setInputs(["built-in"]);
+    h.fireDeviceChange();
+    await vi.waitFor(() => expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("lost"), {
+      interval: 2,
+    });
+
+    h.setMicAvailable(true);
+    h.setInputs(["usb-mic", "built-in"]);
+    h.fireDeviceChange();
+    await vi.waitFor(() => expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live"), {
+      interval: 2,
+    });
+    expect(h.micRequests.at(-1)).toBe("usb-mic");
+  });
+
+  it("reads a track muted for longer than the threshold as silent", async () => {
+    const h = livenessHarness();
+    engine = h.engine;
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    h.micTracks[0]!.fire("mute");
+    await vi.waitFor(
+      () => expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("silent"),
+      { interval: 2 },
+    );
+    h.micTracks[0]!.fire("unmute");
+    expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live");
+  });
+
+  it("reads exact-zero microphone frames for the threshold as silent, and quiet noise as live", async () => {
+    const h = livenessHarness();
+    engine = h.engine;
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    // 20 ms of fake clock per frame: 200 ms of exact zeros is 11 frames.
+    for (let i = 0; i < 11; i += 1) h.taps["mic"]!(new Float32Array(320));
+    expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("silent");
+    h.taps["mic"]!(new Float32Array(320).fill(0.0001));
+    expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live");
+  });
+
+  it("the watchdog notices frames stopping, keeps the open speech and rebuilds the run when they do not resume", async () => {
+    let wall = 0;
+    const h = livenessHarness({ now: () => wall });
+    engine = h.engine;
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+
+    wall += 1_000; // no frame for a second: far past the 30 ms stall threshold
+    await vi.waitFor(
+      () => expect(h.state.submittedSegments.at(-1)).toMatchObject({ endReason: "flush" }),
+      { interval: 2 },
+    );
+    await vi.waitFor(() => expect(h.micRequests).toHaveLength(2), { interval: 2 });
+    expect(h.micRequests[1]).toBe("usb-mic");
+    expect(h.closed.contexts).toBeGreaterThanOrEqual(1);
+  });
+
+  it("asks a suspended context to resume, and flushes what was open", async () => {
+    const resumed: string[] = [];
+    let ctx: { state: string; onstatechange: (() => void) | null } | null = null;
+    const h = livenessHarness({
+      createAudioContext: () => {
+        const c = {
+          state: "running",
+          onstatechange: null as (() => void) | null,
+          sampleRate: 16000,
+          currentTime: 0,
+          close: async () => {},
+          resume: async () => {
+            resumed.push("resume");
+            c.state = "running";
+          },
+          createAnalyser: () => ({
+            fftSize: 1024,
+            getFloatTimeDomainData: (a: Float32Array) => a.fill(0.2),
+            disconnect: () => {},
+          }),
+          createMediaStreamSource: () => ({ connect: () => {} }),
+        };
+        ctx = c;
+        return c as unknown as AudioContext;
+      },
+    });
+    engine = h.engine;
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+
+    ctx!.state = "suspended";
+    ctx!.onstatechange?.();
+
+    expect(h.state.submittedSegments.at(-1)).toMatchObject({ endReason: "flush" });
+    expect(resumed).toEqual(["resume"]);
+  });
+
+  it("flushes on sleep and rebuilds the run on wake, continuing its sequences", async () => {
+    const h = livenessHarness();
+    engine = h.engine;
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+
+    h.state.emitPowerEvent("suspend");
+    expect(h.state.submittedSegments).toHaveLength(1);
+    expect(h.state.submittedSegments[0]!.sequence).toBe(0);
+
+    h.state.emitPowerEvent("resume");
+    await vi.waitFor(() => expect(h.micRequests).toHaveLength(2), { interval: 2 });
+    await vi.waitFor(() => expect(engine.getSnapshot().isRunning).toBe(true), { interval: 2 });
+    for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+    await engine.flush(null);
+    expect(h.state.submittedSegments.at(-1)!.sequence).toBe(1);
+  });
+
+  /**
+   * Main refuses a sequence it has already seen as a duplicate. A Resume used
+   * to start the rigs again at 0 for the same engine run, so everything said
+   * after it was silently dropped until the count passed the old one.
+   */
+  it("continues sequences across Pause and Resume within the same engine run", async () => {
+    const h = livenessHarness();
+    engine = h.engine;
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+    await engine.stop({ flush: true });
+    expect(h.state.submittedSegments.at(-1)!.sequence).toBe(0);
+
+    await engine.start({ ...RUN, audioMode: "microphone" });
+    for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+    await engine.stop({ flush: true });
+    expect(h.state.submittedSegments.at(-1)!.sequence).toBe(1);
+    // …and stays on the microphone it started with, not whatever the default is now.
+    expect(h.micRequests).toEqual([null, "usb-mic"]);
   });
 });

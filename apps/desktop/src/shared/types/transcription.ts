@@ -124,6 +124,13 @@ export function isCaptureCutoff(value: unknown): value is CaptureCutoff {
   );
 }
 
+/**
+ * Sleep and wake, from main's `powerMonitor`, for the capture owner: on
+ * `suspend` it closes what is open; on `resume` (sent a second after the OS
+ * event, when Chromium creates audio streams again) it rebuilds its inputs.
+ */
+export type PowerEvent = "suspend" | "resume";
+
 export interface FlushRequest {
   requestId: string;
   sessionId: string;
@@ -152,6 +159,8 @@ export interface CaptureStateReport {
   running?: boolean;
   /** Each channel as capture sees it (spec §4.3). Optional for the same reason. */
   channels?: Record<CaptureChannel, ChannelHealth>;
+  /** Epoch ms of each channel's last frame, `null` before its first — where a lost input's gap begins. */
+  lastFrameAt?: Record<CaptureChannel, number | null>;
 }
 
 /** Test/benchmark only: main hands the renderer decoded fixture audio to feed the VAD instead of a microphone (env-gated, see `replay-fixtures.ts`). */

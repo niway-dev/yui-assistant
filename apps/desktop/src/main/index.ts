@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
-import { app, safeStorage, screen, shell, BrowserWindow } from "electron";
+import { app, powerMonitor, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import { IPC_CHANNELS, llmCatalogEntry, type AppSurface, type ReasoningMode } from "@shared/types";
@@ -38,6 +38,7 @@ import { registerSessionWindowIpc } from "./ipc/session-window.ipc";
 import { registerSettingsIpc } from "./ipc/settings.ipc";
 import { registerShortcutsIpc } from "./ipc/shortcuts.ipc";
 import { registerThreadIpc } from "./ipc/thread.ipc";
+import { registerPowerEvents } from "./ipc/power-events";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { registerTranscriptionModelIpc } from "./ipc/transcription-model.ipc";
 import { installLogging } from "./observability/install";
@@ -483,6 +484,9 @@ async function bootstrap(): Promise<void> {
     appendAndBroadcast: (event) => threadIpc.appendAndBroadcast(event),
     onStateChanged: (state) => transcriptionIpc.broadcastState(state),
   });
+  // Sleep and wake reach the capture owner, which closes open audio before
+  // the lid shuts and rebuilds its inputs after (spec 2026-10-13 §4.3).
+  registerPowerEvents({ powerMonitor, broadcast: broadcastToAllWindows });
   const transcriptionIpc = registerTranscriptionIpc({
     service: transcriptionService,
     getReplayFixtures: () => loadReplayFixtures(process.env),

@@ -140,6 +140,7 @@ export type {
   TranscriptionHealthState,
   FlushComplete,
   FlushRequest,
+  PowerEvent,
   ReplayFixture,
   SegmentEndReason,
   SubmitSegmentResult,
