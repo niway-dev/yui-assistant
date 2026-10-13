@@ -8100,3 +8100,26 @@ measured on Spanish yet and has not moved.
   budget would be cut off before it speaks.
 
 **Not done:** the timing PR; live Test of `gpt-6.1-sol` and `gemini-3.8-flash`.
+
+## Thinking models, PR 2: thought signatures and the thinking guards (2026-10-13)
+
+**Status:** code done, unit-tested against the real `chat()` engine with a fake
+Gemini client; not yet exercised against the live API. Spec:
+`docs/specs/2026-10-13-thinking-models-and-timing.md` (specs branch, PR #102).
+
+- The Gemini adapter keeps the `thoughtSignature` of each streamed function call
+  and puts it back on the call it replays in the follow-up request. Gemini 3
+  rejects a call without it, so a tool-calling Gemini Ask (`searchProfileNotes`)
+  most likely failed on its second request with a 400 that no fallback model
+  would have cured. Calls Gemini gave no id now get ids that are unique across
+  the run's turns, so two sequential tool calls cannot share a signature.
+- Any `thought: true` part is skipped before the text branch, so turning on
+  thought summaries later cannot leak thinking into an answer.
+- A test feeds the real Anthropic adapter a thinking block and asserts the answer
+  holds only the text block.
+- The local provider drops a leading `<think>…</think>` block and reports an
+  unterminated one as an error. Unreachable with today's Qwen3.5 tiers, which run
+  with `--reasoning off`.
+
+**Not done:** live confirmation that the 400 is gone (the spec's live plan,
+"Thought signature fix": a tool-calling Gemini Ask ends in `ask.finished`).

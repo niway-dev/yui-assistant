@@ -292,3 +292,137 @@ describe("geminiThinkingLevel (ADR-0039, ADR-0040)", () => {
     expect(geminiThinkingLevel("gemini-1.5-pro", "medium")).toBeUndefined();
   });
 });
+
+describe("GeminiTextAdapter, thinking parts (spec 2026-10-13, D8)", () => {
+  const searchTool = () =>
+    toolDefinition({
+      name: "searchProfileNotes",
+      description: "Search this profile's own notes for a query.",
+      inputSchema: z.object({ query: z.string() }),
+      outputSchema: z.object({ matches: z.array(z.string()) }),
+    }).server(async () => ({ matches: ["Current salary: $120k"] }));
+
+  async function runToEnd(stream: AsyncIterable<{ type: string; delta?: unknown }>) {
+    let text = "";
+    for await (const event of stream) {
+      if (event.type === "TEXT_MESSAGE_CONTENT") text += String(event.delta);
+    }
+    return text;
+  }
+
+  it("never lets a thought: true part reach the answer", async () => {
+    const generateContentStream = vi.fn(async () =>
+      streamOf([
+        {
+          candidates: [
+            { content: { parts: [{ text: "Let me think about hooks first.", thought: true }] } },
+          ],
+        },
+        {
+          candidates: [
+            {
+              content: { parts: [{ text: "Use useEffect.", thoughtSignature: "sig-text" }] },
+              finishReason: "STOP",
+            },
+          ],
+        },
+      ]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.8-flash",
+    );
+
+    const text = await runToEnd(chat({ adapter, messages: [{ role: "user", content: "hi" }] }));
+
+    expect(text).toBe("Use useEffect.");
+  });
+
+  it("replays the thoughtSignature of a streamed function call on the follow-up request", async () => {
+    const generateContentStream = vi.fn();
+    generateContentStream.mockResolvedValueOnce(
+      streamOf([
+        {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    functionCall: { name: "searchProfileNotes", args: { query: "salary" } },
+                    thoughtSignature: "sig-call-1",
+                  },
+                ],
+              },
+              finishReason: "STOP",
+            },
+          ],
+        },
+      ]),
+    );
+    generateContentStream.mockResolvedValueOnce(
+      streamOf([
+        {
+          candidates: [{ content: { parts: [{ text: "It says $120k." }] }, finishReason: "STOP" }],
+        },
+      ]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.8-flash",
+    );
+
+    const text = await runToEnd(
+      chat({
+        adapter,
+        tools: [searchTool()],
+        messages: [{ role: "user", content: "What is my salary?" }],
+      }),
+    );
+
+    expect(text).toBe("It says $120k.");
+    const secondRequest = generateContentStream.mock.calls[1]?.[0] as GeminiGenerateContentParams;
+    const replayedCall = secondRequest.contents
+      .flatMap((content) => content.parts)
+      .find((part) => part.functionCall);
+    expect(replayedCall?.functionCall?.name).toBe("searchProfileNotes");
+    expect(replayedCall?.thoughtSignature).toBe("sig-call-1");
+  });
+
+  it("keeps each call's own signature when the model calls the tool in two successive turns", async () => {
+    const callPart = (query: string, thoughtSignature: string) => ({
+      candidates: [
+        {
+          content: {
+            parts: [
+              { functionCall: { name: "searchProfileNotes", args: { query } }, thoughtSignature },
+            ],
+          },
+          finishReason: "STOP",
+        },
+      ],
+    });
+    const generateContentStream = vi.fn();
+    generateContentStream.mockResolvedValueOnce(streamOf([callPart("salary", "sig-A")]));
+    generateContentStream.mockResolvedValueOnce(streamOf([callPart("title", "sig-B")]));
+    generateContentStream.mockResolvedValueOnce(
+      streamOf([
+        { candidates: [{ content: { parts: [{ text: "Done." }] }, finishReason: "STOP" }] },
+      ]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.8-flash",
+    );
+
+    await runToEnd(
+      chat({ adapter, tools: [searchTool()], messages: [{ role: "user", content: "hi" }] }),
+    );
+
+    const thirdRequest = generateContentStream.mock.calls[2]?.[0] as GeminiGenerateContentParams;
+    const signatures = thirdRequest.contents
+      .flatMap((content) => content.parts)
+      .filter((part) => part.functionCall)
+      .map((part) => part.thoughtSignature);
+    expect(signatures).toEqual(["sig-A", "sig-B"]);
+  });
+});

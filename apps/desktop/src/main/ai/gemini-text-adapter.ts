@@ -36,6 +36,7 @@ import type {
   GeminiContent,
   GeminiContentPart,
   GeminiFunctionDeclaration,
+  GeminiPart,
   GeminiSdkClient,
   GeminiUsageMetadata,
 } from "./gemini-sdk-types";
@@ -210,7 +211,10 @@ function contentPartsToGeminiParts(content: ModelMessage["content"]): GeminiCont
   });
 }
 
-function toGeminiContents(messages: ModelMessage[]): GeminiContent[] {
+function toGeminiContents(
+  messages: ModelMessage[],
+  signatures: ReadonlyMap<string, string>,
+): GeminiContent[] {
   const contents: GeminiContent[] = [];
 
   for (const message of messages) {
@@ -234,12 +238,17 @@ function toGeminiContents(messages: ModelMessage[]): GeminiContent[] {
 
     const parts = contentPartsToGeminiParts(message.content);
     for (const call of message.toolCalls ?? []) {
+      // Gemini 3 rejects a replayed function call that lost its signature.
+      // Only the first call of a parallel set carries one, so a missing entry
+      // is normal and sends nothing.
+      const thoughtSignature = signatures.get(call.id);
       parts.push({
         functionCall: {
           name: call.function.name,
           args: safeJsonParse(call.function.arguments) as Record<string, unknown>,
           id: call.id,
         },
+        ...(thoughtSignature !== undefined ? { thoughtSignature } : {}),
       });
     }
     if (parts.length === 0) continue;
@@ -282,6 +291,16 @@ export class GeminiTextAdapter implements AnyTextAdapter {
    */
   lastFailure: GeminiFailureKind | null = null;
 
+  /**
+   * `thoughtSignature` of each function call the model made, by tool-call id.
+   * One adapter instance serves every turn of one `chat()` run
+   * (`gemini-provider.ts`), so the signature streamed on turn one is still here
+   * when the engine replays that call on turn two.
+   */
+  private readonly thoughtSignatures = new Map<string, string>();
+  /** Counts function calls across the whole run, so an id Gemini did not supply never repeats between turns. */
+  private functionCallCount = 0;
+
   private readonly client: GeminiSdkClient;
   private readonly reasoningEffort: ProviderRequest["reasoningEffort"];
 
@@ -309,7 +328,10 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
       const stream = await this.client.models.generateContentStream({
         model: this.model,
-        contents: toGeminiContents(options.messages as unknown as ModelMessage[]),
+        contents: toGeminiContents(
+          options.messages as unknown as ModelMessage[],
+          this.thoughtSignatures,
+        ),
         config: {
           ...(extractSystemInstruction(options) !== undefined
             ? { systemInstruction: extractSystemInstruction(options) }
@@ -378,12 +400,14 @@ export class GeminiTextAdapter implements AnyTextAdapter {
         };
       }
 
-      const parts = (chunk.candidates?.[0]?.content?.parts ?? []) as Array<{
-        text?: string;
-        functionCall?: { name?: string; args?: Record<string, unknown>; id?: string };
-      }>;
+      const parts = (chunk.candidates?.[0]?.content?.parts ?? []) as GeminiPart[];
 
       for (const part of parts) {
+        // A thinking part is never answer text. Nothing asks Gemini for thought
+        // summaries today (`includeThoughts` is unset), so this is a guard
+        // against that changing, not a fix for a leak that happens now.
+        if (part.thought === true) continue;
+
         if (part.text) {
           if (!hasEmittedTextMessageStart) {
             hasEmittedTextMessageStart = true;
@@ -408,8 +432,12 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
         if (part.functionCall) {
           const toolCallId =
-            part.functionCall.id ?? `${part.functionCall.name ?? "tool"}-${toolCallOrder.length}`;
+            part.functionCall.id ?? `${part.functionCall.name ?? "tool"}-${this.functionCallCount}`;
           if (!toolCallData.has(toolCallId)) {
+            this.functionCallCount += 1;
+            if (part.thoughtSignature !== undefined) {
+              this.thoughtSignatures.set(toolCallId, part.thoughtSignature);
+            }
             toolCallOrder.push(toolCallId);
             toolCallData.set(toolCallId, {
               name: part.functionCall.name ?? "",
