@@ -49,6 +49,8 @@ export interface GeminiUsageMetadata {
   candidatesTokenCount?: number;
   totalTokenCount?: number;
   cachedContentTokenCount?: number;
+  /** Thinking tokens: billed as output, but not part of `candidatesTokenCount`. */
+  thoughtsTokenCount?: number;
 }
 
 export interface GeminiStreamChunk {

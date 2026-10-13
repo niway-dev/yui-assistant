@@ -8123,3 +8123,31 @@ Gemini client; not yet exercised against the live API. Spec:
 
 **Not done:** live confirmation that the 400 is gone (the spec's live plan,
 "Thought signature fix": a tool-calling Gemini Ask ends in `ask.finished`).
+
+## Thinking models, PR 3: usage means billed totals (2026-10-13)
+
+**Status:** code done, unit-tested (Anthropic against the real adapter with a fake
+Messages client and, for the production factory, a fake `fetch` under the real
+SDK client); live measurement pending. Spec:
+`docs/specs/2026-10-13-thinking-models-and-timing.md` (specs branch, PR #102);
+ADR-0041 is on that branch, not yet on `main`.
+
+- `ProviderUsage` now states its meaning: `inputTokens` includes cached and
+  cache-written tokens, `outputTokens` includes reasoning. New optional fields
+  `cacheWriteTokens`, `reasoningTokens`, `turns`.
+- Gemini: thinking tokens (`thoughtsTokenCount`) are added to the output count
+  and reported as `reasoningTokens`; they were dropped before.
+- OpenAI: reasoning tokens are mapped. `cacheWriteTokens` stays absent, because
+  the adapter drops `cache_write_tokens` (logged as `null`, never `0`).
+- Anthropic: a thin wrapper around the SDK client fills the input and cache
+  counts a short `message_delta` leaves out from `message_start`
+  (`anthropic-usage.ts`), and `inputTokens` adds cache reads and writes back.
+- A tool-calling run sums every turn instead of keeping the last one; a field
+  is absent unless some turn reported it. `ask.finished`, `explain.finished`
+  and `recap.chunk_finished` log `cacheWriteTokens`, `reasoningTokens` and
+  `turns`, each `null` when absent.
+
+**Not done:** whether Sonnet 5.5 sends the short or the full `message_delta`
+(only a live call shows it); the `partial: true` log marker the spec sketches
+(`turns` counts reporting turns only); ADR-0007 and
+`prompt-caching-verification.test.ts` still carry their Gemini-only thresholds.

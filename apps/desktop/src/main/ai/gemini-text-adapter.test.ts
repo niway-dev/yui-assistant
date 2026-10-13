@@ -213,6 +213,38 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
     });
   });
 
+  it("bills thinking tokens as output and reports them as reasoning (ADR-0041)", async () => {
+    const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
+      streamOf([
+        {
+          candidates: [{ content: { parts: [{ text: "42." }] }, finishReason: "STOP" }],
+          usageMetadata: {
+            promptTokenCount: 100,
+            candidatesTokenCount: 4,
+            thoughtsTokenCount: 600,
+            totalTokenCount: 704,
+          },
+        },
+      ]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.8-flash",
+    );
+
+    let usage: unknown;
+    for await (const event of chat({ adapter, messages: [{ role: "user", content: "hi" }] })) {
+      if (event.type === "RUN_FINISHED" && "usage" in event) usage = event.usage;
+    }
+
+    expect(usage).toEqual({
+      promptTokens: 100,
+      completionTokens: 604,
+      totalTokens: 704,
+      completionTokensDetails: { reasoningTokens: 600 },
+    });
+  });
+
   it("carries no usage on RUN_FINISHED when no chunk ever reports usageMetadata", async () => {
     const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
       streamOf([{ candidates: [{ content: { parts: [{ text: "hi" }] }, finishReason: "STOP" }] }]),

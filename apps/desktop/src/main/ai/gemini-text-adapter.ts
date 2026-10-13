@@ -66,11 +66,17 @@ function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
       completionTokens: number;
       totalTokens: number;
       promptTokensDetails?: { cachedTokens: number };
+      completionTokensDetails?: { reasoningTokens: number };
     }
   | undefined {
   if (!metadata) return undefined;
-  const { promptTokenCount, candidatesTokenCount, totalTokenCount, cachedContentTokenCount } =
-    metadata;
+  const {
+    promptTokenCount,
+    candidatesTokenCount,
+    totalTokenCount,
+    cachedContentTokenCount,
+    thoughtsTokenCount,
+  } = metadata;
   if (
     typeof promptTokenCount !== "number" ||
     typeof candidatesTokenCount !== "number" ||
@@ -80,10 +86,15 @@ function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
   }
   return {
     promptTokens: promptTokenCount,
-    completionTokens: candidatesTokenCount,
+    // Thinking is billed as output but is not part of `candidatesTokenCount`
+    // (ADR-0041); `totalTokenCount` already includes it.
+    completionTokens: candidatesTokenCount + (thoughtsTokenCount ?? 0),
     totalTokens: totalTokenCount,
     ...(cachedContentTokenCount !== undefined
       ? { promptTokensDetails: { cachedTokens: cachedContentTokenCount } }
+      : {}),
+    ...(thoughtsTokenCount !== undefined
+      ? { completionTokensDetails: { reasoningTokens: thoughtsTokenCount } }
       : {}),
   };
 }
