@@ -337,6 +337,17 @@
       "request": "While preparing the request",
       "answer": "While waiting for the answer",
       "save": "While saving the answer"
+    },
+    "gapMine": "{seconds} s of your audio not transcribed ({cause})",
+    "gapTheirs": "{seconds} s of their audio not transcribed ({cause})",
+    "gapReason": {
+      "queueOverflow": "transcription fell behind",
+      "decodeFailed": "a segment failed",
+      "decodeTimeout": "the engine stopped answering",
+      "engineDown": "transcription was down",
+      "inputLost": "the input disconnected",
+      "contextStalled": "audio stopped arriving",
+      "sessionClosed": "the session ended first"
     }
   },
   "ask": {

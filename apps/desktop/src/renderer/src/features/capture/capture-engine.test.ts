@@ -1049,6 +1049,54 @@ describe("captureEngine — input liveness (spec 2026-10-13 §4.3)", () => {
     expect(h.micRequests).toEqual([null, "usb-mic"]);
   });
 
+  describe("holes in the audio become transcript gaps (ADR-0037)", () => {
+    it("reports a lost input's span, from its last frame to the first frame after re-acquisition", async () => {
+      let wall = 1_000_000;
+      const h = livenessHarness({ now: () => wall });
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      h.taps["mic"]!(quiet);
+      const lastFrame = wall;
+
+      h.micTracks[0]!.fire("ended");
+      wall += 8_000;
+      await vi.waitFor(
+        () => expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live"),
+        { interval: 2 },
+      );
+      h.taps["mic"]!(quiet);
+
+      const gaps = h.state.captureStateReports.flatMap((r) => r.gaps ?? []);
+      expect(gaps).toEqual([
+        { channel: "mic", startMs: lastFrame, endMs: wall, reason: "input-lost" },
+      ]);
+    });
+
+    it("reports frames that stopped and came back as a stalled context", async () => {
+      let wall = 1_000_000;
+      const h = livenessHarness({ now: () => wall, liveness: { ...FAST, frameStallMs: 5_000 } });
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      h.taps["mic"]!(quiet);
+      const lastFrame = wall;
+      wall += 6_000;
+      h.taps["mic"]!(quiet);
+
+      const gaps = h.state.captureStateReports.flatMap((r) => r.gaps ?? []);
+      expect(gaps).toEqual([
+        { channel: "mic", startMs: lastFrame, endMs: wall, reason: "context-stalled" },
+      ]);
+    });
+
+    it("reports nothing for an ordinary run of frames", async () => {
+      const h = livenessHarness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      for (let i = 0; i < 50; i += 1) h.taps["mic"]!(quiet);
+      expect(h.state.captureStateReports.flatMap((r) => r.gaps ?? [])).toEqual([]);
+    });
+  });
+
   describe("switching sources mid-session (owner decision 2026-10-13)", () => {
     it("moves the microphone to the chosen device, keeping what was being said and the sequence count", async () => {
       const h = livenessHarness();

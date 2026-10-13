@@ -184,6 +184,12 @@ describe("registerTranscriptionIpc", () => {
     await expect(
       invoke(IPC_CHANNELS.transcriptionReportCaptureState, { ...REPORT, running: "yes" }),
     ).rejects.toThrow(/report-capture-state/);
+    await expect(
+      invoke(IPC_CHANNELS.transcriptionReportCaptureState, {
+        ...REPORT,
+        gaps: [{ channel: "mic", startMs: 5, endMs: 1, reason: "input-lost" }],
+      }),
+    ).rejects.toThrow(/report-capture-state/);
     expect(service.reportCaptureState).not.toHaveBeenCalled();
   });
 });

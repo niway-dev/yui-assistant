@@ -161,6 +161,21 @@ export interface CaptureStateReport {
   channels?: Record<CaptureChannel, ChannelHealth>;
   /** Epoch ms of each channel's last frame, `null` before its first — where a lost input's gap begins. */
   lastFrameAt?: Record<CaptureChannel, number | null>;
+  /**
+   * Spans of a channel's audio that never arrived (ADR-0037): from the last
+   * frame before an input died or the context stalled to the first frame
+   * after. Main writes each as a transcript `gap`.
+   */
+  gaps?: CaptureGap[];
+}
+
+export const CAPTURE_GAP_REASONS = ["input-lost", "context-stalled"] as const;
+
+export interface CaptureGap {
+  channel: CaptureChannel;
+  startMs: number;
+  endMs: number;
+  reason: (typeof CAPTURE_GAP_REASONS)[number];
 }
 
 /** Test/benchmark only: main hands the renderer decoded fixture audio to feed the VAD instead of a microphone (env-gated, see `replay-fixtures.ts`). */

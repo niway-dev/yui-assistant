@@ -337,6 +337,17 @@
       "request": "Al preparar la solicitud",
       "answer": "Al esperar la respuesta",
       "save": "Al guardar la respuesta"
+    },
+    "gapMine": "{seconds} s de tu audio sin transcribir ({cause})",
+    "gapTheirs": "{seconds} s de su audio sin transcribir ({cause})",
+    "gapReason": {
+      "queueOverflow": "la transcripción se atrasó",
+      "decodeFailed": "un segmento falló",
+      "decodeTimeout": "el motor dejó de responder",
+      "engineDown": "la transcripción estaba caída",
+      "inputLost": "la entrada se desconectó",
+      "contextStalled": "el audio dejó de llegar",
+      "sessionClosed": "la sesión terminó antes"
     }
   },
   "ask": {

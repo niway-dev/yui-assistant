@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { EchoCandidateTurn } from "@invisible-assistant/overlay-core/echo-filter";
 import { DEFAULT_ECHO_FILTER_CONFIG } from "@invisible-assistant/overlay-core/echo-filter";
-import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
+import type { GapReason, SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { speechFromTranscription } from "@invisible-assistant/overlay-core/speech-from-transcription";
 import type { TranscriptionPort } from "@invisible-assistant/overlay-core/transcription-port";
 import { migrateTranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
@@ -87,7 +87,16 @@ export interface TranscriptionServiceDeps {
   restartBackoffMs?: readonly number[];
   /** Test seam for the per-decode deadline; defaults to {@link decodeDeadlineMs}. */
   decodeDeadline?: (audioMs: number) => number;
+  /**
+   * How long a transcript gap waits for an adjacent one to extend it before
+   * it is written (ADR-0037). Default 2 s; a long outage is then one event,
+   * not twenty.
+   */
+  gapCoalesceMs?: number;
 }
+
+/** Two gaps on a channel this close in audio time are one hole (ADR-0037). */
+const GAP_ADJACENCY_MS = 2_000;
 
 /**
  * The per-decode deadline (ADR-0036): 4 s plus half the audio's length,
@@ -204,6 +213,20 @@ export class TranscriptionService {
   private readonly restartWindowMs: number;
   private readonly restartBackoffMs: readonly number[];
   private readonly decodeDeadline: (audioMs: number) => number;
+  private readonly gapCoalesceMs: number;
+  /** A gap per channel still open to extension, written when its timer fires or the run ends. */
+  private pendingGaps: Partial<
+    Record<
+      CaptureChannel,
+      {
+        t: number;
+        end: number;
+        reason: GapReason;
+        sessionId: string;
+        timer: ReturnType<typeof setTimeout>;
+      }
+    >
+  > = {};
 
   constructor(private readonly deps: TranscriptionServiceDeps) {
     this.maxQueueDepth = deps.maxQueueDepth ?? 20;
@@ -214,6 +237,72 @@ export class TranscriptionService {
     this.restartWindowMs = deps.restartWindowMs ?? 5 * 60_000;
     this.restartBackoffMs = deps.restartBackoffMs ?? DEFAULT_RESTART_BACKOFF_MS;
     this.decodeDeadline = deps.decodeDeadline ?? decodeDeadlineMs;
+    this.gapCoalesceMs = deps.gapCoalesceMs ?? 2_000;
+  }
+
+  /**
+   * Writes down audio that will never be transcribed (ADR-0037): one durable
+   * `gap` event per hole, adjacent holes on a channel merged into one. The
+   * hole is in audio time, so the Thread, the digest and the model see it
+   * where it happened.
+   */
+  private recordGap(
+    channel: CaptureChannel,
+    startMs: number,
+    endMs: number,
+    reason: GapReason,
+  ): void {
+    const run = this.run;
+    if (!run || run.invalidated || endMs <= startMs) return;
+    const pending = this.pendingGaps[channel];
+    if (
+      pending &&
+      startMs <= pending.end + GAP_ADJACENCY_MS &&
+      endMs >= pending.t - GAP_ADJACENCY_MS
+    ) {
+      pending.t = Math.min(pending.t, startMs);
+      pending.end = Math.max(pending.end, endMs);
+      clearTimeout(pending.timer);
+      pending.timer = setTimeout(() => this.writeGap(channel), this.gapCoalesceMs);
+      return;
+    }
+    if (pending) this.writeGap(channel);
+    this.pendingGaps[channel] = {
+      t: startMs,
+      end: endMs,
+      reason,
+      sessionId: run.sessionId,
+      timer: setTimeout(() => this.writeGap(channel), this.gapCoalesceMs),
+    };
+  }
+
+  private writeGap(channel: CaptureChannel): void {
+    const pending = this.pendingGaps[channel];
+    if (!pending) return;
+    delete this.pendingGaps[channel];
+    clearTimeout(pending.timer);
+    // A gap belongs to the session whose audio it is; never to the next one.
+    if (pending.sessionId !== this.deps.getCurrentSessionId()) return;
+    const durationMs = pending.end - pending.t;
+    log("warn", "transcription.gap", { channel, reason: pending.reason, durationMs });
+    void this.deps
+      .appendAndBroadcast({
+        t: pending.t,
+        kind: "gap",
+        channel,
+        durationMs,
+        reason: pending.reason,
+      })
+      .catch(() => {});
+  }
+
+  private writePendingGaps(): void {
+    for (const channel of CAPTURE_CHANNELS) this.writeGap(channel);
+  }
+
+  /** A dropped segment's audio, as a gap with the segment's own times. */
+  private gapForSegment(segment: SubmittedSegment, reason: GapReason): void {
+    this.recordGap(segment.channel, segment.startedAt, segment.closedAt, reason);
   }
 
   private now(): number {
@@ -554,6 +643,7 @@ export class TranscriptionService {
     run.crashRetries.delete(key);
     this.settle(run, segment, true);
     this.recordLoss(segment, "segment-failed");
+    this.gapForSegment(segment, "decode-failed");
   }
 
   /**
@@ -580,11 +670,13 @@ export class TranscriptionService {
     for (const segment of run.queue) {
       this.settle(run, segment, true);
       this.recordLoss(segment, reason);
+      this.gapForSegment(segment, "engine-down");
     }
     run.queue = [];
     if (run.inFlight) {
       this.settle(run, run.inFlight.segment, true);
       this.recordLoss(run.inFlight.segment, reason);
+      this.gapForSegment(run.inFlight.segment, "engine-down");
       run.inFlight = null;
     }
     const handle = run.handle;
@@ -608,6 +700,8 @@ export class TranscriptionService {
   async stop(options?: { awaitChild?: boolean }): Promise<void> {
     const run = this.run;
     if (!run) return;
+    // What was already found missing is still the session's to know about.
+    this.writePendingGaps();
     run.invalidated = true;
     run.generation += 1;
     if (run.restartTimer) clearTimeout(run.restartTimer);
@@ -650,12 +744,20 @@ export class TranscriptionService {
       this.emit();
       return { accepted: false, reason };
     };
-    if (!run || run.invalidated || this.status === "error" || this.status === "stopped") {
+    if (!run || run.invalidated || this.status === "stopped") {
       return refuse("no active transcription run");
     }
     const v = validateSegment(candidate, this.maxBytes);
     if (!v.ok) return refuse(v.reason);
     const segment = v.segment;
+    if (run.down || this.status === "error") {
+      // Audio of this very session, refused because the engine is down: a
+      // hole the transcript must show (ADR-0037), not a silent drop.
+      if (segment.engineRunId === run.id && segment.sessionId === run.sessionId) {
+        this.gapForSegment(segment, "engine-down");
+      }
+      return refuse("transcription is down for this run");
+    }
     if (segment.engineRunId !== run.id) return refuse("stale engine run");
     if (
       segment.sessionId !== run.sessionId ||
@@ -679,6 +781,7 @@ export class TranscriptionService {
       const dropped = run.queue.shift()!;
       this.settle(run, dropped, true);
       this.recordLoss(dropped, "falling-behind");
+      this.gapForSegment(dropped, "queue-overflow");
       run.queueOverflowDrops += 1;
       // The count has to mean what the sentence says: `droppedCount` also
       // carries refused submissions and failed transcriptions, neither of
@@ -695,6 +798,9 @@ export class TranscriptionService {
     this.speakingChannels = [...report.speakingChannels];
     // Older senders report no channels; they say nothing about liveness, and
     // health then rests on the engine alone.
+    for (const gap of report.gaps ?? []) {
+      this.recordGap(gap.channel, gap.startMs, gap.endMs, gap.reason);
+    }
     if (report.channels) {
       this.capture = {
         running: report.running ?? true,
@@ -926,6 +1032,7 @@ export class TranscriptionService {
       });
       this.settle(run, segment, true);
       this.recordLoss(segment, "segment-failed");
+      this.gapForSegment(segment, timedOut ? "decode-timeout" : "decode-failed");
       this.detail = `Transcription failed: ${timedOut ? "decode timed out" : message}`;
       if (run.inFlight?.segment === segment) run.inFlight = null;
       if (run.consecutiveTimeouts >= WEDGE_TIMEOUT_LIMIT) {

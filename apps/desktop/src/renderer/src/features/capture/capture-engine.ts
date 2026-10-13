@@ -12,6 +12,7 @@ import {
   SEGMENT_SAMPLE_RATE,
   type AudioMode,
   type CaptureChannel,
+  type CaptureGap,
   type ChannelHealth,
   type CaptureCutoff,
   type CaptureState,
@@ -232,6 +233,12 @@ interface ChannelRig {
   deviceId: string | null;
   /** Removes the track listeners this rig installed. */
   detach: () => void;
+  /**
+   * Set on a rig that replaces a lost or stalled one: where the hole in this
+   * channel's audio began. Its first frame closes the hole and reports it as
+   * a transcript gap (ADR-0037).
+   */
+  gapStart: { at: number; reason: CaptureGap["reason"] } | null;
 }
 
 /** A wanted channel whose input died, waiting to be re-acquired. */
@@ -347,6 +354,10 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
   /** The engine run `pinnedMicId` was chosen for: a Resume in the same run keeps the device. */
   let pinnedForRun: string | null = null;
   const lost: Partial<Record<CaptureChannel, LostChannel>> = {};
+  /** Holes found in this run's audio, sent with the next report (ADR-0037). */
+  let pendingGaps: CaptureGap[] = [];
+  /** Where each channel's audio stopped before a rebuild — the new rigs' gap starts. */
+  let rebuildGapStarts: Partial<Record<CaptureChannel, number>> = {};
   /**
    * Sequences continue across rebuilds and Pause/Resume within one engine
    * run. Main refuses a sequence it has already seen as a duplicate, so a
@@ -424,7 +435,9 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         mic: rigs.mic?.lastFrameAt ?? lost.mic?.since ?? null,
         system: rigs.system?.lastFrameAt ?? lost.system?.since ?? null,
       },
+      ...(pendingGaps.length > 0 ? { gaps: pendingGaps } : {}),
     });
+    pendingGaps = [];
   };
 
   const startHeartbeat = (): void => {
@@ -546,6 +559,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       mutedTimer: null,
       deviceId: null,
       detach: () => {},
+      gapStart: null,
     };
 
     // The track says when its source is gone for good (`ended`) or not
@@ -586,6 +600,25 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
     rig.tap = deps.createTap(ctx, stream, (frame, contextTime) => {
       const now = deps.now();
+      // A hole in this channel's audio ends with this frame: after a lost
+      // input or a rebuild (`gapStart`), or after frames simply stopped
+      // arriving for longer than a stall and then came back.
+      const holeStart =
+        rig.gapStart?.at ??
+        (rig.lastFrameAt !== null && now - rig.lastFrameAt > deps.liveness.frameStallMs
+          ? rig.lastFrameAt
+          : null);
+      if (holeStart !== null) {
+        pendingGaps.push({
+          channel,
+          startMs: holeStart,
+          endMs: now,
+          reason: rig.gapStart?.reason ?? "context-stalled",
+        });
+        rig.gapStart = null;
+        rig.lastFrameAt = now;
+        reportCaptureState();
+      }
       rig.lastFrameAt = now;
       // Exact zeros: what a dead or disconnected microphone delivers. Quiet is
       // not silence — a real microphone always carries some noise.
@@ -713,6 +746,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         runContextEpochMs,
         snapshot.session?.engineRunId ?? null,
       );
+      rig.gapStart = { at: entry.since, reason: "input-lost" };
       delete lost[channel];
       rigs[channel] = rig;
       recompute();
@@ -769,6 +803,11 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     const options = lastStart;
     if (!options || !snapshot.isRunning) return;
     flushAll();
+    rebuildGapStarts = {};
+    for (const channel of CAPTURE_CHANNELS) {
+      const since = rigs[channel]?.lastFrameAt ?? lost[channel]?.since;
+      if (since !== undefined && since !== null) rebuildGapStarts[channel] = since;
+    }
     teardown({ report: false });
     await engine.start({ ...options, micDeviceId: pinnedMicId });
   };
@@ -870,6 +909,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     mutedTimer: null,
     deviceId: null,
     detach: () => {},
+    gapStart: null,
   });
 
   /**
@@ -1164,6 +1204,13 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       publish({ micDeviceId: pinnedMicId, captureDisplayId });
       if (ownRigs.mic) rigs.mic = ownRigs.mic;
       if (ownRigs.system) rigs.system = ownRigs.system;
+      // A rebuild's new rigs close the hole the old ones left.
+      for (const channel of CAPTURE_CHANNELS) {
+        const since = rebuildGapStarts[channel];
+        const rig = rigs[channel];
+        if (since !== undefined && rig) rig.gapStart = { at: since, reason: "context-stalled" };
+      }
+      rebuildGapStarts = {};
 
       meterTimer = setInterval(() => {
         const read = (rig?: ChannelRig): number => {

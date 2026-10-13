@@ -3,13 +3,27 @@
  * 2026-09-11 §4.3). Replaces the unbounded transcript the first live test
  * found growing with every minute of a call. Pure: no clock, no I/O.
  */
-import { isSpeechEvent, type SessionEvent, type Speaker } from "./session-context";
+import {
+  gapSeconds,
+  gapSpeaker,
+  isGapEvent,
+  isSpeechEvent,
+  type SessionEvent,
+  type Speaker,
+} from "./session-context";
 
 export interface TranscriptTurn {
   speaker: Speaker;
   text: string;
   startMs: number;
   endMs: number;
+  /**
+   * A transcript gap (ADR-0037): audio that was captured, or should have
+   * been, and never transcribed. Rendered as one line in turn order —
+   * `text` is that line — so the model sees the hole instead of reading
+   * across it.
+   */
+  gap?: true;
 }
 
 export interface TranscriptCheckpoint {
@@ -68,15 +82,26 @@ export function mergeTurns(
   events: readonly SessionEvent[],
   cutoffMs: number | null,
 ): TranscriptTurn[] {
-  const speech = [...events]
+  const timeline = [...events]
     .sort((a, b) => a.t - b.t)
-    .filter(isSpeechEvent)
-    .filter((event) => !event.echo)
+    .filter((event) => isGapEvent(event) || (isSpeechEvent(event) && !event.echo))
     .filter((event) => cutoffMs === null || event.t <= cutoffMs);
   const turns: TranscriptTurn[] = [];
-  for (const event of speech) {
+  for (const event of timeline) {
+    if (isGapEvent(event)) {
+      const speaker = gapSpeaker(event);
+      turns.push({
+        speaker,
+        text: `[gap: ${gapSeconds(event)} s of ${speaker} not transcribed]`,
+        startMs: event.t,
+        endMs: event.t + event.durationMs,
+        gap: true,
+      });
+      continue;
+    }
+    if (!isSpeechEvent(event)) continue;
     const last = turns[turns.length - 1];
-    if (last && last.speaker === event.speaker) {
+    if (last && !last.gap && last.speaker === event.speaker) {
       last.text = `${last.text} ${event.text}`.trim();
       last.endMs = Math.max(last.endMs, event.t);
     } else {
@@ -91,7 +116,7 @@ function renderTurns(turns: readonly TranscriptTurn[], focusTurns: number): stri
   const focusStart = focusTurns > 0 ? Math.max(0, turns.length - focusTurns) : turns.length;
   turns.forEach((turn, index) => {
     if (index === focusStart && focusTurns > 0 && turns.length > 0) lines.push(FOCUS_MARKER);
-    lines.push(`${turn.speaker}: ${turn.text}`);
+    lines.push(turn.gap ? turn.text : `${turn.speaker}: ${turn.text}`);
   });
   return lines.join("\n");
 }

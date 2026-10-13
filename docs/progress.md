@@ -8004,3 +8004,25 @@ the microphone and the call-audio display during a session.
 - `captureEngine.switchDisplay(displayId)` does the same for system audio, and
   a rebuild or re-acquisition keeps the chosen display.
 - A choice made while capture is paused applies when it resumes.
+
+## Transcription reliability 7: lost audio is a transcript gap (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist is pending. Implements
+ADR-0037 (proposed in #102); the owner chose durable events.
+
+- New durable `gap` event (`t`, `channel`, `durationMs`, `reason`): queue
+  overflow, a failed or timed-out decode, a segment dropped after a second
+  crash, audio swept or refused while the engine is down, an input that died
+  and frames that stopped (reported by capture: from the last frame before the
+  hole to the first one after). Adjacent gaps on a channel within 2 s are one
+  event; pending gaps are written when the run stops. Filter drops are not gaps.
+- The event log validates it. A reader now skips a well-formed event of an
+  unknown kind instead of failing the whole log, so a later kind will not make
+  this version call a session corrupt. Builds from before this PR still fail on
+  a log that contains a `gap`.
+- Thread: one muted row, "12 s of their audio not transcribed (transcription
+  was down)", and speech never merges across it. Transcript markdown: one line.
+  The model's bounded transcript and the digest: `[gap: 12 s of them not
+transcribed]` in turn order. How Ask/Explain/Recap phrase it is the
+  answer-stream spec's call.
+- Live/stored equivalence covers the new kind. Log: `transcription.gap`.

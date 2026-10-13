@@ -135,3 +135,23 @@ describe("buildBoundedTranscript", () => {
     expect(result.omittedTurns).toBe(0);
   });
 });
+
+describe("gap events in the model's transcript (ADR-0037)", () => {
+  it("renders a gap as one line in turn order, and never merges speech across it", () => {
+    const events: SessionEvent[] = [
+      { t: 1_000, kind: "speech", speaker: "them", text: "First part.", durationMs: 1_000 },
+      { t: 3_000, kind: "gap", channel: "system", durationMs: 12_000, reason: "engine-down" },
+      { t: 16_000, kind: "speech", speaker: "them", text: "After the hole.", durationMs: 1_000 },
+    ];
+    const result = buildBoundedTranscript(events, {
+      ...BOUNDED_TRANSCRIPT_DEFAULTS,
+      cutoffMs: null,
+      focusTurns: 0,
+    });
+    expect(result.text).toBe(
+      ["them: First part.", "[gap: 12 s of them not transcribed]", "them: After the hole."].join(
+        "\n",
+      ),
+    );
+  });
+});

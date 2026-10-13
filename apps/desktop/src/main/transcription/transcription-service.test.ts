@@ -1133,3 +1133,124 @@ describe("TranscriptionService supervision (ADR-0036)", () => {
     expect(s.getState().status).toBe("stopped");
   });
 });
+
+describe("TranscriptionService gap events (ADR-0037)", () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const gaps = () => appended.filter((e) => e.kind === "gap");
+
+  it("writes a dropped segment as a gap with the segment's own audio times", async () => {
+    const c = controlledPort();
+    const s = service({ maxQueueDepth: 1, gapCoalesceMs: 5 }, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run, sequence: 0, startedAt: 10_000, closedAt: 11_000 }));
+    s.submit(segment({ engineRunId: run, sequence: 1, startedAt: 20_000, closedAt: 21_000 }));
+    s.submit(segment({ engineRunId: run, sequence: 2, startedAt: 30_000, closedAt: 31_000 }));
+    await vi.waitFor(() => expect(gaps()).toHaveLength(1), { interval: 2 });
+    expect(gaps()[0]).toEqual({
+      t: 20_000,
+      kind: "gap",
+      channel: "system",
+      durationMs: 1_000,
+      reason: "queue-overflow",
+    });
+  });
+
+  it("writes a failed decode as decode-failed", async () => {
+    const c = controlledPort();
+    const s = service({ gapCoalesceMs: 5 }, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run, channel: "mic", startedAt: 5_000, closedAt: 6_000 }));
+    await flush();
+    c.rejectNext();
+    await vi.waitFor(() => expect(gaps()).toHaveLength(1), { interval: 2 });
+    expect(gaps()[0]).toMatchObject({
+      t: 5_000,
+      channel: "mic",
+      durationMs: 1_000,
+      reason: "decode-failed",
+    });
+  });
+
+  it("coalesces adjacent gaps on a channel into one event, and keeps channels apart", async () => {
+    const c = controlledPort();
+    const s = service({ gapCoalesceMs: 40, consecutiveFailureLimit: 10 }, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    const fail = async (channel: "mic" | "system", sequence: number, startedAt: number) => {
+      s.submit(
+        segment({ engineRunId: run, channel, sequence, startedAt, closedAt: startedAt + 1_000 }),
+      );
+      await flush();
+      c.rejectNext();
+      await flush();
+      await flush();
+    };
+    await fail("system", 0, 10_000);
+    await fail("system", 1, 11_500); // starts 0.5 s after the last one ended
+    await fail("mic", 0, 12_000);
+    await fail("system", 2, 30_000); // far from the others: its own gap
+    await wait(60);
+    expect(gaps()).toEqual([
+      { t: 10_000, kind: "gap", channel: "system", durationMs: 2_500, reason: "decode-failed" },
+      { t: 12_000, kind: "gap", channel: "mic", durationMs: 1_000, reason: "decode-failed" },
+      { t: 30_000, kind: "gap", channel: "system", durationMs: 1_000, reason: "decode-failed" },
+    ]);
+  });
+
+  it("writes audio refused while the engine is down as engine-down", async () => {
+    const s = service({ maxRestarts: 0, gapCoalesceMs: 5 });
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    handle.resolveExited(1);
+    await flush();
+    const refused = s.submit(segment({ engineRunId: run, startedAt: 40_000, closedAt: 41_000 }));
+    expect(refused.accepted).toBe(false);
+    await vi.waitFor(() => expect(gaps()).toHaveLength(1), { interval: 2 });
+    expect(gaps()[0]).toMatchObject({ t: 40_000, durationMs: 1_000, reason: "engine-down" });
+  });
+
+  it("records the input gaps the capture owner reports", async () => {
+    const s = service({ gapCoalesceMs: 5 });
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.reportCaptureState({
+      sessionId: "s1",
+      engineRunId: run,
+      speakingChannels: [],
+      captureErrors: { mic: null, system: null },
+      gaps: [{ channel: "mic", startMs: 50_000, endMs: 58_000, reason: "input-lost" }],
+    });
+    await vi.waitFor(() => expect(gaps()).toHaveLength(1), { interval: 2 });
+    expect(gaps()[0]).toEqual({
+      t: 50_000,
+      kind: "gap",
+      channel: "mic",
+      durationMs: 8_000,
+      reason: "input-lost",
+    });
+  });
+
+  it("writes pending gaps when the run stops instead of losing them", async () => {
+    const c = controlledPort();
+    const s = service({ gapCoalesceMs: 10_000 }, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run }));
+    await flush();
+    c.rejectNext();
+    await flush();
+    await flush();
+    expect(gaps()).toHaveLength(0);
+    await s.stop();
+    await flush();
+    expect(gaps()).toHaveLength(1);
+  });
+});

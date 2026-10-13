@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from "electron";
 import {
   CAPTURE_CHANNELS,
+  CAPTURE_GAP_REASONS,
   IPC_CHANNELS,
   type CaptureStateReport,
   type FlushComplete,
@@ -53,6 +54,20 @@ function isFlushComplete(value: unknown): value is FlushComplete {
   );
 }
 
+function isCaptureGap(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const g = value as Record<string, unknown>;
+  return (
+    (g["channel"] === "mic" || g["channel"] === "system") &&
+    typeof g["startMs"] === "number" &&
+    Number.isFinite(g["startMs"]) &&
+    typeof g["endMs"] === "number" &&
+    Number.isFinite(g["endMs"]) &&
+    g["endMs"] >= g["startMs"] &&
+    (CAPTURE_GAP_REASONS as readonly unknown[]).includes(g["reason"])
+  );
+}
+
 function isCaptureStateReport(value: unknown): value is CaptureStateReport {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
@@ -68,6 +83,7 @@ function isCaptureStateReport(value: unknown): value is CaptureStateReport {
         CAPTURE_CHANNELS.every((channel) =>
           isChannelHealth((channels as Record<string, unknown>)[channel]),
         ))) &&
+    (v["gaps"] === undefined || (Array.isArray(v["gaps"]) && v["gaps"].every(isCaptureGap))) &&
     (v["lastFrameAt"] === undefined ||
       (typeof v["lastFrameAt"] === "object" &&
         v["lastFrameAt"] !== null &&
