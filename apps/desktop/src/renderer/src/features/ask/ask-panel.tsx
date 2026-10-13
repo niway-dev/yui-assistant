@@ -177,7 +177,7 @@ export function AskPanel({
     [assistMe, profileSlug, isAsking],
   );
 
-  const submit = (mode: "context" | "general" = "general"): void => {
+  const submit = (mode: "context" | "general" = "context"): void => {
     if (isDisabled || !profileSlug || question.trim().length === 0 || isAsking) return;
     const submittedQuestion = question.trim();
     setCaptureFailed(false);
@@ -393,7 +393,7 @@ export function AskPanel({
               return;
             }
             event.preventDefault();
-            submit("general");
+            submit("context");
           }}
           placeholder={placeholder ?? t("ask.questionPlaceholder")}
           disabled={isDisabled || isAsking}
@@ -416,7 +416,7 @@ export function AskPanel({
           type="button"
           variant="primary"
           disabled={isDisabled || isAsking}
-          onClick={primaryAsks ? () => submit("general") : assistMe}
+          onClick={primaryAsks ? () => submit("context") : assistMe}
         >
           {primaryAsks ? t("ask.submit") : t("ask.assistMe")}
         </Button>
@@ -428,10 +428,10 @@ export function AskPanel({
           variant="ghost"
           className={styles.modeButton}
           disabled={isDisabled || isAsking || question.trim().length === 0}
-          onClick={() => submit("context")}
+          onClick={() => submit("general")}
         >
           <BookOpenText size={13} aria-hidden="true" />
-          {t("ask.contextMode")}
+          {t("ask.generalMode")}
         </Button>
         <span className={styles.shortcutHint}>{t("ask.shortcuts")}</span>
       </div>

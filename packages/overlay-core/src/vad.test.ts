@@ -234,7 +234,9 @@ describe("vadStep — D22 length-based cut", () => {
     expect(cut).not.toBeNull();
     expect(cut!.endReason).toBe("max-length");
     expect(cut!.frames).toHaveLength(20);
-    expect(channel.isSpeaking()).toBe(true); // continues with an empty segment
+    // The segment stays open, but empty: there is no open audio to report as
+    // speech in progress until a voiced frame arrives (`isSpeaking`'s contract).
+    expect(channel.isSpeaking()).toBe(false);
 
     // Two more silent frames reach the silence threshold on the third. There is
     // nothing to emit, and the channel must simply go idle.
@@ -403,12 +405,64 @@ describe("flush through a frame boundary (spec §1/§7)", () => {
     expect(result.state.segment?.frames.map((f) => f.index)).toEqual([6, 7, 8, 9]);
   });
 
-  it("emits everything and returns to idle when the cutoff is at or past the last frame", () => {
+  /**
+   * The reproduced bug (spec 2026-10-13 P4): a flush that consumed the whole
+   * segment went idle but kept the pre-roll ring, so speech that continued
+   * re-confirmed onset and took already-emitted frames as its pre-roll. At
+   * `337c062` this exact feed emitted frames 9–69 and then opened the next
+   * segment at frame 58: 12 frames (240 ms) transcribed twice.
+   */
+  it("a flush at the last frame followed by more speech shares no frame with the next segment", () => {
+    const channel = createVadChannel("mic");
+    const push = (count: number, value: number) => {
+      const closed: NonNullable<LabeledSegment>[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const segment = channel.pushFrame(new Float32Array(8).fill(value));
+        if (segment) closed.push(segment);
+      }
+      return closed;
+    };
+    push(20, 0);
+    push(50, loud);
+    const flushed = channel.flush(channel.lastFrameIndex());
+    expect(flushed?.endFrameIndex).toBe(69);
+
+    push(30, loud);
+    const [next] = push(DEFAULT_VAD_CONFIG.silenceFramesToEndSegment, 0);
+
+    expect(next?.startFrameIndex).toBe(70);
+    expect(next!.startFrameIndex).toBeGreaterThan(flushed!.endFrameIndex);
+  });
+
+  it("emits everything and keeps an empty segment open at cutoff + 1 when the cutoff is the last frame", () => {
     const { state } = feed(createInitialVadState(), range(0, 9), loud);
     const result = vadFlush(state, 9);
     expect(result.completedSegment?.endFrameIndex).toBe(9);
-    expect(result.state.mode).toBe("idle");
-    expect(result.state.segment).toBeNull();
+    expect(result.state.mode).toBe("speech");
+    expect(result.state.segment).toEqual({ startIndex: 10, frames: [] });
+    expect(result.state.ring.every((entry) => entry.index > 9)).toBe(true);
+  });
+
+  it("a flush that consumed everything, then silence, emits no empty segment", () => {
+    const channel = createVadChannel("mic");
+    for (let i = 0; i < 10; i += 1) channel.pushFrame(new Float32Array(8).fill(loud));
+    channel.flush(9);
+    const closed: unknown[] = [];
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment * 2; i += 1) {
+      const segment = channel.pushFrame(new Float32Array(8).fill(0));
+      if (segment) closed.push(segment);
+    }
+    expect(closed).toEqual([]);
+    expect(channel.isSpeaking()).toBe(false);
+  });
+
+  it("a flush that consumed everything leaves the channel not speaking until speech resumes", () => {
+    const channel = createVadChannel("mic");
+    for (let i = 0; i < 10; i += 1) channel.pushFrame(new Float32Array(8).fill(loud));
+    channel.flush(9);
+    expect(channel.isSpeaking()).toBe(false);
+    channel.pushFrame(new Float32Array(8).fill(loud));
+    expect(channel.isSpeaking()).toBe(true);
   });
 
   it("returns null and leaves state untouched when idle", () => {

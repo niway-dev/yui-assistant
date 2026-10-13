@@ -12,6 +12,8 @@
 
 import { formatClock } from "./bounded-transcript";
 import {
+  gapSeconds,
+  isGapEvent,
   isAskEvent,
   isChecklistEvent,
   isExplanationEvent,
@@ -122,6 +124,11 @@ export function renderTranscriptMarkdown(
         `## Recap (${formatClock(event.coverageStartMs)}–${formatClock(event.coverageEndMs)})`,
       );
       lines.push(event.text);
+    } else if (isGapEvent(event)) {
+      const who = event.channel === "mic" ? "me" : "them";
+      lines.push(
+        `_[gap: ${gapSeconds(event)} s of ${who} not transcribed — ${event.reason}] (${formatTimestamp(event.t)})_`,
+      );
     } else if (isExplanationEvent(event) && orphanExplanations.has(event)) {
       // No parent ask exists anywhere in this log — render at the orphan's
       // own chronological position, with the parent id it names so a reader

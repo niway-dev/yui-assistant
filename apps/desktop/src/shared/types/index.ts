@@ -107,7 +107,7 @@ export type {
   AskStreamEvent,
   ProviderStreamEvent,
 } from "./ask";
-export { isSessionSettings } from "./session";
+export { isSessionSettings, readSessionSettings } from "./session";
 export type {
   CurrentSession,
   DigestRunOutcome,
@@ -124,6 +124,7 @@ export type { AppSurface } from "./surface";
 export { LOG_LEVELS, isLogLevel, isLogRecordInput } from "./log";
 export type { LogFields, LogLevel, LogRecord } from "./log";
 export {
+  CAPTURE_GAP_REASONS,
   SEGMENT_END_REASONS,
   SEGMENT_SAMPLE_RATE,
   TRANSCRIPTION_ENGINE_STATUSES,
@@ -132,9 +133,16 @@ export {
 } from "./transcription";
 export type {
   CaptureCutoff,
+  CaptureGap,
   CaptureStateReport,
+  ChannelHealth,
+  HealthAction,
+  HealthReason,
+  TranscriptionHealth,
+  TranscriptionHealthState,
   FlushComplete,
   FlushRequest,
+  PowerEvent,
   ReplayFixture,
   SegmentEndReason,
   SubmitSegmentResult,

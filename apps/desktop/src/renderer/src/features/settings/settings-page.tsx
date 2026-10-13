@@ -17,6 +17,7 @@ import {
   isTranscriptionMode,
   type CaptureDisplayOption,
   type PermissionStatus,
+  type TranscriptionMode,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useClickThrough } from "@renderer/app/click-through-context";
@@ -48,9 +49,9 @@ const PERMISSION_LABEL = {
   screen: "permissions.screen",
 } as const;
 const TRANSCRIPTION_MODE_LABEL = {
-  "local-whisper": "settings.transcriptionModeLocalWhisper",
+  "local-parakeet": "settings.transcriptionModeLocalParakeet",
   "gemini-live": "settings.transcriptionModeGeminiLive",
-} as const;
+} as const satisfies Record<TranscriptionMode, MessageKey>;
 const REASONING_MODE_LABEL = {
   gemini: "settings.reasoningModeGemini",
   openai: "settings.reasoningModeOpenai",
@@ -315,9 +316,9 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
           <>
             {/* docs/execution-plan.md Phase 8; D14: transcription is one of two
               independent axes (reasoning is the other, in its own group).
-              `gemini-live` still runs nothing — the option stays selectable
-              rather than disabled: picking it gets an honest refusal, not
-              silence. */}
+              `gemini-live` runs nothing, so it is listed but disabled, as on
+              Home (owner decision 2026-10-13); a stored value is refused when
+              a session starts and reads `down` if one ever runs. */}
             <Card
               title={t("settings.transcriptionSectionTitle")}
               description={t("settings.transcriptionSectionHint")}
@@ -336,7 +337,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                   }}
                 >
                   {TRANSCRIPTION_MODES.map((mode) => (
-                    <option key={mode} value={mode}>
+                    <option key={mode} value={mode} disabled={mode === "gemini-live"}>
                       {t(TRANSCRIPTION_MODE_LABEL[mode])}
                     </option>
                   ))}
