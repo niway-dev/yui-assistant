@@ -68,6 +68,16 @@ function provider(createAdapter: (model: string) => AnyTextAdapter) {
 }
 
 describe("createOpenaiProvider (ADR-0030)", () => {
+  it("passes high through as reasoning.effort (ADR-0040)", async () => {
+    const { createAdapter, calls } = fakeAdapters({ "gpt-6-sol": { answer: "deep" } });
+
+    await collectProviderResponse(
+      provider(createAdapter).sendToProvider({ ...request, reasoningEffort: "high" }),
+    );
+
+    expect(calls[0]?.modelOptions).toEqual({ reasoning: { effort: "high" } });
+  });
+
   it("answers on Sol and passes the reasoning effort through", async () => {
     const { createAdapter, calls } = fakeAdapters({
       "gpt-6-sol": { answer: "Use fetch in useEffect." },

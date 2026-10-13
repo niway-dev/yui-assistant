@@ -64,11 +64,14 @@ export interface ProviderRequest {
   /**
    * How much the model may think before it answers, for a provider that
    * exposes the knob. `low` for live answers, where the first word has to
-   * arrive within seconds; `medium` for an explanation the person asked for,
-   * where depth matters more than speed. Absent: the provider's own default.
-   * A provider without the knob ignores it.
+   * arrive within seconds; `medium` for work nobody watches word by word
+   * (recaps, digests); `high` for an explanation the person asked for, where
+   * depth matters more than speed. Absent: the provider's own default, which
+   * differs (`high` on Sonnet 5.5, `medium` elsewhere). Each cloud provider
+   * maps these three values one to one; a provider without the knob ignores
+   * it. Never `minimal`, which Gemini 3.8 Flash rejects.
    */
-  reasoningEffort?: "low" | "medium";
+  reasoningEffort?: "low" | "medium" | "high";
 }
 
 /**

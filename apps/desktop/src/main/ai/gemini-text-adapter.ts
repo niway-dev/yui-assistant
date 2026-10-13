@@ -30,6 +30,7 @@ import type {
   TextOptions,
 } from "@tanstack/ai";
 import type { StructuredOutputOptions, StructuredOutputResult } from "@tanstack/ai/adapters";
+import type { ProviderRequest } from "@invisible-assistant/overlay-core/provider-port";
 import { logError } from "../observability/log";
 import type {
   GeminiContent,
@@ -89,7 +90,7 @@ function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
 export interface GeminiTextAdapterConfig {
   client: GeminiSdkClient;
   /** `ProviderRequest.reasoningEffort`, mapped to Gemini 3's `thinkingLevel`. */
-  reasoningEffort?: "low" | "medium";
+  reasoningEffort?: ProviderRequest["reasoningEffort"];
 }
 
 /**
@@ -97,14 +98,23 @@ export interface GeminiTextAdapterConfig {
  * 2026-10-01: `gemini-3.5-flash` at its default level spent 540–660 hidden
  * thinking tokens and 6.5–10.6 s before the first visible word of a simple
  * interview answer, and an Explain thought past the 20 s first-chunk deadline.
- * Flash-Lite models reported no thinking tokens at all, so they get no knob
- * rather than one that could be rejected.
+ * Flash-Lite models reported no thinking tokens at all: Google documents a
+ * default of `minimal` for them, which is what `low` already means here.
+ * Decision record: `docs/adr/0039-gemini-default-returns-to-gemini-3-8-flash.md`
+ * (on the specs branch, PR #102).
  */
 export function geminiThinkingLevel(
   model: string,
-  effort: "low" | "medium" | undefined,
-): "low" | "medium" | undefined {
-  if (effort === undefined || model.includes("-lite")) return undefined;
+  effort: ProviderRequest["reasoningEffort"],
+): "low" | "medium" | "high" | undefined {
+  if (effort === undefined) return undefined;
+  // `thinkingLevel` exists on Gemini 3 and later. Gemini 2.5 answers it with a
+  // 400 ("use thinkingBudget instead"), so a profile override that names a 1.x
+  // or 2.x model gets no knob at all (ADR-0039).
+  if (/^gemini-[12]\./i.test(model)) return undefined;
+  // Flash-Lite thinks at `minimal` by default, which is what `low` asks for,
+  // so `low` sends nothing; the higher levels are accepted and are sent.
+  if (model.includes("-lite") && effort === "low") return undefined;
   return effort;
 }
 
@@ -251,8 +261,8 @@ function extractSystemInstruction(
 
 function thinkingConfigFor(
   model: string,
-  effort: "low" | "medium" | undefined,
-): { thinkingConfig?: { thinkingLevel: "low" | "medium" } } {
+  effort: ProviderRequest["reasoningEffort"],
+): { thinkingConfig?: { thinkingLevel: "low" | "medium" | "high" } } {
   const thinkingLevel = geminiThinkingLevel(model, effort);
   return thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {};
 }
@@ -273,7 +283,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
   lastFailure: GeminiFailureKind | null = null;
 
   private readonly client: GeminiSdkClient;
-  private readonly reasoningEffort: "low" | "medium" | undefined;
+  private readonly reasoningEffort: ProviderRequest["reasoningEffort"];
 
   constructor(config: GeminiTextAdapterConfig, model: string) {
     this.client = config.client;

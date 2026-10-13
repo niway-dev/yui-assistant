@@ -684,7 +684,7 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
 });
 
 describe("resolveReasoningProvider — openai mode (ADR-0030)", () => {
-  it("builds an OpenAI port on gpt-6-sol when the openai mode is chosen and a key is stored", async () => {
+  it("builds an OpenAI port on gpt-6.1-sol when the openai mode is chosen and a key is stored", async () => {
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: false, model: null },
       {
@@ -697,7 +697,7 @@ describe("resolveReasoningProvider — openai mode (ADR-0030)", () => {
       },
     );
 
-    expect(result).toMatchObject({ ok: true, modelId: "gpt-6-sol", reasoningMode: "openai" });
+    expect(result).toMatchObject({ ok: true, modelId: "gpt-6.1-sol", reasoningMode: "openai" });
   });
 
   it("answers with a clear error, not a crash, when no OpenAI key is stored", async () => {
