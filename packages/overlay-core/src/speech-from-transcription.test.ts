@@ -3,14 +3,10 @@ import { speechFromTranscription } from "./speech-from-transcription";
 import type { TranscriptionResponse } from "./transcription-port";
 
 const response = (
-  segments: Array<{ text: string; noSpeechProb?: number; meanTokenLogProb?: number }>,
+  segments: Array<{ text: string; meanTokenLogProb?: number }>,
 ): TranscriptionResponse => ({
   text: segments.map((s) => s.text).join(" "),
-  segments: segments.map((s) => ({
-    text: s.text,
-    noSpeechProb: s.noSpeechProb,
-    meanTokenLogProb: s.meanTokenLogProb,
-  })),
+  segments: segments.map((s) => ({ text: s.text, meanTokenLogProb: s.meanTokenLogProb })),
   language: "en",
 });
 
@@ -44,7 +40,7 @@ describe("speechFromTranscription", () => {
     expect(them?.speaker).toBe("them");
   });
 
-  it("drops hallucinated segments (no_speech_prob, bracketed tags, junk phrases) and joins the rest", () => {
+  it("drops hallucinated segments (low token confidence, bracketed tags, junk phrases) and joins the rest", () => {
     const event = speechFromTranscription(
       {
         channel: "system",
@@ -53,8 +49,8 @@ describe("speechFromTranscription", () => {
         response: response([
           { text: "[BLANK_AUDIO]" },
           { text: "Thank you for watching" },
-          { text: "real words", noSpeechProb: 0.1 },
-          { text: "ghost", noSpeechProb: 0.95 },
+          { text: "real words", meanTokenLogProb: -0.05 },
+          { text: "ghost", meanTokenLogProb: -0.9 },
           { text: "more real" },
         ]),
       },
