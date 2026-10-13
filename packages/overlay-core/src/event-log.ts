@@ -17,6 +17,8 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
   ASK_ACTION_KINDS,
+  GAP_REASONS,
+  type GapReason,
   type AskActionKind,
   type AskSources,
   type SessionEvent,
@@ -30,6 +32,7 @@ const VALID_KINDS: ReadonlySet<SessionEventKind> = new Set([
   "checklist",
   "explanation",
   "recap",
+  "gap",
 ]);
 
 const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -41,6 +44,17 @@ function isAskSources(value: unknown): value is AskSources {
     typeof s.profile === "boolean" &&
     (s.transcript === "none" || s.transcript === "bounded") &&
     typeof s.image === "boolean"
+  );
+}
+
+/** A well-formed event of a kind this version does not know — a newer writer's, not corruption. */
+function isUnknownKind(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    isFiniteNumber(record.t) &&
+    typeof record.kind === "string" &&
+    !VALID_KINDS.has(record.kind as SessionEventKind)
   );
 }
 
@@ -97,6 +111,13 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
         typeof record.text === "string" &&
         typeof record.modelId === "string" &&
         isFiniteNumber(record.chunks)
+      );
+    case "gap":
+      return (
+        (record.channel === "mic" || record.channel === "system") &&
+        isFiniteNumber(record.durationMs) &&
+        record.durationMs >= 0 &&
+        GAP_REASONS.includes(record.reason as GapReason)
       );
     default:
       return false;
@@ -176,6 +197,10 @@ export function parseEventLog(raw: string): ReadEventLogResult {
         discardedTrailingBytes = byteLength(line);
         continue;
       }
+      // A kind this version does not know was written by a newer one (the
+      // `gap` kind, ADR-0037, is the first such addition): skipped, so an
+      // older reader still opens the session instead of calling it corrupt.
+      if (isUnknownKind(parsed)) continue;
       throw new Error(`event-log: line ${i + 1} does not match a known SessionEvent shape`);
     }
 

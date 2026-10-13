@@ -509,3 +509,21 @@ describe("recap projection", () => {
     ]);
   });
 });
+
+describe("projectThread — gap events (ADR-0037)", () => {
+  it("shows a gap as its own row in order, and does not merge speech across it", () => {
+    const rows = projectThread([
+      speech(0, "them", "Before"),
+      { t: 1_000, kind: "gap", channel: "system", durationMs: 5_000, reason: "input-lost" },
+      speech(6_500, "them", "after"),
+    ]);
+    expect(rows.map((row) => row.kind)).toEqual(["speech", "gap", "speech"]);
+    expect(rows[1]).toEqual({
+      kind: "gap",
+      channel: "system",
+      durationMs: 5_000,
+      reason: "input-lost",
+      t: 1_000,
+    });
+  });
+});

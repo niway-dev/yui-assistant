@@ -21,6 +21,11 @@ export interface RegisterTranscriptionModelIpcOptions {
   download?: (options: DownloadParakeetModelOptions) => Promise<DownloadOutcome>;
   /** Injected so tests never depend on the real disk's free space. */
   statfsImpl?: typeof statfs;
+  /**
+   * Called once a download has installed the checkpoint: a session that is
+   * `down` for a missing model retries on its own (ADR-0036).
+   */
+  onInstalled?: () => void;
 }
 
 export interface TranscriptionModelIpc {
@@ -103,7 +108,7 @@ export function registerTranscriptionModelIpc(
               `(needs ${space.requiredBytes} bytes, ${space.freeBytes} free)`,
           );
         }
-        return await download({
+        const outcome = await download({
           catalog,
           modelDirectory,
           signal: current.signal,
@@ -112,6 +117,8 @@ export function registerTranscriptionModelIpc(
             broadcast(IPC_CHANNELS.transcriptionModelProgressChanged, progress);
           },
         });
+        if (outcome.status === "done") options.onInstalled?.();
+        return outcome;
       } finally {
         controller = null;
         lastProgress = null;

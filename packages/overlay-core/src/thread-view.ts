@@ -19,6 +19,7 @@ import type {
   AskOutcome,
   AskSourceMode,
   AskSources,
+  GapReason,
   SessionEvent,
   Speaker,
 } from "./session-context";
@@ -64,6 +65,15 @@ export interface SpeechThreadRow {
   startedAt: number;
   endedAt: number;
   echo?: true;
+}
+
+/** A span of audio that was never transcribed (ADR-0037), shown as one muted row in order. */
+export interface GapThreadRow {
+  kind: "gap";
+  channel: "mic" | "system";
+  durationMs: number;
+  reason: GapReason;
+  t: number;
 }
 
 export interface ScreenThreadRow {
@@ -117,7 +127,8 @@ export type ThreadRow =
   | ScreenThreadRow
   | AskThreadRow
   | ChecklistThreadRow
-  | RecapThreadRow;
+  | RecapThreadRow
+  | GapThreadRow;
 
 function toAskRow(event: AskEvent): AskThreadRow {
   return {
@@ -165,6 +176,19 @@ export function projectThread(
       }
       case "checklist": {
         rows.push({ kind: "checklist", itemId: event.itemId, status: event.status, t: event.t });
+        break;
+      }
+      case "gap": {
+        rows.push({
+          kind: "gap",
+          channel: event.channel,
+          durationMs: event.durationMs,
+          reason: event.reason,
+          t: event.t,
+        });
+        // Speech never merges across a hole: the words on either side of a
+        // gap were not said one after the other.
+        lastSpeechIndex = -1;
         break;
       }
       case "recap": {

@@ -16,7 +16,9 @@ const t = messages.en.widget;
 // re-renders from.
 afterEach(() => {
   vi.restoreAllMocks();
-  act(() => captureEngine.stop());
+  act(() => {
+    void captureEngine.stop();
+  });
 });
 
 /** Renders the surface with a live session and lets its asynchronous reads settle. */
@@ -209,5 +211,31 @@ describe("a session started from the base app", () => {
     // …and the widget surface, from its own provider, takes ownership of
     // capture for that session.
     await waitFor(() => expect(engineStart).toHaveBeenCalled());
+  });
+
+  /** The widget's Retry reaches main's supervisor (ADR-0036), not a new session. */
+  it("retries a down engine from the expanded widget", async () => {
+    const user = userEvent.setup();
+    const state = await renderSurface({
+      transcriptionState: {
+        status: "error",
+        engineRunId: "run",
+        health: {
+          state: "down",
+          since: 1,
+          reason: "crash-loop",
+          action: "retry-engine",
+          channels: { mic: "live", system: "live" },
+          lost: { segments: 0, ms: 0, lastAt: null },
+          lastSpeechAt: null,
+        },
+      },
+    });
+    await user.click(widgetButton(t.expand));
+    await waitFor(() => expect(screen.getByTestId("widget-health")).toBeInTheDocument());
+
+    await user.click(widgetButton(t.healthActionRetry));
+
+    expect(state.transcriptionRetryCalls).toBe(1);
   });
 });
