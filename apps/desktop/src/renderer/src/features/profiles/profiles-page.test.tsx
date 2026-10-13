@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { messages } from "@invisible-assistant/i18n";
 import { renderWithProviders } from "@renderer/test/render";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { ProfilesPage } from "./profiles-page";
@@ -9,7 +10,8 @@ describe("ProfilesPage", () => {
     installFakeApi({});
     renderWithProviders(<ProfilesPage />);
 
-    await screen.findByText("No profiles yet.");
+    await screen.findByText("No profiles yet");
+    fireEvent.click(screen.getByRole("button", { name: "Create profile" }));
 
     fireEvent.change(screen.getByPlaceholderText("New profile name"), {
       target: { value: "Client Kickoff" },
@@ -134,7 +136,7 @@ describe("ProfilesPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete profile" }));
 
     await waitFor(() => expect(screen.queryByDisplayValue("Interview")).not.toBeInTheDocument());
-    await screen.findByText("No profiles yet.");
+    await screen.findByText("No profiles yet");
   });
 
   it("adds a note and then deletes it, both behind their own controls", async () => {
@@ -157,5 +159,45 @@ describe("ProfilesPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete note" }));
 
     await waitFor(() => expect(screen.queryByLabelText("cv.md")).not.toBeInTheDocument());
+  });
+});
+
+describe("ProfilesPage empty state", () => {
+  it("offers Create profile and a way back to a quick call instead of an empty list", async () => {
+    installFakeApi({});
+    const onOpenHome = vi.fn();
+    renderWithProviders(<ProfilesPage onOpenHome={onOpenHome} />);
+
+    expect(await screen.findByText("No profiles yet")).toBeInTheDocument();
+    expect(screen.getByText(messages.en.profiles.emptyBody)).toBeInTheDocument();
+    // The list page's own form is not drawn until the person asks to create.
+    expect(screen.queryByPlaceholderText("New profile name")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start a quick call instead" }));
+    expect(onOpenHome).toHaveBeenCalledTimes(1);
+  });
+
+  it("Create profile reveals the name field, focused", async () => {
+    installFakeApi({});
+    renderWithProviders(<ProfilesPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create profile" }));
+
+    expect(screen.getByPlaceholderText("New profile name")).toHaveFocus();
+  });
+
+  it("opens straight on the create form when Home sent the person here to create", async () => {
+    installFakeApi({});
+    renderWithProviders(<ProfilesPage startCreating />);
+
+    expect(await screen.findByPlaceholderText("New profile name")).toBeInTheDocument();
+    expect(screen.queryByText("No profiles yet")).not.toBeInTheDocument();
+  });
+
+  it("does not show the empty state while the first list is still loading", () => {
+    installFakeApi({});
+    renderWithProviders(<ProfilesPage />);
+
+    expect(screen.queryByText("No profiles yet")).not.toBeInTheDocument();
   });
 });

@@ -41,6 +41,8 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
   /** The session History opens on, when Home named one; cleared by any other navigation. */
   const [historySessionId, setHistorySessionId] = useState<string | null>(null);
   /** The Settings row to land on, when Home named one ("Add a key"); cleared by any other navigation. */
+  /** Set when Home sent the person to Profiles to create one; cleared by any other navigation. */
+  const [profilesCreate, setProfilesCreate] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const { profiles } = useProfiles();
   const { sessions } = useSessionHistory();
@@ -48,12 +50,17 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
   const navigate = useCallback((next: BasePage) => {
     setHistorySessionId(null);
     setSettingsSection(null);
+    setProfilesCreate(false);
     setPage(next);
   }, []);
 
   const openSettings = useCallback((section?: SettingsSection) => {
     setSettingsSection(section ?? null);
     setPage("settings");
+  }, []);
+  const openProfiles = useCallback((options?: { create?: boolean }) => {
+    setProfilesCreate(options?.create === true);
+    setPage("profiles");
   }, []);
   const openHistory = useCallback((sessionId?: string) => {
     setHistorySessionId(sessionId ?? null);
@@ -69,11 +76,15 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
       />
       <main className={styles.main} data-layout={page === "home" ? "fill" : undefined}>
         {page === "home" ? (
-          <HomePage onOpenSettings={openSettings} onOpenHistory={openHistory} />
+          <HomePage
+            onOpenSettings={openSettings}
+            onOpenHistory={openHistory}
+            onOpenProfiles={openProfiles}
+          />
         ) : (
           <div className={styles.content}>
             {page === "profiles" ? (
-              <ProfilesPage />
+              <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
             ) : page === "history" ? (
               <HistoryPage initialSessionId={historySessionId} />
             ) : page === "settings" ? (

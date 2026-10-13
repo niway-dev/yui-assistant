@@ -15,6 +15,16 @@
  * converts between the two.
  */
 
+/**
+ * "Quick call" is a session with no profile material. Every session, ask and
+ * recap path in main is keyed by a profile folder, so the quick call runs on a
+ * reserved, empty profile created on first use instead of a second session
+ * shape. It is a real folder on disk but never a user-facing profile: the
+ * renderer's `useProfiles` hides it from every list and count.
+ */
+export const QUICK_CALL_SLUG = "quick-call";
+export const QUICK_CALL_NAME = "Quick call";
+
 export interface ProfileSummaryDto {
   slug: string;
   name: string;

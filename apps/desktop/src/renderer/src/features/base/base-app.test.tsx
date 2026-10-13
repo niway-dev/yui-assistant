@@ -112,7 +112,7 @@ describe("BaseApp", () => {
     renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
 
     // The newest session belongs to Bob (s3); its card is named by the profile.
-    const cards = await screen.findAllByRole("button", { name: /^Bob/ });
+    const cards = await screen.findAllByRole("button", { name: /^Bob.*min/ });
     await user.click(cards[0]!);
 
     expect(navItemFor("History")).toHaveAttribute("aria-current", "page");
