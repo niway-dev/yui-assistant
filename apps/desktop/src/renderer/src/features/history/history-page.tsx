@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import type { SessionDigestState, SessionSummary } from "@shared/types";
+import { digestAwaitsRetry, type SessionDigestState, type SessionSummary } from "@shared/types";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
@@ -48,6 +48,25 @@ function digestStatusKey(digest: SessionDigestState): DigestStatusMessageKey {
 }
 
 /**
+ * Which manual digest action a session's detail view offers, if any —
+ * mirrors `SessionManager.generateDigest`'s own branches. A terminal
+ * `failed`/`refused` digest gets D24's "Generate summary" (a fresh attempt
+ * cycle); a `pending` digest *with* a recorded error gets "Retry summary",
+ * which spends one of the attempts D24 already allows it rather than
+ * resetting the count. A `pending` digest with no error is genuinely in
+ * flight and offers nothing — there is nothing to retry yet.
+ */
+function digestActionKey(
+  digest: SessionDigestState,
+): "history.generateDigestButton" | "history.retryDigestButton" | null {
+  if (digest.status === "failed" || digest.status === "refused") {
+    return "history.generateDigestButton";
+  }
+  if (digest.status === "pending" && digest.lastError) return "history.retryDigestButton";
+  return null;
+}
+
+/**
  * The History view (`docs/execution-plan.md` Phase 9): every stored
  * session, and a detail view that renders one using the exact same
  * `<ThreadView>` component and projection Phase 7 already built for the
@@ -63,11 +82,34 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
   const { sessions, loading, refresh } = useSessionHistory();
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(initialSessionId);
   const [generating, setGenerating] = useState(false);
+  // The ids a bulk re-digest queued and that have not reported back yet —
+  // `session.redigestFailed()` resolves instantly (D24: never wait on a
+  // model call), so this is what "a bulk run is in progress" means here.
+  // Each `digest-finished` broadcast retires its id; the button comes back
+  // once the set is empty.
+  const [bulkQueue, setBulkQueue] = useState<readonly string[]>([]);
+  const [bulkTotal, setBulkTotal] = useState(0);
+  // Ids whose `digest-finished` arrived while the redigest request was still
+  // awaiting its reply (a fast or already-gone session can finish first); the
+  // reply then drops them from the queue instead of waiting for ever.
+  const finishedDuringRequest = useRef<Set<string>>(new Set());
   const { events, loading: eventsLoading } = useSessionEvents(selectedSessionId);
+
+  useEffect(
+    () =>
+      window.api.session.onDigestFinished(({ sessionId }) => {
+        finishedDuringRequest.current.add(sessionId);
+        setBulkQueue((queue) => queue.filter((id) => id !== sessionId));
+      }),
+    [],
+  );
 
   const selected: SessionSummary | undefined = sessions.find(
     (session) => session.sessionId === selectedSessionId,
   );
+  const awaitingRetryCount = sessions.filter((session) => digestAwaitsRetry(session.digest)).length;
+  const bulkRunning = bulkQueue.length > 0;
+  const selectedActionKey = selected ? digestActionKey(selected.digest) : null;
 
   const handleGenerateDigest = async (sessionId: string): Promise<void> => {
     setGenerating(true);
@@ -77,6 +119,14 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
       setGenerating(false);
       void refresh();
     }
+  };
+
+  const handleRedigestFailed = async (): Promise<void> => {
+    finishedDuringRequest.current = new Set();
+    const { sessionIds } = await window.api.session.redigestFailed();
+    setBulkQueue(sessionIds.filter((id) => !finishedDuringRequest.current.has(id)));
+    setBulkTotal(sessionIds.length);
+    void refresh();
   };
 
   return (
@@ -90,27 +140,46 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
         ) : sessions.length === 0 ? (
           <p className={styles.hint}>{t("history.empty")}</p>
         ) : (
-          <ul className={styles.list}>
-            {sessions.map((session) => (
-              <li key={session.sessionId}>
-                <button
+          <>
+            {(awaitingRetryCount > 0 || bulkRunning) && (
+              <div className={styles.listActions}>
+                <Button
                   type="button"
-                  className={[
-                    styles.listItem,
-                    session.sessionId === selectedSessionId && styles.listItemActive,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  onClick={() => setSelectedSessionId(session.sessionId)}
+                  variant="secondary"
+                  disabled={bulkRunning}
+                  onClick={() => void handleRedigestFailed()}
                 >
-                  <span>
-                    <strong>{session.profileSlug}</strong> — {formatTimestamp(session.startedAt)}
-                  </span>
-                  <span className={styles.digestBadge}>{t(digestStatusKey(session.digest))}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  {bulkRunning
+                    ? t("history.redigestFailedRunning", {
+                        remaining: bulkTotal - bulkQueue.length + 1,
+                        total: bulkTotal,
+                      })
+                    : t("history.redigestFailedButton", { count: awaitingRetryCount })}
+                </Button>
+              </div>
+            )}
+            <ul className={styles.list}>
+              {sessions.map((session) => (
+                <li key={session.sessionId}>
+                  <button
+                    type="button"
+                    className={[
+                      styles.listItem,
+                      session.sessionId === selectedSessionId && styles.listItemActive,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    onClick={() => setSelectedSessionId(session.sessionId)}
+                  >
+                    <span>
+                      <strong>{session.profileSlug}</strong> — {formatTimestamp(session.startedAt)}
+                    </span>
+                    <span className={styles.digestBadge}>{t(digestStatusKey(session.digest))}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Card>
 
@@ -132,14 +201,14 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
             </p>
           )}
           <div className={styles.detailActions}>
-            {(selected.digest.status === "failed" || selected.digest.status === "refused") && (
+            {selectedActionKey && (
               <Button
                 type="button"
                 variant="secondary"
-                disabled={generating}
+                disabled={generating || bulkQueue.includes(selected.sessionId)}
                 onClick={() => void handleGenerateDigest(selected.sessionId)}
               >
-                {t("history.generateDigestButton")}
+                {t(selectedActionKey)}
               </Button>
             )}
           </div>

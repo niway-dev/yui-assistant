@@ -48,7 +48,7 @@ plan and `docs/adr/` for the decisions behind each choice.
   what this product ships; `packages/web-ui` (used only by the inert
   `apps/web-hono`) keeps its own MIT declaration untouched.
 - `package.json#scripts.verify` — `oxlint --deny-warnings && oxfmt --check . &&
-bun run check-types && bun run test`. Wired into `.husky/pre-push` (replacing
+  bun run check-types && bun run test`. Wired into `.husky/pre-push` (replacing
   the previous lint-then-silently-reformat hook, which never ran type-checks or
   tests before a push at all). _Superseded by ADR-0020 (2026-09-24): `verify`
   is now lint + format check + package build + check-types with no tests,
@@ -66,7 +66,7 @@ bun run check-types && bun run test`. Wired into `.husky/pre-push` (replacing
   as a real gate without immediately tripping on unrelated template
   scaffolding: `packages/infra-db/src/enums/index.ts` deleted (genuinely
   unreferenced — not in that package's `exports` map); `packages/domain/src/
-constants/index.ts` given a real placeholder export instead of being deleted,
+  constants/index.ts` given a real placeholder export instead of being deleted,
   because `packages/domain`'s `exports` map declares `./constants` as public
   API.
 
@@ -165,7 +165,7 @@ items existed), `app/i18n-root.tsx` + `theme.tsx`, `ui/*`.
   renderer cannot reach Node (`typeof window.require`/`window.process` are
   both `"undefined"`); a real `invoke` across the preload bridge returns the
   packaged app's version. `package.json` gained `test:e2e` (`bun run build &&
-playwright test`); `.github/workflows/ci-desktop.yml` gained per-OS E2E
+  playwright test`); `.github/workflows/ci-desktop.yml` gained per-OS E2E
   steps (Linux: `xvfb-run` + `playwright install-deps chromium` +
   `--no-sandbox`, added only under `CI`), per
   `general-knowledge/monorepos/pr-checks.md`.
@@ -196,10 +196,10 @@ playwright test`); `.github/workflows/ci-desktop.yml` gained per-OS E2E
   `shell-page.test.tsx`).
 - `cd apps/desktop && bun run test:e2e` — builds, then `playwright test`:
   **1 passed** — `e2e/app.spec.ts:21:5 › the built app opens a window whose
-renderer cannot reach Node`. Run against the real `out/main/index.js`, not
+  renderer cannot reach Node`. Run against the real `out/main/index.js`, not
   the dev server.
 - `bun run verify` (root: `oxlint --deny-warnings && oxfmt --check . &&
-bun run check-types && bun run test`) — clean, exit 0, across all 10
+  bun run check-types && bun run test`) — clean, exit 0, across all 10
   type-checked and 6 tested workspace packages/apps.
 - Fuses: not just configured — **read back from the actual signed packaged
   binary**. `bun run package:dev` (`electron-builder --dir`) produced
@@ -253,7 +253,7 @@ bun run check-types && bun run test`) — clean, exit 0, across all 10
 ### Not yet exercised
 
 - Windows/Linux E2E in CI — written per `general-knowledge/monorepos/
-pr-checks.md`'s documented pattern, but this environment has no Windows or
+  pr-checks.md`'s documented pattern, but this environment has no Windows or
   Linux hardware to run it on directly (per the environment constraint
   recorded in Phase 0). It will run for real the next time this branch's CI
   executes.
@@ -307,7 +307,7 @@ process tree, not a human's own interactive Terminal session):
    `setContentProtection`'s wiring.
 2. **No window spawned by this process tree can obtain real OS focus**,
    regardless of method tried: `BrowserWindow.focus()`, `app.focus({steal:
-true})` (the strongest activation request Electron exposes), and even an
+   true})` (the strongest activation request Electron exposes), and even an
    _external_ `osascript`/System Events "set frontmost" command aimed at the
    Electron process from outside it — all three left `isFocused()` reading
    `false`. This is a real, active, logged-in macOS session (confirmed via
@@ -378,7 +378,7 @@ record of it.
   `setVisibleOnAllWorkspaces(true, {visibleOnFullScreen:true})` →
   `setAlwaysOnTop(true, 'screen-saver', 1)` → `setSkipTaskbar(true)`. macOS:
   `setAlwaysOnTop(true)` → `setVisibleOnAllWorkspaces(true,
-{visibleOnFullScreen:true})` → `setHiddenInMissionControl(true)`. Linux: no
+  {visibleOnFullScreen:true})` → `setHiddenInMissionControl(true)`. Linux: no
   call list is named by the spec; Electron's own docs (consulted directly,
   never the old repository) scope `setContentProtection`,
   `setSkipTaskbar` and `setHiddenInMissionControl` to macOS/Windows only, so
@@ -413,7 +413,7 @@ record of it.
     `BrowserWindow`. Checks `systemPreferences.getMediaAccessStatus('screen')`
     on macOS before attempting anything; on `granted`, captures
     `desktopCapturer.getSources({types:['screen'], thumbnailSize: <real
-display resolution>})`, saves the primary display's thumbnail as a PNG,
+    display resolution>})`, saves the primary display's thumbnail as a PNG,
     and writes a JSON status report. Communicates with the test only via env
     vars and a result file (never argv — Playwright/Chromium can prepend
     debugging flags to `process.argv`, making positional parsing unreliable).
@@ -439,7 +439,7 @@ display resolution>})`, saves the primary display's thumbnail as a PNG,
     `capturePipelineSane`); **3** the control-build negative case includes
     the marker (same gate); **4a** `hide()`/`showInactive()` correctly
     toggle `isVisible()`, and the restored window reads `isFocused() ===
-false` (always runs — this specific assertion is meaningful regardless
+    false` (always runs — this specific assertion is meaningful regardless
     of `windowActivationAvailable`, since `showInactive()` is documented to
     never request focus in the first place); **4b** the comparative
     "the other app never loses focus" claim, including during a real capture
@@ -777,7 +777,7 @@ rather than rediscover them:
   `platformOverlayActions(platform)`'s shape exactly — takes platform as data,
   never reads `process.platform` itself.
 - `overlay/overlay-move.ts` (+ `.test.ts`, new) — `computeOverlayMove(direction,
-current, workAreaSize)`, the pure "10% of the work area" arithmetic, kept
+  current, workAreaSize)`, the pure "10% of the work area" arithmetic, kept
   separate from `overlay-window.ts` for the same reason
   `platform-overlay-actions.ts` and `content-protection-gate.ts` stay pure:
   unit-testable without a live `BrowserWindow`.
@@ -863,7 +863,7 @@ their built output), not assumed from docs — ADR-0010 flagged this as
 unconfirmed by a single canonical example, and it turned out to matter:
 
 - `useHotkeyRecorder(options): { isRecording, recordedHotkey, startRecording,
-stopRecording, cancelRecording }` — the method names are
+  stopRecording, cancelRecording }` — the method names are
   `startRecording`/`stopRecording`/`cancelRecording`, not the shorter
   `start`/`stop`/`cancel` ADR-0010's own research guessed at (those are the
   _core_ `HotkeyRecorder` class's method names; the React hook wraps them
@@ -977,7 +977,7 @@ stopRecording, cancelRecording }` — the method names are
   become i18n message keys. Confirmed empirically that a plain `string` type
   does not satisfy `useTranslations()`'s own `t()` signature (a real
   `tsc` error on the first attempt, not a guess) — `MessageKeys<Messages,
-NestedKeyOf<Messages>>`, both re-exported from `use-intl` (already a
+  NestedKeyOf<Messages>>`, both re-exported from `use-intl` (already a
   direct dependency of `@invisible-assistant/i18n`), is the exact type `t()`
   itself is checked against, so this field now gets the identical
   compile-time guarantee a literal `t("...")` call gets.
@@ -1024,7 +1024,7 @@ NestedKeyOf<Messages>>`, both re-exported from `use-intl` (already a
   worktree at the same commit, so it could not be checked out a second time.
   A new local branch (`phase-3-work`) was created at the exact same commit
   (`bd4b0e0`, `phase-3-shortcuts-clickthrough`'s own tip) via `git checkout
--b phase-3-work bd4b0e0`, so this phase's work sits on identical history —
+  -b phase-3-work bd4b0e0`, so this phase's work sits on identical history —
   content-wise indistinguishable from continuing directly on
   `phase-3-shortcuts-clickthrough`. Flagged here in case the branch name
   itself is unexpected when this diff is reviewed.
@@ -1084,8 +1084,18 @@ Mirroring Phase 2's own precedent (a real, separate-process capture-probe, not a
      "rendererResult": {
        "ok": true,
        "isSecureContext": true,
-       "tracks": [{ "label": "Default - MacBook Pro Microphone (Built-in)", "readyState": "live", "muted": false, "enabled": true }],
-       "sampleCount": 15, "minRms": 0, "maxRms": 0.0727193809418855, "avgRms": 0.02669965571573616
+       "tracks": [
+         {
+           "label": "Default - MacBook Pro Microphone (Built-in)",
+           "readyState": "live",
+           "muted": false,
+           "enabled": true
+         }
+       ],
+       "sampleCount": 15,
+       "minRms": 0,
+       "maxRms": 0.0727193809418855,
+       "avgRms": 0.02669965571573616
      }
    }
    ```
@@ -1211,7 +1221,7 @@ Mirroring Phase 2's own precedent (a real, separate-process capture-probe, not a
   warnings for a handful of `CapturePanel`/`ShellPage`-mounting tests that turbo's own concurrency model
   exposes but a direct `bun run test`/`bunx vitest run` inside `apps/desktop` does not** (confirmed by
   running the exact same suite both ways, repeatedly). All 171 tests pass either way, and `bun run
-verify`'s exit code is 0 either way — this is noise in stderr, not a failing assertion — but it is flagged
+  verify`'s exit code is 0 either way — this is noise in stderr, not a failing assertion — but it is flagged
   here rather than silently ignored, since it was not fully root-caused. A future contributor chasing test
   suite polish, not correctness, could look at whether turbo's task runner sets an env var (e.g. a
   different `NODE_ENV`) that changes Vitest/React's own act-environment detection.
@@ -1228,7 +1238,7 @@ app now uses, yes. Decision recorded in `docs/adr/0011-macos-system-audio-under-
 
 - "The raw `node_modules/.bin/electron` binary carries no `Info.plist` at all" — wrong. The `.bin`
   shim was inspected, not the bundle it launches: `node_modules/.bun/electron@44.1.1/…/Electron.app/
-Contents/Info.plist` **does** carry `NSAudioCaptureUsageDescription` (and `NSMicrophoneUsageDescription`).
+  Contents/Info.plist` **does** carry `NSAudioCaptureUsageDescription` (and `NSMicrophoneUsageDescription`).
   The missing-key hypothesis for the dev failure was therefore false; the failure has a different cause
   (below).
 - The failure mode is a thrown `NotAllowedError: Permission denied by system`, not the "dead/silent
@@ -1278,14 +1288,14 @@ Contents/Info.plist` **does** carry `NSAudioCaptureUsageDescription` (and `NSMic
   now true by construction, in dev and packaged alike — two permissions, one `permissions:check`.
 - `src/renderer/src/features/capture/capture-state.ts` — `isPermissionRefusal` (spec'd `NotAllowedError`,
   matched by name across realms) and `describeAcquisitionError` (a `DOMException` is not `instanceof
-Error` in every realm; the message is what the platform said, never `Name: message`).
+  Error` in every realm; the message is what the platform said, never `Name: message`).
 - `use-capture.ts` — a refusal from the real attempt marks that channel `denied` (re-tested on the
   next Start, never remembered); if no wanted channel was acquired, the panel stays stopped with the
   errors visible — Start is the retry. Plus the refocus re-check from earlier in the day.
 - `onboarding-flow.tsx` — re-checks the current step on refocus (the "Open System Settings" path has
   no in-app click to hang a re-check off); "Grant" is shown only while there is something to grant.
 - Identity: `electron-builder.yml` `appId: com.invisibleassistant.desktop` / `productName: Invisible
-Assistant` (+ `APP_ID`), replacing the template placeholders, and a real icon (`build/icon.{icns,ico,png}`,
+  Assistant` (+ `APP_ID`), replacing the template placeholders, and a real icon (`build/icon.{icns,ico,png}`,
   `resources/icon.png`, source in `build/icon-source.svg`) — so the packaged app is recognisable in
   System Settings' privacy lists. `bun run dev:capture-visible` wires the existing dev-only
   `OVERLAY_DISABLE_CONTENT_PROTECTION=1` gate for screenshots of the overlay itself.
@@ -1447,7 +1457,7 @@ not just claimed in a comment.
   of "what the model reads" while leaving it in the raw array untouched (N7). The Dice-vs-subset
   distinction D23 itself argues for is directly tested with real, hand-computed numbers, not just
   trusted: a genuine "repeat the question back" case (`"and how was your day"` against `"so tell me
-about your day, how was your day at work today"`) scores 0.4444 (well below threshold, correctly
+  about your day, how was your day at work today"`) scores 0.4444 (well below threshold, correctly
   not flagged), while a near-identical one-word-differing echo scores 0.875 (correctly flagged).
 - `src/transcript-filter.ts` (+ `.test.ts`, 38 tests) — D25: drops on `no_speech_prob >= 0.6`
   (checked first, before any text-based rule), a whole-segment bracketed/parenthesised/asterisked
@@ -1498,7 +1508,7 @@ All commands below were run for real, output pasted verbatim (trimmed only where
    nothing else running.
 4. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`, including
    `@invisible-assistant/overlay-core:test` — `Test Files 11 passed (11)` / `Tests 190 passed
-(190)` — the exact same 190 as the standalone run, run as part of the monorepo this time.
+   (190)` — the exact same 190 as the standalone run, run as part of the monorepo this time.
 5. **`bun run verify` (root)** — real exit code `0` (checked via `$?` after a non-piped run, not
    assumed from a piped `tail`): `Tasks: 11 successful, 11 total`, `Cached: 11 cached, 11 total`,
    `>>> FULL TURBO`.
@@ -1782,7 +1792,7 @@ numbers_ are the one piece of upstream expression named in ADR-0002, and nothing
   `DesktopApi.profiles` surface (`list`/`get`/`create`/`updateDocument`/`updateChecklist`/
   `updateNote`/`deleteNote`/`delete`/`isLocked`).
 - `src/main/ipc/profiles.ipc.ts` (new, + `.test.ts`) — `registerProfilesIpc({ profilesRoot,
-isSessionActive })`. Every handler validates its input (`isValidProfileSlug`/`isValidNoteFilename` —
+  isSessionActive })`. Every handler validates its input (`isValidProfileSlug`/`isValidNoteFilename` —
   the exact same regexes `profile.ts` itself enforces, checked a second, independent time before any
   filesystem call) before touching `@invisible-assistant/overlay-core/profile` at all — ids only,
   never raw paths, matching every prior phase's validate-before-touching-Electron convention.
@@ -1799,8 +1809,8 @@ isSessionActive })`. Every handler validates its input (`isValidProfileSlug`/`is
   itself — every mutating call rejected with a `locked` result while `isSessionActive()` reports
   `true`, while `list`/`get` are proven to stay unaffected.
 - `src/main/index.ts` (`bootstrap()`) — now `async`; awaits `bootstrapDefaultProfiles(join(userData,
-"profiles"))` before registering `registerProfilesIpc({ profilesRoot, isSessionActive: () => false
-})`. The two call sites that invoke `bootstrap()` (`app.whenReady()` and the macOS `activate`
+  "profiles"))` before registering `registerProfilesIpc({ profilesRoot, isSessionActive: () => false
+  })`. The two call sites that invoke `bootstrap()` (`app.whenReady()` and the macOS `activate`
   re-launch path) both now `void` it, since neither needs to block on its completion.
 - `src/preload/index.ts` — bridges the nine new channels; no logic, matching this file's existing
   "thin `invoke` wrapper only" convention.
@@ -1982,14 +1992,14 @@ All commands below were run for real, output pasted verbatim (trimmed only where
 4. **`cd apps/desktop && bun run build`** — `electron-vite build` succeeds: main 222.98 kB, preload
    8.22 kB, renderer 0.73 kB HTML + 14.10 kB CSS + 738.51 kB JS.
 5. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`; `desktop:test` — `Test Files 25 passed
-(25)` / `Tests 199 passed (199)` (28 new since Phase 4's own count of 171: 9 for
+   (25)` / `Tests 199 passed (199)` (28 new since Phase 4's own count of 171: 9 for
    `use-autosave-region.ts`, 12 for `profiles.ipc.ts`, 7 for `profiles-page.tsx`).
 6. **`bun run verify` (root)** — real exit code `0` (checked via `$?`, not assumed from piped
    output): `Tasks: 7 successful, 7 total`.
 7. **The N8 stable-prefix pinning test, in isolation**
    (`cd packages/overlay-core && bunx vitest run src/payload.test.ts --reporter=verbose`) — all 11
    tests pass, five of them under the `"N8 pinning test — the stable prefix never depends on the
-clock or the conversation"` describe block specifically: the byte-identical-prefix-across-two-
+   clock or the conversation"` describe block specifically: the byte-identical-prefix-across-two-
    different-volatile-calls pin; a check that the prefix contains none of the volatile call's own
    content; the same pin re-run against content derived from two real, 5ms-apart `Date.now()` calls;
    and the negative control (the deliberately-broken local stand-in) proving the pin's own two
@@ -1997,7 +2007,7 @@ clock or the conversation"` describe block specifically: the byte-identical-pref
 8. **`cd apps/desktop && bun run test:e2e`** (Phase 1's smoke test) — `1 passed`, against the real
    built app with `registerProfilesIpc`/the new "Profiles" tab wired into `bootstrap()`/`app.tsx`.
 9. **The manual-convergence check** — `profile.test.ts`'s `"hand-edit / app-edit convergence (Phase 6
-exit criterion)"` block: a profile folder built entirely with plain `fs` calls (no `createProfile`
+   exit criterion)"` block: a profile folder built entirely with plain `fs` calls (no `createProfile`
    involved) is read back through `readProfileDocument`/`readChecklist` — the same functions the
    editor's IPC layer calls — and every field matches what was hand-written; the same profile is then
    edited through `writeProfileDocument` (as the editor would), and the disk file reflects exactly
@@ -2121,13 +2131,13 @@ projection, which is used exactly as Phase 5 left it):
 
 - `src/screenshot-ref.ts` (+ `.test.ts`) — the pure helpers behind the manual-screenshot
   relative-reference scheme: `SCREENSHOTS_DIR_NAME` ("screenshots"), `buildScreenshotFilename(t,
-randomToken)`, `buildScreenshotImageRef(filename)` (always forward-slash, never `path.join`, so the
+  randomToken)`, `buildScreenshotImageRef(filename)` (always forward-slash, never `path.join`, so the
   reference stays portable), and `isPlausibleRelativeImageRef` — a structural sanity check rejecting
   an absolute path, a Windows drive-letter path, a backslash, or a `data:` URI. Used both
   defensively (`apps/desktop`'s screenshot-store, before an event is ever built) and directly in the
   new event-log test below.
 - `src/event-log.test.ts` — extended with a new describe block, `"screen events never carry base64
-into the log (Phase 7 exit criterion)"`: appends a real manual-screenshot `ScreenEvent` (built via
+  into the log (Phase 7 exit criterion)"`: appends a real manual-screenshot `ScreenEvent` (built via
   `buildScreenshotImageRef`) through the real `createEventLogWriter`, reads the **raw** JSONL line
   back off disk, and asserts it contains no `data:`/`base64` substring and stays under 200 bytes — a
   real PNG's base64 encoding, even a tiny one, runs to thousands of characters, so this is a
@@ -2144,7 +2154,7 @@ so it cannot live in the pure package):
 
 - `src/main/capture/screenshot-capture.ts` (new) — `captureScreenshot(preferredDisplayId)`: a _still
   image_ (never audio) of the preference-selected display via `desktopCapturer.getSources({types:
-["screen"], thumbnailSize: <the target display's real resolution>})` — `thumbnailSize` deliberately
+  ["screen"], thumbnailSize: <the target display's real resolution>})` — `thumbnailSize` deliberately
   set to the real display size, since `desktopCapturer`'s default "thumbnail" is a small preview, not
   a usable screenshot. Reuses Phase 4's own `matchScreenSource` (`display-sources.ts`) for the
   string-vs-number `display_id` matching rather than duplicating it, per the task's own instruction to
@@ -2166,7 +2176,7 @@ so it cannot live in the pure package):
   to, wrapping Phase 5's real `createEventLogWriter`/`readEventLog`. See "The placeholder session
   boundary" below.
 - `src/main/ipc/thread.ipc.ts` (new, + `.test.ts`, 6 tests) — `registerThreadIpc({eventLog,
-screenshotsRoot, getCaptureDisplayId})`: `thread:get-events`, `thread:capture-screenshot` (capture ->
+  screenshotsRoot, getCaptureDisplayId})`: `thread:get-events`, `thread:capture-screenshot` (capture ->
   save PNG -> build a `screen` event whose `imageRef` is **always** `saved.imageRef`, the relative
   path `screenshot-store.ts` returns, never the buffer or a data URI -> append -> broadcast),
   `thread:get-screenshot` (reads a file, returns a transient `data:` URL for display only — never
@@ -2187,7 +2197,7 @@ screenshotsRoot, getCaptureDisplayId})`: `thread:get-events`, `thread:capture-sc
   **not** define its own DTO layer — `SessionEvent` is already exactly what crosses the IPC boundary:
   plain, JSON-serializable data with no revision/conflict concerns to translate, unlike profiles);
   `THREAD_NAVIGATE_ACTIONS`/`ThreadNavigateAction` (`"previous-answer" | "next-answer" | "scroll-up" |
-"scroll-down"` — what the main process broadcasts when a navigation shortcut fires, since it has no
+  "scroll-down"` — what the main process broadcasts when a navigation shortcut fires, since it has no
   DOM of its own to scroll or bubble to focus).
 - `src/shared/types/shortcuts.ts` — five new `SHORTCUT_ACTIONS` entries and their
   `SHORTCUT_DEFINITIONS` (accelerators confirmed directly against Electron `v44.1.1`'s own
@@ -2231,7 +2241,7 @@ screenshotsRoot, getCaptureDisplayId})`: `thread:get-events`, `thread:capture-sc
   invent a lookup this phase has nothing to back it with.
 - `thread-view.tsx` / `.module.css` (+ three test files, 15 tests total — see below) — `ThreadView`,
   the pure/`forwardRef` projector+renderer: `useMemo(() => projectThread(events, options), [events,
-options])`, then one dispatcher (`ThreadRowView`, an exhaustive `switch` with a compile-time `never`
+  options])`, then one dispatcher (`ThreadRowView`, an exhaustive `switch` with a compile-time `never`
   check) handing off to the five leaf components above. Exposes a `ThreadViewHandle`
   (`scrollBy`/`focusPreviousAnswer`/`focusNextAnswer`) imperatively rather than through props,
   specifically so the component's _rendered output_ stays a pure function of `events`/`options` alone
@@ -2422,15 +2432,15 @@ All commands below were run for real, output pasted verbatim (trimmed only where
 4. **`cd apps/desktop && bun run build`** — `electron-vite build` succeeds: main 236.66 kB, preload
    10.38 kB, renderer 0.73 kB HTML + 17.65 kB CSS + 757.05 kB JS.
 5. **`bun run test` (root)** — `Tasks: 7 successful, 7 total`; `desktop:test` — `Test Files 38 passed
-(38)` / `Tests 258 passed (258)` (59 new since Phase 6's own count of 199: 20 main-process tests —
+   (38)` / `Tests 258 passed (258)` (59 new since Phase 6's own count of 199: 20 main-process tests —
    `screenshot-store.test.ts` 10, `session-event-log.test.ts` 4, `thread.ipc.test.ts` 6 — plus 38
    renderer tests across ten new `features/thread/*.test.{ts,tsx}` files, plus small additions to
    six pre-existing shortcut-fixture test files forced by the five new `SHORTCUT_ACTIONS` entries).
 6. **`bun run verify` (root)** — exit `0`: `Tasks: 7 successful, 7 total`, `>>> FULL TURBO` on the
    confirming re-run.
 7. **The live/stored-render-equivalence test, in isolation** (`cd apps/desktop && bunx vitest run
---project renderer src/renderer/src/features/thread/thread-view.equivalence.test.tsx
---reporter=verbose`):
+   --project renderer src/renderer/src/features/thread/thread-view.equivalence.test.tsx
+   --reporter=verbose`):
 
    ```
    ✓ |renderer| src/renderer/src/features/thread/thread-view.equivalence.test.tsx > ThreadView — live and stored render identically from the same events (Phase 7 exit criterion) > renders byte-identical markup whether events arrive one at a time or are read back from a real JSONL file 50ms
@@ -2440,7 +2450,7 @@ All commands below were run for real, output pasted verbatim (trimmed only where
    ```
 
 8. **The "screenshots never enter the event log as base64" test, in isolation** (`cd
-packages/overlay-core && bunx vitest run src/event-log.test.ts --reporter=verbose`) — all 35 tests
+   packages/overlay-core && bunx vitest run src/event-log.test.ts --reporter=verbose`) — all 35 tests
    pass, including both new ones:
 
    ```
@@ -3440,7 +3450,7 @@ Beyond the four scoping decisions made up front (see "Scope, decided before writ
 - **`SessionManager.eventLog`/`getScreenshotsRoot()` as live, re-resolved surfaces rather than swapping
   the object `thread.ipc.ts`/`ask-session.ts` hold onto.** Both take the exact same `{append, readAll}`
   shape Phase 7/8 already defined; only `screenshotsRoot`'s type changed (`string` -> `() => string |
-null`), and `thread.ipc.ts`'s own test suite was extended (not rewritten) to cover the "no active
+  null`), and `thread.ipc.ts`'s own test suite was extended (not rewritten) to cover the "no active
   session" case explicitly. This kept the blast radius on two already-tested, working files as small as
   the actual behavioural change (screenshots are now session-scoped) required.
 - **Deleting Phase 7's placeholder (`session-event-log.ts`) outright, not deprecating it in place.** The
@@ -4010,7 +4020,7 @@ Cross-checked against the session's durable `events.jsonl`:
   depends on it.
 - **every event whose onset is after the cutoff is absent** — 15 of them by the end of the run,
   starting with `{"t":1788679516401,"speaker":"them","text":"We never saw that problem in staging at
-all."}` — even though several of them finished transcribing while the Ask was still waiting.
+  all."}` — even though several of them finished transcribing while the Ask was still waiting.
 
 The Ask then ended with "No Gemini API key is configured yet — add one in Settings before asking." —
 the expected refusal in this environment, the same constraint Phases 8 and 9 recorded. So the
@@ -4062,7 +4072,7 @@ output. The first instance kept its single window.
    visible before closing** — demonstrated by manual items 6 and 7 (the `ps` output above, empty in
    both cases) and by the replay e2e's pid poll after Close.
 4. **A segment from a closed session never lands in a later one (unit-proven)** — `cd apps/desktop
-&& bunx vitest run src/main/transcription/transcription-service.test.ts -t "no longer current"`
+   && bunx vitest run src/main/transcription/transcription-service.test.ts -t "no longer current"`
    → `✓ discards a result whose session is no longer current, and counts it` (1 passed, 18 skipped).
    The service re-checks the session id and engine run id _after_ the model call returns, not only
    before it.
@@ -6377,7 +6387,7 @@ _analyze_ and _explain_. Nothing in the request ever asked for a solution.
   many earlier turns were omitted. A lone speaker talking past the budget has
   their turn truncated from the front, keeping the recent tail.
 - **`apps/desktop/src/shared/source-policy.ts`** — `resolveSourcePolicy(action,
-mode)`, the one place that decides what a request may read. It replaces
+  mode)`, the one place that decides what a request may read. It replaces
   `AskMode` as the enforcement point (`mode` survives only for the typed Ask)
   and now also drives the `searchProfileNotes` tool registration, renamed from
   `sourceMode` to an explicit `notesTool` boolean through
@@ -6500,7 +6510,7 @@ the blindness was not.
   of its own — which previously returned silently and left the UI streaming for
   ever.
 - **`observability/log.ts`** — `log(level, event, fields)`, `logError(fn,
-error, fields)` and `startTimer()`, fanning out to registered sinks. A record
+  error, fields)` and `startTimer()`, fanning out to registered sinks. A record
   below the active level is never built; a sink that throws cannot reach its
   caller; nothing on a request path awaits a write.
 - **`observability/redact.ts`** — redaction by **allowlist**, running inside
@@ -6869,7 +6879,7 @@ where the attempt never happened.
 ### What was built
 
 - **`AskEvent` gains `outcome?: { kind: "error" | "refused" | "cancelled";
-phase: "capture" | "request" | "answer" | "save"; message?: string }`**
+  phase: "capture" | "request" | "answer" | "save"; message?: string }`**
   (`packages/overlay-core/src/session-context.ts`). An event with `outcome`
   always has `answer: ""` and no `sources`/`evidenceRef`.
 - **`ask.ipc.ts`'s `runAndBroadcast`** writes exactly one outcome event per
@@ -6927,7 +6937,7 @@ phase: "capture" | "request" | "answer" | "save"; message?: string }`**
   change in `ask-session.ts`; a future PR could carry `phase` as a real field
   on the stream event instead if that string-matching ever drifts.
 - **Every exception the outer `catch` block sees is recorded as `phase:
-"save"`**, including the pre-existing "provider resolver throws
+  "save"`**, including the pre-existing "provider resolver throws
   unexpectedly" defensive case — the plan's own wording ties `save` only to
   the success path's `eventLog.append` throwing, but that catch block cannot
   tell that scenario apart from any other unexpected exception with the
@@ -7197,7 +7207,7 @@ select disabled a not-installed model outright — there was no path from
   subsystem's one child slot (`local-reasoning.ts`'s new `activeModelId()`).
 - **The disk-space check is its own pure module**,
   `src/main/models/disk-space.ts`: `required = entry.bytes −
-existingPartialBytes + margin`, margin = `max(1 GiB, 10% of bytes)`,
+  existingPartialBytes + margin`, margin = `max(1 GiB, 10% of bytes)`,
   compared against `fs.statfs`'s `bavail × bsize` on the volume holding
   `userData`. Unit-tested directly (exact fit, the margin's floor/percentage
   crossover, an existing partial, insufficient space) with no real
@@ -7212,7 +7222,7 @@ existingPartialBytes + margin`, margin = `max(1 GiB, 10% of bytes)`,
   missing" apart from "engine missing" — the two causes `ready: false` alone
   cannot distinguish. A model whose weights are already on disk but whose
   engine is not shows a plain "the engine is missing, run `bun run
-setup:local`" message and no Download button at all — ADR-0012 Stage 2's
+  setup:local`" message and no Download button at all — ADR-0012 Stage 2's
   in-app engine install stays out of scope; downloading weights never claims
   readiness on their own.
 - **Home's Answers select**: a not-installed verified local model is now
@@ -7585,7 +7595,7 @@ HTML/CSS described below.
 - A new `apps/web` (package name `web`): TanStack Start + React 19 + Tailwind
   v4, built as prerendered static HTML with no server data, no auth and no
   oRPC — `vite.config.ts`'s `tanstackStart({ prerender: { enabled: true,
-crawlLinks: true } })`. `bun run --cwd apps/web build` emits
+  crawlLinks: true } })`. `bun run --cwd apps/web build` emits
   `dist/client/index.html`, `dist/client/en/index.html` and
   `dist/client/es/index.html`. Deployed the same shape as `apps/web-hono`
   (Cloudflare Workers static assets), minus the SSR fallback and the API
@@ -7701,13 +7711,13 @@ home, which leaves no reason for a second, nearly-identical app).
   paths).
 - `apps/web-hono/src/index.css` gained the Chicha palette from
   `apps/web/src/styles/theme.css`, with `@import
-"@invisible-assistant/web-ui/styles.css"` kept first and the `@source` globs
+  "@invisible-assistant/web-ui/styles.css"` kept first and the `@source` globs
   adjusted for the file's new location (`./components`, `./routes` instead of
   `../components`, `../routes`).
 - `apps/web-hono` stays a hybrid SSR Worker, not a fully static site like the
   old `apps/web` was: `vite.config.ts` now prerenders exactly `/`, `/en` and
   `/es` (`tanstackStart({ pages: [...], prerender: { enabled: true,
-crawlLinks: false, autoStaticPathsDiscovery: false } })`), while `auth/*`,
+  crawlLinks: false, autoStaticPathsDiscovery: false } })`), while `auth/*`,
   `/todos` and `/api/*` still run through the SSR Worker entry. A real
   surprise along the way: `crawlLinks: false` alone was not enough — a first
   build still prerendered `/auth/login`, `/auth/signup` and `/todos/` (baking
@@ -7715,7 +7725,7 @@ crawlLinks: false, autoStaticPathsDiscovery: false } })`), while `auth/*`,
   `autoStaticPathsDiscovery` defaults to discovering every statically-pathed
   route in the tree regardless of `crawlLinks`. Setting it `false` explicitly
   fixed it; confirmed by inspecting the build's own `[prerender] Prerendered
-N pages:` log, which now lists exactly three.
+  N pages:` log, which now lists exactly three.
 - `apps/web-hono/package.json` gained the landing's runtime deps
   (`@invisible-assistant/i18n`, the three Fontsource packages) and a `test`
   script (`vitest run`); `apps/web-hono/vitest.config.ts` and
@@ -7794,6 +7804,768 @@ A model silent past its budget (6 s live, 20 s explain/recap/digest) is skipped
 without waiting for its `503`, and Flash-Lite is now second in the chain. On
 2026-10-05 a 17 s `503` from `gemini-3.6-flash` used up the Ask's whole 20 s
 deadline before Flash-Lite could start. ADR-0026 amended.
+
+## OpenAI as a second cloud reasoning provider (2026-10-05)
+
+**Status:** code done, unit-tested; not yet exercised against the live OpenAI API.
+
+- New `openai` reasoning mode (ADR-0030): `gpt-6-sol`, falling back to
+  `gpt-6-luna`, through TanStack AI's official OpenAI adapter, called directly.
+  Key stored encrypted, with a Test button in Settings; Home's Cloud side offers
+  OpenAI and Gemini.
+- `chat-provider.ts` now holds the `chat()` translation and the model chain both
+  cloud providers use. `@tanstack/ai` 0.53.0 → 0.64.1.
+- Log redaction strips OpenAI `sk-…` keys.
+
+**Not done:** falling back from one cloud provider to the other.
+
+## Transcription and dev tooling cleanup (2026-10-07)
+
+**Status:** code done, unit-tested; the `setup:local` refusal exercised for
+real with `--assume-free 1` against an empty user-data directory.
+
+- The Whisper-only `no_speech_prob` filter branch is gone: `noSpeechProb`,
+  `noSpeechProbThreshold` and the `no-speech-prob` reason no longer exist in
+  `transcript-filter.ts`, `transcription-port.ts` or the shared fixtures. It
+  was measured inert (baseline §4) and, since ADR-0025, produced by no engine.
+  The fixtures that used it now exercise Parakeet's per-token confidence at the
+  spike's measured values. ADR-0023 amended.
+- `setup:local` checks disk space before any download or build. It sums the
+  language model and the Parakeet checkpoint files still to fetch (crediting a
+  resumable LLM `.partial`, and counting the full size for `--llm-file`, which
+  copies), applies `disk-space.ts`'s margin once for the whole run, and refuses
+  with the artifacts, required and free amounts, and paths
+  (`scripts/local-setup-disk.ts`). The engine archive (~18 MB) and the
+  llama.cpp build tree in `mktemp -d` are still not counted, per the roadmap.
+
+## Anthropic as a third cloud reasoning provider (2026-10-13)
+
+**Status:** code done, unit-tested against the real adapter with a fake Messages
+client; not yet exercised against the live Anthropic API.
+
+- New `anthropic` reasoning mode (ADR-0031), added because the owner holds $200
+  of Anthropic API credits: `claude-sonnet-5-5`, falling back to
+  `claude-haiku-5-5`, through TanStack AI's official Anthropic adapter
+  (`@tanstack/ai-anthropic` 0.19.4, the newest compatible with `@tanstack/ai`
+  0.64.1), called directly. Key stored encrypted, with a Test button in
+  Settings; Home's Cloud side offers OpenAI, Anthropic and Gemini.
+- Effort maps to `output_config.effort` (`low` live, `medium` Explain); thinking
+  stays adaptive. The system prompt is sent with `cache_control` so the stable
+  prefix can be cached, which has not been measured yet (ADR-0007).
+- A redaction test proves `sk-ant-…` keys are stripped whole.
+
+**Not done:** falling back from one cloud provider to another; handling a
+`refusal` stop (the adapter reports it as a normal finish); measuring caching
+and first-word latency on the live API.
+
+## Typed Ask defaults to call context (2026-10-13)
+
+**Status:** code done, renderer-tested; not yet checked in the live app.
+
+- Seen live: a typed question answered "I can't see the conversation" while
+  the Thread showed a live transcript. Cause: Enter and the primary button sent
+  `mode: "general"`, which `source-policy.ts` maps to no transcript and no
+  profile material (`ask-panel.tsx`).
+- Enter and the primary button now send `mode: "context"`. General Ask stays
+  as the secondary button, "Ask without call context" (`ask.generalMode`,
+  replacing `ask.contextMode`; en/es in sync), and the shortcut hint reads
+  "Enter: ask with call context".
+- With no session the composer is disabled, so no typed Ask exists then; a
+  context Ask without a capture cutoff skips the barrier in `ask-session.ts`,
+  and `context-preparation.ts` returns immediately without a session or run.
+- Trade-off: every typed question now waits for the cutoff barrier (bounded by
+  `ASK_PREPARATION_LIMIT_MS`) while a session runs. Not measured.
+- The 2026-09-10 roadmap spec carries a dated amendment. No ADR made this
+  decision, so none was amended.
+
+## Transcription reliability 1: observability and safe fixes (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec is pending.
+
+First PR of `docs/specs/2026-10-13-transcription-reliability.md` (§7 item 1).
+Nothing a person sees changes, except fewer dead ends.
+
+- New log records: `transcription.failed` (the raw reason, at `error`),
+  `transcription.segmentFailed` (channel, sequence, the engine's error under
+  `cause`), and `transcription.segmentScored` for every decoded segment, kept or
+  dropped, with its mean token log-prob and no text — the measurement ADR-0023
+  asks for before the -0.3 gate moves. `channel` joined the log allowlist.
+- Engine-neutral wording: a child exit reads "The transcription engine stopped
+  unexpectedly (exit code N)", and `transcription.ready` no longer logs a `vad`
+  field this engine does not have.
+- The readiness probe waits 250 ms between attempts instead of spinning, and a
+  spawn `error` (`ENOENT`, `EACCES`) now rejects the start instead of crashing
+  main as an uncaught exception.
+- `captureEngine.stop()` reports `speakingChannels: []` to main, and `fail()`
+  clears it, so the Thread line no longer keeps "speech in progress" after Pause.
+- A stored pre-ADR-0025 session (`local-whisper`) reads through the new
+  `readSessionSettings`, which normalises the retired mode, so its digest uses
+  the session's own reasoning mode instead of the global one.
+- Model download: a full-size `.partial` is hashed without a request; a `416`
+  is hashed too and restarts from zero on a mismatch; an oversize `.partial` is
+  deleted. `parakeetStagedBytes` now counts an in-progress `.partial`.
+
+## Transcription reliability 2: no lost or duplicated words (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec is pending.
+
+§7 item 2 of `docs/specs/2026-10-13-transcription-reliability.md`.
+
+- **VAD flush overlap fixed (D9).** A flush that consumed the whole open
+  segment went idle but kept the pre-roll ring, so continuing speech took
+  already-emitted frames as pre-roll. A test reproduced the audit's numbers
+  first (next segment at frame 58 after a flush through frame 69: 240 ms twice).
+  The channel now stays in `speech` with an empty segment from `cutoff + 1` and
+  the emitted frames leave the ring. `isSpeaking()` is false for an open
+  segment that holds only silence.
+- **Pause keeps the last words (§4.7, first half).**
+  `captureEngine.stop({ flush: true })` closes every open segment through its last frame, submits it,
+  tears down at once and resolves after main's ack. Pause uses it; the engine
+  keeps running while paused, so the segment is transcribed. Stop still
+  discards it until the drain lands (item 7).
+
+## Transcription reliability 3: one visible health state (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec is pending.
+Implements ADR-0035 (proposed in the spec PR, #102); `recovering` after an
+engine crash is unreachable until the supervisor lands (item 4).
+
+- New pure `overlay-core/transcription-health.ts`: `starting · live · degraded ·
+  recovering · down · paused · stopped`, a closed `HealthReason` set, the
+  action each `down` reason offers, the 60 s `degraded` decay and the 3 s
+  stale-capture rule.
+- `TranscriptionService` derives it on every change and on a 1 s tick, logs
+  each transition (`transcription.health`), counts lost audio (overflow,
+  failed decode) and the last speech time, and broadcasts it inside
+  `TranscriptionEngineState.health`. A missing model, a missing engine, a mode
+  with no engine (`gemini-live`) and a crash each have their own reason.
+- Capture reports carry `running` and per-channel health, and a running capture
+  re-sends its report every second, so a silent capture owner reads as lost.
+- Widget: never "Listening" unless health is `live`; new priority (`down` first)
+  and labels ("Not transcribing", "Reconnecting…", "Missed some audio", "Mic
+  disconnected"); the expanded card explains the reason and offers Download,
+  Permissions or Settings. Retry waits for the supervisor's IPC.
+- Thread status line reads health and its reason keys, never `detail`.
+- `buildContextPreparation().prepare()` also returns the health snapshot; a
+  session with no run is never reported as a complete transcript, and no flush
+  is requested when no input is live.
+
+## Transcription reliability 4: supervised engine (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec (engine kill,
+crash loop, wedge, orphan) is pending. Implements ADR-0036 (proposed in #102).
+
+- The sherpa child is now a replaceable generation inside the session's run. A
+  crash after readiness, three failed decodes in a row, or two timed-out decodes
+  in a row restart it with 1 s / 5 s / 15 s backoff, keeping the run id, the
+  queue, the settle barrier's waiters and the capture binding. The in-flight
+  segment is retried once, then dropped. More than 3 restarts in 5 minutes →
+  `down` / `crash-loop`.
+- Every decode has a deadline: 4 s + half the audio, capped at 10 s.
+- `fail()` is terminal only for this generation: the run id stays the session's,
+  so the widget's new Retry (`transcription:retry`) revives it in place, and a
+  model download that finishes revives a `model-missing` session on its own.
+- Orphans: `<userData>/runtimes/sherpa-onnx.json` records the child's pid,
+  executable and start time and its owner's. The next run kills a leftover
+  child only when all of them match and the owner is gone
+  (`transcription.orphanReaped`); anything else is logged and left alone.
+- Logs: `transcription.restarted`, `transcription.retry`, the generation on
+  `transcription.ready`, and `decode-timeout` as a `segmentFailed` cause.
+
+## Transcription reliability 5: input liveness (2026-10-13)
+
+**Status:** code done, unit-tested with fake tracks, contexts and devices; the
+live checklist (USB unplug, AirPods, display unplug, sleep/wake) is pending.
+
+- Capture listens to each track's `ended` / `mute` / `unmute`, to
+  `devicechange`, to the `AudioContext`'s `statechange`, and runs a 1 s
+  frame-arrival watchdog (2 s without a frame = stalled). A lost input's open
+  segment is flushed and submitted, the channel reports `lost`, and it is
+  re-acquired with backoff (0.5 s, 2 s, 5 s, then every 10 s). A stalled context
+  is asked to resume and the run is rebuilt if it has not within 2 s.
+- **Capture stays on the microphone the session started with** (owner decision):
+  re-acquisition asks for that device id exactly, never the current default; a
+  device that leaves the OS list reads `lost` ("Mic disconnected") until it
+  returns. A lost system-audio display falls back to the primary display.
+- Exact-zero microphone frames for 10 s, or a track muted for 2 s, read `silent`.
+- Sleep and wake: main forwards `powerMonitor` `suspend` (flush) and `resume`
+  (one second later: rebuild) as `transcription:power-event`.
+- Capture reports carry `lastFrameAt` per channel (where a gap will begin).
+- **Bug fixed on the way:** a Resume started the rigs' sequences at 0 again for
+  the same engine run, and main refuses a seen sequence as a duplicate, so
+  speech after Pause → Resume was silently dropped until the count passed the
+  old one. Sequences now continue within an engine run, and Resume keeps the
+  pinned microphone.
+
+## Transcription reliability 6: source picker in the session toolbar (2026-10-13)
+
+**Status:** code done, unit-tested; not yet tried live with real devices.
+
+New item from the owner's answers to the transcription reliability spec: switch
+the microphone and the call-audio display during a session.
+
+- The expanded widget shows a **Microphone** row and turns its **Display** row
+  into a picker while capture is running. Choosing a microphone calls
+  `captureEngine.switchMic(deviceId)`: the new device is opened first (a device
+  that will not open leaves the current one untouched and says so), the open
+  segment is flushed and kept, sequences continue, and capture then stays on the
+  chosen device — a later re-acquisition asks for it, not the default. A pinned
+  device that left the OS list stays listed as "disconnected".
+- `captureEngine.switchDisplay(displayId)` does the same for system audio, and
+  a rebuild or re-acquisition keeps the chosen display.
+- A choice made while capture is paused applies when it resumes.
+
+## Transcription reliability 7: lost audio is a transcript gap (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist is pending. Implements
+ADR-0037 (proposed in #102); the owner chose durable events.
+
+- New durable `gap` event (`t`, `channel`, `durationMs`, `reason`): queue
+  overflow, a failed or timed-out decode, a segment dropped after a second
+  crash, audio swept or refused while the engine is down, an input that died
+  and frames that stopped (reported by capture: from the last frame before the
+  hole to the first one after). Adjacent gaps on a channel within 2 s are one
+  event; pending gaps are written when the run stops. Filter drops are not gaps.
+- The event log validates it. A reader now skips a well-formed event of an
+  unknown kind instead of failing the whole log, so a later kind will not make
+  this version call a session corrupt. Builds from before this PR still fail on
+  a log that contains a `gap`.
+- Thread: one muted row, "12 s of their audio not transcribed (transcription
+  was down)", and speech never merges across it. Transcript markdown: one line.
+  The model's bounded transcript and the digest: `[gap: 12 s of them not
+  transcribed]` in turn order. How Ask/Explain/Recap phrase it is the
+  answer-stream spec's call.
+- Live/stored equivalence covers the new kind. Log: `transcription.gap`.
+
+## Transcription reliability 8: Stop keeps the last words; `gemini-live` gated (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist (Stop mid-sentence,
+`gemini-live` in Settings) is pending.
+
+- **Stop drains (owner decision on D10).** The widget's Stop flushes capture and
+  waits for the submissions to be acknowledged before the close IPC; main's
+  close then calls `transcriptionService.drain(3_000)` before `stop()`. What is
+  still queued or in flight after 3 s becomes a `session-closed` gap. The widget
+  reads "Saving the last words…" meanwhile, and the Stop warning now says Stop
+  waits up to 3 seconds. The quit path does not drain.
+- **`gemini-live` (owner decision).** Disabled in Settings, as it already was on
+  Home; Settings' transcription labels now name Parakeet instead of Whisper.
+  Home refuses to start a draft that inherited it, with the reason, and
+  `session:start` refuses it in main too, so no session starts on a mode
+  nothing implements. A stored value that reaches the engine anyway still reads
+  `down` / "not built yet".
+
+## Transcription reliability 9: echo ordering and turn boundaries (2026-10-13)
+
+**Status:** code done, unit-tested; speakers-versus-headphones Dice scores are
+still a live-test item, and 0.85 did not move.
+
+- Echo detection compares a mic turn with a system turn that starts up to 1.5 s
+  _later_: the channels' onsets differ by pre-roll and room noise.
+- The pump transcribes a queued system segment that started before the head mic
+  segment closed first, so the system copy of a sentence is known before its
+  mic echo is judged. Speech can land slightly out of audio order across
+  channels, which every reader already sorts away.
+- `mergeTurns` (the model's bounded transcript and Recap) ends a turn at
+  `t + durationMs` instead of the last event's start, and a same-speaker event
+  more than 30 s after the turn ends starts a new turn.
+
+## Transcription reliability 10: confidence-gate measurement harness (2026-10-13)
+
+**Status:** harness built and self-tested on a 3-clip MLS Spanish sample and the
+noise clips (not committed; not a measurement). The -0.3 gate has **not** been
+measured on Spanish yet and has not moved.
+
+- `tools/stt-bench/prepare-hf.ts` prepares MLS Spanish (`mls-es`) and Common
+  Voice 17 Spanish (`common-voice-es`, gated, needs `HF_TOKEN`) through the
+  Hugging Face datasets-server `/rows` API, recording the dataset revision the
+  audio came from in `manifest.json`. FLEURS `es_419` keeps its pinned archive.
+- `tools/stt-bench/gate-report.ts` reports, with the app's own
+  `meanTokenLogProb`, `filterHallucination` and `wordErrorRate`: false drops on
+  real speech, the score percentiles and their margin above -0.3, WER of kept
+  versus dropped segments, a threshold sweep, and a noise arm.
+- The recipe ("Is the confidence gate dropping real Spanish speech?") is in
+  `tools/stt-bench/README.md`. Any threshold change goes through an ADR-0023
+  amendment that cites a run.
+
+## Thinking models, PR 1: Gemini chain, override rule, effort `high` (2026-10-13)
+
+**Status:** code done, unit-tested; live measurement pending (spec §7). Spec:
+`docs/specs/2026-10-13-thinking-models-and-timing.md` on the specs branch
+(PR #102); ADR-0039 is on that branch too, not yet on `main`.
+
+- Gemini default is `gemini-3.8-flash` again and the chain is
+  `gemini-3.8-flash` → `gemini-3.5-flash-lite`. `gemini-3.5-flash` had become an
+  alias of `gemini-3.6-flash`, which the old chain also listed, so one backend
+  was tried twice.
+- A profile's Gemini override must be a `gemini-*` id (same prefix rule as
+  OpenAI and Anthropic), and `thinkingLevel` is no longer sent to `gemini-1.*`
+  or `gemini-2.*`, which reject it. Flash-Lite gets nothing at `low` and the
+  level itself at `medium`/`high`.
+- OpenAI default moves to `gpt-6.1-sol` (owner answer, 2026-10-13); fallback
+  stays `gpt-6-luna`.
+- `ProviderRequest.reasoningEffort` accepts `high`, mapped one to one by the
+  Gemini, OpenAI and Anthropic providers. Nothing sends it yet: Explain keeps
+  `medium` until the timing PR, because `high` under today's 20 s per-model
+  budget would be cut off before it speaks.
+
+**Not done:** the timing PR; live Test of `gpt-6.1-sol` and `gemini-3.8-flash`.
+
+## Thinking models, PR 2: thought signatures and the thinking guards (2026-10-13)
+
+**Status:** code done, unit-tested against the real `chat()` engine with a fake
+Gemini client; not yet exercised against the live API. Spec:
+`docs/specs/2026-10-13-thinking-models-and-timing.md` (specs branch, PR #102).
+
+- The Gemini adapter keeps the `thoughtSignature` of each streamed function call
+  and puts it back on the call it replays in the follow-up request. Gemini 3
+  rejects a call without it, so a tool-calling Gemini Ask (`searchProfileNotes`)
+  most likely failed on its second request with a 400 that no fallback model
+  would have cured. Calls Gemini gave no id now get ids that are unique across
+  the run's turns, so two sequential tool calls cannot share a signature.
+- Any `thought: true` part is skipped before the text branch, so turning on
+  thought summaries later cannot leak thinking into an answer.
+- A test feeds the real Anthropic adapter a thinking block and asserts the answer
+  holds only the text block.
+- The local provider drops a leading `<think>…</think>` block and reports an
+  unterminated one as an error. Unreachable with today's Qwen3.5 tiers, which run
+  with `--reasoning off`.
+
+**Not done:** live confirmation that the 400 is gone (the spec's live plan,
+"Thought signature fix": a tool-calling Gemini Ask ends in `ask.finished`).
+
+## Thinking models, PR 3: usage means billed totals (2026-10-13)
+
+**Status:** code done, unit-tested (Anthropic against the real adapter with a fake
+Messages client and, for the production factory, a fake `fetch` under the real
+SDK client); live measurement pending. Spec:
+`docs/specs/2026-10-13-thinking-models-and-timing.md` (specs branch, PR #102);
+ADR-0041 is on that branch, not yet on `main`.
+
+- `ProviderUsage` now states its meaning: `inputTokens` includes cached and
+  cache-written tokens, `outputTokens` includes reasoning. New optional fields
+  `cacheWriteTokens`, `reasoningTokens`, `turns`.
+- Gemini: thinking tokens (`thoughtsTokenCount`) are added to the output count
+  and reported as `reasoningTokens`; they were dropped before.
+- OpenAI: reasoning tokens are mapped. `cacheWriteTokens` stays absent, because
+  the adapter drops `cache_write_tokens` (logged as `null`, never `0`).
+- Anthropic: a thin wrapper around the SDK client fills the input and cache
+  counts a short `message_delta` leaves out from `message_start`
+  (`anthropic-usage.ts`), and `inputTokens` adds cache reads and writes back.
+- A tool-calling run sums every turn instead of keeping the last one; a field
+  is absent unless some turn reported it. `ask.finished`, `explain.finished`
+  and `recap.chunk_finished` log `cacheWriteTokens`, `reasoningTokens` and
+  `turns`, each `null` when absent.
+
+**Not done:** whether Sonnet 5.5 sends the short or the full `message_delta`
+(only a live call shows it); the `partial: true` log marker the spec sketches
+(`turns` counts reporting turns only); ADR-0007 and
+`prompt-caching-verification.test.ts` still carry their Gemini-only thresholds.
+
+## Thinking models, PR 5: key tests need visible text and cover the chain (2026-10-13)
+
+**Status:** code done, unit-tested with fake clients and adapters; not run
+against live keys. Spec: `docs/specs/2026-10-13-thinking-models-and-timing.md`
+(specs branch, PR #102).
+
+- Settings "Test" passes only if visible answer text comes back. Before, a
+  Gemini reply cut off by `maxOutputTokens: 256` (thinking counts toward it) and
+  an Anthropic `max_tokens: 32` stop both counted as success. The ceilings are
+  now 1024, and a cut-off with no text fails with "the model ran out of room
+  before answering".
+- Every model of the provider's chain is tested in parallel (15 s each): the
+  default must answer, a failing fallback shows as a warning under the result
+  ("X is busy right now. It is only used when the main model fails") and does
+  not fail the key. The verification result lists the models tried.
+- New `verify-openai-key.test.ts` (the OpenAI test had none).
+
+**Not done:** a live Test of each provider; the warning wording is the spec's
+suggestion, not yet seen in the UI by the owner.
+
+## Thinking models, PR 6: spending caps and exhausted quota are not retried (2026-10-13)
+
+**Status:** code done, unit-tested; the exact error text a real cap produces has
+not been observed. Spec: `docs/specs/2026-10-13-thinking-models-and-timing.md`
+(specs branch, PR #102), decision D10.
+
+- Gemini: a `429` whose text names a spending cap or spend limit now classifies
+  as `other`, so the fallback model is not tried, and the message says to raise
+  the limit in Google AI Studio instead of "try again shortly".
+- OpenAI: `insufficient_quota` (account out of credit) classifies as `other`,
+  with a message pointing to billing. Ordinary per-model rate limits still move
+  to the next model.
+- The Gemini pattern is narrower than the spec's sketch: it does not match the
+  bare word "billing", because Google's ordinary per-model quota 429 also says
+  "check your plan and billing details".
+
+**Not done:** confirming the real wording of a Gemini spending-cap error; a
+misfire would show in the raw error that ADR-0027 already logs.
+
+## Answer stream reliability, PR 1: abort reaches the network (2026-10-13)
+
+**Status:** code done, unit-tested against fakes; not yet checked live (spec §6
+items 2–4: Stop during thinking closes the Gemini connection within ~1 s).
+
+First PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D1).
+
+- Gemini now receives the abort signal (`config.abortSignal`), stops between
+  chunks once aborted, and ends an aborted call without a `RUN_ERROR` or an
+  error record.
+- `withDeadlines` and the model chain's per-model wait race the abort, so
+  Cancel ends the run without waiting for the provider's next chunk or a
+  deadline.
+- Every way out of a chain attempt aborts it and closes its stream, and
+  `runProviderStream` aborts the provider's signal whenever the run ends, so
+  no abandoned request keeps streaming in the background.
+- `runChat` yields no `done` after an abort (ADR-0034's terminal-after-abort
+  rule); the caller synthesises `cancelled`.
+
+**Known limit:** Google documents that a client-side abort may still be billed
+(accepted by the owner).
+
+## Answer stream reliability, PR 2: renderer run identity (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 item 7:
+cancel before the first word, re-ask at once — the second answer holds only
+its own text and the widget does not drop to idle).
+
+Second PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D8).
+
+- `use-ask` tags every `ask()` with a local run token. A run whose id arrives
+  after a newer `ask()` started is cancelled in main and never becomes the
+  active run; a Cancel clicked before the id arrived is remembered for that
+  run only, so a quick re-ask no longer clears it.
+- `use-ask` drops every event for an `askId` after its first terminal.
+- A rejected `ask:ask` shows `ask.requestFailed`, not the raw error text.
+- The widget's status follows one `askId` at a time; a late terminal from an
+  earlier run no longer resets the run being answered.
+
+## Answer stream reliability, PR 3: main terminal discipline (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 items 1 and
+6: a normal Ask persists and reloads with the same text; closing the session
+mid-answer leaves the row in that session's `events.jsonl` only).
+
+Third PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (items D5 and
+D6, without D7). Implements ADR-0033, except that interrupted rows arrive with
+PR 5.
+
+- `runAsk` writes the evidence and the completed row before it yields `done`;
+  a cancel after the provider finished no longer discards the answer. A failed
+  write ends the run with one `error` ("This answer could not be saved."),
+  never a `done` first, and no outcome row.
+- `runAndBroadcast` latches the first terminal per `askId` (later ones are
+  logged as `ask.extra_terminal`), writes at most one row per `askId`, and
+  broadcasts through a send that skips destroyed windows and never throws —
+  including the `thread:event-appended` send after a successful append.
+- Each Ask writes through the log of the session that was current when it
+  started (`SessionManager.bindCurrentSession`); a write after that session
+  ended fails instead of landing elsewhere.
+- `abortAll()` resolves once in-flight Asks have written their rows, capped
+  at 1 s; session close awaits it before stopping transcription.
+
+## Answer stream reliability, PR 4: the provider stream's terminal contract (2026-10-13)
+
+**Status:** code done, unit-tested against fakes and the real adapters with
+faked clients; not yet checked live (spec §6 items 5, 8 and 12: a forced
+fallback records the answering model and logs `traceId`; a tool-using answer
+reads as two paragraphs; a likely-blocked prompt shows "declined" with no
+second attempt). OpenAI's `incomplete`/`max_output_tokens` mapping was read
+in `@tanstack/openai-base@0.12.3` and is covered by a scripted test, not by
+the live API.
+
+Fourth PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (items D2,
+D3, D4, D12). With PR 1, implements ADR-0034.
+
+- `done` carries `model`, the model whose attempt answered; `error` carries it
+  when an attempt was running. The evidence snapshot, the `ask` event (new
+  optional `modelId`), the explanation and the recap record it instead of the
+  requested model.
+- A completion with no text and no tool call is an `error`: `empty` (moves to
+  the next model of the same provider) or `blocked` (Gemini safety/recitation
+  finishes and prompt blocks, OpenAI content filter; not retried). A
+  truncation with text is a `done` with `finishReason: "length"` for every
+  provider (Anthropic `max_tokens` is no longer shown as an outage), recorded
+  on the `ask` event and shown with a "Cut off at the model's length limit."
+  note. `runAsk` refuses to persist an empty `done` as a last line.
+- Tool turns are separated by a paragraph break, sent as a delta too.
+- `ProviderRequest.traceId` (the `askId`/`explanationId`/`recapId`) is on
+  `provider.fallback`, on `provider.answered_by` (now logged on every
+  terminal after a fallback, with `outcome`) and on the adapters' raw error
+  records; `traceId` and `outcome` join the redaction vocabulary.
+
+**Known limit:** an Anthropic refusal with no text is classified `empty`
+(retried once on Haiku), since the adapter reports it as a normal finish.
+
+## Answer stream reliability, PR 5: interrupted answers are kept (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 items 3, 6
+and 11: Stop mid-answer keeps the text labelled "Answer stopped." across a
+reload with no Explain; a session closed mid-answer leaves the interrupted
+row in that session).
+
+Fifth PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D7).
+Implements ADR-0032, and with PR 3 completes ADR-0033.
+
+- When a run ends without the provider's `done` after text was shown (Stop,
+  session close, the overall deadline, or a provider error), `runAsk` writes
+  an `ask` row with exactly the text it yielded and
+  `outcome: { kind: "interrupted", phase: "answer", cause }`, no evidence and
+  no sources, before the terminal. `ask.ipc.ts` then writes no outcome row.
+- The thread renders it like an answer plus a cause line, with no Explain,
+  no source badges and no answer navigation; `runExplain` refuses any parent
+  with an outcome. Transcript export writes `**A (interrupted)**`; the Answers
+  tab lists it with an "Interrupted" label (and counts it in its badge).
+- The streaming row shows **Stop**, wired to the existing cancel. The panel
+  keeps a partly answered row on screen instead of dropping it and does not
+  put the question back in the input; a full answer whose save failed stays
+  on screen marked "This answer could not be saved."
+
+## Answer stream reliability, PR 6: only friendly errors reach the UI (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 item 10:
+stop the local server mid-answer, the row shows a friendly sentence, never
+`local-provider: …`).
+
+Sixth PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D9;
+applies ADR-0027 further and lifts its non-goal on `local-provider.ts`).
+
+- The local provider and local reasoning log the raw cause
+  (`local.chatStream`, `local.start`) and show one of five product sentences
+  (`reasoning/local-errors.ts`): model not set up, text-only model, could not
+  start, returned an error, connection lost.
+- An unexpected exception in an Ask run is broadcast as a fixed sentence; the
+  raw error was already logged.
+- The OpenAI and Anthropic classifiers read structured fields only — the
+  adapter's code or HTTP status, the status at the start of the SDK message,
+  Anthropic's error-body `type` — never a bare word or number in the prose. A
+  `400`/`invalid_request_error` is always `other`, so it no longer moves the
+  chain.
+- Each provider exposes its closed set of friendly sentences, and a test
+  drives raw failures through each provider and checks every shown message is
+  in that set.
+
+## Answer stream reliability, PR 7: the digest stream gets a signal and deadlines (2026-10-13)
+
+**Status:** code done, unit-tested; not checked live (no checklist item; quit
+the app during a digest and see the session stay `pending` for the next
+launch).
+
+Seventh PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D10).
+
+- `withDeadlines` moved to `@invisible-assistant/overlay-core/stream-deadlines`
+  (pure, unchanged); `ask-deadlines.ts` re-exports it.
+- The digest's provider call gets a run signal and the same deadline wrapper
+  as an Ask. Its values are provisional and equal to Explain's (60 s first
+  word, 120 s overall) until the thinking-models spec sets the digest's own.
+  A timeout or an abort ends the attempt as a recorded failure (status stays
+  `pending`, so the attempt cap and resume still apply), never a hang.
+- `collectProviderResponse` takes an optional signal and throws
+  `ProviderCancelledError` instead of "stream ended without a terminal" when
+  it was aborted.
+- `SessionManager` owns one controller per detached digest run and
+  `abortDigests()` stops them; app quit calls it.
+
+## Answer stream reliability, PR 8: render cost of a streamed answer (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 item 9: a
+long answer streams smoothly and typing in the composer does not lag).
+
+Eighth and last PR of `docs/specs/2026-10-13-answer-stream-reliability.md`
+(item D11).
+
+- Main coalesces consecutive text deltas and flushes every 50 ms, or at once
+  before any other event; the first word still goes out immediately. A batch
+  is the concatenation of its deltas, so `done.text` still equals what was
+  shown.
+- Deltas and tool events go to the panel window only; every window still gets
+  a run's first event and its terminal, which is all the widget reads. With
+  no panel window, everything goes to every window as before.
+- Measured before memoising: a jsdom baseline test streams a 2,000-word answer
+  in 100 batches into a 20-row thread. It took ~540 ms in total (~5 ms per
+  update, well inside the 50 ms batch interval), and only the streaming row
+  re-rendered, so `AnswerMarkdown` was not split into memoised blocks. The
+  test keeps that baseline with a loose ceiling.
+
+## Transcription reliability: code-review fixes (2026-10-13)
+
+**Status:** code done, unit-tested; nothing here was run in the live app.
+Fixes the confirmed findings of a review of the merged reliability stack
+(#107 → #128). Spec: `docs/specs/2026-10-13-transcription-reliability.md`.
+
+- **Gaps for inputs that never come back.** Stop, Pause and the end of a run
+  now write a gap for every channel still lost, and for a replacement input
+  that never delivered its first frame. Before, only a recovered input wrote one.
+- **A failed rebuild keeps retrying.** After wake, a channel the rebuild cannot
+  reach is marked lost and re-acquired with the usual backoff. If none comes
+  back, capture stays running, so the mic row and picker stay usable. A first
+  Start that reaches nothing still stays stopped, and Start is the retry.
+- **Health is not `live` without frames.** Health is `starting` until capture
+  has reported, and while a wanted channel is still being acquired (ADR-0035
+  point 3). The widget no longer reads a `stopped` health as "Listening": it
+  shows "Not listening" / "Sin escuchar", and a `paused` health shows Paused.
+- **Never pinned to Chromium's `default` alias.** A track that reports
+  `default` is resolved to the real input, by `groupId` first and then by
+  label. If neither matches, nothing is pinned, and a
+  `capture.micPinUnresolved` record is logged. The picker and the
+  device-presence check now read the same list of real inputs.
+- **Switching microphones clears the old failure.** A refused or failed
+  microphone no longer reports `denied` once a working one is switched in.
+- **Stall timestamps.** When frames resume on the same input after a stall,
+  its clock is moved forward by the length of the hole. Speech after the stall
+  is no longer stamped early by that length.
+- **A decode that failed because the engine died is handed back.** It is
+  retried once on the next engine process instead of being dropped as
+  `decode-failed`. This also covers the socket error reaching main before the
+  exit (500 ms grace).
+- Minors: one shared list of implemented transcription modes (main, Home and
+  Settings). `prepare-hf.ts` sends `HF_TOKEN` only to Hugging Face hosts and
+  writes real clip durations. The echo filter's Dice score is logged
+  (`transcription.echoScored`) for every microphone turn.
+- ADR-0035/0036/0037 and the spec now say accepted and implemented, with the
+  PR numbers.
+
+**Not done / not verified:** whether Chromium really reports `default` as a
+microphone's device id, and what the AirPods and sleep/wake cases do on real
+hardware. The spec's §6 checklist is still entirely unrun.
+
+## History can retry a stuck summary, one or all (2026-10-07)
+
+**Branch:** `queue-83-digest-retry-for-pending-with-error-sess` (work-queue
+ticket #83, from Linear NIW2-119).
+**Status:** implemented; closes two "Not done" lines of the 2026-09-24 entry
+and the two non-goals of ADR-0019 (noted there).
+
+### What was wrong
+
+ADR-0019 made the History badge honest about a `pending` digest carrying a
+`lastError` ("Waiting to retry…"), but the only way back was gated to
+`failed`/`refused`, so a session stuck below the cap had no button at all. And
+the 12 sessions at `attempts: 3` each needed a separate "Generate summary".
+
+### What was built
+
+- **`digestAwaitsRetry` (`shared/types/session.ts`)** — one predicate, used
+  by the renderer's count and main's bulk selection: `failed`, or `pending`
+  with a recorded error. Never `refused`: a confidential profile refuses
+  identically every time.
+- **`SessionManager.generateDigest` respects the cap instead of bypassing
+  it.** A `pending`-with-error digest below the cap is run as-is, spending
+  one of the attempts D24 already allows it; a terminal digest, or a
+  `pending` mark already at the cap (a crash mid-last-attempt), is reset to a
+  fresh cycle first, because that click _is_ D24's "way back".
+- **`SessionManager.redigestFailedSessions`** + `session:redigest-failed` —
+  queues every session `digestAwaitsRetry` selects, answers instantly with the
+  ids, and runs them **one after another** so a dozen stuck sessions never
+  fire a dozen concurrent model calls. Each reset happens right before its
+  own run, so a session still waiting keeps reading `failed`, and an app quit
+  mid-way leaves the rest eligible for another click.
+- **`runSessionDigest` drops the previous `lastError` from the attempt
+  mark.** While an attempt runs, `pending` with no error is the state; the
+  retry's own error replaces it if it fails. Without this a running retry
+  still badged "Waiting to retry…".
+- **History** — "Retry summary" in the detail card for a `pending`-with-error
+  digest ("Generate summary" stays for terminal ones; nothing for a digest
+  genuinely in flight), and "Retry all N failed summaries" above the list,
+  shown only when N > 0, busy ("Retrying k of N…") until every queued id has
+  reported back over `digest-finished`. The list also refreshes on
+  `digest-started`, so a retry flips to "Summarizing…" the moment it begins.
+
+### Verification
+
+- `bun run verify` (root): exit 0 — 1213 tests at the original commit; after
+  the 2026-10-13 merge with main, overlay-core 544 and desktop 1546 passing
+  (2 skipped).
+- New tests: the attempt mark clears the stale error and records its own
+  (`digest.test.ts`); a pending-with-error retry keeps its attempt count while
+  an at-cap pending mark is reset; the bulk run queues exactly the failed and
+  pending-with-error sessions, sequentially, with max concurrency 1
+  (`session-manager.test.ts`); the IPC answer lists the queued ids
+  (`session.ipc.test.ts`); the History buttons appear for the right states,
+  call the right seam, and the bulk one stays busy until both outcomes land
+  (`history-page.test.tsx`).
+
+### Merged with main (2026-10-13) and the cancellation rule
+
+- Merged `origin/main` (answer-stream, thinking and transcription stacks).
+  Conflicts were additive: `session-manager.ts` imports and
+  `shared/types/index.ts` exports keep both `digestAwaitsRetry` and
+  `readSessionSettings`; `digest.test.ts` keeps both sides' tests; this entry
+  sits after main's sections.
+- The manual retry and the bulk re-digest already run through
+  `runDigestDetached`, so they share the automatic digest's `AbortSignal` and
+  deadlines. `abortDigests()` (app quit) now also sets a quitting flag: the
+  bulk loop stops before its next session and a queued run does not start.
+- **Owner decision:** a cancelled attempt (app quit) does not consume a D24
+  attempt. `runSessionDigest` restores the pre-attempt mark (status,
+  attempts, lastError) when the provider call ends in `ProviderCancelledError`
+  without a deadline; timeouts and other errors count as before. Tests in
+  `digest.test.ts` (refund on cancel, no flip to `failed` on the last
+  attempt, genuine failure still counted) and `session-manager.test.ts`
+  (bulk runs get the abortable signal, quit stops the loop). Amendment in
+  ADR-0019.
+- **Audit fixes (same day):**
+  - `generateDigest` and the bulk loop skip a session whose digest is in
+    flight _before_ any reset (a running 3rd attempt, `{pending, 3}`, used to
+    be reset to 0, granting extra attempts and a wrong refund). Tests: a
+    second Retry and the bulk loop both leave the mark untouched.
+  - `resumePendingDigests` settles an at-cap `pending` mark with nothing
+    running as `failed` (`DIGEST_INTERRUPTED_MESSAGE`, keeping any existing
+    error), so Retry and Retry-all cover it. Test in `session-manager.test.ts`.
+  - History's bulk button cannot stay busy: finishes that arrive before the
+    IPC reply are remembered and dropped from the queue, and main reports a
+    queued id whose session vanished as `skipped`/`not-found`. (A session
+    skipped because it is running retires when its own run reports back.)
+    Renderer test for the finish-before-reply race.
+  - `runSessionDigest` records a throwing `resolveProvider` as a failed
+    attempt instead of leaving `pending` with no error. Test in
+    `digest.test.ts`.
+
+### Not done
+
+- Not verified against a real model on this machine: the digest call itself
+  is faked in every test, as it was in the 2026-09-24 entry.
+- A `pending` mark at the cap with no error (crash mid-last-attempt) is
+  handled in main but still badges "Summarizing…" with no button in History;
+  no stored session is known to be in that state.
+
+## One React and one Vite across the workspace (2026-10-07)
+
+**Status:** done; `bun run verify` green.
+
+Closes the duplicate-dependency bug the landing-site entries above flagged
+twice ("A real bug found along the way", and the `tsc` note in "The
+restructuring the merge required").
+
+- `react` and `react-dom` now live in the root catalog (`19.2.3`). Every
+  workspace package that declared them — `apps/desktop`, `apps/web-hono`,
+  `packages/web-ui`, and the `peerDependencies` of `packages/i18n` and
+  `packages/web-ui` — uses `catalog:`. The loose `^19` peer was what bun's
+  isolated linker resolved to `19.2.4` for i18n's own `node_modules`; with the
+  peer pinned, `bun pm ls --all` shows a single `react@19.2.3`.
+- The `resolve.dedupe: ["react", "react-dom"]` + `test.server.deps.inline:
+  [/use-intl/]` workaround is gone from `apps/web-hono/vitest.config.ts`,
+  `apps/desktop/vitest.config.ts` (renderer project) and
+  `apps/desktop/electron.vite.config.ts`. The 57 renderer test files and the
+  web-hono tests, which mount `<I18nProvider>`, pass without it, and the
+  built renderer bundle carries one React. `packages/web-ui/vitest.config.ts`
+  keeps its own `dedupe` — that one is about the package's bundled `dist/`
+  copy and `@base-ui/react`, a different problem.
+- Catalog `vite` moved `7.3.0` → `7.3.1`, the patch `vitest` already
+  depended on, so the two no longer disagree. Catalog `@tailwindcss/vite`
+  moved `4.1.8` → `4.1.18` (matching the `tailwindcss` catalog entry): `4.1.8`
+  only accepted `vite ^5 || ^6`, so it pulled a nested `vite@6.4.1`.
+- `apps/web-hono` has a `check-types` script (`tsc --noEmit`) and it passes,
+  which the version split used to prevent (`vitest/config`'s `defineConfig`
+  and `@vitejs/plugin-react` saw structurally different `Plugin` types).
+
+### Not done
+
+- `apps/documentation`'s Astro 5 (`astro@5.18.x`) hard-depends on
+  `vite ^6.4.1`, so one nested `vite@6.4.1` remains under `astro/` in the
+  lockfile. It is private to that app and does not reach any other module
+  graph or type-check. Removing it means moving the docs site to Astro 6+ (and
+  the matching Starlight), a separate migration.
 
 ## First-run setup wizard (2026-10-07, NIW2-81)
 

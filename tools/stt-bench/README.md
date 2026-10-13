@@ -76,7 +76,7 @@ Every tool speaks two file formats, so any fixture works with any engine:
   `prepare-librispeech.ts` (a public corpus) or `make-noise-clips.ts`
   (synthetic non-speech).
 - **A results file** — one JSON line per segment: `{engine, file, startMs,
-durationMs, elapsedMs, text, …}`. Produced by the runners, consumed by
+  durationMs, elapsedMs, text, …}`. Produced by the runners, consumed by
   `score.ts`.
 
 Cutting a recording the way the app cuts it is the point. A whole-file
@@ -86,22 +86,24 @@ noise-only segment.
 
 ## Tools
 
-| File                     | What it does                                                                                                                                                        |
+| File | What it does |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| `fetch-corpus.sh`        | Downloads a public corpus and verifies it against a pinned SHA-256. Every measurement starts here.                                                                  |
-| `manifest.ts`            | Fingerprints a prepared corpus (`manifest.json`, one `corpusDigest`), so a rebuild can be proved identical rather than assumed.                                     |
-| `environment.ts`         | Records the machine, tool versions and **model file hashes** a run was taken on.                                                                                    |
-| `prepare-fleurs.ts`      | Turns a FLEURS language into a segments directory; `--pair-with` selects the same sentences in two languages.                                                       |
-| `engines.sh`             | Starts/stops throwaway `whisper-server` and sherpa-onnx servers on spare ports. `--parakeet-model-dir` compares two checkpoints in one session.                     |     |
-| `segment.ts`             | Cuts a WAV into segments with the app's own VAD; `--silence-ms`, `--pre-roll-ms`, `--max-seconds` explore other cuts.                                               |
-| `make-noise-clips.ts`    | Writes deterministic silence/noise/typing/knock clips — the hallucination fixtures.                                                                                 |
-| `prepare-librispeech.ts` | Turns LibriSpeech into a segments directory with an exact reference.                                                                                                |
-| `run-whisper.ts`         | Posts each segment to whisper-server, with the app's own request shape.                                                                                             |
-| `run-parakeet.ts`        | Sends each segment to the sherpa-onnx websocket server (**preferred**: no extra dependency, and it is the path the app would use).                                  |
-| `run-parakeet.cjs`       | The same through the `sherpa-onnx-node` addon, for decode cost without a socket. Needs `npm i sherpa-onnx-node` in a scratch directory; cannot run inside Electron. |
-| `sherpa-ws-client.ts`    | The websocket wire format, shared by the runner and the probe.                                                                                                      |
-| `provisional-probe.ts`   | Re-decodes an open segment every N ms: what a provisional "grey" caption layer would cost, deliver and revise.                                                      |
-| `score.ts`               | WER (the app's own `wordErrorRate`), proper nouns, negations, latency percentiles, and words invented over a silent tail.                                           |
+| `fetch-corpus.sh` | Downloads a public corpus and verifies it against a pinned SHA-256. Every measurement starts here. |
+| `manifest.ts` | Fingerprints a prepared corpus (`manifest.json`, one `corpusDigest`), so a rebuild can be proved identical rather than assumed. |
+| `environment.ts` | Records the machine, tool versions and **model file hashes** a run was taken on. |
+| `prepare-fleurs.ts` | Turns a FLEURS language into a segments directory; `--pair-with` selects the same sentences in two languages. |
+| `engines.sh` | Starts/stops throwaway `whisper-server` and sherpa-onnx servers on spare ports. `--parakeet-model-dir` compares two checkpoints in one session. | |
+| `segment.ts` | Cuts a WAV into segments with the app's own VAD; `--silence-ms`, `--pre-roll-ms`, `--max-seconds` explore other cuts. |
+| `make-noise-clips.ts` | Writes deterministic silence/noise/typing/knock clips — the hallucination fixtures. |
+| `prepare-librispeech.ts` | Turns LibriSpeech into a segments directory with an exact reference. |
+| `run-whisper.ts` | Posts each segment to whisper-server, with the app's own request shape. |
+| `run-parakeet.ts` | Sends each segment to the sherpa-onnx websocket server (**preferred**: no extra dependency, and it is the path the app would use). |
+| `run-parakeet.cjs` | The same through the `sherpa-onnx-node` addon, for decode cost without a socket. Needs `npm i sherpa-onnx-node` in a scratch directory; cannot run inside Electron. |
+| `sherpa-ws-client.ts` | The websocket wire format, shared by the runner and the probe. |
+| `provisional-probe.ts` | Re-decodes an open segment every N ms: what a provisional "grey" caption layer would cost, deliver and revise. |
+| `score.ts` | WER (the app's own `wordErrorRate`), proper nouns, negations, latency percentiles, and words invented over a silent tail. |
+| `prepare-hf.ts` | Turns a slice of a public Hugging Face speech dataset (MLS Spanish, Common Voice Spanish) into a segments directory, through the datasets-server `/rows` API. |
+| `gate-report.ts` | Measures the `low-token-confidence` gate on real speech: false drops, the score distribution and its margin above -0.3, a threshold sweep, and a noise arm. |
 
 ## Recipes
 
@@ -158,6 +160,61 @@ tools/stt-bench/engines.sh start parakeet --port 18200
 tools/stt-bench/engines.sh start parakeet --port 18201 --parakeet-model-dir parakeet-tdt-0.6b-v2-int8
 bun tools/stt-bench/run-whisper.ts .stt-bench/fleurs-es --language es > .stt-bench/fleurs-es-whisper.jsonl
 ```
+
+### Is the confidence gate dropping real Spanish speech?
+
+The gate drops any segment whose mean token log-prob is below -0.3
+(`transcript-filter.ts`). That number came from twelve English clips
+(ADR-0023), and the 2026-10-13 transcription reliability spec (D11) forbids
+moving it until it is measured on Spanish. Every segment of a speech corpus
+is real speech, so every drop on one is a false drop; the noise clips are the
+other side of the trade-off. Three public Spanish corpora, all permissively
+licensed:
+
+| Corpus                   | How                                                                     | Licence   |
+| ------------------------ | ----------------------------------------------------------------------- | --------- |
+| FLEURS `es_419`          | `fetch-corpus.sh fleurs es_419` + `prepare-fleurs.ts` (archive pinned)  | CC-BY-4.0 |
+| Multilingual LibriSpeech | `prepare-hf.ts mls-es` (read audiobooks, long utterances)               | CC-BY-4.0 |
+| Common Voice 17 `es`     | `prepare-hf.ts common-voice-es` — gated: accept its terms, set HF_TOKEN | CC0-1.0   |
+
+```sh
+# 1. Corpora (audio stays under .stt-bench/, never committed)
+tools/stt-bench/fetch-corpus.sh fleurs es_419
+bun tools/stt-bench/prepare-fleurs.ts es_419 .stt-bench/gate-fleurs-es --limit 200
+bun tools/stt-bench/prepare-hf.ts mls-es .stt-bench/gate-mls-es --limit 200
+HF_TOKEN=hf_… bun tools/stt-bench/prepare-hf.ts common-voice-es .stt-bench/gate-cv-es --limit 200
+bun tools/stt-bench/make-noise-clips.ts .stt-bench/noise
+
+# 2. One Parakeet server, every corpus through it
+tools/stt-bench/engines.sh start parakeet
+for c in gate-fleurs-es gate-mls-es gate-cv-es noise; do
+  bun tools/stt-bench/run-parakeet.ts .stt-bench/$c > .stt-bench/$c-parakeet.jsonl
+done
+tools/stt-bench/engines.sh stop all
+
+# 3. The report, per corpus, with the noise arm beside it
+for c in gate-fleurs-es gate-mls-es gate-cv-es; do
+  bun tools/stt-bench/gate-report.ts .stt-bench/$c-parakeet.jsonl .stt-bench/$c/reference.txt \
+    --noise .stt-bench/noise-parakeet.jsonl
+done
+```
+
+Read three numbers: the **false-drop rate** at -0.3, the **margin** of the 5th
+percentile of real speech above -0.3, and, in the sweep, the threshold where
+real speech starts being dropped against the one where noise stops being
+caught. `--json` prints everything, including the dropped files and their WER.
+If dropped segments transcribe about as well as kept ones, the gate is eating
+real words.
+
+Quote each corpus's `corpusDigest`, the `revisions` that `prepare-hf.ts`
+records, and `environment.ts` beside any number. Change the threshold, or make
+it per channel, only through an ADR-0023 amendment that cites such a run.
+
+Limits, deliberately stated: none of these corpora is call audio, Spanglish,
+speakers-versus-headphones echo or the owner's microphone. A small
+owner-recorded set stays a later, optional step. MLS utterances run longer
+than the app's 12 s cut, so their scores are per utterance; cut them with
+`segment.ts` first when that matters.
 
 ### Does it invent words from noise?
 

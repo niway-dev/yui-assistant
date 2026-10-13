@@ -1,16 +1,21 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
+import {
+  DIGEST_INTERRUPTED_MESSAGE,
+  DIGEST_MAX_ATTEMPTS,
+  type DigestRunOutcome,
+} from "@invisible-assistant/overlay-core/digest";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import {
   readSessionMetadata,
   updateSessionMetadata,
+  type SessionDigestState,
 } from "@invisible-assistant/overlay-core/session-store";
 import { createSession } from "@invisible-assistant/overlay-core/session-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSettings, CurrentSession, SessionSettings } from "@shared/types";
-import { DEFAULT_LLM_MODEL_ID } from "@shared/types";
+import { DEFAULT_LLM_MODEL_ID, digestAwaitsRetry } from "@shared/types";
 import {
   buildAskProviderResolver,
   buildDigestProviderResolver,
@@ -131,6 +136,17 @@ describe("readStoredSessionSettings", () => {
       ...DEFAULTS,
       reasoningMode: "local-llama",
       localReasoningModelId: "qwen3.5-4b-instruct",
+    });
+  });
+
+  it("reads a pre-ADR-0025 session's own reasoning mode through its retired transcription mode", async () => {
+    const handle = await createSession(sessionsRoot, {
+      profileSlug: "interview",
+      settings: { ...DEFAULTS, transcriptionMode: "local-whisper", reasoningMode: "local-llama" },
+    });
+    expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toMatchObject({
+      transcriptionMode: "local-parakeet",
+      reasoningMode: "local-llama",
     });
   });
 
@@ -414,6 +430,30 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     ]);
   });
 
+  it("bindCurrentSession writes into the session current when it was bound, and refuses once that session is gone (ADR-0033)", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async () => ({ kind: "complete", summary: "x" }) satisfies DigestRunOutcome,
+    });
+    await manager.startSession("interview");
+    const bound = manager.bindCurrentSession();
+
+    await bound.eventLog.append({ t: 1, kind: "speech", speaker: "them", text: "first" });
+    expect(bound.getSessionDir()).toBe(manager.getSessionDir());
+
+    await manager.closeSession();
+    await manager.startSession("meeting");
+
+    await expect(
+      bound.eventLog.append({ t: 2, kind: "speech", speaker: "them", text: "late" }),
+    ).rejects.toThrow(/no longer active/);
+    expect(bound.getSessionDir()).toBeNull();
+    await expect(manager.eventLog.readAll()).resolves.toEqual([]);
+  });
+
   it("eventLog.append throws a clear error when no session is active", async () => {
     const manager = new SessionManager({
       sessionsRoot,
@@ -524,6 +564,27 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
     // The digest was genuinely fired (fire-and-forget), not merely skipped —
     // proving this is real detachment, not an accidental no-op.
     expect(digestWasStarted).toBe(true);
+  });
+
+  it("abortDigests aborts the signal of an in-flight digest (spec D10: app quit)", async () => {
+    let digestSignal: AbortSignal | undefined;
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: (_sessionId, deps) => {
+        digestSignal = deps.signal;
+        return new Promise<DigestRunOutcome>(() => {});
+      },
+    });
+    await manager.startSession("interview");
+    await manager.closeSession();
+    await Promise.resolve();
+
+    expect(digestSignal?.aborted).toBe(false);
+    manager.abortDigests();
+    expect(digestSignal?.aborted).toBe(true);
   });
 
   it("onDigestStarted fires synchronously-soon after close, without waiting for the digest to finish", async () => {
@@ -728,5 +789,373 @@ describe("SessionManager — generateDigest (D24's own manual 'Generate summary'
     });
     await manager.generateDigest("does-not-exist");
     expect(runDigest).not.toHaveBeenCalled();
+  });
+
+  // History's "Retry summary" for a pending-with-error digest: D24 already
+  // allows this session more attempts, so the retry spends one of them
+  // instead of handing out a fresh cycle — the attempt count is the proof.
+  it("retries a pending-with-error digest below the cap WITHOUT resetting its attempt count", async () => {
+    const handle = await createSession(sessionsRoot, { profileSlug: "interview" });
+    await updateSessionMetadata(sessionsRoot, handle.sessionId, (current) => ({
+      ...current,
+      endedAt: 2000,
+      digest: { status: "pending", attempts: 2, lastError: "No Gemini API key is configured yet" },
+    }));
+
+    const seenAttempts: number[] = [];
+    let finished!: () => void;
+    const done = new Promise<void>((resolve) => {
+      finished = resolve;
+    });
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async (sessionId) => {
+        seenAttempts.push((await readSessionMetadata(sessionsRoot, sessionId))!.digest.attempts);
+        return { kind: "complete", summary: "retried" };
+      },
+      onDigestFinished: () => finished(),
+    });
+
+    await manager.generateDigest(handle.sessionId);
+    await done;
+
+    expect(seenAttempts).toEqual([2]);
+  });
+
+  it("resets a pending mark already AT the cap (a crash mid-last-attempt) so the retry can run at all", async () => {
+    const handle = await createSession(sessionsRoot, { profileSlug: "interview" });
+    await updateSessionMetadata(sessionsRoot, handle.sessionId, (current) => ({
+      ...current,
+      endedAt: 2000,
+      digest: { status: "pending", attempts: 3 },
+    }));
+
+    const seenAttempts: number[] = [];
+    let finished!: () => void;
+    const done = new Promise<void>((resolve) => {
+      finished = resolve;
+    });
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async (sessionId) => {
+        seenAttempts.push((await readSessionMetadata(sessionsRoot, sessionId))!.digest.attempts);
+        return { kind: "complete", summary: "retried" };
+      },
+      onDigestFinished: () => finished(),
+    });
+
+    await manager.generateDigest(handle.sessionId);
+    await done;
+
+    expect(seenAttempts).toEqual([0]);
+  });
+});
+
+describe("SessionManager — redigestFailedSessions (the bulk way back for the back catalogue)", () => {
+  async function storedSession(
+    profileSlug: string,
+    startedAt: number,
+    digest: SessionDigestState,
+  ): Promise<string> {
+    const handle = await createSession(sessionsRoot, { profileSlug, startedAt });
+    await updateSessionMetadata(sessionsRoot, handle.sessionId, (current) => ({
+      ...current,
+      endedAt: startedAt + 1,
+      digest,
+    }));
+    return handle.sessionId;
+  }
+
+  it("queues exactly the failed and pending-with-error sessions — never complete, refused, or genuinely in-flight ones — and runs them one after another, each reset only when it needs to be", async () => {
+    const failed = await storedSession("a", 5000, {
+      status: "failed",
+      attempts: 3,
+      lastError: "boom",
+    });
+    const pendingWithError = await storedSession("b", 4000, {
+      status: "pending",
+      attempts: 1,
+      lastError: "boom",
+    });
+    await storedSession("c", 3000, { status: "complete", attempts: 1, completedAt: 3001 });
+    await storedSession("d", 2000, { status: "refused", attempts: 1, lastError: "confidential" });
+    await storedSession("e", 1000, { status: "pending", attempts: 1 });
+
+    const order: { sessionId: string; attempts: number }[] = [];
+    let concurrent = 0;
+    let maxConcurrent = 0;
+    const finished: string[] = [];
+    let allDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      allDone = resolve;
+    });
+
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async (sessionId) => {
+        concurrent += 1;
+        maxConcurrent = Math.max(maxConcurrent, concurrent);
+        order.push({
+          sessionId,
+          attempts: (await readSessionMetadata(sessionsRoot, sessionId))!.digest.attempts,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        concurrent -= 1;
+        return { kind: "complete", summary: "bulk" };
+      },
+      onDigestFinished: (sessionId) => {
+        finished.push(sessionId);
+        if (finished.length === 2) allDone();
+      },
+    });
+
+    const queued = await manager.redigestFailedSessions();
+    expect(queued).toEqual([failed, pendingWithError]);
+
+    await done;
+    // Sequential, in the order queued; the terminal one was reset (attempts
+    // back at 0), the pending-with-error one kept its count (D24).
+    expect(order).toEqual([
+      { sessionId: failed, attempts: 0 },
+      { sessionId: pendingWithError, attempts: 1 },
+    ]);
+    expect(maxConcurrent).toBe(1);
+  });
+
+  it("gives every bulk run the same abortable signal as an automatic digest, and stops the loop when the app quits", async () => {
+    const first = await storedSession("a", 5000, { status: "failed", attempts: 3, lastError: "x" });
+    const second = await storedSession("b", 4000, {
+      status: "pending",
+      attempts: 1,
+      lastError: "x",
+    });
+
+    const started: string[] = [];
+    let firstSignal: AbortSignal | undefined;
+    let firstStarted!: () => void;
+    const firstRunning = new Promise<void>((resolve) => {
+      firstStarted = resolve;
+    });
+    let finishedCount = 0;
+    let firstDone!: () => void;
+    const firstFinished = new Promise<void>((resolve) => {
+      firstDone = resolve;
+    });
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: (sessionId, deps) => {
+        started.push(sessionId);
+        firstSignal = deps.signal;
+        firstStarted();
+        return new Promise<DigestRunOutcome>((resolve) => {
+          deps.signal?.addEventListener("abort", () =>
+            resolve({ kind: "error", message: "cancelled" }),
+          );
+        });
+      },
+      onDigestFinished: () => {
+        finishedCount += 1;
+        firstDone();
+      },
+    });
+
+    await expect(manager.redigestFailedSessions()).resolves.toEqual([first, second]);
+    await firstRunning;
+    expect(firstSignal?.aborted).toBe(false);
+
+    manager.abortDigests();
+    await firstFinished;
+    // Let the loop take its next turn: it must not start the second session.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(firstSignal?.aborted).toBe(true);
+    expect(started).toEqual([first]);
+    expect(finishedCount).toBe(1);
+    const untouched = await readSessionMetadata(sessionsRoot, second);
+    expect(untouched?.digest).toEqual({ status: "pending", attempts: 1, lastError: "x" });
+  });
+
+  it("skips a queued session whose digest started running meanwhile, without resetting its mark", async () => {
+    const head = await storedSession("a", 5000, { status: "failed", attempts: 3, lastError: "x" });
+    const running = await storedSession("b", 4000, {
+      status: "pending",
+      attempts: 1,
+      lastError: "x",
+    });
+    const started: string[] = [];
+    const gates = new Map<string, () => void>();
+    const gateFor = (id: string): Promise<void> =>
+      new Promise<void>((resolve) => gates.set(id, resolve));
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async (sessionId) => {
+        started.push(sessionId);
+        if (sessionId === running) {
+          // What the real runSessionDigest does when its last attempt starts.
+          await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+            ...current,
+            digest: { status: "pending", attempts: DIGEST_MAX_ATTEMPTS },
+          }));
+        }
+        await gateFor(sessionId);
+        return { kind: "complete", summary: "x" };
+      },
+    });
+
+    await expect(manager.redigestFailedSessions()).resolves.toEqual([head, running]);
+    await vi.waitFor(() => expect(started).toEqual([head]));
+    // While the loop is parked on `head`, `running` starts on its own (an
+    // automatic resume): its mark is a genuine last attempt, {pending, cap}.
+    await manager.generateDigest(running);
+    await vi.waitFor(async () =>
+      expect((await readSessionMetadata(sessionsRoot, running))!.digest.attempts).toBe(
+        DIGEST_MAX_ATTEMPTS,
+      ),
+    );
+    gates.get(head)!();
+    // The loop reaches `running`: it must skip, not reset it to attempts 0.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(started).toEqual([head, running]);
+    const mark = (await readSessionMetadata(sessionsRoot, running))!.digest;
+    expect(mark).toEqual({ status: "pending", attempts: DIGEST_MAX_ATTEMPTS });
+    gates.get(running)!();
+  });
+
+  it("answers a queued id whose session vanished, so a waiting renderer is never stranded", async () => {
+    const first = await storedSession("a", 5000, { status: "failed", attempts: 3, lastError: "x" });
+    const gone = await storedSession("b", 4000, { status: "failed", attempts: 3, lastError: "x" });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const finished: Array<{ sessionId: string; outcome: DigestRunOutcome }> = [];
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async () => {
+        await gate;
+        return { kind: "complete", summary: "x" };
+      },
+      onDigestFinished: (sessionId, outcome) => finished.push({ sessionId, outcome }),
+    });
+    await expect(manager.redigestFailedSessions()).resolves.toEqual([first, gone]);
+    // The loop is parked on the first session; the second vanishes meanwhile.
+    await rm(join(sessionsRoot, gone), { recursive: true, force: true });
+    release();
+
+    await vi.waitFor(() =>
+      expect(finished).toEqual([
+        { sessionId: first, outcome: { kind: "complete", summary: "x" } },
+        { sessionId: gone, outcome: { kind: "skipped", reason: "not-found" } },
+      ]),
+    );
+  });
+
+  it("queues nothing when no digest awaits a retry", async () => {
+    await storedSession("c", 3000, { status: "complete", attempts: 1, completedAt: 3001 });
+    const runDigest = vi.fn(async () => ({ kind: "complete", summary: "x" }) as DigestRunOutcome);
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest,
+    });
+
+    await expect(manager.redigestFailedSessions()).resolves.toEqual([]);
+    expect(runDigest).not.toHaveBeenCalled();
+  });
+});
+
+describe("SessionManager — a running last attempt is never reset, an interrupted one is settled", () => {
+  async function stored(digest: SessionDigestState): Promise<string> {
+    const handle = await createSession(sessionsRoot, { profileSlug: "a", startedAt: 1000 });
+    await updateSessionMetadata(sessionsRoot, handle.sessionId, (current) => ({
+      ...current,
+      endedAt: 1001,
+      digest,
+    }));
+    return handle.sessionId;
+  }
+
+  it("a second Retry during an in-flight last attempt leaves its mark untouched", async () => {
+    const sessionId = await stored({
+      status: "pending",
+      attempts: DIGEST_MAX_ATTEMPTS,
+      lastError: "x",
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const runDigest = vi.fn(async (id: string) => {
+      await updateSessionMetadata(sessionsRoot, id, (current) => ({
+        ...current,
+        digest: { status: "pending", attempts: DIGEST_MAX_ATTEMPTS },
+      }));
+      await gate;
+      return { kind: "complete", summary: "x" } as DigestRunOutcome;
+    });
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest,
+    });
+
+    await manager.generateDigest(sessionId);
+    await vi.waitFor(async () =>
+      expect((await readSessionMetadata(sessionsRoot, sessionId))!.digest.attempts).toBe(
+        DIGEST_MAX_ATTEMPTS,
+      ),
+    );
+    await manager.generateDigest(sessionId);
+
+    const mark = (await readSessionMetadata(sessionsRoot, sessionId))!.digest;
+    expect(mark.attempts).toBe(DIGEST_MAX_ATTEMPTS);
+    expect(runDigest).toHaveBeenCalledTimes(1);
+    release();
+  });
+
+  it("on launch, an at-cap pending mark with nothing running becomes failed, with an error", async () => {
+    const bare = await stored({ status: "pending", attempts: DIGEST_MAX_ATTEMPTS });
+    const runDigest = vi.fn(async () => ({ kind: "complete", summary: "x" }) as DigestRunOutcome);
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest,
+    });
+
+    await expect(manager.resumePendingDigests()).resolves.toEqual([]);
+
+    const mark = (await readSessionMetadata(sessionsRoot, bare))!.digest;
+    expect(mark).toEqual({
+      status: "failed",
+      attempts: DIGEST_MAX_ATTEMPTS,
+      lastError: DIGEST_INTERRUPTED_MESSAGE,
+    });
+    expect(runDigest).not.toHaveBeenCalled();
+    expect(digestAwaitsRetry(mark)).toBe(true);
   });
 });

@@ -18,7 +18,10 @@ export interface HallucinationBenchResult {
 
 export function runHallucinationBench(): HallucinationBenchResult {
   const cases = HALLUCINATION_FIXTURES.map((fixture) => {
-    const result = filterHallucination({ text: fixture.text, noSpeechProb: fixture.noSpeechProb });
+    const result = filterHallucination({
+      text: fixture.text,
+      meanTokenLogProb: fixture.meanTokenLogProb,
+    });
     return {
       label: fixture.label,
       expectedKeep: fixture.expectedKeep,

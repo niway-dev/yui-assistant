@@ -1,7 +1,9 @@
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+import { IMPLEMENTED_TRANSCRIPTION_MODES } from "@shared/types";
 import type { TranscriptionPort } from "@invisible-assistant/overlay-core/transcription-port";
 import type { EngineProcessHandle } from "./engine-process";
 import type { RuntimeResolution } from "./runtime-locator";
+import { cleanupOrphanedEngine, engineRecordPath } from "./engine-record";
 import { createSherpaTranscription } from "./sherpa-transcription";
 import { resolveSherpaRuntime, sherpaBinaryPath, startSherpaServer } from "./sherpa-process";
 
@@ -76,17 +78,16 @@ const parakeet: TranscriptionEngine = {
         : "The Parakeet model is not downloaded yet. Download it from Home or Settings.",
     };
   },
-  startProcess: (options) => startSherpaServer({ userData: options.userData }),
+  startProcess: (options) =>
+    startSherpaServer({ userData: options.userData, engineRunId: options.engineRunId }),
   createPort: createSherpaTranscription,
-  // Nothing to reap: this engine writes no record file, so a leftover child
-  // cannot be identified as ours and is left alone rather than guessed at.
-  cleanupOrphans: async () => "none",
+  // Reaps a child a crashed launch left behind, by the identity its record
+  // carries — never by PID alone (`engine-record.ts`).
+  cleanupOrphans: (userData) => cleanupOrphanedEngine(engineRecordPath(userData, "sherpa-onnx")),
 };
 
-/** The modes a person can actually pick, in the order Home lists them. */
-export const LOCAL_TRANSCRIPTION_MODES = [
-  "local-parakeet",
-] as const satisfies readonly TranscriptionMode[];
+/** The modes a person can actually pick — the one shared list (`@shared/types`). */
+export const LOCAL_TRANSCRIPTION_MODES = IMPLEMENTED_TRANSCRIPTION_MODES;
 
 export function transcriptionEngineFor(mode: TranscriptionMode): TranscriptionEngine {
   if (mode === "local-parakeet") return parakeet;

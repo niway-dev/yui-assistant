@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   parakeetFileDownloadUrl,
@@ -36,7 +36,12 @@ export function parakeetStagedBytes(catalog: ParakeetCatalog, modelDirectory: st
   const staging = parakeetStagingDirectory(modelDirectory);
   let bytes = 0;
   for (const entry of catalog.files) {
-    if (existsSync(join(staging, entry.file))) bytes += entry.bytes;
+    const verified = join(staging, entry.file);
+    const partial = `${verified}.partial`;
+    if (existsSync(verified)) bytes += entry.bytes;
+    // Capped at the file's size: an oversize partial is deleted on the next
+    // attempt (`downloadModel`), so it is not bytes the disk check can credit.
+    else if (existsSync(partial)) bytes += Math.min(statSync(partial).size, entry.bytes);
   }
   return bytes;
 }

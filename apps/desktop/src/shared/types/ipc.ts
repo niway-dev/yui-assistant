@@ -145,6 +145,16 @@ export const IPC_CHANNELS = {
   credentialsGeminiClearKey: "credentials:gemini-clear-key",
   /** One minimal real call with the stored key; answers only whether Google accepted it. The key never crosses back. */
   credentialsGeminiVerifyKey: "credentials:gemini-verify-key",
+  /** The OpenAI key's counterparts of the four channels above (ADR-0030). */
+  credentialsOpenaiHasKey: "credentials:openai-has-key",
+  credentialsOpenaiSetKey: "credentials:openai-set-key",
+  credentialsOpenaiClearKey: "credentials:openai-clear-key",
+  credentialsOpenaiVerifyKey: "credentials:openai-verify-key",
+  /** The Anthropic key's counterparts of the same four channels (ADR-0031). */
+  credentialsAnthropicHasKey: "credentials:anthropic-has-key",
+  credentialsAnthropicSetKey: "credentials:anthropic-set-key",
+  credentialsAnthropicClearKey: "credentials:anthropic-clear-key",
+  credentialsAnthropicVerifyKey: "credentials:anthropic-verify-key",
   /**
    * Session lifecycle and the post-session digest loop
    * (`docs/execution-plan.md` Phase 9; D17/D24/D26). Replaces Phase 7's
@@ -166,8 +176,10 @@ export const IPC_CHANNELS = {
   sessionListHistory: "session:list-history",
   /** One stored session's raw events — fed through the exact same `<ThreadView>`/`projectThread` the live view uses (this phase's own "same projection" requirement), never a second rendering path. */
   sessionGetEvents: "session:get-events",
-  /** D24's own "Generate summary" manual retry — any stored session, terminal or not. */
+  /** D24's own "Generate summary" manual retry — any stored session, terminal or not. A `pending`-with-error digest below the cap keeps its attempt count (the retry spends one of the remaining attempts); a terminal or at-cap one is reset first. */
   sessionGenerateDigest: "session:generate-digest",
+  /** The bulk counterpart: every session whose digest awaits a retry (`digestAwaitsRetry`) is re-digested one after another. Returns instantly with the ids queued; each outcome arrives via `session:digest-finished`. */
+  sessionRedigestFailed: "session:redigest-failed",
   /** Live transcription (docs/specs/2026-09-04-live-transcription-pipeline-design.md §2). */
   transcriptionSubmitSegment: "transcription:submit-segment",
   transcriptionGetState: "transcription:get-state",
@@ -179,6 +191,10 @@ export const IPC_CHANNELS = {
   transcriptionFlushComplete: "transcription:flush-complete",
   /** capture owner -> main: which channels currently have open audio, and real capture errors. */
   transcriptionReportCaptureState: "transcription:report-capture-state",
+  /** main -> capture owner: the machine is going to sleep, or woke up a second ago (`powerMonitor`). */
+  transcriptionPowerEvent: "transcription:power-event",
+  /** renderer -> main: revive a run that is `down` with a new engine generation (ADR-0036). */
+  transcriptionRetry: "transcription:retry",
   /** Test/benchmark only — empty unless the replay env vars are set. */
   transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
   /**

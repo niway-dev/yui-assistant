@@ -125,6 +125,91 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     expect(await screen.findByText(/boom/, { exact: false })).toBeInTheDocument();
   });
 
+  // ADR-0019 left this as a non-goal: the badge told the truth about a
+  // pending-with-error digest, but the only way back was gated to terminal
+  // states. The retry goes through the same `generateDigest` seam; main
+  // decides (by the recorded attempt count) whether that spends one of the
+  // remaining D24 attempts or starts a fresh cycle.
+  it("offers 'Retry summary' for a pending-with-error digest, and calls session.generateDigest for it", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ sessionHistory: [PENDING_WITH_ERROR_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByText("standup", { exact: false }));
+    await user.click(await screen.findByRole("button", { name: "Retry summary" }));
+
+    await waitFor(() => expect(state.generateDigestCalls).toEqual(["s3"]));
+    expect(screen.queryByRole("button", { name: "Generate summary" })).not.toBeInTheDocument();
+  });
+
+  it("offers nothing to retry for a digest genuinely in flight (pending, no error)", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ sessionHistory: [PENDING_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByText("1:1", { exact: false }));
+    expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry summary/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /generate summary/i })).not.toBeInTheDocument();
+  });
+
+  it("offers a bulk retry counting the failed and pending-with-error sessions, calls session.redigestFailed, and stays busy until every queued digest reports back", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      sessionHistory: [
+        COMPLETE_SESSION,
+        FAILED_SESSION,
+        PENDING_WITH_ERROR_SESSION,
+        PENDING_SESSION,
+      ],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    const bulk = await screen.findByRole("button", { name: "Retry all 2 failed summaries" });
+    await user.click(bulk);
+
+    await waitFor(() => expect(state.redigestFailedCalls).toBe(1));
+    const running = await screen.findByRole("button", { name: /retrying 1 of 2/i });
+    expect(running).toBeDisabled();
+
+    state.emitDigestFinished({ sessionId: "s2", outcome: { kind: "complete", summary: "ok" } });
+    expect(await screen.findByRole("button", { name: /retrying 2 of 2/i })).toBeDisabled();
+
+    state.emitDigestFinished({ sessionId: "s3", outcome: { kind: "complete", summary: "ok" } });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /retrying/i })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("does not stay busy when every queued digest reported back before the request's reply arrived", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      sessionHistory: [FAILED_SESSION, PENDING_WITH_ERROR_SESSION],
+    });
+    const original = window.api.session.redigestFailed;
+    window.api.session.redigestFailed = async () => {
+      // Main finished both before the IPC reply reached the renderer.
+      for (const sessionId of ["s2", "s3"]) {
+        state.emitDigestFinished({ sessionId, outcome: { kind: "complete", summary: "ok" } });
+      }
+      return original();
+    };
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Retry all 2 failed summaries" }));
+
+    await waitFor(() => expect(state.redigestFailedCalls).toBe(1));
+    expect(screen.queryByRole("button", { name: /retrying/i })).not.toBeInTheDocument();
+  });
+
+  it("shows no bulk retry when no digest awaits one", async () => {
+    installFakeApi({ sessionHistory: [COMPLETE_SESSION, PENDING_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    expect(await screen.findByText("Summarized")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /failed summar/i })).not.toBeInTheDocument();
+  });
+
   it("shows no lastError text for a session whose digest never recorded one", async () => {
     installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
     const user = userEvent.setup();

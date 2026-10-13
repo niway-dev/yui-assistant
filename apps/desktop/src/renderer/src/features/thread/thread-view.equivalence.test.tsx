@@ -53,6 +53,8 @@ const FIXTURE_EVENTS: SessionEvent[] = [
   }, // explicit Vision Ask attachment
   { t: 90_000, kind: "ask", question: "what is D23?", answer: "" }, // carries no imageRef — no attachment; also pending (empty answer)
   { t: 95_000, kind: "checklist", itemId: "c1", status: "done" },
+  // A transcript gap (ADR-0037): one muted row, the same live and stored.
+  { t: 97_000, kind: "gap", channel: "system", durationMs: 12_000, reason: "engine-down" },
 ];
 
 /** Exactly two `<img>`s settle once loaded: the top-level screenshot row, and the one ask's attached screenshot. */

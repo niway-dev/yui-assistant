@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   CURRENT_SETUP_VERSION,
@@ -36,6 +36,11 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     recapReasoningMode: "local-llama",
     ...patch,
   };
+}
+
+/** Both key rows share every button label; these tests are about the Gemini one. */
+function geminiRow(): HTMLElement {
+  return screen.getByTestId("api-key-row-gemini");
 }
 
 describe("SettingsPage", () => {
@@ -239,8 +244,11 @@ describe("SettingsPage", () => {
 
       await openGroup(user, "Transcription");
       expect(screen.getByLabelText("Transcription")).toHaveValue("local-parakeet");
-      await user.selectOptions(screen.getByLabelText("Transcription"), "gemini-live");
-      expect(state.settings.transcriptionMode).toBe("gemini-live");
+      // Listed, named for what it is, and not selectable (owner decision
+      // 2026-10-13): nothing implements it.
+      expect(screen.getByRole("option", { name: "Local model (Parakeet)" })).toBeEnabled();
+      expect(screen.getByRole("option", { name: "Gemini Live (not built yet)" })).toBeDisabled();
+      expect(state.settings.transcriptionMode).toBe("local-parakeet");
 
       await openGroup(user, "Reasoning");
       expect(screen.getByLabelText("Reasoning")).toHaveValue("gemini");
@@ -270,12 +278,12 @@ describe("SettingsPage", () => {
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
       await openGroup(user, "Reasoning");
-      await waitFor(() => expect(screen.getByText("Not set")).toBeInTheDocument());
+      await waitFor(() => expect(within(geminiRow()).getByText("Not set")).toBeInTheDocument());
 
       await user.type(screen.getByLabelText("Gemini API key"), "a-fake-key");
-      await user.click(screen.getByRole("button", { name: "Save" }));
+      await user.click(within(geminiRow()).getByRole("button", { name: "Save" }));
 
-      await waitFor(() => expect(screen.getByText("Set")).toBeInTheDocument());
+      await waitFor(() => expect(within(geminiRow()).getByText("Set")).toBeInTheDocument());
       expect(state.geminiHasKey).toBe(true);
     });
 
@@ -285,11 +293,11 @@ describe("SettingsPage", () => {
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
       await openGroup(user, "Reasoning");
-      await waitFor(() => expect(screen.getByText("Set")).toBeInTheDocument());
+      await waitFor(() => expect(within(geminiRow()).getByText("Set")).toBeInTheDocument());
 
-      await user.click(screen.getByRole("button", { name: "Remove" }));
+      await user.click(within(geminiRow()).getByRole("button", { name: "Remove" }));
 
-      await waitFor(() => expect(screen.getByText("Not set")).toBeInTheDocument());
+      await waitFor(() => expect(within(geminiRow()).getByText("Not set")).toBeInTheDocument());
       expect(state.geminiHasKey).toBe(false);
     });
 
@@ -299,9 +307,35 @@ describe("SettingsPage", () => {
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
       await openGroup(user, "Reasoning");
-      await user.click(await screen.findByRole("button", { name: "Test" }));
+      await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
 
-      expect(await screen.findByRole("status")).toHaveTextContent("Works · gemini-3.5-flash");
+      expect(await screen.findByRole("status")).toHaveTextContent("Works · gemini-3.8-flash");
+    });
+
+    it("Test passes the key and warns, without failing it, when only a fallback model is busy", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        geminiHasKey: true,
+        geminiVerifyResult: {
+          ok: true,
+          model: "gemini-3.8-flash",
+          models: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+          warnings: [{ model: "gemini-3.5-flash-lite", message: "503 UNAVAILABLE" }],
+        },
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openGroup(user, "Reasoning");
+      await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
+
+      const row = geminiRow();
+      expect(await within(row).findByText("Works · gemini-3.8-flash")).toBeInTheDocument();
+      expect(
+        within(row).getByText(
+          "gemini-3.5-flash-lite is busy right now. It is only used when the main model fails.",
+        ),
+      ).toBeInTheDocument();
+      expect(within(row).queryByRole("alert")).not.toBeInTheDocument();
     });
 
     it("Test shows Google's own refusal, verbatim, when the key is not accepted", async () => {
@@ -316,7 +350,7 @@ describe("SettingsPage", () => {
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
       await openGroup(user, "Reasoning");
-      await user.click(await screen.findByRole("button", { name: "Test" }));
+      await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "API key not valid. Please pass a valid API key.",
@@ -335,13 +369,13 @@ describe("SettingsPage", () => {
       );
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
       await openGroup(user, "Reasoning");
-      await user.click(await screen.findByRole("button", { name: "Test" }));
-      await user.click(screen.getByRole("button", { name: "Remove" }));
+      await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
+      await user.click(within(geminiRow()).getByRole("button", { name: "Remove" }));
       await user.type(await screen.findByLabelText("Gemini API key"), "replacement-key");
-      await user.click(screen.getByRole("button", { name: "Save" }));
+      await user.click(within(geminiRow()).getByRole("button", { name: "Save" }));
       await act(async () => resolve({ ok: true, model: "old-key-model" }));
       expect(screen.queryByText(/Works/)).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Test" })).toBeEnabled();
+      expect(within(geminiRow()).getByRole("button", { name: "Test" })).toBeEnabled();
     });
 
     it("shows IPC failures and allows retrying", async () => {
@@ -352,9 +386,9 @@ describe("SettingsPage", () => {
       );
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
       await openGroup(user, "Reasoning");
-      await user.click(await screen.findByRole("button", { name: "Test" }));
+      await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("IPC unavailable");
-      expect(screen.getByRole("button", { name: "Test" })).toBeEnabled();
+      expect(within(geminiRow()).getByRole("button", { name: "Test" })).toBeEnabled();
     });
 
     it("there is no Test without a key — nothing to test", async () => {
@@ -363,8 +397,8 @@ describe("SettingsPage", () => {
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
       await openGroup(user, "Reasoning");
-      await waitFor(() => expect(screen.getByText("Not set")).toBeInTheDocument());
-      expect(screen.queryByRole("button", { name: "Test" })).not.toBeInTheDocument();
+      await waitFor(() => expect(within(geminiRow()).getByText("Not set")).toBeInTheDocument());
+      expect(within(geminiRow()).queryByRole("button", { name: "Test" })).not.toBeInTheDocument();
     });
 
     it("lands on the key row, input focused, when opened for it from another screen", async () => {
@@ -378,6 +412,26 @@ describe("SettingsPage", () => {
 
       await waitFor(() => expect(screen.getByLabelText("Gemini API key")).toHaveFocus());
       expect(scrollIntoView).toHaveBeenCalled();
+    });
+
+    it("has its own Anthropic key row that saves, tests and lands focused (ADR-0031)", async () => {
+      const user = userEvent.setup();
+      Element.prototype.scrollIntoView = vi.fn();
+      const state = installFakeApi({ anthropicHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} focusSection="anthropicKey" />,
+        settings(),
+      );
+
+      await waitFor(() => expect(screen.getByLabelText("Anthropic API key")).toHaveFocus());
+      const row = screen.getByTestId("api-key-row-anthropic");
+      await user.type(screen.getByLabelText("Anthropic API key"), "sk-ant-fake");
+      await user.click(within(row).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(within(row).getByText("Set")).toBeInTheDocument());
+      expect(state.anthropicHasKey).toBe(true);
+
+      await user.click(within(row).getByRole("button", { name: "Test" }));
+      expect(await within(row).findByRole("status")).toHaveTextContent("Works · claude-sonnet-5-5");
     });
   });
 

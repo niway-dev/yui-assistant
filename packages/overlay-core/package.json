@@ -34,6 +34,7 @@
     "./screenshot-ref": "./src/screenshot-ref.ts",
     "./testing": "./src/testing/index.ts",
     "./provider-port": "./src/provider-port.ts",
+    "./stream-deadlines": "./src/stream-deadlines.ts",
     "./confidential-policy": "./src/confidential-policy.ts",
     "./reasoning-selection": "./src/reasoning-selection.ts",
     "./reasoning-session": "./src/reasoning-session.ts",
@@ -44,7 +45,8 @@
     "./transcription-port": "./src/transcription-port.ts",
     "./speech-from-transcription": "./src/speech-from-transcription.ts",
     "./wer": "./src/wer.ts",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./transcription-health": "./src/transcription-health.ts"
   },
   "publishConfig": {
     "exports": {
@@ -71,6 +73,7 @@
       "./screenshot-ref": "./dist/screenshot-ref.mjs",
       "./testing": "./dist/testing.mjs",
       "./provider-port": "./dist/provider-port.mjs",
+      "./stream-deadlines": "./dist/stream-deadlines.mjs",
       "./confidential-policy": "./dist/confidential-policy.mjs",
       "./reasoning-selection": "./dist/reasoning-selection.mjs",
       "./reasoning-session": "./dist/reasoning-session.mjs",

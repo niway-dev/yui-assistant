@@ -114,6 +114,33 @@ describe("registerSessionIpc", () => {
     });
   });
 
+  /**
+   * Owner decision (2026-10-13): a session never starts on a transcription
+   * mode nothing implements. It used to start and look like it was listening.
+   */
+  it("session:start refuses a transcription mode no engine implements, and creates nothing", async () => {
+    registerSessionIpc({
+      sessionsRoot,
+      sessionManager: makeManager(),
+      transcriptionModeAvailable: (mode) => mode === "local-parakeet",
+      defaultTranscriptionMode: () => "gemini-live",
+    });
+
+    await expect(
+      invoke(IPC_CHANNELS.sessionStart, "interview", {
+        ...DEFAULTS,
+        transcriptionMode: "gemini-live",
+      }),
+    ).rejects.toThrow(/gemini-live.*not built/);
+    // No settings sent: the default it would inherit is checked the same way.
+    await expect(invoke(IPC_CHANNELS.sessionStart, "interview")).rejects.toThrow(/not built/);
+    expect(await invoke(IPC_CHANNELS.sessionGetCurrent)).toBeNull();
+
+    await expect(invoke(IPC_CHANNELS.sessionStart, "interview", DEFAULTS)).resolves.toMatchObject({
+      sessionId: expect.any(String),
+    });
+  });
+
   it("session:close returns instantly (the manager's own digest is fired, not awaited) and reports the closed session id", async () => {
     registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
     const { sessionId } = await invoke<{ sessionId: string }>("session:start", "interview");
@@ -189,6 +216,61 @@ describe("registerSessionIpc", () => {
     await Promise.resolve();
 
     expect(runDigest).toHaveBeenCalledWith(handle.sessionId, expect.anything());
+  });
+
+  it("session:redigest-failed answers with the ids it queued — failed and pending-with-error sessions, nothing else", async () => {
+    const failed = await createSession(sessionsRoot, { profileSlug: "a", startedAt: 3000 });
+    await updateSessionMetadata(sessionsRoot, failed.sessionId, (current) => ({
+      ...current,
+      endedAt: 3001,
+      digest: { status: "failed", attempts: 3, lastError: "boom" },
+    }));
+    const pendingWithError = await createSession(sessionsRoot, {
+      profileSlug: "b",
+      startedAt: 2000,
+    });
+    await updateSessionMetadata(sessionsRoot, pendingWithError.sessionId, (current) => ({
+      ...current,
+      endedAt: 2001,
+      digest: { status: "pending", attempts: 1, lastError: "boom" },
+    }));
+    const complete = await createSession(sessionsRoot, { profileSlug: "c", startedAt: 1000 });
+    await updateSessionMetadata(sessionsRoot, complete.sessionId, (current) => ({
+      ...current,
+      endedAt: 1001,
+      digest: { status: "complete", attempts: 1, completedAt: 1002 },
+    }));
+
+    // The bulk run is detached from the IPC answer (D24: never wait on a
+    // model call), so wait for both outcomes before the temp dir is removed.
+    const finished: string[] = [];
+    let allDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      allDone = resolve;
+    });
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => ({
+        ok: true,
+        port: { sendToProvider: () => (async function* () {})() },
+        modelId: "fake",
+        reasoningMode: "gemini",
+      })),
+      runDigest: async () => ({ kind: "complete", summary: "x" }),
+      defaultSettings: () => DEFAULTS,
+      onDigestFinished: (sessionId) => {
+        finished.push(sessionId);
+        if (finished.length === 2) allDone();
+      },
+    });
+    registerSessionIpc({ sessionsRoot, sessionManager: manager });
+
+    await expect(invoke("session:redigest-failed")).resolves.toEqual({
+      sessionIds: [failed.sessionId, pendingWithError.sessionId],
+    });
+    await done;
+    expect(finished).toEqual([failed.sessionId, pendingWithError.sessionId]);
   });
 
   it("onStarted is called with the new session id after session:start", async () => {

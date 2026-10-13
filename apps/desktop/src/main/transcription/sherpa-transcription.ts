@@ -14,11 +14,10 @@ import type {
  * utterance, so a connection is opened per segment — the service already
  * transcribes one segment at a time (`transcription-service.ts`).
  *
- * `noSpeechProb` stays `undefined`: this engine has no such field, and D25's
- * filter treats an absent value as "no opinion" rather than as zero. What it
- * has instead is `ys_log_probs`, a log probability per emitted token. Its mean
- * is the signal D25 wanted and never got from whisper-server, and it is what
- * `meanTokenLogProb` carries to the filter (ADR-0023).
+ * This engine has no `no_speech_prob`. What it has instead is `ys_log_probs`,
+ * a log probability per emitted token. Its mean is the signal D25 wanted and
+ * never got from whisper-server, and it is what `meanTokenLogProb` carries to
+ * the filter (ADR-0023).
  */
 
 const MAX_FRAME_BYTES = 10_240;
@@ -95,7 +94,7 @@ export function parseSherpaResult(raw: string): TranscriptionResponse {
     text,
     // One segment per utterance: this engine returns a single decoded result,
     // not whisper's list, so inventing segment boundaries here would be a lie.
-    segments: text ? [{ text, noSpeechProb: undefined, meanTokenLogProb: confidence }] : [],
+    segments: text ? [{ text, meanTokenLogProb: confidence }] : [],
     language: undefined,
   };
 }

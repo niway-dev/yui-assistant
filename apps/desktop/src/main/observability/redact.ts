@@ -17,7 +17,12 @@ export const MAX_MESSAGE_CHARS = 300;
 export const MAX_STACK_CHARS = 4_000;
 
 /** Google API keys are `AIza` + 35 URL-safe characters. */
-const API_KEY = /AIza[0-9A-Za-z_-]{10,}/g;
+// Google (`AIza…`), OpenAI (`sk-…`, including `sk-proj-…`) and Anthropic
+// (`sk-ant-api03-…`, ADR-0031) API keys. A provider error can echo part of the
+// key it rejected, so the provider's raw message is not safe to log without
+// this. Anthropic's keys need no pattern of their own: `-` and `_` are in the
+// class, so the `sk-` branch takes the whole key, not just its prefix.
+const API_KEY = /AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g;
 
 /**
  * The structural vocabulary this app logs. A string value is kept verbatim
@@ -38,6 +43,11 @@ export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   // Which transcription engine a run started with (ADR-0017) — one of a
   // closed set of mode strings, never free text.
   "engine",
+  // `mic` or `system`, and a transcript gap's or health state's closed-set
+  // name (spec 2026-10-13 transcription reliability): never free text.
+  "channel",
+  // A transcription health state (ADR-0035): one of a closed set.
+  "state",
   "mode",
   "profileSlug",
   "reasoningMode",
@@ -73,6 +83,11 @@ export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   "requestedModel",
   "recapId",
   "imageRef",
+  // The run a provider record belongs to (`ProviderRequest.traceId`): an
+  // `askId`/`explanationId`/`recapId`, never content (ADR-0034 D4).
+  "traceId",
+  // How a run that fell back ended (`provider.answered_by`): `done` or `error`.
+  "outcome",
 ]);
 
 function redactPath(value: string, homeDir: string): string {

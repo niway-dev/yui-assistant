@@ -331,15 +331,19 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
  * which is closed and versioned) and inventing one here would be exactly
  * the kind of guessing at unmeasured data this plan refuses to do
  * elsewhere. Google's own Gemini model ids are conventionally
- * `gemini-*` (`DEFAULT_GEMINI_MODEL_ID` is `"gemini-3.5-flash"`), so a value
+ * `gemini-*` (`DEFAULT_GEMINI_MODEL_ID` is `"gemini-3.8-flash"`), so a value
  * starting with that prefix is treated as an ordinary Gemini id and never
  * flagged — only a value that both fails to resolve as a local catalog
  * entry *and* does not look like a Gemini id gets the note, which is
- * exactly the shape of a genuine local-id typo.
+ * exactly the shape of a genuine local-id typo. OpenAI's ids (`gpt-*`) and
+ * Anthropic's (`claude-*`) get the same treatment since their modes exist.
  */
 function looksLikeAnUnresolvedLocalModelTypo(model: string | undefined): boolean {
   const trimmed = model?.trim();
   if (!trimmed) return false;
-  if (trimmed.toLowerCase().startsWith("gemini")) return false;
+  // A cloud provider's own id (`gemini-*`, `gpt-*` for OpenAI, ADR-0030, or
+  // `claude-*` for Anthropic, ADR-0031) is an ordinary override, never a
+  // local typo.
+  if (/^(gemini|gpt-|claude-)/i.test(trimmed)) return false;
   return llmCatalogEntry(trimmed) === null;
 }

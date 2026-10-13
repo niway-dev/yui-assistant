@@ -72,7 +72,7 @@ export function migrateTranscriptionMode(value: unknown): {
   };
 }
 
-export const REASONING_MODES = ["gemini", "local-llama"] as const;
+export const REASONING_MODES = ["gemini", "openai", "anthropic", "local-llama"] as const;
 export type ReasoningMode = (typeof REASONING_MODES)[number];
 
 export function isTranscriptionMode(value: unknown): value is TranscriptionMode {
@@ -114,41 +114,41 @@ export const DEFAULT_REASONING_MODE: ReasoningMode = "local-llama";
  * models/gemini-2.5-flash is no longer available to new users. Please update
  * your code to use models/gemini-3.8-flash".
  *
- * That named successor was the first replacement, and it did not hold.
- * `gemini-3.8-flash` is Google's newest, most capable Flash model, and every
- * recorded call to it on 2026-09-28 and 2026-09-29 returned `503 UNAVAILABLE`,
- * "This model is currently experiencing high demand". The default is now
- * `gemini-3.5-flash`: a stable model from the previous generation, which
- * Google's model list calls the "legacy baseline". A default has to answer
- * every time. Being the best model when it answers matters less.
+ * `gemini-3.8-flash` was the named successor, and it did not hold at first:
+ * every recorded call to it on 2026-09-28 and 2026-09-29 returned
+ * `503 UNAVAILABLE`, "high demand". The default moved to `gemini-3.5-flash`
+ * (ADR-0026). That id is now an alias: Google routes it to `gemini-3.6-flash`,
+ * which the fallback chain also listed, so one backend was tried twice. The
+ * default is `gemini-3.8-flash` again, one of the two models Google recommends
+ * for new projects, with the 6 s live budget and Flash-Lite behind it
+ * covering a repeat of the saturation (ADR-0039).
  *
- * It is still a Gemini 3 model, so the thinking knob is
- * `thinkingConfig.thinkingLevel` (medium is the default), not 2.5's
- * `thinkingConfig.thinkingBudget`, which Gemini 3 accepts only for backwards
- * compatibility. See `verify-gemini-key.ts`.
+ * It is a Gemini 3 model, so the thinking knob is `thinkingConfig.thinkingLevel`
+ * (`low`, `medium` and `high`; `minimal` is rejected), not 2.5's
+ * `thinkingConfig.thinkingBudget`. See `verify-gemini-key.ts`.
  *
- * Decision record: `docs/adr/0026-gemini-default-model-follows-provider-retirement.md`.
+ * Decision record: `docs/adr/0039-gemini-default-returns-to-gemini-3-8-flash.md`
+ * (amends ADR-0026; on the specs branch, PR #102).
  */
-export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.5-flash";
+export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.8-flash";
 
 /**
- * Tried in order, one attempt each, when the requested model fails because it
+ * Tried after the requested model, one attempt each, when it fails because it
  * is retired, overloaded or rate-limited, before any answer text has
  * streamed. A live call cannot wait out a provider spike: on 2026-09-30 a real
  * interview lost every Ask, first to a retired model (`404`) and then to a
- * `503` "high demand" on the default itself. Separate models have separate
- * capacity, so the next one usually answers.
+ * `503` "high demand" on the default itself. A separate model has separate
+ * capacity, so it usually answers.
  *
- * Flash-Lite comes first: on 2026-10-01 it was the one model that answered
- * when both Flash models were saturated, and on 2026-10-05 `gemini-3.6-flash`
- * took 17 s just to return its `503`. The newer Flash is the last resort. No
- * Pro model: it is slower than a live answer can afford. An id Google does not serve simply fails with `404` and the
- * chain moves on. Decision record: ADR-0026's 2026-09-30 amendment.
+ * Flash-Lite is the only fallback: on 2026-10-01 it was the one model that
+ * answered when both Flash models were saturated. `gemini-3.6-flash` is gone
+ * from the chain because `gemini-3.5-flash` routed to it, and a third entry
+ * would also stretch the timing invariant from two models to three. No Pro
+ * model: it is slower than a live answer can afford. An id Google does not
+ * serve simply fails with `404` and the chain moves on. Decision record:
+ * ADR-0039 (amends ADR-0026's 2026-09-30 amendment).
  */
-export const GEMINI_FALLBACK_MODEL_IDS: readonly string[] = [
-  "gemini-3.5-flash-lite",
-  "gemini-3.6-flash",
-];
+export const GEMINI_FALLBACK_MODEL_IDS: readonly string[] = ["gemini-3.5-flash-lite"];
 
 /**
  * The models one Gemini request tries: the requested one, then every fallback
@@ -192,8 +192,78 @@ export function resolveReasoningMode(
   return profile.confidential ? "local-llama" : preferences.reasoningMode;
 }
 
-/** D12: "Model selectable per profile" — an override wins over the shipped default whenever it is a real, non-blank value. */
+/**
+ * Used whenever the `openai` mode is chosen and a profile does not override
+ * the model with a `gpt-*` id. GPT-6.1 Sol, moved up from GPT-6 Sol (the
+ * owner's 2026-10-05 choice for a conversational assistant) on 2026-10-13: the
+ * same $2 / $10 per million input / output tokens, cheaper cache reads, and
+ * the successor OpenAI's own GPT-6 Sol page points to. It accepts every effort
+ * this app sends (`low`, `medium`, `high`). Decision record: ADR-0030, decision
+ * 2 amended by the thinking-models spec's owner answers.
+ */
+export const DEFAULT_OPENAI_MODEL_ID = "gpt-6.1-sol";
+
+/**
+ * Tried after the requested OpenAI model, under the same rules as
+ * {@link GEMINI_FALLBACK_MODEL_IDS}. GPT-6 Luna is the faster, cheaper sibling
+ * of Sol ($0.10 / $0.50), so it answers when Sol is saturated or slow.
+ */
+export const OPENAI_FALLBACK_MODEL_IDS: readonly string[] = ["gpt-6-luna"];
+
+export function openaiModelChain(requested: string): string[] {
+  return [requested, ...OPENAI_FALLBACK_MODEL_IDS.filter((id) => id !== requested)];
+}
+
+/**
+ * A profile's `model:` is shared by every mode (D12), so it may name a model
+ * of another provider. Only a `gpt-*` id is taken as an OpenAI override;
+ * anything else falls back to the default rather than reaching OpenAI as a
+ * model it cannot serve.
+ */
+export function resolveOpenaiModelId(profileModelOverride: string | null | undefined): string {
+  const trimmed = profileModelOverride?.trim();
+  return trimmed && /^gpt-/i.test(trimmed) ? trimmed : DEFAULT_OPENAI_MODEL_ID;
+}
+
+/**
+ * Used whenever the `anthropic` mode is chosen and a profile does not override
+ * the model with a `claude-*` id. Claude Sonnet 5.5, Anthropic's everyday
+ * model, at $2 / $10 per million input / output tokens; added because the
+ * owner holds Anthropic API credits already paid for (2026-10-13). Decision
+ * record: ADR-0031.
+ */
+export const DEFAULT_ANTHROPIC_MODEL_ID = "claude-sonnet-5-5";
+
+/**
+ * Tried after the requested Anthropic model, under the same rules as
+ * {@link GEMINI_FALLBACK_MODEL_IDS}. Claude Haiku 5.5 is the faster, cheaper
+ * sibling of Sonnet ($0.10 / $0.50 for prompts up to 100K tokens), so it
+ * answers when Sonnet is overloaded or slow.
+ */
+export const ANTHROPIC_FALLBACK_MODEL_IDS: readonly string[] = ["claude-haiku-5-5"];
+
+export function anthropicModelChain(requested: string): string[] {
+  return [requested, ...ANTHROPIC_FALLBACK_MODEL_IDS.filter((id) => id !== requested)];
+}
+
+/**
+ * Same rule as {@link resolveOpenaiModelId}: only a `claude-*` id is taken as
+ * an Anthropic override; anything else falls back to the default rather than
+ * reaching Anthropic as a model it cannot serve.
+ */
+export function resolveAnthropicModelId(profileModelOverride: string | null | undefined): string {
+  const trimmed = profileModelOverride?.trim();
+  return trimmed && /^claude-/i.test(trimmed) ? trimmed : DEFAULT_ANTHROPIC_MODEL_ID;
+}
+
+/**
+ * D12: "Model selectable per profile" — an override wins over the shipped
+ * default whenever it is a `gemini-*` id. A profile's `model:` is shared by
+ * every mode, so it may name another provider's model; a `gpt-*` id would cost
+ * a `404` hop before the chain moved on. Same prefix rule as
+ * {@link resolveOpenaiModelId} and {@link resolveAnthropicModelId} (ADR-0039).
+ */
 export function resolveGeminiModelId(profileModelOverride: string | null | undefined): string {
   const trimmed = profileModelOverride?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : DEFAULT_GEMINI_MODEL_ID;
+  return trimmed && /^gemini-/i.test(trimmed) ? trimmed : DEFAULT_GEMINI_MODEL_ID;
 }

@@ -27,8 +27,9 @@ keystroke clears that easily.
 
 Two defences already existed, and neither one could catch it:
 
-- **`no_speech_prob`** (D25) is measured dead: whisper-server reports ~1e-10
-  for silence and for speech alike.
+- **`no_speech_prob`** (D25) was measured dead: whisper-server reported ~1e-10
+  for silence and for speech alike. It was removed from the filter on
+  2026-10-07, once no engine produced it (ADR-0023, amendment).
 - **The junk-phrase list** has "thanks for watching", deliberately not a bare
   "thank you" — people say that for real, and deleting it would lose real
   gratitude to save a keyboard.

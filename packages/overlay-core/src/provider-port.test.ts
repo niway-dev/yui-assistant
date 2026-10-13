@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   collectProviderResponse,
+  ProviderCancelledError,
   isDoneEvent,
   isErrorEvent,
   isTextDeltaEvent,
@@ -30,7 +31,7 @@ describe("provider-port", () => {
           toolName: "searchProfileNotes",
           output: { matches: [] },
         },
-        { type: "done", text: "hi", finishReason: "stop" },
+        { type: "done", model: "test-model", text: "hi", finishReason: "stop" },
         { type: "error", message: "boom" },
       ];
 
@@ -60,7 +61,7 @@ describe("provider-port", () => {
         },
         { type: "text-delta", text: "note says " },
         { type: "text-delta", text: "$120k." },
-        { type: "done", text: "The note says $120k.", finishReason: "stop" },
+        { type: "done", model: "test-model", text: "The note says $120k.", finishReason: "stop" },
       ];
 
       const result = await collectProviderResponse(fromArray(events));
@@ -94,13 +95,14 @@ describe("provider-port", () => {
       const withUsage: ProviderStreamEvent[] = [
         {
           type: "done",
+          model: "test-model",
           text: "hi",
           finishReason: "stop",
           usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, cachedTokens: 2 },
         },
       ];
       const withoutUsage: ProviderStreamEvent[] = [
-        { type: "done", text: "hi", finishReason: "stop" },
+        { type: "done", model: "test-model", text: "hi", finishReason: "stop" },
       ];
 
       const resultWithUsage = await collectProviderResponse(fromArray(withUsage));
@@ -123,5 +125,29 @@ describe("provider-port", () => {
         /without a done or error/,
       );
     });
+  });
+});
+
+describe("collectProviderResponse with a signal (spec D10)", () => {
+  it("reports cancellation, not a missing terminal, when its signal aborted", async () => {
+    const controller = new AbortController();
+    async function* stream(): AsyncGenerator<ProviderStreamEvent> {
+      yield { type: "text-delta", text: "partial" };
+      controller.abort();
+    }
+
+    await expect(
+      collectProviderResponse(stream(), { signal: controller.signal }),
+    ).rejects.toBeInstanceOf(ProviderCancelledError);
+  });
+
+  it("still reports a missing terminal when nothing aborted", async () => {
+    async function* stream(): AsyncGenerator<ProviderStreamEvent> {
+      yield { type: "text-delta", text: "partial" };
+    }
+
+    await expect(
+      collectProviderResponse(stream(), { signal: new AbortController().signal }),
+    ).rejects.toThrow(/without a done or error event/);
   });
 });

@@ -75,7 +75,7 @@ export function latestRecapAt(
 }
 
 export function renderChunk(turns: readonly TranscriptTurn[]): string {
-  return turns.map((turn) => `${turn.speaker}: ${turn.text}`).join("\n");
+  return turns.map((turn) => (turn.gap ? turn.text : `${turn.speaker}: ${turn.text}`)).join("\n");
 }
 
 export function chunkTurns(turns: readonly TranscriptTurn[], maxChars: number): TranscriptTurn[][] {

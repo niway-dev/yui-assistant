@@ -6,7 +6,9 @@ import {
   isSessionSettings,
   llmCatalogEntry,
   type CurrentSession,
+  type RedigestFailedResult,
   type SessionSummary,
+  type TranscriptionMode,
 } from "@shared/types";
 import type { SessionManager } from "../session/session-manager";
 
@@ -19,6 +21,14 @@ export interface RegisterSessionIpcOptions {
   onClosing?: (sessionId: string) => Promise<void>;
   /** Fired after the durable close and the `session:changed` broadcast — `bootstrap()` stops the transcription engine here. */
   onClosed?: (sessionId: string) => void;
+  /**
+   * Whether an engine implements a transcription mode. A session refuses to
+   * start on one that has none (`gemini-live`, owner decision 2026-10-13)
+   * rather than starting and looking like it listens. Absent: every mode.
+   */
+  transcriptionModeAvailable?: (mode: TranscriptionMode) => boolean;
+  /** The mode a session started without settings inherits — checked the same way. */
+  defaultTranscriptionMode?: () => TranscriptionMode;
 }
 
 /**
@@ -89,6 +99,17 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
           `session:start expects localReasoningModelId to be a known catalog id, got "${rawSettings.localReasoningModelId}"`,
         );
       }
+      const transcriptionMode =
+        rawSettings?.transcriptionMode ?? options.defaultTranscriptionMode?.() ?? null;
+      if (
+        transcriptionMode !== null &&
+        options.transcriptionModeAvailable &&
+        !options.transcriptionModeAvailable(transcriptionMode)
+      ) {
+        throw new Error(
+          `session:start refused: the "${transcriptionMode}" transcription mode is not built yet — choose the local model`,
+        );
+      }
       // `transcriptionModelId` is no longer validated against a catalog:
       // ADR-0025 removed the only engine that offered a choice of checkpoint,
       // so there is no catalog to check against. `SessionSettings` still
@@ -114,9 +135,8 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
     return result;
   });
 
-  ipcMain.handle(
-    IPC_CHANNELS.sessionListHistory,
-    (): Promise<SessionSummary[]> => listSessions(sessionsRoot),
+  ipcMain.handle(IPC_CHANNELS.sessionListHistory, (): Promise<SessionSummary[]> =>
+    listSessions(sessionsRoot),
   );
 
   ipcMain.handle(
@@ -138,4 +158,8 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       await sessionManager.generateDigest(rawSessionId);
     },
   );
+
+  ipcMain.handle(IPC_CHANNELS.sessionRedigestFailed, async (): Promise<RedigestFailedResult> => ({
+    sessionIds: await sessionManager.redigestFailedSessions(),
+  }));
 }

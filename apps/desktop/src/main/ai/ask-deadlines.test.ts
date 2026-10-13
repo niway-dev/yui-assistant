@@ -267,6 +267,53 @@ describe("withDeadlines", () => {
     expect(items).toEqual(["chunk-1", "chunk-2"]);
   });
 
+  /**
+   * A source that ignores abort (Gemini before its SDK got the signal) must
+   * not hold a Cancel until its next chunk or a deadline: the abort itself is
+   * a racer, and the source is closed on the way out (spec I4).
+   */
+  it("returns at once when the signal aborts while next() is pending, and closes the source", async () => {
+    const clock = fakeClock();
+    const returnSpy = vi.fn(async () => ({ done: true as const, value: undefined }));
+    const source: AsyncIterable<string> = {
+      [Symbol.asyncIterator]() {
+        return {
+          next: () => new Promise<IteratorResult<string>>(() => {}),
+          return: returnSpy,
+        };
+      },
+    };
+    const controller = new AbortController();
+    const timeouts: DeadlineKind[] = [];
+
+    const wrapped = withDeadlines(source, {
+      firstChunkMs: 20,
+      overallMs: 100,
+      onTimeout: (kind) => timeouts.push(kind),
+      signal: controller.signal,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      now: clock.now,
+    });
+
+    let finished = false;
+    const drain = (async () => {
+      for await (const _item of wrapped) {
+        // never yields
+      }
+      finished = true;
+    })();
+
+    await Promise.resolve();
+    controller.abort();
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+
+    expect(finished).toBe(true);
+    await drain;
+    expect(returnSpy).toHaveBeenCalledOnce();
+    expect(timeouts).toEqual([]);
+  });
+
   it("ends immediately for an already-aborted signal", async () => {
     const clock = fakeClock();
     const source = controlledSource<string>();

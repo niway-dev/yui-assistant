@@ -12,23 +12,5 @@ export default defineConfig({
     globals: true,
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["./src/vitest.setup.ts"],
-    server: {
-      deps: {
-        // Vitest externalizes node_modules by default, which would let
-        // use-intl resolve its own React instead of the deduped copy below.
-        // This is `test.server.deps`, not the top-level (dev-server) `server`
-        // key — see apps/desktop/vitest.config.ts's "renderer" project for
-        // the same combination on the same dependency.
-        inline: [/use-intl/],
-      },
-    },
-  },
-  resolve: {
-    // @invisible-assistant/i18n declares "react" as a loose "^19" peer
-    // (this app pins "19.2.3" exactly), which bun's isolated linker can
-    // resolve to a different patch for i18n's own node_modules. Without
-    // deduping, two React copies end up in the module graph and every hook
-    // throws "Invalid hook call".
-    dedupe: ["react", "react-dom"],
   },
 });
