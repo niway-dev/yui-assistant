@@ -30,11 +30,13 @@ import type {
   TextOptions,
 } from "@tanstack/ai";
 import type { StructuredOutputOptions, StructuredOutputResult } from "@tanstack/ai/adapters";
+import type { ProviderRequest } from "@invisible-assistant/overlay-core/provider-port";
 import { logError } from "../observability/log";
 import type {
   GeminiContent,
   GeminiContentPart,
   GeminiFunctionDeclaration,
+  GeminiPart,
   GeminiSdkClient,
   GeminiUsageMetadata,
 } from "./gemini-sdk-types";
@@ -64,11 +66,17 @@ function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
       completionTokens: number;
       totalTokens: number;
       promptTokensDetails?: { cachedTokens: number };
+      completionTokensDetails?: { reasoningTokens: number };
     }
   | undefined {
   if (!metadata) return undefined;
-  const { promptTokenCount, candidatesTokenCount, totalTokenCount, cachedContentTokenCount } =
-    metadata;
+  const {
+    promptTokenCount,
+    candidatesTokenCount,
+    totalTokenCount,
+    cachedContentTokenCount,
+    thoughtsTokenCount,
+  } = metadata;
   if (
     typeof promptTokenCount !== "number" ||
     typeof candidatesTokenCount !== "number" ||
@@ -78,10 +86,15 @@ function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
   }
   return {
     promptTokens: promptTokenCount,
-    completionTokens: candidatesTokenCount,
+    // Thinking is billed as output but is not part of `candidatesTokenCount`
+    // (ADR-0041); `totalTokenCount` already includes it.
+    completionTokens: candidatesTokenCount + (thoughtsTokenCount ?? 0),
     totalTokens: totalTokenCount,
     ...(cachedContentTokenCount !== undefined
       ? { promptTokensDetails: { cachedTokens: cachedContentTokenCount } }
+      : {}),
+    ...(thoughtsTokenCount !== undefined
+      ? { completionTokensDetails: { reasoningTokens: thoughtsTokenCount } }
       : {}),
   };
 }
@@ -89,7 +102,7 @@ function toTanstackUsage(metadata: GeminiUsageMetadata | undefined):
 export interface GeminiTextAdapterConfig {
   client: GeminiSdkClient;
   /** `ProviderRequest.reasoningEffort`, mapped to Gemini 3's `thinkingLevel`. */
-  reasoningEffort?: "low" | "medium";
+  reasoningEffort?: ProviderRequest["reasoningEffort"];
 }
 
 /**
@@ -97,14 +110,23 @@ export interface GeminiTextAdapterConfig {
  * 2026-10-01: `gemini-3.5-flash` at its default level spent 540–660 hidden
  * thinking tokens and 6.5–10.6 s before the first visible word of a simple
  * interview answer, and an Explain thought past the 20 s first-chunk deadline.
- * Flash-Lite models reported no thinking tokens at all, so they get no knob
- * rather than one that could be rejected.
+ * Flash-Lite models reported no thinking tokens at all: Google documents a
+ * default of `minimal` for them, which is what `low` already means here.
+ * Decision record: `docs/adr/0039-gemini-default-returns-to-gemini-3-8-flash.md`
+ * (on the specs branch, PR #102).
  */
 export function geminiThinkingLevel(
   model: string,
-  effort: "low" | "medium" | undefined,
-): "low" | "medium" | undefined {
-  if (effort === undefined || model.includes("-lite")) return undefined;
+  effort: ProviderRequest["reasoningEffort"],
+): "low" | "medium" | "high" | undefined {
+  if (effort === undefined) return undefined;
+  // `thinkingLevel` exists on Gemini 3 and later. Gemini 2.5 answers it with a
+  // 400 ("use thinkingBudget instead"), so a profile override that names a 1.x
+  // or 2.x model gets no knob at all (ADR-0039).
+  if (/^gemini-[12]\./i.test(model)) return undefined;
+  // Flash-Lite thinks at `minimal` by default, which is what `low` asks for,
+  // so `low` sends nothing; the higher levels are accepted and are sent.
+  if (model.includes("-lite") && effort === "low") return undefined;
   return effort;
 }
 
@@ -116,8 +138,19 @@ export function geminiThinkingLevel(
  */
 export type GeminiFailureKind = "retired" | "overloaded" | "rate-limited" | "other";
 
+/**
+ * A project spending cap answers `429 RESOURCE_EXHAUSTED` too, but the cap
+ * belongs to the key's project, so every model in the chain fails the same way
+ * and "try again shortly" is false. Deliberately narrow: Google's ordinary
+ * per-model quota 429 also says "check your plan and billing details", so
+ * `billing` alone must not match. `ADR-0027` logs the raw error either way, so
+ * a miss shows up in the log.
+ */
+const SPENDING_CAP = /spending cap|spend(?:ing)? limit|enforced_spend_limit/i;
+
 export function classifyGeminiError(error: unknown): GeminiFailureKind {
   const raw = error instanceof Error ? error.message : String(error);
+  if (SPENDING_CAP.test(raw)) return "other";
   if (/\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i.test(raw)) return "rate-limited";
   if (/\b404\b|NOT_FOUND|no longer available/i.test(raw)) return "retired";
   if (/\b50[03]\b|UNAVAILABLE|INTERNAL|high demand|overloaded/i.test(raw)) return "overloaded";
@@ -131,6 +164,9 @@ export function classifyGeminiError(error: unknown): GeminiFailureKind {
  */
 export function friendlyGeminiError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
+  if (SPENDING_CAP.test(raw)) {
+    return "Gemini has reached the spending limit set for this project. Raise it in Google AI Studio, then try again.";
+  }
   if (/\b429\b|RESOURCE_EXHAUSTED|Too Many Requests/i.test(raw)) {
     const retry = /retry(?:\s+in\s+|Delay[^0-9]*)(\d+(?:\.\d+)?)\s*(?:seconds?|s)\b/i.exec(raw);
     const seconds = retry?.[1] ? Math.max(1, Math.ceil(Number(retry[1]))) : null;
@@ -200,7 +236,10 @@ function contentPartsToGeminiParts(content: ModelMessage["content"]): GeminiCont
   });
 }
 
-function toGeminiContents(messages: ModelMessage[]): GeminiContent[] {
+function toGeminiContents(
+  messages: ModelMessage[],
+  signatures: ReadonlyMap<string, string>,
+): GeminiContent[] {
   const contents: GeminiContent[] = [];
 
   for (const message of messages) {
@@ -224,12 +263,17 @@ function toGeminiContents(messages: ModelMessage[]): GeminiContent[] {
 
     const parts = contentPartsToGeminiParts(message.content);
     for (const call of message.toolCalls ?? []) {
+      // Gemini 3 rejects a replayed function call that lost its signature.
+      // Only the first call of a parallel set carries one, so a missing entry
+      // is normal and sends nothing.
+      const thoughtSignature = signatures.get(call.id);
       parts.push({
         functionCall: {
           name: call.function.name,
           args: safeJsonParse(call.function.arguments) as Record<string, unknown>,
           id: call.id,
         },
+        ...(thoughtSignature !== undefined ? { thoughtSignature } : {}),
       });
     }
     if (parts.length === 0) continue;
@@ -251,8 +295,8 @@ function extractSystemInstruction(
 
 function thinkingConfigFor(
   model: string,
-  effort: "low" | "medium" | undefined,
-): { thinkingConfig?: { thinkingLevel: "low" | "medium" } } {
+  effort: ProviderRequest["reasoningEffort"],
+): { thinkingConfig?: { thinkingLevel: "low" | "medium" | "high" } } {
   const thinkingLevel = geminiThinkingLevel(model, effort);
   return thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {};
 }
@@ -272,8 +316,18 @@ export class GeminiTextAdapter implements AnyTextAdapter {
    */
   lastFailure: GeminiFailureKind | null = null;
 
+  /**
+   * `thoughtSignature` of each function call the model made, by tool-call id.
+   * One adapter instance serves every turn of one `chat()` run
+   * (`gemini-provider.ts`), so the signature streamed on turn one is still here
+   * when the engine replays that call on turn two.
+   */
+  private readonly thoughtSignatures = new Map<string, string>();
+  /** Counts function calls across the whole run, so an id Gemini did not supply never repeats between turns. */
+  private functionCallCount = 0;
+
   private readonly client: GeminiSdkClient;
-  private readonly reasoningEffort: "low" | "medium" | undefined;
+  private readonly reasoningEffort: ProviderRequest["reasoningEffort"];
 
   constructor(config: GeminiTextAdapterConfig, model: string) {
     this.client = config.client;
@@ -304,7 +358,10 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
       const stream = await this.client.models.generateContentStream({
         model: this.model,
-        contents: toGeminiContents(options.messages as unknown as ModelMessage[]),
+        contents: toGeminiContents(
+          options.messages as unknown as ModelMessage[],
+          this.thoughtSignatures,
+        ),
         config: {
           ...(extractSystemInstruction(options) !== undefined
             ? { systemInstruction: extractSystemInstruction(options) }
@@ -384,12 +441,14 @@ export class GeminiTextAdapter implements AnyTextAdapter {
         };
       }
 
-      const parts = (chunk.candidates?.[0]?.content?.parts ?? []) as Array<{
-        text?: string;
-        functionCall?: { name?: string; args?: Record<string, unknown>; id?: string };
-      }>;
+      const parts = (chunk.candidates?.[0]?.content?.parts ?? []) as GeminiPart[];
 
       for (const part of parts) {
+        // A thinking part is never answer text. Nothing asks Gemini for thought
+        // summaries today (`includeThoughts` is unset), so this is a guard
+        // against that changing, not a fix for a leak that happens now.
+        if (part.thought === true) continue;
+
         if (part.text) {
           if (!hasEmittedTextMessageStart) {
             hasEmittedTextMessageStart = true;
@@ -414,8 +473,12 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
         if (part.functionCall) {
           const toolCallId =
-            part.functionCall.id ?? `${part.functionCall.name ?? "tool"}-${toolCallOrder.length}`;
+            part.functionCall.id ?? `${part.functionCall.name ?? "tool"}-${this.functionCallCount}`;
           if (!toolCallData.has(toolCallId)) {
+            this.functionCallCount += 1;
+            if (part.thoughtSignature !== undefined) {
+              this.thoughtSignatures.set(toolCallId, part.thoughtSignature);
+            }
             toolCallOrder.push(toolCallId);
             toolCallData.set(toolCallId, {
               name: part.functionCall.name ?? "",

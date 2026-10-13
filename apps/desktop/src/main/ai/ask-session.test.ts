@@ -2035,7 +2035,15 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         type: "done",
         text: answer,
         finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, cachedTokens: 2 },
+        usage: {
+          inputTokens: 10,
+          outputTokens: 5,
+          totalTokens: 15,
+          cachedTokens: 2,
+          cacheWriteTokens: 3,
+          reasoningTokens: 4,
+          turns: 2,
+        },
       },
     ]);
     const resolveProvider = vi.fn(
@@ -2079,6 +2087,9 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
       outputTokens: 5,
       totalTokens: 15,
       cachedTokens: 2,
+      cacheWriteTokens: 3,
+      reasoningTokens: 4,
+      turns: 2,
       finishReason: "stop",
     });
 
@@ -2122,6 +2133,9 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
       outputTokens: null,
       totalTokens: null,
       cachedTokens: null,
+      cacheWriteTokens: null,
+      reasoningTokens: null,
+      turns: null,
     });
   });
 

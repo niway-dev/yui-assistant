@@ -8078,6 +8078,119 @@ measured on Spanish yet and has not moved.
   `tools/stt-bench/README.md`. Any threshold change goes through an ADR-0023
   amendment that cites a run.
 
+## Thinking models, PR 1: Gemini chain, override rule, effort `high` (2026-10-13)
+
+**Status:** code done, unit-tested; live measurement pending (spec §7). Spec:
+`docs/specs/2026-10-13-thinking-models-and-timing.md` on the specs branch
+(PR #102); ADR-0039 is on that branch too, not yet on `main`.
+
+- Gemini default is `gemini-3.8-flash` again and the chain is
+  `gemini-3.8-flash` → `gemini-3.5-flash-lite`. `gemini-3.5-flash` had become an
+  alias of `gemini-3.6-flash`, which the old chain also listed, so one backend
+  was tried twice.
+- A profile's Gemini override must be a `gemini-*` id (same prefix rule as
+  OpenAI and Anthropic), and `thinkingLevel` is no longer sent to `gemini-1.*`
+  or `gemini-2.*`, which reject it. Flash-Lite gets nothing at `low` and the
+  level itself at `medium`/`high`.
+- OpenAI default moves to `gpt-6.1-sol` (owner answer, 2026-10-13); fallback
+  stays `gpt-6-luna`.
+- `ProviderRequest.reasoningEffort` accepts `high`, mapped one to one by the
+  Gemini, OpenAI and Anthropic providers. Nothing sends it yet: Explain keeps
+  `medium` until the timing PR, because `high` under today's 20 s per-model
+  budget would be cut off before it speaks.
+
+**Not done:** the timing PR; live Test of `gpt-6.1-sol` and `gemini-3.8-flash`.
+
+## Thinking models, PR 2: thought signatures and the thinking guards (2026-10-13)
+
+**Status:** code done, unit-tested against the real `chat()` engine with a fake
+Gemini client; not yet exercised against the live API. Spec:
+`docs/specs/2026-10-13-thinking-models-and-timing.md` (specs branch, PR #102).
+
+- The Gemini adapter keeps the `thoughtSignature` of each streamed function call
+  and puts it back on the call it replays in the follow-up request. Gemini 3
+  rejects a call without it, so a tool-calling Gemini Ask (`searchProfileNotes`)
+  most likely failed on its second request with a 400 that no fallback model
+  would have cured. Calls Gemini gave no id now get ids that are unique across
+  the run's turns, so two sequential tool calls cannot share a signature.
+- Any `thought: true` part is skipped before the text branch, so turning on
+  thought summaries later cannot leak thinking into an answer.
+- A test feeds the real Anthropic adapter a thinking block and asserts the answer
+  holds only the text block.
+- The local provider drops a leading `<think>…</think>` block and reports an
+  unterminated one as an error. Unreachable with today's Qwen3.5 tiers, which run
+  with `--reasoning off`.
+
+**Not done:** live confirmation that the 400 is gone (the spec's live plan,
+"Thought signature fix": a tool-calling Gemini Ask ends in `ask.finished`).
+
+## Thinking models, PR 3: usage means billed totals (2026-10-13)
+
+**Status:** code done, unit-tested (Anthropic against the real adapter with a fake
+Messages client and, for the production factory, a fake `fetch` under the real
+SDK client); live measurement pending. Spec:
+`docs/specs/2026-10-13-thinking-models-and-timing.md` (specs branch, PR #102);
+ADR-0041 is on that branch, not yet on `main`.
+
+- `ProviderUsage` now states its meaning: `inputTokens` includes cached and
+  cache-written tokens, `outputTokens` includes reasoning. New optional fields
+  `cacheWriteTokens`, `reasoningTokens`, `turns`.
+- Gemini: thinking tokens (`thoughtsTokenCount`) are added to the output count
+  and reported as `reasoningTokens`; they were dropped before.
+- OpenAI: reasoning tokens are mapped. `cacheWriteTokens` stays absent, because
+  the adapter drops `cache_write_tokens` (logged as `null`, never `0`).
+- Anthropic: a thin wrapper around the SDK client fills the input and cache
+  counts a short `message_delta` leaves out from `message_start`
+  (`anthropic-usage.ts`), and `inputTokens` adds cache reads and writes back.
+- A tool-calling run sums every turn instead of keeping the last one; a field
+  is absent unless some turn reported it. `ask.finished`, `explain.finished`
+  and `recap.chunk_finished` log `cacheWriteTokens`, `reasoningTokens` and
+  `turns`, each `null` when absent.
+
+**Not done:** whether Sonnet 5.5 sends the short or the full `message_delta`
+(only a live call shows it); the `partial: true` log marker the spec sketches
+(`turns` counts reporting turns only); ADR-0007 and
+`prompt-caching-verification.test.ts` still carry their Gemini-only thresholds.
+
+## Thinking models, PR 5: key tests need visible text and cover the chain (2026-10-13)
+
+**Status:** code done, unit-tested with fake clients and adapters; not run
+against live keys. Spec: `docs/specs/2026-10-13-thinking-models-and-timing.md`
+(specs branch, PR #102).
+
+- Settings "Test" passes only if visible answer text comes back. Before, a
+  Gemini reply cut off by `maxOutputTokens: 256` (thinking counts toward it) and
+  an Anthropic `max_tokens: 32` stop both counted as success. The ceilings are
+  now 1024, and a cut-off with no text fails with "the model ran out of room
+  before answering".
+- Every model of the provider's chain is tested in parallel (15 s each): the
+  default must answer, a failing fallback shows as a warning under the result
+  ("X is busy right now. It is only used when the main model fails") and does
+  not fail the key. The verification result lists the models tried.
+- New `verify-openai-key.test.ts` (the OpenAI test had none).
+
+**Not done:** a live Test of each provider; the warning wording is the spec's
+suggestion, not yet seen in the UI by the owner.
+
+## Thinking models, PR 6: spending caps and exhausted quota are not retried (2026-10-13)
+
+**Status:** code done, unit-tested; the exact error text a real cap produces has
+not been observed. Spec: `docs/specs/2026-10-13-thinking-models-and-timing.md`
+(specs branch, PR #102), decision D10.
+
+- Gemini: a `429` whose text names a spending cap or spend limit now classifies
+  as `other`, so the fallback model is not tried, and the message says to raise
+  the limit in Google AI Studio instead of "try again shortly".
+- OpenAI: `insufficient_quota` (account out of credit) classifies as `other`,
+  with a message pointing to billing. Ordinary per-model rate limits still move
+  to the next model.
+- The Gemini pattern is narrower than the spec's sketch: it does not match the
+  bare word "billing", because Google's ordinary per-model quota 429 also says
+  "check your plan and billing details".
+
+**Not done:** confirming the real wording of a Gemini spending-cap error; a
+misfire would show in the raw error that ADR-0027 already logs.
+
 ## Answer stream reliability, PR 1: abort reaches the network (2026-10-13)
 
 **Status:** code done, unit-tested against fakes; not yet checked live (spec §6
