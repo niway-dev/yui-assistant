@@ -5,6 +5,7 @@ import type {
 } from "@invisible-assistant/overlay-core/provider-port";
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
 import { registerLocalReasoning } from "./local-reasoning";
+import { LOCAL_NOT_VERIFIED_MESSAGE, LOCAL_START_FAILED_MESSAGE } from "./local-errors";
 import type { LlamaServerHandle } from "./llama-process";
 
 const request: ProviderRequest = {
@@ -161,12 +162,27 @@ describe("request-owned local reasoning", () => {
       cleanupOrphans: async () => "none",
       createPort: successPort,
     });
+    // The raw failure goes to the log; the person sees a product sentence (spec D9).
     await expect(collectProviderResponse(service.port.sendToProvider(request))).rejects.toThrow(
-      "bad runtime",
+      LOCAL_START_FAILED_MESSAGE,
     );
     await expect(
       collectProviderResponse(service.port.sendToProvider(request)),
     ).resolves.toMatchObject({ text: "ok" });
+    await service.stop();
+  });
+});
+
+describe("registerLocalReasoning — friendly errors (spec D9)", () => {
+  it("shows a product sentence for a model that is not verified", async () => {
+    const service = await registerLocalReasoning({
+      userData: "/data",
+      cleanupOrphans: async () => "none",
+    });
+
+    await expect(
+      collectProviderResponse(service.port.sendToProvider({ ...request, model: "no-such-model" })),
+    ).rejects.toThrow(LOCAL_NOT_VERIFIED_MESSAGE);
     await service.stop();
   });
 });

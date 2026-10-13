@@ -7967,3 +7967,27 @@ Implements ADR-0032, and with PR 3 completes ADR-0033.
   keeps a partly answered row on screen instead of dropping it and does not
   put the question back in the input; a full answer whose save failed stays
   on screen marked "This answer could not be saved."
+
+## Answer stream reliability, PR 6: only friendly errors reach the UI (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 item 10:
+stop the local server mid-answer, the row shows a friendly sentence, never
+`local-provider: …`).
+
+Sixth PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D9;
+applies ADR-0027 further and lifts its non-goal on `local-provider.ts`).
+
+- The local provider and local reasoning log the raw cause
+  (`local.chatStream`, `local.start`) and show one of five product sentences
+  (`reasoning/local-errors.ts`): model not set up, text-only model, could not
+  start, returned an error, connection lost.
+- An unexpected exception in an Ask run is broadcast as a fixed sentence; the
+  raw error was already logged.
+- The OpenAI and Anthropic classifiers read structured fields only — the
+  adapter's code or HTTP status, the status at the start of the SDK message,
+  Anthropic's error-body `type` — never a bare word or number in the prose. A
+  `400`/`invalid_request_error` is always `other`, so it no longer moves the
+  chain.
+- Each provider exposes its closed set of friendly sentences, and a test
+  drives raw failures through each provider and checks every shown message is
+  in that set.

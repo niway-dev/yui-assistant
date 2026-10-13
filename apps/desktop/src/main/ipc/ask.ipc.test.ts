@@ -12,7 +12,7 @@ import type { LogRecord } from "@shared/types/log";
 import { ASK_SAVE_FAILED_MESSAGE, type AskSessionDeps } from "../ai/ask-session";
 import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { fakeAskProviderResolver } from "../session/session-manager";
-import { registerAskIpc } from "./ask.ipc";
+import { ASK_UNEXPECTED_MESSAGE, registerAskIpc } from "./ask.ipc";
 
 function collector(): LogRecord[] {
   const records: LogRecord[] = [];
@@ -203,6 +203,12 @@ describe("registerAskIpc", () => {
     expect(errorRecords).toHaveLength(1);
     expect(errorRecords[0]!.err?.message).toContain("filesystem exploded reading the profile");
     expect(errorRecords[0]!.fields?.askId).toBe(askId);
+    // Only a product sentence reaches the renderer (spec D9, I6).
+    expect(
+      sentTo
+        .filter((s) => s.channel === "ask:chunk")
+        .map((s) => (s.payload as { event: AskStreamEvent }).event),
+    ).toEqual([{ type: "error", message: ASK_UNEXPECTED_MESSAGE }]);
   });
 
   it("rejects an assist-me request that carries an image", async () => {

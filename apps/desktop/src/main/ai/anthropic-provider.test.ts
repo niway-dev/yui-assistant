@@ -6,7 +6,9 @@ import {
   type AnthropicMessagesClient,
 } from "@tanstack/ai-anthropic";
 import { describe, expect, it } from "vitest";
+import { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
 import {
+  ANTHROPIC_FRIENDLY_MESSAGES,
   classifyAnthropicError,
   createAnthropicProvider,
   friendlyAnthropicError,
@@ -343,5 +345,70 @@ describe("classifyAnthropicError / friendlyAnthropicError", () => {
     expect(friendlyAnthropicError("rate-limited", "rate_limit_error", "429")).toBe(
       "Anthropic has reached its request limit. Try again shortly, or check your plan and billing.",
     );
+  });
+});
+
+describe("classifyAnthropicError reads codes, not prose (spec D9)", () => {
+  it.each([
+    '400 {"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: 500 is too low"}}',
+    '400 {"type":"error","error":{"type":"invalid_request_error","message":"the api_error field is not allowed"}}',
+    '400 {"type":"error","error":{"type":"invalid_request_error","message":"model overloaded_error is not a model"}}',
+  ])("reads a 400 as other, whatever its message mentions: %s", (message) => {
+    expect(classifyAnthropicError(message, "400")).toBe("other");
+  });
+
+  it("does not read a bare number or word in prose as a failure kind", () => {
+    expect(classifyAnthropicError("Your prompt mentions 503 overloaded servers", undefined)).toBe(
+      "other",
+    );
+  });
+
+  it("reads the error type of a mid-stream error that carries no status", () => {
+    expect(
+      classifyAnthropicError(
+        '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+        undefined,
+      ),
+    ).toBe("overloaded");
+  });
+});
+
+describe("Anthropic errors reach the person only as product sentences (spec I6)", () => {
+  const FRIENDLY = new Set([
+    ...ANTHROPIC_FRIENDLY_MESSAGES,
+    EMPTY_ANSWER_MESSAGE,
+    BLOCKED_ANSWER_MESSAGE,
+  ]);
+
+  it.each([
+    [
+      '400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long"}}',
+      "400",
+    ],
+    [
+      '400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low"}}',
+      "400",
+    ],
+    [
+      '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}',
+      "401",
+    ],
+    ['429 {"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}', "429"],
+    ['404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-9"}}', "404"],
+    ['529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}', "529"],
+    ["Connection error.", undefined],
+  ])("turns %j into a friendly sentence", async (message, code) => {
+    const { createAdapter } = fakeAdapters({
+      "claude-sonnet-5-5": { error: message, ...(code ? { code } : {}) },
+      "claude-haiku-5-5": { error: message, ...(code ? { code } : {}) },
+    });
+
+    const shown: string[] = [];
+    for await (const event of provider(createAdapter).sendToProvider(request)) {
+      if (event.type === "error") shown.push(event.message);
+    }
+
+    expect(shown).toHaveLength(1);
+    expect(FRIENDLY.has(shown[0]!)).toBe(true);
   });
 });

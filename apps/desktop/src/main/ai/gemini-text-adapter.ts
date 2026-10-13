@@ -31,7 +31,7 @@ import type {
 } from "@tanstack/ai";
 import type { StructuredOutputOptions, StructuredOutputResult } from "@tanstack/ai/adapters";
 import { log, logError } from "../observability/log";
-import { BLOCKED_ANSWER_MESSAGE } from "./answer-messages";
+import { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
 import type {
   GeminiContent,
   GeminiContentPart,
@@ -161,6 +161,27 @@ export function friendlyGeminiError(error: unknown): string {
     return "This Gemini model is no longer available. Update the app to use a current model.";
   }
   return "Gemini is unavailable right now. Try again in a moment.";
+}
+
+const GEMINI_RETRY_IN_SECONDS =
+  /^Gemini has reached its request limit\. Try again in about \d+ seconds\.$/;
+
+/**
+ * Whether `message` is one of the sentences a Gemini failure can be shown as
+ * (spec I6's closed set): `friendlyGeminiError`'s outputs, plus the shared
+ * empty/blocked sentences.
+ */
+export function isFriendlyGeminiMessage(message: string): boolean {
+  return (
+    GEMINI_RETRY_IN_SECONDS.test(message) ||
+    [
+      "Gemini has reached its request limit. Try again shortly, or check your plan and billing.",
+      "This Gemini model is no longer available. Update the app to use a current model.",
+      "Gemini is unavailable right now. Try again in a moment.",
+      BLOCKED_ANSWER_MESSAGE,
+      EMPTY_ANSWER_MESSAGE,
+    ].includes(message)
+  );
 }
 
 /**

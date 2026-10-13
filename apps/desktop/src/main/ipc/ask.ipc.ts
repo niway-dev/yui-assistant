@@ -71,6 +71,9 @@ function isTerminal(event: AskStreamEvent): boolean {
   );
 }
 
+/** What the renderer sees for an unexpected exception in a run; the raw error is logged (spec D9). */
+export const ASK_UNEXPECTED_MESSAGE = "Something went wrong while answering. Try again.";
+
 /** How long `abortAll` waits, by default, for in-flight Asks to write their rows (spec open question 6). */
 export const ABORT_ALL_WAIT_MS = 1_000;
 
@@ -314,8 +317,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
       // rather than leaving the renderer's pending state hanging forever.
       logError("ask.ipc:runAndBroadcast", error, { askId });
       if (!terminalSent) {
-        const message = error instanceof Error ? error.message : "An unknown error occurred.";
-        broadcastChunk({ type: "error", message });
+        broadcastChunk({ type: "error", message: ASK_UNEXPECTED_MESSAGE });
         outcome = { kind: "error", phase: anyEventSent ? "answer" : "request" };
       }
     } finally {

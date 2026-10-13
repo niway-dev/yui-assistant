@@ -41,10 +41,19 @@ export interface AnthropicProviderConfig {
  * body, whose `type` names the cause (`overloaded_error` is Anthropic's 529).
  */
 export function classifyAnthropicError(message: string, code?: string): ModelFailureKind {
-  const raw = `${code ?? ""} ${message}`;
-  if (/\b429\b|rate_limit/i.test(raw)) return "rate-limited";
-  if (/\b404\b|not_found_error/i.test(raw)) return "retired";
-  if (/\b(500|502|503|504|529)\b|overloaded_error|api_error|overloaded/i.test(raw)) {
+  // Structured fields only (spec D9): the HTTP status (the adapter's `code`,
+  // or the one the SDK puts at the start of its message), then the error
+  // body's own `type` — never a number or a word somewhere in the prose.
+  const status = code ?? /^(\d{3})\b/.exec(message.trim())?.[1];
+  const type = /"error"\s*:\s*\{\s*"type"\s*:\s*"([a-z_]+)"/.exec(message)?.[1];
+  if (status === "400" || type === "invalid_request_error") return "other";
+  if (status === "429" || type === "rate_limit_error") return "rate-limited";
+  if (status === "404" || type === "not_found_error") return "retired";
+  if (
+    (status !== undefined && ["500", "502", "503", "504", "529"].includes(status)) ||
+    type === "overloaded_error" ||
+    type === "api_error"
+  ) {
     return "overloaded";
   }
   return "other";
@@ -54,6 +63,24 @@ export function classifyAnthropicError(message: string, code?: string): ModelFai
  * What a person sees. The adapter's `RUN_ERROR` carries Anthropic's raw
  * message, which is logged (ADR-0027) and never shown in a live-call UI.
  */
+const ANTHROPIC_BAD_KEY = "Anthropic rejected the API key. Check it in Settings.";
+const ANTHROPIC_NO_CREDIT =
+  "Your Anthropic credit balance is too low. Check your plan and billing.";
+const ANTHROPIC_RATE_LIMITED_MESSAGE =
+  "Anthropic has reached its request limit. Try again shortly, or check your plan and billing.";
+const ANTHROPIC_RETIRED_MESSAGE =
+  "This Anthropic model is not available. Update the app to use a current model.";
+const ANTHROPIC_UNAVAILABLE = "Anthropic is unavailable right now. Try again in a moment.";
+
+/** Every sentence an Anthropic failure can be shown as (spec I6's closed set). */
+export const ANTHROPIC_FRIENDLY_MESSAGES: readonly string[] = [
+  ANTHROPIC_BAD_KEY,
+  ANTHROPIC_NO_CREDIT,
+  ANTHROPIC_RATE_LIMITED_MESSAGE,
+  ANTHROPIC_RETIRED_MESSAGE,
+  ANTHROPIC_UNAVAILABLE,
+];
+
 export function friendlyAnthropicError(
   kind: ModelFailureKind,
   message: string,
@@ -61,20 +88,20 @@ export function friendlyAnthropicError(
 ): string {
   const raw = `${code ?? ""} ${message}`;
   if (/authentication_error|invalid x-api-key|\b401\b/i.test(raw)) {
-    return "Anthropic rejected the API key. Check it in Settings.";
+    return ANTHROPIC_BAD_KEY;
   }
   // Prepaid credits are how this provider is paid for (ADR-0031), and running
   // out of them is a 400, not a 429.
   if (/credit balance/i.test(raw)) {
-    return "Your Anthropic credit balance is too low. Check your plan and billing.";
+    return ANTHROPIC_NO_CREDIT;
   }
   switch (kind) {
     case "rate-limited":
-      return "Anthropic has reached its request limit. Try again shortly, or check your plan and billing.";
+      return ANTHROPIC_RATE_LIMITED_MESSAGE;
     case "retired":
-      return "This Anthropic model is not available. Update the app to use a current model.";
+      return ANTHROPIC_RETIRED_MESSAGE;
     default:
-      return "Anthropic is unavailable right now. Try again in a moment.";
+      return ANTHROPIC_UNAVAILABLE;
   }
 }
 

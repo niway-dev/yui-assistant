@@ -16,6 +16,7 @@ import type { LogRecord } from "@shared/types/log";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearSinks, registerSink } from "../observability/log";
 import { createGeminiProvider, toProviderUsage } from "./gemini-provider";
+import { isFriendlyGeminiMessage } from "./gemini-text-adapter";
 import type {
   GeminiGenerateContentParams,
   GeminiSdkClient,
@@ -772,5 +773,45 @@ describe("createGeminiProvider — reasoning effort (2026-10-01)", () => {
       ["gemini-3.5-flash", "low"],
       ["gemini-3.5-flash-lite", undefined],
     ]);
+  });
+});
+
+describe("Gemini errors reach the person only as product sentences (spec I6)", () => {
+  it.each([
+    new Error(
+      '{"error":{"code":400,"message":"Invalid JSON payload <raw>","status":"INVALID_ARGUMENT"}}',
+    ),
+    new Error(
+      '{"error":{"code":429,"message":"Quota exceeded. Please retry in 35.1 seconds.","status":"RESOURCE_EXHAUSTED"}}',
+    ),
+    new Error('{"error":{"code":404,"status":"NOT_FOUND"}}'),
+    new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}'),
+    new Error("fetch failed: getaddrinfo ENOTFOUND generativelanguage.googleapis.com"),
+  ])("turns %s into a friendly sentence", async (raw) => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const port = createGeminiProvider({
+      client: {
+        models: {
+          generateContentStream: async () => {
+            throw raw;
+          },
+        },
+      },
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+    });
+
+    const shown: string[] = [];
+    for await (const event of port.sendToProvider({
+      model: "gemini-3.5-flash",
+      systemPrompt: "s",
+      messages: [{ role: "user", content: "q" }],
+    })) {
+      if (event.type === "error") shown.push(event.message);
+    }
+
+    expect(shown).toHaveLength(1);
+    expect(isFriendlyGeminiMessage(shown[0]!)).toBe(true);
   });
 });
