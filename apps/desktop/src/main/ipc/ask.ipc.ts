@@ -7,12 +7,13 @@ import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/typ
 import { effectiveAction } from "@shared/source-policy";
 import {
   ANALYZE_SCREEN_NEEDS_SCREENSHOT,
+  ASK_SAVE_FAILED_MESSAGE,
   NO_PROFILE_MESSAGE_PREFIX,
   runAsk,
   type AskContextPreparation,
   type AskSessionDeps,
 } from "../ai/ask-session";
-import { logError } from "../observability/log";
+import { log, logError } from "../observability/log";
 import type { TranscriptionService } from "../transcription/transcription-service";
 import { buildContextPreparation } from "./context-preparation";
 import type { TranscriptionIpc } from "./transcription.ipc";
@@ -49,12 +50,47 @@ function outcomeFor(event: AskStreamEvent): AskOutcome | null {
       // named pre-provider *failures* are phase `request`.
       return { kind: "cancelled", phase: "answer" };
     case "error":
+      // The row itself is what failed to write: there is nothing to record
+      // it in (spec open question 7).
+      if (event.message === ASK_SAVE_FAILED_MESSAGE) return null;
       return {
         kind: "error",
         phase: isPreProviderAskErrorMessage(event.message) ? "request" : "answer",
       };
     default:
       return null;
+  }
+}
+
+function isTerminal(event: AskStreamEvent): boolean {
+  return (
+    event.type === "done" ||
+    event.type === "error" ||
+    event.type === "refused" ||
+    event.type === "cancelled"
+  );
+}
+
+/** How long `abortAll` waits, by default, for in-flight Asks to write their rows (spec open question 6). */
+export const ABORT_ALL_WAIT_MS = 1_000;
+
+/**
+ * Sends to every live window and never throws (ADR-0033 D6): a destroyed
+ * window is skipped, and one window's failing `send` is logged, not allowed
+ * to end the run that is broadcasting.
+ */
+function safeBroadcast(
+  channel: string,
+  payload: unknown,
+  onFailure: (error: unknown) => void,
+): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    try {
+      if (window.isDestroyed() || window.webContents.isDestroyed()) continue;
+      window.webContents.send(channel, payload);
+    } catch (error) {
+      onFailure(error);
+    }
   }
 }
 
@@ -79,11 +115,22 @@ export interface RegisterAskIpcOptions {
    * required.
    */
   getPanelWindow: () => BrowserWindow | null;
+  /**
+   * Resolves, once per Ask and at its start, the event log and folder of the
+   * session current at that moment, so a late write lands in that session or
+   * fails — never in whichever session is current by then (ADR-0033 D5).
+   * Absent in tests: `askSessionDeps`' own log and folder are used.
+   */
+  bindSessionLog?: () => Pick<AskSessionDeps, "eventLog" | "getSessionDir">;
 }
 
 export interface AskIpc {
-  /** Aborts every in-flight ask — session close (spec §7) is the only caller. */
-  abortAll(): void;
+  /**
+   * Aborts every in-flight ask — session close (spec §7) and quit are the
+   * callers — and resolves once each has finished writing its row, or after
+   * `waitMs` (default {@link ABORT_ALL_WAIT_MS}), whichever comes first.
+   */
+  abortAll(options?: { waitMs?: number }): Promise<void>;
   /**
    * main -> the panel: the `askAboutTheCall` shortcut fired. The panel is the
    * one window that already knows how to run an ask — its state machine, its
@@ -169,12 +216,7 @@ function isValidAskRequest(value: unknown): value is AskRequest {
 export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
   const decisions = new Map<string, (decision: AskPendingDecision) => void>();
   const controllers = new Map<string, AbortController>();
-
-  const broadcastChunk = (askId: string, event: AskStreamEvent): void => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send(IPC_CHANNELS.askChunk, { askId, event });
-    }
-  };
+  const inFlight = new Set<Promise<void>>();
 
   /**
    * The live thread's own broadcast, for the one event `runAsk` persists.
@@ -191,15 +233,20 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
    * `runAsk`'s own persistence contract untouched: it still appends once,
    * only on a real `done`, through the log it was given.
    */
-  const eventLog: AskSessionDeps["eventLog"] = {
-    readAll: () => options.askSessionDeps.eventLog.readAll(),
+  const broadcastingLog = (
+    inner: AskSessionDeps["eventLog"],
+    onAppended: () => void,
+    onSendFailure: (error: unknown) => void,
+  ): AskSessionDeps["eventLog"] => ({
+    readAll: () => inner.readAll(),
     append: async (event) => {
-      await options.askSessionDeps.eventLog.append(event);
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send(IPC_CHANNELS.threadEventAppended, event);
-      }
+      await inner.append(event);
+      onAppended();
+      // A send failure after a successful append must not reach the run's
+      // `catch`, which would write a second row (spec F11).
+      safeBroadcast(IPC_CHANNELS.threadEventAppended, event, onSendFailure);
     },
-  };
+  });
 
   const transcription = options.transcription;
   const prepareContext: AskContextPreparation | undefined = buildContextPreparation(
@@ -215,27 +262,62 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     const action = effectiveAction(request);
     const controller = new AbortController();
     controllers.set(askId, controller);
+    // Per-run state (ADR-0033): the first terminal is latched, and the
+    // success row and the outcome row are mutually exclusive.
+    let terminalSent = false;
+    let rowWritten = false;
+    let anyEventSent = false;
+    let sendFailureLogged = false;
+    const onSendFailure = (error: unknown): void => {
+      if (sendFailureLogged) return;
+      sendFailureLogged = true;
+      logError("ask.ipc:broadcast", error, { askId });
+    };
+    const broadcastChunk = (event: AskStreamEvent): void => {
+      if (terminalSent) {
+        if (isTerminal(event)) log("warn", "ask.extra_terminal", { askId, type: event.type });
+        return;
+      }
+      if (isTerminal(event)) terminalSent = true;
+      anyEventSent = true;
+      safeBroadcast(IPC_CHANNELS.askChunk, { askId, event }, onSendFailure);
+    };
+    const bound = options.bindSessionLog?.() ?? {
+      eventLog: options.askSessionDeps.eventLog,
+      getSessionDir: options.askSessionDeps.getSessionDir,
+    };
+    const eventLog = broadcastingLog(
+      bound.eventLog,
+      () => {
+        rowWritten = true;
+      },
+      onSendFailure,
+    );
     let outcome: AskOutcome | null = null;
     try {
-      const deps = { ...options.askSessionDeps, eventLog, prepareContext };
+      const deps: AskSessionDeps = {
+        ...options.askSessionDeps,
+        eventLog,
+        getSessionDir: bound.getSessionDir,
+        prepareContext,
+      };
       for await (const event of runAsk(request, deps, askId, controller.signal)) {
-        broadcastChunk(askId, event);
+        broadcastChunk(event);
         outcome = outcomeFor(event) ?? outcome;
       }
     } catch (error) {
       // A defensive last resort — `runAsk` itself already turns every
-      // expected failure (missing profile, refusal, provider error) into a
-      // yielded event; this only fires for a genuinely unexpected exception
-      // (e.g. a filesystem error reading the profile), and still reports it
-      // on the same channel rather than leaving the renderer's pending state
-      // hanging forever. The one case this path is *known* to cover once a
-      // real answer already streamed is the success write below failing —
-      // `deps.eventLog.append` throwing after `runAsk` already yielded
-      // `done` — hence phase `save`.
+      // expected failure (missing profile, refusal, provider error, a failed
+      // save) into a yielded event; this only fires for a genuinely
+      // unexpected exception (e.g. a filesystem error reading the profile).
+      // It reports it on the same channel only when no terminal went out yet,
+      // rather than leaving the renderer's pending state hanging forever.
       logError("ask.ipc:runAndBroadcast", error, { askId });
-      const message = error instanceof Error ? error.message : "An unknown error occurred.";
-      broadcastChunk(askId, { type: "error", message });
-      outcome = { kind: "error", phase: "save" };
+      if (!terminalSent) {
+        const message = error instanceof Error ? error.message : "An unknown error occurred.";
+        broadcastChunk({ type: "error", message });
+        outcome = { kind: "error", phase: anyEventSent ? "answer" : "request" };
+      }
     } finally {
       controllers.delete(askId);
       decisions.delete(askId);
@@ -249,7 +331,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     // `eventLog` the success path already reads through this module's own
     // `deps`, so the panel sees it via `thread:event-appended` exactly like
     // a completed answer.
-    if (outcome && action !== "explain") {
+    if (outcome && action !== "explain" && !rowWritten) {
       try {
         await eventLog.append({
           t: Date.now(),
@@ -277,7 +359,13 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
       );
     }
     const askId = randomBytes(8).toString("hex");
-    void runAndBroadcast(askId, request);
+    // Awaited by nothing, so it ends in a backstop `.catch`; tracked so
+    // `abortAll` can wait for it to write its row.
+    const run = runAndBroadcast(askId, request).catch((error: unknown) => {
+      logError("ask.ipc:runAndBroadcast:unhandled", error, { askId });
+    });
+    inFlight.add(run);
+    void run.finally(() => inFlight.delete(run));
     return { askId };
   });
 
@@ -311,8 +399,18 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
   });
 
   return {
-    abortAll: () => {
+    abortAll: async ({ waitMs = ABORT_ALL_WAIT_MS } = {}) => {
       for (const controller of controllers.values()) controller.abort("session-closed");
+      if (inFlight.size === 0) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const cap = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, waitMs);
+      });
+      try {
+        await Promise.race([Promise.allSettled(inFlight).then(() => undefined), cap]);
+      } finally {
+        clearTimeout(timer);
+      }
     },
     broadcastAskAboutTheCall: () => {
       options.getPanelWindow()?.webContents.send(IPC_CHANNELS.askAboutTheCall);

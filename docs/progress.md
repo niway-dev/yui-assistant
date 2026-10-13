@@ -7886,3 +7886,27 @@ Second PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D8).
 - A rejected `ask:ask` shows `ask.requestFailed`, not the raw error text.
 - The widget's status follows one `askId` at a time; a late terminal from an
   earlier run no longer resets the run being answered.
+
+## Answer stream reliability, PR 3: main terminal discipline (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 items 1 and
+6: a normal Ask persists and reloads with the same text; closing the session
+mid-answer leaves the row in that session's `events.jsonl` only).
+
+Third PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (items D5 and
+D6, without D7). Implements ADR-0033, except that interrupted rows arrive with
+PR 5.
+
+- `runAsk` writes the evidence and the completed row before it yields `done`;
+  a cancel after the provider finished no longer discards the answer. A failed
+  write ends the run with one `error` ("This answer could not be saved."),
+  never a `done` first, and no outcome row.
+- `runAndBroadcast` latches the first terminal per `askId` (later ones are
+  logged as `ask.extra_terminal`), writes at most one row per `askId`, and
+  broadcasts through a send that skips destroyed windows and never throws —
+  including the `thread:event-appended` send after a successful append.
+- Each Ask writes through the log of the session that was current when it
+  started (`SessionManager.bindCurrentSession`); a write after that session
+  ended fails instead of landing elsewhere.
+- `abortAll()` resolves once in-flight Asks have written their rows, capped
+  at 1 s; session close awaits it before stopping transcription.

@@ -11,7 +11,10 @@
  *    generator's own yields).
  * 3. On successful completion, persist the completed `ask` event through
  *    the main-process session service (`deps.eventLog.append`) — once, with
- *    the final text, never before it is known.
+ *    the final text, never before it is known — and only then yield `done`
+ *    (ADR-0033): the terminal follows the record, and once the provider has
+ *    finished, a cancel no longer discards the answer. A failed write ends
+ *    the run with a `save` error instead, never a `done` first.
  * 4. On failure/cancellation/refusal, no `ask` event is ever written — a
  *    partial or refused answer never becomes a completed durable event.
  */
@@ -70,6 +73,13 @@ import { runProviderStream } from "./provider-stream";
  * until the benchmark measures it — nothing here has been timed yet.
  */
 export const ASK_PREPARATION_LIMIT_MS = 3_000;
+
+/**
+ * The terminal an Ask ends with when its completed row could not be written.
+ * Plain English like `ASK_TIMEOUT_MESSAGE`; `ask.ipc.ts` matches it to write
+ * no outcome row, since the log is what failed.
+ */
+export const ASK_SAVE_FAILED_MESSAGE = "This answer could not be saved.";
 
 export interface AskSessionEventLog {
   append(event: SessionEvent): Promise<void>;
@@ -371,8 +381,8 @@ export async function* runAsk(
     transcriptOmitted: boundedTranscript?.omittedTurns ?? null,
   });
 
-  let finalText: string | null = null;
-  let sawError = false;
+  // The provider's `done`, held until the row is written (ADR-0033).
+  let providerDone: Extract<AskStreamEvent, { type: "done" }> | null = null;
 
   const toolInputs = new Map<string, unknown>();
   const toolResults: AskEvidenceSnapshot["toolResults"] = [];
@@ -411,9 +421,8 @@ export async function* runAsk(
         output: event.output,
       });
     }
-    yield event;
     if (event.type === "done") {
-      finalText = event.text;
+      providerDone = event;
       log("info", "ask.finished", {
         askId,
         ms: elapsed(),
@@ -424,20 +433,26 @@ export async function* runAsk(
         totalTokens: event.usage?.totalTokens ?? null,
         cachedTokens: event.usage?.cachedTokens ?? null,
       });
+      // Only the first terminal counts: anything after it is dropped.
+      break;
     }
     if (event.type === "error" && !sawNoProviderTerminalFallback) {
-      sawError = true;
       logError("ask-session:ask.failed", new Error(event.message), {
         askId,
         ms: elapsed(),
         phase: "provider",
       });
     }
+    yield event;
+    if (event.type === "error" || event.type === "cancelled") return;
   }
 
-  // An ask the session close aborted mid-stream is a cancelled ask: step 4's
-  // "no `ask` event is ever written" covers it exactly like a provider error.
-  if (!sawError && finalText !== null && !signal.aborted) {
+  // Past the provider's `done`, a cancel no longer discards the answer the
+  // person already saw (ADR-0033 D3). The write goes through the log of the
+  // session this Ask started in (`ask.ipc.ts` binds it), so a session-close
+  // abort cannot redirect it into another session.
+  if (providerDone !== null) {
+    const finalText = providerDone.text;
     // `question` above is what the *provider* received — for an
     // action-driven ask with no typed text, that's the action's own
     // instruction (e.g. `ASSIST_ME_INSTRUCTION`), a prompt-engineering
@@ -480,21 +495,28 @@ export async function* runAsk(
       }
     }
 
-    await deps.eventLog.append({
-      t: Date.now(),
-      kind: "ask",
-      askId,
-      action,
-      question: request.question,
-      answer: finalText,
-      ...(imageRef ? { imageRef } : {}),
-      // `mode`, not `request.mode`: the default applied above is the boundary
-      // the provider was actually held to, and the badge must report that,
-      // not whether the caller happened to spell it out.
-      mode,
-      sources,
-      ...(evidenceRef ? { evidenceRef } : {}),
-    });
+    try {
+      await deps.eventLog.append({
+        t: Date.now(),
+        kind: "ask",
+        askId,
+        action,
+        question: request.question,
+        answer: finalText,
+        ...(imageRef ? { imageRef } : {}),
+        // `mode`, not `request.mode`: the default applied above is the boundary
+        // the provider was actually held to, and the badge must report that,
+        // not whether the caller happened to spell it out.
+        mode,
+        sources,
+        ...(evidenceRef ? { evidenceRef } : {}),
+      });
+    } catch (error) {
+      logError("ask-session:ask.save_failed", error, { askId });
+      yield { type: "error", message: ASK_SAVE_FAILED_MESSAGE };
+      return;
+    }
+    yield providerDone;
   }
 }
 

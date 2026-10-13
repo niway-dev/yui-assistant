@@ -536,6 +536,38 @@ export class SessionManager {
     },
   };
 
+  /**
+   * The log and folder of the session current right now, bound to it for
+   * good (ADR-0033 D5): an Ask resolves this once, when it starts. A write
+   * after that session stopped being current fails instead of landing in no
+   * session or in the next one; reads return nothing.
+   */
+  bindCurrentSession(): { eventLog: SessionEventLog; getSessionDir: () => string | null } {
+    const sessionId = this.current?.sessionId ?? null;
+    const isStillCurrent = (): boolean =>
+      sessionId !== null && this.current?.sessionId === sessionId;
+    return {
+      eventLog: {
+        append: async (event: SessionEvent): Promise<void> => {
+          if (!isStillCurrent() || sessionId === null) {
+            throw new Error(
+              "session-manager: the session this write belongs to is no longer active.",
+            );
+          }
+          await appendSessionEvent(this.deps.sessionsRoot, sessionId, event);
+        },
+        readAll: (): Promise<SessionEvent[]> => {
+          if (!isStillCurrent() || sessionId === null) return Promise.resolve([]);
+          return readSessionEvents(this.deps.sessionsRoot, sessionId);
+        },
+      },
+      getSessionDir: () =>
+        isStillCurrent() && sessionId !== null
+          ? sessionDir(this.deps.sessionsRoot, sessionId)
+          : null,
+    };
+  }
+
   /** `null` when no session is active — screenshots live inside the current session's own folder, re-rooted from Phase 7's single fixed placeholder directory (see `docs/progress.md`'s Phase 7 "Phase 9 caveat" and this phase's own entry). */
   getScreenshotsRoot(): string | null {
     if (!this.current) return null;

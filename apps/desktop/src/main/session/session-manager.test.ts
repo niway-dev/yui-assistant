@@ -413,6 +413,30 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     ]);
   });
 
+  it("bindCurrentSession writes into the session current when it was bound, and refuses once that session is gone (ADR-0033)", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async () => ({ kind: "complete", summary: "x" }) satisfies DigestRunOutcome,
+    });
+    await manager.startSession("interview");
+    const bound = manager.bindCurrentSession();
+
+    await bound.eventLog.append({ t: 1, kind: "speech", speaker: "them", text: "first" });
+    expect(bound.getSessionDir()).toBe(manager.getSessionDir());
+
+    await manager.closeSession();
+    await manager.startSession("meeting");
+
+    await expect(
+      bound.eventLog.append({ t: 2, kind: "speech", speaker: "them", text: "late" }),
+    ).rejects.toThrow(/no longer active/);
+    expect(bound.getSessionDir()).toBeNull();
+    await expect(manager.eventLog.readAll()).resolves.toEqual([]);
+  });
+
   it("eventLog.append throws a clear error when no session is active", async () => {
     const manager = new SessionManager({
       sessionsRoot,

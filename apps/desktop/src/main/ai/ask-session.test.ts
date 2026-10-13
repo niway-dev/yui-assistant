@@ -32,7 +32,7 @@ import {
   GENERAL_ASK_NOTE,
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
-import { runAsk } from "./ask-session";
+import { ASK_SAVE_FAILED_MESSAGE, runAsk } from "./ask-session";
 import { ASK_NO_TERMINAL_MESSAGE, ASK_TIMEOUT_MESSAGE } from "./ask-deadlines";
 import { readEvidence, writeEvidence } from "./evidence-store";
 
@@ -2442,5 +2442,152 @@ describe("runAsk — consumer leaves the stream early (full nesting to withDeadl
 
     expect(received).toEqual([{ type: "text-delta", text: "partial" }]);
     expect(sourceReturn).toHaveBeenCalledOnce();
+  });
+});
+
+/**
+ * ADR-0033: the terminal leaves `runAsk` only after the record is written,
+ * and once the provider has finished, a cancel no longer discards the answer.
+ */
+describe("runAsk — persist before the terminal (spec D6)", () => {
+  async function setup(eventLog: ReturnType<typeof fakeEventLog>, signal: AbortSignal) {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    return { profile, eventLog, signal };
+  }
+
+  function okResolver(port: ProviderPort) {
+    return fakeAskProviderResolver(async () => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
+  }
+
+  it("appends the completed row before it yields done (I9)", async () => {
+    const { profile, eventLog } = await setup(fakeEventLog(), unaborted());
+    const appendsWhenDoneArrived: number[] = [];
+
+    for await (const event of runAsk(
+      { profileSlug: profile.slug, question: "q" },
+      {
+        profilesRoot,
+        eventLog,
+        resolveProvider: okResolver(
+          fakePort([
+            { type: "text-delta", text: "Answer." },
+            { type: "done", text: "Answer.", finishReason: "stop" },
+          ]),
+        ),
+        readScreenshotAsDataUrl: vi.fn(),
+        getLocale: () => "en",
+        getSessionDir: () => null,
+      },
+      ASK_ID,
+      unaborted(),
+    )) {
+      if (event.type === "done") appendsWhenDoneArrived.push(eventLog.append.mock.calls.length);
+    }
+
+    expect(appendsWhenDoneArrived).toEqual([1]);
+  });
+
+  it("still persists and yields done when the person cancels while the evidence is being written", async () => {
+    const controller = new AbortController();
+    const { profile, eventLog } = await setup(fakeEventLog(), controller.signal);
+    const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: okResolver(
+            fakePort([
+              { type: "text-delta", text: "Answer." },
+              { type: "done", text: "Answer.", finishReason: "stop" },
+            ]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          // Read right before the evidence write: the cancel lands mid-persist.
+          getSessionDir: () => {
+            controller.abort("user");
+            return sessionDir;
+          },
+        },
+        ASK_ID,
+        controller.signal,
+      ),
+    );
+
+    expect(events.map((event) => event.type)).toEqual(["text-delta", "done"]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "ask", askId: ASK_ID, answer: "Answer." }),
+    );
+    await rm(sessionDir, { recursive: true, force: true });
+  });
+
+  it("yields a save error and never done when the append fails", async () => {
+    const eventLog = fakeEventLog();
+    eventLog.append.mockRejectedValueOnce(new Error("disk full"));
+    const { profile } = await setup(eventLog, unaborted());
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: okResolver(
+            fakePort([
+              { type: "text-delta", text: "Answer." },
+              { type: "done", text: "Answer.", finishReason: "stop" },
+            ]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([
+      { type: "text-delta", text: "Answer." },
+      { type: "error", message: ASK_SAVE_FAILED_MESSAGE },
+    ]);
+  });
+
+  it("yields only the provider's first terminal", async () => {
+    const eventLog = fakeEventLog();
+    const { profile } = await setup(eventLog, unaborted());
+
+    const events = await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "q" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: okResolver(
+            fakePort([
+              { type: "error", message: "first" },
+              { type: "done", text: "late", finishReason: "stop" },
+            ]),
+          ),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    expect(events).toEqual([{ type: "error", message: "first" }]);
+    expect(eventLog.append).not.toHaveBeenCalled();
   });
 });

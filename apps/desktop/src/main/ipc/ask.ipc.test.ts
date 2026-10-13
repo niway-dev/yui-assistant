@@ -9,7 +9,7 @@ import { IPC_CHANNELS, type FlushRequest } from "@shared/types";
 import type { AskStreamEvent } from "@shared/types/ask";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogRecord } from "@shared/types/log";
-import type { AskSessionDeps } from "../ai/ask-session";
+import { ASK_SAVE_FAILED_MESSAGE, type AskSessionDeps } from "../ai/ask-session";
 import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { fakeAskProviderResolver } from "../session/session-manager";
 import { registerAskIpc } from "./ask.ipc";
@@ -57,7 +57,9 @@ beforeEach(async () => {
   sentTo = [];
   vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([
     {
+      isDestroyed: () => false,
       webContents: {
+        isDestroyed: () => false,
         send: (channel: string, payload: unknown) => sentTo.push({ channel, payload }),
       },
       // biome-ignore-next: only the member above is ever touched by this module
@@ -912,5 +914,198 @@ describe("registerAskIpc — durable outcome events (composer cleanup plan, deci
       expect(sentTo.filter((s) => s.channel === "ask:chunk").length).toBeGreaterThan(0);
     });
     expect(eventLog.append).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * ADR-0033: exactly one terminal per `askId`, one row per `askId`, written
+ * to the session that was current when the Ask started, and broadcasting
+ * never throws.
+ */
+describe("registerAskIpc — terminal discipline (spec D5, D6)", () => {
+  /** `port` is any fake `ProviderPort`; typed loosely so each test can script its own. */
+  function answeringDeps(eventLog: ReturnType<typeof fakeEventLog>, port: unknown): AskSessionDeps {
+    return {
+      profilesRoot,
+      eventLog,
+      resolveProvider: fakeAskProviderResolver(async () => ({
+        ok: true,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+        port: port as never,
+      })),
+      readScreenshotAsDataUrl: async () => null,
+      getLocale: () => "en",
+      getSessionDir: () => null,
+    };
+  }
+
+  const answer = {
+    sendToProvider: () =>
+      (async function* () {
+        yield { type: "text-delta" as const, text: "4" };
+        yield { type: "done" as const, text: "4", finishReason: "stop" as const };
+      })(),
+  };
+
+  function terminals(): AskStreamEvent[] {
+    return chunkEvents().filter((event) =>
+      ["done", "error", "refused", "cancelled"].includes(event.type),
+    );
+  }
+
+  function chunkEvents(): AskStreamEvent[] {
+    return sentTo
+      .filter((s) => s.channel === IPC_CHANNELS.askChunk)
+      .map((s) => (s.payload as { event: AskStreamEvent }).event);
+  }
+
+  function windowsWith(throwing: (channel: string) => boolean) {
+    const healthy = {
+      isDestroyed: () => false,
+      webContents: {
+        isDestroyed: () => false,
+        send: (channel: string, payload: unknown) => sentTo.push({ channel, payload }),
+      },
+    };
+    const broken = {
+      isDestroyed: () => false,
+      webContents: {
+        isDestroyed: () => false,
+        send: (channel: string) => {
+          if (throwing(channel)) throw new Error("Render frame was disposed");
+        },
+      },
+    };
+    vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([
+      broken,
+      healthy,
+    ] as unknown as InstanceType<typeof BrowserWindow>[]);
+  }
+
+  it("a window whose send throws cannot end the run: one terminal, one row, no rejection (I1, I7)", async () => {
+    windowsWith(() => true);
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    registerAskIpc({ getPanelWindow: () => null, askSessionDeps: answeringDeps(eventLog, answer) });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+
+    await vi.waitFor(() => expect(terminals()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    process.off("unhandledRejection", unhandled);
+    expect(terminals()).toEqual([{ type: "done", text: "4", finishReason: "stop" }]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it("a thread:event-appended send that throws after a successful append writes no second row", async () => {
+    windowsWith((channel) => channel === IPC_CHANNELS.threadEventAppended);
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    registerAskIpc({ getPanelWindow: () => null, askSessionDeps: answeringDeps(eventLog, answer) });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+
+    await vi.waitFor(() => expect(terminals()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(terminals()).toEqual([{ type: "done", text: "4", finishReason: "stop" }]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+    expect(eventLog.append).toHaveBeenCalledWith(
+      expect.not.objectContaining({ outcome: expect.anything() }),
+    );
+  });
+
+  it("a save failure is one error terminal, never a done first, and no outcome row (I2)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    eventLog.append.mockRejectedValue(new Error("disk full"));
+    registerAskIpc({ getPanelWindow: () => null, askSessionDeps: answeringDeps(eventLog, answer) });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+
+    await vi.waitFor(() => expect(terminals()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(terminals()).toEqual([{ type: "error", message: ASK_SAVE_FAILED_MESSAGE }]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes the row to the session that was current when the Ask started (I7)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionA = fakeEventLog();
+    const sessionB = fakeEventLog();
+    let current = sessionA;
+    let release: () => void = () => {};
+    const gated = {
+      sendToProvider: () =>
+        (async function* () {
+          yield { type: "text-delta" as const, text: "4" };
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          yield { type: "done" as const, text: "4", finishReason: "stop" as const };
+        })(),
+    };
+    registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: answeringDeps(fakeEventLog(), gated),
+      bindSessionLog: () => {
+        const bound = current;
+        return { eventLog: bound, getSessionDir: () => null };
+      },
+    });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+    await vi.waitFor(() => expect(chunkEvents()).toHaveLength(1));
+    current = sessionB;
+    release();
+
+    await vi.waitFor(() => expect(terminals()).toHaveLength(1));
+    expect(sessionA.append).toHaveBeenCalledTimes(1);
+    expect(sessionB.append).not.toHaveBeenCalled();
+  });
+
+  it("abortAll resolves once every in-flight Ask has written its row", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const hanging = {
+      // Never yields; ends (with no terminal) once its signal aborts.
+      sendToProvider: (_request: unknown, signal?: AbortSignal) => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () =>
+            new Promise<IteratorResult<never>>((resolve) =>
+              signal?.addEventListener("abort", () => resolve({ done: true, value: undefined })),
+            ),
+        }),
+      }),
+    };
+    const askIpc = registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: answeringDeps(eventLog, hanging),
+    });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await askIpc.abortAll();
+
+    expect(terminals()).toEqual([{ type: "cancelled" }]);
+    expect(eventLog.append).toHaveBeenCalledTimes(1);
+  });
+
+  it("abortAll stops waiting after its cap when an Ask cannot finish", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    eventLog.append.mockImplementation(() => new Promise<void>(() => {}));
+    const askIpc = registerAskIpc({
+      getPanelWindow: () => null,
+      askSessionDeps: answeringDeps(eventLog, answer),
+    });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "2 + 2" });
+    await vi.waitFor(() => expect(eventLog.append).toHaveBeenCalled());
+
+    await expect(askIpc.abortAll({ waitMs: 20 })).resolves.toBeUndefined();
   });
 });
