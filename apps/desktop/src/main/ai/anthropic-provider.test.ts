@@ -226,6 +226,65 @@ describe("createAnthropicProvider (ADR-0031)", () => {
     expect(requests[0]).not.toHaveProperty("thinking");
   });
 
+  it("through the real adapter, never lets a thinking block reach the answer (spec §6)", async () => {
+    const events = [
+      {
+        type: "message_start",
+        message: { id: "msg", usage: { input_tokens: 10, output_tokens: 0 } },
+      },
+      { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "thinking_delta", thinking: "The user wants hooks; weigh effects." },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "signature_delta", signature: "sig" },
+      },
+      { type: "content_block_stop", index: 0 },
+      { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } },
+      {
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "text_delta", text: "Use useEffect." },
+      },
+      { type: "content_block_stop", index: 1 },
+      {
+        type: "message_delta",
+        delta: { stop_reason: "end_turn" },
+        usage: { input_tokens: 10, output_tokens: 30 },
+      },
+      { type: "message_stop" },
+    ];
+    const client: AnthropicMessagesClient = {
+      beta: {
+        messages: {
+          create: (async () =>
+            (async function* () {
+              yield* events;
+            })()) as unknown as AnthropicMessagesClient["beta"]["messages"]["create"],
+        },
+      },
+    };
+    const createAdapter = (model: string): AnyTextAdapter =>
+      createAnthropicChatWithClient(
+        model as Parameters<typeof createAnthropicChatWithClient>[0],
+        client,
+      );
+
+    const streamed: string[] = [];
+    let done = "";
+    for await (const event of provider(createAdapter).sendToProvider(request)) {
+      if (event.type === "text-delta") streamed.push(event.text);
+      if (event.type === "done") done = event.text;
+    }
+
+    expect(streamed.join("")).toBe("Use useEffect.");
+    expect(done).toBe("Use useEffect.");
+  });
+
   it("through the real adapter, reads an SDK error's status and body as a model failure", async () => {
     let attempts = 0;
     const failing: AnthropicMessagesClient = {

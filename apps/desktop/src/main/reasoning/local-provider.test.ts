@@ -124,6 +124,67 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     ]);
   });
 
+  describe("inline reasoning guard (spec 2026-10-13, D12)", () => {
+    function serve(...deltas: string[]): void {
+      handleRequest = (_req, res) => {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        for (const delta of deltas) res.write(sseChunk(delta));
+        res.write(sseChunk("", "stop"));
+        res.write("data: [DONE]\n\n");
+        res.end();
+      };
+    }
+
+    it("drops a leading <think> block, even when the tags are split across chunks", async () => {
+      serve("<thi", "nk>Weigh the options.</th", "ink>\n\nUse ", "useEffect.");
+
+      const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
+
+      const visible = events.flatMap((e) => (e.type === "text-delta" ? [e.text] : []));
+      expect(visible.join("")).toBe("Use useEffect.");
+      expect(events.at(-1)).toEqual({ type: "done", text: "Use useEffect.", finishReason: "stop" });
+    });
+
+    it("drops the blank lines after </think> even when they arrive in a chunk of their own", async () => {
+      serve("<think>x</think>", "\n\n", "Answer.");
+
+      const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
+
+      expect(events.at(-1)).toEqual({ type: "done", text: "Answer.", finishReason: "stop" });
+    });
+
+    it("reports an unterminated <think> block as an error and never answers with it", async () => {
+      serve("<think>Still reasoning and the model ran out of room");
+
+      const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
+
+      expect(events.map((e) => e.type)).toEqual(["error"]);
+    });
+
+    it("leaves an answer that merely starts with a tag-like character untouched", async () => {
+      serve("<b>bold</b>", " and <thing>");
+
+      const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
+
+      expect(events.at(-1)).toEqual({
+        type: "done",
+        text: "<b>bold</b> and <thing>",
+        finishReason: "stop",
+      });
+    });
+
+    it("flushes a short answer that is only a prefix of the tag when the stream ends", async () => {
+      serve("<thi");
+
+      const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
+
+      expect(events).toEqual([
+        { type: "text-delta", text: "<thi" },
+        { type: "done", text: "<thi", finishReason: "stop" },
+      ]);
+    });
+  });
+
   it("maps a length finish reason through to the done event", async () => {
     handleRequest = (_req, res) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
