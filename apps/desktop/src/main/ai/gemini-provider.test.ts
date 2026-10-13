@@ -11,8 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProfile, writeNote } from "@invisible-assistant/overlay-core/profile";
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
+import type { ProviderStreamEvent } from "@invisible-assistant/overlay-core/provider-port";
+import type { LogRecord } from "@shared/types/log";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { clearSinks, registerSink } from "../observability/log";
 import { createGeminiProvider, toProviderUsage } from "./gemini-provider";
+import { isFriendlyGeminiMessage } from "./gemini-text-adapter";
 import type {
   GeminiGenerateContentParams,
   GeminiSdkClient,
@@ -570,6 +574,204 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
   });
 });
 
+describe("createGeminiProvider — which model answered, and how it ended (ADR-0034)", () => {
+  afterEach(() => clearSinks());
+
+  async function portWith(respond: (model: string) => Promise<AsyncIterable<GeminiStreamChunk>>) {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const models: string[] = [];
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          models.push(params.model);
+          return respond(params.model);
+        },
+      },
+    };
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+    });
+    return { port, models };
+  }
+
+  const request = {
+    model: "gemini-3.5-flash",
+    systemPrompt: "instructions",
+    messages: [{ role: "user" as const, content: "How do you fetch in React?" }],
+    traceId: "ask-123",
+  };
+  const OVERLOADED = new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}');
+  const answer = (text: string) =>
+    streamOf([{ candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }] }]);
+  const empty = () =>
+    streamOf([{ candidates: [{ content: { parts: [] }, finishReason: "STOP" }] }]);
+  const blocked = () =>
+    streamOf([{ candidates: [{ content: { parts: [] }, finishReason: "SAFETY" }] }]);
+
+  async function terminal(port: ReturnType<typeof createGeminiProvider>) {
+    let last: ProviderStreamEvent | undefined;
+    for await (const event of port.sendToProvider(request)) last = event;
+    return last;
+  }
+
+  it("names the fallback model on done", async () => {
+    const { port } = await portWith(async (model) => {
+      if (model === "gemini-3.5-flash") throw OVERLOADED;
+      return answer("ok");
+    });
+
+    expect(await terminal(port)).toMatchObject({
+      type: "done",
+      model: "gemini-3.5-flash-lite",
+    });
+  });
+
+  it("moves to the next model on an empty answer", async () => {
+    const { port, models } = await portWith(async (model) =>
+      model === "gemini-3.5-flash" ? empty() : answer("ok"),
+    );
+
+    expect(await terminal(port)).toMatchObject({ type: "done", text: "ok" });
+    expect(models).toEqual(["gemini-3.5-flash", "gemini-3.5-flash-lite"]);
+  });
+
+  it("does not retry a blocked answer on another model", async () => {
+    const { port, models } = await portWith(async () => blocked());
+
+    expect(await terminal(port)).toEqual({
+      type: "error",
+      message: "The provider declined to answer this request.",
+      model: "gemini-3.5-flash",
+    });
+    expect(models).toEqual(["gemini-3.5-flash"]);
+  });
+
+  it("logs the fallback and the model that ended the run, error included, with the traceId", async () => {
+    const records: LogRecord[] = [];
+    registerSink({ name: "test", write: (record) => records.push(record) });
+    const { port } = await portWith(async (model) => {
+      if (model === "gemini-3.5-flash") throw OVERLOADED;
+      throw new Error("API key not valid.");
+    });
+
+    expect(await terminal(port)).toMatchObject({ type: "error", model: "gemini-3.5-flash-lite" });
+    const fallback = records.find((record) => record.event === "provider.fallback");
+    const answeredBy = records.find((record) => record.event === "provider.answered_by");
+    expect(fallback?.fields).toMatchObject({ traceId: "ask-123" });
+    expect(answeredBy?.fields).toMatchObject({
+      model: "gemini-3.5-flash-lite",
+      requestedModel: "gemini-3.5-flash",
+      outcome: "error",
+      traceId: "ask-123",
+    });
+  });
+});
+
+describe("createGeminiProvider — abort reaches the network (spec D1)", () => {
+  async function portWith(
+    respond: (model: string) => Promise<AsyncIterable<GeminiStreamChunk>>,
+    firstChunkBudgetMs?: number,
+  ) {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const signals = new Map<string, AbortSignal | undefined>();
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          signals.set(params.model, params.config?.abortSignal);
+          return respond(params.model);
+        },
+      },
+    };
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+      ...(firstChunkBudgetMs !== undefined ? { firstChunkBudgetMs } : {}),
+    });
+    return { port, signals };
+  }
+
+  const request = {
+    model: "gemini-3.5-flash",
+    systemPrompt: "instructions",
+    messages: [{ role: "user" as const, content: "How do you fetch in React?" }],
+  };
+
+  /** A response that never sends anything and ignores abort, like a saturated model. */
+  const silent = () => new Promise<never>(() => {});
+
+  it("aborts the signal of an attempt given up on as slow", async () => {
+    const { port, signals } = await portWith(async (model) => {
+      if (model === "gemini-3.5-flash") return silent();
+      return streamOf([
+        { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] },
+      ]);
+    }, 20);
+
+    await collectProviderResponse(port.sendToProvider(request));
+
+    expect(signals.get("gemini-3.5-flash")?.aborted).toBe(true);
+  });
+
+  it("aborts the live attempt when its consumer stops early", async () => {
+    const { port, signals } = await portWith(async () =>
+      (async function* (): AsyncGenerator<GeminiStreamChunk> {
+        yield { candidates: [{ content: { parts: [{ text: "Use " }] } }] };
+        await new Promise<never>(() => {});
+      })(),
+    );
+
+    for await (const event of port.sendToProvider(request, new AbortController().signal)) {
+      if (event.type === "text-delta") break;
+    }
+
+    expect(signals.get("gemini-3.5-flash")?.aborted).toBe(true);
+  });
+
+  it("stops waiting on a silent model inside its budget as soon as the caller aborts", async () => {
+    const { port, signals } = await portWith(async () => silent(), 60_000);
+    const controller = new AbortController();
+
+    const events: string[] = [];
+    const run = (async () => {
+      for await (const event of port.sendToProvider(request, controller.signal)) {
+        events.push(event.type);
+      }
+    })();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    controller.abort();
+    await run;
+
+    expect(events).toEqual([]);
+    expect(signals.get("gemini-3.5-flash")?.aborted).toBe(true);
+    // The caller abort ended the chain; no further model was tried.
+    expect([...signals.keys()]).toEqual(["gemini-3.5-flash"]);
+  });
+
+  it("never yields done after its signal aborted (ADR-0034 D2)", async () => {
+    const controller = new AbortController();
+    const { port } = await portWith(async () =>
+      (async function* (): AsyncGenerator<GeminiStreamChunk> {
+        yield { candidates: [{ content: { parts: [{ text: "partial " }] } }] };
+        controller.abort();
+        yield { candidates: [{ content: { parts: [{ text: "more" }] }, finishReason: "STOP" }] };
+      })(),
+    );
+
+    const types: string[] = [];
+    for await (const event of port.sendToProvider(request, controller.signal)) {
+      types.push(event.type);
+    }
+
+    expect(types).not.toContain("done");
+    expect(types).not.toContain("error");
+  });
+});
+
 describe("createGeminiProvider — reasoning effort (2026-10-01)", () => {
   it("sends the requested thinking level to a Flash model and none to a Flash-Lite model", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
@@ -607,6 +809,49 @@ describe("createGeminiProvider — reasoning effort (2026-10-01)", () => {
       ["gemini-3.8-flash", "low"],
       ["gemini-3.5-flash-lite", undefined],
     ]);
+  });
+});
+
+describe("Gemini errors reach the person only as product sentences (spec I6)", () => {
+  it.each([
+    new Error(
+      '{"error":{"code":400,"message":"Invalid JSON payload <raw>","status":"INVALID_ARGUMENT"}}',
+    ),
+    new Error(
+      '{"error":{"code":429,"message":"Quota exceeded. Please retry in 35.1 seconds.","status":"RESOURCE_EXHAUSTED"}}',
+    ),
+    new Error(
+      '{"error":{"code":429,"message":"Your project has exceeded its monthly spending cap.","status":"RESOURCE_EXHAUSTED"}}',
+    ),
+    new Error('{"error":{"code":404,"status":"NOT_FOUND"}}'),
+    new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}'),
+    new Error("fetch failed: getaddrinfo ENOTFOUND generativelanguage.googleapis.com"),
+  ])("turns %s into a friendly sentence", async (raw) => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const port = createGeminiProvider({
+      client: {
+        models: {
+          generateContentStream: async () => {
+            throw raw;
+          },
+        },
+      },
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+    });
+
+    const shown: string[] = [];
+    for await (const event of port.sendToProvider({
+      model: "gemini-3.5-flash",
+      systemPrompt: "s",
+      messages: [{ role: "user", content: "q" }],
+    })) {
+      if (event.type === "error") shown.push(event.message);
+    }
+
+    expect(shown).toHaveLength(1);
+    expect(isFriendlyGeminiMessage(shown[0]!)).toBe(true);
   });
 });
 

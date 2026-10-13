@@ -56,6 +56,8 @@ export interface GeminiUsageMetadata {
 export interface GeminiStreamChunk {
   candidates?: GeminiCandidate[];
   usageMetadata?: GeminiUsageMetadata;
+  /** Set when the prompt itself was blocked; such a response has no candidates. */
+  promptFeedback?: { blockReason?: string };
 }
 
 export interface GeminiFunctionDeclaration {

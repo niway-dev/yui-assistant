@@ -351,6 +351,7 @@ type RunDigestFn = (
       sessionId: string,
       profile: DigestProfileForProvider,
     ) => Promise<ReasoningSessionResult>;
+    signal?: AbortSignal;
   },
 ) => Promise<DigestRunOutcome>;
 
@@ -394,6 +395,8 @@ export interface SessionManagerDeps {
 export class SessionManager {
   private current: SessionMetadata | null = null;
   private readonly inFlightDigests = new Set<string>();
+  /** One per detached digest run, so quitting the app can stop its provider call (spec D10). */
+  private readonly digestControllers = new Set<AbortController>();
 
   constructor(private readonly deps: SessionManagerDeps) {}
 
@@ -471,6 +474,8 @@ export class SessionManager {
     // that protects it across relaunches.
     if (this.inFlightDigests.has(sessionId)) return;
     this.inFlightDigests.add(sessionId);
+    const controller = new AbortController();
+    this.digestControllers.add(controller);
     this.deps.onDigestStarted?.(sessionId);
     try {
       const run = this.deps.runDigest ?? runSessionDigest;
@@ -478,11 +483,18 @@ export class SessionManager {
         sessionsRoot: this.deps.sessionsRoot,
         profilesRoot: this.deps.profilesRoot,
         resolveProvider: this.deps.resolveProvider,
+        signal: controller.signal,
       });
       this.deps.onDigestFinished?.(sessionId, outcome);
     } finally {
       this.inFlightDigests.delete(sessionId);
+      this.digestControllers.delete(controller);
     }
+  }
+
+  /** Stops every in-flight digest's provider call — app quit is the caller (spec D10). The attempt is recorded as failed and stays `pending`, so the next launch resumes it. */
+  abortDigests(): void {
+    for (const controller of this.digestControllers) controller.abort();
   }
 
   /**
@@ -533,6 +545,38 @@ export class SessionManager {
       return readSessionEvents(this.deps.sessionsRoot, this.current.sessionId);
     },
   };
+
+  /**
+   * The log and folder of the session current right now, bound to it for
+   * good (ADR-0033 D5): an Ask resolves this once, when it starts. A write
+   * after that session stopped being current fails instead of landing in no
+   * session or in the next one; reads return nothing.
+   */
+  bindCurrentSession(): { eventLog: SessionEventLog; getSessionDir: () => string | null } {
+    const sessionId = this.current?.sessionId ?? null;
+    const isStillCurrent = (): boolean =>
+      sessionId !== null && this.current?.sessionId === sessionId;
+    return {
+      eventLog: {
+        append: async (event: SessionEvent): Promise<void> => {
+          if (!isStillCurrent() || sessionId === null) {
+            throw new Error(
+              "session-manager: the session this write belongs to is no longer active.",
+            );
+          }
+          await appendSessionEvent(this.deps.sessionsRoot, sessionId, event);
+        },
+        readAll: (): Promise<SessionEvent[]> => {
+          if (!isStillCurrent() || sessionId === null) return Promise.resolve([]);
+          return readSessionEvents(this.deps.sessionsRoot, sessionId);
+        },
+      },
+      getSessionDir: () =>
+        isStillCurrent() && sessionId !== null
+          ? sessionDir(this.deps.sessionsRoot, sessionId)
+          : null,
+    };
+  }
 
   /** `null` when no session is active — screenshots live inside the current session's own folder, re-rooted from Phase 7's single fixed placeholder directory (see `docs/progress.md`'s Phase 7 "Phase 9 caveat" and this phase's own entry). */
   getScreenshotsRoot(): string | null {

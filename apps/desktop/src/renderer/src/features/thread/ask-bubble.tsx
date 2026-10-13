@@ -69,7 +69,17 @@ interface AskBubbleProps {
   searching?: boolean;
   /** The pending-speech decision to offer (wait / answer now / cancel) — pending row only, absent otherwise. */
   decision?: { pendingSegments: number; reason: string };
+  /** A settled answer whose durable row could not be written — pending row only. */
+  unsaved?: boolean;
 }
+
+/** The line under an interrupted answer, by cause (ADR-0032). */
+const INTERRUPTED_KEY = {
+  user: "thread.outcomeInterruptedUser",
+  "session-closed": "thread.outcomeInterruptedSessionClosed",
+  timeout: "thread.outcomeInterruptedTimeout",
+  error: "thread.outcomeInterruptedError",
+} as const;
 
 /**
  * The `ask` row kind — a question plus its answer. `AskEvent.answer` is a
@@ -93,16 +103,14 @@ function AskBubbleImpl({
   onResolvePending,
   searching,
   decision,
+  unsaved,
 }: AskBubbleProps) {
   const t = useTranslations();
   const renderCount = useRenderCount();
-  const isCompleted = row.answer.length > 0;
-  // A failed attempt (composer cleanup plan, PR 1, decision 3): never a
-  // completed answer (`AskEvent.outcome`'s own doc comment guarantees
-  // `answer: ""`), so this is always the opposite branch from `isCompleted`
-  // — checked separately rather than folded into it so the two can never be
-  // confused by a future change to either condition.
+  // A row with `outcome` is never a completed answer — an interrupted one
+  // carries text, so text alone does not make an answer (ADR-0032).
   const isOutcome = row.outcome !== undefined;
+  const isCompleted = row.answer.length > 0 && !isOutcome;
 
   const classes = [styles.card, focused && styles.focused].filter(Boolean).join(" ");
 
@@ -130,7 +138,17 @@ function AskBubbleImpl({
           exchange (`session-context.ts`), and stamping the answer with the
           question's time would claim a second one the event never captured. */}
       <RowMeta label={t("thread.speakerAssistant")} author="assistant" />
-      {isOutcome ? (
+      {row.outcome?.kind === "interrupted" ? (
+        // Kept text that stopped short (ADR-0032): rendered like an answer,
+        // labelled with why it stopped; no badges, no Explain, not navigable.
+        <div data-testid="ask-interrupted">
+          <AnswerMarkdown text={row.answer} />
+          <p className={`${styles.pending} ${styles.faceRow}`}>
+            <YuiFace state="failed" size={20} />
+            {t(INTERRUPTED_KEY[row.outcome.cause ?? "error"])}
+          </p>
+        </div>
+      ) : isOutcome ? (
         // No badges, no Explain, not navigable (`isCompleted` is already
         // `false` here) — a failed attempt is a status report, not an
         // answer (composer cleanup plan, PR 1, decision 4: human message on
@@ -147,7 +165,27 @@ function AskBubbleImpl({
           <p className={styles.outcomeStage}>{t(OUTCOME_STAGE_KEY[row.outcome!.phase])}</p>
         </div>
       ) : isCompleted ? (
-        <AnswerMarkdown text={row.answer} />
+        <>
+          <AnswerMarkdown text={row.answer} />
+          {/* Kept and shown as an answer (ADR-0034 D3): what arrived is
+              useful, but the person should know it stops short. */}
+          {row.finishReason === "length" && (
+            <p className={styles.outcomeStage}>{t("thread.answerCutOff")}</p>
+          )}
+          {unsaved && <p className={styles.outcomeStage}>{t("thread.answerNotSaved")}</p>}
+          {/* Stop while the answer is still streaming: only the live pending
+              row is given `onCancel` (`thread-tab.tsx`). */}
+          {onCancel && (
+            <Button
+              type="button"
+              variant="secondary"
+              className={styles.cancelButton}
+              onClick={onCancel}
+            >
+              {t("ask.stopRun")}
+            </Button>
+          )}
+        </>
       ) : (
         <>
           <p className={`${styles.pending} ${styles.faceRow}`} role="status">
@@ -245,6 +283,8 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.explanation === next.row.explanation &&
     prev.row.askId === next.row.askId &&
     prev.row.outcome === next.row.outcome &&
+    prev.row.finishReason === next.row.finishReason &&
+    prev.unsaved === next.unsaved &&
     prev.onExplain === next.onExplain &&
     prev.pendingExplanation === next.pendingExplanation &&
     prev.explanationFailed === next.explanationFailed &&

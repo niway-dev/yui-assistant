@@ -1,7 +1,20 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderRequest } from "@invisible-assistant/overlay-core/provider-port";
+import type { LogRecord } from "@shared/types/log";
+import { clearSinks, registerSink } from "../observability/log";
+import { LOCAL_CONNECTION_LOST_MESSAGE, LOCAL_SERVER_ERROR_MESSAGE } from "./local-errors";
 import { createLocalProvider } from "./local-provider";
+
+let logged: LogRecord[] = [];
+function errorRecords(): LogRecord[] {
+  return logged.filter((record) => record.level === "error");
+}
+beforeEach(() => {
+  logged = [];
+  registerSink({ name: "local-provider-test", write: (record) => logged.push(record) });
+});
+afterEach(() => clearSinks());
 
 // A fixture catalog entry that DOES accept an image, layered over the real
 // catalog (every other id resolves through the actual llm-catalog.json).
@@ -112,7 +125,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     expect(events).toEqual([
       { type: "text-delta", text: "Hel" },
       { type: "text-delta", text: "lo." },
-      { type: "done", text: "Hello.", finishReason: "stop" },
+      { type: "done", text: "Hello.", finishReason: "stop", model: "phi-3.5-mini-instruct" },
     ]);
     expect(lastRequest?.path).toBe("/v1/chat/completions");
     const sentBody = JSON.parse(lastRequest?.body ?? "{}");
@@ -142,7 +155,12 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
 
       const visible = events.flatMap((e) => (e.type === "text-delta" ? [e.text] : []));
       expect(visible.join("")).toBe("Use useEffect.");
-      expect(events.at(-1)).toEqual({ type: "done", text: "Use useEffect.", finishReason: "stop" });
+      expect(events.at(-1)).toEqual({
+        type: "done",
+        text: "Use useEffect.",
+        finishReason: "stop",
+        model: "phi-3.5-mini-instruct",
+      });
     });
 
     it("drops the blank lines after </think> even when they arrive in a chunk of their own", async () => {
@@ -150,7 +168,12 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
 
       const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
 
-      expect(events.at(-1)).toEqual({ type: "done", text: "Answer.", finishReason: "stop" });
+      expect(events.at(-1)).toEqual({
+        type: "done",
+        text: "Answer.",
+        finishReason: "stop",
+        model: "phi-3.5-mini-instruct",
+      });
     });
 
     it("reports an unterminated <think> block as an error and never answers with it", async () => {
@@ -170,6 +193,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
         type: "done",
         text: "<b>bold</b> and <thing>",
         finishReason: "stop",
+        model: "phi-3.5-mini-instruct",
       });
     });
 
@@ -180,7 +204,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
 
       expect(events).toEqual([
         { type: "text-delta", text: "<thi" },
-        { type: "done", text: "<thi", finishReason: "stop" },
+        { type: "done", text: "<thi", finishReason: "stop", model: "phi-3.5-mini-instruct" },
       ]);
     });
   });
@@ -195,7 +219,12 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     };
 
     const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
-    expect(events.at(-1)).toEqual({ type: "done", text: "cut off", finishReason: "length" });
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      text: "cut off",
+      finishReason: "length",
+      model: "phi-3.5-mini-instruct",
+    });
   });
 
   it("reports a transport failure as an error event rather than throwing", async () => {
@@ -209,9 +238,9 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     const provider = createLocalProvider(`http://127.0.0.1:${deadPort}`);
     const events = await drain(provider.sendToProvider(textOnlyRequest));
 
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ type: "error" });
-    expect(events.some((e) => e.type === "text-delta")).toBe(false);
+    expect(events).toEqual([
+      { type: "error", message: LOCAL_CONNECTION_LOST_MESSAGE, model: "phi-3.5-mini-instruct" },
+    ]);
   });
 
   it("reports a non-200 status from llama-server as an error event", async () => {
@@ -223,7 +252,12 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "error" });
-    expect(String((events[0] as { message: string }).message)).toMatch(/500/);
+    expect(events[0]).toEqual({
+      type: "error",
+      message: LOCAL_SERVER_ERROR_MESSAGE,
+      model: "phi-3.5-mini-instruct",
+    });
+    expect(errorRecords().some((record) => record.err?.message?.includes("500"))).toBe(true);
   });
 
   // Regression (review, 2026-09-08): the previous test's name claimed this
@@ -268,8 +302,12 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
 
     expect(events).toEqual([
       { type: "text-delta", text: "partial answer" },
-      { type: "error", message: expect.stringMatching(/context overflow/) },
+      { type: "error", message: LOCAL_SERVER_ERROR_MESSAGE, model: "phi-3.5-mini-instruct" },
     ]);
+    // The raw cause is logged, never shown (spec D9).
+    expect(errorRecords().some((record) => record.err?.message?.includes("context overflow"))).toBe(
+      true,
+    );
     // The failure this guards: a wrong-but-confident answer after something
     // went wrong mid-stream that the user never sees.
     expect(events.some((e) => e.type === "done")).toBe(false);
@@ -304,7 +342,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     );
     expect(events).toEqual([
       { type: "text-delta", text: "CRLF" },
-      { type: "done", text: "CRLF", finishReason: "stop" },
+      { type: "done", text: "CRLF", finishReason: "stop", model: "phi-3.5-mini-instruct" },
     ]);
   });
 

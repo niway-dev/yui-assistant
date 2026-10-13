@@ -5,7 +5,11 @@ import { BookOpenText, Camera, ImagePlus, ListChecks, PenLine, Sparkles } from "
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
-import type { AskAction, AskPendingDecision } from "@shared/types/ask";
+import {
+  ASK_SAVE_FAILED_MESSAGE,
+  type AskAction,
+  type AskPendingDecision,
+} from "@shared/types/ask";
 import styles from "./ask-panel.module.css";
 import { useAsk } from "./use-ask";
 import { useRecap } from "./use-recap";
@@ -100,6 +104,8 @@ export interface PendingAsk {
   searching: boolean;
   /** Set while `useAsk`'s status is `context-incomplete`: the pending-speech decision (wait / answer now / cancel) the row offers. Absent otherwise. */
   decision?: { pendingSegments: number; reason: string };
+  /** `true` on a settled answer whose durable row could not be written: no event will replace it, so the row says so. */
+  unsaved?: boolean;
 }
 
 export function AskPanel({
@@ -306,6 +312,27 @@ export function AskPanel({
         });
         return;
       default:
+        // Ended early after text was already shown (ADR-0032): the text stays
+        // on screen as a settled row until main's interrupted row replaces it
+        // by `askId` — or, when the save itself failed, for good, marked as
+        // not saved. Like `done`, `inFlight` is kept so the row stays
+        // reported; the next ask replaces it. The question was answered in
+        // part, so it does not return to the input.
+        if (state.text.length > 0 && inFlight.action !== "explain") {
+          onPendingAskChange?.({
+            question: inFlight.question,
+            action: inFlight.action,
+            parentAskId: inFlight.parentAskId,
+            answer: state.text,
+            settled: true,
+            askId: state.askId ?? undefined,
+            searching: false,
+            ...(state.status === "error" && state.message === ASK_SAVE_FAILED_MESSAGE
+              ? { unsaved: true }
+              : {}),
+          });
+          return;
+        }
         // Refused, cancelled or failed: nothing was, or will be, written by
         // *this* row's own composer copy — main writes a durable outcome row
         // instead (`ask.ipc.ts`'s `runAndBroadcast`), which `Panel` picks up

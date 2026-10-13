@@ -11,9 +11,14 @@
  *    generator's own yields).
  * 3. On successful completion, persist the completed `ask` event through
  *    the main-process session service (`deps.eventLog.append`) — once, with
- *    the final text, never before it is known.
- * 4. On failure/cancellation/refusal, no `ask` event is ever written — a
- *    partial or refused answer never becomes a completed durable event.
+ *    the final text, never before it is known — and only then yield `done`
+ *    (ADR-0033): the terminal follows the record, and once the provider has
+ *    finished, a cancel no longer discards the answer. A failed write ends
+ *    the run with a `save` error instead, never a `done` first.
+ * 4. On failure/cancellation/refusal, no completed `ask` event is ever
+ *    written. A run that ends without the provider's `done` after text was
+ *    already shown writes that text as an `interrupted` row instead, before
+ *    its terminal (ADR-0032): kept and labelled, never a completed answer.
  */
 
 import {
@@ -33,6 +38,7 @@ import type {
 } from "@invisible-assistant/overlay-core/provider-port";
 import type {
   AskEvent,
+  AskInterruptionCause,
   AskSources,
   ExplanationEvent,
   SessionEvent,
@@ -51,7 +57,12 @@ import {
 } from "@invisible-assistant/overlay-core/bounded-transcript";
 import { latestRecapAt } from "@invisible-assistant/overlay-core/recap";
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
-import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types/ask";
+import {
+  ASK_SAVE_FAILED_MESSAGE,
+  type AskPendingDecision,
+  type AskRequest,
+  type AskStreamEvent,
+} from "@shared/types/ask";
 import type { CaptureCutoff } from "@shared/types/transcription";
 import { log, logError, startTimer } from "../observability/log";
 import type { AskProviderResolver } from "../session/session-manager";
@@ -63,6 +74,7 @@ import {
 } from "./evidence-store";
 import { ASK_OVERALL_TIMEOUT_MS, EXPLAIN_FIRST_CHUNK_TIMEOUT_MS } from "./ask-deadlines";
 import { runProviderStream } from "./provider-stream";
+import { EMPTY_ANSWER_MESSAGE } from "./answer-messages";
 
 /**
  * Spec §7: "Three seconds is the provisional automatic preparation limit, not
@@ -70,6 +82,17 @@ import { runProviderStream } from "./provider-stream";
  * until the benchmark measures it — nothing here has been timed yet.
  */
 export const ASK_PREPARATION_LIMIT_MS = 3_000;
+
+/**
+ * The terminal an Ask ends with when its completed row could not be written.
+ * Plain English like `ASK_TIMEOUT_MESSAGE`; `ask.ipc.ts` matches it to write
+ * no outcome row, since the log is what failed. Lives in `@shared/types/ask`
+ * so the panel can read it too.
+ */
+export { ASK_SAVE_FAILED_MESSAGE } from "@shared/types/ask";
+
+/** Explain refused for a row that is not a completed answer (ADR-0032 D3). */
+export const EXPLAIN_NOT_AVAILABLE_MESSAGE = "Only a completed answer can be explained.";
 
 export interface AskSessionEventLog {
   append(event: SessionEvent): Promise<void>;
@@ -352,6 +375,7 @@ export async function* runAsk(
     messages: [{ role: "user", content }],
     // A live answer: the first word has to land within seconds of asking.
     reasoningEffort: "low",
+    traceId: askId,
   };
 
   log("info", "ask.started", {
@@ -371,8 +395,12 @@ export async function* runAsk(
     transcriptOmitted: boundedTranscript?.omittedTurns ?? null,
   });
 
-  let finalText: string | null = null;
-  let sawError = false;
+  // The provider's `done`, held until the row is written (ADR-0033).
+  let providerDone: Extract<AskStreamEvent, { type: "done" }> | null = null;
+  // Exactly the text yielded to the person so far — the deltas the renderer
+  // applies — so an interrupted row stores what was on screen (spec I3).
+  let shownText = "";
+  let timedOut = false;
 
   const toolInputs = new Map<string, unknown>();
   const toolResults: AskEvidenceSnapshot["toolResults"] = [];
@@ -381,6 +409,30 @@ export async function* runAsk(
   // that synthetic event apart from a genuine provider `error` and skip the
   // `ask-session:ask.failed` `logError` call it already made via that hook.
   let sawNoProviderTerminalFallback = false;
+  // ADR-0032: the run ended before the provider finished, after text was
+  // shown. Written through the Ask's own session log before the terminal
+  // (ADR-0033); a failed write costs only the record, never the terminal.
+  const appendInterrupted = async (
+    cause: AskInterruptionCause,
+    modelId: string | undefined,
+  ): Promise<void> => {
+    try {
+      await deps.eventLog.append({
+        t: Date.now(),
+        kind: "ask",
+        askId,
+        action,
+        question: request.question,
+        answer: shownText,
+        ...(modelId ? { modelId } : {}),
+        outcome: { kind: "interrupted", phase: "answer", cause },
+      });
+      log("warn", "ask.interrupted", { askId, cause, answerChars: shownText.length });
+    } catch (error) {
+      logError("ask-session:ask.interrupted_save_failed", error, { askId });
+    }
+  };
+
   for await (const event of runProviderStream({
     reasoningMode: result.reasoningMode,
     port: result.port,
@@ -391,6 +443,7 @@ export async function* runAsk(
     onTimeout: (kind) => log("error", "ask.timeout", { askId, ms: elapsed(), kind }),
     onNoProviderTerminal: (reason) => {
       sawNoProviderTerminalFallback = true;
+      if (reason === "timeout") timedOut = true;
       if (reason === "cancelled") {
         log("warn", "ask.cancelled", { askId, ms: elapsed(), cause: cancelCause(signal) });
       } else if (reason === "no-terminal") {
@@ -411,9 +464,8 @@ export async function* runAsk(
         output: event.output,
       });
     }
-    yield event;
     if (event.type === "done") {
-      finalText = event.text;
+      providerDone = event;
       log("info", "ask.finished", {
         askId,
         ms: elapsed(),
@@ -427,20 +479,47 @@ export async function* runAsk(
         reasoningTokens: event.usage?.reasoningTokens ?? null,
         turns: event.usage?.turns ?? null,
       });
+      // Only the first terminal counts: anything after it is dropped.
+      break;
     }
     if (event.type === "error" && !sawNoProviderTerminalFallback) {
-      sawError = true;
       logError("ask-session:ask.failed", new Error(event.message), {
         askId,
         ms: elapsed(),
         phase: "provider",
       });
     }
+    if (event.type === "error" || event.type === "cancelled") {
+      if (shownText.length > 0) {
+        await appendInterrupted(
+          event.type === "cancelled" ? cancelCause(signal) : timedOut ? "timeout" : "error",
+          event.type === "error" ? event.model : undefined,
+        );
+      }
+      yield event;
+      return;
+    }
+    if (event.type === "text-delta") shownText += event.text;
+    yield event;
   }
 
-  // An ask the session close aborted mid-stream is a cancelled ask: step 4's
-  // "no `ask` event is ever written" covers it exactly like a provider error.
-  if (!sawError && finalText !== null && !signal.aborted) {
+  // Past the provider's `done`, a cancel no longer discards the answer the
+  // person already saw (ADR-0033 D3). The write goes through the log of the
+  // session this Ask started in (`ask.ipc.ts` binds it), so a session-close
+  // abort cannot redirect it into another session.
+  // The last line against an empty answer, whatever the port (ADR-0034 D3):
+  // it would be saved as a completed answer that never renders (spec F8).
+  if (providerDone !== null && providerDone.text.trim().length === 0) {
+    log("error", "ask.failed", { askId, ms: elapsed(), phase: "empty" });
+    yield { type: "error", message: EMPTY_ANSWER_MESSAGE };
+    return;
+  }
+
+  if (providerDone !== null) {
+    const finalText = providerDone.text;
+    // The model whose attempt produced the text, which can differ from the
+    // requested one after a fallback (ADR-0034 D1).
+    const answeredBy = providerDone.model;
     // `question` above is what the *provider* received — for an
     // action-driven ask with no typed text, that's the action's own
     // instruction (e.g. `ASSIST_ME_INSTRUCTION`), a prompt-engineering
@@ -470,7 +549,7 @@ export async function* runAsk(
           version: 1,
           askId,
           action,
-          modelId: result.modelId,
+          modelId: answeredBy,
           systemPrompt: assembled.stablePrefix,
           volatileSuffix: assembled.volatileSuffix,
           imageRef,
@@ -483,21 +562,30 @@ export async function* runAsk(
       }
     }
 
-    await deps.eventLog.append({
-      t: Date.now(),
-      kind: "ask",
-      askId,
-      action,
-      question: request.question,
-      answer: finalText,
-      ...(imageRef ? { imageRef } : {}),
-      // `mode`, not `request.mode`: the default applied above is the boundary
-      // the provider was actually held to, and the badge must report that,
-      // not whether the caller happened to spell it out.
-      mode,
-      sources,
-      ...(evidenceRef ? { evidenceRef } : {}),
-    });
+    try {
+      await deps.eventLog.append({
+        t: Date.now(),
+        kind: "ask",
+        askId,
+        action,
+        question: request.question,
+        answer: finalText,
+        ...(imageRef ? { imageRef } : {}),
+        // `mode`, not `request.mode`: the default applied above is the boundary
+        // the provider was actually held to, and the badge must report that,
+        // not whether the caller happened to spell it out.
+        mode,
+        sources,
+        ...(evidenceRef ? { evidenceRef } : {}),
+        modelId: answeredBy,
+        ...(providerDone.finishReason === "length" ? { finishReason: "length" as const } : {}),
+      });
+    } catch (error) {
+      logError("ask-session:ask.save_failed", error, { askId });
+      yield { type: "error", message: ASK_SAVE_FAILED_MESSAGE };
+      return;
+    }
+    yield providerDone;
   }
 }
 
@@ -547,6 +635,13 @@ async function* runExplain(
   if (alreadyExplained) {
     log("warn", "explain.refused", { explanationId, parentAskId, reason: "already-explained" });
     yield { type: "error", message: EXPLANATION_ALREADY_EXISTS };
+    return;
+  }
+  // Only a completed answer can be explained: an interrupted or failed row
+  // has no evidence and stops short (ADR-0032 D3), whatever the renderer shows.
+  if (parent?.outcome !== undefined) {
+    log("warn", "explain.refused", { explanationId, parentAskId, reason: "not-completed" });
+    yield { type: "error", message: EXPLAIN_NOT_AVAILABLE_MESSAGE };
     return;
   }
   const snapshot =
@@ -625,6 +720,7 @@ async function* runExplain(
     ],
     // Asked for after the answer, to go deeper: depth over speed.
     reasoningEffort: "medium",
+    traceId: explanationId,
   };
 
   log("info", "explain.started", {
@@ -637,6 +733,7 @@ async function* runExplain(
   });
 
   let finalText: string | null = null;
+  let answeredBy: string | null = null;
   let sawError = false;
   let doneUsage: Extract<AskStreamEvent, { type: "done" }>["usage"] | undefined;
   // Set by `onNoProviderTerminal` right before `runProviderStream` yields its
@@ -683,6 +780,7 @@ async function* runExplain(
     yield event;
     if (event.type === "done") {
       finalText = event.text;
+      answeredBy = event.model;
       doneUsage = event.usage;
     }
     if (event.type === "error" && !sawNoProviderTerminalFallback) {
@@ -730,7 +828,7 @@ async function* runExplain(
       explanationId,
       parentAskId,
       text: finalText,
-      modelId: result.modelId,
+      modelId: answeredBy ?? result.modelId,
     });
   }
 }

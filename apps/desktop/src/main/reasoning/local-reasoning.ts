@@ -4,7 +4,8 @@ import { isRunnable, llmCatalogEntry } from "@shared/models/llm-catalog";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import { cleanupOrphanedLlamaServer, startLlamaServer } from "./llama-process";
 import { createLocalProvider } from "./local-provider";
-import { log } from "../observability/log";
+import { log, logError } from "../observability/log";
+import { LOCAL_NOT_VERIFIED_MESSAGE, LOCAL_START_FAILED_MESSAGE } from "./local-errors";
 
 interface LocalReasoningOptions {
   userData: string;
@@ -30,7 +31,8 @@ export async function registerLocalReasoning(options: LocalReasoningOptions) {
       if (combined.aborted) return;
       const entry = llmCatalogEntry(request.model);
       if (!entry || !isRunnable(entry)) {
-        yield { type: "error", message: `Local model is not verified: ${request.model}` };
+        log("warn", "local.not_verified", { model: request.model });
+        yield { type: "error", message: LOCAL_NOT_VERIFIED_MESSAGE, model: request.model };
         return;
       }
       const previous = tail;
@@ -65,11 +67,11 @@ export async function registerLocalReasoning(options: LocalReasoningOptions) {
           combined,
         );
       } catch (error) {
-        if (!combined.aborted)
-          yield {
-            type: "error",
-            message: `Local reasoning failed: ${error instanceof Error ? error.message : String(error)}`,
-          };
+        if (!combined.aborted) {
+          // Logged raw, shown as a product sentence (spec D9).
+          logError("local.start", error, { model: request.model });
+          yield { type: "error", message: LOCAL_START_FAILED_MESSAGE, model: request.model };
+        }
       } finally {
         try {
           await server?.stop();

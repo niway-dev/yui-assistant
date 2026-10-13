@@ -424,6 +424,30 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     ]);
   });
 
+  it("bindCurrentSession writes into the session current when it was bound, and refuses once that session is gone (ADR-0033)", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async () => ({ kind: "complete", summary: "x" }) satisfies DigestRunOutcome,
+    });
+    await manager.startSession("interview");
+    const bound = manager.bindCurrentSession();
+
+    await bound.eventLog.append({ t: 1, kind: "speech", speaker: "them", text: "first" });
+    expect(bound.getSessionDir()).toBe(manager.getSessionDir());
+
+    await manager.closeSession();
+    await manager.startSession("meeting");
+
+    await expect(
+      bound.eventLog.append({ t: 2, kind: "speech", speaker: "them", text: "late" }),
+    ).rejects.toThrow(/no longer active/);
+    expect(bound.getSessionDir()).toBeNull();
+    await expect(manager.eventLog.readAll()).resolves.toEqual([]);
+  });
+
   it("eventLog.append throws a clear error when no session is active", async () => {
     const manager = new SessionManager({
       sessionsRoot,
@@ -534,6 +558,27 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
     // The digest was genuinely fired (fire-and-forget), not merely skipped —
     // proving this is real detachment, not an accidental no-op.
     expect(digestWasStarted).toBe(true);
+  });
+
+  it("abortDigests aborts the signal of an in-flight digest (spec D10: app quit)", async () => {
+    let digestSignal: AbortSignal | undefined;
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: (_sessionId, deps) => {
+        digestSignal = deps.signal;
+        return new Promise<DigestRunOutcome>(() => {});
+      },
+    });
+    await manager.startSession("interview");
+    await manager.closeSession();
+    await Promise.resolve();
+
+    expect(digestSignal?.aborted).toBe(false);
+    manager.abortDigests();
+    expect(digestSignal?.aborted).toBe(true);
   });
 
   it("onDigestStarted fires synchronously-soon after close, without waiting for the digest to finish", async () => {

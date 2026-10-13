@@ -47,6 +47,13 @@ export interface AskCutoffRequest {
 }
 
 /**
+ * The terminal an Ask ends with when its completed row could not be written
+ * (ADR-0033). Shared so the panel can keep the answer on screen marked as not
+ * saved, since no durable row will ever replace it (spec open question 7).
+ */
+export const ASK_SAVE_FAILED_MESSAGE = "This answer could not be saved.";
+
+/**
  * The capture owner -> main: the cutoff it just froze, or `null` because it
  * has no run to freeze one from.
  *

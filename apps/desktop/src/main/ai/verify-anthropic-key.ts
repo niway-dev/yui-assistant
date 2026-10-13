@@ -36,6 +36,7 @@ export async function verifyAnthropicKey(
     }, ANTHROPIC_KEY_TEST_TIMEOUT_MS);
   });
   const request = async (): Promise<GeminiKeyVerification> => {
+    let endedEmpty = false;
     let cutOff = false;
     let sawText = false;
     const events = runChat(
@@ -49,18 +50,25 @@ export async function verifyAnthropicKey(
       [],
       controller.signal,
       { max_tokens: ANTHROPIC_KEY_TEST_MAX_TOKENS, output_config: { effort: "low" } },
-      (_message, code) => {
-        cutOff = code === "max_tokens";
+      // `runChat` keeps a cut-off after some text as a `length` answer, and
+      // turns one with no text into an `empty` error, saying it was a length
+      // stop (ADR-0034 D3).
+      (_message, code, endedBy) => {
+        endedEmpty = code === "empty";
+        cutOff = endedBy === "length";
         return undefined;
       },
     );
     for await (const event of events) {
       if (event.type === "text-delta" && event.text.trim().length > 0) sawText = true;
       if (event.type === "error") {
-        // A cut-off after some text still answered. A cut-off with none is a
-        // failure that says why, not the adapter's `max_tokens` error text.
-        if (!cutOff) return { ok: false, message: event.message };
-        return sawText ? { ok: true, model } : { ok: false, message: KEY_TEST_NO_ROOM_MESSAGE };
+        // A cut-off with no text is a failure that says why (spec D11), not
+        // the generic empty-answer sentence a live answer shows.
+        if (cutOff) return { ok: false, message: KEY_TEST_NO_ROOM_MESSAGE };
+        if (endedEmpty) {
+          return { ok: false, message: "Anthropic accepted the key but returned no answer." };
+        }
+        return { ok: false, message: event.message };
       }
       if (event.type === "done") {
         return sawText

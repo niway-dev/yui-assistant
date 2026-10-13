@@ -302,6 +302,11 @@
     "conflictNote": "Esta nota cambió fuera de la app. Tus cambios sin guardar están a salvo — recarga para ver la versión actual, o copia tu borrador primero."
   },
   "thread": {
+    "outcomeInterruptedUser": "Respuesta detenida.",
+    "outcomeInterruptedSessionClosed": "Respuesta interrumpida: la sesión terminó.",
+    "outcomeInterruptedTimeout": "Respuesta interrumpida: el modelo dejó de responder.",
+    "outcomeInterruptedError": "Respuesta interrumpida: el modelo se detuvo con un error.",
+    "answerNotSaved": "No se pudo guardar esta respuesta.",
     "title": "Hilo",
     "empty": "Todavía nada — el hilo se llena a medida que ocurre la conversación.",
     "speakerMe": "Yo",
@@ -313,6 +318,7 @@
     "screenshotLoading": "Cargando captura…",
     "screenshotUnavailable": "Captura no disponible",
     "answerPending": "Esperando una respuesta…",
+    "answerCutOff": "Cortada en el límite de longitud del modelo.",
     "sourcesLabel": "Qué usó esta respuesta",
     "sourceScreen": "Pantalla",
     "sourceScreenTitle": "Al asistente se le envió la captura que se ve arriba.",
@@ -352,6 +358,7 @@
     }
   },
   "ask": {
+    "stopRun": "Detener",
     "title": "Preguntar",
     "questionPlaceholder": "Pregunta algo basado en las notas de este perfil y el hilo hasta ahora…",
     "submit": "Preguntar",
@@ -372,6 +379,7 @@
     "cancelRun": "Cancelar",
     "cancelled": "Cancelado.",
     "sessionEnded": "La sesión terminó antes de que llegara la respuesta.",
+    "requestFailed": "No se pudo enviar la pregunta. Inténtalo de nuevo en un momento.",
     "recapRunning": "Resumiendo… ({chunk}/{chunks})",
     "recapFailed": "El resumen falló: {message}",
     "recapDone": "Resumen guardado."
@@ -551,6 +559,7 @@
     "statusSaving": "Guardando las últimas palabras…"
   },
   "panel": {
+    "answerInterrupted": "Interrumpida",
     "answers": "Pregunta a Yui",
     "answersEmpty": "Todavía no has preguntado nada.",
     "thread": "Hilo",

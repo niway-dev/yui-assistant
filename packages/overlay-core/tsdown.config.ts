@@ -21,6 +21,7 @@ export default defineConfig({
     "screenshot-ref": "src/screenshot-ref.ts",
     testing: "src/testing/index.ts",
     "provider-port": "src/provider-port.ts",
+    "stream-deadlines": "src/stream-deadlines.ts",
     "confidential-policy": "src/confidential-policy.ts",
     "reasoning-selection": "src/reasoning-selection.ts",
     "reasoning-session": "src/reasoning-session.ts",

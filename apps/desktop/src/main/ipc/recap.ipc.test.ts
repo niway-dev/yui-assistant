@@ -92,6 +92,7 @@ describe("registerRecapIpc", () => {
             (async function* () {
               yield {
                 type: "done" as const,
+                model: "gemini-2.5-flash",
                 text: "## Summary\nDone.",
                 finishReason: "stop" as const,
               };
@@ -206,7 +207,12 @@ describe("registerRecapIpc", () => {
               (async function* () {
                 await new Promise(() => {});
                 // biome-ignore-next: unreachable, satisfies the generator's yield type
-                yield { type: "done" as const, text: "", finishReason: "stop" as const };
+                yield {
+                  type: "done" as const,
+                  model: "gemini-2.5-flash",
+                  text: "",
+                  finishReason: "stop" as const,
+                };
               })(),
           },
         })),
@@ -286,6 +292,7 @@ describe("registerRecapIpc", () => {
                 (async function* () {
                   yield {
                     type: "done" as const,
+                    model: "gemini-2.5-flash",
                     text: "## Summary\nOk.",
                     finishReason: "stop" as const,
                   };

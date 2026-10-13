@@ -18,9 +18,53 @@ import { chat, fromSpecTokenUsage, toolDefinition } from "@tanstack/ai";
 import type { AnyTextAdapter, ModelMessage } from "@tanstack/ai";
 import { z } from "zod";
 import { log } from "../observability/log";
+import { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
 
-/** Why a model failed, as far as choosing what to do next goes; `other` would fail the same way on any model. */
-export type ModelFailureKind = "retired" | "overloaded" | "rate-limited" | "other";
+/**
+ * Why a model failed, as far as choosing what to do next goes. `other` would
+ * fail the same way on any model, and so would `blocked`: the provider stated
+ * it will not answer this request, and the same prompt is expected to be
+ * blocked again. `empty` is a completion with nothing in it and no stated
+ * reason, worth one more model (ADR-0034 D3).
+ */
+export type ModelFailureKind =
+  | "retired"
+  | "overloaded"
+  | "rate-limited"
+  | "empty"
+  | "blocked"
+  | "other";
+
+export { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
+
+/**
+ * The failure kinds `runChat` and the adapters decide on their own, carried
+ * as the `RUN_ERROR` code; `null` for any other code, which the provider's
+ * own classifier reads.
+ */
+export function chatFailureKind(code: string | undefined): "empty" | "blocked" | null {
+  if (code === "empty") return "empty";
+  if (code === "blocked") return "blocked";
+  return null;
+}
+
+/** Whether a failed model is worth trying the next model of the chain for. */
+function isRetryable(failure: ModelFailureKind | null): boolean {
+  return failure !== null && failure !== "other" && failure !== "blocked";
+}
+
+/**
+ * A `RUN_ERROR` that is really a truncation: Anthropic's `max_tokens` stop,
+ * and OpenAI's Responses `incomplete` with reason `max_output_tokens`.
+ */
+function isTruncation(code: string | undefined, message: string): boolean {
+  return code === "max_tokens" || (code === "incomplete" && message === "max_output_tokens");
+}
+
+/** OpenAI's Responses `incomplete` with reason `content_filter`: a stated block. */
+function isContentFilter(code: string | undefined, message: string): boolean {
+  return code === "incomplete" && message === "content_filter";
+}
 
 /**
  * How long one model in the chain may stay silent before the next is tried.
@@ -37,24 +81,33 @@ export function firstChunkBudgetMs(
 }
 
 /**
- * The iterator's first result, or `"timeout"` if it takes longer than
- * `budgetMs`. The pending `next()` is left to settle on its own after a
- * timeout, with its rejection swallowed, since the attempt is abandoned.
+ * The iterator's first result, `"timeout"` if it takes longer than
+ * `budgetMs`, or `"aborted"` as soon as the caller's `signal` aborts (spec
+ * D1). The pending `next()` is left to settle on its own after either, with
+ * its rejection swallowed, since the attempt is abandoned.
  */
 async function withinBudget<T>(
   iterator: AsyncIterator<T>,
   budgetMs: number,
-): Promise<IteratorResult<T> | "timeout"> {
+  signal: AbortSignal | undefined,
+): Promise<IteratorResult<T> | "timeout" | "aborted"> {
+  if (signal?.aborted) return "aborted";
   const pending = iterator.next();
   pending.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   const timeout = new Promise<"timeout">((resolve) => {
     timer = setTimeout(() => resolve("timeout"), budgetMs);
   });
+  const aborted = new Promise<"aborted">((resolve) => {
+    onAbort = () => resolve("aborted");
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
   try {
-    return await Promise.race([pending, timeout]);
+    return await Promise.race([pending, timeout, aborted]);
   } finally {
     clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
   }
 }
 
@@ -186,10 +239,34 @@ export function toModelMessage(message: ProviderMessage): ModelMessage {
 }
 
 /**
+ * A `RUN_FINISHED` event's finish reason. `chat()` strips every event to the
+ * AG-UI spec on its way out, which moves `finishReason` from the top level
+ * into `metadata.tanstack` (`@tanstack/ai` 0.64.1, strip-to-spec middleware),
+ * so reading only the top level saw every run as `stop`: a length stop never
+ * became `length` and a content filter was never noticed.
+ */
+function finishReasonOf(event: object): unknown {
+  if ("finishReason" in event && event.finishReason != null) return event.finishReason;
+  const metadata = "metadata" in event ? event.metadata : undefined;
+  if (typeof metadata !== "object" || metadata === null || !("tanstack" in metadata)) {
+    return undefined;
+  }
+  const tanstack = metadata.tanstack;
+  return typeof tanstack === "object" && tanstack !== null && "finishReason" in tanstack
+    ? tanstack.finishReason
+    : undefined;
+}
+
+/**
  * One `chat()` run on one adapter, as `ProviderStreamEvent`s. `onRunError`
  * receives the raw `RUN_ERROR` message (and code, when the adapter sends one)
  * and returns the message the caller should see instead, or `undefined` to
- * pass it through. `systemPromptMetadata`, when given, travels with the
+ * pass it through. For the `empty` and `blocked` endings `runChat` decides on
+ * its own, the message is already a product sentence, and `endedBy` is
+ * `"length"` when the empty answer was a length stop before any text (thinking
+ * used up the output ceiling): the chain treats it as any other `empty`, and a
+ * key test can still say why (spec 2026-10-13 thinking models, D11).
+ * `systemPromptMetadata`, when given, travels with the
  * system prompt (the stable prefix) for an adapter that reads per-prompt
  * metadata — Anthropic's marks it with `cache_control` (ADR-0031).
  */
@@ -199,7 +276,11 @@ export async function* runChat(
   tools: ReadonlyArray<ReturnType<typeof buildSearchProfileNotesTool>>,
   signal: AbortSignal | undefined,
   modelOptions?: Record<string, unknown>,
-  onRunError?: (message: string, code: string | undefined) => string | undefined,
+  onRunError?: (
+    message: string,
+    code: string | undefined,
+    endedBy?: "length",
+  ) => string | undefined,
   systemPromptMetadata?: Record<string, unknown>,
   usageMapper: UsageMapper = toProviderUsage,
 ): AsyncGenerator<ProviderStreamEvent> {
@@ -216,9 +297,34 @@ export async function* runChat(
     ...(signal ? { abortController: abortControllerFromSignal(signal) } : {}),
   });
 
+  const model = adapter.model;
   let accumulatedText = "";
   let lastFinishReason: "stop" | "length" = "stop";
   const turnUsages: Array<ProviderUsage | undefined> = [];
+  // The run's usage so far, summed over every turn that reported it (ADR-0041).
+  const usageSoFar = (): { usage?: ProviderUsage } => {
+    const usage = sumProviderUsage(turnUsages);
+    return usage !== undefined ? { usage } : {};
+  };
+  let sawToolCall = false;
+  let blockedMidAnswer = false;
+  // Tool turns (D4): a later turn's text starts after a paragraph break, sent
+  // as a delta too so `done.text` equals what was shown (spec I3).
+  let turnEnded = false;
+  const separatorBeforeNextTurn = function* (): Generator<ProviderStreamEvent> {
+    if (!turnEnded) return;
+    turnEnded = false;
+    if (accumulatedText.length === 0 || accumulatedText.endsWith("\n\n")) return;
+    const separator = accumulatedText.endsWith("\n") ? "\n" : "\n\n";
+    accumulatedText += separator;
+    yield { type: "text-delta", text: separator };
+  };
+  const failWith = (message: string, code: string, endedBy?: "length"): ProviderStreamEvent => ({
+    type: "error",
+    message:
+      (endedBy ? onRunError?.(message, code, endedBy) : onRunError?.(message, code)) ?? message,
+    model,
+  });
   // The public/normalized TOOL_CALL_END event (unlike our own adapter's
   // internal yield) does not carry the tool's name — only TOOL_CALL_START
   // does (@tanstack/ai's own AG-UI type narrowing, confirmed empirically
@@ -239,9 +345,12 @@ export async function* runChat(
       "delta" in event &&
       typeof event.delta === "string"
     ) {
+      if (event.delta.length === 0) continue;
+      yield* separatorBeforeNextTurn();
       accumulatedText += event.delta;
       yield { type: "text-delta", text: event.delta };
     } else if (event.type === "TOOL_CALL_START" && "toolCallId" in event) {
+      sawToolCall = true;
       const toolName = "toolCallName" in event ? String(event.toolCallName ?? "") : "";
       toolNamesByCallId.set(event.toolCallId, toolName);
     } else if (event.type === "TOOL_CALL_END" && "toolCallId" in event) {
@@ -261,24 +370,79 @@ export async function* runChat(
         output: "content" in event ? event.content : undefined,
       };
     } else if (event.type === "RUN_FINISHED") {
-      if ("finishReason" in event && event.finishReason === "length") lastFinishReason = "length";
+      turnEnded = true;
+      const finishReason = finishReasonOf(event);
+      if (finishReason === "length") lastFinishReason = "length";
+      if (finishReason === "content_filter") blockedMidAnswer = true;
       // A tool-calling run emits one RUN_FINISHED per turn, each billed on
       // its own: all of them are summed into `done` (ADR-0041).
       turnUsages.push("usage" in event ? usageMapper(event.usage) : undefined);
     } else if (event.type === "RUN_ERROR") {
       const message = "message" in event ? String(event.message) : "Unknown provider error.";
       const code = "code" in event && event.code !== undefined ? String(event.code) : undefined;
-      yield { type: "error", message: onRunError?.(message, code) ?? message };
+      if (signal?.aborted) return;
+      // A truncation is not an outage: what arrived is kept (ADR-0034 D3).
+      if (isTruncation(code, message)) {
+        if (accumulatedText.length === 0) {
+          yield failWith(EMPTY_ANSWER_MESSAGE, "empty", "length");
+          return;
+        }
+        // The turns that did finish were billed, so their usage is kept.
+        yield {
+          type: "done",
+          text: accumulatedText,
+          finishReason: "length",
+          model,
+          ...usageSoFar(),
+        };
+        return;
+      }
+      if (isContentFilter(code, message)) {
+        if (accumulatedText.length === 0) {
+          yield failWith(BLOCKED_ANSWER_MESSAGE, "blocked");
+          return;
+        }
+        log("warn", "provider.blocked_mid_answer", {
+          model,
+          ...(request.traceId ? { traceId: request.traceId } : {}),
+        });
+        yield { type: "done", text: accumulatedText, finishReason: "stop", model, ...usageSoFar() };
+        return;
+      }
+      yield { type: "error", message: onRunError?.(message, code) ?? message, model };
       return;
     }
   }
 
-  const usage = sumProviderUsage(turnUsages);
+  // `chat()` stops silently once aborted (no RUN_ERROR), which would read as
+  // a finished run here. An aborted stream ends without a terminal; the
+  // caller synthesises `cancelled` (ADR-0034 D2).
+  if (signal?.aborted) return;
+
+  // Nothing came back and nothing was called: not an answer (ADR-0034 D3).
+  if (accumulatedText.length === 0 && !sawToolCall) {
+    yield blockedMidAnswer
+      ? failWith(BLOCKED_ANSWER_MESSAGE, "blocked")
+      : failWith(
+          EMPTY_ANSWER_MESSAGE,
+          "empty",
+          lastFinishReason === "length" ? "length" : undefined,
+        );
+    return;
+  }
+  if (blockedMidAnswer) {
+    log("warn", "provider.blocked_mid_answer", {
+      model,
+      ...(request.traceId ? { traceId: request.traceId } : {}),
+    });
+  }
+
   yield {
     type: "done",
     text: accumulatedText,
     finishReason: lastFinishReason,
-    ...(usage !== undefined ? { usage } : {}),
+    model,
+    ...usageSoFar(),
   };
 }
 
@@ -303,8 +467,11 @@ export async function* coalesceModels(options: {
   budgetMs: number;
   signal: AbortSignal | undefined;
   attempt: (model: string, signal: AbortSignal) => ModelAttempt;
+  /** `ProviderRequest.traceId`, put on the chain's own log records. */
+  traceId?: string;
 }): AsyncGenerator<ProviderStreamEvent> {
   const { chain, signal } = options;
+  const trace = options.traceId ? { traceId: options.traceId } : {};
   for (const [index, model] of chain.entries()) {
     const next = chain[index + 1];
     // Each attempt gets its own controller, so a model that is given up on can
@@ -321,11 +488,12 @@ export async function* coalesceModels(options: {
       // wait (17 s for a `503` on 2026-10-05), so a silent one is given up on
       // while another model is left to try.
       const first =
-        next === undefined ? await iterator.next() : await withinBudget(iterator, options.budgetMs);
+        next === undefined
+          ? await iterator.next()
+          : await withinBudget(iterator, options.budgetMs, signal);
+      if (first === "aborted") return;
       if (first === "timeout") {
-        controller.abort();
-        void iterator.return?.(undefined)?.catch(() => {});
-        log("warn", "provider.fallback", { model, nextModel: next, reason: "slow" });
+        log("warn", "provider.fallback", { model, nextModel: next, reason: "slow", ...trace });
         continue;
       }
 
@@ -339,24 +507,36 @@ export async function* coalesceModels(options: {
           !yielded &&
           next !== undefined &&
           !signal?.aborted &&
-          failure !== null &&
-          failure !== "other";
+          isRetryable(failure);
         if (retryable) {
-          log("warn", "provider.fallback", { model, nextModel: next, reason: failure });
+          log("warn", "provider.fallback", { model, nextModel: next, reason: failure, ...trace });
           break;
         }
         yielded = true;
         yield event;
-        if (event.type === "done") {
-          if (index > 0)
-            log("info", "provider.answered_by", { model, requestedModel: options.requestedModel });
+        if (event.type === "done" || event.type === "error") {
+          // Ties a fallback's record to the run it served, whichever way it
+          // ended (ADR-0034 D4).
+          if (index > 0) {
+            log("info", "provider.answered_by", {
+              model,
+              requestedModel: options.requestedModel,
+              outcome: event.type,
+              ...trace,
+            });
+          }
           return;
         }
-        if (event.type === "error") return;
         result = await iterator.next();
       }
     } finally {
       signal?.removeEventListener("abort", onCallerAbort);
+      // Every way out of an attempt — a normal finish, a fallback, a slow
+      // give-up, or a consumer that stopped pulling — aborts it and closes its
+      // stream, so no abandoned request keeps running (spec D1). Both are
+      // no-ops on an attempt that already finished.
+      controller.abort();
+      void iterator.return?.(undefined)?.catch(() => {});
     }
   }
 }

@@ -532,6 +532,8 @@ async function bootstrap(): Promise<void> {
     // same reason `router` is safe inside `registerAppIpc` above: the
     // callback only ever runs later, once the shortcut fires.
     getPanelWindow: () => (panel.window.isDestroyed() ? null : panel.window),
+    // Each Ask writes through the session it started in (ADR-0033 D5).
+    bindSessionLog: () => sessionManager.bindCurrentSession(),
   });
 
   // The manual Recap job (spec 2026-09-11 §7), registered right after Ask
@@ -787,8 +789,10 @@ async function bootstrap(): Promise<void> {
       (LOCAL_TRANSCRIPTION_MODES as readonly string[]).includes(mode),
     defaultTranscriptionMode: () => settings.get().transcriptionMode,
     onClosing: async () => {
-      askIpc.abortAll();
       recapIpc.abortAll();
+      // Bounded: an in-flight Ask gets up to a second to write its row into
+      // this session before the session's log goes away (ADR-0033).
+      await askIpc.abortAll();
       // Stop waits, bounded, for the last words to be transcribed (owner
       // decision on spec D10): what is still pending after 3 s is written
       // down as a `session-closed` gap rather than discarded unseen.
@@ -908,8 +912,9 @@ async function bootstrap(): Promise<void> {
     if (quitCoordinated) return;
     event.preventDefault();
     quitCoordinated = true;
-    askIpc.abortAll();
+    void askIpc.abortAll();
     recapIpc.abortAll();
+    sessionManager.abortDigests();
     void Promise.allSettled([
       transcriptionService.stop({ awaitChild: true }),
       localReasoning.stop(),

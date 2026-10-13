@@ -10,9 +10,11 @@ import { geminiModelChain } from "@invisible-assistant/overlay-core/reasoning-se
 import type { ProviderPort } from "@invisible-assistant/overlay-core/provider-port";
 import {
   buildSearchProfileNotesTool,
+  chatFailureKind,
   coalesceModels,
   firstChunkBudgetMs,
   runChat,
+  type ModelFailureKind,
 } from "./chat-provider";
 import { GeminiTextAdapter } from "./gemini-text-adapter";
 import type { GeminiSdkClient } from "./gemini-sdk-types";
@@ -53,18 +55,29 @@ export function createGeminiProvider(config: GeminiProviderConfig): ProviderPort
       coalesceModels({
         chain: geminiModelChain(request.model),
         requestedModel: request.model,
+        ...(request.traceId ? { traceId: request.traceId } : {}),
         budgetMs: firstChunkBudgetMs(request.reasoningEffort, config.firstChunkBudgetMs),
         signal,
         attempt: (model, attemptSignal) => {
           const adapter = new GeminiTextAdapter(
-            { client: config.client, reasoningEffort: request.reasoningEffort },
+            {
+              client: config.client,
+              reasoningEffort: request.reasoningEffort,
+              ...(request.traceId ? { traceId: request.traceId } : {}),
+            },
             model,
           );
           // `GeminiTextAdapter` already turns a failure into a friendly
-          // sentence and logs the raw one, so `RUN_ERROR` passes through.
+          // sentence and logs the raw one, so `RUN_ERROR` passes through;
+          // only an empty answer is decided later, by `runChat`.
+          let decided: ModelFailureKind | null = null;
+          const events = runChat(adapter, request, tools, attemptSignal, undefined, (_, code) => {
+            decided = chatFailureKind(code) ?? decided;
+            return undefined;
+          });
           return {
-            events: runChat(adapter, request, tools, attemptSignal)[Symbol.asyncIterator](),
-            failure: () => adapter.lastFailure,
+            events: events[Symbol.asyncIterator](),
+            failure: () => decided ?? adapter.lastFailure,
           };
         },
       }),
