@@ -12,7 +12,12 @@
 import { chat, toolDefinition } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { friendlyGeminiError, GeminiTextAdapter, geminiThinkingLevel } from "./gemini-text-adapter";
+import {
+  classifyGeminiError,
+  friendlyGeminiError,
+  GeminiTextAdapter,
+  geminiThinkingLevel,
+} from "./gemini-text-adapter";
 import type {
   GeminiGenerateContentParams,
   GeminiSdkClient,
@@ -86,6 +91,29 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
     expect(friendlyGeminiError(raw)).toBe(
       "Gemini has reached its request limit. Try again in about 36 seconds.",
     );
+  });
+
+  describe("a spending cap is not a per-model limit (spec 2026-10-13, D10)", () => {
+    const cap = new Error(
+      '{"error":{"code":429,"message":"Your project has exceeded its monthly spending cap. Raise it in Google AI Studio.","status":"RESOURCE_EXHAUSTED"}}',
+    );
+
+    it("classifies as other, so the fallback model is not tried", () => {
+      expect(classifyGeminiError(cap)).toBe("other");
+    });
+
+    it("says what to do instead of promising a retry", () => {
+      expect(friendlyGeminiError(cap)).toBe(
+        "Gemini has reached the spending limit set for this project. Raise it in Google AI Studio, then try again.",
+      );
+    });
+
+    it("still treats an ordinary per-model 429, even one that mentions billing, as rate-limited", () => {
+      const ordinary = new Error(
+        '{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details.","status":"RESOURCE_EXHAUSTED"}}',
+      );
+      expect(classifyGeminiError(ordinary)).toBe("rate-limited");
+    });
   });
 
   it("round-trips a real tool call through chat()'s own agent loop — the one safe tool's execute function actually runs", async () => {
@@ -210,6 +238,38 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
       completionTokens: 4,
       totalTokens: 9,
       promptTokensDetails: { cachedTokens: 2 },
+    });
+  });
+
+  it("bills thinking tokens as output and reports them as reasoning (ADR-0041)", async () => {
+    const generateContentStream = vi.fn(async (_params: GeminiGenerateContentParams) =>
+      streamOf([
+        {
+          candidates: [{ content: { parts: [{ text: "42." }] }, finishReason: "STOP" }],
+          usageMetadata: {
+            promptTokenCount: 100,
+            candidatesTokenCount: 4,
+            thoughtsTokenCount: 600,
+            totalTokenCount: 704,
+          },
+        },
+      ]),
+    );
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream } } },
+      "gemini-3.8-flash",
+    );
+
+    let usage: unknown;
+    for await (const event of chat({ adapter, messages: [{ role: "user", content: "hi" }] })) {
+      if (event.type === "RUN_FINISHED" && "usage" in event) usage = event.usage;
+    }
+
+    expect(usage).toEqual({
+      promptTokens: 100,
+      completionTokens: 604,
+      totalTokens: 704,
+      completionTokensDetails: { reasoningTokens: 600 },
     });
   });
 

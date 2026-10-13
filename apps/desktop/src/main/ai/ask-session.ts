@@ -423,6 +423,9 @@ export async function* runAsk(
         outputTokens: event.usage?.outputTokens ?? null,
         totalTokens: event.usage?.totalTokens ?? null,
         cachedTokens: event.usage?.cachedTokens ?? null,
+        cacheWriteTokens: event.usage?.cacheWriteTokens ?? null,
+        reasoningTokens: event.usage?.reasoningTokens ?? null,
+        turns: event.usage?.turns ?? null,
       });
     }
     if (event.type === "error" && !sawNoProviderTerminalFallback) {
@@ -717,6 +720,9 @@ async function* runExplain(
       outputTokens: doneUsage?.outputTokens ?? null,
       totalTokens: doneUsage?.totalTokens ?? null,
       cachedTokens: doneUsage?.cachedTokens ?? null,
+      cacheWriteTokens: doneUsage?.cacheWriteTokens ?? null,
+      reasoningTokens: doneUsage?.reasoningTokens ?? null,
+      turns: doneUsage?.turns ?? null,
     });
     await deps.eventLog.append({
       t: Date.now(),

@@ -86,7 +86,8 @@ interface TanstackTokenUsage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
-  promptTokensDetails?: { cachedTokens?: number };
+  promptTokensDetails?: { cachedTokens?: number; cacheWriteTokens?: number };
+  completionTokensDetails?: { reasoningTokens?: number };
 }
 
 function isTanstackTokenUsage(value: unknown): value is TanstackTokenUsage {
@@ -125,6 +126,45 @@ export function toProviderUsage(usage: unknown): ProviderUsage | undefined {
     ...(tanstackUsage.promptTokensDetails?.cachedTokens !== undefined
       ? { cachedTokens: tanstackUsage.promptTokensDetails.cachedTokens }
       : {}),
+    ...(tanstackUsage.promptTokensDetails?.cacheWriteTokens !== undefined
+      ? { cacheWriteTokens: tanstackUsage.promptTokensDetails.cacheWriteTokens }
+      : {}),
+    ...(tanstackUsage.completionTokensDetails?.reasoningTokens !== undefined
+      ? { reasoningTokens: tanstackUsage.completionTokensDetails.reasoningTokens }
+      : {}),
+  };
+}
+
+/** Maps one `RUN_FINISHED` event's usage onto {@link ProviderUsage}; {@link toProviderUsage} unless a provider needs more. */
+export type UsageMapper = (usage: unknown) => ProviderUsage | undefined;
+
+/**
+ * Adds up the usage of every turn of one run (ADR-0041). A tool-calling Ask
+ * makes one provider call per turn, and each call re-sends the whole stable
+ * prefix, so keeping only the last turn's usage hid most of what the run
+ * cost. A field is summed only over the turns that reported it and stays
+ * absent when none did, so "unreported" never turns into a zero. `turns`
+ * counts the turns whose usage was summed; `undefined` when none reported.
+ */
+export function sumProviderUsage(
+  turns: ReadonlyArray<ProviderUsage | undefined>,
+): ProviderUsage | undefined {
+  const reported = turns.filter((turn): turn is ProviderUsage => turn !== undefined);
+  if (reported.length === 0) return undefined;
+  const sumOptional = (
+    field: "cachedTokens" | "cacheWriteTokens" | "reasoningTokens",
+  ): { [K in typeof field]?: number } => {
+    const values = reported.flatMap((turn) => (turn[field] === undefined ? [] : [turn[field]]));
+    return values.length === 0 ? {} : { [field]: values.reduce((a, b) => a + b, 0) };
+  };
+  return {
+    inputTokens: reported.reduce((sum, turn) => sum + turn.inputTokens, 0),
+    outputTokens: reported.reduce((sum, turn) => sum + turn.outputTokens, 0),
+    totalTokens: reported.reduce((sum, turn) => sum + turn.totalTokens, 0),
+    ...sumOptional("cachedTokens"),
+    ...sumOptional("cacheWriteTokens"),
+    ...sumOptional("reasoningTokens"),
+    turns: reported.length,
   };
 }
 
@@ -161,6 +201,7 @@ export async function* runChat(
   modelOptions?: Record<string, unknown>,
   onRunError?: (message: string, code: string | undefined) => string | undefined,
   systemPromptMetadata?: Record<string, unknown>,
+  usageMapper: UsageMapper = toProviderUsage,
 ): AsyncGenerator<ProviderStreamEvent> {
   const stream = chat({
     adapter,
@@ -177,7 +218,7 @@ export async function* runChat(
 
   let accumulatedText = "";
   let lastFinishReason: "stop" | "length" = "stop";
-  let usage: ProviderUsage | undefined;
+  const turnUsages: Array<ProviderUsage | undefined> = [];
   // The public/normalized TOOL_CALL_END event (unlike our own adapter's
   // internal yield) does not carry the tool's name — only TOOL_CALL_START
   // does (@tanstack/ai's own AG-UI type narrowing, confirmed empirically
@@ -221,12 +262,9 @@ export async function* runChat(
       };
     } else if (event.type === "RUN_FINISHED") {
       if ("finishReason" in event && event.finishReason === "length") lastFinishReason = "length";
-      // A tool-calling run emits one RUN_FINISHED per turn. Assigned
-      // unconditionally on every one seen, including when this turn's
-      // own mapping is `undefined` — "last wins" means the LAST turn's
-      // answer is what `done` reports, not an earlier turn's usage
-      // surviving because a later turn happened to report none.
-      usage = "usage" in event ? toProviderUsage(event.usage) : undefined;
+      // A tool-calling run emits one RUN_FINISHED per turn, each billed on
+      // its own: all of them are summed into `done` (ADR-0041).
+      turnUsages.push("usage" in event ? usageMapper(event.usage) : undefined);
     } else if (event.type === "RUN_ERROR") {
       const message = "message" in event ? String(event.message) : "Unknown provider error.";
       const code = "code" in event && event.code !== undefined ? String(event.code) : undefined;
@@ -235,6 +273,7 @@ export async function* runChat(
     }
   }
 
+  const usage = sumProviderUsage(turnUsages);
   yield {
     type: "done",
     text: accumulatedText,

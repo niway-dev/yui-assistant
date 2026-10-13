@@ -4,7 +4,11 @@ import {
   type AnthropicMessagesClient,
 } from "@tanstack/ai-anthropic";
 import { describe, expect, it } from "vitest";
-import { ANTHROPIC_KEY_TEST_MAX_TOKENS, verifyAnthropicKey } from "./verify-anthropic-key";
+import {
+  ANTHROPIC_KEY_TEST_MAX_TOKENS,
+  verifyAnthropicKey,
+  verifyAnthropicKeyChain,
+} from "./verify-anthropic-key";
 
 type Create = AnthropicMessagesClient["beta"]["messages"]["create"];
 
@@ -17,12 +21,14 @@ function adapterOver(
   });
 }
 
-function streamEnding(stopReason: string) {
+function streamEnding(stopReason: string, text = "ok") {
   return (async function* () {
     yield { type: "message_start", message: { id: "msg", usage: { input_tokens: 5 } } };
-    yield { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } };
-    yield { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } };
-    yield { type: "content_block_stop", index: 0 };
+    if (text) {
+      yield { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } };
+      yield { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } };
+      yield { type: "content_block_stop", index: 0 };
+    }
     yield {
       type: "message_delta",
       delta: { stop_reason: stopReason },
@@ -51,13 +57,38 @@ describe("verifyAnthropicKey (ADR-0031)", () => {
     });
   });
 
-  it("counts a reply cut off at the tiny ceiling as a working key", async () => {
+  it("counts a reply cut off after some text as a working key", async () => {
     const result = await verifyAnthropicKey(
       adapterOver(async () => streamEnding("max_tokens")),
       "claude-sonnet-5-5",
     );
 
     expect(result).toEqual({ ok: true, model: "claude-sonnet-5-5" });
+  });
+
+  it("fails, saying so, when max_tokens cuts the model off before any text (thinking ate the room)", async () => {
+    const result = await verifyAnthropicKey(
+      adapterOver(async () => streamEnding("max_tokens", "")),
+      "claude-sonnet-5-5",
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      message: "The key works, but the model ran out of room before answering.",
+    });
+  });
+
+  it("fails when the model ends its turn with no text at all", async () => {
+    const result = await verifyAnthropicKey(
+      adapterOver(async () => streamEnding("end_turn", "")),
+      "claude-sonnet-5-5",
+    );
+
+    expect(result.ok).toBe(false);
+  });
+
+  it("gives the thinking budget real room: the ceiling is 1024 tokens", () => {
+    expect(ANTHROPIC_KEY_TEST_MAX_TOKENS).toBe(1024);
   });
 
   it("shows Anthropic's own message when the key is refused", async () => {
@@ -75,5 +106,34 @@ describe("verifyAnthropicKey (ADR-0031)", () => {
 
     expect(result.ok).toBe(false);
     expect(!result.ok && result.message).toContain("invalid x-api-key");
+  });
+});
+
+describe("verifyAnthropicKeyChain (spec 2026-10-13, D11)", () => {
+  it("tests Sonnet and Haiku, and shows a failing Haiku as a warning", async () => {
+    const models: string[] = [];
+    const result = await verifyAnthropicKeyChain((model) => {
+      models.push(model);
+      return createAnthropicChatWithClient("claude-sonnet-5-5", {
+        beta: {
+          messages: {
+            create: (async () => {
+              if (model === "claude-haiku-5-5") {
+                throw Object.assign(new Error("529 overloaded_error"), { status: 529 });
+              }
+              return streamEnding("end_turn");
+            }) as unknown as Create,
+          },
+        },
+      });
+    });
+
+    expect(models.sort()).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+    expect(result).toMatchObject({
+      ok: true,
+      model: "claude-sonnet-5-5",
+      models: ["claude-sonnet-5-5", "claude-haiku-5-5"],
+      warnings: [{ model: "claude-haiku-5-5" }],
+    });
   });
 });

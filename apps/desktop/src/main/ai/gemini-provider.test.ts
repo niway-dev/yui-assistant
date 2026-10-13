@@ -104,6 +104,7 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
       outputTokens: 6,
       totalTokens: 16,
       cachedTokens: 3,
+      turns: 1,
     });
 
     const withoutUsage: GeminiSdkClient = {
@@ -331,13 +332,13 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
   });
 
   /**
-   * A tool-calling run emits one RUN_FINISHED per turn. Usage must be
-   * assigned from whichever turn is the LAST one seen, unconditionally —
-   * including when that last turn itself reports none — so an earlier
-   * turn's usage can never survive into `done` as if it covered the whole
-   * run.
+   * A tool-calling run emits one RUN_FINISHED per turn, each billed on its
+   * own. Until ADR-0041 only the last turn's usage reached `done`; now every
+   * reporting turn is summed, so an earlier turn that reported still counts
+   * when the final one did not (the sum covers only what was reported, and
+   * `turns` says how many that was).
    */
-  it("reports no usage on done when only an earlier turn (not the final one) carried it", async () => {
+  it("sums an earlier turn's usage into done even when the final turn reported none", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     await writeNote(profilesRoot, profile.slug, "cv.md", "Current salary: $120k\n", null);
 
@@ -386,8 +387,12 @@ describe("createGeminiProvider (implements the pure ProviderPort for real)", () 
       }),
     );
 
-    expect(result.usage).toBeUndefined();
-    expect("usage" in result).toBe(false);
+    expect(result.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 2,
+      totalTokens: 12,
+      turns: 1,
+    });
   });
 });
 
@@ -405,6 +410,24 @@ describe("toProviderUsage", () => {
       { inputTokens: 7, outputTokens: 3, totalTokens: 10, cachedInputTokens: 1 },
     ]);
     expect(mapped).toEqual({ inputTokens: 7, outputTokens: 3, totalTokens: 10, cachedTokens: 1 });
+  });
+
+  it("keeps cache writes, reasoning tokens and the turn count when the provider reports them", () => {
+    const mapped = toProviderUsage({
+      promptTokens: 120,
+      completionTokens: 40,
+      totalTokens: 160,
+      promptTokensDetails: { cachedTokens: 100, cacheWriteTokens: 20 },
+      completionTokensDetails: { reasoningTokens: 30 },
+    });
+    expect(mapped).toEqual({
+      inputTokens: 120,
+      outputTokens: 40,
+      totalTokens: 160,
+      cachedTokens: 100,
+      cacheWriteTokens: 20,
+      reasoningTokens: 30,
+    });
   });
 
   it("returns undefined for usage that is neither shape", () => {
@@ -477,6 +500,19 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
       "This Gemini model is no longer available. Update the app to use a current model.",
     );
     expect(models).toEqual(["gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+  });
+
+  it("does not try another model when the project's spending cap is exhausted", async () => {
+    const { port, models } = await portWith(async () => {
+      throw new Error(
+        '{"error":{"code":429,"message":"Your project has exceeded its monthly spending cap.","status":"RESOURCE_EXHAUSTED"}}',
+      );
+    });
+
+    await expect(collectProviderResponse(port.sendToProvider(request))).rejects.toThrow(
+      "Gemini has reached the spending limit set for this project. Raise it in Google AI Studio, then try again.",
+    );
+    expect(models).toEqual(["gemini-3.8-flash"]);
   });
 
   it("does not try another model for a failure every model would share", async () => {
@@ -571,5 +607,82 @@ describe("createGeminiProvider — reasoning effort (2026-10-01)", () => {
       ["gemini-3.8-flash", "low"],
       ["gemini-3.5-flash-lite", undefined],
     ]);
+  });
+});
+
+describe("createGeminiProvider — usage over a tool round trip (ADR-0041)", () => {
+  const callChunk = (usageMetadata?: GeminiStreamChunk["usageMetadata"]): GeminiStreamChunk => ({
+    candidates: [
+      {
+        content: {
+          parts: [{ functionCall: { name: "searchProfileNotes", args: { query: "salary" } } }],
+        },
+        finishReason: "STOP",
+      },
+    ],
+    ...(usageMetadata ? { usageMetadata } : {}),
+  });
+  const answerChunk = (usageMetadata?: GeminiStreamChunk["usageMetadata"]): GeminiStreamChunk => ({
+    candidates: [{ content: { parts: [{ text: "It says $120k." }] }, finishReason: "STOP" }],
+    ...(usageMetadata ? { usageMetadata } : {}),
+  });
+
+  let runs = 0;
+  async function run(turns: GeminiStreamChunk[][]) {
+    const profile = await createProfile(profilesRoot, { name: `Interview ${++runs}` });
+    let call = 0;
+    const client: GeminiSdkClient = {
+      models: { generateContentStream: async () => streamOf(turns[call++] ?? []) },
+    };
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: true,
+    });
+    return collectProviderResponse(
+      port.sendToProvider({
+        model: "gemini-3.8-flash",
+        systemPrompt: "instructions",
+        messages: [{ role: "user", content: "What is my salary?" }],
+      }),
+    );
+  }
+
+  it("sums every turn, so the first turn's prefix is not lost", async () => {
+    const response = await run([
+      [
+        callChunk({
+          promptTokenCount: 1000,
+          candidatesTokenCount: 10,
+          thoughtsTokenCount: 50,
+          totalTokenCount: 1060,
+          cachedContentTokenCount: 800,
+        }),
+      ],
+      [
+        answerChunk({
+          promptTokenCount: 1100,
+          candidatesTokenCount: 20,
+          thoughtsTokenCount: 5,
+          totalTokenCount: 1125,
+          cachedContentTokenCount: 900,
+        }),
+      ],
+    ]);
+
+    expect(response.usage).toEqual({
+      inputTokens: 2100,
+      outputTokens: 85,
+      totalTokens: 2185,
+      cachedTokens: 1700,
+      reasoningTokens: 55,
+      turns: 2,
+    });
+  });
+
+  it("reports nothing when no turn reported usage, rather than a zero", async () => {
+    const none = await run([[callChunk()], [answerChunk()]]);
+    expect(none.usage).toBeUndefined();
   });
 });
