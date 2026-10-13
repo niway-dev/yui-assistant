@@ -7847,3 +7847,23 @@ client; not yet exercised against the live Anthropic API.
 **Not done:** falling back from one cloud provider to another; handling a
 `refusal` stop (the adapter reports it as a normal finish); measuring caching
 and first-word latency on the live API.
+
+## Typed Ask defaults to call context (2026-10-13)
+
+**Status:** code done, renderer-tested; not yet checked in the live app.
+
+- Seen live: a typed question answered "I can't see the conversation" while
+  the Thread showed a live transcript. Cause: Enter and the primary button sent
+  `mode: "general"`, which `source-policy.ts` maps to no transcript and no
+  profile material (`ask-panel.tsx`).
+- Enter and the primary button now send `mode: "context"`. General Ask stays
+  as the secondary button, "Ask without call context" (`ask.generalMode`,
+  replacing `ask.contextMode`; en/es in sync), and the shortcut hint reads
+  "Enter: ask with call context".
+- With no session the composer is disabled, so no typed Ask exists then; a
+  context Ask without a capture cutoff skips the barrier in `ask-session.ts`,
+  and `context-preparation.ts` returns immediately without a session or run.
+- Trade-off: every typed question now waits for the cutoff barrier (bounded by
+  `ASK_PREPARATION_LIMIT_MS`) while a session runs. Not measured.
+- The 2026-09-10 roadmap spec carries a dated amendment. No ADR made this
+  decision, so none was amended.
