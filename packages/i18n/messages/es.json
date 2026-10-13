@@ -434,7 +434,10 @@
     "digestFailed": "Resumen fallido",
     "digestLastError": "El último intento falló: {message}",
     "detailTitle": "Sesión de {profileSlug}",
-    "generateDigestButton": "Generar resumen"
+    "generateDigestButton": "Generar resumen",
+    "retryDigestButton": "Reintentar resumen",
+    "redigestFailedButton": "{count, plural, one {Reintentar # resumen fallido} other {Reintentar los # resúmenes fallidos}}",
+    "redigestFailedRunning": "Reintentando {remaining} de {total}…"
   },
   "home": {
     "title": "Inicia una sesión",

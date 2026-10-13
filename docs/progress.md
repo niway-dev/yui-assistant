@@ -8418,3 +8418,103 @@ Fixes the confirmed findings of a review of the merged reliability stack
 **Not done / not verified:** whether Chromium really reports `default` as a
 microphone's device id, and what the AirPods and sleep/wake cases do on real
 hardware. The spec's §6 checklist is still entirely unrun.
+
+## History can retry a stuck summary, one or all (2026-10-07)
+
+**Branch:** `queue-83-digest-retry-for-pending-with-error-sess` (work-queue
+ticket #83, from Linear NIW2-119).
+**Status:** implemented; closes two "Not done" lines of the 2026-09-24 entry
+and the two non-goals of ADR-0019 (noted there).
+
+### What was wrong
+
+ADR-0019 made the History badge honest about a `pending` digest carrying a
+`lastError` ("Waiting to retry…"), but the only way back was gated to
+`failed`/`refused`, so a session stuck below the cap had no button at all. And
+the 12 sessions at `attempts: 3` each needed a separate "Generate summary".
+
+### What was built
+
+- **`digestAwaitsRetry` (`shared/types/session.ts`)** — one predicate, used
+  by the renderer's count and main's bulk selection: `failed`, or `pending`
+  with a recorded error. Never `refused`: a confidential profile refuses
+  identically every time.
+- **`SessionManager.generateDigest` respects the cap instead of bypassing
+  it.** A `pending`-with-error digest below the cap is run as-is, spending
+  one of the attempts D24 already allows it; a terminal digest, or a
+  `pending` mark already at the cap (a crash mid-last-attempt), is reset to a
+  fresh cycle first, because that click _is_ D24's "way back".
+- **`SessionManager.redigestFailedSessions`** + `session:redigest-failed` —
+  queues every session `digestAwaitsRetry` selects, answers instantly with the
+  ids, and runs them **one after another** so a dozen stuck sessions never
+  fire a dozen concurrent model calls. Each reset happens right before its
+  own run, so a session still waiting keeps reading `failed`, and an app quit
+  mid-way leaves the rest eligible for another click.
+- **`runSessionDigest` drops the previous `lastError` from the attempt
+  mark.** While an attempt runs, `pending` with no error is the state; the
+  retry's own error replaces it if it fails. Without this a running retry
+  still badged "Waiting to retry…".
+- **History** — "Retry summary" in the detail card for a `pending`-with-error
+  digest ("Generate summary" stays for terminal ones; nothing for a digest
+  genuinely in flight), and "Retry all N failed summaries" above the list,
+  shown only when N > 0, busy ("Retrying k of N…") until every queued id has
+  reported back over `digest-finished`. The list also refreshes on
+  `digest-started`, so a retry flips to "Summarizing…" the moment it begins.
+
+### Verification
+
+- `bun run verify` (root): exit 0 — 1213 tests at the original commit; after
+  the 2026-10-13 merge with main, overlay-core 544 and desktop 1546 passing
+  (2 skipped).
+- New tests: the attempt mark clears the stale error and records its own
+  (`digest.test.ts`); a pending-with-error retry keeps its attempt count while
+  an at-cap pending mark is reset; the bulk run queues exactly the failed and
+  pending-with-error sessions, sequentially, with max concurrency 1
+  (`session-manager.test.ts`); the IPC answer lists the queued ids
+  (`session.ipc.test.ts`); the History buttons appear for the right states,
+  call the right seam, and the bulk one stays busy until both outcomes land
+  (`history-page.test.tsx`).
+
+### Merged with main (2026-10-13) and the cancellation rule
+
+- Merged `origin/main` (answer-stream, thinking and transcription stacks).
+  Conflicts were additive: `session-manager.ts` imports and
+  `shared/types/index.ts` exports keep both `digestAwaitsRetry` and
+  `readSessionSettings`; `digest.test.ts` keeps both sides' tests; this entry
+  sits after main's sections.
+- The manual retry and the bulk re-digest already run through
+  `runDigestDetached`, so they share the automatic digest's `AbortSignal` and
+  deadlines. `abortDigests()` (app quit) now also sets a quitting flag: the
+  bulk loop stops before its next session and a queued run does not start.
+- **Owner decision:** a cancelled attempt (app quit) does not consume a D24
+  attempt. `runSessionDigest` restores the pre-attempt mark (status,
+  attempts, lastError) when the provider call ends in `ProviderCancelledError`
+  without a deadline; timeouts and other errors count as before. Tests in
+  `digest.test.ts` (refund on cancel, no flip to `failed` on the last
+  attempt, genuine failure still counted) and `session-manager.test.ts`
+  (bulk runs get the abortable signal, quit stops the loop). Amendment in
+  ADR-0019.
+- **Audit fixes (same day):**
+  - `generateDigest` and the bulk loop skip a session whose digest is in
+    flight _before_ any reset (a running 3rd attempt, `{pending, 3}`, used to
+    be reset to 0, granting extra attempts and a wrong refund). Tests: a
+    second Retry and the bulk loop both leave the mark untouched.
+  - `resumePendingDigests` settles an at-cap `pending` mark with nothing
+    running as `failed` (`DIGEST_INTERRUPTED_MESSAGE`, keeping any existing
+    error), so Retry and Retry-all cover it. Test in `session-manager.test.ts`.
+  - History's bulk button cannot stay busy: finishes that arrive before the
+    IPC reply are remembered and dropped from the queue, and main reports a
+    queued id whose session vanished as `skipped`/`not-found`. (A session
+    skipped because it is running retires when its own run reports back.)
+    Renderer test for the finish-before-reply race.
+  - `runSessionDigest` records a throwing `resolveProvider` as a failed
+    attempt instead of leaving `pending` with no error. Test in
+    `digest.test.ts`.
+
+### Not done
+
+- Not verified against a real model on this machine: the digest call itself
+  is faked in every test, as it was in the 2026-09-24 entry.
+- A `pending` mark at the cap with no error (crash mid-last-attempt) is
+  handled in main but still badges "Summarizing…" with no button in History;
+  no stored session is known to be in that state.

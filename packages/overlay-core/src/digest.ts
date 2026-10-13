@@ -54,6 +54,7 @@ import {
 } from "./session-context";
 import {
   DIGEST_STATUSES,
+  type SessionDigestState,
   readSessionEvents,
   readSessionMetadata,
   updateSessionMetadata,
@@ -71,6 +72,9 @@ export const DIGEST_OVERALL_TIMEOUT_MS = 120_000;
 export const DIGEST_TIMEOUT_MESSAGE = "digest: the model did not respond in time.";
 /** The recorded failure for a digest stopped by its caller (app quit). */
 export const DIGEST_CANCELLED_MESSAGE = "digest: cancelled before the model finished.";
+
+/** The recorded failure for an at-cap digest a previous run left `pending` with nothing running (quit or crash mid last attempt). */
+export const DIGEST_INTERRUPTED_MESSAGE = "digest: interrupted before it finished.";
 
 /** D24: "After three failed attempts it stops retrying, so one broken session cannot retry on every launch for ever." */
 export const DIGEST_MAX_ATTEMPTS = 3;
@@ -174,9 +178,15 @@ export async function runSessionDigest(
     return { kind: "skipped", reason: "cap-reached" };
   }
 
+  // The attempt mark drops any `lastError` a previous attempt recorded: while
+  // this attempt runs, `pending` with no error is the honest state (History
+  // badges it "Summarizing…"), and `pending` *with* an error means exactly
+  // "a previous attempt failed and nothing is running" — the one
+  // distinction the History badge and its retry button are built on.
+  // `recordAttemptFailure` below writes this attempt's own error if it fails.
   await updateSessionMetadata(deps.sessionsRoot, sessionId, (current) => ({
     ...current,
-    digest: { ...current.digest, status: "pending", attempts: current.digest.attempts + 1 },
+    digest: { status: "pending", attempts: current.digest.attempts + 1 },
   }));
 
   const profileDoc = await readProfileDocument(deps.profilesRoot, metadata.profileSlug);
@@ -186,11 +196,20 @@ export async function runSessionDigest(
     return { kind: "error", message };
   }
 
-  const result = await deps.resolveProvider(sessionId, {
-    slug: metadata.profileSlug,
-    confidential: profileDoc.confidential,
-    model: profileDoc.model,
-  });
+  let result: ReasoningSessionResult;
+  try {
+    result = await deps.resolveProvider(sessionId, {
+      slug: metadata.profileSlug,
+      confidential: profileDoc.confidential,
+      model: profileDoc.model,
+    });
+  } catch (error) {
+    // A resolver that throws is a genuine failure of this attempt: record it
+    // rather than leaving `pending` with no error behind.
+    const message = error instanceof Error ? error.message : String(error);
+    await recordAttemptFailure(deps, sessionId, message);
+    return { kind: "error", message };
+  }
 
   if (!result.ok) {
     // The exact same refusal Ask would get for this profile, right now, for
@@ -254,7 +273,13 @@ export async function runSessionDigest(
         : error instanceof Error
           ? error.message
           : String(error);
-    await recordAttemptFailure(deps, sessionId, message);
+    // A caller's abort (app quit) is not a failure of the digest: give the
+    // attempt back instead of spending one of D24's three.
+    if (error instanceof ProviderCancelledError && timedOut === null) {
+      await refundCancelledAttempt(deps, sessionId, metadata.digest);
+    } else {
+      await recordAttemptFailure(deps, sessionId, message);
+    }
     return { kind: "error", message };
   } finally {
     deps.signal?.removeEventListener("abort", onCallerAbort);
@@ -293,6 +318,30 @@ async function recordAttemptFailure(
       ...current.digest,
       status: current.digest.attempts >= DIGEST_MAX_ATTEMPTS ? "failed" : "pending",
       lastError: message,
+    },
+  }));
+}
+
+/**
+ * Owner decision (ADR-0019 amendment, 2026-10-13): cancelling an attempt —
+ * the app quitting, never a deadline — must not consume one of D24's
+ * attempts. The mark goes back to exactly what it was before the attempt
+ * began (status, error and all), so the next launch or a manual retry sees
+ * the digest as if this attempt never started. The counter is decremented
+ * from the live value rather than overwritten, so it can never go below the
+ * attempts that really happened.
+ */
+async function refundCancelledAttempt(
+  deps: RunDigestDeps,
+  sessionId: string,
+  before: SessionDigestState,
+): Promise<void> {
+  await updateSessionMetadata(deps.sessionsRoot, sessionId, (current) => ({
+    ...current,
+    digest: {
+      status: before.status,
+      attempts: Math.max(0, current.digest.attempts - 1),
+      ...(before.lastError !== undefined ? { lastError: before.lastError } : {}),
     },
   }));
 }

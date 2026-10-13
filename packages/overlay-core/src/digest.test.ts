@@ -22,6 +22,8 @@ import {
   closeSession,
   createSession,
   readSessionMetadata,
+  updateSessionMetadata,
+  type SessionDigestState,
 } from "./session-store";
 import type { ProviderPort } from "./provider-port";
 import type { SessionEvent } from "./session-context";
@@ -272,6 +274,37 @@ describe("runSessionDigest", () => {
     expect(resolveProvider).toHaveBeenCalledTimes(DIGEST_MAX_ATTEMPTS);
   });
 
+  // History's "Retry summary" (ADR-0019's follow-up) relies on one rule:
+  // `pending` with a recorded `lastError` means "a previous attempt failed
+  // and nothing is running", `pending` with none means "in flight". A retry
+  // that kept the stale error on the mark while it ran would badge a
+  // running digest as still waiting.
+  it("a new attempt drops the previous attempt's lastError from the pending mark while it runs, and records its own if it fails", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    let seenDuringRun: SessionDigestState | undefined;
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => {
+      seenDuringRun = (await readSessionMetadata(sessionsRoot, sessionId))?.digest;
+      return {
+        ok: true,
+        port: erroringPort("second failure"),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      };
+    });
+
+    await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+      ...current,
+      digest: { status: "pending", attempts: 1, lastError: "first failure" },
+    }));
+
+    await runSessionDigest(sessionId, { sessionsRoot, profilesRoot, resolveProvider });
+
+    expect(seenDuringRun).toEqual({ status: "pending", attempts: 2 });
+    const after = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(after?.digest).toEqual({ status: "pending", attempts: 2, lastError: "second failure" });
+  });
+
   /** Spec D10: the one provider call that had neither a signal nor a deadline. */
   it("a provider that never answers ends the attempt at the deadline, as a recorded failure", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
@@ -309,7 +342,7 @@ describe("runSessionDigest", () => {
     });
   });
 
-  it("an abort (app quit) ends the attempt at once, as a recorded failure", async () => {
+  it("an abort (app quit) ends the attempt at once and gives the attempt back", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const sessionId = await makeClosedSession(profile.slug);
     const controller = new AbortController();
@@ -337,8 +370,104 @@ describe("runSessionDigest", () => {
     });
 
     expect(outcome).toEqual({ kind: "error", message: DIGEST_CANCELLED_MESSAGE });
+    // Owner decision (ADR-0019, 2026-10-13): a cancelled attempt is refunded.
     const metadata = await readSessionMetadata(sessionsRoot, sessionId);
-    expect(metadata?.digest).toMatchObject({ status: "pending", attempts: 1 });
+    expect(metadata?.digest).toEqual({ status: "pending", attempts: 0 });
+  });
+
+  function abortingProvider(controller: AbortController): ProviderPort {
+    return {
+      sendToProvider: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => {
+            controller.abort();
+            return new Promise<IteratorResult<never>>(() => {});
+          },
+        }),
+      }),
+    };
+  }
+
+  it("a cancelled attempt on the last allowed attempt neither spends it nor flips the digest to failed", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+      ...current,
+      digest: {
+        status: "pending",
+        attempts: DIGEST_MAX_ATTEMPTS - 1,
+        lastError: "earlier failure",
+      },
+    }));
+    const controller = new AbortController();
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: abortingProvider(controller),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+      signal: controller.signal,
+    });
+
+    expect(outcome).toEqual({ kind: "error", message: DIGEST_CANCELLED_MESSAGE });
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toEqual({
+      status: "pending",
+      attempts: DIGEST_MAX_ATTEMPTS - 1,
+      lastError: "earlier failure",
+    });
+  });
+
+  it("a resolveProvider that throws is recorded as a failed attempt, not left pending with no error", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => {
+        throw new Error("resolver exploded");
+      },
+    });
+
+    expect(outcome).toEqual({ kind: "error", message: "resolver exploded" });
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toEqual({
+      status: "pending",
+      attempts: 1,
+      lastError: "resolver exploded",
+    });
+  });
+
+  it("a genuine failure on the last allowed attempt is still counted and ends in failed", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+      ...current,
+      digest: { status: "pending", attempts: DIGEST_MAX_ATTEMPTS - 1 },
+    }));
+
+    await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: erroringPort("real failure"),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+    });
+
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toEqual({
+      status: "failed",
+      attempts: DIGEST_MAX_ATTEMPTS,
+      lastError: "real failure",
+    });
   });
 
   it(

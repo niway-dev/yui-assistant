@@ -434,7 +434,10 @@
     "digestFailed": "Summary failed",
     "digestLastError": "Last attempt failed: {message}",
     "detailTitle": "{profileSlug} session",
-    "generateDigestButton": "Generate summary"
+    "generateDigestButton": "Generate summary",
+    "retryDigestButton": "Retry summary",
+    "redigestFailedButton": "{count, plural, one {Retry # failed summary} other {Retry all # failed summaries}}",
+    "redigestFailedRunning": "Retrying {remaining} of {total}…"
   },
   "home": {
     "title": "Start a session",

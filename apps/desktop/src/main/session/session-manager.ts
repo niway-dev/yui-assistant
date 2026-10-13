@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import {
+  DIGEST_INTERRUPTED_MESSAGE,
   DIGEST_MAX_ATTEMPTS,
   runSessionDigest,
   type DigestProfileForProvider,
@@ -18,8 +19,10 @@ import {
   resetSessionDigestForRetry,
   sessionDir,
   type SessionMetadata,
+  updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
 import {
+  digestAwaitsRetry,
   readSessionSettings,
   type CurrentSession,
   type ReasoningMode,
@@ -397,6 +400,8 @@ export class SessionManager {
   private readonly inFlightDigests = new Set<string>();
   /** One per detached digest run, so quitting the app can stop its provider call (spec D10). */
   private readonly digestControllers = new Set<AbortController>();
+  /** Set once the app is quitting; a queued bulk re-digest stops instead of starting its next session. */
+  private quitting = false;
 
   constructor(private readonly deps: SessionManagerDeps) {}
 
@@ -473,6 +478,8 @@ export class SessionManager {
     // double-charges" holds within a run, not only across the pending-mark
     // that protects it across relaunches.
     if (this.inFlightDigests.has(sessionId)) return;
+    // Quit began after this run was queued: leave the mark as it is (spec D10).
+    if (this.quitting) return;
     this.inFlightDigests.add(sessionId);
     const controller = new AbortController();
     this.digestControllers.add(controller);
@@ -492,8 +499,9 @@ export class SessionManager {
     }
   }
 
-  /** Stops every in-flight digest's provider call — app quit is the caller (spec D10). The attempt is recorded as failed and stays `pending`, so the next launch resumes it. */
+  /** Stops every in-flight digest's provider call — app quit is the caller (spec D10). A cancelled attempt is refunded (ADR-0019 amendment, 2026-10-13): the mark stays `pending` with its attempts unchanged, so the next launch resumes it. Also stops a bulk re-digest from starting its next session. */
   abortDigests(): void {
+    this.quitting = true;
     for (const controller of this.digestControllers) controller.abort();
   }
 
@@ -508,6 +516,29 @@ export class SessionManager {
     const sessions = await listSessions(this.deps.sessionsRoot);
     const resumed: string[] = [];
     for (const summary of sessions) {
+      // A `pending` mark at the cap with no run in flight is a last attempt
+      // a quit or crash cut short. It would badge "Summarizing…" for ever and
+      // `runSessionDigest` refuses it, so settle it as `failed`: History's
+      // Retry and Retry-all then cover it.
+      if (
+        summary.digest.status === "pending" &&
+        summary.digest.attempts >= DIGEST_MAX_ATTEMPTS &&
+        !this.inFlightDigests.has(summary.sessionId)
+      ) {
+        await updateSessionMetadata(this.deps.sessionsRoot, summary.sessionId, (current) =>
+          current.digest.status === "pending" && current.digest.attempts >= DIGEST_MAX_ATTEMPTS
+            ? {
+                ...current,
+                digest: {
+                  ...current.digest,
+                  status: "failed",
+                  lastError: current.digest.lastError ?? DIGEST_INTERRUPTED_MESSAGE,
+                },
+              }
+            : current,
+        );
+        continue;
+      }
       if (summary.digest.status === "pending" && summary.digest.attempts < DIGEST_MAX_ATTEMPTS) {
         resumed.push(summary.sessionId);
         void this.runDigestDetached(summary.sessionId);
@@ -516,15 +547,81 @@ export class SessionManager {
     return resumed;
   }
 
-  /** D24's own "Generate summary" manual retry — any stored session, terminal or not, is eligible; a terminal (`failed`/`refused`) digest is reset to a fresh attempt cycle first. Outcome is delivered via `onDigestFinished`, matching every other async path in this app. */
+  /**
+   * D24's own "Generate summary" manual retry — any stored session,
+   * terminal or not, is eligible. Outcome is delivered via
+   * `onDigestFinished`, matching every other async path in this app.
+   *
+   * The attempt cap is respected, not bypassed: a digest `runSessionDigest`
+   * would otherwise refuse to touch — terminal `failed`/`refused`, or a
+   * `pending` mark already at the cap (a crash mid-third-attempt leaves
+   * exactly that) — is reset to a fresh cycle first, because the explicit
+   * click *is* D24's "way back". A `pending`-with-error digest still below
+   * the cap (History's "Retry summary") is **not** reset: the retry spends
+   * one of the attempts D24 already allows it, and if that one fails at the
+   * cap the mark goes terminal `failed` like any automatic attempt would.
+   */
   async generateDigest(sessionId: string): Promise<void> {
+    // Before any reset: a mark `{pending, attempts: cap}` can be a genuinely
+    // running last attempt, and resetting it would hand out fresh attempts.
+    if (this.inFlightDigests.has(sessionId)) return;
     const sessions = await listSessions(this.deps.sessionsRoot);
     const summary = sessions.find((s) => s.sessionId === sessionId);
     if (!summary) return;
-    if (summary.digest.status === "failed" || summary.digest.status === "refused") {
+    await this.resetIfNotRunnable(summary.digest.status, summary.digest.attempts, sessionId);
+    void this.runDigestDetached(sessionId);
+  }
+
+  private async resetIfNotRunnable(
+    status: SessionMetadata["digest"]["status"],
+    attempts: number,
+    sessionId: string,
+  ): Promise<void> {
+    const terminal = status === "failed" || status === "refused";
+    const stuckAtCap = status === "pending" && attempts >= DIGEST_MAX_ATTEMPTS;
+    if (terminal || stuckAtCap) {
       await resetSessionDigestForRetry(this.deps.sessionsRoot, sessionId);
     }
-    void this.runDigestDetached(sessionId);
+  }
+
+  /**
+   * The bulk "way back" for the back catalogue: every stored session whose
+   * digest awaits a retry (`digestAwaitsRetry` — terminal `failed`, or
+   * `pending` with a recorded error; never `refused`, which would refuse
+   * identically) is re-digested. Returns instantly with the ids queued, in
+   * run order; the digests themselves run **one after another**, detached
+   * from this call, so a dozen stuck sessions never fire a dozen concurrent
+   * model calls at a local model or a rate-limited cloud one. Each one's
+   * reset happens right before its own run, so a session still waiting its
+   * turn keeps telling the truth about itself (`failed`, not "Summarizing…")
+   * and an app quit mid-way leaves the rest exactly as they were, eligible
+   * for another click. Each outcome arrives via `onDigestFinished`.
+   */
+  async redigestFailedSessions(): Promise<string[]> {
+    const sessions = await listSessions(this.deps.sessionsRoot);
+    const queued = sessions
+      .filter((summary) => digestAwaitsRetry(summary.digest))
+      .map((summary) => summary.sessionId);
+    void this.runQueuedDigestsSequentially(queued);
+    return queued;
+  }
+
+  private async runQueuedDigestsSequentially(sessionIds: readonly string[]): Promise<void> {
+    for (const sessionId of sessionIds) {
+      if (this.quitting) return;
+      // Its own run reports back; resetting a running last attempt would
+      // grant it fresh attempts (see generateDigest).
+      if (this.inFlightDigests.has(sessionId)) continue;
+      const metadata = await readSessionMetadata(this.deps.sessionsRoot, sessionId);
+      if (!metadata) {
+        // Report back so a renderer waiting on this id never waits for ever.
+        this.deps.onDigestFinished?.(sessionId, { kind: "skipped", reason: "not-found" });
+        continue;
+      }
+      if (this.inFlightDigests.has(sessionId)) continue;
+      await this.resetIfNotRunnable(metadata.digest.status, metadata.digest.attempts, sessionId);
+      await this.runDigestDetached(sessionId);
+    }
   }
 
   /** The live event log for whatever session is current right now — a stable object reference `thread.ipc.ts`/`ask-session.ts` hold onto unchanged; each method re-resolves `this.current` at call time. */

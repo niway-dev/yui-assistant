@@ -70,6 +70,14 @@
   color: var(--text-tertiary);
 }
 
+/* The bulk "retry all failed summaries" action sits above the list, aligned
+   with the per-session action in the detail card. */
+.listActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
 .detailActions {
   display: flex;
   justify-content: flex-end;
