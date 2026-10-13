@@ -37,11 +37,18 @@ function fakeEventLog() {
   };
 }
 
+/** A conforming port: a `done` scripted without a `model` gets the requested one (ADR-0034 D1). */
 function fakePort(events: Array<{ type: string; [key: string]: unknown }>): ProviderPort {
   return {
-    sendToProvider: () =>
+    sendToProvider: (request) =>
       (async function* () {
-        for (const event of events) yield event as never;
+        for (const event of events) {
+          yield (
+            event.type === "done" && !("model" in event)
+              ? { ...event, model: request.model }
+              : event
+          ) as never;
+        }
       })(),
   };
 }
@@ -610,6 +617,49 @@ describe("runRecap — the Recap lifecycle log (item 3, 2026-09-11 fix wave)", (
       outputTokens: null,
       totalTokens: null,
       cachedTokens: null,
+    });
+  });
+});
+
+describe("runRecap — the recorded model (ADR-0034, I5)", () => {
+  it("records the model that wrote the last chunk, not the requested one", async () => {
+    const profile = await createProfile(profilesRoot, { name: "P" });
+    const eventLog = fakeEventLog();
+    await eventLog.append(speech(1000, "them", "hello"));
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield {
+            type: "done" as const,
+            text: "## Summary\nHello.",
+            finishReason: "stop" as const,
+            model: "gemini-3.5-flash-lite",
+          };
+        })(),
+    };
+
+    await drain(
+      runRecap(
+        profile.slug,
+        null,
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeRecapProviderResolver(async () => ({
+            ok: true,
+            port,
+            modelId: "gemini-3.5-flash",
+            reasoningMode: "gemini",
+          })),
+        },
+        "r1",
+        unaborted(),
+      ),
+    );
+
+    expect(eventLog.append.mock.calls.at(-1)![0]).toMatchObject({
+      kind: "recap",
+      modelId: "gemini-3.5-flash-lite",
     });
   });
 });

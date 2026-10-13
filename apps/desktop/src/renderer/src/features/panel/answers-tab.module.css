@@ -37,3 +37,9 @@
   font-size: 0.8125rem;
   color: var(--muted-foreground);
 }
+
+.interrupted {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}

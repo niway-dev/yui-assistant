@@ -111,6 +111,36 @@ way it already was for `failed` and `refused`.
 - A retry affordance for a `pending`-with-error digest. The badge now tells
   the truth about it; the button stays gated to terminal states.
 
+**Both non-goals were taken up on 2026-10-07** (work-queue ticket #83, from
+Linear NIW2-119), within D24's rules rather than against them. History offers
+"Retry summary" for a `pending`-with-error digest: the retry goes through the
+same `generateDigest` seam and spends one of the attempts D24 already allows
+that session, so the count is not reset and a failure at the cap still goes
+terminal. "Retry all failed summaries" re-digests every `failed` or
+`pending`-with-error session, one after another, on an explicit click — still
+never unasked, and never `refused`, which would refuse identically. See
+`docs/progress.md`, "History can retry a stuck summary, one or all".
+
+## Amendment, 2026-10-13: a cancelled attempt is not a failed attempt
+
+Owner decision, taken while merging the retry work (#99) with the answer-stream
+stack (which made quitting the app abort an in-flight digest). D24 counts
+_failed_ attempts, and quitting is not the digest failing. So when an attempt
+ends because the caller aborted it (`ProviderCancelledError` with no deadline
+having fired), `runSessionDigest` gives the attempt back: the mark returns to
+exactly its pre-attempt state (status, `attempts`, `lastError`), never reaches
+`failed`, and the next launch or a manual retry resumes it. A deadline
+(`DIGEST_TIMEOUT_MESSAGE`) is a real failure and still counts. Quitting during
+a bulk "Retry all" also stops the queue before it starts the next session.
+
+Three guards keep that rule honest (same date). A retry or bulk run never
+resets a digest that is already running: a genuine last attempt is marked
+`{pending, attempts: 3}`, and resetting it would grant three extra attempts.
+On launch, an at-cap `pending` mark with nothing running (a quit or crash
+mid last attempt) is settled as `failed` ("interrupted before it finished"),
+so History's Retry and Retry-all cover it instead of badging "Summarizing…"
+for ever. And a provider resolver that throws is recorded as a failed attempt.
+
 ## What would reopen this
 
 - A digest that should deliberately run somewhere other than where its session

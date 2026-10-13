@@ -129,8 +129,10 @@ describe("parseEventLog", () => {
     expect(() => parseEventLog(raw)).toThrow(/corrupt JSON on line 2/);
   });
 
+  // A known kind with a broken shape is corruption. (An unknown kind is a
+  // newer writer's and is skipped — see "forward compatibility" below.)
   it("throws on a mid-file line with an invalid event shape", () => {
-    const raw = `${JSON.stringify(speech)}\n${JSON.stringify({ t: 2, kind: "mystery" })}\n${JSON.stringify(screen)}\n`;
+    const raw = `${JSON.stringify(speech)}\n${JSON.stringify({ t: 2, kind: "speech", speaker: "robot" })}\n${JSON.stringify(screen)}\n`;
     expect(() => parseEventLog(raw)).toThrow(/does not match a known SessionEvent shape/);
   });
 });
@@ -337,5 +339,27 @@ describe("recap event validation", () => {
         chunks: 1,
       }),
     ).toBe(false);
+  });
+});
+
+describe("gap events (ADR-0037)", () => {
+  it("accepts a well-formed gap and rejects a malformed one", () => {
+    const gap = { t: 1, kind: "gap", channel: "system", durationMs: 12_000, reason: "engine-down" };
+    expect(isValidSessionEvent(gap)).toBe(true);
+    expect(isValidSessionEvent({ ...gap, reason: "gremlins" })).toBe(false);
+    expect(isValidSessionEvent({ ...gap, channel: "both" })).toBe(false);
+    expect(isValidSessionEvent({ ...gap, durationMs: -1 })).toBe(false);
+  });
+});
+
+describe("forward compatibility", () => {
+  it("skips a well-formed event of a kind this version does not know, instead of calling the log corrupt", () => {
+    const raw =
+      [
+        JSON.stringify({ t: 1, kind: "speech", speaker: "me", text: "hi" }),
+        JSON.stringify({ t: 2, kind: "hologram", payload: 1 }),
+        JSON.stringify({ t: 3, kind: "speech", speaker: "them", text: "hello" }),
+      ].join("\n") + "\n";
+    expect(parseEventLog(raw).events.map((e) => e.t)).toEqual([1, 3]);
   });
 });

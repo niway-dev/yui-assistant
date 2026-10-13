@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   appendDigestToHistory,
   buildDigestTranscript,
+  DIGEST_CANCELLED_MESSAGE,
   DIGEST_MAX_ATTEMPTS,
+  DIGEST_TIMEOUT_MESSAGE,
   parseHistoryEntries,
   runSessionDigest,
   serializeHistoryEntries,
@@ -20,6 +22,8 @@ import {
   closeSession,
   createSession,
   readSessionMetadata,
+  updateSessionMetadata,
+  type SessionDigestState,
 } from "./session-store";
 import type { ProviderPort } from "./provider-port";
 import type { SessionEvent } from "./session-context";
@@ -41,7 +45,7 @@ function fakePort(text: string): ProviderPort {
   return {
     sendToProvider: () =>
       (async function* () {
-        yield { type: "done" as const, text, finishReason: "stop" as const };
+        yield { type: "done" as const, model: "test-model", text, finishReason: "stop" as const };
       })(),
   };
 }
@@ -270,6 +274,202 @@ describe("runSessionDigest", () => {
     expect(resolveProvider).toHaveBeenCalledTimes(DIGEST_MAX_ATTEMPTS);
   });
 
+  // History's "Retry summary" (ADR-0019's follow-up) relies on one rule:
+  // `pending` with a recorded `lastError` means "a previous attempt failed
+  // and nothing is running", `pending` with none means "in flight". A retry
+  // that kept the stale error on the mark while it ran would badge a
+  // running digest as still waiting.
+  it("a new attempt drops the previous attempt's lastError from the pending mark while it runs, and records its own if it fails", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    let seenDuringRun: SessionDigestState | undefined;
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => {
+      seenDuringRun = (await readSessionMetadata(sessionsRoot, sessionId))?.digest;
+      return {
+        ok: true,
+        port: erroringPort("second failure"),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      };
+    });
+
+    await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+      ...current,
+      digest: { status: "pending", attempts: 1, lastError: "first failure" },
+    }));
+
+    await runSessionDigest(sessionId, { sessionsRoot, profilesRoot, resolveProvider });
+
+    expect(seenDuringRun).toEqual({ status: "pending", attempts: 2 });
+    const after = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(after?.digest).toEqual({ status: "pending", attempts: 2, lastError: "second failure" });
+  });
+
+  /** Spec D10: the one provider call that had neither a signal nor a deadline. */
+  it("a provider that never answers ends the attempt at the deadline, as a recorded failure", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    let providerSignal: AbortSignal | undefined;
+    const silent: ProviderPort = {
+      sendToProvider: (_request, signal) => {
+        providerSignal = signal;
+        return {
+          [Symbol.asyncIterator]: () => ({
+            next: () => new Promise<IteratorResult<never>>(() => {}),
+          }),
+        };
+      },
+    };
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: silent,
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+      deadlines: { firstChunkMs: 10, overallMs: 50 },
+    });
+
+    expect(outcome).toEqual({ kind: "error", message: DIGEST_TIMEOUT_MESSAGE });
+    expect(providerSignal?.aborted).toBe(true);
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toMatchObject({
+      status: "pending",
+      lastError: DIGEST_TIMEOUT_MESSAGE,
+    });
+  });
+
+  it("an abort (app quit) ends the attempt at once and gives the attempt back", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    const controller = new AbortController();
+    const silent: ProviderPort = {
+      sendToProvider: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => {
+            controller.abort();
+            return new Promise<IteratorResult<never>>(() => {});
+          },
+        }),
+      }),
+    };
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: silent,
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+      signal: controller.signal,
+    });
+
+    expect(outcome).toEqual({ kind: "error", message: DIGEST_CANCELLED_MESSAGE });
+    // Owner decision (ADR-0019, 2026-10-13): a cancelled attempt is refunded.
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toEqual({ status: "pending", attempts: 0 });
+  });
+
+  function abortingProvider(controller: AbortController): ProviderPort {
+    return {
+      sendToProvider: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => {
+            controller.abort();
+            return new Promise<IteratorResult<never>>(() => {});
+          },
+        }),
+      }),
+    };
+  }
+
+  it("a cancelled attempt on the last allowed attempt neither spends it nor flips the digest to failed", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+      ...current,
+      digest: {
+        status: "pending",
+        attempts: DIGEST_MAX_ATTEMPTS - 1,
+        lastError: "earlier failure",
+      },
+    }));
+    const controller = new AbortController();
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: abortingProvider(controller),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+      signal: controller.signal,
+    });
+
+    expect(outcome).toEqual({ kind: "error", message: DIGEST_CANCELLED_MESSAGE });
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toEqual({
+      status: "pending",
+      attempts: DIGEST_MAX_ATTEMPTS - 1,
+      lastError: "earlier failure",
+    });
+  });
+
+  it("a resolveProvider that throws is recorded as a failed attempt, not left pending with no error", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => {
+        throw new Error("resolver exploded");
+      },
+    });
+
+    expect(outcome).toEqual({ kind: "error", message: "resolver exploded" });
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toEqual({
+      status: "pending",
+      attempts: 1,
+      lastError: "resolver exploded",
+    });
+  });
+
+  it("a genuine failure on the last allowed attempt is still counted and ends in failed", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+      ...current,
+      digest: { status: "pending", attempts: DIGEST_MAX_ATTEMPTS - 1 },
+    }));
+
+    await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: erroringPort("real failure"),
+        modelId: "fake-model",
+        reasoningMode: "gemini",
+      }),
+    });
+
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest).toEqual({
+      status: "failed",
+      attempts: DIGEST_MAX_ATTEMPTS,
+      lastError: "real failure",
+    });
+  });
+
   it(
     "a confidential profile's digest is refused by the EXACT SAME gate an Ask uses (confidential-policy.ts, via reasoning-session.ts) " +
       "— never constructs a real provider adapter, the same structural guarantee Phase 8 already proved for Ask",
@@ -290,6 +490,8 @@ describe("runSessionDigest", () => {
               localReasoningAvailable: false,
               globalReasoningMode: "gemini",
               buildGeminiPort,
+              buildOpenaiPort: vi.fn(),
+              buildAnthropicPort: vi.fn(),
               buildLocalPort,
             },
           ),
@@ -330,5 +532,16 @@ describe("buildDigestTranscript ordering (spec §6)", () => {
       { t: 1_000, kind: "speech", speaker: "them", text: "first" },
     ]);
     expect(text).toBe("them: first\nme: second");
+  });
+});
+
+describe("buildDigestTranscript — gaps (ADR-0037)", () => {
+  it("tells the digest about a hole instead of reading across it", () => {
+    expect(
+      buildDigestTranscript([
+        { t: 1, kind: "speech", speaker: "me", text: "Hi." },
+        { t: 2, kind: "gap", channel: "mic", durationMs: 2_400, reason: "decode-failed" },
+      ]),
+    ).toBe("me: Hi.\n[gap: 2 s of me not transcribed]");
   });
 });

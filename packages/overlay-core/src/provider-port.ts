@@ -34,19 +34,31 @@ export interface ProviderImagePart {
 export type ProviderContentPart = ProviderTextPart | ProviderImagePart;
 
 /**
- * Token usage for one request, when the provider reports it. `usage` on
- * {@link ProviderStreamEvent}'s `done` case stays *optional* rather than
- * defaulting to a zero-filled object: "the provider did not report usage"
+ * Billed token totals for one run, when the provider reports them. "Run" means
+ * everything one request cost: a tool-calling Ask makes several provider calls
+ * (`turns`), and every field sums them all (ADR-0041).
+ *
+ * `usage` on {@link ProviderStreamEvent}'s `done` case stays *optional* rather
+ * than defaulting to a zero-filled object: "the provider did not report usage"
  * and "the provider reported zero" are different claims, and a consumer
- * (a later task's Ask lifecycle log) must be able to tell them apart — it
- * records `null`, never `0`, for the former.
+ * (the Ask lifecycle log) must be able to tell them apart — it records `null`,
+ * never `0`, for the former. The same holds field by field: an optional field
+ * is absent when the provider does not report it.
  */
 export interface ProviderUsage {
+  /** Every input token billed: uncached, cache read and cache write together. */
   inputTokens: number;
+  /** Every output token billed: the visible answer and the reasoning behind it. */
   outputTokens: number;
   totalTokens: number;
-  /** Tokens served from a prompt cache, when the provider reports one. */
+  /** Subset of `inputTokens` read from a prompt cache, when the provider reports one. */
   cachedTokens?: number;
+  /** Subset of `inputTokens` written to a prompt cache (Anthropic, OpenAI). */
+  cacheWriteTokens?: number;
+  /** Subset of `outputTokens` spent thinking, when the provider reports it. */
+  reasoningTokens?: number;
+  /** Provider calls summed into this record: 1 for a plain answer, more after tool round trips. */
+  turns?: number;
 }
 
 export interface ProviderMessage {
@@ -64,11 +76,20 @@ export interface ProviderRequest {
   /**
    * How much the model may think before it answers, for a provider that
    * exposes the knob. `low` for live answers, where the first word has to
-   * arrive within seconds; `medium` for an explanation the person asked for,
-   * where depth matters more than speed. Absent: the provider's own default.
-   * A provider without the knob ignores it.
+   * arrive within seconds; `medium` for work nobody watches word by word
+   * (recaps, digests); `high` for an explanation the person asked for, where
+   * depth matters more than speed. Absent: the provider's own default, which
+   * differs (`high` on Sonnet 5.5, `medium` elsewhere). Each cloud provider
+   * maps these three values one to one; a provider without the knob ignores
+   * it. Never `minimal`, which Gemini 3.8 Flash rejects.
    */
-  reasoningEffort?: "low" | "medium";
+  reasoningEffort?: "low" | "medium" | "high";
+  /**
+   * An opaque id of the caller's run (the `askId`, `explanationId`, `recapId`)
+   * that the model chain and adapters put on their log records, so a fallback
+   * can be tied to its Ask (ADR-0034 D4). Never sent to a provider.
+   */
+  traceId?: string;
 }
 
 /**
@@ -80,8 +101,24 @@ export type ProviderStreamEvent =
   | { type: "text-delta"; text: string }
   | { type: "tool-call"; toolCallId: string; toolName: string; input: unknown }
   | { type: "tool-result"; toolCallId: string; toolName: string; output: unknown }
-  | { type: "done"; text: string; finishReason: "stop" | "length"; usage?: ProviderUsage }
-  | { type: "error"; message: string };
+  | {
+      type: "done";
+      text: string;
+      finishReason: "stop" | "length";
+      /**
+       * The model whose attempt produced this answer — not necessarily
+       * `request.model` once a model chain fell back (ADR-0034 D1). Every
+       * consumer records this one as the model of the answer.
+       */
+      model: string;
+      usage?: ProviderUsage;
+    }
+  | {
+      type: "error";
+      message: string;
+      /** The model whose attempt failed, when one was running. */
+      model?: string;
+    };
 
 export function isTextDeltaEvent(
   event: ProviderStreamEvent,
@@ -116,8 +153,10 @@ export function isErrorEvent(
 /**
  * The port every concrete provider adapter implements. `signal`, when
  * provided and already aborted or later aborted, lets a caller cancel an
- * in-flight call — an adapter that cannot honour it mid-stream should at
- * least stop yielding further events once `signal.aborted` is true.
+ * in-flight call. Once it has aborted, an implementation yields nothing
+ * further — `done` included; the caller reports the cancellation
+ * (ADR-0034 D2). A completion with no text and no tool call is an `error`,
+ * never a `done` (ADR-0034 D3).
  */
 export interface ProviderPort {
   sendToProvider(
@@ -136,19 +175,36 @@ export interface ProviderPort {
 export interface CollectedProviderResponse {
   text: string;
   finishReason: "stop" | "length";
+  /** The model that produced the text — see `done.model`. */
+  model: string;
   toolCalls: Array<{ toolCallId: string; toolName: string; input: unknown }>;
   toolResults: Array<{ toolCallId: string; toolName: string; output: unknown }>;
   /** Absent, not zero-filled, when the provider reported no usage — see {@link ProviderUsage}. */
   usage?: ProviderUsage;
 }
 
+/**
+ * Thrown by {@link collectProviderResponse} when the stream stopped because
+ * its caller's signal aborted — a cancellation, not a malformed adapter. A
+ * port yields no terminal once aborted (ADR-0034 D2), so without the signal
+ * the two would read the same.
+ */
+export class ProviderCancelledError extends Error {
+  constructor() {
+    super("provider-port.ts: the request was cancelled");
+    this.name = "ProviderCancelledError";
+  }
+}
+
 export async function collectProviderResponse(
   events: AsyncIterable<ProviderStreamEvent>,
+  options: { signal?: AbortSignal } = {},
 ): Promise<CollectedProviderResponse> {
   const toolCalls: CollectedProviderResponse["toolCalls"] = [];
   const toolResults: CollectedProviderResponse["toolResults"] = [];
 
   for await (const event of events) {
+    if (options.signal?.aborted) throw new ProviderCancelledError();
     if (isTextDeltaEvent(event)) {
       // Deltas are for a live caller (streamed display); the `done` event's
       // own `text` field is the authoritative final text a well-behaved
@@ -170,6 +226,7 @@ export async function collectProviderResponse(
       return {
         text: event.text,
         finishReason: event.finishReason,
+        model: event.model,
         toolCalls,
         toolResults,
         ...(event.usage !== undefined ? { usage: event.usage } : {}),
@@ -179,5 +236,6 @@ export async function collectProviderResponse(
     }
   }
 
+  if (options.signal?.aborted) throw new ProviderCancelledError();
   throw new Error("provider-port.ts: stream ended without a done or error event");
 }

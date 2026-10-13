@@ -25,9 +25,12 @@ export function useSessionHistory(): UseSessionHistoryResult {
     void refresh();
   }, [refresh]);
 
-  // A digest landing (or a manual retry finishing) can change what this
-  // list shows (its status badge) — refreshing on every digest-finished
-  // broadcast keeps the list honest without polling.
+  // A digest starting or landing (including a manual or bulk retry) changes
+  // what this list shows (its status badge: a retry flips "Waiting to
+  // retry…" to "Summarizing…" the moment it begins, and to its outcome when
+  // it lands) — refreshing on both broadcasts keeps the list honest without
+  // polling.
+  useEffect(() => window.api.session.onDigestStarted(() => void refresh()), [refresh]);
   useEffect(() => window.api.session.onDigestFinished(() => void refresh()), [refresh]);
 
   return { sessions, loading, refresh };

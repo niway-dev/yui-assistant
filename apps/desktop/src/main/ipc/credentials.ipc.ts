@@ -1,15 +1,23 @@
 import { ipcMain } from "electron";
-import { DEFAULT_GEMINI_MODEL_ID } from "@invisible-assistant/overlay-core/reasoning-selection";
+import { createAnthropicChat } from "@tanstack/ai-anthropic";
+import { createOpenaiChat } from "@tanstack/ai-openai";
 import { IPC_CHANNELS } from "@shared/types";
 import type { GeminiKeyVerification } from "@shared/types/credentials";
 import type { CredentialsStore } from "../ai/credentials-store";
 import { createGeminiSdkClient } from "../ai/gemini-sdk-client";
 import type { GeminiSdkClient } from "../ai/gemini-sdk-types";
-import { verifyGeminiKey } from "../ai/verify-gemini-key";
+import { verifyGeminiKeyChain } from "../ai/verify-gemini-key";
+import { verifyAnthropicKeyChain } from "../ai/verify-anthropic-key";
+import { verifyOpenaiKeyChain } from "../ai/verify-openai-key";
+import type { AnyTextAdapter } from "@tanstack/ai";
 
 export interface RegisterCredentialsIpcOptions {
   /** The real SDK client factory by default; tests inject a fake so no key is ever handed to `GoogleGenAI`. */
   createClient?: (apiKey: string) => GeminiSdkClient;
+  /** Same idea for OpenAI: tests inject a fake adapter so no key reaches OpenAI. */
+  createOpenaiAdapter?: (apiKey: string, model: string) => AnyTextAdapter;
+  /** Same idea for Anthropic (ADR-0031). */
+  createAnthropicAdapter?: (apiKey: string, model: string) => AnyTextAdapter;
 }
 
 /**
@@ -43,7 +51,55 @@ export function registerCredentialsIpc(
     async (): Promise<GeminiKeyVerification> => {
       const apiKey = await store.getGeminiApiKey();
       if (!apiKey) return { ok: false, message: "No Gemini API key is stored on this Mac." };
-      return verifyGeminiKey(createClient(apiKey), DEFAULT_GEMINI_MODEL_ID);
+      return verifyGeminiKeyChain(createClient(apiKey));
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.credentialsOpenaiHasKey, () => store.hasOpenaiApiKey());
+
+  ipcMain.handle(IPC_CHANNELS.credentialsOpenaiSetKey, (_event, apiKey: unknown) => {
+    if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
+      throw new Error("credentials:openai-set-key expects a non-empty string");
+    }
+    return store.setOpenaiApiKey(apiKey.trim());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.credentialsOpenaiClearKey, () => store.clearOpenaiApiKey());
+
+  ipcMain.handle(
+    IPC_CHANNELS.credentialsOpenaiVerifyKey,
+    async (): Promise<GeminiKeyVerification> => {
+      const apiKey = await store.getOpenaiApiKey();
+      if (!apiKey) return { ok: false, message: "No OpenAI API key is stored on this Mac." };
+      return verifyOpenaiKeyChain(
+        (model) =>
+          options.createOpenaiAdapter?.(apiKey, model) ??
+          createOpenaiChat(model as Parameters<typeof createOpenaiChat>[0], apiKey),
+      );
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.credentialsAnthropicHasKey, () => store.hasAnthropicApiKey());
+
+  ipcMain.handle(IPC_CHANNELS.credentialsAnthropicSetKey, (_event, apiKey: unknown) => {
+    if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
+      throw new Error("credentials:anthropic-set-key expects a non-empty string");
+    }
+    return store.setAnthropicApiKey(apiKey.trim());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.credentialsAnthropicClearKey, () => store.clearAnthropicApiKey());
+
+  ipcMain.handle(
+    IPC_CHANNELS.credentialsAnthropicVerifyKey,
+    async (): Promise<GeminiKeyVerification> => {
+      const apiKey = await store.getAnthropicApiKey();
+      if (!apiKey) return { ok: false, message: "No Anthropic API key is stored on this Mac." };
+      return verifyAnthropicKeyChain(
+        (model) =>
+          options.createAnthropicAdapter?.(apiKey, model) ??
+          createAnthropicChat(model as Parameters<typeof createAnthropicChat>[0], apiKey),
+      );
     },
   );
 }

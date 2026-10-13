@@ -55,6 +55,12 @@ enough free space. Development and testing on other machines are blocked.
   estimate, and Whisper-model disk-space UI (the existing Whisper downloader
   in Settings does not yet show a requirement — only the language-model
   surface does, since that is what this task scoped).
+- **Update (2026-10-07):** `setup:local` now refuses before any network or
+  build work when the language model and Parakeet checkpoint still to fetch
+  would not fit (`apps/desktop/scripts/local-setup-disk.ts`, same formula as
+  `disk-space.ts`, one margin for the whole run; `--assume-free <bytes>`
+  exercises the refusal). The engine-build temporary-space estimate remains
+  deferred until measured, as the proposal below says.
 
 The rest of this section is the original proposal, kept for the parts not
 yet built.
@@ -215,7 +221,7 @@ place.
 | Qwen3.5 tiers: 2B low, 4B medium (default), 9B high                                              | owner decision; baseline §9                        | PR #55 / ADR-0015, stacked on PR #52, not merged |
 | Tier recommendation from machine RAM, never silently switching models                            | guided-setup "Recommendation and catalog contract" | proposed                                         |
 | Neural VAD (whisper-server `--vad` / Silero) against invented "Thank you."                       | baseline §4                                        | proposed                                         |
-| Fix the inert no-speech filter (`no_speech_prob` ≈ 1e-10 always)                                 | baseline §4                                        | confirmed defect, not fixed                      |
+| Fix the inert no-speech filter (`no_speech_prob` ≈ 1e-10 always)                                 | baseline §4                                        | removed 2026-10-07 (ADR-0023 amendment)          |
 | Per-profile vocabulary prompt (Slack, Scalar, Figma, names), which also helps non-native accents | baseline §6                                        | proposed                                         |
 | Real-human EN/ES fixture set of the owner's voice, both channels                                 | baseline §11; Flit analysis                        | proposed                                         |
 | Engine bake-off: Whisper turbo vs Parakeet v3 vs SpeechAnalyzer                                  | baseline §8                                        | proposed                                         |
@@ -224,4 +230,4 @@ place.
 | Distribution: signed runtimes, release catalog, in-app installer                                 | ADR-0012 Stage 2                                   | not implemented                                  |
 | Thread the session's local model into Digest and Recap (avoids a second model load)              | PR #54/#55 review, 2026-09-21                      | out of scope for PR #55; proposed                |
 | E2E: start a session with a non-default tier on Home                                             | PR #54/#55 review, 2026-09-21                      | out of scope for PR #55; proposed                |
-| Replace or remove the inert no-speech filter (baseline §4)                                       | PR #54/#55 review, 2026-09-21                      | proposed                                         |
+| Replace or remove the inert no-speech filter (baseline §4)                                       | PR #54/#55 review, 2026-09-21                      | removed 2026-10-07 (ADR-0023 amendment)          |

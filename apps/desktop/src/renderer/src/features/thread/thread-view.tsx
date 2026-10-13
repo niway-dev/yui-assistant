@@ -9,6 +9,7 @@ import {
 import type { AskPendingDecision } from "@shared/types/ask";
 import { AskBubble } from "./ask-bubble";
 import { ChecklistNotice } from "./checklist-notice";
+import { GapNotice } from "./gap-notice";
 import { RecapCard } from "./recap-card";
 import { rowKey } from "./row-key";
 import { ScreenshotThumbnail } from "./screenshot-thumbnail";
@@ -64,6 +65,8 @@ export interface ThreadViewProps {
     decision?: { pendingSegments: number; reason: string };
     onCancel?: () => void;
     onResolvePending?: (decision: AskPendingDecision) => void;
+    /** A settled answer whose durable row could not be written. */
+    unsaved?: boolean;
   } | null;
 }
 
@@ -119,7 +122,10 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
   const completedAskKeys = useMemo(
     () =>
       rows
-        .filter((row): row is AskRow => row.kind === "ask" && row.answer.length > 0)
+        .filter(
+          (row): row is AskRow =>
+            row.kind === "ask" && row.answer.length > 0 && row.outcome === undefined,
+        )
         .map((row) => rowKey(row)),
     [rows],
   );
@@ -252,6 +258,8 @@ function ThreadRowView({
     decision?: { pendingSegments: number; reason: string };
     onCancel?: () => void;
     onResolvePending?: (decision: AskPendingDecision) => void;
+    /** A settled answer whose durable row could not be written. */
+    unsaved?: boolean;
   };
 }) {
   switch (row.kind) {
@@ -273,12 +281,15 @@ function ThreadRowView({
           onResolvePending={pendingRowControls?.onResolvePending}
           searching={pendingRowControls?.searching}
           decision={pendingRowControls?.decision}
+          unsaved={pendingRowControls?.unsaved}
         />
       );
     case "checklist":
       return <ChecklistNotice row={row} />;
     case "recap":
       return <RecapCard row={row} />;
+    case "gap":
+      return <GapNotice row={row} />;
     default: {
       const exhaustive: never = row;
       throw new Error(`thread-view.tsx: unhandled row kind: ${JSON.stringify(exhaustive)}`);

@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANTHROPIC_FALLBACK_MODEL_IDS,
+  DEFAULT_ANTHROPIC_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
+  DEFAULT_OPENAI_MODEL_ID,
+  GEMINI_FALLBACK_MODEL_IDS,
+  OPENAI_FALLBACK_MODEL_IDS,
+  geminiModelChain,
+  openaiModelChain,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
   isReasoningMode,
   isRetiredTranscriptionMode,
+  anthropicModelChain,
   isTranscriptionMode,
   migrateTranscriptionMode,
+  resolveAnthropicModelId,
   resolveGeminiModelId,
   resolveReasoningMode,
   resolveTranscriptionMode,
@@ -107,6 +116,51 @@ describe("reasoning-selection (D12/D14 — two independent axes plus the per-pro
       expect(resolveGeminiModelId("gemini-2.5-pro")).toBe("gemini-2.5-pro");
       expect(resolveGeminiModelId("  gemini-2.5-pro  ")).toBe("gemini-2.5-pro");
     });
+
+    it("ignores an override that is not a gemini-* id (ADR-0039)", () => {
+      expect(resolveGeminiModelId("gpt-6-sol")).toBe(DEFAULT_GEMINI_MODEL_ID);
+      expect(resolveGeminiModelId("claude-sonnet-5-5")).toBe(DEFAULT_GEMINI_MODEL_ID);
+    });
+
+    it("runs Gemini 3.8 Flash by default and falls back only to Flash-Lite (ADR-0039)", () => {
+      expect(DEFAULT_GEMINI_MODEL_ID).toBe("gemini-3.8-flash");
+      expect(GEMINI_FALLBACK_MODEL_IDS).toEqual(["gemini-3.5-flash-lite"]);
+      expect(geminiModelChain("gemini-3.8-flash")).toEqual([
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+      ]);
+    });
+  });
+
+  describe("the openai mode (ADR-0030, default amended 2026-10-13)", () => {
+    it("runs GPT-6.1 Sol by default and falls back to GPT-6 Luna", () => {
+      expect(DEFAULT_OPENAI_MODEL_ID).toBe("gpt-6.1-sol");
+      expect(OPENAI_FALLBACK_MODEL_IDS).toEqual(["gpt-6-luna"]);
+      expect(openaiModelChain("gpt-6.1-sol")).toEqual(["gpt-6.1-sol", "gpt-6-luna"]);
+    });
+  });
+
+  describe("the anthropic mode (ADR-0031)", () => {
+    it("runs Claude Sonnet 5.5 by default and falls back to Claude Haiku 5.5", () => {
+      expect(DEFAULT_ANTHROPIC_MODEL_ID).toBe("claude-sonnet-5-5");
+      expect(ANTHROPIC_FALLBACK_MODEL_IDS).toEqual(["claude-haiku-5-5"]);
+      expect(anthropicModelChain("claude-sonnet-5-5")).toEqual([
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+      ]);
+    });
+
+    it("does not try the requested model twice when it is already the fallback", () => {
+      expect(anthropicModelChain("claude-haiku-5-5")).toEqual(["claude-haiku-5-5"]);
+    });
+
+    it("takes only a claude-* profile override, trimmed; anything else falls back to the default", () => {
+      expect(resolveAnthropicModelId("  claude-opus-5-5 ")).toBe("claude-opus-5-5");
+      expect(resolveAnthropicModelId("gemini-3.5-flash")).toBe(DEFAULT_ANTHROPIC_MODEL_ID);
+      expect(resolveAnthropicModelId("gpt-6-sol")).toBe(DEFAULT_ANTHROPIC_MODEL_ID);
+      expect(resolveAnthropicModelId(null)).toBe(DEFAULT_ANTHROPIC_MODEL_ID);
+      expect(resolveAnthropicModelId("   ")).toBe(DEFAULT_ANTHROPIC_MODEL_ID);
+    });
   });
 
   describe("type guards", () => {
@@ -120,6 +174,7 @@ describe("reasoning-selection (D12/D14 — two independent axes plus the per-pro
 
       expect(isReasoningMode("gemini")).toBe(true);
       expect(isReasoningMode("local-llama")).toBe(true);
+      expect(isReasoningMode("anthropic")).toBe(true);
       expect(isReasoningMode("something-else")).toBe(false);
     });
   });

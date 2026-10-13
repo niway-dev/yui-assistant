@@ -6,6 +6,13 @@ import type {
   ProviderRequest,
   ProviderStreamEvent,
 } from "@invisible-assistant/overlay-core/provider-port";
+import { EMPTY_ANSWER_MESSAGE } from "../ai/answer-messages";
+import { logError } from "../observability/log";
+import {
+  LOCAL_CONNECTION_LOST_MESSAGE,
+  LOCAL_IMAGE_MESSAGE,
+  LOCAL_SERVER_ERROR_MESSAGE,
+} from "./local-errors";
 
 /**
  * The concrete local adapter — implements the pure `ProviderPort` over
@@ -42,13 +49,18 @@ export function createLocalProvider(
       request: ProviderRequest,
       signal?: AbortSignal,
     ): AsyncIterable<ProviderStreamEvent> {
+      // The raw cause is logged, never shown; the person sees one of
+      // `local-errors.ts`' sentences (spec D9).
+      const fail = (raw: string, message: string): ProviderStreamEvent => {
+        logError("local.chatStream", new Error(raw), {
+          model: request.model,
+          ...(request.traceId ? { traceId: request.traceId } : {}),
+        });
+        return { type: "error", message, model: request.model };
+      };
+
       if (requestCarriesImage(request) && !modelAcceptsImage(request.model)) {
-        yield {
-          type: "error",
-          message:
-            `${request.model} is a local, text-only model and cannot analyse images. ` +
-            "Switch this profile to a cloud provider to ask about a screenshot.",
-        };
+        yield { type: "error", message: LOCAL_IMAGE_MESSAGE, model: request.model };
         return;
       }
 
@@ -69,7 +81,7 @@ export function createLocalProvider(
         });
       } catch (error) {
         if (signal?.aborted) return;
-        yield { type: "error", message: `local-provider: request failed: ${describeError(error)}` };
+        yield fail(`request failed: ${describeError(error)}`, LOCAL_CONNECTION_LOST_MESSAGE);
         return;
       }
 
@@ -78,19 +90,17 @@ export function createLocalProvider(
         // ERR_INVALID_STATE as an unhandled rejection far from this call
         // (`whisper-process.ts` hit this once in CI) — release it either way.
         await releaseBody(response);
-        yield {
-          type: "error",
-          message: `local-provider: llama-server returned ${response.status}`,
-        };
+        yield fail(`llama-server returned ${response.status}`, LOCAL_SERVER_ERROR_MESSAGE);
         return;
       }
       if (!response.body) {
-        yield { type: "error", message: "local-provider: llama-server returned no response body" };
+        yield fail("llama-server returned no response body", LOCAL_SERVER_ERROR_MESSAGE);
         return;
       }
 
       let accumulatedText = "";
       let finishReason: "stop" | "length" = "stop";
+      const thinkGuard = createThinkGuard();
       try {
         for await (const event of readSseEvents(response.body)) {
           if (signal?.aborted) return;
@@ -103,26 +113,107 @@ export function createLocalProvider(
             // top-level `error` instead of `choices` — surfacing it here is
             // what stops it from silently becoming a `done` with whatever
             // partial text happened to accumulate before the failure.
-            yield { type: "error", message: `local-provider: ${parsed.message}` };
+            yield fail(parsed.message, LOCAL_SERVER_ERROR_MESSAGE);
             return;
           }
-          if (parsed.delta) {
-            accumulatedText += parsed.delta;
-            yield { type: "text-delta", text: parsed.delta };
+          const visible = parsed.delta ? thinkGuard.push(parsed.delta) : "";
+          if (visible) {
+            accumulatedText += visible;
+            yield { type: "text-delta", text: visible };
           }
           if (parsed.finishReason === "length") finishReason = "length";
+        }
+        const end = thinkGuard.end();
+        if (end.unterminated) {
+          yield {
+            type: "error",
+            message: "local-provider: the model's reasoning never ended, so it produced no answer",
+          };
+          return;
+        }
+        if (end.text) {
+          accumulatedText += end.text;
+          yield { type: "text-delta", text: end.text };
         }
       } catch (error) {
         // Once aborted, a rejected read is expected (the connection was torn
         // down on purpose) — the contract is to stop yielding, not to report
         // a failure for a cancellation the caller itself asked for.
         if (signal?.aborted) return;
-        yield { type: "error", message: `local-provider: stream failed: ${describeError(error)}` };
+        yield fail(`stream failed: ${describeError(error)}`, LOCAL_CONNECTION_LOST_MESSAGE);
         return;
       }
 
       if (signal?.aborted) return;
-      yield { type: "done", text: accumulatedText, finishReason };
+      // A completion with nothing in it is not an answer (ADR-0034 D3).
+      if (accumulatedText.length === 0) {
+        yield { type: "error", message: EMPTY_ANSWER_MESSAGE, model: request.model };
+        return;
+      }
+      yield { type: "done", text: accumulatedText, finishReason, model: request.model };
+    },
+  };
+}
+
+const THINK_OPEN = "<think>";
+const THINK_CLOSE = "</think>";
+
+/**
+ * Drops a leading `<think>…</think>` block from a streamed answer. The server
+ * starts with `--reasoning off`, so today's Qwen3.5 tiers never produce one;
+ * a future catalog model could put its reasoning inline in `delta.content`,
+ * and it would reach the screen unnoticed. Only a block at the very start is
+ * dropped (whitespace before it aside), and the whitespace after its closing
+ * tag goes with it. An answer that merely begins with `<` passes through. If
+ * the stream ends inside the block, `end().unterminated` is true: that is no
+ * answer.
+ */
+function createThinkGuard(): {
+  push(delta: string): string;
+  end(): { text: string; unterminated: boolean };
+} {
+  let state: "undecided" | "thinking" | "trimming" | "passthrough" = "undecided";
+  let buffer = "";
+  return {
+    push(delta) {
+      if (state === "passthrough") return delta;
+      if (state === "trimming") {
+        // The whitespace after `</think>` may arrive in a chunk of its own.
+        const text = delta.trimStart();
+        if (text) state = "passthrough";
+        return text;
+      }
+      buffer += delta;
+      if (state === "undecided") {
+        const head = buffer.trimStart();
+        if (head.startsWith(THINK_OPEN)) {
+          state = "thinking";
+          buffer = head.slice(THINK_OPEN.length);
+        } else if (head.length === 0 || THINK_OPEN.startsWith(head)) {
+          return "";
+        } else {
+          state = "passthrough";
+          const text = buffer;
+          buffer = "";
+          return text;
+        }
+      }
+      const close = buffer.indexOf(THINK_CLOSE);
+      if (close === -1) {
+        // Keep only a tail that could still become the closing tag.
+        buffer = buffer.slice(-(THINK_CLOSE.length - 1));
+        return "";
+      }
+      const text = buffer.slice(close + THINK_CLOSE.length).trimStart();
+      state = text ? "passthrough" : "trimming";
+      buffer = "";
+      return text;
+    },
+    end() {
+      if (state === "thinking") return { text: "", unterminated: true };
+      const text = state === "undecided" ? buffer : "";
+      buffer = "";
+      return { text, unterminated: false };
     },
   };
 }

@@ -19,6 +19,7 @@ import type {
   AskOutcome,
   AskSourceMode,
   AskSources,
+  GapReason,
   SessionEvent,
   Speaker,
 } from "./session-context";
@@ -66,6 +67,15 @@ export interface SpeechThreadRow {
   echo?: true;
 }
 
+/** A span of audio that was never transcribed (ADR-0037), shown as one muted row in order. */
+export interface GapThreadRow {
+  kind: "gap";
+  channel: "mic" | "system";
+  durationMs: number;
+  reason: GapReason;
+  t: number;
+}
+
 export interface ScreenThreadRow {
   kind: "screen";
   imageRef: string;
@@ -94,6 +104,8 @@ export interface AskThreadRow {
   explanation?: { text: string; t: number };
   /** Passed through from `AskEvent.outcome` unchanged — see its own doc comment. Present only on a failed attempt's row, never on a completed answer. */
   outcome?: AskOutcome;
+  /** Passed through from `AskEvent.finishReason`: `"length"` when the answer was cut at the model's length limit. */
+  finishReason?: "length";
 }
 
 export interface ChecklistThreadRow {
@@ -117,7 +129,8 @@ export type ThreadRow =
   | ScreenThreadRow
   | AskThreadRow
   | ChecklistThreadRow
-  | RecapThreadRow;
+  | RecapThreadRow
+  | GapThreadRow;
 
 function toAskRow(event: AskEvent): AskThreadRow {
   return {
@@ -132,6 +145,7 @@ function toAskRow(event: AskEvent): AskThreadRow {
     ...(event.sources ? { sources: event.sources } : {}),
     ...(event.evidenceRef ? { evidenceRef: event.evidenceRef } : {}),
     ...(event.outcome ? { outcome: event.outcome } : {}),
+    ...(event.finishReason ? { finishReason: event.finishReason } : {}),
   };
 }
 
@@ -165,6 +179,19 @@ export function projectThread(
       }
       case "checklist": {
         rows.push({ kind: "checklist", itemId: event.itemId, status: event.status, t: event.t });
+        break;
+      }
+      case "gap": {
+        rows.push({
+          kind: "gap",
+          channel: event.channel,
+          durationMs: event.durationMs,
+          reason: event.reason,
+          t: event.t,
+        });
+        // Speech never merges across a hole: the words on either side of a
+        // gap were not said one after the other.
+        lastSpeechIndex = -1;
         break;
       }
       case "recap": {

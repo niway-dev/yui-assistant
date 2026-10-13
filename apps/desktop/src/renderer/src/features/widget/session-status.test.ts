@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveSessionStatusKind } from "./session-status";
+import { deriveSessionStatusKind, sessionStatusLabelKey } from "./session-status";
 
 describe("deriveSessionStatusKind", () => {
   it("defaults to listening", () => {
@@ -56,5 +56,71 @@ describe("deriveSessionStatusKind", () => {
     expect(deriveSessionStatusKind({ askStatus: "error", processing: 4, paused: true })).toBe(
       "failed",
     );
+  });
+});
+
+describe("deriveSessionStatusKind with transcription health (ADR-0035)", () => {
+  const base = { askStatus: "idle" as const, processing: 0, paused: false };
+
+  it("never says listening over a down engine, and down outranks an Ask failure and a ready answer", () => {
+    expect(deriveSessionStatusKind({ ...base, health: "down" })).toBe("down");
+    expect(deriveSessionStatusKind({ ...base, askStatus: "error", health: "down" })).toBe("down");
+    expect(deriveSessionStatusKind({ ...base, askStatus: "ready", health: "down" })).toBe("down");
+  });
+
+  it("orders the rest: failed, thinking, recovering, transcribing, degraded, ready, paused, starting, listening", () => {
+    expect(deriveSessionStatusKind({ ...base, askStatus: "error", health: "recovering" })).toBe(
+      "failed",
+    );
+    expect(deriveSessionStatusKind({ ...base, askStatus: "answering", health: "recovering" })).toBe(
+      "thinking",
+    );
+    expect(deriveSessionStatusKind({ ...base, processing: 2, health: "recovering" })).toBe(
+      "recovering",
+    );
+    expect(deriveSessionStatusKind({ ...base, processing: 2, health: "degraded" })).toBe(
+      "transcribing",
+    );
+    expect(deriveSessionStatusKind({ ...base, askStatus: "ready", health: "degraded" })).toBe(
+      "degraded",
+    );
+    expect(deriveSessionStatusKind({ ...base, paused: true, health: "starting" })).toBe("paused");
+    expect(deriveSessionStatusKind({ ...base, health: "starting" })).toBe("starting");
+    expect(deriveSessionStatusKind({ ...base, health: "live" })).toBe("listening");
+  });
+
+  /**
+   * The renderer starts from `STOPPED_HEALTH` before main has said anything,
+   * and main reports `stopped` when no run exists. Neither is "Listening"
+   * (review finding 3): only `live` is.
+   */
+  it("never says listening for a stopped or paused health", () => {
+    expect(deriveSessionStatusKind({ ...base, health: "stopped" })).toBe("stopped");
+    expect(deriveSessionStatusKind({ ...base, health: "paused" })).toBe("paused");
+    expect(deriveSessionStatusKind({ ...base, askStatus: "ready", health: "stopped" })).toBe(
+      "ready",
+    );
+    expect(sessionStatusLabelKey("stopped", null)).toBe("widget.statusStopped");
+  });
+
+  it("says it is saving the last words from Stop until the session closes, over everything", () => {
+    expect(
+      deriveSessionStatusKind({ ...base, saving: true, health: "down", askStatus: "error" }),
+    ).toBe("saving");
+  });
+
+  it("names a lost microphone instead of a generic degraded label", () => {
+    expect(
+      sessionStatusLabelKey("degraded", {
+        reason: "input-lost",
+        channels: { mic: "lost", system: "live" },
+      }),
+    ).toBe("widget.statusMicLost");
+    expect(
+      sessionStatusLabelKey("degraded", {
+        reason: "falling-behind",
+        channels: { mic: "live", system: "live" },
+      }),
+    ).toBe("widget.statusDegraded");
   });
 });

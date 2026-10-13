@@ -60,7 +60,8 @@ export const ECHO_FIXTURES: readonly EchoFixtureCase[] = [
 export interface HallucinationFixtureCase {
   label: string;
   text: string;
-  noSpeechProb?: number;
+  /** The engine's per-token confidence (ADR-0023), where the case has one. */
+  meanTokenLogProb?: number;
   expectedKeep: boolean;
 }
 
@@ -75,9 +76,10 @@ export const HALLUCINATION_FIXTURES: readonly HallucinationFixtureCase[] = [
     expectedKeep: false,
   },
   {
-    label: "high no_speech_prob overrides otherwise real-looking text",
+    // -0.474 is the spike's quiet-noise "Okay." (streaming-stt-spike §"Per-token confidence").
+    label: "low token confidence overrides otherwise real-looking text",
     text: "I think we should proceed",
-    noSpeechProb: 0.92,
+    meanTokenLogProb: -0.474,
     expectedKeep: false,
   },
   {
@@ -91,9 +93,10 @@ export const HALLUCINATION_FIXTURES: readonly HallucinationFixtureCase[] = [
     expectedKeep: true,
   },
   {
-    label: "real sentence with low no_speech_prob",
+    // -0.091 is the spike's quiet real "Yeah.", the least confident real utterance measured.
+    label: "real sentence with measured-real token confidence",
     text: "Can you repeat that last part?",
-    noSpeechProb: 0.05,
+    meanTokenLogProb: -0.091,
     expectedKeep: true,
   },
   { label: "genuine short reply, not junk", text: "Yes, that works for me", expectedKeep: true },

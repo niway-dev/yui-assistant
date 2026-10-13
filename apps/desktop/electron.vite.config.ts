@@ -13,7 +13,8 @@ import react from "@vitejs/plugin-react";
 // deps (electron-updater, zod, @electron-toolkit/*, @google/genai) belong in
 // `dependencies` and get left externalized.
 //
-// `@tanstack/ai` is the one exception, and it needs `exclude` here rather than
+// `@tanstack/ai` and its provider adapters (`@tanstack/ai-openai`,
+// `@tanstack/ai-anthropic`) are the exception, and they need `exclude` here rather than
 // living in `devDependencies` like the workspace packages do: it is a real,
 // versioned npm package (so `devDependencies` would misrepresent it), but its
 // `package.json` `exports` map ships an `import` condition only, no `require`
@@ -31,13 +32,18 @@ import react from "@vitejs/plugin-react";
 // the same fix the reference doc's own "no longer a CommonJS problem" framing
 // assumed would already be true and this build's own output proved was not,
 // empirically, until this line existed. See `docs/progress.md`'s Phase 8 entry.
+// The adapters ship the same import-only `exports` map, so every `@tanstack/ai*`
+// package the main process imports must be listed here: unit tests run under
+// Vitest's ESM loader and pass either way, and only `bun run dev` / a packaged
+// launch fail, with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
+const ESM_ONLY_RUNTIME_DEPS = ["@tanstack/ai", "@tanstack/ai-openai", "@tanstack/ai-anthropic"];
 const alias = {
   "@shared": resolve("src/shared"),
 };
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin({ exclude: ["@tanstack/ai"] })],
+    plugins: [externalizeDepsPlugin({ exclude: ESM_ONLY_RUNTIME_DEPS })],
     resolve: { alias },
   },
   preload: {

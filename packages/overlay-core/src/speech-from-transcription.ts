@@ -2,6 +2,7 @@ import {
   DEFAULT_ECHO_FILTER_CONFIG,
   detectEcho,
   flagEcho,
+  tokenize,
   type EchoCandidateTurn,
   type EchoFilterConfig,
 } from "./echo-filter";
@@ -38,11 +39,30 @@ export interface SpeechFromTranscriptionConfig {
     text: string;
     meanTokenLogProb: number | undefined;
   }) => void;
+  /**
+   * Called once per engine segment, kept or dropped, with its score. Drops
+   * alone cannot show how far above the gate real speech sits, which is the
+   * measurement ADR-0023 asks for before the threshold moves. Carries the
+   * character count, never the text, so a caller can log it as is.
+   */
+  onScored?: (scored: {
+    kept: boolean;
+    reason: HallucinationFilterReason | null;
+    chars: number;
+    meanTokenLogProb: number | undefined;
+  }) => void;
+  /**
+   * Called once per microphone turn with the echo filter's verdict and its
+   * best Dice score, flagged or not — how close real speech comes to the 0.85
+   * threshold is invisible otherwise (owner request). The word count, never
+   * the text.
+   */
+  onEchoScored?: (scored: { isEcho: boolean; similarity: number; words: number }) => void;
 }
 
 /**
  * One transcribed segment → at most one durable `speech` event (spec §6):
- * D25 hallucination filtering per Whisper segment, D6 channel labelling,
+ * D25 hallucination filtering per engine segment, D6 channel labelling,
  * audio-time `t`/`durationMs`, and D23 echo flagging for the microphone
  * only. Pure: the caller supplies the recent `them` turns.
  */
@@ -57,13 +77,15 @@ export function speechFromTranscription(
   const kept = input.response.segments
     .filter((segment) => {
       const verdict = filterHallucination(
-        {
-          text: segment.text,
-          noSpeechProb: segment.noSpeechProb,
-          meanTokenLogProb: segment.meanTokenLogProb,
-        },
+        { text: segment.text, meanTokenLogProb: segment.meanTokenLogProb },
         transcriptFilter,
       );
+      config.onScored?.({
+        kept: verdict.keep,
+        reason: verdict.keep ? null : (verdict.reason ?? null),
+        chars: segment.text.trim().length,
+        meanTokenLogProb: segment.meanTokenLogProb,
+      });
       if (!verdict.keep && verdict.reason) {
         config.onDropped?.({
           reason: verdict.reason,
@@ -91,5 +113,10 @@ export function speechFromTranscription(
     recentThemTurns,
     echoFilter,
   );
+  config.onEchoScored?.({
+    isEcho: result.isEcho,
+    similarity: result.similarity,
+    words: tokenize(event.text).length,
+  });
   return result.isEcho ? flagEcho(event, result) : event;
 }

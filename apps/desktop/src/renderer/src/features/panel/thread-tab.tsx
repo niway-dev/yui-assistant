@@ -127,7 +127,10 @@ export function ThreadTab({
                 t: pendingAsk.t,
                 searching: pendingAsk.searching,
                 decision: pendingAsk.decision,
-                onCancel: onCancelPending,
+                // Stop/Cancel only while the run is live; a settled row has
+                // nothing left to stop.
+                onCancel: pendingAsk.settled ? undefined : onCancelPending,
+                unsaved: pendingAsk.unsaved,
                 onResolvePending: onResolvePending,
               }
             : null

@@ -3,6 +3,7 @@ import { type MessageKey, useLocale, useTranslations } from "@invisible-assistan
 import { Monitor, Play, ShieldCheck, ShieldOff } from "lucide-react";
 import {
   DEFAULT_LLM_MODEL_ID,
+  isImplementedTranscriptionMode,
   isRunnable,
   llmCatalogEntry,
   TRANSCRIPTION_LANGUAGE,
@@ -147,6 +148,8 @@ const NO_DISPLAY_VALUE = "";
 const ANSWERS_RUN_ON_HINT_KEY: Record<ReasoningMode, MessageKey> = {
   "local-llama": "home.thisMacHint",
   gemini: "home.cloudHint",
+  openai: "home.cloudHint",
+  anthropic: "home.cloudHint",
 };
 
 /** How many finished sessions the side column offers by name; the rest are behind "All". */
@@ -159,7 +162,7 @@ interface ProfileSummary {
 
 export interface HomePageProps {
   /** "Change defaults" and "Add a key" — the links on this screen that edit stored values, and they navigate away to do it. `section` names the Settings row to land on. */
-  onOpenSettings: (section?: "geminiKey") => void;
+  onOpenSettings: (section?: "geminiKey" | "openaiKey" | "anthropicKey") => void;
   /** "All", and each resumable card: History, with that session already open when one is named. */
   onOpenHistory: (sessionId?: string) => void;
 }
@@ -172,12 +175,22 @@ export interface HomePageProps {
  * wanted. What they are choosing is "the local model"; which local model is a
  * detail, so the label says the former and the note carries the latter.
  */
+
 const TRANSCRIPTION_ENGINE_KEYS = {
   "local-parakeet": "home.transcriptionParakeet",
   "gemini-live": "home.transcriptGeminiLive",
 } as const satisfies Record<TranscriptionMode, MessageKey>;
 
 const GEMINI_ANSWER_VALUE = "gemini" satisfies ReasoningMode;
+const OPENAI_ANSWER_VALUE = "openai" satisfies ReasoningMode;
+const ANTHROPIC_ANSWER_VALUE = "anthropic" satisfies ReasoningMode;
+
+type CloudReasoningMode = Exclude<ReasoningMode, "local-llama">;
+
+/** Which cloud provider a draft names, if any: the "Cloud" side of "Answers run on" covers all three (ADR-0030, ADR-0031). */
+function cloudModeOf(mode: ReasoningMode): CloudReasoningMode | null {
+  return mode === "local-llama" ? null : mode;
+}
 const LOCAL_ANSWER_PREFIX = "local:";
 
 function localAnswerValue(modelId: string): string {
@@ -220,6 +233,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const { sessions } = useSessionHistory();
   const { start, error } = useSession();
   const { captureVisible } = useCaptureVisibility();
+  const [refusal, setRefusal] = useState<string | null>(null);
   const draft = useSessionDraft();
 
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
@@ -240,6 +254,8 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   // "add a key" note never flashes for a person who has one. Re-read on
   // every mount: coming back from Settings after pasting one shows it.
   const [geminiHasKey, setGeminiHasKey] = useState<boolean | null>(null);
+  const [openaiHasKey, setOpenaiHasKey] = useState<boolean | null>(null);
+  const [anthropicHasKey, setAnthropicHasKey] = useState<boolean | null>(null);
   const {
     installed: engineInstalled,
     modelFor: transcriptionModelFor,
@@ -251,6 +267,8 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
 
   useEffect(() => {
     void window.api.credentials.geminiHasKey().then(setGeminiHasKey);
+    void window.api.credentials.openaiHasKey().then(setOpenaiHasKey);
+    void window.api.credentials.anthropicHasKey().then(setAnthropicHasKey);
   }, []);
 
   const selectedTranscription = transcriptionOptionFor(draft.settings.transcriptionMode, undefined);
@@ -339,6 +357,13 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
 
   const handleStart = async (): Promise<void> => {
     if (!draft.profileSlug || starting) return;
+    // A mode no engine implements (`gemini-live`) never starts a session —
+    // main refuses it too; this says why before the round trip.
+    if (!isImplementedTranscriptionMode(draft.settings.transcriptionMode)) {
+      setRefusal(t("home.transcriptNotBuiltRefusal"));
+      return;
+    }
+    setRefusal(null);
     setStarting(true);
     try {
       await start(draft.profileSlug, {
@@ -368,6 +393,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
               possible answer on the app's primary action. No message key: the
               text is whatever main actually reported, never copy invented here. */}
           {error && <p className={styles.error}>{error}</p>}
+          {refusal && <p className={styles.error}>{refusal}</p>}
         </div>
         {/* The one primary action on the screen, and the only place on this
             page the brand fill appears. No key chord beside it: there is no
@@ -398,7 +424,10 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   options={[
                     { value: "local-llama", label: t("home.thisMac") },
                     {
-                      value: "gemini",
+                      // "Cloud" keeps whichever cloud provider the draft
+                      // already names; the Answers list below picks between
+                      // them (ADR-0030, ADR-0031).
+                      value: cloudModeOf(draft.settings.reasoningMode) ?? "gemini",
                       label: t("home.cloud"),
                       // A profile that names a real local model keeps
                       // answers on this Mac no matter what this row says
@@ -512,13 +541,14 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   className={styles.select}
                   aria-label={t("home.answerModel")}
                   value={
-                    draft.settings.reasoningMode === "gemini"
-                      ? GEMINI_ANSWER_VALUE
-                      : localAnswerValue(selectedLocalModelId)
+                    cloudModeOf(draft.settings.reasoningMode) ??
+                    localAnswerValue(selectedLocalModelId)
                   }
                   onChange={(event) => {
                     const next = event.target.value;
                     if (next === GEMINI_ANSWER_VALUE) draft.setReasoningMode("gemini");
+                    else if (next === OPENAI_ANSWER_VALUE) draft.setReasoningMode("openai");
+                    else if (next === ANTHROPIC_ANSWER_VALUE) draft.setReasoningMode("anthropic");
                     else if (next.startsWith(LOCAL_ANSWER_PREFIX))
                       draft.setLocalReasoningModel(next.slice(LOCAL_ANSWER_PREFIX.length));
                   }}
@@ -558,7 +588,11 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                       )}
                     </>
                   ) : (
-                    <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
+                    <>
+                      <option value={OPENAI_ANSWER_VALUE}>{t("home.answerOpenai")}</option>
+                      <option value={ANTHROPIC_ANSWER_VALUE}>{t("home.answerAnthropic")}</option>
+                      <option value={GEMINI_ANSWER_VALUE}>{t("home.answerGemini")}</option>
+                    </>
                   )}
                 </Select>
               }
@@ -576,6 +610,30 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
                   t("home.answerModelProfileOverride", {
                     model: profileLocalOverrideEntry?.id ?? "",
                   })
+                ) : draft.settings.reasoningMode === "anthropic" && anthropicHasKey === false ? (
+                  <>
+                    {t("home.answerNoAnthropicKey")}{" "}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className={styles.addKeyButton}
+                      onClick={() => onOpenSettings("anthropicKey")}
+                    >
+                      {t("home.answerAddKey")}
+                    </Button>
+                  </>
+                ) : draft.settings.reasoningMode === "openai" && openaiHasKey === false ? (
+                  <>
+                    {t("home.answerNoOpenaiKey")}{" "}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className={styles.addKeyButton}
+                      onClick={() => onOpenSettings("openaiKey")}
+                    >
+                      {t("home.answerAddKey")}
+                    </Button>
+                  </>
                 ) : draft.settings.reasoningMode === "gemini" && geminiHasKey === false ? (
                   <>
                     {t("home.answerNoKey")}{" "}

@@ -92,6 +92,8 @@ export {
   isTranscriptionMode,
   migrateTranscriptionMode,
   REASONING_MODES,
+  IMPLEMENTED_TRANSCRIPTION_MODES,
+  isImplementedTranscriptionMode,
   TRANSCRIPTION_LANGUAGE,
   TRANSCRIPTION_MODES,
 } from "./ai";
@@ -107,11 +109,12 @@ export type {
   AskStreamEvent,
   ProviderStreamEvent,
 } from "./ask";
-export { isSessionSettings } from "./session";
+export { digestAwaitsRetry, isSessionSettings, readSessionSettings } from "./session";
 export type {
   CurrentSession,
   DigestRunOutcome,
   DigestStatus,
+  RedigestFailedResult,
   SessionDigestFinishedPayload,
   SessionDigestState,
   SessionSettings,
@@ -124,6 +127,7 @@ export type { AppSurface } from "./surface";
 export { LOG_LEVELS, isLogLevel, isLogRecordInput } from "./log";
 export type { LogFields, LogLevel, LogRecord } from "./log";
 export {
+  CAPTURE_GAP_REASONS,
   SEGMENT_END_REASONS,
   SEGMENT_SAMPLE_RATE,
   TRANSCRIPTION_ENGINE_STATUSES,
@@ -132,9 +136,16 @@ export {
 } from "./transcription";
 export type {
   CaptureCutoff,
+  CaptureGap,
   CaptureStateReport,
+  ChannelHealth,
+  HealthAction,
+  HealthReason,
+  TranscriptionHealth,
+  TranscriptionHealthState,
   FlushComplete,
   FlushRequest,
+  PowerEvent,
   ReplayFixture,
   SegmentEndReason,
   SubmitSegmentResult,
