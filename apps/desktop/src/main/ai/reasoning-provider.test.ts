@@ -41,21 +41,21 @@ vi.mock("./gemini-sdk-client", () => ({
 vi.mock("./gemini-provider", () => ({
   createGeminiProvider: vi.fn(() => ({
     sendToProvider: async function* () {
-      yield { type: "done", text: "unused", finishReason: "stop" };
+      yield { type: "done", model: "gemini-2.5-flash", text: "unused", finishReason: "stop" };
     },
   })),
 }));
 vi.mock("./anthropic-provider", () => ({
   createAnthropicProvider: vi.fn(() => ({
     sendToProvider: async function* () {
-      yield { type: "done", text: "unused", finishReason: "stop" };
+      yield { type: "done", model: "gemini-2.5-flash", text: "unused", finishReason: "stop" };
     },
   })),
 }));
 vi.mock("../reasoning/local-provider", () => ({
   createLocalProvider: vi.fn(() => ({
     sendToProvider: async function* () {
-      yield { type: "done", text: "unused", finishReason: "stop" };
+      yield { type: "done", model: "gemini-2.5-flash", text: "unused", finishReason: "stop" };
     },
   })),
 }));
@@ -159,7 +159,12 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
   it("routes a confidential request through the managed port without constructing a cloud provider", async () => {
     const port = {
       sendToProvider: async function* () {
-        yield { type: "done" as const, text: "local", finishReason: "stop" as const };
+        yield {
+          type: "done" as const,
+          model: "gemini-2.5-flash",
+          text: "local",
+          finishReason: "stop" as const,
+        };
       },
     };
     const result = await resolveReasoningProvider(

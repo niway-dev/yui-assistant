@@ -94,6 +94,8 @@ export interface AskThreadRow {
   explanation?: { text: string; t: number };
   /** Passed through from `AskEvent.outcome` unchanged — see its own doc comment. Present only on a failed attempt's row, never on a completed answer. */
   outcome?: AskOutcome;
+  /** Passed through from `AskEvent.finishReason`: `"length"` when the answer was cut at the model's length limit. */
+  finishReason?: "length";
 }
 
 export interface ChecklistThreadRow {
@@ -132,6 +134,7 @@ function toAskRow(event: AskEvent): AskThreadRow {
     ...(event.sources ? { sources: event.sources } : {}),
     ...(event.evidenceRef ? { evidenceRef: event.evidenceRef } : {}),
     ...(event.outcome ? { outcome: event.outcome } : {}),
+    ...(event.finishReason ? { finishReason: event.finishReason } : {}),
   };
 }
 

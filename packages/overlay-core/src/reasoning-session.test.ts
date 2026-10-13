@@ -5,14 +5,24 @@ import type { ProviderPort } from "./provider-port";
 const FAKE_GEMINI_PORT: ProviderPort = {
   sendToProvider: () =>
     (async function* () {
-      yield { type: "done" as const, text: "unused", finishReason: "stop" as const };
+      yield {
+        type: "done" as const,
+        model: "test-model",
+        text: "unused",
+        finishReason: "stop" as const,
+      };
     })(),
 };
 
 const FAKE_LOCAL_PORT: ProviderPort = {
   sendToProvider: () =>
     (async function* () {
-      yield { type: "done" as const, text: "unused-local", finishReason: "stop" as const };
+      yield {
+        type: "done" as const,
+        model: "test-model",
+        text: "unused-local",
+        finishReason: "stop" as const,
+      };
     })(),
 };
 

@@ -6,6 +6,7 @@ import type {
   ProviderRequest,
   ProviderStreamEvent,
 } from "@invisible-assistant/overlay-core/provider-port";
+import { EMPTY_ANSWER_MESSAGE } from "../ai/answer-messages";
 
 /**
  * The concrete local adapter — implements the pure `ProviderPort` over
@@ -122,7 +123,12 @@ export function createLocalProvider(
       }
 
       if (signal?.aborted) return;
-      yield { type: "done", text: accumulatedText, finishReason };
+      // A completion with nothing in it is not an answer (ADR-0034 D3).
+      if (accumulatedText.length === 0) {
+        yield { type: "error", message: EMPTY_ANSWER_MESSAGE, model: request.model };
+        return;
+      }
+      yield { type: "done", text: accumulatedText, finishReason, model: request.model };
     },
   };
 }

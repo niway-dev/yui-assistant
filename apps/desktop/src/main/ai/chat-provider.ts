@@ -18,9 +18,53 @@ import { chat, fromSpecTokenUsage, toolDefinition } from "@tanstack/ai";
 import type { AnyTextAdapter, ModelMessage } from "@tanstack/ai";
 import { z } from "zod";
 import { log } from "../observability/log";
+import { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
 
-/** Why a model failed, as far as choosing what to do next goes; `other` would fail the same way on any model. */
-export type ModelFailureKind = "retired" | "overloaded" | "rate-limited" | "other";
+/**
+ * Why a model failed, as far as choosing what to do next goes. `other` would
+ * fail the same way on any model, and so would `blocked`: the provider stated
+ * it will not answer this request, and the same prompt is expected to be
+ * blocked again. `empty` is a completion with nothing in it and no stated
+ * reason, worth one more model (ADR-0034 D3).
+ */
+export type ModelFailureKind =
+  | "retired"
+  | "overloaded"
+  | "rate-limited"
+  | "empty"
+  | "blocked"
+  | "other";
+
+export { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
+
+/**
+ * The failure kinds `runChat` and the adapters decide on their own, carried
+ * as the `RUN_ERROR` code; `null` for any other code, which the provider's
+ * own classifier reads.
+ */
+export function chatFailureKind(code: string | undefined): "empty" | "blocked" | null {
+  if (code === "empty") return "empty";
+  if (code === "blocked") return "blocked";
+  return null;
+}
+
+/** Whether a failed model is worth trying the next model of the chain for. */
+function isRetryable(failure: ModelFailureKind | null): boolean {
+  return failure !== null && failure !== "other" && failure !== "blocked";
+}
+
+/**
+ * A `RUN_ERROR` that is really a truncation: Anthropic's `max_tokens` stop,
+ * and OpenAI's Responses `incomplete` with reason `max_output_tokens`.
+ */
+function isTruncation(code: string | undefined, message: string): boolean {
+  return code === "max_tokens" || (code === "incomplete" && message === "max_output_tokens");
+}
+
+/** OpenAI's Responses `incomplete` with reason `content_filter`: a stated block. */
+function isContentFilter(code: string | undefined, message: string): boolean {
+  return code === "incomplete" && message === "content_filter";
+}
 
 /**
  * How long one model in the chain may stay silent before the next is tried.
@@ -184,9 +228,28 @@ export async function* runChat(
     ...(signal ? { abortController: abortControllerFromSignal(signal) } : {}),
   });
 
+  const model = adapter.model;
   let accumulatedText = "";
   let lastFinishReason: "stop" | "length" = "stop";
   let usage: ProviderUsage | undefined;
+  let sawToolCall = false;
+  let blockedMidAnswer = false;
+  // Tool turns (D4): a later turn's text starts after a paragraph break, sent
+  // as a delta too so `done.text` equals what was shown (spec I3).
+  let turnEnded = false;
+  const separatorBeforeNextTurn = function* (): Generator<ProviderStreamEvent> {
+    if (!turnEnded) return;
+    turnEnded = false;
+    if (accumulatedText.length === 0 || accumulatedText.endsWith("\n\n")) return;
+    const separator = accumulatedText.endsWith("\n") ? "\n" : "\n\n";
+    accumulatedText += separator;
+    yield { type: "text-delta", text: separator };
+  };
+  const failWith = (message: string, code: string): ProviderStreamEvent => ({
+    type: "error",
+    message: onRunError?.(message, code) ?? message,
+    model,
+  });
   // The public/normalized TOOL_CALL_END event (unlike our own adapter's
   // internal yield) does not carry the tool's name — only TOOL_CALL_START
   // does (@tanstack/ai's own AG-UI type narrowing, confirmed empirically
@@ -207,9 +270,12 @@ export async function* runChat(
       "delta" in event &&
       typeof event.delta === "string"
     ) {
+      if (event.delta.length === 0) continue;
+      yield* separatorBeforeNextTurn();
       accumulatedText += event.delta;
       yield { type: "text-delta", text: event.delta };
     } else if (event.type === "TOOL_CALL_START" && "toolCallId" in event) {
+      sawToolCall = true;
       const toolName = "toolCallName" in event ? String(event.toolCallName ?? "") : "";
       toolNamesByCallId.set(event.toolCallId, toolName);
     } else if (event.type === "TOOL_CALL_END" && "toolCallId" in event) {
@@ -229,7 +295,11 @@ export async function* runChat(
         output: "content" in event ? event.content : undefined,
       };
     } else if (event.type === "RUN_FINISHED") {
+      turnEnded = true;
       if ("finishReason" in event && event.finishReason === "length") lastFinishReason = "length";
+      if ("finishReason" in event && event.finishReason === "content_filter") {
+        blockedMidAnswer = true;
+      }
       // A tool-calling run emits one RUN_FINISHED per turn. Assigned
       // unconditionally on every one seen, including when this turn's
       // own mapping is `undefined` — "last wins" means the LAST turn's
@@ -239,7 +309,29 @@ export async function* runChat(
     } else if (event.type === "RUN_ERROR") {
       const message = "message" in event ? String(event.message) : "Unknown provider error.";
       const code = "code" in event && event.code !== undefined ? String(event.code) : undefined;
-      yield { type: "error", message: onRunError?.(message, code) ?? message };
+      if (signal?.aborted) return;
+      // A truncation is not an outage: what arrived is kept (ADR-0034 D3).
+      if (isTruncation(code, message)) {
+        if (accumulatedText.length === 0) {
+          yield failWith(EMPTY_ANSWER_MESSAGE, "empty");
+          return;
+        }
+        yield { type: "done", text: accumulatedText, finishReason: "length", model };
+        return;
+      }
+      if (isContentFilter(code, message)) {
+        if (accumulatedText.length === 0) {
+          yield failWith(BLOCKED_ANSWER_MESSAGE, "blocked");
+          return;
+        }
+        log("warn", "provider.blocked_mid_answer", {
+          model,
+          ...(request.traceId ? { traceId: request.traceId } : {}),
+        });
+        yield { type: "done", text: accumulatedText, finishReason: "stop", model };
+        return;
+      }
+      yield { type: "error", message: onRunError?.(message, code) ?? message, model };
       return;
     }
   }
@@ -249,10 +341,26 @@ export async function* runChat(
   // caller synthesises `cancelled` (ADR-0034 D2).
   if (signal?.aborted) return;
 
+  // Nothing came back and nothing was called: not an answer (ADR-0034 D3).
+  if (accumulatedText.length === 0 && !sawToolCall) {
+    yield failWith(
+      blockedMidAnswer ? BLOCKED_ANSWER_MESSAGE : EMPTY_ANSWER_MESSAGE,
+      blockedMidAnswer ? "blocked" : "empty",
+    );
+    return;
+  }
+  if (blockedMidAnswer) {
+    log("warn", "provider.blocked_mid_answer", {
+      model,
+      ...(request.traceId ? { traceId: request.traceId } : {}),
+    });
+  }
+
   yield {
     type: "done",
     text: accumulatedText,
     finishReason: lastFinishReason,
+    model,
     ...(usage !== undefined ? { usage } : {}),
   };
 }
@@ -278,8 +386,11 @@ export async function* coalesceModels(options: {
   budgetMs: number;
   signal: AbortSignal | undefined;
   attempt: (model: string, signal: AbortSignal) => ModelAttempt;
+  /** `ProviderRequest.traceId`, put on the chain's own log records. */
+  traceId?: string;
 }): AsyncGenerator<ProviderStreamEvent> {
   const { chain, signal } = options;
+  const trace = options.traceId ? { traceId: options.traceId } : {};
   for (const [index, model] of chain.entries()) {
     const next = chain[index + 1];
     // Each attempt gets its own controller, so a model that is given up on can
@@ -301,7 +412,7 @@ export async function* coalesceModels(options: {
           : await withinBudget(iterator, options.budgetMs, signal);
       if (first === "aborted") return;
       if (first === "timeout") {
-        log("warn", "provider.fallback", { model, nextModel: next, reason: "slow" });
+        log("warn", "provider.fallback", { model, nextModel: next, reason: "slow", ...trace });
         continue;
       }
 
@@ -315,20 +426,26 @@ export async function* coalesceModels(options: {
           !yielded &&
           next !== undefined &&
           !signal?.aborted &&
-          failure !== null &&
-          failure !== "other";
+          isRetryable(failure);
         if (retryable) {
-          log("warn", "provider.fallback", { model, nextModel: next, reason: failure });
+          log("warn", "provider.fallback", { model, nextModel: next, reason: failure, ...trace });
           break;
         }
         yielded = true;
         yield event;
-        if (event.type === "done") {
-          if (index > 0)
-            log("info", "provider.answered_by", { model, requestedModel: options.requestedModel });
+        if (event.type === "done" || event.type === "error") {
+          // Ties a fallback's record to the run it served, whichever way it
+          // ended (ADR-0034 D4).
+          if (index > 0) {
+            log("info", "provider.answered_by", {
+              model,
+              requestedModel: options.requestedModel,
+              outcome: event.type,
+              ...trace,
+            });
+          }
           return;
         }
-        if (event.type === "error") return;
         result = await iterator.next();
       }
     } finally {

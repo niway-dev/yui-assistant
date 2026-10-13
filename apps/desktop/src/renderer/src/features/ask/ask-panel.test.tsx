@@ -141,7 +141,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     const pending: ({ question: string | null; answer: string; settled: boolean } | null)[] = [];
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
-      askEvents: [{ type: "done", text: "Four.", finishReason: "stop" }],
+      askEvents: [{ type: "done", model: "gemini-2.5-flash", text: "Four.", finishReason: "stop" }],
     });
     renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
 

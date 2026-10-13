@@ -11,7 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProfile, writeNote } from "@invisible-assistant/overlay-core/profile";
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
+import type { ProviderStreamEvent } from "@invisible-assistant/overlay-core/provider-port";
+import type { LogRecord } from "@shared/types/log";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { clearSinks, registerSink } from "../observability/log";
 import { createGeminiProvider, toProviderUsage } from "./gemini-provider";
 import type {
   GeminiGenerateContentParams,
@@ -531,6 +534,102 @@ describe("createGeminiProvider — model chain (ADR-0026, 2026-09-30 amendment)"
     expect(texts).toEqual(["Use useEffect and "]);
     expect(failed).toBe(true);
     expect(models).toEqual(["gemini-3.5-flash"]);
+  });
+});
+
+describe("createGeminiProvider — which model answered, and how it ended (ADR-0034)", () => {
+  afterEach(() => clearSinks());
+
+  async function portWith(respond: (model: string) => Promise<AsyncIterable<GeminiStreamChunk>>) {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const models: string[] = [];
+    const client: GeminiSdkClient = {
+      models: {
+        generateContentStream: async (params) => {
+          models.push(params.model);
+          return respond(params.model);
+        },
+      },
+    };
+    const port = createGeminiProvider({
+      client,
+      profilesRoot,
+      profileSlug: profile.slug,
+      withProfileNotesTool: false,
+    });
+    return { port, models };
+  }
+
+  const request = {
+    model: "gemini-3.5-flash",
+    systemPrompt: "instructions",
+    messages: [{ role: "user" as const, content: "How do you fetch in React?" }],
+    traceId: "ask-123",
+  };
+  const OVERLOADED = new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}');
+  const answer = (text: string) =>
+    streamOf([{ candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }] }]);
+  const empty = () =>
+    streamOf([{ candidates: [{ content: { parts: [] }, finishReason: "STOP" }] }]);
+  const blocked = () =>
+    streamOf([{ candidates: [{ content: { parts: [] }, finishReason: "SAFETY" }] }]);
+
+  async function terminal(port: ReturnType<typeof createGeminiProvider>) {
+    let last: ProviderStreamEvent | undefined;
+    for await (const event of port.sendToProvider(request)) last = event;
+    return last;
+  }
+
+  it("names the fallback model on done", async () => {
+    const { port } = await portWith(async (model) => {
+      if (model === "gemini-3.5-flash") throw OVERLOADED;
+      return answer("ok");
+    });
+
+    expect(await terminal(port)).toMatchObject({
+      type: "done",
+      model: "gemini-3.5-flash-lite",
+    });
+  });
+
+  it("moves to the next model on an empty answer", async () => {
+    const { port, models } = await portWith(async (model) =>
+      model === "gemini-3.5-flash" ? empty() : answer("ok"),
+    );
+
+    expect(await terminal(port)).toMatchObject({ type: "done", text: "ok" });
+    expect(models).toEqual(["gemini-3.5-flash", "gemini-3.5-flash-lite"]);
+  });
+
+  it("does not retry a blocked answer on another model", async () => {
+    const { port, models } = await portWith(async () => blocked());
+
+    expect(await terminal(port)).toEqual({
+      type: "error",
+      message: "The provider declined to answer this request.",
+      model: "gemini-3.5-flash",
+    });
+    expect(models).toEqual(["gemini-3.5-flash"]);
+  });
+
+  it("logs the fallback and the model that ended the run, error included, with the traceId", async () => {
+    const records: LogRecord[] = [];
+    registerSink({ name: "test", write: (record) => records.push(record) });
+    const { port } = await portWith(async (model) => {
+      if (model === "gemini-3.5-flash") throw OVERLOADED;
+      throw new Error("API key not valid.");
+    });
+
+    expect(await terminal(port)).toMatchObject({ type: "error", model: "gemini-3.5-flash-lite" });
+    const fallback = records.find((record) => record.event === "provider.fallback");
+    const answeredBy = records.find((record) => record.event === "provider.answered_by");
+    expect(fallback?.fields).toMatchObject({ traceId: "ask-123" });
+    expect(answeredBy?.fields).toMatchObject({
+      model: "gemini-3.5-flash-lite",
+      requestedModel: "gemini-3.5-flash",
+      outcome: "error",
+      traceId: "ask-123",
+    });
   });
 });
 

@@ -39,7 +39,12 @@ describe("useAsk", () => {
       askEvents: [
         { type: "text-delta", text: "The " },
         { type: "text-delta", text: "answer is 42." },
-        { type: "done", text: "The answer is 42.", finishReason: "stop" },
+        {
+          type: "done",
+          model: "gemini-2.5-flash",
+          text: "The answer is 42.",
+          finishReason: "stop",
+        },
       ],
     });
     const { result } = renderHook(() => useAsk(), { wrapper });
@@ -109,7 +114,7 @@ describe("useAsk", () => {
           toolName: "searchProfileNotes",
           output: { matches: [] },
         },
-        { type: "done", text: "answer", finishReason: "stop" },
+        { type: "done", model: "gemini-2.5-flash", text: "answer", finishReason: "stop" },
       ],
     });
     const { result } = renderHook(() => useAsk(), { wrapper });
@@ -430,7 +435,12 @@ describe("useAsk", () => {
 
     act(() => {
       state.emitAskChunk("fake-ask-1", { type: "text-delta", text: "Answer." });
-      state.emitAskChunk("fake-ask-1", { type: "done", text: "Answer.", finishReason: "stop" });
+      state.emitAskChunk("fake-ask-1", {
+        type: "done",
+        model: "gemini-2.5-flash",
+        text: "Answer.",
+        finishReason: "stop",
+      });
       state.emitAskChunk("fake-ask-1", { type: "error", message: "late" });
       state.emitAskChunk("fake-ask-1", { type: "text-delta", text: " more" });
     });

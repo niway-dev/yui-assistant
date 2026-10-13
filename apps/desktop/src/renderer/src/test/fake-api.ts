@@ -826,7 +826,12 @@ export function installFakeApi(
         state.askCalls = [...state.askCalls, request];
         const askId = `fake-ask-${state.askCalls.length}`;
         const scripted = initial.askEvents ?? [
-          { type: "done" as const, text: "A fake answer.", finishReason: "stop" as const },
+          {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "A fake answer.",
+            finishReason: "stop" as const,
+          },
         ];
         // A macrotask, not a same-tick microtask: a `queueMicrotask` here
         // would run *before* the caller's own `.then()` on this async

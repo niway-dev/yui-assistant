@@ -16,6 +16,7 @@ import { createOpenaiChat } from "@tanstack/ai-openai";
 import { logError } from "../observability/log";
 import {
   buildSearchProfileNotesTool,
+  chatFailureKind,
   coalesceModels,
   firstChunkBudgetMs,
   runChat,
@@ -94,6 +95,7 @@ export function createOpenaiProvider(config: OpenaiProviderConfig): ProviderPort
       coalesceModels({
         chain: openaiModelChain(request.model),
         requestedModel: request.model,
+        ...(request.traceId ? { traceId: request.traceId } : {}),
         budgetMs: firstChunkBudgetMs(request.reasoningEffort, config.firstChunkBudgetMs),
         signal,
         attempt: (model, attemptSignal) => {
@@ -105,8 +107,19 @@ export function createOpenaiProvider(config: OpenaiProviderConfig): ProviderPort
             attemptSignal,
             modelOptionsFor(request.reasoningEffort),
             (message, code) => {
+              // `empty`/`blocked` come from `runChat` with a product sentence
+              // already; only a provider's own failure is raw (ADR-0027).
+              const decided = chatFailureKind(code);
+              if (decided) {
+                failure = decided;
+                return undefined;
+              }
               failure = classifyOpenaiError(message, code);
-              logError("openai.chatStream", new Error(message), { model, code: code ?? null });
+              logError("openai.chatStream", new Error(message), {
+                model,
+                code: code ?? null,
+                ...(request.traceId ? { traceId: request.traceId } : {}),
+              });
               return friendlyOpenaiError(failure, message, code);
             },
           );

@@ -312,6 +312,7 @@
     "screenshotLoading": "Cargando captura…",
     "screenshotUnavailable": "Captura no disponible",
     "answerPending": "Esperando una respuesta…",
+    "answerCutOff": "Cortada en el límite de longitud del modelo.",
     "sourcesLabel": "Qué usó esta respuesta",
     "sourceScreen": "Pantalla",
     "sourceScreenTitle": "Al asistente se le envió la captura que se ve arriba.",

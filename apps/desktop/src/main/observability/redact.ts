@@ -78,6 +78,11 @@ export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   "requestedModel",
   "recapId",
   "imageRef",
+  // The run a provider record belongs to (`ProviderRequest.traceId`): an
+  // `askId`/`explanationId`/`recapId`, never content (ADR-0034 D4).
+  "traceId",
+  // How a run that fell back ended (`provider.answered_by`): `done` or `error`.
+  "outcome",
 ]);
 
 function redactPath(value: string, homeDir: string): string {

@@ -12,7 +12,7 @@ import {
   friendlyAnthropicError,
 } from "./anthropic-provider";
 
-type Script = { answer: string } | { error: string; code?: string };
+type Script = { answer: string; cutOff?: boolean } | { error: string; code?: string };
 
 /**
  * A stand-in for `@tanstack/ai-anthropic`'s adapter: answers or fails per
@@ -44,15 +44,29 @@ function fakeAdapters(script: Record<string, Script>) {
           return;
         }
         yield { ...base, type: EventType.RUN_STARTED };
-        yield { ...base, type: EventType.TEXT_MESSAGE_START, messageId: "m", role: "assistant" };
-        yield {
-          ...base,
-          type: EventType.TEXT_MESSAGE_CONTENT,
-          messageId: "m",
-          delta: step.answer,
-          content: step.answer,
-        };
-        yield { ...base, type: EventType.TEXT_MESSAGE_END, messageId: "m" };
+        if (step.answer) {
+          yield { ...base, type: EventType.TEXT_MESSAGE_START, messageId: "m", role: "assistant" };
+          yield {
+            ...base,
+            type: EventType.TEXT_MESSAGE_CONTENT,
+            messageId: "m",
+            delta: step.answer,
+            content: step.answer,
+          };
+          yield { ...base, type: EventType.TEXT_MESSAGE_END, messageId: "m" };
+        }
+        if (step.cutOff) {
+          // What the real adapter yields for `stop_reason: "max_tokens"`.
+          const message = "The response was cut off because the maximum token limit was reached.";
+          yield {
+            ...base,
+            type: EventType.RUN_ERROR,
+            message,
+            code: "max_tokens",
+            error: { message, code: "max_tokens" },
+          };
+          return;
+        }
         yield { ...base, type: EventType.RUN_FINISHED, finishReason: "stop" };
       },
       structuredOutput: () => {
@@ -168,6 +182,28 @@ describe("createAnthropicProvider (ADR-0031)", () => {
         error: '529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
         code: "529",
       },
+      "claude-haiku-5-5": { answer: "answered by Haiku" },
+    });
+
+    const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
+
+    expect(response.text).toBe("answered by Haiku");
+    expect(calls.map((c) => c.model)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
+  });
+
+  it("keeps an answer cut at the length limit as a finished answer, not an outage", async () => {
+    const { createAdapter } = fakeAdapters({
+      "claude-sonnet-5-5": { answer: "A long listing", cutOff: true },
+    });
+
+    const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
+
+    expect(response).toMatchObject({ text: "A long listing", finishReason: "length" });
+  });
+
+  it("treats a length limit hit before any text as an empty answer and tries Haiku", async () => {
+    const { createAdapter, calls } = fakeAdapters({
+      "claude-sonnet-5-5": { answer: "", cutOff: true },
       "claude-haiku-5-5": { answer: "answered by Haiku" },
     });
 

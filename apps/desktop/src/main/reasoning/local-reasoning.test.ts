@@ -30,7 +30,7 @@ function handle(): LlamaServerHandle {
 }
 const successPort = (): ProviderPort => ({
   async *sendToProvider() {
-    yield { type: "done", text: "ok", finishReason: "stop" };
+    yield { type: "done", model: "gemini-2.5-flash", text: "ok", finishReason: "stop" };
   },
 });
 
@@ -66,7 +66,7 @@ describe("request-owned local reasoning", () => {
       createPort: () => ({
         async *sendToProvider() {
           await gate.promise;
-          yield { type: "done", text: "ok", finishReason: "stop" };
+          yield { type: "done", model: "gemini-2.5-flash", text: "ok", finishReason: "stop" };
         },
       }),
     });
@@ -90,7 +90,7 @@ describe("request-owned local reasoning", () => {
       createPort: () => ({
         async *sendToProvider() {
           if (++calls === 1) await gate.promise;
-          yield { type: "done", text: "ok", finishReason: "stop" };
+          yield { type: "done", model: "gemini-2.5-flash", text: "ok", finishReason: "stop" };
         },
       }),
     });
@@ -117,7 +117,7 @@ describe("request-owned local reasoning", () => {
       createPort: () => ({
         async *sendToProvider() {
           yield { type: "text-delta", text: "first" };
-          yield { type: "done", text: "first", finishReason: "stop" };
+          yield { type: "done", model: "gemini-2.5-flash", text: "first", finishReason: "stop" };
         },
       }),
     });

@@ -7910,3 +7910,36 @@ PR 5.
   ended fails instead of landing elsewhere.
 - `abortAll()` resolves once in-flight Asks have written their rows, capped
   at 1 s; session close awaits it before stopping transcription.
+
+## Answer stream reliability, PR 4: the provider stream's terminal contract (2026-10-13)
+
+**Status:** code done, unit-tested against fakes and the real adapters with
+faked clients; not yet checked live (spec §6 items 5, 8 and 12: a forced
+fallback records the answering model and logs `traceId`; a tool-using answer
+reads as two paragraphs; a likely-blocked prompt shows "declined" with no
+second attempt). OpenAI's `incomplete`/`max_output_tokens` mapping was read
+in `@tanstack/openai-base@0.12.3` and is covered by a scripted test, not by
+the live API.
+
+Fourth PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (items D2,
+D3, D4, D12). With PR 1, implements ADR-0034.
+
+- `done` carries `model`, the model whose attempt answered; `error` carries it
+  when an attempt was running. The evidence snapshot, the `ask` event (new
+  optional `modelId`), the explanation and the recap record it instead of the
+  requested model.
+- A completion with no text and no tool call is an `error`: `empty` (moves to
+  the next model of the same provider) or `blocked` (Gemini safety/recitation
+  finishes and prompt blocks, OpenAI content filter; not retried). A
+  truncation with text is a `done` with `finishReason: "length"` for every
+  provider (Anthropic `max_tokens` is no longer shown as an outage), recorded
+  on the `ask` event and shown with a "Cut off at the model's length limit."
+  note. `runAsk` refuses to persist an empty `done` as a last line.
+- Tool turns are separated by a paragraph break, sent as a delta too.
+- `ProviderRequest.traceId` (the `askId`/`explanationId`/`recapId`) is on
+  `provider.fallback`, on `provider.answered_by` (now logged on every
+  terminal after a fallback, with `outcome`) and on the adapters' raw error
+  records; `traceId` and `outcome` join the redaction vocabulary.
+
+**Known limit:** an Anthropic refusal with no text is classified `empty`
+(retried once on Haiku), since the adapter reports it as a normal finish.

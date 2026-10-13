@@ -30,12 +30,14 @@ import type {
   TextOptions,
 } from "@tanstack/ai";
 import type { StructuredOutputOptions, StructuredOutputResult } from "@tanstack/ai/adapters";
-import { logError } from "../observability/log";
+import { log, logError } from "../observability/log";
+import { BLOCKED_ANSWER_MESSAGE } from "./answer-messages";
 import type {
   GeminiContent,
   GeminiContentPart,
   GeminiFunctionDeclaration,
   GeminiSdkClient,
+  GeminiStreamChunk,
   GeminiUsageMetadata,
 } from "./gemini-sdk-types";
 
@@ -90,7 +92,22 @@ export interface GeminiTextAdapterConfig {
   client: GeminiSdkClient;
   /** `ProviderRequest.reasoningEffort`, mapped to Gemini 3's `thinkingLevel`. */
   reasoningEffort?: "low" | "medium";
+  /** `ProviderRequest.traceId`, put on this adapter's log records (ADR-0034 D4). */
+  traceId?: string;
 }
+
+/**
+ * Gemini finish reasons that state the provider will not answer: a safety,
+ * recitation or policy block (`@google/genai` `FinishReason`).
+ */
+const BLOCKING_FINISH_REASONS: ReadonlySet<string> = new Set([
+  "SAFETY",
+  "RECITATION",
+  "BLOCKLIST",
+  "PROHIBITED_CONTENT",
+  "SPII",
+  "IMAGE_SAFETY",
+]);
 
 /**
  * The thinking level to send, or `undefined` to send none. Measured on
@@ -114,7 +131,7 @@ export function geminiThinkingLevel(
  * provider moves down its model chain on them; `other` (a bad key, a rejected
  * request, a network failure) would fail the same way on any model.
  */
-export type GeminiFailureKind = "retired" | "overloaded" | "rate-limited" | "other";
+export type GeminiFailureKind = "retired" | "overloaded" | "rate-limited" | "blocked" | "other";
 
 export function classifyGeminiError(error: unknown): GeminiFailureKind {
   const raw = error instanceof Error ? error.message : String(error);
@@ -274,10 +291,12 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
   private readonly client: GeminiSdkClient;
   private readonly reasoningEffort: "low" | "medium" | undefined;
+  private readonly trace: { traceId?: string };
 
   constructor(config: GeminiTextAdapterConfig, model: string) {
     this.client = config.client;
     this.reasoningEffort = config.reasoningEffort;
+    this.trace = config.traceId ? { traceId: config.traceId } : {};
     this.model = model;
   }
 
@@ -330,7 +349,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
       // this, "Gemini is unavailable right now" is the whole record and the
       // real cause (a retired model, a rejected tool schema, a bad key) is
       // gone. `logError` redacts on the way out. See ADR-0027.
-      logError("gemini.chatStream", error, { model: this.model });
+      logError("gemini.chatStream", error, { model: this.model, ...this.trace });
       logger.errors("gemini.chatStream fatal", { error, source: "gemini.chatStream" });
       yield {
         type: EventType.RUN_ERROR,
@@ -344,10 +363,7 @@ export class GeminiTextAdapter implements AnyTextAdapter {
   }
 
   private async *processStream(
-    stream: AsyncIterable<{
-      candidates?: Array<{ content?: { parts?: unknown[] }; finishReason?: string }>;
-      usageMetadata?: GeminiUsageMetadata;
-    }>,
+    stream: AsyncIterable<GeminiStreamChunk>,
     ctx: {
       runId: string;
       threadId: string;
@@ -366,12 +382,15 @@ export class GeminiTextAdapter implements AnyTextAdapter {
     // chunks — keep the LAST chunk that carries one, per the provider's own
     // documented behavior.
     let lastUsageMetadata: GeminiUsageMetadata | undefined;
+    let promptBlockReason: string | undefined;
+    let finished = false;
 
     for await (const chunk of stream) {
       if (signal?.aborted) return;
       logger.provider("provider=gemini", { chunk });
 
       if (chunk.usageMetadata) lastUsageMetadata = chunk.usageMetadata;
+      if (chunk.promptFeedback?.blockReason) promptBlockReason = chunk.promptFeedback.blockReason;
 
       if (!hasEmittedRunStarted) {
         hasEmittedRunStarted = true;
@@ -446,6 +465,24 @@ export class GeminiTextAdapter implements AnyTextAdapter {
 
       const finishReason = chunk.candidates?.[0]?.finishReason;
       if (finishReason) {
+        finished = true;
+        // A stated block with nothing to show is not a finished run: it is a
+        // failure no other model is expected to avoid (ADR-0034 D3).
+        if (
+          BLOCKING_FINISH_REASONS.has(finishReason) &&
+          accumulatedContent.length === 0 &&
+          toolCallOrder.length === 0
+        ) {
+          yield this.blockedRunError(runId, finishReason);
+          return;
+        }
+        if (BLOCKING_FINISH_REASONS.has(finishReason)) {
+          log("warn", "provider.blocked_mid_answer", {
+            model: this.model,
+            reason: finishReason,
+            ...this.trace,
+          });
+        }
         for (const toolCallId of toolCallOrder) {
           const data = toolCallData.get(toolCallId);
           yield {
@@ -475,11 +512,35 @@ export class GeminiTextAdapter implements AnyTextAdapter {
           threadId,
           model: this.model,
           timestamp: Date.now(),
-          finishReason: toolCallOrder.length > 0 ? "tool_calls" : "stop",
+          finishReason:
+            toolCallOrder.length > 0
+              ? "tool_calls"
+              : finishReason === "MAX_TOKENS"
+                ? "length"
+                : "stop",
           ...(usage !== undefined ? { usage } : {}),
         };
       }
     }
+
+    // A blocked prompt has no candidates, so no finish reason ever arrived.
+    if (!finished && promptBlockReason !== undefined) {
+      yield this.blockedRunError(runId, promptBlockReason);
+    }
+  }
+
+  private blockedRunError(runId: string, reason: string): AdapterYieldChunk {
+    this.lastFailure = "blocked";
+    log("warn", "gemini.blocked", { model: this.model, reason, ...this.trace });
+    return {
+      type: EventType.RUN_ERROR,
+      runId,
+      model: this.model,
+      timestamp: Date.now(),
+      message: BLOCKED_ANSWER_MESSAGE,
+      code: "blocked",
+      error: { message: BLOCKED_ANSWER_MESSAGE, code: "blocked" },
+    };
   }
 
   structuredOutput(

@@ -15,6 +15,7 @@ import { createAnthropicChat, type AnthropicSystemPromptMetadata } from "@tansta
 import { logError } from "../observability/log";
 import {
   buildSearchProfileNotesTool,
+  chatFailureKind,
   coalesceModels,
   firstChunkBudgetMs,
   runChat,
@@ -119,6 +120,7 @@ export function createAnthropicProvider(config: AnthropicProviderConfig): Provid
       coalesceModels({
         chain: anthropicModelChain(request.model),
         requestedModel: request.model,
+        ...(request.traceId ? { traceId: request.traceId } : {}),
         budgetMs: firstChunkBudgetMs(request.reasoningEffort, config.firstChunkBudgetMs),
         signal,
         attempt: (model, attemptSignal) => {
@@ -130,8 +132,19 @@ export function createAnthropicProvider(config: AnthropicProviderConfig): Provid
             attemptSignal,
             modelOptionsFor(request.reasoningEffort),
             (message, code) => {
+              // `empty`/`blocked` come from `runChat` with a product sentence
+              // already; only a provider's own failure is raw (ADR-0027).
+              const decided = chatFailureKind(code);
+              if (decided) {
+                failure = decided;
+                return undefined;
+              }
               failure = classifyAnthropicError(message, code);
-              logError("anthropic.chatStream", new Error(message), { model, code: code ?? null });
+              logError("anthropic.chatStream", new Error(message), {
+                model,
+                code: code ?? null,
+                ...(request.traceId ? { traceId: request.traceId } : {}),
+              });
               return friendlyAnthropicError(failure, message, code);
             },
             { ...CACHED_SYSTEM_PROMPT },

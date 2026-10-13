@@ -312,6 +312,7 @@
     "screenshotLoading": "Loading screenshot…",
     "screenshotUnavailable": "Screenshot unavailable",
     "answerPending": "Waiting for an answer…",
+    "answerCutOff": "Cut off at the model's length limit.",
     "sourcesLabel": "What this answer used",
     "sourceScreen": "Screen",
     "sourceScreenTitle": "The assistant was sent the screenshot shown above.",

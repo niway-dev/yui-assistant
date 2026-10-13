@@ -66,6 +66,7 @@ import {
 } from "./evidence-store";
 import { ASK_OVERALL_TIMEOUT_MS, EXPLAIN_FIRST_CHUNK_TIMEOUT_MS } from "./ask-deadlines";
 import { runProviderStream } from "./provider-stream";
+import { EMPTY_ANSWER_MESSAGE } from "./answer-messages";
 
 /**
  * Spec §7: "Three seconds is the provisional automatic preparation limit, not
@@ -362,6 +363,7 @@ export async function* runAsk(
     messages: [{ role: "user", content }],
     // A live answer: the first word has to land within seconds of asking.
     reasoningEffort: "low",
+    traceId: askId,
   };
 
   log("info", "ask.started", {
@@ -451,8 +453,19 @@ export async function* runAsk(
   // person already saw (ADR-0033 D3). The write goes through the log of the
   // session this Ask started in (`ask.ipc.ts` binds it), so a session-close
   // abort cannot redirect it into another session.
+  // The last line against an empty answer, whatever the port (ADR-0034 D3):
+  // it would be saved as a completed answer that never renders (spec F8).
+  if (providerDone !== null && providerDone.text.trim().length === 0) {
+    log("error", "ask.failed", { askId, ms: elapsed(), phase: "empty" });
+    yield { type: "error", message: EMPTY_ANSWER_MESSAGE };
+    return;
+  }
+
   if (providerDone !== null) {
     const finalText = providerDone.text;
+    // The model whose attempt produced the text, which can differ from the
+    // requested one after a fallback (ADR-0034 D1).
+    const answeredBy = providerDone.model;
     // `question` above is what the *provider* received — for an
     // action-driven ask with no typed text, that's the action's own
     // instruction (e.g. `ASSIST_ME_INSTRUCTION`), a prompt-engineering
@@ -482,7 +495,7 @@ export async function* runAsk(
           version: 1,
           askId,
           action,
-          modelId: result.modelId,
+          modelId: answeredBy,
           systemPrompt: assembled.stablePrefix,
           volatileSuffix: assembled.volatileSuffix,
           imageRef,
@@ -510,6 +523,8 @@ export async function* runAsk(
         mode,
         sources,
         ...(evidenceRef ? { evidenceRef } : {}),
+        modelId: answeredBy,
+        ...(providerDone.finishReason === "length" ? { finishReason: "length" as const } : {}),
       });
     } catch (error) {
       logError("ask-session:ask.save_failed", error, { askId });
@@ -644,6 +659,7 @@ async function* runExplain(
     ],
     // Asked for after the answer, to go deeper: depth over speed.
     reasoningEffort: "medium",
+    traceId: explanationId,
   };
 
   log("info", "explain.started", {
@@ -656,6 +672,7 @@ async function* runExplain(
   });
 
   let finalText: string | null = null;
+  let answeredBy: string | null = null;
   let sawError = false;
   let doneUsage: Extract<AskStreamEvent, { type: "done" }>["usage"] | undefined;
   // Set by `onNoProviderTerminal` right before `runProviderStream` yields its
@@ -702,6 +719,7 @@ async function* runExplain(
     yield event;
     if (event.type === "done") {
       finalText = event.text;
+      answeredBy = event.model;
       doneUsage = event.usage;
     }
     if (event.type === "error" && !sawNoProviderTerminalFallback) {
@@ -746,7 +764,7 @@ async function* runExplain(
       explanationId,
       parentAskId,
       text: finalText,
-      modelId: result.modelId,
+      modelId: answeredBy ?? result.modelId,
     });
   }
 }

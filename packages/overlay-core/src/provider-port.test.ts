@@ -30,7 +30,7 @@ describe("provider-port", () => {
           toolName: "searchProfileNotes",
           output: { matches: [] },
         },
-        { type: "done", text: "hi", finishReason: "stop" },
+        { type: "done", model: "test-model", text: "hi", finishReason: "stop" },
         { type: "error", message: "boom" },
       ];
 
@@ -60,7 +60,7 @@ describe("provider-port", () => {
         },
         { type: "text-delta", text: "note says " },
         { type: "text-delta", text: "$120k." },
-        { type: "done", text: "The note says $120k.", finishReason: "stop" },
+        { type: "done", model: "test-model", text: "The note says $120k.", finishReason: "stop" },
       ];
 
       const result = await collectProviderResponse(fromArray(events));
@@ -94,13 +94,14 @@ describe("provider-port", () => {
       const withUsage: ProviderStreamEvent[] = [
         {
           type: "done",
+          model: "test-model",
           text: "hi",
           finishReason: "stop",
           usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, cachedTokens: 2 },
         },
       ];
       const withoutUsage: ProviderStreamEvent[] = [
-        { type: "done", text: "hi", finishReason: "stop" },
+        { type: "done", model: "test-model", text: "hi", finishReason: "stop" },
       ];
 
       const resultWithUsage = await collectProviderResponse(fromArray(withUsage));

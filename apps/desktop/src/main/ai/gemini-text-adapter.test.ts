@@ -367,3 +367,64 @@ describe("GeminiTextAdapter — abort (spec D1)", () => {
     expect(types).not.toContain("RUN_FINISHED");
   });
 });
+
+describe("GeminiTextAdapter — how a response ended (ADR-0034 D3)", () => {
+  afterEach(() => clearSinks());
+
+  async function run(chunks: GeminiStreamChunk[]) {
+    const adapter = new GeminiTextAdapter(
+      { client: { models: { generateContentStream: async () => streamOf(chunks) } } },
+      "gemini-3.5-flash",
+    );
+    const events: Array<Record<string, unknown>> = [];
+    for await (const chunk of adapter.chatStream(directOptions())) {
+      events.push(chunk as unknown as Record<string, unknown>);
+    }
+    return { adapter, events };
+  }
+
+  it("reports MAX_TOKENS as finishReason length", async () => {
+    const { events } = await run([
+      { candidates: [{ content: { parts: [{ text: "A long" }] }, finishReason: "MAX_TOKENS" }] },
+    ]);
+
+    expect(events.find((event) => event.type === "RUN_FINISHED")).toMatchObject({
+      finishReason: "length",
+    });
+  });
+
+  it("reports a SAFETY stop with no text as a blocked RUN_ERROR, not a finished run", async () => {
+    const { adapter, events } = await run([
+      { candidates: [{ content: { parts: [] }, finishReason: "SAFETY" }] },
+    ]);
+
+    expect(events.find((event) => event.type === "RUN_FINISHED")).toBeUndefined();
+    expect(events.find((event) => event.type === "RUN_ERROR")).toMatchObject({
+      code: "blocked",
+      message: "The provider declined to answer this request.",
+    });
+    expect(adapter.lastFailure).toBe("blocked");
+  });
+
+  it("reports a blocked prompt (promptFeedback, no candidates) as blocked", async () => {
+    const { adapter, events } = await run([{ promptFeedback: { blockReason: "SAFETY" } }]);
+
+    expect(events.find((event) => event.type === "RUN_ERROR")).toMatchObject({ code: "blocked" });
+    expect(adapter.lastFailure).toBe("blocked");
+  });
+
+  it("keeps text that arrived before a block as a finished answer, and logs the block", async () => {
+    const records: LogRecord[] = [];
+    registerSink({ name: "test", write: (record) => records.push(record) });
+
+    const { events } = await run([
+      { candidates: [{ content: { parts: [{ text: "Partly " }] } }] },
+      { candidates: [{ content: { parts: [] }, finishReason: "RECITATION" }] },
+    ]);
+
+    expect(events.find((event) => event.type === "RUN_FINISHED")).toMatchObject({
+      finishReason: "stop",
+    });
+    expect(records.map((record) => record.event)).toContain("provider.blocked_mid_answer");
+  });
+});

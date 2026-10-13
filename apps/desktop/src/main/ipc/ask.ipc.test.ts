@@ -98,7 +98,12 @@ describe("registerAskIpc", () => {
           sendToProvider: () =>
             (async function* () {
               yield { type: "text-delta" as const, text: "hi" };
-              yield { type: "done" as const, text: "hi", finishReason: "stop" as const };
+              yield {
+                type: "done" as const,
+                model: "gemini-2.5-flash",
+                text: "hi",
+                finishReason: "stop" as const,
+              };
             })(),
         },
       })),
@@ -130,7 +135,10 @@ describe("registerAskIpc", () => {
       },
       {
         channel: "ask:chunk",
-        payload: { askId: result.askId, event: { type: "done", text: "hi", finishReason: "stop" } },
+        payload: {
+          askId: result.askId,
+          event: { type: "done", model: "gemini-2.5-flash", text: "hi", finishReason: "stop" },
+        },
       },
     ]);
   });
@@ -471,7 +479,12 @@ describe("registerAskIpc — the Ask cutoff protocol (spec §7)", () => {
         port: {
           sendToProvider: () =>
             (async function* () {
-              yield { type: "done" as const, text: "hi", finishReason: "stop" as const };
+              yield {
+                type: "done" as const,
+                model: "gemini-2.5-flash",
+                text: "hi",
+                finishReason: "stop" as const,
+              };
             })(),
         },
       })),
@@ -734,7 +747,12 @@ describe("a completed ask reaches the live thread", () => {
           port: {
             sendToProvider: () =>
               (async function* () {
-                yield { type: "done" as const, text: "4", finishReason: "stop" as const };
+                yield {
+                  type: "done" as const,
+                  model: "gemini-2.5-flash",
+                  text: "4",
+                  finishReason: "stop" as const,
+                };
               })(),
           },
         })),
@@ -880,7 +898,12 @@ describe("registerAskIpc — durable outcome events (composer cleanup plan, deci
           port: {
             sendToProvider: () =>
               (async function* () {
-                yield { type: "done" as const, text: "4", finishReason: "stop" as const };
+                yield {
+                  type: "done" as const,
+                  model: "gemini-2.5-flash",
+                  text: "4",
+                  finishReason: "stop" as const,
+                };
               })(),
           },
         })),
@@ -944,7 +967,12 @@ describe("registerAskIpc — terminal discipline (spec D5, D6)", () => {
     sendToProvider: () =>
       (async function* () {
         yield { type: "text-delta" as const, text: "4" };
-        yield { type: "done" as const, text: "4", finishReason: "stop" as const };
+        yield {
+          type: "done" as const,
+          model: "gemini-2.5-flash",
+          text: "4",
+          finishReason: "stop" as const,
+        };
       })(),
   };
 
@@ -996,7 +1024,9 @@ describe("registerAskIpc — terminal discipline (spec D5, D6)", () => {
     await vi.waitFor(() => expect(terminals()).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 10));
     process.off("unhandledRejection", unhandled);
-    expect(terminals()).toEqual([{ type: "done", text: "4", finishReason: "stop" }]);
+    expect(terminals()).toEqual([
+      { type: "done", model: "gemini-2.5-flash", text: "4", finishReason: "stop" },
+    ]);
     expect(eventLog.append).toHaveBeenCalledTimes(1);
     expect(unhandled).not.toHaveBeenCalled();
   });
@@ -1011,7 +1041,9 @@ describe("registerAskIpc — terminal discipline (spec D5, D6)", () => {
 
     await vi.waitFor(() => expect(terminals()).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(terminals()).toEqual([{ type: "done", text: "4", finishReason: "stop" }]);
+    expect(terminals()).toEqual([
+      { type: "done", model: "gemini-2.5-flash", text: "4", finishReason: "stop" },
+    ]);
     expect(eventLog.append).toHaveBeenCalledTimes(1);
     expect(eventLog.append).toHaveBeenCalledWith(
       expect.not.objectContaining({ outcome: expect.anything() }),
@@ -1045,7 +1077,12 @@ describe("registerAskIpc — terminal discipline (spec D5, D6)", () => {
           await new Promise<void>((resolve) => {
             release = resolve;
           });
-          yield { type: "done" as const, text: "4", finishReason: "stop" as const };
+          yield {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "4",
+            finishReason: "stop" as const,
+          };
         })(),
     };
     registerAskIpc({

@@ -112,7 +112,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     expect(events).toEqual([
       { type: "text-delta", text: "Hel" },
       { type: "text-delta", text: "lo." },
-      { type: "done", text: "Hello.", finishReason: "stop" },
+      { type: "done", text: "Hello.", finishReason: "stop", model: "phi-3.5-mini-instruct" },
     ]);
     expect(lastRequest?.path).toBe("/v1/chat/completions");
     const sentBody = JSON.parse(lastRequest?.body ?? "{}");
@@ -134,7 +134,12 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     };
 
     const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
-    expect(events.at(-1)).toEqual({ type: "done", text: "cut off", finishReason: "length" });
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      text: "cut off",
+      finishReason: "length",
+      model: "phi-3.5-mini-instruct",
+    });
   });
 
   it("reports a transport failure as an error event rather than throwing", async () => {
@@ -243,7 +248,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     );
     expect(events).toEqual([
       { type: "text-delta", text: "CRLF" },
-      { type: "done", text: "CRLF", finishReason: "stop" },
+      { type: "done", text: "CRLF", finishReason: "stop", model: "phi-3.5-mini-instruct" },
     ]);
   });
 

@@ -35,7 +35,14 @@ describe("useAskWidgetStatus", () => {
     const state = installFakeApi({});
     const { result } = renderHook(() => useAskWidgetStatus("s1"));
 
-    act(() => state.emitAskChunk("ask-1", { type: "done", text: "42", finishReason: "stop" }));
+    act(() =>
+      state.emitAskChunk("ask-1", {
+        type: "done",
+        model: "gemini-2.5-flash",
+        text: "42",
+        finishReason: "stop",
+      }),
+    );
     expect(result.current.status).toBe("ready");
 
     // Sticky: nothing but `clearReady` moves it off `ready`.
@@ -86,7 +93,14 @@ describe("useAskWidgetStatus", () => {
       initialProps: { sessionId: "s1" as string | null },
     });
 
-    act(() => state.emitAskChunk("ask-1", { type: "done", text: "42", finishReason: "stop" }));
+    act(() =>
+      state.emitAskChunk("ask-1", {
+        type: "done",
+        model: "gemini-2.5-flash",
+        text: "42",
+        finishReason: "stop",
+      }),
+    );
     expect(result.current.status).toBe("ready");
 
     rerender({ sessionId: "s2" });
@@ -110,7 +124,14 @@ describe("useAskWidgetStatus", () => {
     const state = installFakeApi({});
     const { result } = renderHook(() => useAskWidgetStatus("s1"));
 
-    act(() => state.emitAskChunk("ask-1", { type: "done", text: "42", finishReason: "stop" }));
+    act(() =>
+      state.emitAskChunk("ask-1", {
+        type: "done",
+        model: "gemini-2.5-flash",
+        text: "42",
+        finishReason: "stop",
+      }),
+    );
     act(() => state.emitAskChunk("ask-2", { type: "error", message: "boom" }));
 
     expect(result.current.status).toBe("error");

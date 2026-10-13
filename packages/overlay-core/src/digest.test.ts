@@ -41,7 +41,7 @@ function fakePort(text: string): ProviderPort {
   return {
     sendToProvider: () =>
       (async function* () {
-        yield { type: "done" as const, text, finishReason: "stop" as const };
+        yield { type: "done" as const, model: "test-model", text, finishReason: "stop" as const };
       })(),
   };
 }

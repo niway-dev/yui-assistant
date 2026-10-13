@@ -229,6 +229,14 @@ describe("projectThread — screenshot belongs to its explicit Ask", () => {
     expect(completed?.outcome).toBeUndefined();
   });
 
+  it("passes a length-limited answer's finishReason through to the ask row", () => {
+    const [row] = projectThread([
+      { kind: "ask", t: 1, question: "q", answer: "cut", askId: "id1", finishReason: "length" },
+    ]) as AskThreadRow[];
+
+    expect(row?.finishReason).toBe("length");
+  });
+
   it("never claims a preceding standalone screenshot belongs to an Ask", () => {
     const rows = projectThread([screen(0, "shot1"), ask(5000, "q", "a")]);
     const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;

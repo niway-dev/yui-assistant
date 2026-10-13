@@ -469,7 +469,14 @@ describe("Widget — Yui's status", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    act(() => state.emitAskChunk("ask-1", { type: "done", text: "42", finishReason: "stop" }));
+    act(() =>
+      state.emitAskChunk("ask-1", {
+        type: "done",
+        model: "gemini-2.5-flash",
+        text: "42",
+        finishReason: "stop",
+      }),
+    );
 
     const status = screen.getByTestId("widget-status");
     await waitFor(() => expect(status).toHaveAttribute("data-status", "ready"));

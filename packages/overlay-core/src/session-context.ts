@@ -91,6 +91,14 @@ export interface AskEvent extends BaseSessionEvent {
    * and on every completed answer.
    */
   outcome?: AskOutcome;
+  /**
+   * The model that produced `answer` — the one that answered, which can
+   * differ from the requested one after a fallback (ADR-0034). Absent on
+   * events written before 2026-10-13 and on outcome rows with no text.
+   */
+  modelId?: string;
+  /** Present only when the answer was cut at the model's length limit; absent means it finished normally. */
+  finishReason?: "length";
 }
 
 /** What kind of attempt outcome this is — never a completed answer (`AskEvent.outcome`'s own doc comment). */

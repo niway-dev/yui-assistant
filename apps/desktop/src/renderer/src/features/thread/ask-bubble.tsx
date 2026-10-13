@@ -147,7 +147,14 @@ function AskBubbleImpl({
           <p className={styles.outcomeStage}>{t(OUTCOME_STAGE_KEY[row.outcome!.phase])}</p>
         </div>
       ) : isCompleted ? (
-        <AnswerMarkdown text={row.answer} />
+        <>
+          <AnswerMarkdown text={row.answer} />
+          {/* Kept and shown as an answer (ADR-0034 D3): what arrived is
+              useful, but the person should know it stops short. */}
+          {row.finishReason === "length" && (
+            <p className={styles.outcomeStage}>{t("thread.answerCutOff")}</p>
+          )}
+        </>
       ) : (
         <>
           <p className={`${styles.pending} ${styles.faceRow}`} role="status">
@@ -245,6 +252,7 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.explanation === next.row.explanation &&
     prev.row.askId === next.row.askId &&
     prev.row.outcome === next.row.outcome &&
+    prev.row.finishReason === next.row.finishReason &&
     prev.onExplain === next.onExplain &&
     prev.pendingExplanation === next.pendingExplanation &&
     prev.explanationFailed === next.explanationFailed &&

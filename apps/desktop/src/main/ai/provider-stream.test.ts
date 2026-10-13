@@ -106,7 +106,7 @@ describe("runProviderStream", () => {
   it("forwards every event and yields nothing extra when the provider sends a terminal done", async () => {
     const port = fakePort([
       { type: "text-delta", text: "hi" },
-      { type: "done", text: "hi", finishReason: "stop" },
+      { type: "done", model: "gemini-2.5-flash", text: "hi", finishReason: "stop" },
     ]);
     const controller = new AbortController();
 
@@ -116,7 +116,7 @@ describe("runProviderStream", () => {
 
     expect(events).toEqual([
       { type: "text-delta", text: "hi" },
-      { type: "done", text: "hi", finishReason: "stop" },
+      { type: "done", model: "gemini-2.5-flash", text: "hi", finishReason: "stop" },
     ]);
   });
 
@@ -219,7 +219,7 @@ describe("runProviderStream", () => {
     const port = fakePort([
       { type: "text-delta", text: "a" },
       { type: "text-delta", text: "b" },
-      { type: "done", text: "ab", finishReason: "stop" },
+      { type: "done", model: "gemini-2.5-flash", text: "ab", finishReason: "stop" },
     ]);
     const controller = new AbortController();
     const calls: string[] = [];
@@ -239,7 +239,9 @@ describe("runProviderStream", () => {
   });
 
   it("cleans up its abort listener: aborting the signal again after completion does nothing observable", async () => {
-    const port = fakePort([{ type: "done", text: "ok", finishReason: "stop" }]);
+    const port = fakePort([
+      { type: "done", model: "gemini-2.5-flash", text: "ok", finishReason: "stop" },
+    ]);
     const controller = new AbortController();
 
     await drain(runProviderStream({ port, providerRequest: REQUEST, signal: controller.signal }));
