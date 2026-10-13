@@ -88,7 +88,7 @@
     "transcriptionModeGeminiLive": "Gemini Live (not built yet)",
     "reasoningMode": "Reasoning",
     "reasoningModeHint": "A confidential profile always reasons locally, regardless of this preference — and refuses to run until a local model is ready.",
-    "reasoningModeGemini": "Cloud, your keys",
+    "reasoningModeGemini": "Gemini (cloud)",
     "reasoningModeLocalLlama": "This Mac",
     "recapReasoningMode": "Recap engine",
     "recapReasoningModeHint": "Manual recaps run on this engine. Local costs no tokens.",
@@ -101,7 +101,10 @@
     "geminiApiKeyNotSet": "Not set",
     "geminiApiKeyTest": "Test",
     "geminiApiKeyTesting": "Testing…",
-    "geminiApiKeyWorks": "Works · {model}"
+    "geminiApiKeyWorks": "Works · {model}",
+    "reasoningModeOpenai": "OpenAI (cloud)",
+    "openaiApiKeyTitle": "OpenAI API key",
+    "openaiApiKeyHint": "Stored encrypted on this device. Sent only to OpenAI when you test the key or ask a question."
   },
   "models": {
     "title": "Transcription model",
@@ -450,7 +453,9 @@
     "opensOn": "Opens on {display}",
     "opensOnPrimary": "Opens on the primary display",
     "hiddenFromCapture": "Hidden from screen captures",
-    "visibleToCapture": "Visible to screen captures"
+    "visibleToCapture": "Visible to screen captures",
+    "answerOpenai": "OpenAI · GPT-6 Sol",
+    "answerNoOpenaiKey": "No OpenAI key on this Mac yet."
   },
   "widget": {
     "pause": "Pause",

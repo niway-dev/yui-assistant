@@ -335,11 +335,14 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
  * starting with that prefix is treated as an ordinary Gemini id and never
  * flagged — only a value that both fails to resolve as a local catalog
  * entry *and* does not look like a Gemini id gets the note, which is
- * exactly the shape of a genuine local-id typo.
+ * exactly the shape of a genuine local-id typo. OpenAI's ids (`gpt-*`) get
+ * the same treatment since the `openai` mode exists.
  */
 function looksLikeAnUnresolvedLocalModelTypo(model: string | undefined): boolean {
   const trimmed = model?.trim();
   if (!trimmed) return false;
-  if (trimmed.toLowerCase().startsWith("gemini")) return false;
+  // A cloud provider's own id (`gemini-*`, or `gpt-*` for OpenAI, ADR-0030)
+  // is an ordinary override, never a local typo.
+  if (/^(gemini|gpt-)/i.test(trimmed)) return false;
   return llmCatalogEntry(trimmed) === null;
 }

@@ -7795,6 +7795,20 @@ without waiting for its `503`, and Flash-Lite is now second in the chain. On
 2026-10-05 a 17 s `503` from `gemini-3.6-flash` used up the Ask's whole 20 s
 deadline before Flash-Lite could start. ADR-0026 amended.
 
+## OpenAI as a second cloud reasoning provider (2026-10-05)
+
+**Status:** code done, unit-tested; not yet exercised against the live OpenAI API.
+
+- New `openai` reasoning mode (ADR-0030): `gpt-6-sol`, falling back to
+  `gpt-6-luna`, through TanStack AI's official OpenAI adapter, called directly.
+  Key stored encrypted, with a Test button in Settings; Home's Cloud side offers
+  OpenAI and Gemini.
+- `chat-provider.ts` now holds the `chat()` translation and the model chain both
+  cloud providers use. `@tanstack/ai` 0.53.0 → 0.64.1.
+- Log redaction strips OpenAI `sk-…` keys.
+
+**Not done:** falling back from one cloud provider to the other.
+
 ## Transcription and dev tooling cleanup (2026-10-07)
 
 **Status:** code done, unit-tested; the `setup:local` refusal exercised for

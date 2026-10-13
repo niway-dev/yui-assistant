@@ -72,7 +72,7 @@ export function migrateTranscriptionMode(value: unknown): {
   };
 }
 
-export const REASONING_MODES = ["gemini", "local-llama"] as const;
+export const REASONING_MODES = ["gemini", "openai", "local-llama"] as const;
 export type ReasoningMode = (typeof REASONING_MODES)[number];
 
 export function isTranscriptionMode(value: unknown): value is TranscriptionMode {
@@ -190,6 +190,37 @@ export function resolveReasoningMode(
   profile: ReasoningModeProfileInput,
 ): ReasoningMode {
   return profile.confidential ? "local-llama" : preferences.reasoningMode;
+}
+
+/**
+ * Used whenever the `openai` mode is chosen and a profile does not override
+ * the model with a `gpt-*` id. GPT-6 Sol, the owner's choice for a
+ * conversational assistant (2026-10-05): OpenAI's everyday model, at $2 / $10
+ * per million input / output tokens as of its 2026-09-22 launch. Decision
+ * record: ADR-0030.
+ */
+export const DEFAULT_OPENAI_MODEL_ID = "gpt-6-sol";
+
+/**
+ * Tried after the requested OpenAI model, under the same rules as
+ * {@link GEMINI_FALLBACK_MODEL_IDS}. GPT-6 Luna is the faster, cheaper sibling
+ * of Sol ($0.10 / $0.50), so it answers when Sol is saturated or slow.
+ */
+export const OPENAI_FALLBACK_MODEL_IDS: readonly string[] = ["gpt-6-luna"];
+
+export function openaiModelChain(requested: string): string[] {
+  return [requested, ...OPENAI_FALLBACK_MODEL_IDS.filter((id) => id !== requested)];
+}
+
+/**
+ * A profile's `model:` is shared by every mode (D12), so it may name a model
+ * of another provider. Only a `gpt-*` id is taken as an OpenAI override;
+ * anything else falls back to the default rather than reaching OpenAI as a
+ * model it cannot serve.
+ */
+export function resolveOpenaiModelId(profileModelOverride: string | null | undefined): string {
+  const trimmed = profileModelOverride?.trim();
+  return trimmed && /^gpt-/i.test(trimmed) ? trimmed : DEFAULT_OPENAI_MODEL_ID;
 }
 
 /** D12: "Model selectable per profile" — an override wins over the shipped default whenever it is a real, non-blank value. */

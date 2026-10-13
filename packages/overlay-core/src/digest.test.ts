@@ -290,6 +290,7 @@ describe("runSessionDigest", () => {
               localReasoningAvailable: false,
               globalReasoningMode: "gemini",
               buildGeminiPort,
+              buildOpenaiPort: vi.fn(),
               buildLocalPort,
             },
           ),

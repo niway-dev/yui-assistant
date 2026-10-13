@@ -196,6 +196,7 @@ export function installFakeApi(
     /** What `recap.generate()` reports back as `alreadyRunning` — the single-flight slot already held by another run. Defaults to `false`. */
     recapAlreadyRunning?: boolean;
     geminiHasKey?: boolean;
+    openaiHasKey?: boolean;
     /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-3.5-flash`; with no key set the fake answers the same "no key stored" line main does. */
     geminiVerifyResult?: GeminiKeyVerification;
     /**
@@ -282,6 +283,7 @@ export function installFakeApi(
   /** Publishes the panel-only screen-analysis shortcut event. */
   emitAnalyzeScreen: () => void;
   geminiHasKey: boolean;
+  openaiHasKey: boolean;
   /** `null` when no session is active — mutate directly, or use `session.start()`/`session.close()` through the fake API itself. */
   currentSession: CurrentSession | null;
   /** The settings `session.start()` uses whenever its caller omits `settings` — the same defaults a seeded `currentSession` is completed with. */
@@ -387,6 +389,7 @@ export function installFakeApi(
     cancelCalls: [] as string[],
     cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
+    openaiHasKey: initial.openaiHasKey ?? false,
     defaultSessionSettings: DEFAULT_SESSION_SETTINGS,
     currentSession: initial.currentSession
       ? ({
@@ -966,6 +969,17 @@ export function installFakeApi(
         state.geminiHasKey
           ? (initial.geminiVerifyResult ?? { ok: true, model: "gemini-3.5-flash" })
           : { ok: false, message: "No Gemini API key is stored on this Mac." },
+      openaiHasKey: async () => state.openaiHasKey,
+      openaiSetKey: async () => {
+        state.openaiHasKey = true;
+      },
+      openaiClearKey: async () => {
+        state.openaiHasKey = false;
+      },
+      openaiVerifyKey: async () =>
+        state.openaiHasKey
+          ? { ok: true as const, model: "gpt-6-sol" }
+          : { ok: false as const, message: "No OpenAI API key is stored on this Mac." },
     },
     session: {
       getCurrent: async () => state.currentSession,

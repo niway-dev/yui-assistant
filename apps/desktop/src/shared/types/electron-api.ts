@@ -267,6 +267,11 @@ export interface DesktopApi {
     geminiClearKey(): Promise<void>;
     /** One minimal real call with the stored key (a fraction of a cent). `ok: false` carries Google's own message, or the app's one line when no key is stored. */
     geminiVerifyKey(): Promise<GeminiKeyVerification>;
+    openaiHasKey(): Promise<boolean>;
+    openaiSetKey(apiKey: string): Promise<void>;
+    openaiClearKey(): Promise<void>;
+    /** The same one minimal real call, against OpenAI's default model (ADR-0030). */
+    openaiVerifyKey(): Promise<GeminiKeyVerification>;
   };
   /**
    * Session lifecycle and the post-session digest loop

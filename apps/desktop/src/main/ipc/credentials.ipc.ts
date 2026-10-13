@@ -1,15 +1,23 @@
 import { ipcMain } from "electron";
-import { DEFAULT_GEMINI_MODEL_ID } from "@invisible-assistant/overlay-core/reasoning-selection";
+import { createOpenaiChat } from "@tanstack/ai-openai";
+import {
+  DEFAULT_GEMINI_MODEL_ID,
+  DEFAULT_OPENAI_MODEL_ID,
+} from "@invisible-assistant/overlay-core/reasoning-selection";
 import { IPC_CHANNELS } from "@shared/types";
 import type { GeminiKeyVerification } from "@shared/types/credentials";
 import type { CredentialsStore } from "../ai/credentials-store";
 import { createGeminiSdkClient } from "../ai/gemini-sdk-client";
 import type { GeminiSdkClient } from "../ai/gemini-sdk-types";
 import { verifyGeminiKey } from "../ai/verify-gemini-key";
+import { verifyOpenaiKey } from "../ai/verify-openai-key";
+import type { AnyTextAdapter } from "@tanstack/ai";
 
 export interface RegisterCredentialsIpcOptions {
   /** The real SDK client factory by default; tests inject a fake so no key is ever handed to `GoogleGenAI`. */
   createClient?: (apiKey: string) => GeminiSdkClient;
+  /** Same idea for OpenAI: tests inject a fake adapter so no key reaches OpenAI. */
+  createOpenaiAdapter?: (apiKey: string, model: string) => AnyTextAdapter;
 }
 
 /**
@@ -44,6 +52,33 @@ export function registerCredentialsIpc(
       const apiKey = await store.getGeminiApiKey();
       if (!apiKey) return { ok: false, message: "No Gemini API key is stored on this Mac." };
       return verifyGeminiKey(createClient(apiKey), DEFAULT_GEMINI_MODEL_ID);
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.credentialsOpenaiHasKey, () => store.hasOpenaiApiKey());
+
+  ipcMain.handle(IPC_CHANNELS.credentialsOpenaiSetKey, (_event, apiKey: unknown) => {
+    if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
+      throw new Error("credentials:openai-set-key expects a non-empty string");
+    }
+    return store.setOpenaiApiKey(apiKey.trim());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.credentialsOpenaiClearKey, () => store.clearOpenaiApiKey());
+
+  ipcMain.handle(
+    IPC_CHANNELS.credentialsOpenaiVerifyKey,
+    async (): Promise<GeminiKeyVerification> => {
+      const apiKey = await store.getOpenaiApiKey();
+      if (!apiKey) return { ok: false, message: "No OpenAI API key is stored on this Mac." };
+      return verifyOpenaiKey(
+        options.createOpenaiAdapter?.(apiKey, DEFAULT_OPENAI_MODEL_ID) ??
+          createOpenaiChat(
+            DEFAULT_OPENAI_MODEL_ID as Parameters<typeof createOpenaiChat>[0],
+            apiKey,
+          ),
+        DEFAULT_OPENAI_MODEL_ID,
+      );
     },
   );
 }

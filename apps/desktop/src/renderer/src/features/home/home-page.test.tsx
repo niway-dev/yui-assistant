@@ -160,8 +160,28 @@ describe("HomePage", () => {
       expect(screen.getByText(t.cloudHint)).toBeInTheDocument();
 
       const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
-      expect(within(select).getAllByRole("option")).toHaveLength(1);
+      // The Cloud side offers both cloud providers (ADR-0030), keeping Gemini
+      // selected because that is what Cloud wrote.
+      expect(within(select).getAllByRole("option")).toHaveLength(2);
       expect(within(select).getByText(t.answerGemini)).toBeInTheDocument();
+      expect(within(select).getByText(t.answerOpenai)).toBeInTheDocument();
+      expect(select.value).toBe("gemini");
+    });
+
+    it("picking OpenAI on the Cloud side writes reasoningMode openai and points a missing key at Settings", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: true, openaiHasKey: false });
+      const { onOpenSettings } = renderHome(
+        {},
+        { settings: { ...DEFAULT_SETTINGS, reasoningMode: "gemini" } },
+      );
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      await user.selectOptions(select, "openai");
+
+      await waitFor(() => expect(state.settings.reasoningMode).toBe("openai"));
+      await user.click(await screen.findByRole("button", { name: t.answerAddKey }));
+      expect(onOpenSettings).toHaveBeenCalledWith("openaiKey");
     });
 
     // P2-b/ADR-0015: a profile's own local `model:` override beats the

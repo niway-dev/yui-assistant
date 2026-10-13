@@ -29,6 +29,7 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -48,7 +49,13 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
       const buildLocalPort = vi.fn(() => ({ ok: false, reason: "unused" }) as const);
       const result = createReasoningProvider(
         { confidential: true },
-        { localReasoningAvailable: false, globalReasoningMode, buildGeminiPort, buildLocalPort },
+        {
+          localReasoningAvailable: false,
+          globalReasoningMode,
+          buildGeminiPort,
+          buildOpenaiPort: vi.fn(),
+          buildLocalPort,
+        },
       );
       expect(result.ok).toBe(false);
       expect(buildGeminiPort).not.toHaveBeenCalled();
@@ -66,6 +73,7 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -90,6 +98,7 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -110,6 +119,7 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: true,
         globalReasoningMode: "local-llama",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -134,6 +144,7 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "local-llama",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -164,6 +175,7 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
         buildLocalPort: vi.fn(() => ({ ok: false, reason: "unused, never reached" }) as const),
       },
     );
@@ -177,6 +189,7 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "local-llama",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
         buildLocalPort: vi.fn(
           () => ({ ok: false, reason: "an arbitrary environment-specific sentence" }) as const,
         ),
@@ -208,6 +221,7 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: true,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -219,5 +233,43 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
     expect(result.modelId).toBe("phi-3.5-mini-instruct");
     expect(buildLocalPort).toHaveBeenCalledWith(expect.anything());
     expect(buildGeminiPort).not.toHaveBeenCalled();
+  });
+});
+
+describe("createReasoningProvider — openai mode", () => {
+  it("routes the openai mode to buildOpenaiPort with the OpenAI default model", () => {
+    const openaiPort = { sendToProvider: vi.fn() } as unknown as ProviderPort;
+    const buildOpenaiPort = vi.fn(() => openaiPort);
+    const buildGeminiPort = vi.fn();
+    const result = createReasoningProvider(
+      { confidential: false, model: null },
+      {
+        localReasoningAvailable: false,
+        globalReasoningMode: "openai",
+        buildGeminiPort,
+        buildOpenaiPort,
+        buildLocalPort: vi.fn(),
+      },
+    );
+
+    expect(result).toMatchObject({ ok: true, modelId: "gpt-6-sol", reasoningMode: "openai" });
+    expect(buildOpenaiPort).toHaveBeenCalledWith(expect.anything(), "gpt-6-sol");
+    expect(buildGeminiPort).not.toHaveBeenCalled();
+  });
+
+  it("ignores a profile model override that is not a gpt-* id", () => {
+    const buildOpenaiPort = vi.fn(() => ({ sendToProvider: vi.fn() }) as unknown as ProviderPort);
+    createReasoningProvider(
+      { confidential: false, model: "gemini-3.5-flash" },
+      {
+        localReasoningAvailable: false,
+        globalReasoningMode: "openai",
+        buildGeminiPort: vi.fn(),
+        buildOpenaiPort,
+        buildLocalPort: vi.fn(),
+      },
+    );
+
+    expect(buildOpenaiPort).toHaveBeenCalledWith(expect.anything(), "gpt-6-sol");
   });
 });
