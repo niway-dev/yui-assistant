@@ -68,6 +68,16 @@ function provider(createAdapter: (model: string) => AnyTextAdapter) {
 }
 
 describe("createOpenaiProvider (ADR-0030)", () => {
+  it("passes high through as reasoning.effort (ADR-0040)", async () => {
+    const { createAdapter, calls } = fakeAdapters({ "gpt-6-sol": { answer: "deep" } });
+
+    await collectProviderResponse(
+      provider(createAdapter).sendToProvider({ ...request, reasoningEffort: "high" }),
+    );
+
+    expect(calls[0]?.modelOptions).toEqual({ reasoning: { effort: "high" } });
+  });
+
   it("answers on Sol and passes the reasoning effort through", async () => {
     const { createAdapter, calls } = fakeAdapters({
       "gpt-6-sol": { answer: "Use fetch in useEffect." },
@@ -114,6 +124,34 @@ describe("classifyOpenaiError / friendlyOpenaiError", () => {
     );
     expect(classifyOpenaiError("The server is overloaded", "server_error")).toBe("overloaded");
     expect(classifyOpenaiError("Incorrect API key provided", "invalid_api_key")).toBe("other");
+  });
+
+  it("treats an exhausted account quota as shared by every model, with its own message", () => {
+    const message = "You exceeded your current quota, please check your plan and billing details.";
+    expect(classifyOpenaiError(message, "insufficient_quota")).toBe("other");
+    expect(friendlyOpenaiError("other", message, "insufficient_quota")).toBe(
+      "OpenAI says this account is out of credit. Check billing at platform.openai.com.",
+    );
+  });
+
+  it("does not retry the next model when the account is out of credit", async () => {
+    const { createAdapter, calls } = fakeAdapters({
+      "gpt-6-sol": { error: "You exceeded your current quota.", code: "insufficient_quota" },
+      "gpt-6-luna": { answer: "should not be reached" },
+    });
+
+    await expect(
+      collectProviderResponse(provider(createAdapter).sendToProvider(request)),
+    ).rejects.toThrow(
+      "OpenAI says this account is out of credit. Check billing at platform.openai.com.",
+    );
+    expect(calls.map((c) => c.model)).toEqual(["gpt-6-sol"]);
+  });
+
+  it("still moves to the next model on an ordinary per-model rate limit", () => {
+    expect(classifyOpenaiError("Rate limit reached for gpt-6-sol", "rate_limit_exceeded")).toBe(
+      "rate-limited",
+    );
   });
 
   it("never offers 'try again' for a model that does not exist", () => {

@@ -102,6 +102,7 @@
     "geminiApiKeyTest": "Test",
     "geminiApiKeyTesting": "Testing…",
     "geminiApiKeyWorks": "Works · {model}",
+    "geminiApiKeyFallbackWarning": "{model} is busy right now. It is only used when the main model fails.",
     "reasoningModeOpenai": "OpenAI (cloud)",
     "openaiApiKeyTitle": "OpenAI API key",
     "openaiApiKeyHint": "Stored encrypted on this device. Sent only to OpenAI when you test the key or ask a question.",

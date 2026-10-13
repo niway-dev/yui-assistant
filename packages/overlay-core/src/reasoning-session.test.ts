@@ -110,7 +110,7 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
     );
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("unreachable");
-    expect(result.modelId).toBe("gemini-3.5-flash");
+    expect(result.modelId).toBe("gemini-3.8-flash");
   });
 
   it("routes to buildLocalPort — never buildGeminiPort — when the resolved mode is local-llama, and returns its port and model id", () => {
@@ -264,8 +264,8 @@ describe("createReasoningProvider — openai mode", () => {
       },
     );
 
-    expect(result).toMatchObject({ ok: true, modelId: "gpt-6-sol", reasoningMode: "openai" });
-    expect(buildOpenaiPort).toHaveBeenCalledWith(expect.anything(), "gpt-6-sol");
+    expect(result).toMatchObject({ ok: true, modelId: "gpt-6.1-sol", reasoningMode: "openai" });
+    expect(buildOpenaiPort).toHaveBeenCalledWith(expect.anything(), "gpt-6.1-sol");
     expect(buildGeminiPort).not.toHaveBeenCalled();
   });
 
@@ -283,7 +283,7 @@ describe("createReasoningProvider — openai mode", () => {
       },
     );
 
-    expect(buildOpenaiPort).toHaveBeenCalledWith(expect.anything(), "gpt-6-sol");
+    expect(buildOpenaiPort).toHaveBeenCalledWith(expect.anything(), "gpt-6.1-sol");
   });
 });
 

@@ -91,6 +91,7 @@ export function createLocalProvider(
 
       let accumulatedText = "";
       let finishReason: "stop" | "length" = "stop";
+      const thinkGuard = createThinkGuard();
       try {
         for await (const event of readSseEvents(response.body)) {
           if (signal?.aborted) return;
@@ -106,11 +107,24 @@ export function createLocalProvider(
             yield { type: "error", message: `local-provider: ${parsed.message}` };
             return;
           }
-          if (parsed.delta) {
-            accumulatedText += parsed.delta;
-            yield { type: "text-delta", text: parsed.delta };
+          const visible = parsed.delta ? thinkGuard.push(parsed.delta) : "";
+          if (visible) {
+            accumulatedText += visible;
+            yield { type: "text-delta", text: visible };
           }
           if (parsed.finishReason === "length") finishReason = "length";
+        }
+        const end = thinkGuard.end();
+        if (end.unterminated) {
+          yield {
+            type: "error",
+            message: "local-provider: the model's reasoning never ended, so it produced no answer",
+          };
+          return;
+        }
+        if (end.text) {
+          accumulatedText += end.text;
+          yield { type: "text-delta", text: end.text };
         }
       } catch (error) {
         // Once aborted, a rejected read is expected (the connection was torn
@@ -123,6 +137,69 @@ export function createLocalProvider(
 
       if (signal?.aborted) return;
       yield { type: "done", text: accumulatedText, finishReason };
+    },
+  };
+}
+
+const THINK_OPEN = "<think>";
+const THINK_CLOSE = "</think>";
+
+/**
+ * Drops a leading `<think>…</think>` block from a streamed answer. The server
+ * starts with `--reasoning off`, so today's Qwen3.5 tiers never produce one;
+ * a future catalog model could put its reasoning inline in `delta.content`,
+ * and it would reach the screen unnoticed. Only a block at the very start is
+ * dropped (whitespace before it aside), and the whitespace after its closing
+ * tag goes with it. An answer that merely begins with `<` passes through. If
+ * the stream ends inside the block, `end().unterminated` is true: that is no
+ * answer.
+ */
+function createThinkGuard(): {
+  push(delta: string): string;
+  end(): { text: string; unterminated: boolean };
+} {
+  let state: "undecided" | "thinking" | "trimming" | "passthrough" = "undecided";
+  let buffer = "";
+  return {
+    push(delta) {
+      if (state === "passthrough") return delta;
+      if (state === "trimming") {
+        // The whitespace after `</think>` may arrive in a chunk of its own.
+        const text = delta.trimStart();
+        if (text) state = "passthrough";
+        return text;
+      }
+      buffer += delta;
+      if (state === "undecided") {
+        const head = buffer.trimStart();
+        if (head.startsWith(THINK_OPEN)) {
+          state = "thinking";
+          buffer = head.slice(THINK_OPEN.length);
+        } else if (head.length === 0 || THINK_OPEN.startsWith(head)) {
+          return "";
+        } else {
+          state = "passthrough";
+          const text = buffer;
+          buffer = "";
+          return text;
+        }
+      }
+      const close = buffer.indexOf(THINK_CLOSE);
+      if (close === -1) {
+        // Keep only a tail that could still become the closing tag.
+        buffer = buffer.slice(-(THINK_CLOSE.length - 1));
+        return "";
+      }
+      const text = buffer.slice(close + THINK_CLOSE.length).trimStart();
+      state = text ? "passthrough" : "trimming";
+      buffer = "";
+      return text;
+    },
+    end() {
+      if (state === "thinking") return { text: "", unterminated: true };
+      const text = state === "undecided" ? buffer : "";
+      buffer = "";
+      return { text, unterminated: false };
     },
   };
 }
