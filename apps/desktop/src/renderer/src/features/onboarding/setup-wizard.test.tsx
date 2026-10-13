@@ -162,6 +162,24 @@ describe("SetupWizard", () => {
     expect(screen.getByText(/Confidential profiles always answer on this Mac/)).toBeInTheDocument();
   });
 
+  it("Answers offers every reasoning provider, each saying where a question is sent", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+    await next(user, 4);
+
+    const options = screen
+      .getAllByRole("radio")
+      .map((radio) => radio.closest("label")?.textContent);
+    expect(options).toHaveLength(4);
+    expect(
+      screen.getByRole("radio", { name: /Anthropic \(Claude\) key/ }).closest("label"),
+    ).toHaveTextContent(/sent to Anthropic/);
+    expect(screen.getByRole("radio", { name: /OpenAI key/ }).closest("label")).toHaveTextContent(
+      /sent to OpenAI/,
+    );
+  });
+
   describe("Done", () => {
     it("reports readiness from the real state, not from the saved preference", async () => {
       const user = userEvent.setup();
@@ -188,6 +206,24 @@ describe("SetupWizard", () => {
         ),
       );
       expect(screen.getByText(/does not download anything or start an engine/)).toBeInTheDocument();
+    });
+
+    it("reports the chosen cloud provider's own key, not Gemini's", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+        geminiHasKey: false,
+        anthropicHasKey: true,
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      await next(user, 4);
+      await user.click(screen.getByRole("radio", { name: /Anthropic \(Claude\) key/ }));
+      await next(user);
+
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-review-answers")).toHaveTextContent(/Anthropic key saved/),
+      );
     });
 
     it("Save as my default writes the reviewed defaults and the setup version in one update, then closes", async () => {

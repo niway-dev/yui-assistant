@@ -65,7 +65,12 @@ const AUDIO_HINT: Record<AudioMode, MessageKey> = {
   system: "onboarding.audioSystemHint",
 };
 
-const ANSWER_ORDER: readonly ReasoningMode[] = ["local-llama", "gemini"];
+/**
+ * Local first: it is the default (ADR-0018). Then every cloud provider the app
+ * supports (ADR-0030, ADR-0031), each with its own key and its own note on
+ * where a question is sent.
+ */
+const ANSWER_ORDER: readonly ReasoningMode[] = ["local-llama", "anthropic", "openai", "gemini"];
 const ANSWER_COPY: Record<
   ReasoningMode,
   { title: MessageKey; benefit: MessageKey; limit: MessageKey }
@@ -75,12 +80,40 @@ const ANSWER_COPY: Record<
     benefit: "onboarding.answersLocalBenefit",
     limit: "onboarding.answersLocalLimit",
   },
+  anthropic: {
+    title: "onboarding.answersAnthropicTitle",
+    benefit: "onboarding.answersCloudBenefit",
+    limit: "onboarding.answersAnthropicLimit",
+  },
+  openai: {
+    title: "onboarding.answersOpenaiTitle",
+    benefit: "onboarding.answersCloudBenefit",
+    limit: "onboarding.answersOpenaiLimit",
+  },
   gemini: {
     title: "onboarding.answersCloudTitle",
     benefit: "onboarding.answersCloudBenefit",
     limit: "onboarding.answersCloudLimit",
   },
 };
+
+/** The provider's name as the Review step's key status shows it. */
+const CLOUD_PROVIDER_NAME: Record<Exclude<ReasoningMode, "local-llama">, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  gemini: "Gemini",
+};
+
+function cloudHasKey(mode: Exclude<ReasoningMode, "local-llama">): Promise<boolean> {
+  switch (mode) {
+    case "anthropic":
+      return window.api.credentials.anthropicHasKey();
+    case "openai":
+      return window.api.credentials.openaiHasKey();
+    case "gemini":
+      return window.api.credentials.geminiHasKey();
+  }
+}
 
 /**
  * The one transcription choice the Transcript step offers (ADR-0025: one
@@ -470,21 +503,23 @@ function ReviewStep({
   model: TranscriptionModelState | null;
 }) {
   const t = useTranslations();
-  const [geminiHasKey, setGeminiHasKey] = useState<boolean | null>(null);
+  const [cloudKeySaved, setCloudKeySaved] = useState<boolean | null>(null);
   const [localReady, setLocalReady] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void window.api.credentials.geminiHasKey().then((value) => {
-      if (!cancelled) setGeminiHasKey(value);
-    });
+    if (draft.reasoningMode !== "local-llama") {
+      void cloudHasKey(draft.reasoningMode).then((value) => {
+        if (!cancelled) setCloudKeySaved(value);
+      });
+    }
     void window.api.llmModels.available().then((value) => {
       if (!cancelled) setLocalReady(value);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [draft.reasoningMode]);
 
   const transcript =
     model === null
@@ -501,12 +536,12 @@ function ReviewStep({
           : t("onboarding.statusModelMissing");
 
   const answers =
-    draft.reasoningMode === "gemini"
-      ? geminiHasKey === null
+    draft.reasoningMode !== "local-llama"
+      ? cloudKeySaved === null
         ? t("onboarding.checkingStatus")
-        : geminiHasKey
-          ? t("onboarding.statusCloudKey")
-          : t("onboarding.statusCloudNoKey")
+        : t(cloudKeySaved ? "onboarding.statusCloudKey" : "onboarding.statusCloudNoKey", {
+            provider: CLOUD_PROVIDER_NAME[draft.reasoningMode],
+          })
       : localReady === null
         ? t("onboarding.checkingStatus")
         : localReady
