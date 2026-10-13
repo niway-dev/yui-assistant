@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSessionSettings } from "./session";
+import { isSessionSettings, readSessionSettings } from "./session";
 import { isSessionWindowLayout } from "./session-window";
 
 describe("isSessionSettings", () => {
@@ -51,6 +51,37 @@ describe("isSessionSettings", () => {
         localReasoningModelId: "not-a-real-catalog-id",
       }),
     ).toBe(true);
+  });
+});
+
+describe("readSessionSettings", () => {
+  /**
+   * A session recorded before ADR-0025 says `local-whisper`. Rejecting it made
+   * the record read as corrupt, and the digest then fell back to the global
+   * reasoning mode instead of the one the session itself ran with.
+   */
+  it("accepts a retired transcription mode and normalises it, keeping the rest", () => {
+    expect(
+      readSessionSettings({
+        audioMode: "microphone",
+        captureDisplayId: null,
+        transcriptionMode: "local-whisper",
+        reasoningMode: "local-llama",
+        transcriptionModelId: "large-v3-turbo",
+      }),
+    ).toEqual({
+      audioMode: "microphone",
+      captureDisplayId: null,
+      transcriptionMode: "local-parakeet",
+      reasoningMode: "local-llama",
+      transcriptionModelId: "large-v3-turbo",
+    });
+  });
+
+  it("still rejects an unknown transcription mode and a malformed record", () => {
+    const base = { audioMode: "both", captureDisplayId: null, reasoningMode: "gemini" };
+    expect(readSessionSettings({ ...base, transcriptionMode: "nonsense" })).toBeNull();
+    expect(readSessionSettings(null)).toBeNull();
   });
 });
 

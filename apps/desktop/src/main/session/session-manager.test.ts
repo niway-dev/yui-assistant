@@ -133,6 +133,17 @@ describe("readStoredSessionSettings", () => {
     });
   });
 
+  it("reads a pre-ADR-0025 session's own reasoning mode through its retired transcription mode", async () => {
+    const handle = await createSession(sessionsRoot, {
+      profileSlug: "interview",
+      settings: { ...DEFAULTS, transcriptionMode: "local-whisper", reasoningMode: "local-llama" },
+    });
+    expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toMatchObject({
+      transcriptionMode: "local-parakeet",
+      reasoningMode: "local-llama",
+    });
+  });
+
   it("returns null for a session id that does not exist", async () => {
     expect(await readStoredSessionSettings(sessionsRoot, "does-not-exist")).toBeNull();
   });

@@ -1,3 +1,4 @@
+import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
 import { BrowserWindow, ipcMain } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -40,6 +41,7 @@ const STATE: TranscriptionEngineState = {
   inFlight: false,
   speakingChannels: [],
   droppedCount: 0,
+  health: STOPPED_HEALTH,
 };
 
 const REPORT: CaptureStateReport = {
@@ -55,6 +57,7 @@ function fakeService(): TranscriptionService {
     submit: vi.fn(() => ({ accepted: true })),
     getState: vi.fn(() => STATE),
     reportCaptureState: vi.fn(),
+    retry: vi.fn(() => true),
     waitForSettled: vi.fn(),
     start: vi.fn(),
     stop: vi.fn(),
@@ -85,6 +88,7 @@ describe("registerTranscriptionIpc", () => {
       submit,
       getState: vi.fn(() => STATE),
       reportCaptureState: vi.fn(),
+      retry: vi.fn(() => true),
       waitForSettled: vi.fn(),
       start: vi.fn(),
       stop: vi.fn(),
@@ -104,6 +108,8 @@ describe("registerTranscriptionIpc", () => {
     expect(await invoke(IPC_CHANNELS.transcriptionGetState)).toBe(STATE);
     await invoke(IPC_CHANNELS.transcriptionReportCaptureState, REPORT);
     expect(service.reportCaptureState).toHaveBeenCalledWith(REPORT);
+    expect(await invoke(IPC_CHANNELS.transcriptionRetry)).toBe(true);
+    expect(service.retry).toHaveBeenCalledTimes(1);
 
     ipc.broadcastState(STATE);
     expect(sentTo).toContainEqual({
@@ -166,6 +172,23 @@ describe("registerTranscriptionIpc", () => {
 
     await expect(
       invoke(IPC_CHANNELS.transcriptionReportCaptureState, { sessionId: "s1" }),
+    ).rejects.toThrow(/report-capture-state/);
+    // Channel health is a closed set: anything else is refused, not trusted.
+    await expect(
+      invoke(IPC_CHANNELS.transcriptionReportCaptureState, {
+        ...REPORT,
+        running: true,
+        channels: { mic: "on fire", system: "live" },
+      }),
+    ).rejects.toThrow(/report-capture-state/);
+    await expect(
+      invoke(IPC_CHANNELS.transcriptionReportCaptureState, { ...REPORT, running: "yes" }),
+    ).rejects.toThrow(/report-capture-state/);
+    await expect(
+      invoke(IPC_CHANNELS.transcriptionReportCaptureState, {
+        ...REPORT,
+        gaps: [{ channel: "mic", startMs: 5, endMs: 1, reason: "input-lost" }],
+      }),
     ).rejects.toThrow(/report-capture-state/);
     expect(service.reportCaptureState).not.toHaveBeenCalled();
   });

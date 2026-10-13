@@ -38,6 +38,18 @@ export interface SpeechFromTranscriptionConfig {
     text: string;
     meanTokenLogProb: number | undefined;
   }) => void;
+  /**
+   * Called once per engine segment, kept or dropped, with its score. Drops
+   * alone cannot show how far above the gate real speech sits, which is the
+   * measurement ADR-0023 asks for before the threshold moves. Carries the
+   * character count, never the text, so a caller can log it as is.
+   */
+  onScored?: (scored: {
+    kept: boolean;
+    reason: HallucinationFilterReason | null;
+    chars: number;
+    meanTokenLogProb: number | undefined;
+  }) => void;
 }
 
 /**
@@ -60,6 +72,12 @@ export function speechFromTranscription(
         { text: segment.text, meanTokenLogProb: segment.meanTokenLogProb },
         transcriptFilter,
       );
+      config.onScored?.({
+        kept: verdict.keep,
+        reason: verdict.keep ? null : (verdict.reason ?? null),
+        chars: segment.text.trim().length,
+        meanTokenLogProb: segment.meanTokenLogProb,
+      });
       if (!verdict.keep && verdict.reason) {
         config.onDropped?.({
           reason: verdict.reason,

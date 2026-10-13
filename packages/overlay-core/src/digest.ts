@@ -45,7 +45,13 @@ import { readHistory, readProfileDocument, writeHistory } from "./profile";
 import { collectProviderResponse, ProviderCancelledError } from "./provider-port";
 import { withDeadlines, type DeadlineKind } from "./stream-deadlines";
 import type { ReasoningSessionResult } from "./reasoning-session";
-import { isSpeechEvent, type SessionEvent } from "./session-context";
+import {
+  gapSeconds,
+  gapSpeaker,
+  isGapEvent,
+  isSpeechEvent,
+  type SessionEvent,
+} from "./session-context";
 import {
   DIGEST_STATUSES,
   readSessionEvents,
@@ -82,13 +88,23 @@ Write only what was actually said in the transcript below. Use these sections, i
 
 Do not invent or infer anything the transcript does not say. Keep the whole summary to 10-15 lines.`;
 
-/** Speech-only, echo-excluded — the model's own input for the digest. Deliberately separate from `transcript-md.ts`'s full, human-facing rendering (which includes screenshots/asks/checklist entries the digest prompt has no use for). */
+/**
+ * Speech, echo-excluded, plus one line per transcript gap (ADR-0037) — the
+ * model's own input for the digest. Deliberately separate from
+ * `transcript-md.ts`'s full, human-facing rendering (which includes
+ * screenshots/asks/checklist entries the digest prompt has no use for). A gap
+ * is in it so the summary does not read across a hole as if nobody spoke.
+ */
 export function buildDigestTranscript(events: readonly SessionEvent[]): string {
   const lines = [...events]
     .sort((a, b) => a.t - b.t)
-    .filter(isSpeechEvent)
-    .filter((event) => !event.echo)
-    .map((event) => `${event.speaker}: ${event.text}`);
+    .flatMap((event) => {
+      if (isGapEvent(event)) {
+        return [`[gap: ${gapSeconds(event)} s of ${gapSpeaker(event)} not transcribed]`];
+      }
+      if (isSpeechEvent(event) && !event.echo) return [`${event.speaker}: ${event.text}`];
+      return [];
+    });
   return lines.length > 0 ? lines.join("\n") : "(no speech was captured in this session)";
 }
 

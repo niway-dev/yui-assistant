@@ -1,3 +1,25 @@
+import {
+  STOPPED_HEALTH,
+  type TranscriptionHealth,
+} from "@invisible-assistant/overlay-core/transcription-health";
+
+/**
+ * The health main would derive for a bare engine status, so a test that only
+ * says `status: "ready"` reads as a live session — what it always meant.
+ */
+function healthForStatus(status: TranscriptionEngineState["status"]): TranscriptionHealth {
+  const live = { ...STOPPED_HEALTH, channels: { mic: "live", system: "live" } } as const;
+  switch (status) {
+    case "preparing":
+      return { ...live, state: "starting" };
+    case "ready":
+      return { ...live, state: "live" };
+    case "error":
+      return { ...live, state: "down", reason: "engine-crashed", action: "retry-engine" };
+    default:
+      return STOPPED_HEALTH;
+  }
+}
 import { deriveProfileSlug } from "@invisible-assistant/overlay-core/profile";
 import {
   PARAKEET_CATALOG,
@@ -21,6 +43,7 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type PowerEvent,
   type LlmModelState,
   type LogFields,
   type LogLevel,
@@ -320,6 +343,8 @@ export function installFakeApi(
   flushCompletes: FlushComplete[];
   /** Every report `transcription.reportCaptureState()` received, in order. */
   captureStateReports: CaptureStateReport[];
+  /** How many times `transcription.retry()` was called. */
+  transcriptionRetryCalls: number;
   /** Every `ask.resolvePending()` call, in order — pins the renderer's "recent speech still processing" decision. */
   resolvePendingCalls: { askId: string; decision: AskPendingDecision }[];
   /** The engine state `transcription.getState()`/`onStateChanged` reflect — mutate directly, or call `emitTranscriptionState` to simulate a broadcast. */
@@ -328,6 +353,8 @@ export function installFakeApi(
   emitTranscriptionState: (state: TranscriptionEngineState) => void;
   /** Publishes a `transcription:flush-request`-shaped event to every subscriber — the fake's stand-in for main asking the capture owner to flush open audio through a cutoff. */
   emitFlushRequest: (request: FlushRequest) => void;
+  /** Simulates main's `transcription:power-event` broadcast (sleep and wake). */
+  emitPowerEvent: (event: PowerEvent) => void;
   /** Every model id `models.download()` was called with, in order. */
 
   /** Every model id `models.cancel()` was called with, in order. */
@@ -413,6 +440,7 @@ export function installFakeApi(
     submittedSegments: [] as SubmittedSegment[],
     flushCompletes: [] as FlushComplete[],
     captureStateReports: [] as CaptureStateReport[],
+    transcriptionRetryCalls: 0,
     resolvePendingCalls: [] as { askId: string; decision: AskPendingDecision }[],
     transcriptionState: {
       status: "stopped",
@@ -423,6 +451,7 @@ export function installFakeApi(
       inFlight: false,
       speakingChannels: [],
       droppedCount: 0,
+      health: healthForStatus(initial.transcriptionState?.status ?? "stopped"),
       ...initial.transcriptionState,
     } as TranscriptionEngineState,
     llmModels: (initial.llmModels ?? []).map(completeLlmModelSeed),
@@ -482,6 +511,9 @@ export function installFakeApi(
     emitTranscriptionState: (nextState: TranscriptionEngineState): void => {
       state.transcriptionState = nextState;
       for (const listener of transcriptionStateListeners) listener(nextState);
+    },
+    emitPowerEvent: (event: PowerEvent): void => {
+      for (const listener of powerEventListeners) listener(event);
     },
     emitFlushRequest: (request: FlushRequest): void => {
       for (const listener of flushRequestListeners) listener(request);
@@ -543,6 +575,7 @@ export function installFakeApi(
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
+  const powerEventListeners = new Set<(event: PowerEvent) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
   const llmModelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
   const transcriptionModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
@@ -928,6 +961,14 @@ export function installFakeApi(
       },
       reportCaptureState: async (report) => {
         state.captureStateReports = [...state.captureStateReports, report];
+      },
+      onPowerEvent: (listener) => {
+        powerEventListeners.add(listener);
+        return () => powerEventListeners.delete(listener);
+      },
+      retry: async () => {
+        state.transcriptionRetryCalls += 1;
+        return true;
       },
       getReplayFixtures: async () => initial.replayFixtures ?? [],
       // Installed unless a test says otherwise, so every test that does not
