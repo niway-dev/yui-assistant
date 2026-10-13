@@ -2,9 +2,9 @@
  * What every `@tanstack/ai`-backed provider shares: translating `chat()`'s
  * AG-UI event stream into this product's own `ProviderStreamEvent` union, the
  * one safe tool, and the model chain that answers from the next model when one
- * fails or stays silent (ADR-0026's amendments). `gemini-provider.ts` and
- * `openai-provider.ts` each supply only their adapter and how to read a
- * failure.
+ * fails or stays silent (ADR-0026's amendments). `gemini-provider.ts`,
+ * `openai-provider.ts` and `anthropic-provider.ts` each supply only their
+ * adapter and how to read a failure.
  */
 
 import { searchProfileNotes } from "@invisible-assistant/overlay-core/profile-notes-tool";
@@ -149,7 +149,9 @@ export function toModelMessage(message: ProviderMessage): ModelMessage {
  * One `chat()` run on one adapter, as `ProviderStreamEvent`s. `onRunError`
  * receives the raw `RUN_ERROR` message (and code, when the adapter sends one)
  * and returns the message the caller should see instead, or `undefined` to
- * pass it through.
+ * pass it through. `systemPromptMetadata`, when given, travels with the
+ * system prompt (the stable prefix) for an adapter that reads per-prompt
+ * metadata — Anthropic's marks it with `cache_control` (ADR-0031).
  */
 export async function* runChat(
   adapter: AnyTextAdapter,
@@ -158,11 +160,16 @@ export async function* runChat(
   signal: AbortSignal | undefined,
   modelOptions?: Record<string, unknown>,
   onRunError?: (message: string, code: string | undefined) => string | undefined,
+  systemPromptMetadata?: Record<string, unknown>,
 ): AsyncGenerator<ProviderStreamEvent> {
   const stream = chat({
     adapter,
     ...(modelOptions ? { modelOptions } : {}),
-    systemPrompts: [request.systemPrompt],
+    systemPrompts: [
+      systemPromptMetadata
+        ? { content: request.systemPrompt, metadata: systemPromptMetadata }
+        : request.systemPrompt,
+    ],
     messages: request.messages.map(toModelMessage),
     tools,
     ...(signal ? { abortController: abortControllerFromSignal(signal) } : {}),

@@ -17,9 +17,11 @@ export const MAX_MESSAGE_CHARS = 300;
 export const MAX_STACK_CHARS = 4_000;
 
 /** Google API keys are `AIza` + 35 URL-safe characters. */
-// Google (`AIza…`) and OpenAI (`sk-…`, including `sk-proj-…`) API keys. An
-// OpenAI error can echo part of the key it rejected, so the provider's raw
-// message is not safe to log without this.
+// Google (`AIza…`), OpenAI (`sk-…`, including `sk-proj-…`) and Anthropic
+// (`sk-ant-api03-…`, ADR-0031) API keys. A provider error can echo part of the
+// key it rejected, so the provider's raw message is not safe to log without
+// this. Anthropic's keys need no pattern of their own: `-` and `_` are in the
+// class, so the `sk-` branch takes the whole key, not just its prefix.
 const API_KEY = /AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g;
 
 /**

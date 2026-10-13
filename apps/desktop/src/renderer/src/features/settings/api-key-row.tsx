@@ -14,7 +14,7 @@ export interface ApiKeyApi {
 
 export interface ApiKeyRowProps {
   /** Names the row (`api-key-row-<id>`), since two rows share every button label. */
-  id: "gemini" | "openai";
+  id: "gemini" | "openai" | "anthropic";
   api: ApiKeyApi;
   titleKey: MessageKey;
   hintKey: MessageKey;
@@ -26,7 +26,8 @@ export interface ApiKeyRowProps {
  * One provider's API key: paste and save it, or test and remove a stored one.
  * The verdict of one real call is stated where the key was pasted, because a
  * key can be well-formed and still refused; the provider's own message is
- * shown verbatim on failure. Gemini and OpenAI (ADR-0030) each get one.
+ * shown verbatim on failure. Gemini, OpenAI (ADR-0030) and Anthropic
+ * (ADR-0031) each get one.
  */
 export function ApiKeyRow({ id, api, titleKey, hintKey, focus = false }: ApiKeyRowProps) {
   const t = useTranslations();

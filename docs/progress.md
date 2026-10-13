@@ -7808,3 +7808,23 @@ deadline before Flash-Lite could start. ADR-0026 amended.
 - Log redaction strips OpenAI `sk-…` keys.
 
 **Not done:** falling back from one cloud provider to the other.
+
+## Anthropic as a third cloud reasoning provider (2026-10-13)
+
+**Status:** code done, unit-tested against the real adapter with a fake Messages
+client; not yet exercised against the live Anthropic API.
+
+- New `anthropic` reasoning mode (ADR-0031), added because the owner holds $200
+  of Anthropic API credits: `claude-sonnet-5-5`, falling back to
+  `claude-haiku-5-5`, through TanStack AI's official Anthropic adapter
+  (`@tanstack/ai-anthropic` 0.19.4, the newest compatible with `@tanstack/ai`
+  0.64.1), called directly. Key stored encrypted, with a Test button in
+  Settings; Home's Cloud side offers OpenAI, Anthropic and Gemini.
+- Effort maps to `output_config.effort` (`low` live, `medium` Explain); thinking
+  stays adaptive. The system prompt is sent with `cache_control` so the stable
+  prefix can be cached, which has not been measured yet (ADR-0007).
+- A redaction test proves `sk-ant-…` keys are stripped whole.
+
+**Not done:** falling back from one cloud provider to another; handling a
+`refusal` stop (the adapter reports it as a normal finish); measuring caching
+and first-word latency on the live API.

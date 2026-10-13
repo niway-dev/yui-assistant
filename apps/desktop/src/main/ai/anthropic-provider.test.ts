@@ -1,0 +1,311 @@
+import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
+import type { AnyTextAdapter, TextOptions } from "@tanstack/ai";
+import { EventType } from "@tanstack/ai";
+import {
+  createAnthropicChatWithClient,
+  type AnthropicMessagesClient,
+} from "@tanstack/ai-anthropic";
+import { describe, expect, it } from "vitest";
+import {
+  classifyAnthropicError,
+  createAnthropicProvider,
+  friendlyAnthropicError,
+} from "./anthropic-provider";
+
+type Script = { answer: string } | { error: string; code?: string };
+
+/**
+ * A stand-in for `@tanstack/ai-anthropic`'s adapter: answers or fails per
+ * model, and records the model options and system prompts each call received.
+ */
+function fakeAdapters(script: Record<string, Script>) {
+  const calls: Array<{ model: string; modelOptions: unknown; systemPrompts: unknown }> = [];
+  const createAdapter = (model: string): AnyTextAdapter =>
+    ({
+      kind: "text",
+      name: "anthropic",
+      model,
+      async *chatStream(options: TextOptions<Record<string, unknown>>) {
+        calls.push({
+          model,
+          modelOptions: options.modelOptions,
+          systemPrompts: options.systemPrompts,
+        });
+        const step = script[model] ?? { error: "unscripted model", code: "404" };
+        const base = { runId: "r", threadId: "t", model, timestamp: Date.now() };
+        if ("error" in step) {
+          yield {
+            ...base,
+            type: EventType.RUN_ERROR,
+            message: step.error,
+            code: step.code,
+            error: { message: step.error, code: step.code },
+          };
+          return;
+        }
+        yield { ...base, type: EventType.RUN_STARTED };
+        yield { ...base, type: EventType.TEXT_MESSAGE_START, messageId: "m", role: "assistant" };
+        yield {
+          ...base,
+          type: EventType.TEXT_MESSAGE_CONTENT,
+          messageId: "m",
+          delta: step.answer,
+          content: step.answer,
+        };
+        yield { ...base, type: EventType.TEXT_MESSAGE_END, messageId: "m" };
+        yield { ...base, type: EventType.RUN_FINISHED, finishReason: "stop" };
+      },
+      structuredOutput: () => {
+        throw new Error("unused");
+      },
+    }) as unknown as AnyTextAdapter;
+  return { createAdapter, calls };
+}
+
+/**
+ * The shape the Anthropic SDK gives a failed request: `<status> <body JSON>`
+ * as the message, and the HTTP status the adapter turns into `code`.
+ */
+function anthropicApiError(status: number, type: string, message: string): Error {
+  return Object.assign(
+    new Error(`${status} ${JSON.stringify({ type: "error", error: { type, message } })}`),
+    { status },
+  );
+}
+
+/**
+ * A stand-in for the Anthropic SDK's Messages client, under the real
+ * `@tanstack/ai-anthropic` adapter: it records each request body and streams
+ * one short text answer, so the test sees exactly what would reach Anthropic.
+ */
+function fakeMessagesClient(answer: string) {
+  const requests: Array<Record<string, unknown>> = [];
+  const client: AnthropicMessagesClient = {
+    beta: {
+      messages: {
+        create: (async (params: Record<string, unknown>) => {
+          requests.push(params);
+          return (async function* () {
+            yield {
+              type: "message_start",
+              message: { id: "msg", usage: { input_tokens: 10, output_tokens: 0 } },
+            };
+            yield {
+              type: "content_block_start",
+              index: 0,
+              content_block: { type: "text", text: "" },
+            };
+            yield {
+              type: "content_block_delta",
+              index: 0,
+              delta: { type: "text_delta", text: answer },
+            };
+            yield { type: "content_block_stop", index: 0 };
+            yield {
+              type: "message_delta",
+              delta: { stop_reason: "end_turn" },
+              usage: { input_tokens: 10, output_tokens: 3, cache_read_input_tokens: 900 },
+            };
+            yield { type: "message_stop" };
+          })();
+        }) as unknown as AnthropicMessagesClient["beta"]["messages"]["create"],
+      },
+    },
+  };
+  return { client, requests };
+}
+
+const request = {
+  model: "claude-sonnet-5-5",
+  systemPrompt: "instructions",
+  messages: [{ role: "user" as const, content: "How do you fetch in React?" }],
+  reasoningEffort: "low" as const,
+};
+
+function provider(createAdapter: (model: string) => AnyTextAdapter) {
+  return createAnthropicProvider({
+    apiKey: "sk-ant-unused",
+    profilesRoot: "/profiles",
+    profileSlug: "interview",
+    withProfileNotesTool: false,
+    createAdapter,
+  });
+}
+
+describe("createAnthropicProvider (ADR-0031)", () => {
+  it("answers on Sonnet, passes the effort through and marks the system prompt cacheable", async () => {
+    const { createAdapter, calls } = fakeAdapters({
+      "claude-sonnet-5-5": { answer: "Use fetch in useEffect." },
+    });
+
+    const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
+
+    expect(response.text).toBe("Use fetch in useEffect.");
+    expect(calls).toEqual([
+      {
+        model: "claude-sonnet-5-5",
+        modelOptions: { output_config: { effort: "low" } },
+        systemPrompts: [
+          { content: "instructions", metadata: { cache_control: { type: "ephemeral" } } },
+        ],
+      },
+    ]);
+  });
+
+  it("leaves the effort to Anthropic's own default when the request names none", async () => {
+    const { createAdapter, calls } = fakeAdapters({ "claude-sonnet-5-5": { answer: "recap" } });
+
+    await collectProviderResponse(
+      provider(createAdapter).sendToProvider({ ...request, reasoningEffort: undefined }),
+    );
+
+    expect(calls[0]?.modelOptions).toBeUndefined();
+  });
+
+  it("answers from Haiku when Sonnet is overloaded", async () => {
+    const { createAdapter, calls } = fakeAdapters({
+      "claude-sonnet-5-5": {
+        error: '529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+        code: "529",
+      },
+      "claude-haiku-5-5": { answer: "answered by Haiku" },
+    });
+
+    const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
+
+    expect(response.text).toBe("answered by Haiku");
+    expect(calls.map((c) => c.model)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
+  });
+
+  it("shows a friendly sentence, never Anthropic's raw message, and does not retry a bad key", async () => {
+    const { createAdapter, calls } = fakeAdapters({
+      "claude-sonnet-5-5": {
+        error:
+          '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}',
+        code: "401",
+      },
+    });
+
+    await expect(
+      collectProviderResponse(provider(createAdapter).sendToProvider(request)),
+    ).rejects.toThrow("Anthropic rejected the API key. Check it in Settings.");
+    expect(calls.map((c) => c.model)).toEqual(["claude-sonnet-5-5"]);
+  });
+
+  it("through the real adapter, sends the system prompt with cache_control and the effort under output_config", async () => {
+    const { client, requests } = fakeMessagesClient("ok");
+    const createAdapter = (model: string): AnyTextAdapter =>
+      createAnthropicChatWithClient(
+        model as Parameters<typeof createAnthropicChatWithClient>[0],
+        client,
+      );
+
+    const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
+
+    expect(response.text).toBe("ok");
+    expect(response.usage).toMatchObject({ cachedTokens: 900 });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      model: "claude-sonnet-5-5",
+      system: [{ type: "text", text: "instructions", cache_control: { type: "ephemeral" } }],
+      output_config: { effort: "low" },
+      stream: true,
+    });
+    // Thinking is left to the model's adaptive default: Sonnet 5.5 rejects
+    // `{ type: "disabled" }` and every manual budget with a 400.
+    expect(requests[0]).not.toHaveProperty("thinking");
+  });
+
+  it("through the real adapter, reads an SDK error's status and body as a model failure", async () => {
+    let attempts = 0;
+    const failing: AnthropicMessagesClient = {
+      beta: {
+        messages: {
+          create: (async () => {
+            attempts += 1;
+            throw anthropicApiError(529, "overloaded_error", "Overloaded");
+          }) as unknown as AnthropicMessagesClient["beta"]["messages"]["create"],
+        },
+      },
+    };
+    const createAdapter = (model: string): AnyTextAdapter =>
+      createAnthropicChatWithClient(
+        model as Parameters<typeof createAnthropicChatWithClient>[0],
+        failing,
+      );
+
+    await expect(
+      collectProviderResponse(provider(createAdapter).sendToProvider(request)),
+    ).rejects.toThrow("Anthropic is unavailable right now. Try again in a moment.");
+    // Sonnet, then Haiku: an overload is worth trying the next model for.
+    expect(attempts).toBe(2);
+  });
+});
+
+describe("classifyAnthropicError / friendlyAnthropicError", () => {
+  it("tells model-level failures apart from ones every model would share", () => {
+    expect(
+      classifyAnthropicError(
+        '429 {"type":"error","error":{"type":"rate_limit_error","message":"Number of request tokens has exceeded your per-minute rate limit"}}',
+        "429",
+      ),
+    ).toBe("rate-limited");
+    expect(
+      classifyAnthropicError(
+        '404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-9"}}',
+        "404",
+      ),
+    ).toBe("retired");
+    expect(
+      classifyAnthropicError(
+        '529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+        "529",
+      ),
+    ).toBe("overloaded");
+    expect(
+      classifyAnthropicError(
+        '500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}',
+        "500",
+      ),
+    ).toBe("overloaded");
+    expect(
+      classifyAnthropicError(
+        '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}',
+        "401",
+      ),
+    ).toBe("other");
+    expect(
+      classifyAnthropicError(
+        '400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long"}}',
+        "400",
+      ),
+    ).toBe("other");
+  });
+
+  it("names a rejected key, whatever the classification", () => {
+    expect(friendlyAnthropicError("other", "authentication_error: invalid x-api-key", "401")).toBe(
+      "Anthropic rejected the API key. Check it in Settings.",
+    );
+  });
+
+  it("never offers 'try again' for a model that does not exist", () => {
+    expect(friendlyAnthropicError("retired", "not_found_error", "404")).toBe(
+      "This Anthropic model is not available. Update the app to use a current model.",
+    );
+  });
+
+  it("names spent credits, which Anthropic reports as a 400 rather than a rate limit", () => {
+    const raw =
+      '400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}';
+    expect(classifyAnthropicError(raw, "400")).toBe("other");
+    expect(friendlyAnthropicError("other", raw, "400")).toBe(
+      "Your Anthropic credit balance is too low. Check your plan and billing.",
+    );
+  });
+
+  it("points a rate limit at the plan and billing", () => {
+    expect(friendlyAnthropicError("rate-limited", "rate_limit_error", "429")).toBe(
+      "Anthropic has reached its request limit. Try again shortly, or check your plan and billing.",
+    );
+  });
+});

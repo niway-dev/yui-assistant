@@ -229,6 +229,11 @@ const api: DesktopApi = {
       ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiSetKey, apiKey),
     openaiClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiClearKey),
     openaiVerifyKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiVerifyKey),
+    anthropicHasKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsAnthropicHasKey),
+    anthropicSetKey: (apiKey: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.credentialsAnthropicSetKey, apiKey),
+    anthropicClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsAnthropicClearKey),
+    anthropicVerifyKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsAnthropicVerifyKey),
   },
   session: {
     getCurrent: () => ipcRenderer.invoke(IPC_CHANNELS.sessionGetCurrent),

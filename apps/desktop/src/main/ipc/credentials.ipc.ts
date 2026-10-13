@@ -1,6 +1,8 @@
 import { ipcMain } from "electron";
+import { createAnthropicChat } from "@tanstack/ai-anthropic";
 import { createOpenaiChat } from "@tanstack/ai-openai";
 import {
+  DEFAULT_ANTHROPIC_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_OPENAI_MODEL_ID,
 } from "@invisible-assistant/overlay-core/reasoning-selection";
@@ -10,6 +12,7 @@ import type { CredentialsStore } from "../ai/credentials-store";
 import { createGeminiSdkClient } from "../ai/gemini-sdk-client";
 import type { GeminiSdkClient } from "../ai/gemini-sdk-types";
 import { verifyGeminiKey } from "../ai/verify-gemini-key";
+import { verifyAnthropicKey } from "../ai/verify-anthropic-key";
 import { verifyOpenaiKey } from "../ai/verify-openai-key";
 import type { AnyTextAdapter } from "@tanstack/ai";
 
@@ -18,6 +21,8 @@ export interface RegisterCredentialsIpcOptions {
   createClient?: (apiKey: string) => GeminiSdkClient;
   /** Same idea for OpenAI: tests inject a fake adapter so no key reaches OpenAI. */
   createOpenaiAdapter?: (apiKey: string, model: string) => AnyTextAdapter;
+  /** Same idea for Anthropic (ADR-0031). */
+  createAnthropicAdapter?: (apiKey: string, model: string) => AnyTextAdapter;
 }
 
 /**
@@ -78,6 +83,33 @@ export function registerCredentialsIpc(
             apiKey,
           ),
         DEFAULT_OPENAI_MODEL_ID,
+      );
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.credentialsAnthropicHasKey, () => store.hasAnthropicApiKey());
+
+  ipcMain.handle(IPC_CHANNELS.credentialsAnthropicSetKey, (_event, apiKey: unknown) => {
+    if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
+      throw new Error("credentials:anthropic-set-key expects a non-empty string");
+    }
+    return store.setAnthropicApiKey(apiKey.trim());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.credentialsAnthropicClearKey, () => store.clearAnthropicApiKey());
+
+  ipcMain.handle(
+    IPC_CHANNELS.credentialsAnthropicVerifyKey,
+    async (): Promise<GeminiKeyVerification> => {
+      const apiKey = await store.getAnthropicApiKey();
+      if (!apiKey) return { ok: false, message: "No Anthropic API key is stored on this Mac." };
+      return verifyAnthropicKey(
+        options.createAnthropicAdapter?.(apiKey, DEFAULT_ANTHROPIC_MODEL_ID) ??
+          createAnthropicChat(
+            DEFAULT_ANTHROPIC_MODEL_ID as Parameters<typeof createAnthropicChat>[0],
+            apiKey,
+          ),
+        DEFAULT_ANTHROPIC_MODEL_ID,
       );
     },
   );

@@ -382,6 +382,26 @@ describe("SettingsPage", () => {
       await waitFor(() => expect(screen.getByLabelText("Gemini API key")).toHaveFocus());
       expect(scrollIntoView).toHaveBeenCalled();
     });
+
+    it("has its own Anthropic key row that saves, tests and lands focused (ADR-0031)", async () => {
+      const user = userEvent.setup();
+      Element.prototype.scrollIntoView = vi.fn();
+      const state = installFakeApi({ anthropicHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} focusSection="anthropicKey" />,
+        settings(),
+      );
+
+      await waitFor(() => expect(screen.getByLabelText("Anthropic API key")).toHaveFocus());
+      const row = screen.getByTestId("api-key-row-anthropic");
+      await user.type(screen.getByLabelText("Anthropic API key"), "sk-ant-fake");
+      await user.click(within(row).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(within(row).getByText("Set")).toBeInTheDocument());
+      expect(state.anthropicHasKey).toBe(true);
+
+      await user.click(within(row).getByRole("button", { name: "Test" }));
+      expect(await within(row).findByRole("status")).toHaveTextContent("Works · claude-sonnet-5-5");
+    });
   });
 
   describe("permissions section", () => {

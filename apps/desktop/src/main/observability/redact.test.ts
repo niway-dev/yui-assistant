@@ -91,6 +91,17 @@ describe("redactMessage", () => {
     );
   });
 
+  it("strips an Anthropic key whole, not only its sk- head (ADR-0031)", () => {
+    expect(
+      redactMessage(
+        "invalid x-api-key sk-ant-api03-AbC_dEf-123456789xyzXYZ-0987654321_abcdefAA rejected",
+        HOME,
+      ),
+    ).toBe("invalid x-api-key [redacted] rejected");
+    const out = redactFields({ reason: "sk-ant-api03-AbC_dEf-123456789xyz" }, HOME)!;
+    expect(out.reason).toBe("[redacted]");
+  });
+
   it("truncates past its cap and keeps the head", () => {
     const message = "y".repeat(50);
     const truncated = redactMessage(message, HOME, 10);

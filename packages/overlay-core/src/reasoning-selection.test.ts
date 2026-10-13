@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANTHROPIC_FALLBACK_MODEL_IDS,
+  DEFAULT_ANTHROPIC_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
   isReasoningMode,
   isRetiredTranscriptionMode,
+  anthropicModelChain,
   isTranscriptionMode,
   migrateTranscriptionMode,
+  resolveAnthropicModelId,
   resolveGeminiModelId,
   resolveReasoningMode,
   resolveTranscriptionMode,
@@ -109,6 +113,29 @@ describe("reasoning-selection (D12/D14 — two independent axes plus the per-pro
     });
   });
 
+  describe("the anthropic mode (ADR-0031)", () => {
+    it("runs Claude Sonnet 5.5 by default and falls back to Claude Haiku 5.5", () => {
+      expect(DEFAULT_ANTHROPIC_MODEL_ID).toBe("claude-sonnet-5-5");
+      expect(ANTHROPIC_FALLBACK_MODEL_IDS).toEqual(["claude-haiku-5-5"]);
+      expect(anthropicModelChain("claude-sonnet-5-5")).toEqual([
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+      ]);
+    });
+
+    it("does not try the requested model twice when it is already the fallback", () => {
+      expect(anthropicModelChain("claude-haiku-5-5")).toEqual(["claude-haiku-5-5"]);
+    });
+
+    it("takes only a claude-* profile override, trimmed; anything else falls back to the default", () => {
+      expect(resolveAnthropicModelId("  claude-opus-5-5 ")).toBe("claude-opus-5-5");
+      expect(resolveAnthropicModelId("gemini-3.5-flash")).toBe(DEFAULT_ANTHROPIC_MODEL_ID);
+      expect(resolveAnthropicModelId("gpt-6-sol")).toBe(DEFAULT_ANTHROPIC_MODEL_ID);
+      expect(resolveAnthropicModelId(null)).toBe(DEFAULT_ANTHROPIC_MODEL_ID);
+      expect(resolveAnthropicModelId("   ")).toBe(DEFAULT_ANTHROPIC_MODEL_ID);
+    });
+  });
+
   describe("type guards", () => {
     it("isTranscriptionMode/isReasoningMode accept only the closed set of values", () => {
       expect(isTranscriptionMode("local-parakeet")).toBe(true);
@@ -120,6 +147,7 @@ describe("reasoning-selection (D12/D14 — two independent axes plus the per-pro
 
       expect(isReasoningMode("gemini")).toBe(true);
       expect(isReasoningMode("local-llama")).toBe(true);
+      expect(isReasoningMode("anthropic")).toBe(true);
       expect(isReasoningMode("something-else")).toBe(false);
     });
   });

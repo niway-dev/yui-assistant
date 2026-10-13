@@ -72,7 +72,7 @@ export function migrateTranscriptionMode(value: unknown): {
   };
 }
 
-export const REASONING_MODES = ["gemini", "openai", "local-llama"] as const;
+export const REASONING_MODES = ["gemini", "openai", "anthropic", "local-llama"] as const;
 export type ReasoningMode = (typeof REASONING_MODES)[number];
 
 export function isTranscriptionMode(value: unknown): value is TranscriptionMode {
@@ -221,6 +221,37 @@ export function openaiModelChain(requested: string): string[] {
 export function resolveOpenaiModelId(profileModelOverride: string | null | undefined): string {
   const trimmed = profileModelOverride?.trim();
   return trimmed && /^gpt-/i.test(trimmed) ? trimmed : DEFAULT_OPENAI_MODEL_ID;
+}
+
+/**
+ * Used whenever the `anthropic` mode is chosen and a profile does not override
+ * the model with a `claude-*` id. Claude Sonnet 5.5, Anthropic's everyday
+ * model, at $2 / $10 per million input / output tokens; added because the
+ * owner holds Anthropic API credits already paid for (2026-10-13). Decision
+ * record: ADR-0031.
+ */
+export const DEFAULT_ANTHROPIC_MODEL_ID = "claude-sonnet-5-5";
+
+/**
+ * Tried after the requested Anthropic model, under the same rules as
+ * {@link GEMINI_FALLBACK_MODEL_IDS}. Claude Haiku 5.5 is the faster, cheaper
+ * sibling of Sonnet ($0.10 / $0.50 for prompts up to 100K tokens), so it
+ * answers when Sonnet is overloaded or slow.
+ */
+export const ANTHROPIC_FALLBACK_MODEL_IDS: readonly string[] = ["claude-haiku-5-5"];
+
+export function anthropicModelChain(requested: string): string[] {
+  return [requested, ...ANTHROPIC_FALLBACK_MODEL_IDS.filter((id) => id !== requested)];
+}
+
+/**
+ * Same rule as {@link resolveOpenaiModelId}: only a `claude-*` id is taken as
+ * an Anthropic override; anything else falls back to the default rather than
+ * reaching Anthropic as a model it cannot serve.
+ */
+export function resolveAnthropicModelId(profileModelOverride: string | null | undefined): string {
+  const trimmed = profileModelOverride?.trim();
+  return trimmed && /^claude-/i.test(trimmed) ? trimmed : DEFAULT_ANTHROPIC_MODEL_ID;
 }
 
 /** D12: "Model selectable per profile" — an override wins over the shipped default whenever it is a real, non-blank value. */

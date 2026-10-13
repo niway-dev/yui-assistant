@@ -150,6 +150,11 @@ export const IPC_CHANNELS = {
   credentialsOpenaiSetKey: "credentials:openai-set-key",
   credentialsOpenaiClearKey: "credentials:openai-clear-key",
   credentialsOpenaiVerifyKey: "credentials:openai-verify-key",
+  /** The Anthropic key's counterparts of the same four channels (ADR-0031). */
+  credentialsAnthropicHasKey: "credentials:anthropic-has-key",
+  credentialsAnthropicSetKey: "credentials:anthropic-set-key",
+  credentialsAnthropicClearKey: "credentials:anthropic-clear-key",
+  credentialsAnthropicVerifyKey: "credentials:anthropic-verify-key",
   /**
    * Session lifecycle and the post-session digest loop
    * (`docs/execution-plan.md` Phase 9; D17/D24/D26). Replaces Phase 7's
