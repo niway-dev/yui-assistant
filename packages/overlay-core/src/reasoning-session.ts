@@ -17,7 +17,8 @@
  * This is also the *one and only place* that decides which builder a
  * resolved mode reaches: `reasoningMode === "local-llama"` always means
  * `deps.buildLocalPort`, `"gemini"` always means `deps.buildGeminiPort`,
- * `"openai"` always means `deps.buildOpenaiPort` —
+ * `"openai"` always means `deps.buildOpenaiPort`, `"anthropic"` always means
+ * `deps.buildAnthropicPort` —
  * nothing calling this module ever re-derives that routing itself. This
  * module has no notion of *which* local model to run (that lives in the
  * app's own catalog, outside this pure package), so `buildLocalPort`
@@ -41,6 +42,7 @@
 import { resolveReasoningAccess } from "./confidential-policy";
 import type { ReasoningAccessToken } from "./confidential-policy";
 import {
+  resolveAnthropicModelId,
   resolveGeminiModelId,
   resolveOpenaiModelId,
   resolveReasoningMode,
@@ -82,6 +84,13 @@ export interface ReasoningSessionDeps {
    * allowed a cloud call, and only for the `"openai"` mode.
    */
   buildOpenaiPort: (token: ReasoningAccessToken, modelId: string) => ProviderPort;
+  /**
+   * Constructs the Anthropic-backed `ProviderPort` (ADR-0031), under the same
+   * guarantee as `buildGeminiPort`: reached only once
+   * {@link resolveReasoningAccess} allowed a cloud call, and only for the
+   * `"anthropic"` mode.
+   */
+  buildAnthropicPort: (token: ReasoningAccessToken, modelId: string) => ProviderPort;
   /**
    * Constructs the real, `llama-server`-backed local `ProviderPort` and
    * names the model id it runs. Invoked *only* when
@@ -138,6 +147,12 @@ export function createReasoningProvider(
   if (reasoningMode === "openai") {
     const modelId = resolveOpenaiModelId(profile.model);
     const port = deps.buildOpenaiPort(access.token, modelId);
+    return { ok: true, port, modelId, reasoningMode };
+  }
+
+  if (reasoningMode === "anthropic") {
+    const modelId = resolveAnthropicModelId(profile.model);
+    const port = deps.buildAnthropicPort(access.token, modelId);
     return { ok: true, port, modelId, reasoningMode };
   }
 

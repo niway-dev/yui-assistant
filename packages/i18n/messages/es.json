@@ -104,7 +104,10 @@
     "geminiApiKeyWorks": "Funciona · {model}",
     "reasoningModeOpenai": "OpenAI (nube)",
     "openaiApiKeyTitle": "Clave de API de OpenAI",
-    "openaiApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a OpenAI al probar la clave o hacer una pregunta."
+    "openaiApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a OpenAI al probar la clave o hacer una pregunta.",
+    "reasoningModeAnthropic": "Anthropic (nube)",
+    "anthropicApiKeyTitle": "Clave de API de Anthropic",
+    "anthropicApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a Anthropic al probar la clave o hacer una pregunta."
   },
   "models": {
     "title": "Modelo de transcripción",
@@ -455,7 +458,9 @@
     "hiddenFromCapture": "Oculto para las capturas de pantalla",
     "visibleToCapture": "Visible para las capturas de pantalla",
     "answerOpenai": "OpenAI · GPT-6 Sol",
-    "answerNoOpenaiKey": "Aún no hay clave de OpenAI en este Mac."
+    "answerNoOpenaiKey": "Aún no hay clave de OpenAI en este Mac.",
+    "answerAnthropic": "Anthropic · Claude Sonnet 5.5",
+    "answerNoAnthropicKey": "Aún no hay clave de Anthropic en este Mac."
   },
   "widget": {
     "pause": "Pausar",

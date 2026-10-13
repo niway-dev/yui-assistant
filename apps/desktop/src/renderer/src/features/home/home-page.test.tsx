@@ -160,11 +160,12 @@ describe("HomePage", () => {
       expect(screen.getByText(t.cloudHint)).toBeInTheDocument();
 
       const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
-      // The Cloud side offers both cloud providers (ADR-0030), keeping Gemini
-      // selected because that is what Cloud wrote.
-      expect(within(select).getAllByRole("option")).toHaveLength(2);
+      // The Cloud side offers every cloud provider (ADR-0030, ADR-0031),
+      // keeping Gemini selected because that is what Cloud wrote.
+      expect(within(select).getAllByRole("option")).toHaveLength(3);
       expect(within(select).getByText(t.answerGemini)).toBeInTheDocument();
       expect(within(select).getByText(t.answerOpenai)).toBeInTheDocument();
+      expect(within(select).getByText(t.answerAnthropic)).toBeInTheDocument();
       expect(select.value).toBe("gemini");
     });
 
@@ -182,6 +183,34 @@ describe("HomePage", () => {
       await waitFor(() => expect(state.settings.reasoningMode).toBe("openai"));
       await user.click(await screen.findByRole("button", { name: t.answerAddKey }));
       expect(onOpenSettings).toHaveBeenCalledWith("openaiKey");
+    });
+
+    it("picking Anthropic on the Cloud side writes reasoningMode anthropic and points a missing key at Settings", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: true, anthropicHasKey: false });
+      const { onOpenSettings } = renderHome(
+        {},
+        { settings: { ...DEFAULT_SETTINGS, reasoningMode: "gemini" } },
+      );
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      await user.selectOptions(select, "anthropic");
+
+      await waitFor(() => expect(state.settings.reasoningMode).toBe("anthropic"));
+      expect(screen.getByText(t.answerNoAnthropicKey, { exact: false })).toBeInTheDocument();
+      await user.click(await screen.findByRole("button", { name: t.answerAddKey }));
+      expect(onOpenSettings).toHaveBeenCalledWith("anthropicKey");
+    });
+
+    it("says nothing about a key when Anthropic is picked and one is stored", async () => {
+      installFakeApi({ anthropicHasKey: true });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, reasoningMode: "anthropic" } });
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      expect(select.value).toBe("anthropic");
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: t.answerAddKey })).not.toBeInTheDocument(),
+      );
     });
 
     // P2-b/ADR-0015: a profile's own local `model:` override beats the

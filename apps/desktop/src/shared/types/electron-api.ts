@@ -272,6 +272,11 @@ export interface DesktopApi {
     openaiClearKey(): Promise<void>;
     /** The same one minimal real call, against OpenAI's default model (ADR-0030). */
     openaiVerifyKey(): Promise<GeminiKeyVerification>;
+    anthropicHasKey(): Promise<boolean>;
+    anthropicSetKey(apiKey: string): Promise<void>;
+    anthropicClearKey(): Promise<void>;
+    /** The same one minimal real call, against Anthropic's default model with a tiny output ceiling (ADR-0031). */
+    anthropicVerifyKey(): Promise<GeminiKeyVerification>;
   };
   /**
    * Session lifecycle and the post-session digest loop

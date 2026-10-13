@@ -43,9 +43,14 @@ interface CredentialsFileShape {
   geminiApiKeyEncryptedBase64?: string;
   /** Same encoding, for the OpenAI key (ADR-0030). */
   openaiApiKeyEncryptedBase64?: string;
+  /** Same encoding, for the Anthropic key (ADR-0031). */
+  anthropicApiKeyEncryptedBase64?: string;
 }
 
-type KeyField = "geminiApiKeyEncryptedBase64" | "openaiApiKeyEncryptedBase64";
+type KeyField =
+  | "geminiApiKeyEncryptedBase64"
+  | "openaiApiKeyEncryptedBase64"
+  | "anthropicApiKeyEncryptedBase64";
 
 function isEnoent(error: unknown): boolean {
   return (
@@ -120,6 +125,25 @@ export class CredentialsStore {
   async hasOpenaiApiKey(): Promise<boolean> {
     const data = await this.readFileOrDefault();
     return Boolean(data.openaiApiKeyEncryptedBase64);
+  }
+
+  async getAnthropicApiKey(): Promise<string | null> {
+    return this.getKey("anthropicApiKeyEncryptedBase64");
+  }
+
+  async setAnthropicApiKey(apiKey: string): Promise<void> {
+    await this.setKey("anthropicApiKeyEncryptedBase64", apiKey);
+  }
+
+  async clearAnthropicApiKey(): Promise<void> {
+    const data = await this.readFileOrDefault();
+    delete data.anthropicApiKeyEncryptedBase64;
+    await this.writeFileAtomic(data);
+  }
+
+  async hasAnthropicApiKey(): Promise<boolean> {
+    const data = await this.readFileOrDefault();
+    return Boolean(data.anthropicApiKeyEncryptedBase64);
   }
 
   /** The Gemini getter's contract, for any stored key. */

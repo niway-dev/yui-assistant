@@ -54,6 +54,7 @@ const TRANSCRIPTION_MODE_LABEL = {
 const REASONING_MODE_LABEL = {
   gemini: "settings.reasoningModeGemini",
   openai: "settings.reasoningModeOpenai",
+  anthropic: "settings.reasoningModeAnthropic",
   "local-llama": "settings.reasoningModeLocalLlama",
 } as const;
 
@@ -86,12 +87,13 @@ const GROUP_LABEL_KEY: Record<SettingsGroup, MessageKey> = {
 };
 
 /** A row another screen can send a person straight to — Home's "Add a key" names the Gemini key row. */
-export type SettingsSection = "geminiKey" | "openaiKey";
+export type SettingsSection = "geminiKey" | "openaiKey" | "anthropicKey";
 
 /** The group each linkable row lives in — the link must open it before it can scroll to it. */
 const SECTION_GROUP: Record<SettingsSection, SettingsGroup> = {
   geminiKey: "reasoning",
   openaiKey: "reasoning",
+  anthropicKey: "reasoning",
 };
 
 /** Built once at module scope, so `ApiKeyRow`'s effect does not re-run on every render. */
@@ -107,6 +109,13 @@ const OPENAI_KEY_API: ApiKeyApi = {
   setKey: (apiKey) => window.api.credentials.openaiSetKey(apiKey),
   clearKey: () => window.api.credentials.openaiClearKey(),
   verifyKey: () => window.api.credentials.openaiVerifyKey(),
+};
+
+const ANTHROPIC_KEY_API: ApiKeyApi = {
+  hasKey: () => window.api.credentials.anthropicHasKey(),
+  setKey: (apiKey) => window.api.credentials.anthropicSetKey(apiKey),
+  clearKey: () => window.api.credentials.anthropicClearKey(),
+  verifyKey: () => window.api.credentials.anthropicVerifyKey(),
 };
 
 export interface SettingsPageProps {
@@ -413,6 +422,13 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 titleKey="settings.openaiApiKeyTitle"
                 hintKey="settings.openaiApiKeyHint"
                 focus={focusSection === "openaiKey"}
+              />
+              <ApiKeyRow
+                id="anthropic"
+                api={ANTHROPIC_KEY_API}
+                titleKey="settings.anthropicApiKeyTitle"
+                hintKey="settings.anthropicApiKeyHint"
+                focus={focusSection === "anthropicKey"}
               />
             </Card>
 

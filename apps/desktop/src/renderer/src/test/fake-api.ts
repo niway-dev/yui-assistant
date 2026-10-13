@@ -197,6 +197,7 @@ export function installFakeApi(
     recapAlreadyRunning?: boolean;
     geminiHasKey?: boolean;
     openaiHasKey?: boolean;
+    anthropicHasKey?: boolean;
     /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-3.5-flash`; with no key set the fake answers the same "no key stored" line main does. */
     geminiVerifyResult?: GeminiKeyVerification;
     /**
@@ -284,6 +285,7 @@ export function installFakeApi(
   emitAnalyzeScreen: () => void;
   geminiHasKey: boolean;
   openaiHasKey: boolean;
+  anthropicHasKey: boolean;
   /** `null` when no session is active — mutate directly, or use `session.start()`/`session.close()` through the fake API itself. */
   currentSession: CurrentSession | null;
   /** The settings `session.start()` uses whenever its caller omits `settings` — the same defaults a seeded `currentSession` is completed with. */
@@ -390,6 +392,7 @@ export function installFakeApi(
     cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
     openaiHasKey: initial.openaiHasKey ?? false,
+    anthropicHasKey: initial.anthropicHasKey ?? false,
     defaultSessionSettings: DEFAULT_SESSION_SETTINGS,
     currentSession: initial.currentSession
       ? ({
@@ -980,6 +983,17 @@ export function installFakeApi(
         state.openaiHasKey
           ? { ok: true as const, model: "gpt-6-sol" }
           : { ok: false as const, message: "No OpenAI API key is stored on this Mac." },
+      anthropicHasKey: async () => state.anthropicHasKey,
+      anthropicSetKey: async () => {
+        state.anthropicHasKey = true;
+      },
+      anthropicClearKey: async () => {
+        state.anthropicHasKey = false;
+      },
+      anthropicVerifyKey: async () =>
+        state.anthropicHasKey
+          ? { ok: true as const, model: "claude-sonnet-5-5" }
+          : { ok: false as const, message: "No Anthropic API key is stored on this Mac." },
     },
     session: {
       getCurrent: async () => state.currentSession,
