@@ -1209,3 +1209,94 @@ describe("registerAskIpc — terminal discipline (spec D5, D6)", () => {
     await expect(askIpc.abortAll({ waitMs: 20 })).resolves.toBeUndefined();
   });
 });
+
+/** Spec D11: batch deltas in main, and send them only to the window that renders them. */
+describe("registerAskIpc — delta batching and routing (spec D11)", () => {
+  function fakeWindow(
+    name: string,
+    log: Array<{ window: string; channel: string; payload: unknown }>,
+  ) {
+    return {
+      isDestroyed: () => false,
+      webContents: {
+        isDestroyed: () => false,
+        send: (channel: string, payload: unknown) => log.push({ window: name, channel, payload }),
+      },
+    } as unknown as InstanceType<typeof BrowserWindow>;
+  }
+
+  function depsWith(port: unknown): AskSessionDeps {
+    return {
+      profilesRoot,
+      eventLog: fakeEventLog(),
+      resolveProvider: fakeAskProviderResolver(async () => ({
+        ok: true,
+        modelId: "gemini-2.5-flash",
+        reasoningMode: "gemini",
+        port: port as never,
+      })),
+      readScreenshotAsDataUrl: async () => null,
+      getLocale: () => "en",
+      getSessionDir: () => null,
+    };
+  }
+
+  const WORDS = Array.from({ length: 40 }, (_, i) => `word${i} `);
+  const manyDeltas = {
+    sendToProvider: () =>
+      (async function* () {
+        for (const word of WORDS) yield { type: "text-delta" as const, text: word };
+        yield {
+          type: "done" as const,
+          model: "gemini-2.5-flash",
+          text: WORDS.join(""),
+          finishReason: "stop" as const,
+        };
+      })(),
+  };
+
+  function eventsFor(
+    log: Array<{ window: string; channel: string; payload: unknown }>,
+    window: string,
+  ): AskStreamEvent[] {
+    return log
+      .filter((entry) => entry.window === window && entry.channel === IPC_CHANNELS.askChunk)
+      .map((entry) => (entry.payload as { event: AskStreamEvent }).event);
+  }
+
+  it("coalesces deltas, keeping their order and text, and the terminal last (I3)", async () => {
+    const log: Array<{ window: string; channel: string; payload: unknown }> = [];
+    const panel = fakeWindow("panel", log);
+    vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([panel]);
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    registerAskIpc({ getPanelWindow: () => panel, askSessionDeps: depsWith(manyDeltas) });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "q" });
+    await vi.waitFor(() => expect(eventsFor(log, "panel").at(-1)?.type).toBe("done"));
+
+    const events = eventsFor(log, "panel");
+    const deltas = events.filter((event) => event.type === "text-delta");
+    expect(deltas.length).toBeLessThan(WORDS.length);
+    expect(deltas.map((event) => (event as { text: string }).text).join("")).toBe(WORDS.join(""));
+    expect(events.at(-1)).toMatchObject({ type: "done", text: WORDS.join("") });
+    expect(events.slice(0, -1).every((event) => event.type === "text-delta")).toBe(true);
+  });
+
+  it("sends deltas only to the panel; every window gets the first event and the terminal", async () => {
+    const log: Array<{ window: string; channel: string; payload: unknown }> = [];
+    const panel = fakeWindow("panel", log);
+    const widget = fakeWindow("widget", log);
+    vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([panel, widget]);
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    registerAskIpc({ getPanelWindow: () => panel, askSessionDeps: depsWith(manyDeltas) });
+
+    await invoke("ask:ask", { profileSlug: profile.slug, question: "q" });
+    await vi.waitFor(() => expect(eventsFor(log, "widget").at(-1)?.type).toBe("done"));
+
+    expect(eventsFor(log, "widget")).toEqual([
+      { type: "text-delta", text: WORDS[0] },
+      expect.objectContaining({ type: "done" }),
+    ]);
+    expect(eventsFor(log, "panel").length).toBeGreaterThan(2);
+  });
+});

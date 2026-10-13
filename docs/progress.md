@@ -8012,3 +8012,24 @@ Seventh PR of `docs/specs/2026-10-13-answer-stream-reliability.md` (item D10).
   it was aborted.
 - `SessionManager` owns one controller per detached digest run and
   `abortDigests()` stops them; app quit calls it.
+
+## Answer stream reliability, PR 8: render cost of a streamed answer (2026-10-13)
+
+**Status:** code done, unit-tested; not yet checked live (spec §6 item 9: a
+long answer streams smoothly and typing in the composer does not lag).
+
+Eighth and last PR of `docs/specs/2026-10-13-answer-stream-reliability.md`
+(item D11).
+
+- Main coalesces consecutive text deltas and flushes every 50 ms, or at once
+  before any other event; the first word still goes out immediately. A batch
+  is the concatenation of its deltas, so `done.text` still equals what was
+  shown.
+- Deltas and tool events go to the panel window only; every window still gets
+  a run's first event and its terminal, which is all the widget reads. With
+  no panel window, everything goes to every window as before.
+- Measured before memoising: a jsdom baseline test streams a 2,000-word answer
+  in 100 batches into a 20-row thread. It took ~540 ms in total (~5 ms per
+  update, well inside the 50 ms batch interval), and only the streaming row
+  re-rendered, so `AnswerMarkdown` was not split into memoised blocks. The
+  test keeps that baseline with a loose ceiling.

@@ -86,8 +86,9 @@ function safeBroadcast(
   channel: string,
   payload: unknown,
   onFailure: (error: unknown) => void,
+  windows: readonly BrowserWindow[] = BrowserWindow.getAllWindows(),
 ): void {
-  for (const window of BrowserWindow.getAllWindows()) {
+  for (const window of windows) {
     try {
       if (window.isDestroyed() || window.webContents.isDestroyed()) continue;
       window.webContents.send(channel, payload);
@@ -95,6 +96,18 @@ function safeBroadcast(
       onFailure(error);
     }
   }
+}
+
+/**
+ * How long consecutive text deltas are coalesced in main before one batch is
+ * sent (spec D11): the AI SDK's own UI throttle default. A batch is the
+ * concatenation of its deltas, so what is shown is unchanged (spec I3).
+ */
+export const DELTA_BATCH_MS = 50;
+
+/** Events only the panel renders: every other window needs just a run's first event and its terminal (spec D11). */
+function isPanelOnly(event: AskStreamEvent): boolean {
+  return event.type === "text-delta" || event.type === "tool-call" || event.type === "tool-result";
 }
 
 export interface RegisterAskIpcOptions {
@@ -276,14 +289,48 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
       sendFailureLogged = true;
       logError("ask.ipc:broadcast", error, { askId });
     };
+    // Sends one event: a run's first event and every non-panel event go to
+    // every window; deltas and tool events only to the panel, the one window
+    // that renders them (every window, when no panel exists).
+    const send = (event: AskStreamEvent): void => {
+      const panel = anyEventSent && isPanelOnly(event) ? options.getPanelWindow() : null;
+      anyEventSent = true;
+      safeBroadcast(
+        IPC_CHANNELS.askChunk,
+        { askId, event },
+        onSendFailure,
+        panel ? [panel] : undefined,
+      );
+    };
+    // Consecutive deltas are coalesced and flushed every `DELTA_BATCH_MS`, or
+    // at once before any other event, so order is kept and the terminal
+    // always follows the last delta (spec D11).
+    let pendingText = "";
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    const flush = (): void => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      if (pendingText.length === 0) return;
+      const text = pendingText;
+      pendingText = "";
+      send({ type: "text-delta", text });
+    };
     const broadcastChunk = (event: AskStreamEvent): void => {
       if (terminalSent) {
         if (isTerminal(event)) log("warn", "ask.extra_terminal", { askId, type: event.type });
         return;
       }
+      // The first word goes out at once; later ones are batched.
+      if (event.type === "text-delta" && anyEventSent) {
+        pendingText += event.text;
+        flushTimer ??= setTimeout(flush, DELTA_BATCH_MS);
+        return;
+      }
+      flush();
       if (isTerminal(event)) terminalSent = true;
-      anyEventSent = true;
-      safeBroadcast(IPC_CHANNELS.askChunk, { askId, event }, onSendFailure);
+      send(event);
     };
     const bound = options.bindSessionLog?.() ?? {
       eventLog: options.askSessionDeps.eventLog,
@@ -321,6 +368,8 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
         outcome = { kind: "error", phase: anyEventSent ? "answer" : "request" };
       }
     } finally {
+      // Nothing is left behind in a batch, whatever ended the run.
+      flush();
       controllers.delete(askId);
       decisions.delete(askId);
     }
