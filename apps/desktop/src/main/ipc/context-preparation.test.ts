@@ -100,6 +100,15 @@ describe("buildContextPreparation — the health snapshot an Ask is told (spec �
     expect(result.health?.state).toBe("paused");
   });
 
+  it("does not flush a run that is down — kept for Retry, but transcribing nothing", async () => {
+    const { prep, requestFlush } = harness({
+      health: health({ state: "down", reason: "crash-loop" }),
+    });
+    const result = await prep.prepare(null, signal);
+    expect(requestFlush).not.toHaveBeenCalled();
+    expect(result.health.state).toBe("down");
+  });
+
   it("skips the flush when every reported input is lost", async () => {
     const { prep, requestFlush } = harness({
       health: health({ state: "recovering", channels: { mic: "lost", system: "off" } }),

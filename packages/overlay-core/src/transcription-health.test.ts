@@ -58,6 +58,21 @@ describe("deriveTranscriptionHealth — one row per state (spec §4.1)", () => {
     expect(h).toMatchObject({ state: "recovering", reason: "engine-crashed" });
   });
 
+  it("recovering: says a wedge was a wedge", () => {
+    const h = deriveTranscriptionHealth(
+      inputs({
+        engine: {
+          status: "preparing",
+          restarting: true,
+          restartReason: "engine-wedged",
+          downReason: null,
+        },
+      }),
+      null,
+    );
+    expect(h).toMatchObject({ state: "recovering", reason: "engine-wedged" });
+  });
+
   it("recovering: capture is re-acquiring every wanted channel", () => {
     const h = deriveTranscriptionHealth(
       inputs({ capture: { running: true, reportedAt: NOW, channels: channels("lost", "off") } }),

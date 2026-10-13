@@ -133,6 +133,29 @@ describe("transcription:model-download", () => {
     });
   });
 
+  /**
+   * A session that started before the model was on disk is `down` with
+   * `model-missing`; the download finishing is what revives it (ADR-0036),
+   * without the person restarting the session.
+   */
+  it("tells main the checkpoint is installed once a download finishes, and only then", async () => {
+    const onInstalled = vi.fn();
+    const fake = pendingDownload();
+    register({ download: fake.download, onInstalled });
+
+    const failed = handlerFor(IPC_CHANNELS.transcriptionModelDownload)({}, ID);
+    await vi.waitFor(() => expect(fake.calls).toHaveLength(1));
+    fake.resolve({ status: "failed", message: "offline" });
+    await failed;
+    expect(onInstalled).not.toHaveBeenCalled();
+
+    const done = handlerFor(IPC_CHANNELS.transcriptionModelDownload)({}, ID);
+    await vi.waitFor(() => expect(fake.calls).toHaveLength(2));
+    fake.resolve({ status: "done", path: parakeetModelDirectory(userData) });
+    await done;
+    expect(onInstalled).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses an id that is not the catalog's — an IPC argument never becomes a path", async () => {
     register({ download: pendingDownload().download });
     await expect(

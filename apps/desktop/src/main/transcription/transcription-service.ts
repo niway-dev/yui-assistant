@@ -76,7 +76,31 @@ export interface TranscriptionServiceDeps {
   maxQueueDepth?: number;
   maxSegmentSeconds?: number;
   consecutiveFailureLimit?: number;
+  /**
+   * Restart intensity (ADR-0036, OTP's `intensity`/`period`): more than this
+   * many restarts within `restartWindowMs` and the supervisor gives up with
+   * `crash-loop`. Defaults: 3 in 5 minutes.
+   */
+  maxRestarts?: number;
+  restartWindowMs?: number;
+  /** The wait before each restart, by its position in the window. Default 1 s, 5 s, 15 s. */
+  restartBackoffMs?: readonly number[];
+  /** Test seam for the per-decode deadline; defaults to {@link decodeDeadlineMs}. */
+  decodeDeadline?: (audioMs: number) => number;
 }
+
+/**
+ * The per-decode deadline (ADR-0036): 4 s plus half the audio's length,
+ * capped at 10 s. About twenty times the measured p95, so it fires only on a
+ * real wedge — a server that accepted the connection and will never answer.
+ */
+export function decodeDeadlineMs(audioMs: number): number {
+  return Math.min(10_000, 4_000 + 0.5 * audioMs);
+}
+
+const DEFAULT_RESTART_BACKOFF_MS = [1_000, 5_000, 15_000] as const;
+/** A timed-out decode is a failure; this many in a row means the child is wedged. */
+const WEDGE_TIMEOUT_LIMIT = 2;
 
 export interface SettleResult {
   settled: boolean;
@@ -115,6 +139,23 @@ interface Run {
    */
   queueOverflowDrops: number;
   invalidated: boolean;
+  /**
+   * The engine child is a replaceable generation inside the run (ADR-0036).
+   * Bumped for every child and on `fail()`/`stop()`, so a stale generation's
+   * exit, readiness or decode result is recognised and ignored.
+   */
+  generation: number;
+  /** A later generation is being prepared after a crash or wedge: health reads `recovering`. */
+  restarting: boolean;
+  restartReason: HealthReason | null;
+  /** Epoch ms of each restart still inside the intensity window. */
+  restartTimes: number[];
+  restartTimer: ReturnType<typeof setTimeout> | null;
+  /** The supervisor gave up (or a terminal cause fired): only `retry()` revives the run. */
+  down: boolean;
+  /** How many times each segment was handed back after a crash — retried once, then dropped. */
+  crashRetries: Map<string, number>;
+  consecutiveTimeouts: number;
 }
 
 interface Waiter {
@@ -159,12 +200,20 @@ export class TranscriptionService {
   private readonly maxQueueDepth: number;
   private readonly maxBytes: number;
   private readonly failureLimit: number;
+  private readonly maxRestarts: number;
+  private readonly restartWindowMs: number;
+  private readonly restartBackoffMs: readonly number[];
+  private readonly decodeDeadline: (audioMs: number) => number;
 
   constructor(private readonly deps: TranscriptionServiceDeps) {
     this.maxQueueDepth = deps.maxQueueDepth ?? 20;
     const maxSeconds = deps.maxSegmentSeconds ?? DEFAULT_VAD_CONFIG.maxSegmentSeconds;
     this.maxBytes = (maxSeconds + 1) * SEGMENT_SAMPLE_RATE * 2;
     this.failureLimit = deps.consecutiveFailureLimit ?? 3;
+    this.maxRestarts = deps.maxRestarts ?? 3;
+    this.restartWindowMs = deps.restartWindowMs ?? 5 * 60_000;
+    this.restartBackoffMs = deps.restartBackoffMs ?? DEFAULT_RESTART_BACKOFF_MS;
+    this.decodeDeadline = deps.decodeDeadline ?? decodeDeadlineMs;
   }
 
   private now(): number {
@@ -185,7 +234,8 @@ export class TranscriptionService {
         session: this.run !== null,
         engine: {
           status,
-          restarting: false,
+          restarting: this.run?.restarting ?? false,
+          restartReason: this.run?.restartReason ?? null,
           downReason: this.downReason,
         },
         capture: this.capture,
@@ -292,6 +342,14 @@ export class TranscriptionService {
       consecutiveFailures: 0,
       queueOverflowDrops: 0,
       invalidated: false,
+      generation: 0,
+      restarting: false,
+      restartReason: null,
+      restartTimes: [],
+      restartTimer: null,
+      down: false,
+      crashRetries: new Map(),
+      consecutiveTimeouts: 0,
     };
     this.run = run;
     this.droppedCount = 0;
@@ -304,11 +362,47 @@ export class TranscriptionService {
     this.lastSpeechAt = null;
     this.startHealthTick();
     this.setStatus("preparing");
-    run.preparing = this.prepare(run);
+    run.preparing = this.prepare(run, true);
     return { engineRunId: run.id };
   }
 
-  private async prepare(run: Run): Promise<void> {
+  /**
+   * Revives a run that is `down` (the widget's Retry, ADR-0036): a new
+   * generation in the same run, so the run id, its sequences and the capture
+   * bound to it all stay as they are. `false` when there is nothing to revive.
+   */
+  retry(): boolean {
+    const run = this.run;
+    if (!run || run.invalidated || !run.down) return false;
+    log("info", "transcription.retry", { cause: this.downReason });
+    run.down = false;
+    run.restartTimes = [];
+    run.consecutiveFailures = 0;
+    run.consecutiveTimeouts = 0;
+    run.restarting = true;
+    this.downReason = null;
+    this.detail = null;
+    this.setStatus("preparing");
+    run.preparing = this.prepare(run, false);
+    return true;
+  }
+
+  /** {@link retry}, but only when the run is down for exactly `reason` — e.g. the model just finished downloading. */
+  retryIfDown(reason: HealthReason): boolean {
+    if (!this.run?.down || this.downReason !== reason) return false;
+    return this.retry();
+  }
+
+  /**
+   * Prepares one generation of the run's engine child: the first at
+   * `start()`, every later one after a crash, a wedge or a Retry. A
+   * generation superseded while it prepares (stop, fail, another restart)
+   * reaps what it spawned and touches nothing else.
+   */
+  private async prepare(run: Run, first: boolean): Promise<void> {
+    run.generation += 1;
+    const generation = run.generation;
+    const current = (): boolean => !run.invalidated && !run.down && run.generation === generation;
     try {
       // A mode with no engine (`gemini-live`) is a known state with its own
       // reason, not an exception message: health says "not built yet".
@@ -321,9 +415,11 @@ export class TranscriptionService {
         return;
       }
       const engine = transcriptionEngineFor(run.mode);
-      await (this.deps.cleanupOrphans ?? engine.cleanupOrphans)(this.deps.userData);
+      // Once per run: a later generation's predecessor is this process's own
+      // child, already reaped by the supervisor.
+      if (first) await (this.deps.cleanupOrphans ?? engine.cleanupOrphans)(this.deps.userData);
       const resolution = await (this.deps.locate ?? engine.locate)(this.deps.userData, run.modelId);
-      if (run.invalidated) return;
+      if (!current()) return;
       if (!resolution.ok) {
         this.fail(
           run,
@@ -339,7 +435,7 @@ export class TranscriptionService {
         userData: this.deps.userData,
         engineRunId: run.id,
       });
-      if (run.invalidated) {
+      if (!current()) {
         // Awaited, not fired and forgotten: a quit that landed while this
         // child was still loading is waiting on this very promise
         // (`stop({ awaitChild: true })`), and returning before the child is
@@ -354,27 +450,118 @@ export class TranscriptionService {
       // → `error`). The guard keeps the watcher from resurrecting a run that
       // stop() or fail() already retired — including the exit that stop() itself
       // causes, which is expected, not a failure.
+      // A child that dies after readiness is a lost generation, not a dead
+      // run (ADR-0036): the supervisor restarts it. The guard ignores the
+      // exit that `stop()`, `fail()` or the supervisor itself caused.
       void handle.exited.then((code) => {
-        if (!run.invalidated && this.run === run) {
-          this.fail(
+        if (current() && this.run === run && run.handle === handle) {
+          this.loseGeneration(
             run,
-            `The transcription engine stopped unexpectedly (exit code ${code})`,
             "engine-crashed",
+            `The transcription engine stopped unexpectedly (exit code ${code})`,
           );
         }
       });
       // Which engine and checkpoint a session actually ran is invisible in the
-      // transcript itself, so it is recorded here, once per engine run.
-      log("info", "transcription.ready", { engine: run.mode, model: resolution.modelId });
+      // transcript itself, so it is recorded here, once per generation.
+      log("info", "transcription.ready", {
+        engine: run.mode,
+        model: resolution.modelId,
+        generation,
+      });
+      run.restarting = false;
       this.setStatus("ready");
       void this.pump(run);
     } catch (error) {
-      if (!run.invalidated) {
-        this.fail(run, error instanceof Error ? error.message : String(error), "engine-crashed");
-      }
+      if (!current()) return;
+      const message = error instanceof Error ? error.message : String(error);
+      // A first start that cannot spawn is a setup problem the person must
+      // see; a restart that cannot spawn is one more crash for the supervisor.
+      if (first) this.fail(run, message, "engine-crashed");
+      else this.loseGeneration(run, "engine-crashed", message);
     }
   }
 
+  /**
+   * The current generation died (`engine-crashed`) or stopped answering
+   * (`engine-wedged`). The run survives: the in-flight segment returns to the
+   * head of the queue once, the queue and every waiter are kept, and a new
+   * generation starts after the backoff — unless this would exceed the
+   * restart intensity, in which case the run goes `down` with `crash-loop`.
+   */
+  private loseGeneration(
+    run: Run,
+    reason: "engine-crashed" | "engine-wedged",
+    message: string,
+  ): void {
+    if (run.invalidated || run.down) return;
+    const handle = run.handle;
+    run.handle = null;
+    run.port = null;
+    // Stale from here on: the old generation's pump, exit and readiness.
+    run.generation += 1;
+    const inFlight = run.inFlight;
+    run.inFlight = null;
+    if (inFlight) {
+      inFlight.abort.abort();
+      this.handBack(run, inFlight.segment);
+    }
+    if (handle) {
+      if (reason === "engine-wedged" && handle.kill) handle.kill();
+      else void handle.stop();
+    }
+    run.consecutiveFailures = 0;
+    run.consecutiveTimeouts = 0;
+
+    const now = this.now();
+    run.restartTimes = run.restartTimes.filter((at) => now - at < this.restartWindowMs);
+    if (run.restartTimes.length >= this.maxRestarts) {
+      this.fail(
+        run,
+        `${message} — gave up after ${run.restartTimes.length} restarts`,
+        "crash-loop",
+      );
+      return;
+    }
+    const attempt = run.restartTimes.length + 1;
+    const delayMs =
+      this.restartBackoffMs[Math.min(attempt - 1, this.restartBackoffMs.length - 1)] ?? 0;
+    run.restartTimes.push(now);
+    run.restarting = true;
+    run.restartReason = reason;
+    log("warn", "transcription.restarted", { cause: reason, reason: message, attempt, delayMs });
+    this.setStatus("preparing");
+    run.restartTimer = setTimeout(() => {
+      run.restartTimer = null;
+      if (run.invalidated || run.down || this.run !== run) return;
+      run.preparing = this.prepare(run, false);
+    }, delayMs);
+  }
+
+  /**
+   * A segment whose decode a crash interrupted goes back to the head of the
+   * queue — once. A malformed payload kills this server, so a segment that is
+   * in flight for a second crash is dropped rather than allowed to crash-loop.
+   */
+  private handBack(run: Run, segment: SubmittedSegment): void {
+    const key = `${segment.channel}:${segment.sequence}`;
+    const retries = run.crashRetries.get(key) ?? 0;
+    if (retries < 1) {
+      run.crashRetries.set(key, retries + 1);
+      run.queue.unshift(segment);
+      return;
+    }
+    run.crashRetries.delete(key);
+    this.settle(run, segment, true);
+    this.recordLoss(segment, "segment-failed");
+  }
+
+  /**
+   * Terminal for this generation and every automatic restart: a missing
+   * model or engine, a mode with nothing behind it, or the supervisor giving
+   * up. The run itself — its id, and the capture bound to it — stays the
+   * session's, so `retry()` revives it rather than a new session.
+   */
   private fail(run: Run, message: string, reason: HealthReason): void {
     // The raw reason, before any surface makes it friendly (ADR-0027): the
     // status line shows `detail`, but only this record survives the session.
@@ -383,19 +570,30 @@ export class TranscriptionService {
     this.downReason = reason;
     // Nothing is transcribing any more, so nothing is "in progress" either.
     this.speakingChannels = [];
+    run.down = true;
+    run.restarting = false;
+    run.generation += 1;
+    if (run.restartTimer) clearTimeout(run.restartTimer);
+    run.restartTimer = null;
     this.setStatus("error");
-    run.invalidated = true;
     run.inFlight?.abort.abort();
-    for (const segment of run.queue) this.settle(run, segment, true);
+    for (const segment of run.queue) {
+      this.settle(run, segment, true);
+      this.recordLoss(segment, reason);
+    }
     run.queue = [];
     if (run.inFlight) {
       this.settle(run, run.inFlight.segment, true);
+      this.recordLoss(run.inFlight.segment, reason);
       run.inFlight = null;
     }
     const handle = run.handle;
     run.handle = null;
+    run.port = null;
     if (handle) void handle.stop();
-    this.resolveWaiters(true);
+    // Every accepted segment is settled — as missing — so a waiting Ask
+    // resolves now, and reads `down` from the health it is handed.
+    this.resolveWaiters(false);
     this.emit();
   }
 
@@ -411,6 +609,9 @@ export class TranscriptionService {
     const run = this.run;
     if (!run) return;
     run.invalidated = true;
+    run.generation += 1;
+    if (run.restartTimer) clearTimeout(run.restartTimer);
+    run.restartTimer = null;
     run.inFlight?.abort.abort();
     run.queue = [];
     run.inFlight = null;
@@ -620,7 +821,8 @@ export class TranscriptionService {
   }
 
   private async pump(run: Run): Promise<void> {
-    if (run.inFlight || run.invalidated || this.status !== "ready" || !run.port) return;
+    if (run.inFlight || run.invalidated || run.down || this.status !== "ready" || !run.port) return;
+    const generation = run.generation;
     const segment = run.queue.shift();
     if (!segment) {
       // Draining the queue clears the overflow notice — and only then is there
@@ -635,12 +837,25 @@ export class TranscriptionService {
     const abort = new AbortController();
     run.inFlight = { segment, abort };
     this.emit();
+    // Every decode has a deadline (ADR-0036): a server that accepted the
+    // connection and never answers would otherwise freeze this pump for ever.
+    let timedOut = false;
+    const deadline = setTimeout(
+      () => {
+        timedOut = true;
+        abort.abort();
+      },
+      this.decodeDeadline(segment.closedAt - segment.startedAt),
+    );
     try {
       const response = await run.port.transcribe(
         encodeWav16(segment.pcm16, SEGMENT_SAMPLE_RATE),
         abort.signal,
       );
-      if (run.invalidated) return;
+      // A result from a generation the supervisor already replaced is not
+      // this run's any more: the segment was handed back and will be decoded
+      // again, so appending this would say it twice.
+      if (run.invalidated || run.generation !== generation) return;
       const stillCurrent =
         this.run === run &&
         segment.sessionId === this.deps.getCurrentSessionId() &&
@@ -650,6 +865,8 @@ export class TranscriptionService {
         return;
       }
       run.consecutiveFailures = 0;
+      run.consecutiveTimeouts = 0;
+      run.crashRetries.delete(`${segment.channel}:${segment.sequence}`);
       const cutoff = segment.startedAt - DEFAULT_ECHO_FILTER_CONFIG.windowMs;
       run.recentThem = run.recentThem.filter((turn) => turn.t >= cutoff);
       const event = speechFromTranscription(
@@ -694,8 +911,9 @@ export class TranscriptionService {
       }
       this.settle(run, segment, false);
     } catch (error) {
-      if (run.invalidated) return;
+      if (run.invalidated || run.down || run.generation !== generation) return;
       run.consecutiveFailures += 1;
+      run.consecutiveTimeouts = timedOut ? run.consecutiveTimeouts + 1 : 0;
       const message = error instanceof Error ? error.message : String(error);
       log("warn", "transcription.segmentFailed", {
         channel: segment.channel,
@@ -704,21 +922,31 @@ export class TranscriptionService {
         consecutiveFailures: run.consecutiveFailures,
         // The engine's own error (a socket close, an abort), never transcript
         // text — logged raw, before the status line makes it friendly.
-        cause: message,
+        cause: timedOut ? "decode-timeout" : message,
       });
       this.settle(run, segment, true);
       this.recordLoss(segment, "segment-failed");
-      this.detail = `Transcription failed: ${message}`;
-      if (run.consecutiveFailures >= this.failureLimit) {
-        this.fail(
+      this.detail = `Transcription failed: ${timedOut ? "decode timed out" : message}`;
+      if (run.inFlight?.segment === segment) run.inFlight = null;
+      if (run.consecutiveTimeouts >= WEDGE_TIMEOUT_LIMIT) {
+        this.loseGeneration(
           run,
-          `${this.failureLimit} consecutive transcription failures — engine stopped`,
+          "engine-wedged",
+          `${WEDGE_TIMEOUT_LIMIT} decodes timed out in a row`,
+        );
+        return;
+      }
+      if (run.consecutiveFailures >= this.failureLimit) {
+        this.loseGeneration(
+          run,
           "engine-crashed",
+          `${this.failureLimit} consecutive transcription failures`,
         );
         return;
       }
     } finally {
-      if (run.inFlight?.segment === segment) run.inFlight = null;
+      clearTimeout(deadline);
+      if (run.generation === generation && run.inFlight?.segment === segment) run.inFlight = null;
       this.emit();
     }
     void this.pump(run);

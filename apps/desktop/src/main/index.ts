@@ -439,6 +439,11 @@ async function bootstrap(): Promise<void> {
   const transcriptionModel = registerTranscriptionModelIpc({
     userData,
     broadcast: broadcastToAllWindows,
+    // A session already running without the model is `down`; the download
+    // finishing revives it in place (ADR-0036). Declared below, called later.
+    onInstalled: () => {
+      transcriptionService.retryIfDown("model-missing");
+    },
   });
 
   // docs/execution-plan.md Phase 7: the live session thread — now backed by

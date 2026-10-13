@@ -7,7 +7,11 @@ import type {
   TranscriptionResponse,
 } from "@invisible-assistant/overlay-core/transcription-port";
 import type { SubmittedSegment, TranscriptionEngineState } from "@shared/types";
-import { TranscriptionService, type TranscriptionServiceDeps } from "./transcription-service";
+import {
+  decodeDeadlineMs,
+  TranscriptionService,
+  type TranscriptionServiceDeps,
+} from "./transcription-service";
 import type { EngineProcessHandle } from "./engine-process";
 
 /** A port whose every call is a deferred the test resolves or rejects by hand, in order. */
@@ -46,6 +50,7 @@ function controlledPort() {
  */
 function fakeHandle(): EngineProcessHandle & {
   stopped: boolean;
+  killed: boolean;
   resolveExited: (code: number | null) => void;
 } {
   let resolveExited!: (code: number | null) => void;
@@ -59,8 +64,12 @@ function fakeHandle(): EngineProcessHandle & {
     exited,
     resolveExited,
     stopped: false,
+    killed: false,
     stop: async () => {
       handle.stopped = true;
+    },
+    kill: () => {
+      handle.killed = true;
     },
   };
   return handle;
@@ -194,18 +203,16 @@ describe("TranscriptionService lifecycle", () => {
     expect(appended).toEqual([]);
   });
 
-  it("goes to error when the child exits after readiness, and stops accepting", async () => {
-    const s = service();
+  it("goes to error when the child exits after readiness and no restart is left, and stops accepting", async () => {
+    const s = service({ maxRestarts: 0 });
     const run = s.start("s1").engineRunId;
     await flush();
     await flush();
     expect(s.getState().status).toBe("ready");
     handle.resolveExited(1);
     await flush();
-    expect(s.getState()).toMatchObject({
-      status: "error",
-      detail: "The transcription engine stopped unexpectedly (exit code 1)",
-    });
+    expect(s.getState()).toMatchObject({ status: "error", engineRunId: run });
+    expect(s.getState().detail).toContain("exit code 1");
     expect(s.submit(segment({ engineRunId: run })).accepted).toBe(false);
   });
 
@@ -274,6 +281,7 @@ describe("TranscriptionService lifecycle", () => {
       expect(records.find((r) => r.event === "transcription.ready")?.fields).toEqual({
         engine: "local-parakeet",
         model: "large-v3-turbo",
+        generation: 1,
       });
     } finally {
       clearSinks();
@@ -301,7 +309,7 @@ describe("TranscriptionService observability", () => {
   afterEach(() => clearSinks());
 
   it("logs fail() with its raw reason before anything is made friendly", async () => {
-    const s = service();
+    const s = service({ maxRestarts: 0 });
     s.start("s1");
     await flush();
     await flush();
@@ -309,7 +317,7 @@ describe("TranscriptionService observability", () => {
     await flush();
     expect(records.find((r) => r.event === "transcription.failed")).toMatchObject({
       level: "error",
-      fields: { reason: "The transcription engine stopped unexpectedly (exit code 9)" },
+      fields: { cause: "crash-loop", reason: expect.stringContaining("exit code 9") },
     });
   });
 
@@ -356,7 +364,7 @@ describe("TranscriptionService observability", () => {
   });
 
   it("clears the speaking channels when the engine fails, so no stale 'speech in progress' survives", async () => {
-    const s = service();
+    const s = service({ maxRestarts: 0 });
     const run = s.start("s1").engineRunId;
     await flush();
     await flush();
@@ -370,6 +378,19 @@ describe("TranscriptionService observability", () => {
     handle.resolveExited(1);
     await flush();
     expect(s.getState().speakingChannels).toEqual([]);
+  });
+
+  it("logs a lost generation and its restart", async () => {
+    const s = service({ restartBackoffMs: [5, 5, 5] });
+    s.start("s1");
+    await flush();
+    await flush();
+    handle.resolveExited(1);
+    await flush();
+    expect(records.find((r) => r.event === "transcription.restarted")).toMatchObject({
+      level: "warn",
+      fields: { cause: "engine-crashed", attempt: 1, delayMs: 5 },
+    });
   });
 });
 
@@ -438,8 +459,8 @@ describe("TranscriptionService health (ADR-0035)", () => {
     });
   });
 
-  it("is down with the retry action when the engine exits after readiness", async () => {
-    const s = service();
+  it("is down with the retry action when the engine exits and no restart is left", async () => {
+    const s = service({ maxRestarts: 0 });
     s.start("s1");
     await flush();
     await flush();
@@ -447,7 +468,7 @@ describe("TranscriptionService health (ADR-0035)", () => {
     await flush();
     expect(s.getState().health).toMatchObject({
       state: "down",
-      reason: "engine-crashed",
+      reason: "crash-loop",
       action: "retry-engine",
     });
   });
@@ -795,12 +816,13 @@ describe("TranscriptionService queue and events", () => {
     expect(appended).toEqual([]);
   });
 
-  it("goes to error after three consecutive transcription failures and stops accepting", async () => {
+  it("treats three consecutive transcription failures as a dead child and restarts it", async () => {
     const c = controlledPort();
-    const s = service({}, c.port);
+    const s = service({ restartBackoffMs: [5, 5, 5] }, c.port);
     const run = s.start("s1").engineRunId;
     await flush();
     await flush();
+    const first = handle;
     for (let i = 0; i < 3; i += 1) {
       s.submit(segment({ engineRunId: run, sequence: i }));
       await flush();
@@ -808,9 +830,11 @@ describe("TranscriptionService queue and events", () => {
       await flush();
       await flush();
     }
-    expect(s.getState()).toMatchObject({ status: "error", droppedCount: 3 });
-    expect(handle.stopped).toBe(true);
-    expect(s.submit(segment({ engineRunId: run, sequence: 9 })).accepted).toBe(false);
+    expect(s.getState()).toMatchObject({ status: "preparing", droppedCount: 3 });
+    expect(s.getState().health.state).toBe("recovering");
+    expect(first.killed || first.stopped).toBe(true);
+    // Accepted while recovering: the queue covers the backoff.
+    expect(s.submit(segment({ engineRunId: run, sequence: 9 })).accepted).toBe(true);
   });
 });
 
@@ -902,5 +926,210 @@ describe("TranscriptionService.waitForSettled (spec §7)", () => {
       pending: 0,
       cancelled: false,
     });
+  });
+});
+
+describe("TranscriptionService supervision (ADR-0036)", () => {
+  /** Every spawn gets its own handle and its own port, so a test can crash one generation and drive the next. */
+  function supervised(over: Partial<TranscriptionServiceDeps> = {}) {
+    const handles: Array<ReturnType<typeof fakeHandle>> = [];
+    const ports: Array<ReturnType<typeof controlledPort>> = [];
+    const startProcess = vi.fn(async () => {
+      const h = fakeHandle();
+      handles.push(h);
+      return h;
+    });
+    const s = service({
+      startProcess,
+      createPort: () => {
+        const p = controlledPort();
+        ports.push(p);
+        return p.port;
+      },
+      restartBackoffMs: [5, 5, 5],
+      ...over,
+    });
+    return { s, handles, ports, startProcess };
+  }
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const settleAll = async () => {
+    for (let i = 0; i < 4; i += 1) await flush();
+  };
+
+  it("restarts a child that exits after readiness, keeping the run, the queue and the in-flight segment", async () => {
+    const { s, handles, ports, startProcess } = supervised();
+    const run = s.start("s1").engineRunId;
+    await settleAll();
+    s.submit(segment({ engineRunId: run, sequence: 0 }));
+    s.submit(segment({ engineRunId: run, sequence: 1 }));
+    await flush();
+    expect(ports[0]!.calls()).toBe(1);
+
+    handles[0]!.resolveExited(1);
+    await flush();
+    expect(s.getState()).toMatchObject({ engineRunId: run, status: "preparing", queueDepth: 2 });
+    expect(s.getState().health).toMatchObject({ state: "recovering", reason: "engine-crashed" });
+
+    await vi.waitFor(() => expect(s.getState().status).toBe("ready"), { interval: 1 });
+    expect(startProcess).toHaveBeenCalledTimes(2);
+    expect(s.getState()).toMatchObject({ status: "ready", engineRunId: run });
+    await vi.waitFor(() => expect(ports[1]!.calls()).toBe(1), { interval: 1 });
+    ports[1]!.resolveNext("first");
+    await settleAll();
+    ports[1]!.resolveNext("second");
+    await settleAll();
+    expect(appended.map((e) => (e.kind === "speech" ? e.text : ""))).toEqual(["first", "second"]);
+    expect(s.getState().health.state).toBe("live");
+  });
+
+  it("drops a segment that is in flight for a second crash, instead of crash-looping on it", async () => {
+    const { s, handles } = supervised();
+    const run = s.start("s1").engineRunId;
+    await settleAll();
+    s.submit(segment({ engineRunId: run, sequence: 0 }));
+    await flush();
+    handles[0]!.resolveExited(1);
+    await vi.waitFor(() => expect(s.getState().status).toBe("preparing"), { interval: 1 });
+    // Retried once, on the new generation.
+    await vi.waitFor(() => expect(s.getState().status).toBe("ready"), { interval: 1 });
+    await vi.waitFor(() => expect(s.getState().inFlight).toBe(true), { interval: 1 });
+    handles[1]!.resolveExited(1);
+    await flush();
+    expect(s.getState()).toMatchObject({ queueDepth: 0, inFlight: false, droppedCount: 1 });
+    expect(s.getState().health.lost.segments).toBe(1);
+  });
+
+  it("gives up loudly on the fourth restart within five minutes", async () => {
+    const { s, handles } = supervised();
+    s.start("s1");
+    await settleAll();
+    for (let i = 0; i < 3; i += 1) {
+      handles[i]!.resolveExited(1);
+      clock += 1_000;
+      await vi.waitFor(() => expect(handles).toHaveLength(i + 2), { interval: 1 });
+      await vi.waitFor(() => expect(s.getState().status).toBe("ready"), { interval: 1 });
+    }
+    handles[3]!.resolveExited(1);
+    await flush();
+    expect(s.getState().health).toMatchObject({
+      state: "down",
+      reason: "crash-loop",
+      action: "retry-engine",
+    });
+  });
+
+  it("forgets restarts older than the five-minute window", async () => {
+    const { s, handles } = supervised();
+    s.start("s1");
+    await settleAll();
+    for (let i = 0; i < 4; i += 1) {
+      handles[i]!.resolveExited(1);
+      clock += 2 * 60_000;
+      await vi.waitFor(() => expect(handles).toHaveLength(i + 2), { interval: 1 });
+      await vi.waitFor(() => expect(s.getState().status).toBe("ready"), { interval: 1 });
+    }
+    expect(s.getState().status).toBe("ready");
+  });
+
+  it("aborts a decode that outlives its deadline and counts it as a failure", async () => {
+    const records: LogRecord[] = [];
+    registerSink({ name: "deadline-test", write: (r) => records.push(r) });
+    try {
+      const { s } = supervised({ decodeDeadline: () => 5 });
+      const run = s.start("s1").engineRunId;
+      await settleAll();
+      s.submit(segment({ engineRunId: run, sequence: 0 }));
+      await vi.waitFor(() => expect(s.getState().droppedCount).toBe(1), { interval: 1 });
+      expect(s.getState().inFlight).toBe(false);
+      expect(records.find((r) => r.event === "transcription.segmentFailed")?.fields).toMatchObject({
+        cause: "decode-timeout",
+      });
+    } finally {
+      clearSinks();
+    }
+  });
+
+  it("kills and restarts a child after two timeouts in a row — a wedge, not a crash", async () => {
+    const { s, handles, startProcess } = supervised({
+      decodeDeadline: () => 5,
+      restartBackoffMs: [60, 60, 60],
+    });
+    const run = s.start("s1").engineRunId;
+    await settleAll();
+    s.submit(segment({ engineRunId: run, sequence: 0 }));
+    s.submit(segment({ engineRunId: run, sequence: 1 }));
+    await vi.waitFor(() => expect(handles[0]!.killed).toBe(true), { interval: 1 });
+    expect(s.getState().health).toMatchObject({ state: "recovering", reason: "engine-wedged" });
+    await vi.waitFor(() => expect(startProcess).toHaveBeenCalledTimes(2), { interval: 1 });
+    await vi.waitFor(() => expect(s.getState().status).toBe("ready"), { interval: 1 });
+  });
+
+  it("uses the spec's deadline: 4 s plus half the audio, capped at 10 s", () => {
+    expect(decodeDeadlineMs(2_000)).toBe(5_000);
+    expect(decodeDeadlineMs(12_000)).toBe(10_000);
+  });
+
+  it("retry() from down starts a new generation in the same run", async () => {
+    const { s, handles, startProcess } = supervised({ maxRestarts: 0 });
+    const run = s.start("s1").engineRunId;
+    await settleAll();
+    handles[0]!.resolveExited(1);
+    await flush();
+    expect(s.getState().health.state).toBe("down");
+
+    expect(s.retry()).toBe(true);
+    expect(s.getState().health.state).toBe("recovering");
+    await settleAll();
+    expect(startProcess).toHaveBeenCalledTimes(2);
+    expect(s.getState()).toMatchObject({ status: "ready", engineRunId: run });
+    expect(s.submit(segment({ engineRunId: run, sequence: 0 })).accepted).toBe(true);
+  });
+
+  it("retries a model-missing session on its own once the model arrives, and nothing else", async () => {
+    let missing = true;
+    const { s, startProcess } = supervised({
+      locate: async () =>
+        missing
+          ? {
+              ok: false,
+              missing: [{ what: "model", expectedPath: "/m" }],
+              instructions: "download it",
+            }
+          : { ok: true, binaryPath: "/b", modelPath: "/m", modelId: "x", vadModelPath: null },
+    });
+    s.start("s1");
+    await settleAll();
+    expect(s.retryIfDown("engine-crashed")).toBe(false);
+    missing = false;
+    expect(s.retryIfDown("model-missing")).toBe(true);
+    await settleAll();
+    expect(startProcess).toHaveBeenCalledTimes(1);
+    expect(s.getState().health.state).toBe("live");
+  });
+
+  it("keeps an Ask's waiter across a restart and resolves it when the new generation settles", async () => {
+    const { s, handles, ports } = supervised();
+    const run = s.start("s1").engineRunId;
+    await settleAll();
+    s.submit(segment({ engineRunId: run, sequence: 0 }));
+    await flush();
+    const waiting = s.waitForSettled({ mic: null, system: 0 }, 1_000);
+    handles[0]!.resolveExited(1);
+    await vi.waitFor(() => expect(ports[1]?.calls()).toBe(1), { interval: 1 });
+    ports[1]!.resolveNext("after the restart");
+    await expect(waiting).resolves.toEqual({ settled: true, pending: 0, cancelled: false });
+  });
+
+  it("stop() during a restart's backoff spawns nothing and reaps nothing twice", async () => {
+    const { s, handles, startProcess } = supervised({ restartBackoffMs: [30, 30, 30] });
+    s.start("s1");
+    await settleAll();
+    handles[0]!.resolveExited(1);
+    await flush();
+    await s.stop();
+    await wait(40);
+    await settleAll();
+    expect(startProcess).toHaveBeenCalledTimes(1);
+    expect(s.getState().status).toBe("stopped");
   });
 });

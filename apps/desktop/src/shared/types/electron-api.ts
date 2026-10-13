@@ -249,6 +249,8 @@ export interface DesktopApi {
     onFlushRequest(listener: (request: FlushRequest) => void): () => void;
     flushComplete(reply: FlushComplete): Promise<void>;
     reportCaptureState(report: CaptureStateReport): Promise<void>;
+    /** Revives a session whose transcription is `down`: a new engine generation in the same run (ADR-0036). `false` when nothing was down. */
+    retry(): Promise<boolean>;
     getReplayFixtures(): Promise<ReplayFixture[]>;
     /** Which local engines are installed — what Home's engine control reads (ADR-0017). */
     engines(): Promise<TranscriptionEngineOption[]>;

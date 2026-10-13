@@ -189,6 +189,8 @@ export const IPC_CHANNELS = {
   transcriptionFlushComplete: "transcription:flush-complete",
   /** capture owner -> main: which channels currently have open audio, and real capture errors. */
   transcriptionReportCaptureState: "transcription:report-capture-state",
+  /** renderer -> main: revive a run that is `down` with a new engine generation (ADR-0036). */
+  transcriptionRetry: "transcription:retry",
   /** Test/benchmark only — empty unless the replay env vars are set. */
   transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
   /**

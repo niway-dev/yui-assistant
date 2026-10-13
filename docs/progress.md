@@ -7939,3 +7939,25 @@ recovering · down · paused · stopped`, a closed `HealthReason` set, the
 - `buildContextPreparation().prepare()` also returns the health snapshot; a
   session with no run is never reported as a complete transcript, and no flush
   is requested when no input is live.
+
+## Transcription reliability 4: supervised engine (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec (engine kill,
+crash loop, wedge, orphan) is pending. Implements ADR-0036 (proposed in #102).
+
+- The sherpa child is now a replaceable generation inside the session's run. A
+  crash after readiness, three failed decodes in a row, or two timed-out decodes
+  in a row restart it with 1 s / 5 s / 15 s backoff, keeping the run id, the
+  queue, the settle barrier's waiters and the capture binding. The in-flight
+  segment is retried once, then dropped. More than 3 restarts in 5 minutes →
+  `down` / `crash-loop`.
+- Every decode has a deadline: 4 s + half the audio, capped at 10 s.
+- `fail()` is terminal only for this generation: the run id stays the session's,
+  so the widget's new Retry (`transcription:retry`) revives it in place, and a
+  model download that finishes revives a `model-missing` session on its own.
+- Orphans: `<userData>/runtimes/sherpa-onnx.json` records the child's pid,
+  executable and start time and its owner's. The next run kills a leftover
+  child only when all of them match and the owner is gone
+  (`transcription.orphanReaped`); anything else is logged and left alone.
+- Logs: `transcription.restarted`, `transcription.retry`, the generation on
+  `transcription.ready`, and `decode-timeout` as a `segmentFailed` cause.

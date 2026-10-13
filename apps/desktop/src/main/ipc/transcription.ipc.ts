@@ -105,6 +105,8 @@ export function registerTranscriptionIpc(
     service.reportCaptureState(report);
   });
 
+  ipcMain.handle(IPC_CHANNELS.transcriptionRetry, () => service.retry());
+
   ipcMain.handle(IPC_CHANNELS.transcriptionFlushComplete, (_event, reply: unknown) => {
     if (!isFlushComplete(reply)) {
       throw new Error("transcription:flush-complete expects a FlushComplete");

@@ -86,6 +86,8 @@ export interface HealthInputs {
     status: "preparing" | "ready" | "error" | "stopped";
     /** A later generation is preparing after a crash or wedge (ADR-0036). */
     restarting: boolean;
+    /** Why it is restarting; `null` reads as a crash. */
+    restartReason?: HealthReason | null;
     /** Why the engine went to `error`; `null` reads as a crash. */
     downReason: HealthReason | null;
   };
@@ -156,7 +158,7 @@ function classify(
 
   if (input.engine.status === "preparing") {
     return input.engine.restarting
-      ? { state: "recovering", reason: "engine-crashed" }
+      ? { state: "recovering", reason: input.engine.restartReason ?? "engine-crashed" }
       : { state: "starting", reason: null };
   }
   if (reported && wanted.every((c) => c === "lost" || c === "denied")) {

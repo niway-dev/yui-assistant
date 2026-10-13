@@ -56,6 +56,7 @@ function runHealthAction(action: HealthAction, health: TranscriptionHealth): voi
       );
       return;
     case "retry-engine":
+      void window.api.transcription.retry();
       return;
   }
 }
@@ -87,14 +88,7 @@ export function WidgetSurface() {
         onStop={() => void capture.stop()}
         elapsed={elapsed}
         processing={processing}
-        // Retry needs the engine supervisor's `transcription:retry` IPC, which
-        // lands with ADR-0036; until then a crashed engine offers no button
-        // rather than one that does nothing.
-        health={
-          engine.health.action === "retry-engine"
-            ? { ...engine.health, action: null }
-            : engine.health
-        }
+        health={engine.health}
         onHealthAction={(action) => runHealthAction(action, engine.health)}
         // The panel is an OS window, so its visibility is main's to report and
         // main's to change: this button, the panel's own collapse and the

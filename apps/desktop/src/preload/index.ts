@@ -202,6 +202,7 @@ const api: DesktopApi = {
       ipcRenderer.invoke(IPC_CHANNELS.transcriptionFlushComplete, reply),
     reportCaptureState: (report: CaptureStateReport) =>
       ipcRenderer.invoke(IPC_CHANNELS.transcriptionReportCaptureState, report),
+    retry: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionRetry),
     getReplayFixtures: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionGetReplayFixtures),
     engines: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionEngines),
     downloadModel: (modelId: string) =>

@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { bundledEnginesDirectory, preferBundled } from "./bundled-engines";
+import { engineRecordPath, removeEngineRecord, writeEngineRecord } from "./engine-record";
 import { findFreePort, type EngineProcessHandle } from "./engine-process";
 
 /**
@@ -23,8 +24,8 @@ import { findFreePort, type EngineProcessHandle } from "./engine-process";
  * - **A malformed payload kills it.** Observed while learning the wire format:
  *   the process exits rather than closing the connection, so a caller must
  *   treat an exit as the engine dying, exactly as the whisper path does.
- * - No orphan record is written. The shipped version would reuse
- *   `whisper-process.ts`'s record/identity machinery rather than repeat it.
+ * - An orphan record (`engine-record.ts`) carries the child's identity, so a
+ *   launch after a crash can reap the ~1.2 GB child the dead one left behind.
  */
 
 export const SHERPA_VERSION = "v1.13.8";
@@ -37,6 +38,8 @@ export const PARAKEET_MODEL_DIR = "parakeet-tdt-0.6b-v3-int8";
 
 export interface StartSherpaServerOptions {
   userData: string;
+  /** Written into the orphan record, so a leftover child can be tied to its run. */
+  engineRunId?: string;
   threads?: number;
   readinessTimeoutMs?: number;
   /** Test seam, mirroring `StartWhisperServerOptions.command`. */
@@ -201,6 +204,23 @@ export async function startSherpaServer(
   child.once("error", (error) => {
     spawnError = error;
   });
+
+  // The orphan record (D5): written as soon as there is a PID, removed when
+  // the child exits, so only a child whose owner died leaves one behind.
+  const recordPath = engineRecordPath(options.userData, "sherpa-onnx");
+  const pid = child.pid;
+  if (pid !== undefined) {
+    void exited.then(() => removeEngineRecord(recordPath, pid).catch(() => {}));
+    await writeEngineRecord({
+      path: recordPath,
+      pid,
+      port,
+      binaryPath: file,
+      engineRunId: options.engineRunId ?? "",
+    }).catch(() => {
+      // Best effort: a record that could not be written costs only the reap.
+    });
+  }
   const failure = (): Error | null => {
     const tail = stderrTail.join("").trim();
     if (spawnError) return new Error(`sherpa-onnx server could not start: ${spawnError.message}`);
@@ -228,6 +248,9 @@ export async function startSherpaServer(
           const killer = setTimeout(() => child.kill("SIGKILL"), 3_000);
           await exited;
           clearTimeout(killer);
+        },
+        kill: () => {
+          if (exitCode === null) child.kill("SIGKILL");
         },
       };
     }

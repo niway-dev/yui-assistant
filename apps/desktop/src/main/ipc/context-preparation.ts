@@ -45,7 +45,9 @@ export type HealthAwareContextPreparation = Omit<AskContextPreparation, "prepare
  * yet (every channel `off` outside a pause) is still asked, as it always was.
  */
 function mayAnswerFlush(health: TranscriptionHealth): boolean {
-  if (health.state === "paused") return false;
+  // Down: the run still exists (ADR-0036 keeps it for Retry), but nothing it
+  // holds is going to be transcribed, and the capture may be bound to nothing.
+  if (health.state === "paused" || health.state === "down") return false;
   const channels = Object.values(health.channels);
   if (channels.every((c) => c === "off")) return true;
   return channels.some((c) => c === "live");

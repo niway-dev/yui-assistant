@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { engineRecordPath } from "./engine-record";
 import { startSherpaServer } from "./sherpa-process";
 
 let userData: string;
@@ -61,5 +62,31 @@ describe("startSherpaServer", () => {
         readinessTimeoutMs: 5_000,
       }),
     ).rejects.toThrow(/ENOENT/);
+  });
+
+  /**
+   * A main process that crashes takes no child down with it. The record is
+   * what lets the next launch recognise the ~1.2 GB orphan as ours (D5).
+   */
+  it("writes the orphan record on spawn and removes it on exit", async () => {
+    const handle = await startSherpaServer({
+      userData,
+      engineRunId: "run-1",
+      command: sleepingChild,
+      findFreePort: async () => 1,
+      probe: async () => true,
+    });
+    const path = engineRecordPath(userData, "sherpa-onnx");
+    expect(existsSync(path)).toBe(true);
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
+      pid: handle.pid,
+      engineRunId: "run-1",
+      binaryPath: "/bin/sh",
+      ownerPid: process.pid,
+    });
+
+    await handle.stop();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(existsSync(path)).toBe(false);
   });
 });

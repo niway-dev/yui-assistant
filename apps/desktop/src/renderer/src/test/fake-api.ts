@@ -342,6 +342,8 @@ export function installFakeApi(
   flushCompletes: FlushComplete[];
   /** Every report `transcription.reportCaptureState()` received, in order. */
   captureStateReports: CaptureStateReport[];
+  /** How many times `transcription.retry()` was called. */
+  transcriptionRetryCalls: number;
   /** Every `ask.resolvePending()` call, in order — pins the renderer's "recent speech still processing" decision. */
   resolvePendingCalls: { askId: string; decision: AskPendingDecision }[];
   /** The engine state `transcription.getState()`/`onStateChanged` reflect — mutate directly, or call `emitTranscriptionState` to simulate a broadcast. */
@@ -435,6 +437,7 @@ export function installFakeApi(
     submittedSegments: [] as SubmittedSegment[],
     flushCompletes: [] as FlushComplete[],
     captureStateReports: [] as CaptureStateReport[],
+    transcriptionRetryCalls: 0,
     resolvePendingCalls: [] as { askId: string; decision: AskPendingDecision }[],
     transcriptionState: {
       status: "stopped",
@@ -946,6 +949,10 @@ export function installFakeApi(
       },
       reportCaptureState: async (report) => {
         state.captureStateReports = [...state.captureStateReports, report];
+      },
+      retry: async () => {
+        state.transcriptionRetryCalls += 1;
+        return true;
       },
       getReplayFixtures: async () => initial.replayFixtures ?? [],
       // Installed unless a test says otherwise, so every test that does not

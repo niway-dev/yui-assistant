@@ -57,6 +57,7 @@ function fakeService(): TranscriptionService {
     submit: vi.fn(() => ({ accepted: true })),
     getState: vi.fn(() => STATE),
     reportCaptureState: vi.fn(),
+    retry: vi.fn(() => true),
     waitForSettled: vi.fn(),
     start: vi.fn(),
     stop: vi.fn(),
@@ -87,6 +88,7 @@ describe("registerTranscriptionIpc", () => {
       submit,
       getState: vi.fn(() => STATE),
       reportCaptureState: vi.fn(),
+      retry: vi.fn(() => true),
       waitForSettled: vi.fn(),
       start: vi.fn(),
       stop: vi.fn(),
@@ -106,6 +108,8 @@ describe("registerTranscriptionIpc", () => {
     expect(await invoke(IPC_CHANNELS.transcriptionGetState)).toBe(STATE);
     await invoke(IPC_CHANNELS.transcriptionReportCaptureState, REPORT);
     expect(service.reportCaptureState).toHaveBeenCalledWith(REPORT);
+    expect(await invoke(IPC_CHANNELS.transcriptionRetry)).toBe(true);
+    expect(service.retry).toHaveBeenCalledTimes(1);
 
     ipc.broadcastState(STATE);
     expect(sentTo).toContainEqual({
