@@ -39,7 +39,12 @@ describe("useAsk", () => {
       askEvents: [
         { type: "text-delta", text: "The " },
         { type: "text-delta", text: "answer is 42." },
-        { type: "done", text: "The answer is 42.", finishReason: "stop" },
+        {
+          type: "done",
+          model: "gemini-2.5-flash",
+          text: "The answer is 42.",
+          finishReason: "stop",
+        },
       ],
     });
     const { result } = renderHook(() => useAsk(), { wrapper });
@@ -88,7 +93,10 @@ describe("useAsk", () => {
     act(() => result.current.ask({ profileSlug: "interview", question: "?" }));
 
     await waitFor(() => expect(result.current.state.status).toBe("error"));
-    expect(result.current.state.message).toContain("ask:ask expects");
+    // Only a product sentence reaches the UI, never the raw IPC text (spec I6).
+    expect(result.current.state.message).toBe(
+      "The question could not be sent. Try again in a moment.",
+    );
   });
 
   it("records tool-call events so the UI can show a 'searching notes' notice", async () => {
@@ -106,7 +114,7 @@ describe("useAsk", () => {
           toolName: "searchProfileNotes",
           output: { matches: [] },
         },
-        { type: "done", text: "answer", finishReason: "stop" },
+        { type: "done", model: "gemini-2.5-flash", text: "answer", finishReason: "stop" },
       ],
     });
     const { result } = renderHook(() => useAsk(), { wrapper });
@@ -214,7 +222,9 @@ describe("useAsk", () => {
     act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
 
     await waitFor(() => expect(result.current.state.status).toBe("error"));
-    expect(result.current.state.message).toContain("ask:request-cutoff");
+    expect(result.current.state.message).toBe(
+      "The question could not be sent. Try again in a moment.",
+    );
   });
 
   /**
@@ -349,5 +359,96 @@ describe("useAsk", () => {
     act(() => state.emitSessionChanged(null));
 
     expect(result.current.state.status).toBe("idle");
+  });
+
+  /** A deferred `ask:ask` response, so a test decides when each run's id arrives. */
+  function deferredAskIds() {
+    const resolvers: Array<(value: { askId: string }) => void> = [];
+    vi.spyOn(window.api.ask, "ask").mockImplementation(
+      () =>
+        new Promise<{ askId: string }>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    return {
+      resolve: (index: number, askId: string) => resolvers[index]?.({ askId }),
+      count: () => resolvers.length,
+    };
+  }
+
+  /**
+   * Spec F15: Cancel before run #1's id arrived, then an immediate re-ask,
+   * used to reset the pending cancel; run #1's id then became the active one
+   * and streamed into Ask #2's state. Run #1 is superseded: it is cancelled
+   * in main and its events never reach state.
+   */
+  it("cancels a superseded run once its id arrives and never applies its events", async () => {
+    const state = installFakeApi({ askEvents: [] });
+    const askIds = deferredAskIds();
+    const { result } = renderHook(() => useAsk(), { wrapper });
+
+    act(() => {
+      result.current.ask({ profileSlug: "interview", question: "first" });
+      result.current.cancel();
+    });
+    act(() => result.current.ask({ profileSlug: "interview", question: "second" }));
+    await waitFor(() => expect(askIds.count()).toBe(2));
+
+    await act(async () => askIds.resolve(0, "run-1"));
+    await waitFor(() => expect(state.cancelCalls).toEqual(["run-1"]));
+    act(() => state.emitAskChunk("run-1", { type: "text-delta", text: "stale text" }));
+
+    expect(result.current.state.text).toBe("");
+    expect(result.current.state.askId).toBeNull();
+    expect(result.current.state.status).toBe("streaming");
+
+    await act(async () => askIds.resolve(1, "run-2"));
+    await waitFor(() => expect(result.current.state.askId).toBe("run-2"));
+    act(() => state.emitAskChunk("run-2", { type: "text-delta", text: "fresh" }));
+
+    expect(result.current.state.text).toBe("fresh");
+    expect(state.cancelCalls).toEqual(["run-1"]);
+  });
+
+  it("cancels a run superseded by a re-ask even without a Cancel click", async () => {
+    const state = installFakeApi({ askEvents: [] });
+    const askIds = deferredAskIds();
+    const { result } = renderHook(() => useAsk(), { wrapper });
+
+    act(() => result.current.ask({ profileSlug: "interview", question: "first" }));
+    act(() => result.current.ask({ profileSlug: "interview", question: "second" }));
+    await waitFor(() => expect(askIds.count()).toBe(2));
+    await act(async () => askIds.resolve(1, "run-2"));
+    await act(async () => askIds.resolve(0, "run-1"));
+
+    await waitFor(() => expect(state.cancelCalls).toEqual(["run-1"]));
+    expect(result.current.state.askId).toBe("run-2");
+  });
+
+  /** Spec I2: nothing after the terminal — a second terminal cannot flip a finished run. */
+  it("ignores every event for an askId after its first terminal", async () => {
+    const state = installFakeApi({ askEvents: [] });
+    const { result } = renderHook(() => useAsk(), { wrapper });
+
+    act(() => result.current.ask({ profileSlug: "interview", question: "q" }));
+    await waitFor(() => expect(result.current.state.askId).toBe("fake-ask-1"));
+
+    act(() => {
+      state.emitAskChunk("fake-ask-1", { type: "text-delta", text: "Answer." });
+      state.emitAskChunk("fake-ask-1", {
+        type: "done",
+        model: "gemini-2.5-flash",
+        text: "Answer.",
+        finishReason: "stop",
+      });
+      state.emitAskChunk("fake-ask-1", { type: "error", message: "late" });
+      state.emitAskChunk("fake-ask-1", { type: "text-delta", text: " more" });
+    });
+
+    expect(result.current.state).toMatchObject({
+      status: "done",
+      text: "Answer.",
+      message: null,
+    });
   });
 });

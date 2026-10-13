@@ -160,8 +160,57 @@ describe("HomePage", () => {
       expect(screen.getByText(t.cloudHint)).toBeInTheDocument();
 
       const select = screen.getByLabelText(t.answerModel) as HTMLSelectElement;
-      expect(within(select).getAllByRole("option")).toHaveLength(1);
+      // The Cloud side offers every cloud provider (ADR-0030, ADR-0031),
+      // keeping Gemini selected because that is what Cloud wrote.
+      expect(within(select).getAllByRole("option")).toHaveLength(3);
       expect(within(select).getByText(t.answerGemini)).toBeInTheDocument();
+      expect(within(select).getByText(t.answerOpenai)).toBeInTheDocument();
+      expect(within(select).getByText(t.answerAnthropic)).toBeInTheDocument();
+      expect(select.value).toBe("gemini");
+    });
+
+    it("picking OpenAI on the Cloud side writes reasoningMode openai and points a missing key at Settings", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: true, openaiHasKey: false });
+      const { onOpenSettings } = renderHome(
+        {},
+        { settings: { ...DEFAULT_SETTINGS, reasoningMode: "gemini" } },
+      );
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      await user.selectOptions(select, "openai");
+
+      await waitFor(() => expect(state.settings.reasoningMode).toBe("openai"));
+      await user.click(await screen.findByRole("button", { name: t.answerAddKey }));
+      expect(onOpenSettings).toHaveBeenCalledWith("openaiKey");
+    });
+
+    it("picking Anthropic on the Cloud side writes reasoningMode anthropic and points a missing key at Settings", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: true, anthropicHasKey: false });
+      const { onOpenSettings } = renderHome(
+        {},
+        { settings: { ...DEFAULT_SETTINGS, reasoningMode: "gemini" } },
+      );
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      await user.selectOptions(select, "anthropic");
+
+      await waitFor(() => expect(state.settings.reasoningMode).toBe("anthropic"));
+      expect(screen.getByText(t.answerNoAnthropicKey, { exact: false })).toBeInTheDocument();
+      await user.click(await screen.findByRole("button", { name: t.answerAddKey }));
+      expect(onOpenSettings).toHaveBeenCalledWith("anthropicKey");
+    });
+
+    it("says nothing about a key when Anthropic is picked and one is stored", async () => {
+      installFakeApi({ anthropicHasKey: true });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, reasoningMode: "anthropic" } });
+
+      const select = (await screen.findByLabelText(t.answerModel)) as HTMLSelectElement;
+      expect(select.value).toBe("anthropic");
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: t.answerAddKey })).not.toBeInTheDocument(),
+      );
     });
 
     // P2-b/ADR-0015: a profile's own local `model:` override beats the
@@ -485,6 +534,24 @@ describe("HomePage", () => {
     // Verbatim from main — this text is never assembled from a message key.
     expect(await screen.findByText("profile folder is not readable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled();
+  });
+
+  /**
+   * Owner decision (2026-10-13): a session never starts on `gemini-live`. A
+   * draft can still inherit it from a Settings value stored before the option
+   * was disabled; Start says why it will not start, instead of starting a
+   * session that looks like it listens.
+   */
+  it("refuses to start a draft whose transcription mode has no engine, with the reason", async () => {
+    const state = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+    renderHome({}, { settings: { ...DEFAULT_SETTINGS, transcriptionMode: "gemini-live" } });
+
+    const startButton = await screen.findByRole("button", { name: "Start session" });
+    await waitFor(() => expect(startButton).toBeEnabled());
+    fireEvent.click(startButton);
+
+    expect(await screen.findByText(messages.en.home.transcriptNotBuiltRefusal)).toBeInTheDocument();
+    expect(state.sessionStarts).toEqual([]);
   });
 
   describe("the transcription engine", () => {

@@ -135,3 +135,59 @@ describe("buildBoundedTranscript", () => {
     expect(result.omittedTurns).toBe(0);
   });
 });
+
+describe("gap events in the model's transcript (ADR-0037)", () => {
+  it("renders a gap as one line in turn order, and never merges speech across it", () => {
+    const events: SessionEvent[] = [
+      { t: 1_000, kind: "speech", speaker: "them", text: "First part.", durationMs: 1_000 },
+      { t: 3_000, kind: "gap", channel: "system", durationMs: 12_000, reason: "engine-down" },
+      { t: 16_000, kind: "speech", speaker: "them", text: "After the hole.", durationMs: 1_000 },
+    ];
+    const result = buildBoundedTranscript(events, {
+      ...BOUNDED_TRANSCRIPT_DEFAULTS,
+      cutoffMs: null,
+      focusTurns: 0,
+    });
+    expect(result.text).toBe(
+      ["them: First part.", "[gap: 12 s of them not transcribed]", "them: After the hole."].join(
+        "\n",
+      ),
+    );
+  });
+});
+
+describe("mergeTurns — turn boundaries in audio time (spec 2026-10-13, P13)", () => {
+  it("ends a turn where its last event's audio ends, not where it starts", () => {
+    const turns = mergeTurns(
+      [
+        { t: 1_000, kind: "speech", speaker: "them", text: "one", durationMs: 4_000 },
+        { t: 6_000, kind: "speech", speaker: "them", text: "two", durationMs: 2_500 },
+      ],
+      null,
+    );
+    expect(turns).toEqual([{ speaker: "them", text: "one two", startMs: 1_000, endMs: 8_500 }]);
+  });
+
+  it("starts a new turn when the same speaker resumes more than 30 s later", () => {
+    const turns = mergeTurns(
+      [
+        { t: 0, kind: "speech", speaker: "me", text: "before", durationMs: 1_000 },
+        { t: 32_000, kind: "speech", speaker: "me", text: "after", durationMs: 1_000 },
+      ],
+      null,
+    );
+    expect(turns.map((turn) => turn.text)).toEqual(["before", "after"]);
+  });
+
+  it("still merges the same speaker within 30 s", () => {
+    const turns = mergeTurns(
+      [
+        { t: 0, kind: "speech", speaker: "me", text: "a", durationMs: 1_000 },
+        { t: 30_000, kind: "speech", speaker: "me", text: "b" },
+      ],
+      null,
+    );
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.endMs).toBe(30_000);
+  });
+});

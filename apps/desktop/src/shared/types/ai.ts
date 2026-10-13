@@ -1,3 +1,5 @@
+import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+
 /**
  * Two independent axes (D14): `transcription: 'local-whisper' | 'gemini-live'`
  * and `reasoning: 'gemini' | 'local-llama'`. Re-exported here, unchanged,
@@ -33,4 +35,18 @@ export type {
  * `@shared/types`, never from main.
  */
 export const TRANSCRIPTION_LANGUAGE = "en";
+
+/**
+ * The transcription modes an engine implements today, in the order Home lists
+ * them. Every other `TRANSCRIPTION_MODES` value is listed but not built
+ * (`gemini-live`): Settings disables it, Home refuses to start it, and main
+ * refuses it too. One list, so the three can never disagree.
+ */
+export const IMPLEMENTED_TRANSCRIPTION_MODES = [
+  "local-parakeet",
+] as const satisfies readonly TranscriptionMode[];
+
+export function isImplementedTranscriptionMode(mode: string): boolean {
+  return (IMPLEMENTED_TRANSCRIPTION_MODES as readonly string[]).includes(mode);
+}
 export type TranscriptionLanguage = typeof TRANSCRIPTION_LANGUAGE;

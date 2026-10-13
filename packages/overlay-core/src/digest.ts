@@ -42,15 +42,36 @@
 
 import { RevisionMismatchError } from "./atomic-file";
 import { readHistory, readProfileDocument, writeHistory } from "./profile";
-import { collectProviderResponse } from "./provider-port";
+import { collectProviderResponse, ProviderCancelledError } from "./provider-port";
+import { withDeadlines, type DeadlineKind } from "./stream-deadlines";
 import type { ReasoningSessionResult } from "./reasoning-session";
-import { isSpeechEvent, type SessionEvent } from "./session-context";
+import {
+  gapSeconds,
+  gapSpeaker,
+  isGapEvent,
+  isSpeechEvent,
+  type SessionEvent,
+} from "./session-context";
 import {
   DIGEST_STATUSES,
+  type SessionDigestState,
   readSessionEvents,
   readSessionMetadata,
   updateSessionMetadata,
 } from "./session-store";
+
+/**
+ * How long a digest may wait for its first word and for the whole summary
+ * (spec D10). Provisional — equal to Explain's (`apps/desktop`'s
+ * `EXPLAIN_FIRST_CHUNK_TIMEOUT_MS` / `ASK_OVERALL_TIMEOUT_MS`) — until the
+ * thinking-models spec sets the digest's own budget.
+ */
+export const DIGEST_FIRST_CHUNK_TIMEOUT_MS = 60_000;
+export const DIGEST_OVERALL_TIMEOUT_MS = 120_000;
+/** The recorded failure for a digest the model never finished in time. */
+export const DIGEST_TIMEOUT_MESSAGE = "digest: the model did not respond in time.";
+/** The recorded failure for a digest stopped by its caller (app quit). */
+export const DIGEST_CANCELLED_MESSAGE = "digest: cancelled before the model finished.";
 
 /** D24: "After three failed attempts it stops retrying, so one broken session cannot retry on every launch for ever." */
 export const DIGEST_MAX_ATTEMPTS = 3;
@@ -68,13 +89,23 @@ Write only what was actually said in the transcript below. Use these sections, i
 
 Do not invent or infer anything the transcript does not say. Keep the whole summary to 10-15 lines.`;
 
-/** Speech-only, echo-excluded — the model's own input for the digest. Deliberately separate from `transcript-md.ts`'s full, human-facing rendering (which includes screenshots/asks/checklist entries the digest prompt has no use for). */
+/**
+ * Speech, echo-excluded, plus one line per transcript gap (ADR-0037) — the
+ * model's own input for the digest. Deliberately separate from
+ * `transcript-md.ts`'s full, human-facing rendering (which includes
+ * screenshots/asks/checklist entries the digest prompt has no use for). A gap
+ * is in it so the summary does not read across a hole as if nobody spoke.
+ */
 export function buildDigestTranscript(events: readonly SessionEvent[]): string {
   const lines = [...events]
     .sort((a, b) => a.t - b.t)
-    .filter(isSpeechEvent)
-    .filter((event) => !event.echo)
-    .map((event) => `${event.speaker}: ${event.text}`);
+    .flatMap((event) => {
+      if (isGapEvent(event)) {
+        return [`[gap: ${gapSeconds(event)} s of ${gapSpeaker(event)} not transcribed]`];
+      }
+      if (isSpeechEvent(event) && !event.echo) return [`${event.speaker}: ${event.text}`];
+      return [];
+    });
   return lines.length > 0 ? lines.join("\n") : "(no speech was captured in this session)";
 }
 
@@ -107,6 +138,10 @@ export interface RunDigestDeps {
   historyTrimEntries?: number;
   /** Testability only — defaults to `Date.now`. */
   now?: () => number;
+  /** Aborted when the app quits; ends the provider call at once (spec D10). */
+  signal?: AbortSignal;
+  /** Defaults to {@link DIGEST_FIRST_CHUNK_TIMEOUT_MS} / {@link DIGEST_OVERALL_TIMEOUT_MS}; tests inject milliseconds. */
+  deadlines?: { firstChunkMs: number; overallMs: number };
 }
 
 export type DigestRunOutcome =
@@ -177,24 +212,66 @@ export async function runSessionDigest(
   }
 
   let summary: string;
+  // A run of its own, aborted by the caller's signal or by a deadline, so the
+  // provider call can neither hang nor outlive the app (spec D10).
+  const run = new AbortController();
+  const onCallerAbort = (): void => run.abort();
+  if (deps.signal?.aborted) run.abort();
+  else deps.signal?.addEventListener("abort", onCallerAbort, { once: true });
+  let timedOut: DeadlineKind | null = null;
   try {
     const events = await readSessionEvents(deps.sessionsRoot, sessionId);
     const transcript = buildDigestTranscript(events);
+    const deadlines = deps.deadlines ?? {
+      firstChunkMs: DIGEST_FIRST_CHUNK_TIMEOUT_MS,
+      overallMs: DIGEST_OVERALL_TIMEOUT_MS,
+    };
     const collected = await collectProviderResponse(
-      result.port.sendToProvider({
-        model: result.modelId,
-        systemPrompt: DIGEST_INSTRUCTIONS,
-        messages: [{ role: "user", content: `## Transcript\n${transcript}` }],
-      }),
+      withDeadlines(
+        result.port.sendToProvider(
+          {
+            model: result.modelId,
+            systemPrompt: DIGEST_INSTRUCTIONS,
+            messages: [{ role: "user", content: `## Transcript\n${transcript}` }],
+            traceId: sessionId,
+          },
+          run.signal,
+        ),
+        {
+          ...deadlines,
+          signal: run.signal,
+          onTimeout: (kind) => {
+            timedOut = kind;
+            run.abort();
+          },
+        },
+      ),
+      { signal: run.signal },
     );
     summary = collected.text.trim();
     if (summary.length === 0) {
       throw new Error("digest: the model returned an empty summary.");
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await recordAttemptFailure(deps, sessionId, message);
+    const message =
+      error instanceof ProviderCancelledError
+        ? timedOut !== null
+          ? DIGEST_TIMEOUT_MESSAGE
+          : DIGEST_CANCELLED_MESSAGE
+        : error instanceof Error
+          ? error.message
+          : String(error);
+    // A caller's abort (app quit) is not a failure of the digest: give the
+    // attempt back instead of spending one of D24's three.
+    if (error instanceof ProviderCancelledError && timedOut === null) {
+      await refundCancelledAttempt(deps, sessionId, metadata.digest);
+    } else {
+      await recordAttemptFailure(deps, sessionId, message);
+    }
     return { kind: "error", message };
+  } finally {
+    deps.signal?.removeEventListener("abort", onCallerAbort);
+    run.abort();
   }
 
   await appendDigestToHistory(
@@ -229,6 +306,30 @@ async function recordAttemptFailure(
       ...current.digest,
       status: current.digest.attempts >= DIGEST_MAX_ATTEMPTS ? "failed" : "pending",
       lastError: message,
+    },
+  }));
+}
+
+/**
+ * Owner decision (ADR-0019 amendment, 2026-10-13): cancelling an attempt —
+ * the app quitting, never a deadline — must not consume one of D24's
+ * attempts. The mark goes back to exactly what it was before the attempt
+ * began (status, error and all), so the next launch or a manual retry sees
+ * the digest as if this attempt never started. The counter is decremented
+ * from the live value rather than overwritten, so it can never go below the
+ * attempts that really happened.
+ */
+async function refundCancelledAttempt(
+  deps: RunDigestDeps,
+  sessionId: string,
+  before: SessionDigestState,
+): Promise<void> {
+  await updateSessionMetadata(deps.sessionsRoot, sessionId, (current) => ({
+    ...current,
+    digest: {
+      status: before.status,
+      attempts: Math.max(0, current.digest.attempts - 1),
+      ...(before.lastError !== undefined ? { lastError: before.lastError } : {}),
     },
   }));
 }

@@ -18,6 +18,7 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type PowerEvent,
   type LlmModelState,
   type LogFields,
   type LogLevel,
@@ -202,6 +203,12 @@ const api: DesktopApi = {
       ipcRenderer.invoke(IPC_CHANNELS.transcriptionFlushComplete, reply),
     reportCaptureState: (report: CaptureStateReport) =>
       ipcRenderer.invoke(IPC_CHANNELS.transcriptionReportCaptureState, report),
+    retry: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionRetry),
+    onPowerEvent: (listener: (event: PowerEvent) => void) => {
+      const handler = (_event: unknown, power: PowerEvent): void => listener(power);
+      ipcRenderer.on(IPC_CHANNELS.transcriptionPowerEvent, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.transcriptionPowerEvent, handler);
+    },
     getReplayFixtures: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionGetReplayFixtures),
     engines: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionEngines),
     downloadModel: (modelId: string) =>
@@ -224,6 +231,16 @@ const api: DesktopApi = {
       ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiSetKey, apiKey),
     geminiClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiClearKey),
     geminiVerifyKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsGeminiVerifyKey),
+    openaiHasKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiHasKey),
+    openaiSetKey: (apiKey: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiSetKey, apiKey),
+    openaiClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiClearKey),
+    openaiVerifyKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsOpenaiVerifyKey),
+    anthropicHasKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsAnthropicHasKey),
+    anthropicSetKey: (apiKey: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.credentialsAnthropicSetKey, apiKey),
+    anthropicClearKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsAnthropicClearKey),
+    anthropicVerifyKey: () => ipcRenderer.invoke(IPC_CHANNELS.credentialsAnthropicVerifyKey),
   },
   session: {
     getCurrent: () => ipcRenderer.invoke(IPC_CHANNELS.sessionGetCurrent),

@@ -125,4 +125,20 @@ describe("CredentialsStore (safeStorage-backed, never plaintext on disk)", () =>
 
     expect(await store.getGeminiApiKey()).toBe("first-key");
   });
+
+  it("stores the Anthropic key encrypted, beside the others and independent of them (ADR-0031)", async () => {
+    const plaintext = "sk-ant-api03-fake-not-a-real-key-0000000000";
+    const store = new CredentialsStore(filePath, createFakeSafeStorage());
+    await store.setGeminiApiKey("AIzaSy-fake-not-a-real-key-0000000000");
+
+    expect(await store.hasAnthropicApiKey()).toBe(false);
+    await store.setAnthropicApiKey(plaintext);
+
+    expect(await readFile(filePath, "utf8")).not.toContain(plaintext);
+    expect(await store.getAnthropicApiKey()).toBe(plaintext);
+
+    await store.clearAnthropicApiKey();
+    expect(await store.hasAnthropicApiKey()).toBe(false);
+    expect(await store.getGeminiApiKey()).toBe("AIzaSy-fake-not-a-real-key-0000000000");
+  });
 });

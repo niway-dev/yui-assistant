@@ -145,6 +145,7 @@ export async function* runRecap(
 
   const chunks = chunkTurns(turns, RECAP_CHUNK_MAX_CHARS);
   let running: string | null = predecessor?.text ?? null;
+  let answeredBy: string | null = null;
 
   log("info", "recap.started", {
     recapId,
@@ -169,6 +170,7 @@ export async function* runRecap(
       model: result.modelId,
       systemPrompt: RECAP_INSTRUCTIONS,
       messages: [{ role: "user", content: recapUserContent(running, renderChunk(chunks[i]!)) }],
+      traceId: recapId,
     };
 
     let chunkText: string | null = null;
@@ -195,6 +197,7 @@ export async function* runRecap(
       if (event.type === "done") {
         chunkText = event.text;
         chunkUsage = event.usage;
+        answeredBy = event.model;
       } else if (event.type === "error") chunkError = event.message;
       else if (event.type === "cancelled") cancelled = true;
     }
@@ -225,6 +228,9 @@ export async function* runRecap(
       outputTokens: chunkUsage?.outputTokens ?? null,
       totalTokens: chunkUsage?.totalTokens ?? null,
       cachedTokens: chunkUsage?.cachedTokens ?? null,
+      cacheWriteTokens: chunkUsage?.cacheWriteTokens ?? null,
+      reasoningTokens: chunkUsage?.reasoningTokens ?? null,
+      turns: chunkUsage?.turns ?? null,
     });
   }
 
@@ -239,7 +245,9 @@ export async function* runRecap(
     coverageEndMs,
     ...(predecessor ? { predecessorRecapId: predecessor.recapId } : {}),
     text: running!,
-    modelId: result.modelId,
+    // The model that wrote the last chunk, which can differ from the
+    // requested one after a fallback (ADR-0034 D1).
+    modelId: answeredBy ?? result.modelId,
     chunks: chunks.length,
   });
   log("info", "recap.finished", {

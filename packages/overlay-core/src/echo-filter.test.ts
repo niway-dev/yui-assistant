@@ -117,10 +117,22 @@ describe("detectEcho", () => {
     expect(result.similarity).toBe(0);
   });
 
-  it("never matches a future other-channel turn, however close in time", () => {
-    const mic = turn(1000, "let's talk about the budget for next quarter", "me");
-    const futureThem = turn(1001, "let's talk about the budget for next quarter");
-    const result = detectEcho(mic, [futureThem]);
+  /**
+   * The two channels are segmented independently: room noise in the mic's
+   * pre-roll, or a max-length continuation, can open the mic's copy of a
+   * sentence a little before the system segment it echoes. Those were never
+   * compared (spec 2026-10-13, P11), so a small negative delta is tolerated.
+   */
+  it("flags a mic turn that starts up to 1.5 s before the system turn it echoes", () => {
+    const mic = turn(1_000, "let's talk about the budget for next quarter", "me");
+    const laterThem = turn(2_000, "let's talk about the budget for next quarter");
+    expect(detectEcho(mic, [laterThem]).isEcho).toBe(true);
+  });
+
+  it("does not match an other-channel turn more than 1.5 s later", () => {
+    const mic = turn(1_000, "let's talk about the budget for next quarter", "me");
+    const laterThem = turn(3_000, "let's talk about the budget for next quarter");
+    const result = detectEcho(mic, [laterThem]);
     expect(result.isEcho).toBe(false);
     expect(result.similarity).toBe(0);
   });

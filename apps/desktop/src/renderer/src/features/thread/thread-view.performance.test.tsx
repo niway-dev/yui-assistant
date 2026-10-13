@@ -60,3 +60,57 @@ describe("ThreadView — stays readable through a long meeting (Phase 7 exit cri
     expect(mergedRow).toHaveTextContent("final a final b");
   });
 });
+
+/**
+ * Spec D11 step 3, "measure, then memoise": a baseline for a long streamed
+ * answer. 2,000 words arrive in 100 batches (main coalesces deltas every
+ * 50 ms, so ~100 updates is a 5 s answer). Only the streaming row may
+ * re-render; the measured time is printed so a regression is visible, and
+ * the ceiling is deliberately loose — it catches a pathological change
+ * (an O(n²) parse per delta), not normal machine noise.
+ */
+describe("ThreadView — a long streamed answer (spec D11 baseline)", () => {
+  it("re-renders only the streaming row, once per batch, within a loose time budget", () => {
+    installFakeApi();
+    const history: SessionEvent[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      history.push(speech(i % 2 === 0 ? "them" : "me", i * 1000, `turn ${i}`));
+    }
+    const words = Array.from({ length: 2000 }, (_, i) =>
+      i % 50 === 49 ? `word${i}.\n\n` : `word${i} `,
+    );
+    const BATCHES = 100;
+    const perBatch = words.length / BATCHES;
+    const askAt = 30_000;
+    const withAnswer = (answer: string): SessionEvent[] => [
+      ...history,
+      { t: askAt, kind: "ask", question: "Write a long answer", answer, askId: "a1" },
+    ];
+
+    const { container, rerender } = render(
+      <ThreadTestProviders>
+        <ThreadView events={withAnswer(words.slice(0, perBatch).join(""))} />
+      </ThreadTestProviders>,
+    );
+    const started = performance.now();
+    for (let batch = 2; batch <= BATCHES; batch += 1) {
+      rerender(
+        <ThreadTestProviders>
+          <ThreadView events={withAnswer(words.slice(0, batch * perBatch).join(""))} />
+        </ThreadTestProviders>,
+      );
+    }
+    const elapsedMs = performance.now() - started;
+    // Recorded, not asserted tightly: the baseline the spec asks for.
+    console.info(
+      `[D11 baseline] ${BATCHES - 1} streamed updates of a 2,000-word answer: ${elapsedMs.toFixed(0)} ms`,
+    );
+
+    const firstRow = container.querySelector('[data-row-key="speech-0"]');
+    const askRow = container.querySelector('[data-row-key^="ask-"]');
+    expect(firstRow?.getAttribute("data-render-count")).toBe("1");
+    expect(askRow?.getAttribute("data-render-count")).toBe(String(BATCHES));
+    expect(askRow).toHaveTextContent("word1999.");
+    expect(elapsedMs).toBeLessThan(15_000);
+  });
+});

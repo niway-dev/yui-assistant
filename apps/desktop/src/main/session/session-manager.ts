@@ -21,7 +21,7 @@ import {
 } from "@invisible-assistant/overlay-core/session-store";
 import {
   digestAwaitsRetry,
-  isSessionSettings,
+  readSessionSettings,
   type CurrentSession,
   type ReasoningMode,
   type SessionSettings,
@@ -319,8 +319,8 @@ export async function readStoredSessionSettings(
   sessionId: string,
 ): Promise<SessionSettings | null> {
   const metadata = await readSessionMetadata(sessionsRoot, sessionId);
-  if (!metadata || !isSessionSettings(metadata.settings)) return null;
-  return metadata.settings;
+  if (!metadata) return null;
+  return readSessionSettings(metadata.settings);
 }
 
 /**
@@ -352,6 +352,7 @@ type RunDigestFn = (
       sessionId: string,
       profile: DigestProfileForProvider,
     ) => Promise<ReasoningSessionResult>;
+    signal?: AbortSignal;
   },
 ) => Promise<DigestRunOutcome>;
 
@@ -395,6 +396,10 @@ export interface SessionManagerDeps {
 export class SessionManager {
   private current: SessionMetadata | null = null;
   private readonly inFlightDigests = new Set<string>();
+  /** One per detached digest run, so quitting the app can stop its provider call (spec D10). */
+  private readonly digestControllers = new Set<AbortController>();
+  /** Set once the app is quitting; a queued bulk re-digest stops instead of starting its next session. */
+  private quitting = false;
 
   constructor(private readonly deps: SessionManagerDeps) {}
 
@@ -418,9 +423,7 @@ export class SessionManager {
       sessionId: this.current.sessionId,
       profileSlug: this.current.profileSlug,
       startedAt: this.current.startedAt,
-      settings: isSessionSettings(this.current.settings)
-        ? this.current.settings
-        : this.deps.defaultSettings(),
+      settings: readSessionSettings(this.current.settings) ?? this.deps.defaultSettings(),
     };
   }
 
@@ -473,7 +476,11 @@ export class SessionManager {
     // double-charges" holds within a run, not only across the pending-mark
     // that protects it across relaunches.
     if (this.inFlightDigests.has(sessionId)) return;
+    // Quit began after this run was queued: leave the mark as it is (spec D10).
+    if (this.quitting) return;
     this.inFlightDigests.add(sessionId);
+    const controller = new AbortController();
+    this.digestControllers.add(controller);
     this.deps.onDigestStarted?.(sessionId);
     try {
       const run = this.deps.runDigest ?? runSessionDigest;
@@ -481,11 +488,19 @@ export class SessionManager {
         sessionsRoot: this.deps.sessionsRoot,
         profilesRoot: this.deps.profilesRoot,
         resolveProvider: this.deps.resolveProvider,
+        signal: controller.signal,
       });
       this.deps.onDigestFinished?.(sessionId, outcome);
     } finally {
       this.inFlightDigests.delete(sessionId);
+      this.digestControllers.delete(controller);
     }
+  }
+
+  /** Stops every in-flight digest's provider call — app quit is the caller (spec D10). A cancelled attempt is refunded (ADR-0019 amendment, 2026-10-13): the mark stays `pending` with its attempts unchanged, so the next launch resumes it. Also stops a bulk re-digest from starting its next session. */
+  abortDigests(): void {
+    this.quitting = true;
+    for (const controller of this.digestControllers) controller.abort();
   }
 
   /**
@@ -565,6 +580,7 @@ export class SessionManager {
 
   private async runQueuedDigestsSequentially(sessionIds: readonly string[]): Promise<void> {
     for (const sessionId of sessionIds) {
+      if (this.quitting) return;
       const metadata = await readSessionMetadata(this.deps.sessionsRoot, sessionId);
       if (!metadata) continue;
       await this.resetIfNotRunnable(metadata.digest.status, metadata.digest.attempts, sessionId);
@@ -590,6 +606,38 @@ export class SessionManager {
       return readSessionEvents(this.deps.sessionsRoot, this.current.sessionId);
     },
   };
+
+  /**
+   * The log and folder of the session current right now, bound to it for
+   * good (ADR-0033 D5): an Ask resolves this once, when it starts. A write
+   * after that session stopped being current fails instead of landing in no
+   * session or in the next one; reads return nothing.
+   */
+  bindCurrentSession(): { eventLog: SessionEventLog; getSessionDir: () => string | null } {
+    const sessionId = this.current?.sessionId ?? null;
+    const isStillCurrent = (): boolean =>
+      sessionId !== null && this.current?.sessionId === sessionId;
+    return {
+      eventLog: {
+        append: async (event: SessionEvent): Promise<void> => {
+          if (!isStillCurrent() || sessionId === null) {
+            throw new Error(
+              "session-manager: the session this write belongs to is no longer active.",
+            );
+          }
+          await appendSessionEvent(this.deps.sessionsRoot, sessionId, event);
+        },
+        readAll: (): Promise<SessionEvent[]> => {
+          if (!isStillCurrent() || sessionId === null) return Promise.resolve([]);
+          return readSessionEvents(this.deps.sessionsRoot, sessionId);
+        },
+      },
+      getSessionDir: () =>
+        isStillCurrent() && sessionId !== null
+          ? sessionDir(this.deps.sessionsRoot, sessionId)
+          : null,
+    };
+  }
 
   /** `null` when no session is active — screenshots live inside the current session's own folder, re-rooted from Phase 7's single fixed placeholder directory (see `docs/progress.md`'s Phase 7 "Phase 9 caveat" and this phase's own entry). */
   getScreenshotsRoot(): string | null {

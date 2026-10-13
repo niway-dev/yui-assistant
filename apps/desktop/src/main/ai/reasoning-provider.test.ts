@@ -17,6 +17,7 @@ import { LLM_CATALOG, type ModelEntry } from "@shared/models/llm-catalog";
 import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { createGeminiProvider } from "./gemini-provider";
+import { createAnthropicProvider } from "./anthropic-provider";
 import { createLocalProvider } from "../reasoning/local-provider";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import {
@@ -40,26 +41,42 @@ vi.mock("./gemini-sdk-client", () => ({
 vi.mock("./gemini-provider", () => ({
   createGeminiProvider: vi.fn(() => ({
     sendToProvider: async function* () {
-      yield { type: "done", text: "unused", finishReason: "stop" };
+      yield { type: "done", model: "gemini-2.5-flash", text: "unused", finishReason: "stop" };
+    },
+  })),
+}));
+vi.mock("./anthropic-provider", () => ({
+  createAnthropicProvider: vi.fn(() => ({
+    sendToProvider: async function* () {
+      yield { type: "done", model: "gemini-2.5-flash", text: "unused", finishReason: "stop" };
     },
   })),
 }));
 vi.mock("../reasoning/local-provider", () => ({
   createLocalProvider: vi.fn(() => ({
     sendToProvider: async function* () {
-      yield { type: "done", text: "unused", finishReason: "stop" };
+      yield { type: "done", model: "gemini-2.5-flash", text: "unused", finishReason: "stop" };
     },
   })),
 }));
 
-function fakeCredentialsStore(apiKey: string | null): CredentialsStore {
-  return { getGeminiApiKey: vi.fn(async () => apiKey) } as unknown as CredentialsStore;
+function fakeCredentialsStore(
+  apiKey: string | null,
+  openaiApiKey: string | null = null,
+  anthropicApiKey: string | null = null,
+): CredentialsStore {
+  return {
+    getGeminiApiKey: vi.fn(async () => apiKey),
+    getOpenaiApiKey: vi.fn(async () => openaiApiKey),
+    getAnthropicApiKey: vi.fn(async () => anthropicApiKey),
+  } as unknown as CredentialsStore;
 }
 
 beforeEach(() => {
   vi.mocked(createGeminiSdkClient).mockClear();
   vi.mocked(createGeminiProvider).mockClear();
   vi.mocked(createLocalProvider).mockClear();
+  vi.mocked(createAnthropicProvider).mockClear();
 });
 
 afterEach(() => {
@@ -142,7 +159,12 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
   it("routes a confidential request through the managed port without constructing a cloud provider", async () => {
     const port = {
       sendToProvider: async function* () {
-        yield { type: "done" as const, text: "local", finishReason: "stop" as const };
+        yield {
+          type: "done" as const,
+          model: "gemini-2.5-flash",
+          text: "local",
+          finishReason: "stop" as const,
+        };
       },
     };
     const result = await resolveReasoningProvider(
@@ -663,5 +685,152 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
       "This profile is marked confidential and no local reasoning model is available in this build yet, " +
         "so no cloud provider will be used for it. Nothing about this conversation was sent anywhere.",
     );
+  });
+});
+
+describe("resolveReasoningProvider — openai mode (ADR-0030)", () => {
+  it("builds an OpenAI port on gpt-6.1-sol when the openai mode is chosen and a key is stored", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: false, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null, "sk-test-openai-key-123456"),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "openai",
+        localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
+        localReasoningModelId: "qwen",
+      },
+    );
+
+    expect(result).toMatchObject({ ok: true, modelId: "gpt-6.1-sol", reasoningMode: "openai" });
+  });
+
+  it("answers with a clear error, not a crash, when no OpenAI key is stored", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: false, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null, null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "openai",
+        localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
+        localReasoningModelId: "qwen",
+      },
+    );
+    if (!result.ok) throw new Error("expected a port");
+
+    const events: unknown[] = [];
+    for await (const event of result.port.sendToProvider({
+      model: "gpt-6-sol",
+      systemPrompt: "s",
+      messages: [{ role: "user", content: "hi" }],
+    }))
+      events.push(event);
+
+    expect(events).toEqual([
+      {
+        type: "error",
+        message: "No OpenAI API key is configured yet — add one in Settings before asking.",
+      },
+    ]);
+  });
+});
+
+describe("resolveReasoningProvider — anthropic mode (ADR-0031)", () => {
+  const ANTHROPIC_KEY = "sk-ant-api03-test-anthropic-key-123456";
+
+  it("builds an Anthropic port on claude-sonnet-5-5 with the stored key when the anthropic mode is chosen", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: false, model: null, notesTool: true },
+      {
+        credentialsStore: fakeCredentialsStore(null, null, ANTHROPIC_KEY),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "anthropic",
+        localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
+        localReasoningModelId: "qwen",
+      },
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      modelId: "claude-sonnet-5-5",
+      reasoningMode: "anthropic",
+    });
+    expect(createAnthropicProvider).toHaveBeenCalledWith({
+      apiKey: ANTHROPIC_KEY,
+      profilesRoot: "/profiles",
+      profileSlug: "interview",
+      withProfileNotesTool: true,
+    });
+    expect(createGeminiProvider).not.toHaveBeenCalled();
+  });
+
+  it("answers with a clear error, not a crash, when no Anthropic key is stored", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: false, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null, null, null),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "anthropic",
+        localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
+        localReasoningModelId: "qwen",
+      },
+    );
+    if (!result.ok) throw new Error("expected a port");
+
+    const events: unknown[] = [];
+    for await (const event of result.port.sendToProvider({
+      model: "claude-sonnet-5-5",
+      systemPrompt: "s",
+      messages: [{ role: "user", content: "hi" }],
+    }))
+      events.push(event);
+
+    expect(events).toEqual([
+      {
+        type: "error",
+        message: "No Anthropic API key is configured yet — add one in Settings before asking.",
+      },
+    ]);
+    expect(createAnthropicProvider).not.toHaveBeenCalled();
+  });
+
+  it("refuses a confidential profile with anthropic chosen and NEVER constructs the Anthropic client", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: "claude-opus-5-5" },
+      {
+        credentialsStore: fakeCredentialsStore(null, null, ANTHROPIC_KEY),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "anthropic",
+        localReasoningAvailable: false,
+        localReasoningBaseUrl: null,
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
+      },
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("unreachable");
+    expect(result.reason).toMatch(/confidential/i);
+    expect(createAnthropicProvider).not.toHaveBeenCalled();
+  });
+
+  it("keeps a confidential profile on this Mac with anthropic chosen, never touching Anthropic", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null, null, ANTHROPIC_KEY),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "anthropic",
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: "http://127.0.0.1:9999",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
+      },
+    );
+
+    expect(result).toMatchObject({ ok: true, reasoningMode: "local-llama" });
+    expect(createLocalProvider).toHaveBeenCalledWith("http://127.0.0.1:9999");
+    expect(createAnthropicProvider).not.toHaveBeenCalled();
   });
 });

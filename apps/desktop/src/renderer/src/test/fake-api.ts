@@ -1,3 +1,25 @@
+import {
+  STOPPED_HEALTH,
+  type TranscriptionHealth,
+} from "@invisible-assistant/overlay-core/transcription-health";
+
+/**
+ * The health main would derive for a bare engine status, so a test that only
+ * says `status: "ready"` reads as a live session — what it always meant.
+ */
+function healthForStatus(status: TranscriptionEngineState["status"]): TranscriptionHealth {
+  const live = { ...STOPPED_HEALTH, channels: { mic: "live", system: "live" } } as const;
+  switch (status) {
+    case "preparing":
+      return { ...live, state: "starting" };
+    case "ready":
+      return { ...live, state: "live" };
+    case "error":
+      return { ...live, state: "down", reason: "engine-crashed", action: "retry-engine" };
+    default:
+      return STOPPED_HEALTH;
+  }
+}
 import { deriveProfileSlug } from "@invisible-assistant/overlay-core/profile";
 import {
   PARAKEET_CATALOG,
@@ -22,6 +44,7 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type PowerEvent,
   type LlmModelState,
   type LogFields,
   type LogLevel,
@@ -197,7 +220,9 @@ export function installFakeApi(
     /** What `recap.generate()` reports back as `alreadyRunning` — the single-flight slot already held by another run. Defaults to `false`. */
     recapAlreadyRunning?: boolean;
     geminiHasKey?: boolean;
-    /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-3.5-flash`; with no key set the fake answers the same "no key stored" line main does. */
+    openaiHasKey?: boolean;
+    anthropicHasKey?: boolean;
+    /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-3.8-flash`; with no key set the fake answers the same "no key stored" line main does. */
     geminiVerifyResult?: GeminiKeyVerification;
     /**
      * Seeds `session.getCurrent()` — omitted (default) means no session is
@@ -283,6 +308,8 @@ export function installFakeApi(
   /** Publishes the panel-only screen-analysis shortcut event. */
   emitAnalyzeScreen: () => void;
   geminiHasKey: boolean;
+  openaiHasKey: boolean;
+  anthropicHasKey: boolean;
   /** `null` when no session is active — mutate directly, or use `session.start()`/`session.close()` through the fake API itself. */
   currentSession: CurrentSession | null;
   /** The settings `session.start()` uses whenever its caller omits `settings` — the same defaults a seeded `currentSession` is completed with. */
@@ -319,6 +346,8 @@ export function installFakeApi(
   flushCompletes: FlushComplete[];
   /** Every report `transcription.reportCaptureState()` received, in order. */
   captureStateReports: CaptureStateReport[];
+  /** How many times `transcription.retry()` was called. */
+  transcriptionRetryCalls: number;
   /** Every `ask.resolvePending()` call, in order — pins the renderer's "recent speech still processing" decision. */
   resolvePendingCalls: { askId: string; decision: AskPendingDecision }[];
   /** The engine state `transcription.getState()`/`onStateChanged` reflect — mutate directly, or call `emitTranscriptionState` to simulate a broadcast. */
@@ -327,6 +356,8 @@ export function installFakeApi(
   emitTranscriptionState: (state: TranscriptionEngineState) => void;
   /** Publishes a `transcription:flush-request`-shaped event to every subscriber — the fake's stand-in for main asking the capture owner to flush open audio through a cutoff. */
   emitFlushRequest: (request: FlushRequest) => void;
+  /** Simulates main's `transcription:power-event` broadcast (sleep and wake). */
+  emitPowerEvent: (event: PowerEvent) => void;
   /** Every model id `models.download()` was called with, in order. */
 
   /** Every model id `models.cancel()` was called with, in order. */
@@ -390,6 +421,8 @@ export function installFakeApi(
     cancelCalls: [] as string[],
     cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
+    openaiHasKey: initial.openaiHasKey ?? false,
+    anthropicHasKey: initial.anthropicHasKey ?? false,
     defaultSessionSettings: DEFAULT_SESSION_SETTINGS,
     currentSession: initial.currentSession
       ? ({
@@ -411,6 +444,7 @@ export function installFakeApi(
     submittedSegments: [] as SubmittedSegment[],
     flushCompletes: [] as FlushComplete[],
     captureStateReports: [] as CaptureStateReport[],
+    transcriptionRetryCalls: 0,
     resolvePendingCalls: [] as { askId: string; decision: AskPendingDecision }[],
     transcriptionState: {
       status: "stopped",
@@ -421,6 +455,7 @@ export function installFakeApi(
       inFlight: false,
       speakingChannels: [],
       droppedCount: 0,
+      health: healthForStatus(initial.transcriptionState?.status ?? "stopped"),
       ...initial.transcriptionState,
     } as TranscriptionEngineState,
     llmModels: (initial.llmModels ?? []).map(completeLlmModelSeed),
@@ -480,6 +515,9 @@ export function installFakeApi(
     emitTranscriptionState: (nextState: TranscriptionEngineState): void => {
       state.transcriptionState = nextState;
       for (const listener of transcriptionStateListeners) listener(nextState);
+    },
+    emitPowerEvent: (event: PowerEvent): void => {
+      for (const listener of powerEventListeners) listener(event);
     },
     emitFlushRequest: (request: FlushRequest): void => {
       for (const listener of flushRequestListeners) listener(request);
@@ -541,6 +579,7 @@ export function installFakeApi(
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
+  const powerEventListeners = new Set<(event: PowerEvent) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
   const llmModelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
   const transcriptionModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
@@ -824,7 +863,12 @@ export function installFakeApi(
         state.askCalls = [...state.askCalls, request];
         const askId = `fake-ask-${state.askCalls.length}`;
         const scripted = initial.askEvents ?? [
-          { type: "done" as const, text: "A fake answer.", finishReason: "stop" as const },
+          {
+            type: "done" as const,
+            model: "gemini-2.5-flash",
+            text: "A fake answer.",
+            finishReason: "stop" as const,
+          },
         ];
         // A macrotask, not a same-tick microtask: a `queueMicrotask` here
         // would run *before* the caller's own `.then()` on this async
@@ -922,6 +966,14 @@ export function installFakeApi(
       reportCaptureState: async (report) => {
         state.captureStateReports = [...state.captureStateReports, report];
       },
+      onPowerEvent: (listener) => {
+        powerEventListeners.add(listener);
+        return () => powerEventListeners.delete(listener);
+      },
+      retry: async () => {
+        state.transcriptionRetryCalls += 1;
+        return true;
+      },
       getReplayFixtures: async () => initial.replayFixtures ?? [],
       // Installed unless a test says otherwise, so every test that does not
       // care about runtimes gets the ordinary case.
@@ -968,8 +1020,30 @@ export function installFakeApi(
       },
       geminiVerifyKey: async () =>
         state.geminiHasKey
-          ? (initial.geminiVerifyResult ?? { ok: true, model: "gemini-3.5-flash" })
+          ? (initial.geminiVerifyResult ?? { ok: true, model: "gemini-3.8-flash" })
           : { ok: false, message: "No Gemini API key is stored on this Mac." },
+      openaiHasKey: async () => state.openaiHasKey,
+      openaiSetKey: async () => {
+        state.openaiHasKey = true;
+      },
+      openaiClearKey: async () => {
+        state.openaiHasKey = false;
+      },
+      openaiVerifyKey: async () =>
+        state.openaiHasKey
+          ? { ok: true as const, model: "gpt-6.1-sol" }
+          : { ok: false as const, message: "No OpenAI API key is stored on this Mac." },
+      anthropicHasKey: async () => state.anthropicHasKey,
+      anthropicSetKey: async () => {
+        state.anthropicHasKey = true;
+      },
+      anthropicClearKey: async () => {
+        state.anthropicHasKey = false;
+      },
+      anthropicVerifyKey: async () =>
+        state.anthropicHasKey
+          ? { ok: true as const, model: "claude-sonnet-5-5" }
+          : { ok: false as const, message: "No Anthropic API key is stored on this Mac." },
     },
     session: {
       getCurrent: async () => state.currentSession,

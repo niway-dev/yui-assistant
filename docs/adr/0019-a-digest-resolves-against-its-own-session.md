@@ -121,6 +121,18 @@ terminal. "Retry all failed summaries" re-digests every `failed` or
 never unasked, and never `refused`, which would refuse identically. See
 `docs/progress.md`, "History can retry a stuck summary, one or all".
 
+## Amendment, 2026-10-13: a cancelled attempt is not a failed attempt
+
+Owner decision, taken while merging the retry work (#99) with the answer-stream
+stack (which made quitting the app abort an in-flight digest). D24 counts
+_failed_ attempts, and quitting is not the digest failing. So when an attempt
+ends because the caller aborted it (`ProviderCancelledError` with no deadline
+having fired), `runSessionDigest` gives the attempt back: the mark returns to
+exactly its pre-attempt state (status, `attempts`, `lastError`), never reaches
+`failed`, and the next launch or a manual retry resumes it. A deadline
+(`DIGEST_TIMEOUT_MESSAGE`) is a real failure and still counts. Quitting during
+a bulk "Retry all" also stops the queue before it starts the next session.
+
 ## What would reopen this
 
 - A digest that should deliberately run somewhere other than where its session

@@ -18,9 +18,11 @@ import { isAudioMode, type AudioMode } from "./capture";
 import {
   isReasoningMode,
   isTranscriptionMode,
+  migrateTranscriptionMode,
   type ReasoningMode,
   type TranscriptionMode,
 } from "./ai";
+import { isRetiredTranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 
 /** This session's own copy of the capture and engine choices (spec "Per-session settings versus defaults"). Seeded from `AppSettings` on Home, never written back. */
 export interface SessionSettings {
@@ -53,6 +55,25 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
     (v["localReasoningModelId"] === undefined || typeof v["localReasoningModelId"] === "string") &&
     (v["transcriptionModelId"] === undefined || typeof v["transcriptionModelId"] === "string")
   );
+}
+
+/**
+ * A *stored* session's settings, read back: what `isSessionSettings` accepts,
+ * plus a transcription mode retired since the record was written (ADR-0025),
+ * normalised through `migrateTranscriptionMode`. `null` for anything else.
+ *
+ * `isSessionSettings` stays strict because it guards what a renderer may ask
+ * a *new* session to use; a record on disk is history, and refusing it as
+ * corrupt made the digest fall back to the global reasoning mode instead of
+ * the one the session ran with.
+ */
+export function readSessionSettings(value: unknown): SessionSettings | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  const mode = v["transcriptionMode"];
+  if (!isRetiredTranscriptionMode(mode)) return isSessionSettings(value) ? value : null;
+  const normalised = { ...v, transcriptionMode: migrateTranscriptionMode(mode).mode };
+  return isSessionSettings(normalised) ? normalised : null;
 }
 
 export interface CurrentSession {

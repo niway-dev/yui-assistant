@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import type { AskPendingDecision } from "@shared/types/ask";
+import { ASK_SAVE_FAILED_MESSAGE, type AskPendingDecision } from "@shared/types/ask";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { AskPanel, type PendingAsk } from "./ask-panel";
@@ -141,7 +141,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     const pending: ({ question: string | null; answer: string; settled: boolean } | null)[] = [];
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
-      askEvents: [{ type: "done", text: "Four.", finishReason: "stop" }],
+      askEvents: [{ type: "done", model: "gemini-2.5-flash", text: "Four.", finishReason: "stop" }],
     });
     renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
 
@@ -159,6 +159,60 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     );
     // And it stays that way: the composer never follows `done` with a null.
     expect(pending.filter((entry) => entry === null)).toHaveLength(1); // the initial mount only
+  });
+
+  /**
+   * ADR-0032: text the person already read is kept on screen when the run
+   * ends early; the durable interrupted row replaces it by `askId`. The
+   * question is not put back into the input, since it was answered in part.
+   */
+  it.each([
+    ["an error", { type: "error" as const, message: "Gemini is unavailable right now." }],
+    ["a cancel", { type: "cancelled" as const }],
+  ])(
+    "keeps a partly answered row settled after %s, and does not restore the question",
+    async (_label, terminal) => {
+      const user = userEvent.setup();
+      const pending: (PendingAsk | null)[] = [];
+      installFakeApi({
+        currentSession: { sessionId: "s1", profileSlug: "interview" },
+        askEvents: [{ type: "text-delta", text: "Half an answer" }, terminal],
+      });
+      renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+
+      const input = await waitForComposerReady();
+      await user.type(input, "2 + 2?{Enter}");
+
+      await waitFor(() =>
+        expect(pending.at(-1)).toMatchObject({
+          answer: "Half an answer",
+          settled: true,
+          askId: "fake-ask-1",
+        }),
+      );
+      expect(input).toHaveValue("");
+      expect(input).not.toBeDisabled();
+    },
+  );
+
+  it("marks a full answer whose save failed as unsaved, and keeps it on screen", async () => {
+    const user = userEvent.setup();
+    const pending: (PendingAsk | null)[] = [];
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [
+        { type: "text-delta", text: "Four." },
+        { type: "error", message: ASK_SAVE_FAILED_MESSAGE },
+      ],
+    });
+    renderWithProviders(<AskPanel onPendingAskChange={(next) => pending.push(next)} />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "2 + 2?{Enter}");
+
+    await waitFor(() =>
+      expect(pending.at(-1)).toMatchObject({ answer: "Four.", settled: true, unsaved: true }),
+    );
   });
 
   /**
@@ -205,7 +259,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
    * placeholder never changes and the input is simply disabled — the
    * in-flight status lives on the thread's pending row instead.
    */
-  it("sends a general-chat ask without a capture cutoff and disables the composer without changing its placeholder", async () => {
+  it("sends a context ask from the primary button and disables the composer without changing its placeholder", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
@@ -218,11 +272,27 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
-    expect(state.askCalls[0]).toMatchObject({ mode: "general", captureCutoff: null });
+    expect(state.askCalls[0]).toMatchObject({ mode: "context" });
     expect(screen.getByPlaceholderText(/ask something/i)).toBeDisabled();
   });
 
-  it("sends a general Ask with Enter", async () => {
+  it("sends a general Ask only from the secondary button, without call context", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "What is 2 + 2?");
+    await user.click(screen.getByRole("button", { name: "Ask without call context" }));
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ action: "ask", mode: "general" });
+  });
+
+  it("sends a context Ask with Enter", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
@@ -236,7 +306,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(state.askCalls[0]).toMatchObject({
       action: "ask",
       question: "Help me now",
-      mode: "general",
+      mode: "context",
     });
   });
 
@@ -244,7 +314,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
    * The composer's own visible hint (`ask.shortcuts`) advertises "⌘/Ctrl +
    * Enter: analyze screen" — this exercises that exact chord through the
    * input, not just the global shortcut, and confirms plain Enter still
-   * behaves as a general Ask.
+   * behaves as a context Ask.
    */
   it("runs Analyze screen on Cmd/Ctrl+Enter in the composer", async () => {
     const user = userEvent.setup();
@@ -283,7 +353,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(state.askCalls[0]).toMatchObject({
       action: "ask",
       question: "A different question",
-      mode: "general",
+      mode: "context",
     });
   });
 
@@ -348,7 +418,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     const input = await waitForComposerReady();
     await user.type(input, "What did we agree?");
-    await user.click(screen.getByRole("button", { name: "Ask with my context" }));
+    await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() => expect(input).toHaveValue("What did we agree?"));
     expect(input).not.toBeDisabled();
@@ -441,7 +511,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     const input = await waitForComposerReady();
     await user.type(input, "What did they just say?");
-    await user.click(screen.getByRole("button", { name: "Ask with my context" }));
+    await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
     expect(state.askCalls[0]?.captureCutoff).not.toBeNull();

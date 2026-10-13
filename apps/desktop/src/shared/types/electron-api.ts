@@ -47,6 +47,7 @@ import type {
   CaptureStateReport,
   FlushComplete,
   FlushRequest,
+  PowerEvent,
   ReplayFixture,
   SubmitSegmentResult,
   SubmittedSegment,
@@ -250,6 +251,10 @@ export interface DesktopApi {
     onFlushRequest(listener: (request: FlushRequest) => void): () => void;
     flushComplete(reply: FlushComplete): Promise<void>;
     reportCaptureState(report: CaptureStateReport): Promise<void>;
+    /** Revives a session whose transcription is `down`: a new engine generation in the same run (ADR-0036). `false` when nothing was down. */
+    retry(): Promise<boolean>;
+    /** Sleep and wake from main's `powerMonitor` — see {@link PowerEvent}. Returns an unsubscribe. */
+    onPowerEvent(listener: (event: PowerEvent) => void): () => void;
     getReplayFixtures(): Promise<ReplayFixture[]>;
     /** Which local engines are installed — what Home's engine control reads (ADR-0017). */
     engines(): Promise<TranscriptionEngineOption[]>;
@@ -268,6 +273,16 @@ export interface DesktopApi {
     geminiClearKey(): Promise<void>;
     /** One minimal real call with the stored key (a fraction of a cent). `ok: false` carries Google's own message, or the app's one line when no key is stored. */
     geminiVerifyKey(): Promise<GeminiKeyVerification>;
+    openaiHasKey(): Promise<boolean>;
+    openaiSetKey(apiKey: string): Promise<void>;
+    openaiClearKey(): Promise<void>;
+    /** The same one minimal real call, against OpenAI's default model (ADR-0030). */
+    openaiVerifyKey(): Promise<GeminiKeyVerification>;
+    anthropicHasKey(): Promise<boolean>;
+    anthropicSetKey(apiKey: string): Promise<void>;
+    anthropicClearKey(): Promise<void>;
+    /** The same one minimal real call, against Anthropic's default model with a tiny output ceiling (ADR-0031). */
+    anthropicVerifyKey(): Promise<GeminiKeyVerification>;
   };
   /**
    * Session lifecycle and the post-session digest loop

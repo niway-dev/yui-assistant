@@ -5,14 +5,24 @@ import type { ProviderPort } from "./provider-port";
 const FAKE_GEMINI_PORT: ProviderPort = {
   sendToProvider: () =>
     (async function* () {
-      yield { type: "done" as const, text: "unused", finishReason: "stop" as const };
+      yield {
+        type: "done" as const,
+        model: "test-model",
+        text: "unused",
+        finishReason: "stop" as const,
+      };
     })(),
 };
 
 const FAKE_LOCAL_PORT: ProviderPort = {
   sendToProvider: () =>
     (async function* () {
-      yield { type: "done" as const, text: "unused-local", finishReason: "stop" as const };
+      yield {
+        type: "done" as const,
+        model: "test-model",
+        text: "unused-local",
+        finishReason: "stop" as const,
+      };
     })(),
 };
 
@@ -29,6 +39,8 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -43,15 +55,24 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
   });
 
   it("refuses every confidential profile in THIS build regardless of the global reasoning preference", () => {
-    for (const globalReasoningMode of ["gemini", "local-llama"] as const) {
+    for (const globalReasoningMode of ["gemini", "openai", "anthropic", "local-llama"] as const) {
       const buildGeminiPort = vi.fn(() => FAKE_GEMINI_PORT);
+      const buildAnthropicPort = vi.fn(() => FAKE_GEMINI_PORT);
       const buildLocalPort = vi.fn(() => ({ ok: false, reason: "unused" }) as const);
       const result = createReasoningProvider(
         { confidential: true },
-        { localReasoningAvailable: false, globalReasoningMode, buildGeminiPort, buildLocalPort },
+        {
+          localReasoningAvailable: false,
+          globalReasoningMode,
+          buildGeminiPort,
+          buildOpenaiPort: vi.fn(),
+          buildAnthropicPort,
+          buildLocalPort,
+        },
       );
       expect(result.ok).toBe(false);
       expect(buildGeminiPort).not.toHaveBeenCalled();
+      expect(buildAnthropicPort).not.toHaveBeenCalled();
       expect(buildLocalPort).not.toHaveBeenCalled();
     }
   });
@@ -66,6 +87,8 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -90,12 +113,14 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort: vi.fn(),
         buildLocalPort,
       },
     );
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("unreachable");
-    expect(result.modelId).toBe("gemini-3.5-flash");
+    expect(result.modelId).toBe("gemini-3.8-flash");
   });
 
   it("routes to buildLocalPort — never buildGeminiPort — when the resolved mode is local-llama, and returns its port and model id", () => {
@@ -110,6 +135,8 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: true,
         globalReasoningMode: "local-llama",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -134,6 +161,8 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "local-llama",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -164,6 +193,8 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort: vi.fn(),
         buildLocalPort: vi.fn(() => ({ ok: false, reason: "unused, never reached" }) as const),
       },
     );
@@ -177,6 +208,8 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: false,
         globalReasoningMode: "local-llama",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort: vi.fn(),
         buildLocalPort: vi.fn(
           () => ({ ok: false, reason: "an arbitrary environment-specific sentence" }) as const,
         ),
@@ -208,6 +241,8 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
         localReasoningAvailable: true,
         globalReasoningMode: "gemini",
         buildGeminiPort,
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort: vi.fn(),
         buildLocalPort,
       },
     );
@@ -219,5 +254,115 @@ describe("reasoning-session — the confidential hard stop, wired end to end (do
     expect(result.modelId).toBe("phi-3.5-mini-instruct");
     expect(buildLocalPort).toHaveBeenCalledWith(expect.anything());
     expect(buildGeminiPort).not.toHaveBeenCalled();
+  });
+});
+
+describe("createReasoningProvider — openai mode", () => {
+  it("routes the openai mode to buildOpenaiPort with the OpenAI default model", () => {
+    const openaiPort = { sendToProvider: vi.fn() } as unknown as ProviderPort;
+    const buildOpenaiPort = vi.fn(() => openaiPort);
+    const buildGeminiPort = vi.fn();
+    const result = createReasoningProvider(
+      { confidential: false, model: null },
+      {
+        localReasoningAvailable: false,
+        globalReasoningMode: "openai",
+        buildGeminiPort,
+        buildOpenaiPort,
+        buildAnthropicPort: vi.fn(),
+        buildLocalPort: vi.fn(),
+      },
+    );
+
+    expect(result).toMatchObject({ ok: true, modelId: "gpt-6.1-sol", reasoningMode: "openai" });
+    expect(buildOpenaiPort).toHaveBeenCalledWith(expect.anything(), "gpt-6.1-sol");
+    expect(buildGeminiPort).not.toHaveBeenCalled();
+  });
+
+  it("ignores a profile model override that is not a gpt-* id", () => {
+    const buildOpenaiPort = vi.fn(() => ({ sendToProvider: vi.fn() }) as unknown as ProviderPort);
+    createReasoningProvider(
+      { confidential: false, model: "gemini-3.5-flash" },
+      {
+        localReasoningAvailable: false,
+        globalReasoningMode: "openai",
+        buildGeminiPort: vi.fn(),
+        buildOpenaiPort,
+        buildAnthropicPort: vi.fn(),
+        buildLocalPort: vi.fn(),
+      },
+    );
+
+    expect(buildOpenaiPort).toHaveBeenCalledWith(expect.anything(), "gpt-6.1-sol");
+  });
+});
+
+describe("createReasoningProvider — anthropic mode (ADR-0031)", () => {
+  it("routes the anthropic mode to buildAnthropicPort with Claude Sonnet 5.5", () => {
+    const anthropicPort = { sendToProvider: vi.fn() } as unknown as ProviderPort;
+    const buildAnthropicPort = vi.fn(() => anthropicPort);
+    const buildGeminiPort = vi.fn();
+    const buildOpenaiPort = vi.fn();
+    const result = createReasoningProvider(
+      { confidential: false, model: null },
+      {
+        localReasoningAvailable: false,
+        globalReasoningMode: "anthropic",
+        buildGeminiPort,
+        buildOpenaiPort,
+        buildAnthropicPort,
+        buildLocalPort: vi.fn(),
+      },
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      modelId: "claude-sonnet-5-5",
+      reasoningMode: "anthropic",
+    });
+    expect(result.ok && result.port).toBe(anthropicPort);
+    expect(buildAnthropicPort).toHaveBeenCalledWith(expect.anything(), "claude-sonnet-5-5");
+    expect(buildGeminiPort).not.toHaveBeenCalled();
+    expect(buildOpenaiPort).not.toHaveBeenCalled();
+  });
+
+  it("ignores a profile model override that is not a claude-* id", () => {
+    const buildAnthropicPort = vi.fn(
+      () => ({ sendToProvider: vi.fn() }) as unknown as ProviderPort,
+    );
+    createReasoningProvider(
+      { confidential: false, model: "gpt-6-sol" },
+      {
+        localReasoningAvailable: false,
+        globalReasoningMode: "anthropic",
+        buildGeminiPort: vi.fn(),
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort,
+        buildLocalPort: vi.fn(),
+      },
+    );
+
+    expect(buildAnthropicPort).toHaveBeenCalledWith(expect.anything(), "claude-sonnet-5-5");
+  });
+
+  it("never constructs the Anthropic client for a confidential profile, even with anthropic chosen", () => {
+    const buildAnthropicPort = vi.fn();
+    const buildLocalPort = vi.fn(
+      () => ({ ok: true, port: FAKE_LOCAL_PORT, modelId: "qwen" }) as const,
+    );
+    const result = createReasoningProvider(
+      { confidential: true, model: "claude-opus-5-5" },
+      {
+        localReasoningAvailable: true,
+        globalReasoningMode: "anthropic",
+        buildGeminiPort: vi.fn(),
+        buildOpenaiPort: vi.fn(),
+        buildAnthropicPort,
+        buildLocalPort,
+      },
+    );
+
+    expect(result).toMatchObject({ ok: true, reasoningMode: "local-llama" });
+    expect(buildAnthropicPort).not.toHaveBeenCalled();
   });
 });

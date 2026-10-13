@@ -229,6 +229,32 @@ describe("projectThread — screenshot belongs to its explicit Ask", () => {
     expect(completed?.outcome).toBeUndefined();
   });
 
+  it("passes a length-limited answer's finishReason through to the ask row", () => {
+    const [row] = projectThread([
+      { kind: "ask", t: 1, question: "q", answer: "cut", askId: "id1", finishReason: "length" },
+    ]) as AskThreadRow[];
+
+    expect(row?.finishReason).toBe("length");
+  });
+
+  it("projects an interrupted row with its text and its outcome", () => {
+    const [row] = projectThread([
+      {
+        kind: "ask",
+        t: 1,
+        question: "q",
+        answer: "partial",
+        askId: "id1",
+        outcome: { kind: "interrupted", phase: "answer", cause: "timeout" },
+      },
+    ]) as AskThreadRow[];
+
+    expect(row).toMatchObject({
+      answer: "partial",
+      outcome: { kind: "interrupted", phase: "answer", cause: "timeout" },
+    });
+  });
+
   it("never claims a preceding standalone screenshot belongs to an Ask", () => {
     const rows = projectThread([screen(0, "shot1"), ask(5000, "q", "a")]);
     const askRow = rows.find((r) => r.kind === "ask") as AskThreadRow;
@@ -507,5 +533,23 @@ describe("recap projection", () => {
         t: 5,
       },
     ]);
+  });
+});
+
+describe("projectThread — gap events (ADR-0037)", () => {
+  it("shows a gap as its own row in order, and does not merge speech across it", () => {
+    const rows = projectThread([
+      speech(0, "them", "Before"),
+      { t: 1_000, kind: "gap", channel: "system", durationMs: 5_000, reason: "input-lost" },
+      speech(6_500, "them", "after"),
+    ]);
+    expect(rows.map((row) => row.kind)).toEqual(["speech", "gap", "speech"]);
+    expect(rows[1]).toEqual({
+      kind: "gap",
+      channel: "system",
+      durationMs: 5_000,
+      reason: "input-lost",
+      t: 1_000,
+    });
   });
 });

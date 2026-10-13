@@ -166,4 +166,23 @@ describe("AnswersTab", () => {
     expect(screen.getByText(t.answersEmpty)).toBeInTheDocument();
     expect(screen.queryByTestId("answers-row")).not.toBeInTheDocument();
   });
+
+  /** ADR-0032 / spec open question 4: kept text is listed, labelled as interrupted. */
+  it("lists an interrupted answer with its text and an Interrupted label", () => {
+    const interrupted = {
+      t: 40_000,
+      kind: "ask",
+      question: "what is D24?",
+      answer: "The length-based",
+      outcome: { kind: "interrupted", phase: "answer", cause: "user" },
+    } as const;
+
+    renderAnswersTab([EARLIER_TYPED_ASK, interrupted]);
+
+    const rows = screen.getAllByTestId("answers-row");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent("The length-based");
+    expect(rows[1]).toHaveTextContent(t.answerInterrupted);
+    expect(rows[0]).not.toHaveTextContent(t.answerInterrupted);
+  });
 });

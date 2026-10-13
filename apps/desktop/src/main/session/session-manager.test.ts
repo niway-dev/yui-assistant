@@ -134,6 +134,17 @@ describe("readStoredSessionSettings", () => {
     });
   });
 
+  it("reads a pre-ADR-0025 session's own reasoning mode through its retired transcription mode", async () => {
+    const handle = await createSession(sessionsRoot, {
+      profileSlug: "interview",
+      settings: { ...DEFAULTS, transcriptionMode: "local-whisper", reasoningMode: "local-llama" },
+    });
+    expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toMatchObject({
+      transcriptionMode: "local-parakeet",
+      reasoningMode: "local-llama",
+    });
+  });
+
   it("returns null for a session id that does not exist", async () => {
     expect(await readStoredSessionSettings(sessionsRoot, "does-not-exist")).toBeNull();
   });
@@ -414,6 +425,30 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     ]);
   });
 
+  it("bindCurrentSession writes into the session current when it was bound, and refuses once that session is gone (ADR-0033)", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async () => ({ kind: "complete", summary: "x" }) satisfies DigestRunOutcome,
+    });
+    await manager.startSession("interview");
+    const bound = manager.bindCurrentSession();
+
+    await bound.eventLog.append({ t: 1, kind: "speech", speaker: "them", text: "first" });
+    expect(bound.getSessionDir()).toBe(manager.getSessionDir());
+
+    await manager.closeSession();
+    await manager.startSession("meeting");
+
+    await expect(
+      bound.eventLog.append({ t: 2, kind: "speech", speaker: "them", text: "late" }),
+    ).rejects.toThrow(/no longer active/);
+    expect(bound.getSessionDir()).toBeNull();
+    await expect(manager.eventLog.readAll()).resolves.toEqual([]);
+  });
+
   it("eventLog.append throws a clear error when no session is active", async () => {
     const manager = new SessionManager({
       sessionsRoot,
@@ -524,6 +559,27 @@ describe("SessionManager — close is instant regardless of digest latency (D24 
     // The digest was genuinely fired (fire-and-forget), not merely skipped —
     // proving this is real detachment, not an accidental no-op.
     expect(digestWasStarted).toBe(true);
+  });
+
+  it("abortDigests aborts the signal of an in-flight digest (spec D10: app quit)", async () => {
+    let digestSignal: AbortSignal | undefined;
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: (_sessionId, deps) => {
+        digestSignal = deps.signal;
+        return new Promise<DigestRunOutcome>(() => {});
+      },
+    });
+    await manager.startSession("interview");
+    await manager.closeSession();
+    await Promise.resolve();
+
+    expect(digestSignal?.aborted).toBe(false);
+    manager.abortDigests();
+    expect(digestSignal?.aborted).toBe(true);
   });
 
   it("onDigestStarted fires synchronously-soon after close, without waiting for the digest to finish", async () => {
@@ -868,6 +924,62 @@ describe("SessionManager — redigestFailedSessions (the bulk way back for the b
       { sessionId: pendingWithError, attempts: 1 },
     ]);
     expect(maxConcurrent).toBe(1);
+  });
+
+  it("gives every bulk run the same abortable signal as an automatic digest, and stops the loop when the app quits", async () => {
+    const first = await storedSession("a", 5000, { status: "failed", attempts: 3, lastError: "x" });
+    const second = await storedSession("b", 4000, {
+      status: "pending",
+      attempts: 1,
+      lastError: "x",
+    });
+
+    const started: string[] = [];
+    let firstSignal: AbortSignal | undefined;
+    let firstStarted!: () => void;
+    const firstRunning = new Promise<void>((resolve) => {
+      firstStarted = resolve;
+    });
+    let finishedCount = 0;
+    let firstDone!: () => void;
+    const firstFinished = new Promise<void>((resolve) => {
+      firstDone = resolve;
+    });
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: (sessionId, deps) => {
+        started.push(sessionId);
+        firstSignal = deps.signal;
+        firstStarted();
+        return new Promise<DigestRunOutcome>((resolve) => {
+          deps.signal?.addEventListener("abort", () =>
+            resolve({ kind: "error", message: "cancelled" }),
+          );
+        });
+      },
+      onDigestFinished: () => {
+        finishedCount += 1;
+        firstDone();
+      },
+    });
+
+    await expect(manager.redigestFailedSessions()).resolves.toEqual([first, second]);
+    await firstRunning;
+    expect(firstSignal?.aborted).toBe(false);
+
+    manager.abortDigests();
+    await firstFinished;
+    // Let the loop take its next turn: it must not start the second session.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(firstSignal?.aborted).toBe(true);
+    expect(started).toEqual([first]);
+    expect(finishedCount).toBe(1);
+    const untouched = await readSessionMetadata(sessionsRoot, second);
+    expect(untouched?.digest).toEqual({ status: "pending", attempts: 1, lastError: "x" });
   });
 
   it("queues nothing when no digest awaits a retry", async () => {

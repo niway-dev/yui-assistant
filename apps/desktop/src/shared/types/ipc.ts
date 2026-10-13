@@ -145,6 +145,16 @@ export const IPC_CHANNELS = {
   credentialsGeminiClearKey: "credentials:gemini-clear-key",
   /** One minimal real call with the stored key; answers only whether Google accepted it. The key never crosses back. */
   credentialsGeminiVerifyKey: "credentials:gemini-verify-key",
+  /** The OpenAI key's counterparts of the four channels above (ADR-0030). */
+  credentialsOpenaiHasKey: "credentials:openai-has-key",
+  credentialsOpenaiSetKey: "credentials:openai-set-key",
+  credentialsOpenaiClearKey: "credentials:openai-clear-key",
+  credentialsOpenaiVerifyKey: "credentials:openai-verify-key",
+  /** The Anthropic key's counterparts of the same four channels (ADR-0031). */
+  credentialsAnthropicHasKey: "credentials:anthropic-has-key",
+  credentialsAnthropicSetKey: "credentials:anthropic-set-key",
+  credentialsAnthropicClearKey: "credentials:anthropic-clear-key",
+  credentialsAnthropicVerifyKey: "credentials:anthropic-verify-key",
   /**
    * Session lifecycle and the post-session digest loop
    * (`docs/execution-plan.md` Phase 9; D17/D24/D26). Replaces Phase 7's
@@ -181,6 +191,10 @@ export const IPC_CHANNELS = {
   transcriptionFlushComplete: "transcription:flush-complete",
   /** capture owner -> main: which channels currently have open audio, and real capture errors. */
   transcriptionReportCaptureState: "transcription:report-capture-state",
+  /** main -> capture owner: the machine is going to sleep, or woke up a second ago (`powerMonitor`). */
+  transcriptionPowerEvent: "transcription:power-event",
+  /** renderer -> main: revive a run that is `down` with a new engine generation (ADR-0036). */
+  transcriptionRetry: "transcription:retry",
   /** Test/benchmark only — empty unless the replay env vars are set. */
   transcriptionGetReplayFixtures: "transcription:get-replay-fixtures",
   /**
