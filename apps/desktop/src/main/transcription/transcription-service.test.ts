@@ -1254,3 +1254,44 @@ describe("TranscriptionService gap events (ADR-0037)", () => {
     expect(gaps()).toHaveLength(1);
   });
 });
+
+describe("TranscriptionService.drain — Stop keeps the last words (spec D10)", () => {
+  it("resolves as soon as everything accepted has settled", async () => {
+    const c = controlledPort();
+    const s = service({}, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run }));
+    await flush();
+    const started = Date.now();
+    const draining = s.drain(3_000);
+    c.resolveNext("the last words");
+    await expect(draining).resolves.toEqual({ settled: true, pending: 0 });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(appended).toContainEqual(expect.objectContaining({ text: "the last words" }));
+  });
+
+  it("gives up after its limit and writes what is left as a session-closed gap", async () => {
+    const c = controlledPort();
+    const s = service({ gapCoalesceMs: 10_000 }, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run, sequence: 0, startedAt: 10_000, closedAt: 11_000 }));
+    s.submit(segment({ engineRunId: run, sequence: 1, startedAt: 11_500, closedAt: 12_500 }));
+    await flush();
+
+    await expect(s.drain(20)).resolves.toEqual({ settled: false, pending: 2 });
+    await s.stop();
+    await flush();
+    expect(appended.filter((e) => e.kind === "gap")).toEqual([
+      { t: 10_000, kind: "gap", channel: "system", durationMs: 2_500, reason: "session-closed" },
+    ]);
+  });
+
+  it("returns at once when nothing is running", async () => {
+    const s = service();
+    await expect(s.drain(3_000)).resolves.toEqual({ settled: true, pending: 0 });
+  });
+});

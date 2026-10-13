@@ -59,7 +59,7 @@ import { registerGlobalShortcuts, type ShortcutHandlers } from "./shortcuts/glob
 import { readScreenshotAsDataUrl } from "./thread/screenshot-store";
 import { loadReplayFixtures } from "./transcription/replay-fixtures";
 import { LOCAL_TRANSCRIPTION_MODES, transcriptionEngineInstalled } from "./transcription/engines";
-import { TranscriptionService } from "./transcription/transcription-service";
+import { STOP_DRAIN_MS, TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
 import { gatherLayout, isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
 import { loadRenderer } from "./windows/load-renderer";
@@ -781,9 +781,18 @@ async function bootstrap(): Promise<void> {
       transcriptionService.start(sessionId);
       router.onSessionStarted();
     },
-    onClosing: () => {
+    // A session never starts on a transcription mode nothing implements
+    // (owner decision 2026-10-13: `gemini-live` is disabled, not removed).
+    transcriptionModeAvailable: (mode) =>
+      (LOCAL_TRANSCRIPTION_MODES as readonly string[]).includes(mode),
+    defaultTranscriptionMode: () => settings.get().transcriptionMode,
+    onClosing: async () => {
       askIpc.abortAll();
       recapIpc.abortAll();
+      // Stop waits, bounded, for the last words to be transcribed (owner
+      // decision on spec D10): what is still pending after 3 s is written
+      // down as a `session-closed` gap rather than discarded unseen.
+      await transcriptionService.drain(STOP_DRAIN_MS);
       return transcriptionService.stop();
     },
     onClosed: () => router.onSessionClosed(),

@@ -174,6 +174,9 @@ export interface HomePageProps {
  * wanted. What they are choosing is "the local model"; which local model is a
  * detail, so the label says the former and the note carries the latter.
  */
+/** The transcription modes an engine implements; anything else is "not built yet". */
+const LOCAL_TRANSCRIPTION_MODE_SET: ReadonlySet<TranscriptionMode> = new Set(["local-parakeet"]);
+
 const TRANSCRIPTION_ENGINE_KEYS = {
   "local-parakeet": "home.transcriptionParakeet",
   "gemini-live": "home.transcriptGeminiLive",
@@ -231,6 +234,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const { sessions } = useSessionHistory();
   const { start, error } = useSession();
   const { captureVisible } = useCaptureVisibility();
+  const [refusal, setRefusal] = useState<string | null>(null);
   const draft = useSessionDraft();
 
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
@@ -354,6 +358,15 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
 
   const handleStart = async (): Promise<void> => {
     if (!draft.profileSlug || starting) return;
+    // A mode no engine implements (`gemini-live`) never starts a session —
+    // main refuses it too; this says why before the round trip.
+    if (
+      !(LOCAL_TRANSCRIPTION_MODE_SET as ReadonlySet<string>).has(draft.settings.transcriptionMode)
+    ) {
+      setRefusal(t("home.transcriptNotBuiltRefusal"));
+      return;
+    }
+    setRefusal(null);
     setStarting(true);
     try {
       await start(draft.profileSlug, {
@@ -383,6 +396,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
               possible answer on the app's primary action. No message key: the
               text is whatever main actually reported, never copy invented here. */}
           {error && <p className={styles.error}>{error}</p>}
+          {refusal && <p className={styles.error}>{refusal}</p>}
         </div>
         {/* The one primary action on the screen, and the only place on this
             page the brand fill appears. No key chord beside it: there is no

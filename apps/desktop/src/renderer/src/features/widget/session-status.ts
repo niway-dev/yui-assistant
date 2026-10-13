@@ -21,13 +21,14 @@ export type SessionStatusKind =
   | "failed"
   | "down"
   | "recovering"
-  | "degraded";
+  | "degraded"
+  | "saving";
 
 /**
  * Priority order, highest first, for the one case more than one thing is
- * true at once (spec 2026-10-13 transcription reliability §4.1): `down` →
- * Ask failed → Ask thinking → `recovering` → transcribing → `degraded` → Ask
- * ready → paused → starting → listening.
+ * true at once (spec 2026-10-13 transcription reliability §4.1): saving the
+ * last words after Stop → `down` → Ask failed → Ask thinking → `recovering` →
+ * transcribing → `degraded` → Ask ready → paused → starting → listening.
  *
  * `down` outranks an Ask failure because it persists and explains the
  * failures that follow it. `degraded` sits below work in progress because it
@@ -40,7 +41,10 @@ export function deriveSessionStatusKind(input: {
   processing: number;
   paused: boolean;
   health?: TranscriptionHealthState;
+  /** Stop was pressed and the last words are being transcribed before the close. */
+  saving?: boolean;
 }): SessionStatusKind {
+  if (input.saving) return "saving";
   if (input.health === "down") return "down";
   if (input.askStatus === "error") return "failed";
   if (input.askStatus === "answering") return "thinking";
@@ -65,6 +69,7 @@ export const SESSION_STATUS_YUI_STATE: Record<SessionStatusKind, YuiState> = {
   down: "failed",
   recovering: "thinking",
   degraded: "looking",
+  saving: "thinking",
 };
 
 /** The short label shown beside the dot, in both the collapsed bar and the expanded header. */
@@ -81,6 +86,7 @@ export const SESSION_STATUS_LABEL_KEY: Record<SessionStatusKind, MessageKey> = {
   down: "widget.statusDown",
   recovering: "widget.statusRecovering",
   degraded: "widget.statusDegraded",
+  saving: "widget.statusSaving",
 };
 
 /**

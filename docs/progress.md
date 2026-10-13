@@ -8026,3 +8026,21 @@ ADR-0037 (proposed in #102); the owner chose durable events.
 transcribed]` in turn order. How Ask/Explain/Recap phrase it is the
   answer-stream spec's call.
 - Live/stored equivalence covers the new kind. Log: `transcription.gap`.
+
+## Transcription reliability 8: Stop keeps the last words; `gemini-live` gated (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist (Stop mid-sentence,
+`gemini-live` in Settings) is pending.
+
+- **Stop drains (owner decision on D10).** The widget's Stop flushes capture and
+  waits for the submissions to be acknowledged before the close IPC; main's
+  close then calls `transcriptionService.drain(3_000)` before `stop()`. What is
+  still queued or in flight after 3 s becomes a `session-closed` gap. The widget
+  reads "Saving the last words…" meanwhile, and the Stop warning now says Stop
+  waits up to 3 seconds. The quit path does not drain.
+- **`gemini-live` (owner decision).** Disabled in Settings, as it already was on
+  Home; Settings' transcription labels now name Parakeet instead of Whisper.
+  Home refuses to start a draft that inherited it, with the reason, and
+  `session:start` refuses it in main too, so no session starts on a mode
+  nothing implements. A stored value that reaches the engine anyway still reads
+  `down` / "not built yet".

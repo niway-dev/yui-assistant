@@ -395,7 +395,10 @@ describe("Widget — Yui's status", () => {
     const status = screen.getByTestId("widget-status");
     expect(status).toHaveAttribute("data-status", "transcribing");
     expect(status).toHaveTextContent(t.statusTranscribing);
-    expect(status).toHaveAccessibleName("Transcribing 3 segments — Stop would discard them");
+    // Stop no longer discards them: it waits, bounded, for the last words (spec D10).
+    expect(status).toHaveAccessibleName(
+      "Transcribing 3 segments — Stop waits up to 3 seconds for them",
+    );
   });
 
   it("shows Thinking once an ask starts streaming, even while segments are also transcribing", async () => {
@@ -549,6 +552,12 @@ describe("Widget — transcription health (ADR-0035)", () => {
     );
 
     expect(screen.getByTestId("widget-health")).toHaveTextContent("Missed 12 s of audio");
+  });
+
+  it("says it is saving the last words after Stop", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ saving: true }));
+    expect(screen.getByTestId("widget-status")).toHaveTextContent(t.statusSaving);
   });
 
   it("shows no notice while live", async () => {

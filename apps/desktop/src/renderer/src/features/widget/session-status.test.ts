@@ -89,6 +89,12 @@ describe("deriveSessionStatusKind with transcription health (ADR-0035)", () => {
     expect(deriveSessionStatusKind({ ...base, health: "live" })).toBe("listening");
   });
 
+  it("says it is saving the last words from Stop until the session closes, over everything", () => {
+    expect(
+      deriveSessionStatusKind({ ...base, saving: true, health: "down", askStatus: "error" }),
+    ).toBe("saving");
+  });
+
   it("names a lost microphone instead of a generic degraded label", () => {
     expect(
       sessionStatusLabelKey("degraded", {

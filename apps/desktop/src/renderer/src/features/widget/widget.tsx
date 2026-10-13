@@ -56,6 +56,8 @@ export interface WidgetProps {
   health?: TranscriptionHealth;
   /** Runs the health action the expanded notice offers (Download, Permissions, Settings, Retry). */
   onHealthAction?(action: HealthAction): void;
+  /** Stop was pressed: the last words are being transcribed before the session closes. */
+  saving?: boolean;
   /** Whether the panel window is on screen — main's answer, not this window's belief (the panel is a different window now). */
   panelVisible: boolean;
   onTogglePanel(): void;
@@ -499,6 +501,7 @@ export function Widget(props: WidgetProps) {
     processing: props.processing,
     paused: props.paused,
     health: props.health?.state,
+    saving: props.saving,
   });
   const statusLabel = t(sessionStatusLabelKey(statusKind, props.health));
   // Only "transcribing" carries the extra context the bare count used to —

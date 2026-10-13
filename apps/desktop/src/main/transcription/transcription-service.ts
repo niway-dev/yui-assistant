@@ -95,6 +95,13 @@ export interface TranscriptionServiceDeps {
   gapCoalesceMs?: number;
 }
 
+/**
+ * How long closing a session waits for the last words to be transcribed
+ * (owner decision on spec D10): against a measured median decode of
+ * 84–230 ms, 3 s covers the queue a person leaves behind when they press Stop.
+ */
+export const STOP_DRAIN_MS = 3_000;
+
 /** Two gaps on a channel this close in audio time are one hole (ADR-0037). */
 const GAP_ADJACENCY_MS = 2_000;
 
@@ -735,6 +742,30 @@ export class TranscriptionService {
     // that failed reported itself through `fail()`; a quit must not reject on
     // it as well.
     if (preparing) await preparing.catch(() => {});
+  }
+
+  /**
+   * Waits, at most `timeoutMs`, for every accepted segment to settle — the
+   * session-close path, so the last thing said before Stop is transcribed
+   * instead of discarded. What is still queued or in flight when time runs
+   * out is written down as a `session-closed` gap; `stop()` then discards it.
+   * The quit path does not drain: there, waiting is not acceptable.
+   */
+  async drain(timeoutMs: number): Promise<{ settled: boolean; pending: number }> {
+    const run = this.run;
+    if (!run || run.invalidated || run.down) return { settled: true, pending: 0 };
+    const startedAt = Date.now();
+    const result = await this.waitForSettled(this.outstandingBarrier(), timeoutMs);
+    if (this.run !== run || run.invalidated) return { settled: false, pending: result.pending };
+    if (!result.settled) {
+      const left = [...run.queue, ...(run.inFlight ? [run.inFlight.segment] : [])];
+      for (const segment of left) this.gapForSegment(segment, "session-closed");
+    }
+    log("info", "transcription.drain", {
+      pending: result.pending,
+      durationMs: Date.now() - startedAt,
+    });
+    return { settled: result.settled, pending: result.pending };
   }
 
   submit(candidate: unknown): SubmitSegmentResult {

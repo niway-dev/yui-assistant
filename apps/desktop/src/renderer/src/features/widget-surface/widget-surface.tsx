@@ -89,6 +89,7 @@ export function WidgetSurface() {
         elapsed={elapsed}
         processing={processing}
         health={engine.health}
+        saving={capture.saving}
         onHealthAction={(action) => runHealthAction(action, engine.health)}
         // The panel is an OS window, so its visibility is main's to report and
         // main's to change: this button, the panel's own collapse and the

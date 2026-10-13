@@ -83,8 +83,8 @@
     "reasoningSectionTitle": "Razonamiento",
     "reasoningSectionHint": "Qué motor responde, más la credencial que necesita una llamada en la nube.",
     "transcriptionMode": "Transcripción",
-    "transcriptionModeHint": "Solo Whisper local está planeado para v1 — Gemini Live es una opción documentada, todavía no funcional.",
-    "transcriptionModeLocalWhisper": "Whisper local",
+    "transcriptionModeHint": "El modelo local se ejecuta en este equipo. Gemini Live está planeado, aún no existe.",
+    "transcriptionModeLocalParakeet": "Modelo local (Parakeet)",
     "transcriptionModeGeminiLive": "Gemini Live (aún no implementado)",
     "reasoningMode": "Razonamiento",
     "reasoningModeHint": "Un perfil confidencial siempre razona localmente, sin importar esta preferencia — y se niega a ejecutarse hasta que haya un modelo local listo.",
@@ -493,14 +493,15 @@
     "answerOpenai": "OpenAI · GPT-6 Sol",
     "answerNoOpenaiKey": "Aún no hay clave de OpenAI en este Mac.",
     "answerAnthropic": "Anthropic · Claude Sonnet 5.5",
-    "answerNoAnthropicKey": "Aún no hay clave de Anthropic en este Mac."
+    "answerNoAnthropicKey": "Aún no hay clave de Anthropic en este Mac.",
+    "transcriptNotBuiltRefusal": "La transcripción con Gemini Live aún no existe. Elige el modelo local para iniciar una sesión."
   },
   "widget": {
     "pause": "Pausar",
     "resume": "Reanudar",
     "stop": "Detener",
     "stopPending": "Detener ({count} en proceso)",
-    "stopWarning": "La transcripción pendiente se descartará.",
+    "stopWarning": "Detener espera hasta 3 segundos la transcripción pendiente; lo que falte se marca como perdido.",
     "capture": "Capturar",
     "expand": "Expandir",
     "collapse": "Contraer",
@@ -538,13 +539,14 @@
     "healthActionDownload": "Descargar el modelo",
     "healthActionPermissions": "Abrir permisos",
     "healthActionSettings": "Abrir ajustes",
-    "statusTranscribingHint": "Transcribiendo {count} segmentos — Detener los descartaría",
+    "statusTranscribingHint": "Transcribiendo {count} segmentos — Detener los espera hasta 3 segundos",
     "sourceMic": "Micrófono",
     "sourceCall": "Audio de la llamada desde",
     "sourceDefault": "Predeterminado del sistema",
     "sourceDisconnected": "Micrófono elegido (desconectado)",
     "sourceUnnamedMic": "Micrófono {number}",
-    "sourceSwitchFailed": "No se pudo cambiar a esa fuente"
+    "sourceSwitchFailed": "No se pudo cambiar a esa fuente",
+    "statusSaving": "Guardando las últimas palabras…"
   },
   "panel": {
     "answers": "Pregunta a Yui",

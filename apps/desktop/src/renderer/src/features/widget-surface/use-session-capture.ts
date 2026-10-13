@@ -10,6 +10,11 @@ export interface SessionCapture {
   resume(): Promise<void>;
   /** Stops capture and then closes the session — the session surface's own Close. */
   stop(): Promise<void>;
+  /**
+   * True from Stop until the session has closed: capture has flushed and main
+   * is transcribing the last words (bounded at 3 s) before it closes.
+   */
+  saving: boolean;
 }
 
 /**
@@ -27,6 +32,7 @@ export function useSessionCapture(): SessionCapture {
   const { currentSession, close } = useSession();
   const sessionId = currentSession?.sessionId ?? null;
   const [paused, setPaused] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   // Read, never depended on. `pause`/`resume`/`stop` drive the engine
   // themselves, so making `paused` an effect dependency would start a second
@@ -140,9 +146,17 @@ export function useSessionCapture(): SessionCapture {
     // part of closing, and audio submitted against an invalidated run is
     // audio that lands in a session that is already closed (spec §7).
     ownsRunRef.current = false;
-    void captureEngine.stop();
-    await close();
+    // Flushed, and acknowledged, before the close IPC: the last words reach
+    // main, which then waits (bounded) for them to be transcribed as part of
+    // closing instead of discarding them.
+    setSaving(true);
+    try {
+      await captureEngine.stop({ flush: true });
+      await close();
+    } finally {
+      setSaving(false);
+    }
   }, [close]);
 
-  return { paused, pause, resume, stop };
+  return { paused, pause, resume, stop, saving };
 }

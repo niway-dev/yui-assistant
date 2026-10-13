@@ -209,7 +209,8 @@
 }
 
 .statusDot[data-status="transcribing"],
-.statusDot[data-status="thinking"] {
+.statusDot[data-status="thinking"],
+.statusDot[data-status="saving"] {
   background: var(--status-thinking, #ffe600);
 }
 
