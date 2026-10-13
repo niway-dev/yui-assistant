@@ -12,6 +12,7 @@ import {
   SEGMENT_SAMPLE_RATE,
   type AudioMode,
   type CaptureChannel,
+  type ChannelHealth,
   type CaptureCutoff,
   type CaptureState,
   type DesktopApi,
@@ -97,6 +98,12 @@ export interface CaptureEngineDeps {
   acquireSystem: (strategy: SystemAudioStrategy, sourceId: string | null) => Promise<MediaStream>;
   now: () => number;
   meterIntervalMs: number;
+  /**
+   * How often a running capture re-sends its report even when nothing
+   * changed. Main treats a report older than 3 s as a dead capture owner
+   * (ADR-0035), so this must stay well under that.
+   */
+  heartbeatMs: number;
 }
 
 export interface CaptureEngine {
@@ -192,6 +199,7 @@ const DEFAULT_DEPS: CaptureEngineDeps = {
    * plainly enough for a level meter a human is watching.
    */
   meterIntervalMs: 100,
+  heartbeatMs: 1_000,
 };
 
 /**
@@ -230,6 +238,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
   let context: AudioContext | null = null;
   const rigs: Partial<Record<CaptureChannel, ChannelRig>> = {};
   let meterTimer: ReturnType<typeof setInterval> | null = null;
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   /** One pacing timer per replayed fixture (test/benchmark only) — released by `stop()` like every other run-owned resource. */
   let replayTimers: ReturnType<typeof setInterval>[] = [];
   // "The attempt is the truth" (ADR-0011): a real `NotAllowedError` from the
@@ -272,6 +281,22 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     });
   };
 
+  /**
+   * Each channel as this run sees it, for main's health state: not wanted,
+   * refused, delivering (a rig exists), failed (an error and no rig), or still
+   * being acquired.
+   */
+  const channelHealth = (): Record<CaptureChannel, ChannelHealth> => {
+    const one = (channel: CaptureChannel): ChannelHealth => {
+      if (!wanted[channel]) return "off";
+      if (refused[channel]) return "denied";
+      if (rigs[channel]) return "live";
+      if (snapshot.errors[channel]) return "lost";
+      return "wanted";
+    };
+    return { mic: one("mic"), system: one("system") };
+  };
+
   const reportCaptureState = (): void => {
     const session = snapshot.session;
     if (!session) return;
@@ -280,7 +305,14 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       engineRunId: session.engineRunId,
       speakingChannels: snapshot.speakingChannels,
       captureErrors: snapshot.errors,
+      running: snapshot.isRunning,
+      channels: channelHealth(),
     });
+  };
+
+  const startHeartbeat = (): void => {
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(reportCaptureState, deps.heartbeatMs);
   };
 
   const setSpeaking = (channel: CaptureChannel, speaking: boolean): void => {
@@ -525,6 +557,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     publish({ isStarting: false, isRunning: true, errors: { mic: null, system: null } });
     recompute();
     reportCaptureState();
+    startHeartbeat();
   };
 
   // ------------------------------------------------------------ the engine
@@ -715,6 +748,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       publish({ isStarting: false, isRunning: true });
       recompute();
       reportCaptureState();
+      startHeartbeat();
     },
 
     stop: async (options) => {
@@ -739,6 +773,10 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         clearInterval(meterTimer);
         meterTimer = null;
       }
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
       for (const timer of replayTimers) clearInterval(timer);
       replayTimers = [];
       unsubscribeFlush?.();
@@ -752,15 +790,9 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       // Told to main while the run's identity is still known: once `session`
       // is cleared nothing can report for it, and main would keep showing
       // "speech in progress" for audio nobody is capturing.
-      publish({ speakingChannels: [] });
+      publish({ speakingChannels: [], isRunning: false, isStarting: false });
       reportCaptureState();
-      publish({
-        isRunning: false,
-        isStarting: false,
-        micLevel: 0,
-        systemLevel: 0,
-        session: null,
-      });
+      publish({ micLevel: 0, systemLevel: 0, session: null });
       recompute();
       // A failed submission is main's to report; the stop itself still ends.
       await Promise.allSettled(submitted);

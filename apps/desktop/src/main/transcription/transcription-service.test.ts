@@ -89,6 +89,12 @@ let appended: SessionEvent[];
 let states: TranscriptionEngineState[];
 let currentSession: string | null;
 let handle: ReturnType<typeof fakeHandle>;
+/** The fake wall clock health reads, and the ticks the service scheduled. */
+let clock: number;
+let healthTicks: Array<() => void>;
+const tickHealth = () => {
+  for (const tick of healthTicks) tick();
+};
 
 function service(over: Partial<TranscriptionServiceDeps> = {}, port?: TranscriptionPort) {
   handle = fakeHandle();
@@ -112,6 +118,13 @@ function service(over: Partial<TranscriptionServiceDeps> = {}, port?: Transcript
     startProcess: async () => handle,
     cleanupOrphans: async () => "none",
     createPort: () => port ?? controlledPort().port,
+    now: () => clock,
+    scheduleHealthTick: (tick) => {
+      healthTicks.push(tick);
+      return () => {
+        healthTicks = healthTicks.filter((t) => t !== tick);
+      };
+    },
     ...over,
   });
 }
@@ -121,6 +134,8 @@ beforeEach(() => {
   appended = [];
   states = [];
   currentSession = "s1";
+  clock = 1_000_000;
+  healthTicks = [];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -355,6 +370,185 @@ describe("TranscriptionService observability", () => {
     handle.resolveExited(1);
     await flush();
     expect(s.getState().speakingChannels).toEqual([]);
+  });
+});
+
+describe("TranscriptionService health (ADR-0035)", () => {
+  const report = (engineRunId: string, over: Record<string, unknown> = {}) => ({
+    sessionId: "s1",
+    engineRunId,
+    speakingChannels: [],
+    captureErrors: { mic: null, system: null },
+    running: true,
+    channels: { mic: "live" as const, system: "live" as const },
+    ...over,
+  });
+
+  it("is stopped with no session, starting while the first generation prepares, then live", async () => {
+    const s = service();
+    expect(s.getState().health.state).toBe("stopped");
+    s.start("s1");
+    expect(s.getState().health.state).toBe("starting");
+    await flush();
+    await flush();
+    expect(s.getState().health).toMatchObject({ state: "live", reason: null, action: null });
+  });
+
+  it("is down with the download action when the model is missing", async () => {
+    const s = service({
+      locate: async () => ({
+        ok: false,
+        missing: [{ what: "model", expectedPath: "/m/encoder.int8.onnx" }],
+        instructions: "download it",
+      }),
+    });
+    s.start("s1");
+    await flush();
+    await flush();
+    expect(s.getState().health).toMatchObject({
+      state: "down",
+      reason: "model-missing",
+      action: "download-model",
+    });
+  });
+
+  it("is down with engine-missing when the binary is missing", async () => {
+    const s = service({
+      locate: async () => ({
+        ok: false,
+        missing: [{ what: "binary", expectedPath: "/b" }],
+        instructions: "run setup",
+      }),
+    });
+    s.start("s1");
+    await flush();
+    await flush();
+    expect(s.getState().health).toMatchObject({ state: "down", reason: "engine-missing" });
+  });
+
+  it("is down with mode-not-built for a mode no engine implements, instead of a thrown message", async () => {
+    const s = service({ getTranscriptionMode: () => "gemini-live" });
+    s.start("s1");
+    await flush();
+    await flush();
+    expect(s.getState().health).toMatchObject({
+      state: "down",
+      reason: "mode-not-built",
+      action: "open-settings",
+    });
+  });
+
+  it("is down with the retry action when the engine exits after readiness", async () => {
+    const s = service();
+    s.start("s1");
+    await flush();
+    await flush();
+    handle.resolveExited(1);
+    await flush();
+    expect(s.getState().health).toMatchObject({
+      state: "down",
+      reason: "engine-crashed",
+      action: "retry-engine",
+    });
+  });
+
+  it("is degraded after a queue overflow, with what was lost, and decays to live after 60 s", async () => {
+    const c = controlledPort();
+    const s = service({ maxQueueDepth: 1 }, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    for (let i = 0; i < 3; i += 1) s.submit(segment({ engineRunId: run, sequence: i }));
+    expect(s.getState().health).toMatchObject({
+      state: "degraded",
+      reason: "falling-behind",
+      lost: { segments: 1, ms: 1_000, lastAt: clock },
+    });
+    clock += 60_000;
+    tickHealth();
+    expect(states.at(-1)?.health.state).toBe("live");
+    expect(s.getState().health.lost.segments).toBe(1);
+  });
+
+  it("is degraded after a failed decode", async () => {
+    const c = controlledPort();
+    const s = service({}, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run }));
+    await flush();
+    c.rejectNext();
+    await flush();
+    await flush();
+    expect(s.getState().health).toMatchObject({ state: "degraded", reason: "segment-failed" });
+  });
+
+  it("follows the capture owner's report: paused, then a lost input", async () => {
+    const s = service();
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.reportCaptureState(report(run, { running: false, channels: { mic: "off", system: "off" } }));
+    expect(s.getState().health.state).toBe("paused");
+    s.reportCaptureState(report(run, { channels: { mic: "lost", system: "live" } }));
+    expect(s.getState().health).toMatchObject({ state: "degraded", reason: "input-lost" });
+  });
+
+  it("marks the channels lost when the capture owner stops reporting for 3 s", async () => {
+    const s = service();
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.reportCaptureState(report(run, { channels: { mic: "live", system: "off" } }));
+    clock += 3_001;
+    tickHealth();
+    expect(states.at(-1)?.health).toMatchObject({
+      state: "recovering",
+      reason: "all-inputs-lost",
+      channels: { mic: "lost", system: "off" },
+    });
+  });
+
+  it("records the audio time of the last appended speech", async () => {
+    const c = controlledPort();
+    const s = service({}, c.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    s.submit(segment({ engineRunId: run, startedAt: 42_000, closedAt: 43_000 }));
+    await flush();
+    c.resolveNext("hello");
+    await flush();
+    await flush();
+    expect(s.getState().health.lastSpeechAt).toBe(42_000);
+  });
+
+  it("logs every health transition, once", async () => {
+    const records: LogRecord[] = [];
+    registerSink({ name: "transcription-health-test", write: (r) => records.push(r) });
+    try {
+      const s = service();
+      s.start("s1");
+      await flush();
+      await flush();
+      s.getState();
+      s.getState();
+      const transitions = records
+        .filter((r) => r.event === "transcription.health")
+        .map((r) => r.fields?.["state"]);
+      expect(transitions).toEqual(["starting", "live"]);
+    } finally {
+      clearSinks();
+    }
+  });
+
+  it("stops ticking when the run stops", async () => {
+    const s = service();
+    s.start("s1");
+    expect(healthTicks).toHaveLength(1);
+    await s.stop();
+    expect(healthTicks).toHaveLength(0);
   });
 });
 

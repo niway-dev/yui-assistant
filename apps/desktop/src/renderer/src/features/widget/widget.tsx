@@ -1,5 +1,5 @@
 import type { MessageKey } from "@invisible-assistant/i18n";
-import { useTranslations } from "@invisible-assistant/i18n";
+import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { useEffect } from "react";
 import {
   Camera,
@@ -14,14 +14,20 @@ import {
 } from "lucide-react";
 import { Meter } from "@renderer/features/capture/meter";
 import { useCapture } from "@renderer/features/capture/use-capture";
+import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
-import type { AudioMode, WidgetState } from "@shared/types";
+import {
+  HEALTH_ACTION_KEY,
+  HEALTH_REASON_KEY,
+  lostSeconds,
+} from "@renderer/features/transcription/health-copy";
+import type { AudioMode, HealthAction, TranscriptionHealth, WidgetState } from "@shared/types";
 import {
   deriveSessionStatusKind,
-  SESSION_STATUS_LABEL_KEY,
   SESSION_STATUS_YUI_STATE,
+  sessionStatusLabelKey,
   type SessionStatusKind,
 } from "./session-status";
 import { useAskWidgetStatus } from "./use-ask-widget-status";
@@ -41,6 +47,14 @@ export interface WidgetProps {
   elapsed: string;
   /** Queued plus in-flight segments: what Stop would discard (spec "Pause and Stop"). */
   processing: number;
+  /**
+   * Transcription health (ADR-0035), main's one answer to "is this session
+   * really being transcribed". Absent where no engine state is wired (the
+   * dev preview), and then the widget reads as it always did.
+   */
+  health?: TranscriptionHealth;
+  /** Runs the health action the expanded notice offers (Download, Permissions, Settings, Retry). */
+  onHealthAction?(action: HealthAction): void;
   /** Whether the panel window is on screen — main's answer, not this window's belief (the panel is a different window now). */
   panelVisible: boolean;
   onTogglePanel(): void;
@@ -392,6 +406,55 @@ function StateToggle({ collapsed, onToggleState }: { collapsed: boolean; onToggl
  * that is *an action or a layout decision* is a prop, so the session surface
  * stays the one place that wires them to capture and to main.
  */
+const HEALTH_NOTICE_STATES = new Set(["down", "degraded", "recovering"]);
+
+/**
+ * Expanded only: what transcription health is reporting, in plain words, and
+ * the one action that fixes it. "Listening" over a dead engine is the failure
+ * this exists for — the collapsed label says that something is wrong, this
+ * says what and what to do.
+ */
+function HealthNotice({
+  health,
+  onAction,
+}: {
+  health: TranscriptionHealth;
+  onAction?: (action: HealthAction) => void;
+}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  if (!HEALTH_NOTICE_STATES.has(health.state)) return null;
+  const sentences: string[] = [];
+  if (health.reason) sentences.push(capitalise(t(HEALTH_REASON_KEY[health.reason])));
+  if (health.lost.ms > 0) {
+    sentences.push(t("widget.healthLost", { seconds: lostSeconds(health.lost.ms) }));
+  }
+  if (health.state === "down" && health.lastSpeechAt !== null) {
+    sentences.push(
+      t("widget.healthTranscriptStopped", { time: formatClockTime(locale, health.lastSpeechAt) }),
+    );
+  }
+  return (
+    <div
+      className={styles.health}
+      role="status"
+      data-testid="widget-health"
+      data-health={health.state}
+    >
+      <p className={styles.healthText}>{sentences.join(". ")}</p>
+      {health.action && onAction && (
+        <Button variant="ghost" className={styles.noDrag} onClick={() => onAction(health.action!)}>
+          {t(HEALTH_ACTION_KEY[health.action])}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function capitalise(text: string): string {
+  return text.length > 0 ? text[0]!.toUpperCase() + text.slice(1) : text;
+}
+
 export function Widget(props: WidgetProps) {
   const t = useTranslations();
   const { currentSession } = useSession();
@@ -419,8 +482,9 @@ export function Widget(props: WidgetProps) {
     askStatus,
     processing: props.processing,
     paused: props.paused,
+    health: props.health?.state,
   });
-  const statusLabel = t(SESSION_STATUS_LABEL_KEY[statusKind]);
+  const statusLabel = t(sessionStatusLabelKey(statusKind, props.health));
   // Only "transcribing" carries the extra context the bare count used to —
   // the other states are already fully said by their short label.
   const statusAriaLabel =
@@ -513,6 +577,7 @@ export function Widget(props: WidgetProps) {
         <StateToggle collapsed={false} onToggleState={props.onToggleState} />
       </div>
       {warning}
+      {props.health && <HealthNotice health={props.health} onAction={props.onHealthAction} />}
 
       <section className={styles.row} data-testid="widget-profile">
         <div className={styles.rowText}>

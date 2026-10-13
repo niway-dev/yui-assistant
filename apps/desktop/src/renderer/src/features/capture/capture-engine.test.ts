@@ -320,6 +320,56 @@ describe("captureEngine", () => {
     });
   });
 
+  describe("capture report for transcription health (ADR-0035)", () => {
+    it("reports each channel's health and that capture is running", async () => {
+      const h = harness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      expect(h.state.captureStateReports.at(-1)).toMatchObject({
+        running: true,
+        channels: { mic: "live", system: "off" },
+      });
+    });
+
+    it("reports a refused channel as denied and a failed one as lost", async () => {
+      const h = harness({
+        acquireMic: async () => {
+          throw Object.assign(new Error("Permission denied"), { name: "NotAllowedError" });
+        },
+        acquireSystem: async () => {
+          throw new Error("no source");
+        },
+      });
+      engine = h.engine;
+      await engine.start(RUN);
+      expect(h.state.captureStateReports.at(-1)).toMatchObject({
+        running: false,
+        channels: { mic: "denied", system: "lost" },
+      });
+    });
+
+    it("keeps reporting at least once a heartbeat while running, so silence from it means something", async () => {
+      const h = harness({ heartbeatMs: 10 });
+      engine = h.engine;
+      await engine.start(RUN);
+      const before = h.state.captureStateReports.length;
+      await new Promise((r) => setTimeout(r, 45));
+      expect(h.state.captureStateReports.length - before).toBeGreaterThanOrEqual(2);
+      await engine.stop();
+      const after = h.state.captureStateReports.length;
+      await new Promise((r) => setTimeout(r, 30));
+      expect(h.state.captureStateReports.length).toBe(after);
+    });
+
+    it("reports running: false on stop", async () => {
+      const h = harness();
+      engine = h.engine;
+      await engine.start(RUN);
+      await engine.stop();
+      expect(h.state.captureStateReports.at(-1)).toMatchObject({ running: false });
+    });
+  });
+
   /**
    * Pause used to tear the rigs down with the open segment still in the VAD:
    * up to 12 s of the last thing said, never submitted (spec P8).

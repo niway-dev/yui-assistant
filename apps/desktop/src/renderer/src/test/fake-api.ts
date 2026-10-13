@@ -1,3 +1,25 @@
+import {
+  STOPPED_HEALTH,
+  type TranscriptionHealth,
+} from "@invisible-assistant/overlay-core/transcription-health";
+
+/**
+ * The health main would derive for a bare engine status, so a test that only
+ * says `status: "ready"` reads as a live session — what it always meant.
+ */
+function healthForStatus(status: TranscriptionEngineState["status"]): TranscriptionHealth {
+  const live = { ...STOPPED_HEALTH, channels: { mic: "live", system: "live" } } as const;
+  switch (status) {
+    case "preparing":
+      return { ...live, state: "starting" };
+    case "ready":
+      return { ...live, state: "live" };
+    case "error":
+      return { ...live, state: "down", reason: "engine-crashed", action: "retry-engine" };
+    default:
+      return STOPPED_HEALTH;
+  }
+}
 import { deriveProfileSlug } from "@invisible-assistant/overlay-core/profile";
 import {
   PARAKEET_CATALOG,
@@ -423,6 +445,7 @@ export function installFakeApi(
       inFlight: false,
       speakingChannels: [],
       droppedCount: 0,
+      health: healthForStatus(initial.transcriptionState?.status ?? "stopped"),
       ...initial.transcriptionState,
     } as TranscriptionEngineState,
     llmModels: (initial.llmModels ?? []).map(completeLlmModelSeed),

@@ -1,3 +1,4 @@
+import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
 import { BrowserWindow, ipcMain } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -40,6 +41,7 @@ const STATE: TranscriptionEngineState = {
   inFlight: false,
   speakingChannels: [],
   droppedCount: 0,
+  health: STOPPED_HEALTH,
 };
 
 const REPORT: CaptureStateReport = {
@@ -166,6 +168,17 @@ describe("registerTranscriptionIpc", () => {
 
     await expect(
       invoke(IPC_CHANNELS.transcriptionReportCaptureState, { sessionId: "s1" }),
+    ).rejects.toThrow(/report-capture-state/);
+    // Channel health is a closed set: anything else is refused, not trusted.
+    await expect(
+      invoke(IPC_CHANNELS.transcriptionReportCaptureState, {
+        ...REPORT,
+        running: true,
+        channels: { mic: "on fire", system: "live" },
+      }),
+    ).rejects.toThrow(/report-capture-state/);
+    await expect(
+      invoke(IPC_CHANNELS.transcriptionReportCaptureState, { ...REPORT, running: "yes" }),
     ).rejects.toThrow(/report-capture-state/);
     expect(service.reportCaptureState).not.toHaveBeenCalled();
   });

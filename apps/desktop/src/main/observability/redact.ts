@@ -46,6 +46,8 @@ export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   // `mic` or `system`, and a transcript gap's or health state's closed-set
   // name (spec 2026-10-13 transcription reliability): never free text.
   "channel",
+  // A transcription health state (ADR-0035): one of a closed set.
+  "state",
   "mode",
   "profileSlug",
   "reasoningMode",

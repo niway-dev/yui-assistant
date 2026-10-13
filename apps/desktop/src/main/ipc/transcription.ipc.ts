@@ -9,6 +9,7 @@ import {
   type TranscriptionEngineOption,
   type TranscriptionEngineState,
 } from "@shared/types";
+import { isChannelHealth } from "@invisible-assistant/overlay-core/transcription-health";
 import type { TranscriptionService } from "../transcription/transcription-service";
 
 export interface RegisterTranscriptionIpcOptions {
@@ -55,10 +56,18 @@ function isFlushComplete(value: unknown): value is FlushComplete {
 function isCaptureStateReport(value: unknown): value is CaptureStateReport {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
+  const channels = v["channels"];
   return (
     typeof v["sessionId"] === "string" &&
     typeof v["engineRunId"] === "string" &&
-    Array.isArray(v["speakingChannels"])
+    Array.isArray(v["speakingChannels"]) &&
+    (v["running"] === undefined || typeof v["running"] === "boolean") &&
+    (channels === undefined ||
+      (typeof channels === "object" &&
+        channels !== null &&
+        CAPTURE_CHANNELS.every((channel) =>
+          isChannelHealth((channels as Record<string, unknown>)[channel]),
+        )))
   );
 }
 

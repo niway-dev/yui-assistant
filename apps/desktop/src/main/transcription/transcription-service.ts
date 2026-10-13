@@ -5,6 +5,12 @@ import type { SessionEvent } from "@invisible-assistant/overlay-core/session-con
 import { speechFromTranscription } from "@invisible-assistant/overlay-core/speech-from-transcription";
 import type { TranscriptionPort } from "@invisible-assistant/overlay-core/transcription-port";
 import { migrateTranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+import {
+  deriveTranscriptionHealth,
+  type ChannelHealth,
+  type HealthReason,
+  type TranscriptionHealth,
+} from "@invisible-assistant/overlay-core/transcription-health";
 import { DEFAULT_VAD_CONFIG } from "@invisible-assistant/overlay-core/vad";
 import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
 import {
@@ -19,7 +25,7 @@ import {
 } from "@shared/types";
 import { log } from "../observability/log";
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
-import { transcriptionEngineFor } from "./engines";
+import { LOCAL_TRANSCRIPTION_MODES, transcriptionEngineFor } from "./engines";
 import { type RuntimeResolution } from "./runtime-locator";
 import { type EngineProcessHandle } from "./engine-process";
 
@@ -60,6 +66,13 @@ export interface TranscriptionServiceDeps {
    * on the segment, so a fake clock changes nothing here today.
    */
   now?: () => number;
+  /**
+   * Runs `tick` about once a second while a run exists and returns its
+   * cancel. Health has two time-based rules — `degraded` decays after 60 s, a
+   * capture report older than 3 s marks inputs lost — and neither has an
+   * event to hang on. Test seam; defaults to an unref'd `setInterval`.
+   */
+  scheduleHealthTick?: (tick: () => void) => () => void;
   maxQueueDepth?: number;
   maxSegmentSeconds?: number;
   consecutiveFailureLimit?: number;
@@ -130,6 +143,19 @@ export class TranscriptionService {
   private droppedCount = 0;
   private speakingChannels: CaptureChannel[] = [];
   private waiters = new Set<Waiter>();
+  /** Why the engine went to `error`, as the closed set health reports. */
+  private downReason: HealthReason | null = null;
+  /** The capture owner's last report for this run, with when it arrived. */
+  private capture: {
+    running: boolean;
+    reportedAt: number;
+    channels: Record<CaptureChannel, ChannelHealth>;
+  } | null = null;
+  private lastLoss: { at: number; reason: HealthReason } | null = null;
+  private lost = { segments: 0, ms: 0, lastAt: null as number | null };
+  private lastSpeechAt: number | null = null;
+  private health: TranscriptionHealth | null = null;
+  private cancelHealthTick: (() => void) | null = null;
   private readonly maxQueueDepth: number;
   private readonly maxBytes: number;
   private readonly failureLimit: number;
@@ -139,6 +165,78 @@ export class TranscriptionService {
     const maxSeconds = deps.maxSegmentSeconds ?? DEFAULT_VAD_CONFIG.maxSegmentSeconds;
     this.maxBytes = (maxSeconds + 1) * SEGMENT_SAMPLE_RATE * 2;
     this.failureLimit = deps.consecutiveFailureLimit ?? 3;
+  }
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  /**
+   * Re-derives health from everything this service knows, keeping `since`
+   * while the state holds, and logs a transition — once, here, whichever
+   * caller noticed it first.
+   */
+  private currentHealth(): TranscriptionHealth {
+    const previous = this.health;
+    const status = this.status;
+    const next = deriveTranscriptionHealth(
+      {
+        now: this.now(),
+        session: this.run !== null,
+        engine: {
+          status,
+          restarting: false,
+          downReason: this.downReason,
+        },
+        capture: this.capture,
+        lastLoss: this.lastLoss,
+        lost: this.lost,
+        lastSpeechAt: this.lastSpeechAt,
+      },
+      previous,
+    );
+    if (!previous || previous.state !== next.state || previous.reason !== next.reason) {
+      log(next.state === "down" ? "warn" : "info", "transcription.health", {
+        state: next.state,
+        reason: next.reason,
+        lostSegments: next.lost.segments,
+        lostMs: next.lost.ms,
+      });
+    }
+    this.health = next;
+    return next;
+  }
+
+  /** Counts audio this run captured and will never transcribe. */
+  private recordLoss(segment: SubmittedSegment, reason: HealthReason): void {
+    const at = this.now();
+    this.lost = {
+      segments: this.lost.segments + 1,
+      ms: this.lost.ms + Math.max(0, segment.closedAt - segment.startedAt),
+      lastAt: at,
+    };
+    this.lastLoss = { at, reason };
+  }
+
+  private startHealthTick(): void {
+    this.cancelHealthTick?.();
+    const schedule =
+      this.deps.scheduleHealthTick ??
+      ((tick: () => void) => {
+        const timer = setInterval(tick, 1_000);
+        timer.unref?.();
+        return () => clearInterval(timer);
+      });
+    this.cancelHealthTick = schedule(() => {
+      const before = this.health;
+      const after = this.currentHealth();
+      if (!before || before.state !== after.state || before.reason !== after.reason) this.emit();
+    });
+  }
+
+  private stopHealthTick(): void {
+    this.cancelHealthTick?.();
+    this.cancelHealthTick = null;
   }
 
   getState(): TranscriptionEngineState {
@@ -153,6 +251,7 @@ export class TranscriptionService {
       inFlight: this.run?.inFlight !== null && this.run?.inFlight !== undefined,
       speakingChannels: [...this.speakingChannels],
       droppedCount: this.droppedCount,
+      health: this.currentHealth(),
     };
   }
 
@@ -198,6 +297,12 @@ export class TranscriptionService {
     this.droppedCount = 0;
     this.detail = null;
     this.speakingChannels = [];
+    this.downReason = null;
+    this.capture = null;
+    this.lastLoss = null;
+    this.lost = { segments: 0, ms: 0, lastAt: null };
+    this.lastSpeechAt = null;
+    this.startHealthTick();
     this.setStatus("preparing");
     run.preparing = this.prepare(run);
     return { engineRunId: run.id };
@@ -205,6 +310,16 @@ export class TranscriptionService {
 
   private async prepare(run: Run): Promise<void> {
     try {
+      // A mode with no engine (`gemini-live`) is a known state with its own
+      // reason, not an exception message: health says "not built yet".
+      if (!(LOCAL_TRANSCRIPTION_MODES as readonly string[]).includes(run.mode)) {
+        this.fail(
+          run,
+          `No engine implements the "${run.mode}" transcription mode yet`,
+          "mode-not-built",
+        );
+        return;
+      }
       const engine = transcriptionEngineFor(run.mode);
       await (this.deps.cleanupOrphans ?? engine.cleanupOrphans)(this.deps.userData);
       const resolution = await (this.deps.locate ?? engine.locate)(this.deps.userData, run.modelId);
@@ -213,6 +328,7 @@ export class TranscriptionService {
         this.fail(
           run,
           `${resolution.missing.map((m) => `${m.what} missing: ${m.expectedPath}`).join("; ")}\n${resolution.instructions}`,
+          resolution.missing.some((m) => m.what === "binary") ? "engine-missing" : "model-missing",
         );
         return;
       }
@@ -240,7 +356,11 @@ export class TranscriptionService {
       // causes, which is expected, not a failure.
       void handle.exited.then((code) => {
         if (!run.invalidated && this.run === run) {
-          this.fail(run, `The transcription engine stopped unexpectedly (exit code ${code})`);
+          this.fail(
+            run,
+            `The transcription engine stopped unexpectedly (exit code ${code})`,
+            "engine-crashed",
+          );
         }
       });
       // Which engine and checkpoint a session actually ran is invisible in the
@@ -249,15 +369,18 @@ export class TranscriptionService {
       this.setStatus("ready");
       void this.pump(run);
     } catch (error) {
-      if (!run.invalidated) this.fail(run, error instanceof Error ? error.message : String(error));
+      if (!run.invalidated) {
+        this.fail(run, error instanceof Error ? error.message : String(error), "engine-crashed");
+      }
     }
   }
 
-  private fail(run: Run, message: string): void {
+  private fail(run: Run, message: string, reason: HealthReason): void {
     // The raw reason, before any surface makes it friendly (ADR-0027): the
     // status line shows `detail`, but only this record survives the session.
-    log("error", "transcription.failed", { engine: run.mode, reason: message });
+    log("error", "transcription.failed", { engine: run.mode, cause: reason, reason: message });
     this.detail = message;
+    this.downReason = reason;
     // Nothing is transcribing any more, so nothing is "in progress" either.
     this.speakingChannels = [];
     this.setStatus("error");
@@ -295,6 +418,9 @@ export class TranscriptionService {
     const preparing = run.preparing;
     run.handle = null;
     this.run = null;
+    this.stopHealthTick();
+    this.downReason = null;
+    this.capture = null;
     this.speakingChannels = [];
     this.detail = null;
     this.setStatus("stopped");
@@ -351,6 +477,7 @@ export class TranscriptionService {
     if (run.queue.length > this.maxQueueDepth) {
       const dropped = run.queue.shift()!;
       this.settle(run, dropped, true);
+      this.recordLoss(dropped, "falling-behind");
       run.queueOverflowDrops += 1;
       // The count has to mean what the sentence says: `droppedCount` also
       // carries refused submissions and failed transcriptions, neither of
@@ -365,7 +492,33 @@ export class TranscriptionService {
   reportCaptureState(report: CaptureStateReport): void {
     if (!this.run || report.engineRunId !== this.run.id) return;
     this.speakingChannels = [...report.speakingChannels];
+    // Older senders report no channels; they say nothing about liveness, and
+    // health then rests on the engine alone.
+    if (report.channels) {
+      this.capture = {
+        running: report.running ?? true,
+        reportedAt: this.now(),
+        channels: { ...report.channels },
+      };
+    }
     this.emit();
+  }
+
+  /**
+   * The highest outstanding sequence per channel right now — the barrier an
+   * Ask uses when no input is live to flush, so it still waits for the audio
+   * already accepted.
+   */
+  outstandingBarrier(): Record<CaptureChannel, number | null> {
+    const barrier: Record<CaptureChannel, number | null> = { mic: null, system: null };
+    const run = this.run;
+    if (!run || run.invalidated) return barrier;
+    for (const channel of CAPTURE_CHANNELS) {
+      for (const sequence of run.outstanding[channel]) {
+        barrier[channel] = Math.max(barrier[channel] ?? sequence, sequence);
+      }
+    }
+    return barrier;
   }
 
   /**
@@ -535,6 +688,7 @@ export class TranscriptionService {
       );
       if (event) {
         await this.deps.appendAndBroadcast(event);
+        this.lastSpeechAt = Math.max(this.lastSpeechAt ?? event.t, event.t);
         if (event.speaker === "them")
           run.recentThem.push({ t: event.t, speaker: "them", text: event.text });
       }
@@ -553,9 +707,14 @@ export class TranscriptionService {
         cause: message,
       });
       this.settle(run, segment, true);
+      this.recordLoss(segment, "segment-failed");
       this.detail = `Transcription failed: ${message}`;
       if (run.consecutiveFailures >= this.failureLimit) {
-        this.fail(run, `${this.failureLimit} consecutive transcription failures — engine stopped`);
+        this.fail(
+          run,
+          `${this.failureLimit} consecutive transcription failures — engine stopped`,
+          "engine-crashed",
+        );
         return;
       }
     } finally {

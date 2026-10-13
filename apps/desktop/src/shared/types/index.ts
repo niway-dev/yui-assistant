@@ -133,6 +133,11 @@ export {
 export type {
   CaptureCutoff,
   CaptureStateReport,
+  ChannelHealth,
+  HealthAction,
+  HealthReason,
+  TranscriptionHealth,
+  TranscriptionHealthState,
   FlushComplete,
   FlushRequest,
   ReplayFixture,

@@ -7913,3 +7913,29 @@ Nothing a person sees changes, except fewer dead ends.
   tears down at once and resolves after main's ack. Pause uses it; the engine
   keeps running while paused, so the segment is transcribed. Stop still
   discards it until the drain lands (item 7).
+
+## Transcription reliability 3: one visible health state (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec is pending.
+Implements ADR-0035 (proposed in the spec PR, #102); `recovering` after an
+engine crash is unreachable until the supervisor lands (item 4).
+
+- New pure `overlay-core/transcription-health.ts`: `starting · live · degraded ·
+recovering · down · paused · stopped`, a closed `HealthReason` set, the
+  action each `down` reason offers, the 60 s `degraded` decay and the 3 s
+  stale-capture rule.
+- `TranscriptionService` derives it on every change and on a 1 s tick, logs
+  each transition (`transcription.health`), counts lost audio (overflow,
+  failed decode) and the last speech time, and broadcasts it inside
+  `TranscriptionEngineState.health`. A missing model, a missing engine, a mode
+  with no engine (`gemini-live`) and a crash each have their own reason.
+- Capture reports carry `running` and per-channel health, and a running capture
+  re-sends its report every second, so a silent capture owner reads as lost.
+- Widget: never "Listening" unless health is `live`; new priority (`down` first)
+  and labels ("Not transcribing", "Reconnecting…", "Missed some audio", "Mic
+  disconnected"); the expanded card explains the reason and offers Download,
+  Permissions or Settings. Retry waits for the supervisor's IPC.
+- Thread status line reads health and its reason keys, never `detail`.
+- `buildContextPreparation().prepare()` also returns the health snapshot; a
+  session with no run is never reported as a complete transcript, and no flush
+  is requested when no input is live.

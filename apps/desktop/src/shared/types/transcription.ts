@@ -1,6 +1,18 @@
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { CAPTURE_CHANNELS, type CaptureChannel } from "./capture";
 import type { DiskSpaceCheck, DownloadProgress } from "./models";
+import type {
+  ChannelHealth,
+  TranscriptionHealth,
+} from "@invisible-assistant/overlay-core/transcription-health";
+
+export type {
+  ChannelHealth,
+  HealthAction,
+  HealthReason,
+  TranscriptionHealth,
+  TranscriptionHealthState,
+} from "@invisible-assistant/overlay-core/transcription-health";
 
 export const TRANSCRIPTION_ENGINE_STATUSES = ["stopped", "preparing", "ready", "error"] as const;
 export type TranscriptionEngineStatus = (typeof TRANSCRIPTION_ENGINE_STATUSES)[number];
@@ -77,6 +89,11 @@ export interface TranscriptionEngineState {
   /** Reported by the capture owner; open audio is not in queueDepth. */
   speakingChannels: CaptureChannel[];
   droppedCount: number;
+  /**
+   * The one health state every surface reads (ADR-0035): derived in main from
+   * this engine state and the capture owner's reports.
+   */
+  health: TranscriptionHealth;
 }
 
 /** Frozen at Ask activation in the renderer (spec §7): the last VAD frame index received per channel, and the wall clock at that instant. */
@@ -128,6 +145,13 @@ export interface CaptureStateReport {
   engineRunId: string;
   speakingChannels: CaptureChannel[];
   captureErrors: Record<CaptureChannel, string | null>;
+  /**
+   * Whether capture is running for this run; `false` after Pause, or when a
+   * start reached no input. Optional so an older sender still validates.
+   */
+  running?: boolean;
+  /** Each channel as capture sees it (spec §4.3). Optional for the same reason. */
+  channels?: Record<CaptureChannel, ChannelHealth>;
 }
 
 /** Test/benchmark only: main hands the renderer decoded fixture audio to feed the VAD instead of a microphone (env-gated, see `replay-fixtures.ts`). */
