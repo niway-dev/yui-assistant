@@ -259,7 +259,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
    * placeholder never changes and the input is simply disabled — the
    * in-flight status lives on the thread's pending row instead.
    */
-  it("sends a general-chat ask without a capture cutoff and disables the composer without changing its placeholder", async () => {
+  it("sends a context ask from the primary button and disables the composer without changing its placeholder", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
@@ -272,11 +272,27 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
-    expect(state.askCalls[0]).toMatchObject({ mode: "general", captureCutoff: null });
+    expect(state.askCalls[0]).toMatchObject({ mode: "context" });
     expect(screen.getByPlaceholderText(/ask something/i)).toBeDisabled();
   });
 
-  it("sends a general Ask with Enter", async () => {
+  it("sends a general Ask only from the secondary button, without call context", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "What is 2 + 2?");
+    await user.click(screen.getByRole("button", { name: "Ask without call context" }));
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.askCalls[0]).toMatchObject({ action: "ask", mode: "general" });
+  });
+
+  it("sends a context Ask with Enter", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
@@ -290,7 +306,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(state.askCalls[0]).toMatchObject({
       action: "ask",
       question: "Help me now",
-      mode: "general",
+      mode: "context",
     });
   });
 
@@ -298,7 +314,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
    * The composer's own visible hint (`ask.shortcuts`) advertises "⌘/Ctrl +
    * Enter: analyze screen" — this exercises that exact chord through the
    * input, not just the global shortcut, and confirms plain Enter still
-   * behaves as a general Ask.
+   * behaves as a context Ask.
    */
   it("runs Analyze screen on Cmd/Ctrl+Enter in the composer", async () => {
     const user = userEvent.setup();
@@ -337,7 +353,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
     expect(state.askCalls[0]).toMatchObject({
       action: "ask",
       question: "A different question",
-      mode: "general",
+      mode: "context",
     });
   });
 
@@ -402,7 +418,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     const input = await waitForComposerReady();
     await user.type(input, "What did we agree?");
-    await user.click(screen.getByRole("button", { name: "Ask with my context" }));
+    await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() => expect(input).toHaveValue("What did we agree?"));
     expect(input).not.toBeDisabled();
@@ -495,7 +511,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     const input = await waitForComposerReady();
     await user.type(input, "What did they just say?");
-    await user.click(screen.getByRole("button", { name: "Ask with my context" }));
+    await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
     expect(state.askCalls[0]?.captureCutoff).not.toBeNull();

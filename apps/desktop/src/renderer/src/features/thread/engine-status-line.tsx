@@ -1,5 +1,7 @@
-import { useTranslations } from "@invisible-assistant/i18n";
+import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
+import { HEALTH_REASON_KEY, lostSeconds } from "@renderer/features/transcription/health-copy";
 import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
+import type { TranscriptionHealth } from "@shared/types";
 import styles from "./engine-status-line.module.css";
 
 /**
@@ -22,19 +24,55 @@ import styles from "./engine-status-line.module.css";
 export function EngineStatusLine() {
   const t = useTranslations();
   const engine = useTranscriptionState();
+  const { health } = engine;
   const processing = engine.queueDepth + (engine.inFlight ? 1 : 0);
+  const working =
+    processing > 0
+      ? t("transcription.processing", { count: processing })
+      : t("transcription.listening");
 
+  // What the line says comes from health (ADR-0035) and its reason keys, never
+  // from `detail`: that is the engine's raw message, kept for the log.
   const parts: string[] = [];
-  if (engine.status === "preparing") parts.push(t("transcription.preparing"));
-  else if (engine.status === "ready")
-    parts.push(
-      processing > 0
-        ? t("transcription.processing", { count: processing })
-        : t("transcription.listening"),
-    );
-  else if (engine.status === "error")
-    parts.push(t("transcription.error", { detail: engine.detail ?? "" }));
-  else parts.push(t("transcription.stopped"));
+  switch (health.state) {
+    case "starting":
+      parts.push(t("transcription.preparing"));
+      break;
+    case "live":
+      parts.push(working);
+      break;
+    case "degraded": {
+      parts.push(working);
+      const [key, values] = degradedDetail(health);
+      // The cause is itself a key: translated first, then placed in the sentence.
+      const cause = values?.["cause"];
+      parts.push(
+        t(
+          key,
+          values && typeof cause === "string"
+            ? { ...values, cause: t(cause as MessageKey) }
+            : values,
+        ),
+      );
+      break;
+    }
+    case "recovering":
+      parts.push(
+        health.reason === "all-inputs-lost"
+          ? t("transcription.reconnecting")
+          : t("transcription.restarting"),
+      );
+      break;
+    case "down":
+      parts.push(t(HEALTH_REASON_KEY[health.reason ?? "engine-crashed"]));
+      break;
+    case "paused":
+      parts.push(t("transcription.paused"));
+      break;
+    case "stopped":
+      parts.push(t("transcription.stopped"));
+      break;
+  }
   if (engine.speakingChannels.length > 0) parts.push(t("transcription.speaking"));
 
   return (
@@ -43,8 +81,28 @@ export function EngineStatusLine() {
       role="status"
       data-testid="engine-status"
       data-status={engine.status}
+      data-health={health.state}
     >
       {parts.join(" · ")}
     </p>
   );
+}
+
+/** Which input went, or how much audio was lost and why — as a key and its values. */
+function degradedDetail(
+  health: TranscriptionHealth,
+): [MessageKey, Record<string, string | number>?] {
+  if (health.reason === "input-lost" || health.reason === "input-silent") {
+    const silent = health.reason === "input-silent";
+    const mic = health.channels.mic === (silent ? "silent" : "lost");
+    if (mic) return [silent ? "transcription.micSilent" : "transcription.micLost"];
+    return [silent ? "transcription.systemSilent" : "transcription.systemLost"];
+  }
+  return [
+    "transcription.missedAudio",
+    {
+      seconds: lostSeconds(health.lost.ms),
+      cause: HEALTH_REASON_KEY[health.reason ?? "segment-failed"],
+    },
+  ];
 }
