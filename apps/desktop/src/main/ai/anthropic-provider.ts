@@ -11,8 +11,14 @@ import type {
   ProviderRequest,
 } from "@invisible-assistant/overlay-core/provider-port";
 import type { AnyTextAdapter } from "@tanstack/ai";
-import { createAnthropicChat, type AnthropicSystemPromptMetadata } from "@tanstack/ai-anthropic";
+import {
+  createAnthropicChat,
+  createAnthropicChatWithClient,
+  type AnthropicMessagesClient,
+  type AnthropicSystemPromptMetadata,
+} from "@tanstack/ai-anthropic";
 import { logError } from "../observability/log";
+import { anthropicBilledUsage, completeAnthropicUsage } from "./anthropic-usage";
 import {
   buildSearchProfileNotesTool,
   chatFailureKind,
@@ -102,18 +108,37 @@ const CACHED_SYSTEM_PROMPT: AnthropicSystemPromptMetadata = {
   cache_control: { type: "ephemeral" },
 };
 
+/**
+ * The real adapter for one model, with its Messages client wrapped so the
+ * usage it reports is complete (`anthropic-usage.ts`, ADR-0041). The adapter
+ * keeps its client private; this reads it back out of an adapter built with
+ * the real constructor, and a test pins that the field is still there after an
+ * upgrade. If it is not, the adapter is returned as built and usage falls back
+ * to whatever `message_delta` carries.
+ *
+ * The adapter's model type is its own catalog, which does not list every
+ * current model (Claude Haiku 5.5 is missing from 0.19.4); ids come from our
+ * own constants and profile overrides, so the string is passed through.
+ */
+export function createAnthropicAdapter(
+  model: string,
+  apiKey: string,
+  clientOptions?: Parameters<typeof createAnthropicChat>[2],
+): AnyTextAdapter {
+  type Model = Parameters<typeof createAnthropicChat>[0];
+  const adapter = createAnthropicChat(model as Model, apiKey, clientOptions);
+  const client = (adapter as unknown as { client?: AnthropicMessagesClient }).client;
+  if (typeof client?.beta?.messages?.create !== "function") return adapter;
+  return createAnthropicChatWithClient(model as Model, completeAnthropicUsage(client));
+}
+
 export function createAnthropicProvider(config: AnthropicProviderConfig): ProviderPort {
   const tools = config.withProfileNotesTool
     ? [buildSearchProfileNotesTool(config.profilesRoot, config.profileSlug)]
     : [];
   const createAdapter =
     config.createAdapter ??
-    ((model: string): AnyTextAdapter =>
-      // The adapter's model type is its own catalog, which does not list
-      // every current model (Claude Haiku 5.5 is missing from 0.19.4); ids
-      // come from our own constants and profile overrides, so the string is
-      // passed through.
-      createAnthropicChat(model as Parameters<typeof createAnthropicChat>[0], config.apiKey));
+    ((model: string): AnyTextAdapter => createAnthropicAdapter(model, config.apiKey));
 
   return {
     sendToProvider: (request, signal) =>
@@ -148,6 +173,7 @@ export function createAnthropicProvider(config: AnthropicProviderConfig): Provid
               return friendlyAnthropicError(failure, message, code);
             },
             { ...CACHED_SYSTEM_PROMPT },
+            anthropicBilledUsage,
           );
           return { events: events[Symbol.asyncIterator](), failure: () => failure };
         },

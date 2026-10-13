@@ -221,7 +221,7 @@ export function installFakeApi(
     geminiHasKey?: boolean;
     openaiHasKey?: boolean;
     anthropicHasKey?: boolean;
-    /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-3.5-flash`; with no key set the fake answers the same "no key stored" line main does. */
+    /** What `credentials.geminiVerifyKey()` answers while a key is set. Defaults to a success naming `gemini-3.8-flash`; with no key set the fake answers the same "no key stored" line main does. */
     geminiVerifyResult?: GeminiKeyVerification;
     /**
      * Seeds `session.getCurrent()` — omitted (default) means no session is
@@ -1016,7 +1016,7 @@ export function installFakeApi(
       },
       geminiVerifyKey: async () =>
         state.geminiHasKey
-          ? (initial.geminiVerifyResult ?? { ok: true, model: "gemini-3.5-flash" })
+          ? (initial.geminiVerifyResult ?? { ok: true, model: "gemini-3.8-flash" })
           : { ok: false, message: "No Gemini API key is stored on this Mac." },
       openaiHasKey: async () => state.openaiHasKey,
       openaiSetKey: async () => {
@@ -1027,7 +1027,7 @@ export function installFakeApi(
       },
       openaiVerifyKey: async () =>
         state.openaiHasKey
-          ? { ok: true as const, model: "gpt-6-sol" }
+          ? { ok: true as const, model: "gpt-6.1-sol" }
           : { ok: false as const, message: "No OpenAI API key is stored on this Mac." },
       anthropicHasKey: async () => state.anthropicHasKey,
       anthropicSetKey: async () => {

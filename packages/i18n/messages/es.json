@@ -102,6 +102,7 @@
     "geminiApiKeyTest": "Probar",
     "geminiApiKeyTesting": "Probando…",
     "geminiApiKeyWorks": "Funciona · {model}",
+    "geminiApiKeyFallbackWarning": "{model} está ocupado ahora mismo. Solo se usa cuando falla el modelo principal.",
     "reasoningModeOpenai": "OpenAI (nube)",
     "openaiApiKeyTitle": "Clave de API de OpenAI",
     "openaiApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a OpenAI al probar la clave o hacer una pregunta.",
