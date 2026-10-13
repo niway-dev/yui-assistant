@@ -16,7 +16,9 @@ const t = messages.en.widget;
 // re-renders from.
 afterEach(() => {
   vi.restoreAllMocks();
-  act(() => captureEngine.stop());
+  act(() => {
+    void captureEngine.stop();
+  });
 });
 
 /** Renders the surface with a live session and lets its asynchronous reads settle. */

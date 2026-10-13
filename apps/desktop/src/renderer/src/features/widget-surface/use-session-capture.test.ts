@@ -57,6 +57,8 @@ describe("useSessionCapture", () => {
 
     act(() => result.current.pause());
     expect(stop).toHaveBeenCalledTimes(1);
+    // Flushed: the words said just before Pause are submitted, not discarded.
+    expect(stop).toHaveBeenLastCalledWith({ flush: true });
     expect(result.current.paused).toBe(true);
 
     await act(() => result.current.resume());
@@ -87,7 +89,7 @@ describe("useSessionCapture", () => {
     const order: string[] = [];
     const idle = captureEngine.getSnapshot();
     vi.spyOn(captureEngine, "getSnapshot").mockReturnValue({ ...idle, isRunning: true });
-    vi.spyOn(captureEngine, "stop").mockImplementation(() => {
+    vi.spyOn(captureEngine, "stop").mockImplementation(async () => {
       order.push("engine.stop");
     });
     const start = vi.spyOn(captureEngine, "start").mockImplementation(async () => {

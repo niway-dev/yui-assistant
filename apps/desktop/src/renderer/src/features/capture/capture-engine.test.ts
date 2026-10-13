@@ -320,6 +320,53 @@ describe("captureEngine", () => {
     });
   });
 
+  /**
+   * Pause used to tear the rigs down with the open segment still in the VAD:
+   * up to 12 s of the last thing said, never submitted (spec P8).
+   */
+  it("stop({ flush: true }) submits the open segment before teardown and waits for its ack", async () => {
+    const h = harness();
+    engine = h.engine;
+    const ack = deferred();
+    const submit = window.api.transcription.submitSegment;
+    window.api.transcription.submitSegment = async (segment) => {
+      await ack.promise;
+      return submit(segment);
+    };
+    await engine.start(RUN);
+    for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+
+    let done = false;
+    const stopping = engine.stop({ flush: true }).then(() => {
+      done = true;
+    });
+    // Torn down at once — no more frames, no live device — but not resolved
+    // until main acknowledged what the flush submitted.
+    expect(engine.getSnapshot().isRunning).toBe(false);
+    expect(h.taps["mic"]).toBeUndefined();
+    await flushMicrotasks();
+    expect(done).toBe(false);
+
+    ack.resolve();
+    await stopping;
+    expect(h.state.submittedSegments).toHaveLength(1);
+    expect(h.state.submittedSegments[0]).toMatchObject({
+      channel: "mic",
+      sessionId: "s1",
+      engineRunId: "run",
+      endReason: "flush",
+    });
+  });
+
+  it("stop() without flush still discards the open segment (the quit and restart paths)", async () => {
+    const h = harness();
+    engine = h.engine;
+    await engine.start(RUN);
+    for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+    await engine.stop();
+    expect(h.state.submittedSegments).toHaveLength(0);
+  });
+
   it("markCutoff freezes the last received frame index; flush submits through it and keeps later audio open", async () => {
     const h = harness();
     engine = h.engine;

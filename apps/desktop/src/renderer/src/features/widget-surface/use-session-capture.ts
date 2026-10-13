@@ -79,7 +79,7 @@ export function useSessionCapture(): SessionCapture {
     // old session, dropping every segment. Restart it: a fresh run also means
     // fresh VAD state and sequences for this session.
     const snapshot = captureEngine.getSnapshot();
-    if (snapshot.isRunning || snapshot.isStarting) captureEngine.stop();
+    if (snapshot.isRunning || snapshot.isStarting) void captureEngine.stop();
 
     ownsRunRef.current = true;
     await captureEngine.start({
@@ -95,7 +95,7 @@ export function useSessionCapture(): SessionCapture {
     // engine that was not yet ours, so releasing it is this call's job.
     if (!(await stillWanted(session))) {
       ownsRunRef.current = false;
-      captureEngine.stop();
+      void captureEngine.stop();
     }
   }, [stillWanted]);
 
@@ -110,7 +110,7 @@ export function useSessionCapture(): SessionCapture {
       setPaused(false);
       if (ownsRunRef.current) {
         ownsRunRef.current = false;
-        captureEngine.stop();
+        void captureEngine.stop();
       }
       return;
     }
@@ -122,7 +122,9 @@ export function useSessionCapture(): SessionCapture {
     pausedRef.current = true;
     setPaused(true);
     ownsRunRef.current = false;
-    captureEngine.stop();
+    // Flushed, not discarded: the words said just before Pause are submitted
+    // and, since the engine run stays up while paused, transcribed (spec P8).
+    void captureEngine.stop({ flush: true });
   }, []);
 
   const resume = useCallback(async (): Promise<void> => {
@@ -138,7 +140,7 @@ export function useSessionCapture(): SessionCapture {
     // part of closing, and audio submitted against an invalidated run is
     // audio that lands in a session that is already closed (spec §7).
     ownsRunRef.current = false;
-    captureEngine.stop();
+    void captureEngine.stop();
     await close();
   }, [close]);
 

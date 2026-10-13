@@ -7894,3 +7894,22 @@ Nothing a person sees changes, except fewer dead ends.
 - Model download: a full-size `.partial` is hashed without a request; a `416`
   is hashed too and restarts from zero on a mismatch; an oversize `.partial` is
   deleted. `parakeetStagedBytes` now counts an in-progress `.partial`.
+
+## Transcription reliability 2: no lost or duplicated words (2026-10-13)
+
+**Status:** code done, unit-tested; the live checklist in the spec is pending.
+
+§7 item 2 of `docs/specs/2026-10-13-transcription-reliability.md`.
+
+- **VAD flush overlap fixed (D9).** A flush that consumed the whole open
+  segment went idle but kept the pre-roll ring, so continuing speech took
+  already-emitted frames as pre-roll. A test reproduced the audit's numbers
+  first (next segment at frame 58 after a flush through frame 69: 240 ms twice).
+  The channel now stays in `speech` with an empty segment from `cutoff + 1` and
+  the emitted frames leave the ring. `isSpeaking()` is false for an open
+  segment that holds only silence.
+- **Pause keeps the last words (§4.7, first half).**
+  `captureEngine.stop({ flush: true })` closes every open segment through its last frame, submits it,
+  tears down at once and resolves after main's ack. Pause uses it; the engine
+  keeps running while paused, so the segment is transcribed. Stop still
+  discards it until the drain lands (item 7).

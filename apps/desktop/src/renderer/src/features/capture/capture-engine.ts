@@ -103,7 +103,13 @@ export interface CaptureEngine {
   getSnapshot(): CaptureEngineSnapshot;
   subscribe(listener: () => void): () => void;
   start(options: StartCaptureOptions): Promise<void>;
-  stop(): void;
+  /**
+   * Tears the run down at once. With `flush: true` (Pause, Stop) every open
+   * segment is closed through its last frame and submitted first, and the
+   * promise resolves once main acknowledged those submissions; without it
+   * (a restart, a superseded start) the open segment is discarded.
+   */
+  stop(options?: { flush?: boolean }): Promise<void>;
   /** Frozen at Ask activation: last received frame index per channel + wall clock. */
   markCutoff(): CaptureCutoff;
   /** Closes open audio through the cutoff on each channel and submits it; resolves with the last submitted sequence per channel after the submissions were acknowledged. */
@@ -711,10 +717,24 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       reportCaptureState();
     },
 
-    stop: () => {
+    stop: async (options) => {
       // Cancels a start still waiting on a device: it will release whatever it
       // acquired instead of committing over this teardown.
       runToken += 1;
+      // Closed and submitted while the run's session is still the snapshot's —
+      // `submit` reads it synchronously — and before the taps go, so the
+      // audio is already in the VAD and nothing arrives after the last frame.
+      const submitted: Promise<void>[] = [];
+      if (options?.flush) {
+        for (const channel of CAPTURE_CHANNELS) {
+          const rig = rigs[channel];
+          if (!rig) continue;
+          rig.tap.disconnect();
+          const closed = rig.vad.flush(rig.vad.lastFrameIndex());
+          if (closed) void submitTracked(rig, closed).catch(() => {});
+          submitted.push(...rig.pending);
+        }
+      }
       if (meterTimer) {
         clearInterval(meterTimer);
         meterTimer = null;
@@ -742,6 +762,8 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         session: null,
       });
       recompute();
+      // A failed submission is main's to report; the stop itself still ends.
+      await Promise.allSettled(submitted);
     },
 
     markCutoff: () => ({
