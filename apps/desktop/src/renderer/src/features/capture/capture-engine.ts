@@ -77,6 +77,10 @@ export interface CaptureEngineSnapshot {
   /** Channels with an open (not yet closed) VAD segment right now. */
   speakingChannels: CaptureChannel[];
   session: CaptureSession | null;
+  /** The microphone this run is pinned to; `null` before one was acquired. */
+  micDeviceId: string | null;
+  /** The display system audio is captured from; `null` is the primary display. */
+  captureDisplayId: string | null;
 }
 
 export interface StartCaptureOptions {
@@ -163,6 +167,16 @@ export interface CaptureEngine {
   flush(cutoff: CaptureCutoff | null): Promise<Record<CaptureChannel, number | null>>;
   /** Re-reads the platform inputs `captureState` depends on: the OS permission status and this platform's system-audio strategy. */
   refreshPermissions(): Promise<void>;
+  /**
+   * Moves the microphone to `deviceId` mid-session (the session toolbar's
+   * source picker): the open segment is kept, sequences continue, and the
+   * new device is the one capture stays on from then on. `false`, with the
+   * old microphone untouched, when the new one cannot be opened. While
+   * capture is stopped the choice applies to the next start.
+   */
+  switchMic(deviceId: string | null): Promise<boolean>;
+  /** The same for the display system audio is captured from. */
+  switchDisplay(displayId: string | null): Promise<boolean>;
 }
 
 interface ChannelRig {
@@ -302,6 +316,8 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     errors: { mic: null, system: null },
     speakingChannels: [],
     session: null,
+    micDeviceId: null,
+    captureDisplayId: null,
   };
   let permissionStatus: PermissionStatus | null = null;
   let strategy: SystemAudioStrategy = "unavailable";
@@ -1145,6 +1161,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       // system default resolved to at acquisition.
       pinnedMicId = micDeviceId ?? ownRigs.mic?.deviceId ?? null;
       pinnedForRun = engineRunId;
+      publish({ micDeviceId: pinnedMicId, captureDisplayId });
       if (ownRigs.mic) rigs.mic = ownRigs.mic;
       if (ownRigs.system) rigs.system = ownRigs.system;
 
@@ -1184,6 +1201,104 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       teardown({ report: true });
       // A failed submission is main's to report; the stop itself still ends.
       await Promise.allSettled(submitted);
+    },
+
+    switchMic: async (deviceId) => {
+      const ctx = context;
+      const token = runToken;
+      if (!snapshot.isRunning || !ctx || !wanted.mic) {
+        pinnedMicId = deviceId;
+        pinnedForRun = lastStart?.session?.engineRunId ?? null;
+        publish({ micDeviceId: deviceId });
+        return true;
+      }
+      // Opened first: a device that will not open leaves the current one alone.
+      let stream: MediaStream;
+      try {
+        stream = await deps.acquireMic(deviceId);
+      } catch (error) {
+        log("warn", "capture.sourceSwitchFailed", {
+          channel: "mic",
+          cause: describeAcquisitionError(error),
+        });
+        return false;
+      }
+      if (token !== runToken || context !== ctx) {
+        for (const track of stream.getTracks()) track.stop();
+        return false;
+      }
+      const old = rigs.mic;
+      if (old) {
+        flushRig(old);
+        delete rigs.mic;
+        teardownRig(old);
+      }
+      const entry = lost.mic;
+      if (entry?.timer) clearTimeout(entry.timer);
+      delete lost.mic;
+      const rig = await buildRig(
+        ctx,
+        "mic",
+        stream,
+        runContextEpochMs,
+        snapshot.session?.engineRunId ?? null,
+      );
+      rigs.mic = rig;
+      pinnedMicId = deviceId ?? rig.deviceId;
+      publish({ micDeviceId: pinnedMicId });
+      log("info", "capture.sourceSwitched", { channel: "mic" });
+      recompute();
+      reportCaptureState();
+      return true;
+    },
+
+    switchDisplay: async (displayId) => {
+      if (lastStart) lastStart = { ...lastStart, captureDisplayId: displayId };
+      const ctx = context;
+      const token = runToken;
+      if (!snapshot.isRunning || !ctx || !wanted.system) {
+        publish({ captureDisplayId: displayId });
+        return true;
+      }
+      let stream: MediaStream;
+      try {
+        let sourceId: string | null = null;
+        if (strategy === "desktop-capturer-legacy") {
+          sourceId = (await resolveApi().capture.getScreenSource(displayId))?.id ?? null;
+        }
+        stream = await deps.acquireSystem(strategy, sourceId);
+      } catch (error) {
+        log("warn", "capture.sourceSwitchFailed", {
+          channel: "system",
+          cause: describeAcquisitionError(error),
+        });
+        return false;
+      }
+      if (token !== runToken || context !== ctx) {
+        for (const track of stream.getTracks()) track.stop();
+        return false;
+      }
+      const old = rigs.system;
+      if (old) {
+        flushRig(old);
+        delete rigs.system;
+        teardownRig(old);
+      }
+      const entry = lost.system;
+      if (entry?.timer) clearTimeout(entry.timer);
+      delete lost.system;
+      rigs.system = await buildRig(
+        ctx,
+        "system",
+        stream,
+        runContextEpochMs,
+        snapshot.session?.engineRunId ?? null,
+      );
+      publish({ captureDisplayId: displayId });
+      log("info", "capture.sourceSwitched", { channel: "system" });
+      recompute();
+      reportCaptureState();
+      return true;
     },
 
     markCutoff: () => ({

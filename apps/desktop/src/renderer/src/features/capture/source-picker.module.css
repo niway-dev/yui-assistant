@@ -1,0 +1,18 @@
+.picker {
+  -webkit-app-region: no-drag;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.select {
+  max-width: 11rem;
+  font-size: 0.75rem;
+}
+
+.error {
+  margin: 0;
+  color: var(--ov-warn-text);
+  font-size: 0.6875rem;
+}

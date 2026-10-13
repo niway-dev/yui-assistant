@@ -1048,4 +1048,67 @@ describe("captureEngine — input liveness (spec 2026-10-13 §4.3)", () => {
     // …and stays on the microphone it started with, not whatever the default is now.
     expect(h.micRequests).toEqual([null, "usb-mic"]);
   });
+
+  describe("switching sources mid-session (owner decision 2026-10-13)", () => {
+    it("moves the microphone to the chosen device, keeping what was being said and the sequence count", async () => {
+      const h = livenessHarness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+
+      await expect(engine.switchMic("built-in")).resolves.toBe(true);
+
+      expect(h.state.submittedSegments.at(-1)).toMatchObject({ sequence: 0, endReason: "flush" });
+      expect(h.micRequests.at(-1)).toBe("built-in");
+      expect(h.micTracks[0]!.stopped).toBe(true);
+      expect(engine.getSnapshot().micDeviceId).toBe("built-in");
+      for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+      await engine.flush(null);
+      expect(h.state.submittedSegments.at(-1)!.sequence).toBe(1);
+
+      // From now on, a lost input comes back on the device that was chosen.
+      h.micTracks.at(-1)!.fire("ended");
+      await vi.waitFor(() => expect(h.micRequests.at(-1)).toBe("built-in"), { interval: 2 });
+    });
+
+    it("keeps the current microphone when the chosen one cannot be opened", async () => {
+      const h = livenessHarness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      h.setMicAvailable(false);
+
+      await expect(engine.switchMic("broken")).resolves.toBe(false);
+
+      expect(h.micTracks[0]!.stopped).toBe(false);
+      expect(engine.getSnapshot().micDeviceId).toBe("usb-mic");
+      expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live");
+    });
+
+    it("moves system audio to the chosen display", async () => {
+      const requested: Array<string | null | undefined> = [];
+      const h = harness();
+      window.api.capture.getScreenSource = async (displayId) => {
+        requested.push(displayId);
+        return { id: `screen:${displayId}`, name: "Screen", displayId: displayId ?? "1" };
+      };
+      engine = h.engine;
+      await engine.start(RUN);
+
+      await expect(engine.switchDisplay("2")).resolves.toBe(true);
+
+      expect(requested.at(-1)).toBe("2");
+      expect(engine.getSnapshot().captureDisplayId).toBe("2");
+      expect(h.state.captureStateReports.at(-1)?.channels?.system).toBe("live");
+    });
+
+    it("applies a choice made while capture is stopped to the next start", async () => {
+      const h = livenessHarness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      await engine.stop();
+      await engine.switchMic("built-in");
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      expect(h.micRequests.at(-1)).toBe("built-in");
+    });
+  });
 });

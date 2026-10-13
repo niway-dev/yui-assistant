@@ -527,7 +527,13 @@
     "healthActionDownload": "Descargar el modelo",
     "healthActionPermissions": "Abrir permisos",
     "healthActionSettings": "Abrir ajustes",
-    "statusTranscribingHint": "Transcribiendo {count} segmentos — Detener los descartaría"
+    "statusTranscribingHint": "Transcribiendo {count} segmentos — Detener los descartaría",
+    "sourceMic": "Micrófono",
+    "sourceCall": "Audio de la llamada desde",
+    "sourceDefault": "Predeterminado del sistema",
+    "sourceDisconnected": "Micrófono elegido (desconectado)",
+    "sourceUnnamedMic": "Micrófono {number}",
+    "sourceSwitchFailed": "No se pudo cambiar a esa fuente"
   },
   "panel": {
     "answers": "Pregunta a Yui",

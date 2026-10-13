@@ -20,6 +20,16 @@ export async function acquireMicStream(deviceId: string | null = null): Promise<
   });
 }
 
+/** Every audio input the OS lists right now, with its name (empty before microphone permission). */
+export async function listAudioInputs(): Promise<Array<{ deviceId: string; label: string }>> {
+  const devices = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+  return devices
+    .filter(
+      (d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications",
+    )
+    .map((d) => ({ deviceId: d.deviceId, label: d.label }));
+}
+
 /** The ids of every audio input the OS lists right now. */
 export async function listAudioInputIds(): Promise<string[]> {
   const devices = await navigator.mediaDevices.enumerateDevices();

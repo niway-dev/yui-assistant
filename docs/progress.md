@@ -7986,3 +7986,21 @@ live checklist (USB unplug, AirPods, display unplug, sleep/wake) is pending.
   speech after Pause → Resume was silently dropped until the count passed the
   old one. Sequences now continue within an engine run, and Resume keeps the
   pinned microphone.
+
+## Transcription reliability 6: source picker in the session toolbar (2026-10-13)
+
+**Status:** code done, unit-tested; not yet tried live with real devices.
+
+New item from the owner's answers to the transcription reliability spec: switch
+the microphone and the call-audio display during a session.
+
+- The expanded widget shows a **Microphone** row and turns its **Display** row
+  into a picker while capture is running. Choosing a microphone calls
+  `captureEngine.switchMic(deviceId)`: the new device is opened first (a device
+  that will not open leaves the current one untouched and says so), the open
+  segment is flushed and kept, sequences continue, and capture then stays on the
+  chosen device — a later re-acquisition asks for it, not the default. A pinned
+  device that left the OS list stays listed as "disconnected".
+- `captureEngine.switchDisplay(displayId)` does the same for system audio, and
+  a rebuild or re-acquisition keeps the chosen display.
+- A choice made while capture is paused applies when it resumes.

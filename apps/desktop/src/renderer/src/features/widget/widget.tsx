@@ -13,6 +13,7 @@ import {
   Square,
 } from "lucide-react";
 import { Meter } from "@renderer/features/capture/meter";
+import { DisplayPicker, MicPicker } from "@renderer/features/capture/source-picker";
 import { useCapture } from "@renderer/features/capture/use-capture";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { useSession } from "@renderer/features/session/session-context";
@@ -406,6 +407,21 @@ function StateToggle({ collapsed, onToggleState }: { collapsed: boolean; onToggl
  * that is *an action or a layout decision* is a prop, so the session surface
  * stays the one place that wires them to capture and to main.
  */
+/** The microphone the session captures, switchable while it runs. */
+function MicRow() {
+  const t = useTranslations();
+  const { isRunning, captureState } = useCapture();
+  if (!isRunning || captureState.mic === "available") return null;
+  return (
+    <div className={styles.row} data-testid="widget-mic">
+      <div className={styles.rowLabel}>{t("widget.sourceMic")}</div>
+      <div className={styles.rowValue}>
+        <MicPicker />
+      </div>
+    </div>
+  );
+}
+
 const HEALTH_NOTICE_STATES = new Set(["down", "degraded", "recovering"]);
 
 /**
@@ -621,9 +637,16 @@ export function Widget(props: WidgetProps) {
         <Meter label={t("widget.call")} state={captureState.system} level={systemLevel} />
       </div>
 
+      {/* The session toolbar's source picker (owner decision 2026-10-13):
+          both inputs switch mid-session; each renders as plain text whenever
+          capture is not running with that input. */}
+      <MicRow />
+
       <div className={styles.row} data-testid="widget-display">
         <div className={styles.rowLabel}>{t("widget.display")}</div>
-        <div className={styles.rowValue}>{displayLabel}</div>
+        <div className={styles.rowValue}>
+          <DisplayPicker fallbackLabel={displayLabel} />
+        </div>
       </div>
 
       <div className={styles.actions}>

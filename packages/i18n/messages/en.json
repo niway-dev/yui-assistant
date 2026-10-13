@@ -527,7 +527,13 @@
     "healthActionDownload": "Download the model",
     "healthActionPermissions": "Open permissions",
     "healthActionSettings": "Open settings",
-    "statusTranscribingHint": "Transcribing {count} segments — Stop would discard them"
+    "statusTranscribingHint": "Transcribing {count} segments — Stop would discard them",
+    "sourceMic": "Microphone",
+    "sourceCall": "Call audio from",
+    "sourceDefault": "System default",
+    "sourceDisconnected": "Selected microphone (disconnected)",
+    "sourceUnnamedMic": "Microphone {number}",
+    "sourceSwitchFailed": "Could not switch to that source"
   },
   "panel": {
     "answers": "Ask Yui",
