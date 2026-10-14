@@ -1,23 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { AudioLines, GripVertical, ListChecks, Minimize2, NotebookText } from "lucide-react";
+import {
+  ArrowRightToLine,
+  AudioLines,
+  GripVertical,
+  ListChecks,
+  Minimize2,
+  NotebookText,
+  Sparkles,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { isAskEvent, isRecapEvent } from "@invisible-assistant/overlay-core/session-context";
 import { AskPanel, type PendingAsk } from "@renderer/features/ask/ask-panel";
 import { Button } from "@renderer/ui/button";
-import { YuiFace } from "@renderer/ui/yui-face";
 import type { AskPendingDecision } from "@shared/types/ask";
-import type { SessionEvent } from "@shared/types";
+import { PANEL_TABS, type PanelTab, type SessionEvent } from "@shared/types";
 import { AnswersTab } from "./answers-tab";
 import styles from "./panel.module.css";
 import { RecapsTab } from "./recaps-tab";
 import { ThreadTab } from "./thread-tab";
 
-/** Left to right, as the header shows them (spec "The panel"). */
-export const PANEL_TABS = ["answers", "thread", "checklist", "recaps"] as const;
-
-export type PanelTab = (typeof PANEL_TABS)[number];
+// Left to right, as the header shows them (spec "The panel"). Shared with
+// main, because the rail asks it to open the panel on one of them.
+export { PANEL_TABS };
+export type { PanelTab };
 
 const TAB_LABEL_KEY: Record<PanelTab, MessageKey> = {
   answers: "panel.answers",
@@ -26,13 +33,9 @@ const TAB_LABEL_KEY: Record<PanelTab, MessageKey> = {
   recaps: "panel.recaps",
 };
 
-/**
- * One icon per tab, so the strip is readable at a glance and not three words
- * of the same weight. Answers has no entry here — it is Ask Yui now, and its
- * icon is the mascot itself rather than a Lucide glyph (see the tab strip's
- * render below).
- */
-const TAB_ICON: Record<Exclude<PanelTab, "answers">, LucideIcon> = {
+/** One icon per tab, so the strip is readable at a glance and not four words of the same weight. */
+const TAB_ICON: Record<PanelTab, LucideIcon> = {
+  answers: Sparkles,
   thread: AudioLines,
   checklist: ListChecks,
   recaps: NotebookText,
@@ -46,6 +49,11 @@ export interface PanelProps {
   tab: PanelTab;
   onSelectTab(tab: PanelTab): void;
   onCollapse(): void;
+  /** The person placed the panel by hand: the header then offers "Return beside rail". */
+  moved: boolean;
+  onReturnToRail(): void;
+  /** Content protection is off: a red strip at the top and a red edge say this window is in the share. */
+  captureVisible: boolean;
   events: readonly SessionEvent[];
   /** `CurrentSession.startedAt`, for the Thread tab's own divider. */
   sessionStartedAt: number | null;
@@ -212,7 +220,17 @@ export function Panel(props: PanelProps) {
   };
 
   return (
-    <section className={styles.panel} data-testid="panel">
+    <section
+      className={styles.panel}
+      data-testid="panel"
+      data-protection={props.captureVisible ? "visible" : "hidden"}
+    >
+      {props.captureVisible && (
+        <div className={styles.visibleStrip} role="status" data-testid="panel-visible-strip">
+          <span className={styles.visibleTag}>{t("panel.captureVisibleBadge")}</span>
+          {t("panel.captureVisible")}
+        </div>
+      )}
       <header className={styles.header}>
         {/* The panel's own share of the one draggable region — a leaf element,
             like the widget's, so no control ever becomes a window handle. */}
@@ -222,7 +240,7 @@ export function Panel(props: PanelProps) {
         <div className={styles.tabs} role="tablist">
           {PANEL_TABS.map((tab) => {
             const badge = badgeFor(tab);
-            const Icon = tab === "answers" ? null : TAB_ICON[tab];
+            const Icon = TAB_ICON[tab];
             return (
               <Button
                 key={tab}
@@ -235,12 +253,7 @@ export function Panel(props: PanelProps) {
                 data-testid={`panel-tab-${tab}`}
                 onClick={() => props.onSelectTab(tab)}
               >
-                {Icon ? (
-                  <Icon className={styles.tabIcon} aria-hidden="true" />
-                ) : (
-                  // Ask Yui's icon is the mascot, not a Lucide glyph.
-                  <YuiFace size={16} state="idle" className={styles.tabIcon} />
-                )}
+                <Icon className={styles.tabIcon} aria-hidden="true" />
                 <span>{t(TAB_LABEL_KEY[tab])}</span>
                 {badge !== null && (
                   <span className={styles.badge} data-testid={`panel-badge-${tab}`}>
@@ -251,6 +264,17 @@ export function Panel(props: PanelProps) {
             );
           })}
         </div>
+        {props.moved && (
+          <Button
+            variant="ghost"
+            className={`${styles.returnButton} ${styles.noDrag}`}
+            data-testid="panel-return-to-rail"
+            onClick={props.onReturnToRail}
+          >
+            <ArrowRightToLine size={13} aria-hidden="true" />
+            {t("panel.returnBesideRail")}
+          </Button>
+        )}
         <Button
           variant="ghost"
           iconOnly

@@ -38,6 +38,9 @@ function PanelHarness({ initialTab = "thread", ...overrides }: HarnessProps) {
       tab={tab}
       onSelectTab={setTab}
       onCollapse={overrides.onCollapse ?? vi.fn()}
+      moved={overrides.moved ?? false}
+      onReturnToRail={overrides.onReturnToRail ?? vi.fn()}
+      captureVisible={overrides.captureVisible ?? false}
       events={overrides.events ?? EVENTS}
       sessionStartedAt={overrides.sessionStartedAt ?? STARTED_AT}
       checklist={overrides.checklist === undefined ? { done: 0, total: 4 } : overrides.checklist}
@@ -81,6 +84,9 @@ function LiveEventsHarness({
       tab={tab}
       onSelectTab={setTab}
       onCollapse={vi.fn()}
+      moved={false}
+      onReturnToRail={vi.fn()}
+      captureVisible={false}
       events={events}
       sessionStartedAt={STARTED_AT}
       checklist={null}
@@ -267,6 +273,15 @@ describe("Panel — body", () => {
     expect(screen.getByRole("tab", { name: /^Ask Yui/ })).toBeInTheDocument();
   });
 
+  it("gives every tab an icon", async () => {
+    installPanelApi();
+    await renderPanel();
+
+    for (const tab of ["answers", "thread", "checklist", "recaps"]) {
+      expect(screen.getByTestId(`panel-tab-${tab}`).querySelector("svg")).not.toBeNull();
+    }
+  });
+
   it("draws the Answers tab's own content, not the coming-soon placeholder", async () => {
     const user = userEvent.setup();
     installPanelApi();
@@ -292,6 +307,44 @@ describe("Panel — body", () => {
 
     expect(screen.getByText(t.comingSoon)).toBeInTheDocument();
     expect(screen.queryByTestId("thread-view")).not.toBeInTheDocument();
+  });
+});
+
+describe("Panel — placement and exposure", () => {
+  it("offers no Return beside rail while the panel sits beside the rail", async () => {
+    installPanelApi();
+    await renderPanel({ moved: false });
+
+    expect(screen.queryByTestId("panel-return-to-rail")).not.toBeInTheDocument();
+  });
+
+  it("offers Return beside rail once the panel was moved by hand, and asks for it when pressed", async () => {
+    const user = userEvent.setup();
+    installPanelApi();
+    const onReturnToRail = vi.fn();
+    await renderPanel({ moved: true, onReturnToRail });
+
+    await user.click(screen.getByRole("button", { name: t.returnBesideRail }));
+
+    expect(onReturnToRail).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing extra while content protection is on", async () => {
+    installPanelApi();
+    await renderPanel({ captureVisible: false });
+
+    expect(screen.queryByTestId("panel-visible-strip")).not.toBeInTheDocument();
+    expect(screen.getByTestId("panel")).toHaveAttribute("data-protection", "hidden");
+  });
+
+  it("shows a red VISIBLE strip and edge while content protection is off", async () => {
+    installPanelApi();
+    await renderPanel({ captureVisible: true });
+
+    const strip = screen.getByTestId("panel-visible-strip");
+    expect(strip).toHaveTextContent(t.captureVisibleBadge);
+    expect(strip).toHaveTextContent(t.captureVisible);
+    expect(screen.getByTestId("panel")).toHaveAttribute("data-protection", "visible");
   });
 });
 

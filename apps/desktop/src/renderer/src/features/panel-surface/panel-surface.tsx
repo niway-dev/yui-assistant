@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { Panel, type PanelTab } from "@renderer/features/panel/panel";
 import { useSession } from "@renderer/features/session/session-context";
 import { useThreadEvents } from "@renderer/features/thread/use-thread-events";
 import { useProfileSummary } from "@renderer/features/widget/use-profile-summary";
 import styles from "./panel-surface.module.css";
+import { usePanelMoved } from "./use-panel-moved";
 
 /**
  * What the panel window renders (spec "Two windows, both protected"): the
@@ -22,15 +24,28 @@ import styles from "./panel-surface.module.css";
  * engine run against the same session and, on the way out, leave a microphone
  * live with no owner. `panel-surface.test.tsx` asserts that directly.
  *
- * The selected tab is this window's own state: nothing outside it selects a
- * tab any more, now that the widget's Ask — the one control that ever reached
- * across — is gone.
+ * The selected tab is this window's own state. The rail's Checklist row asks
+ * main to open the panel on a tab (`panel:show-tab`); main tells this window
+ * (`panel:select-tab`) and this window reports back what it shows, which is
+ * how the rail knows when to highlight.
  */
 export function PanelSurface() {
   const { currentSession } = useSession();
   const events = useThreadEvents(currentSession?.sessionId ?? null);
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
   const [tab, setTab] = useState<PanelTab>("thread");
+  const moved = usePanelMoved();
+  const { captureVisible } = useCaptureVisibility();
+
+  // The rail asks main for a tab (its Checklist row) and main relays it here;
+  // this window is the only owner of the tab, so it applies it as an ordinary
+  // selection.
+  useEffect(() => window.api.panel.onSelectTab(setTab), []);
+  // Every change goes back to main, which rebroadcasts it so the rail can
+  // highlight its Checklist row while this is the tab on screen.
+  useEffect(() => {
+    void window.api.panel.reportTab(tab);
+  }, [tab]);
 
   return (
     <section data-testid="panel-surface" className={styles.surface}>
@@ -41,6 +56,11 @@ export function PanelSurface() {
         // the same `router.togglePanel()` the shortcut and the widget's own
         // toggle reach (spec "Window lifecycle").
         onCollapse={() => void window.api.panel.collapse()}
+        // Placed by hand: main stops moving the panel, and this brings it back
+        // beside the rail.
+        moved={moved}
+        onReturnToRail={() => void window.api.panel.returnToRail()}
+        captureVisible={captureVisible}
         events={events}
         sessionStartedAt={currentSession?.startedAt ?? null}
         checklist={summary?.checklist ?? null}

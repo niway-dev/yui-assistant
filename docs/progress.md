@@ -8697,3 +8697,64 @@ while the widget showed another. Main now holds the session's pick
 when a session starts and closes); screenshots and the Windows display-media
 handler use it before the settings default. Settings is not changed by a
 mid-session pick.
+
+## The widget becomes a rail on a display edge (2026-10-14)
+
+**Status:** unit-tested (placement, snapping, per-display memory, panel follow
+and moved logic, renderer, IPC); **not seen in a running app.** The first live
+run is the owner's.
+
+The widget window is now a rail from the Yui rail design: flush to the left or
+right edge of a display, 70px below the work-area top, 60px wide (Slim) or
+280px (expanded), as tall as its measured content (both states, capped to the
+work area). Slim and expanded are an explicit button, never hover. The old
+"collapsed"/"expanded" names stay in `WidgetState`; collapsed is Slim.
+
+What shipped:
+
+- **Main** places both session windows (`windows/rail-controller.ts`; the
+  decisions are pure and tested in `rail-placement.ts` and `dockPanelBounds`).
+  A drag of the grip is snapped to the nearest edge of the display it was
+  dropped on, keeping its y; `{ side, y }` is remembered per display
+  (`rail-placement.json`) along with the display the rail lives on. Changing
+  the screenshot display never touches it. Unplugging its display moves it to
+  the primary display at that display's remembered placement, and plugging the
+  display back in returns it. The `moveWidget*` shortcuts now switch edge
+  (left/right) or move by 10% of the work area (up/down); `gatherWindows`
+  brings the rail to the cursor's display.
+- **Panel** docks beside the rail (580x620 by default, 12px gap, top aligned,
+  never covering it, narrowed on small screens). It follows the rail's edge, y
+  and width changes until the person moves it by hand; that is persisted as
+  `moved`, rail changes then leave it alone, and hide/show keeps it where it
+  was left. The header then shows "Return beside rail". Display removal still
+  rescues a stranded hand-placed panel.
+- **Rail renderer:** slim stack and expanded rail as in the design, including
+  the protection-off block, chips, notices, audio bar rows, always-present
+  microphone row, screenshot selector, Checklist row, Ask and the bottom row.
+  Ask runs the `askAboutTheCall` path (`ask:run-about-the-call`), shows the
+  panel, and displays the configured accelerator. The Checklist row and slim
+  button show the panel on its Checklist tab (`panel:show-tab`) and light up
+  while it is on that tab (`panel:report-tab` / `panel:tab-changed`). The count
+  comes through one hook, `use-rail-checklist.ts`, which reads the profile's
+  checklist for now.
+- **Capture protection off:** a red VISIBLE block on the rail, a red strip on
+  the panel and a red edge on both windows.
+- **Panel header:** icons on every tab (Ask Yui now uses the sparkles icon, not
+  the mascot), count chips, Return beside rail, hide.
+
+### Not proven, to check live
+
+- **Fullscreen over Spaces.** Nothing here changes how the windows float over
+  full-screen apps, but the rail is now placed by main with `setBounds` rather
+  than by the person's drag; check it on a full-screen call on macOS.
+- **Snap timing on macOS.** There `moved` is an alias of `move`, so a drag is
+  taken to be over 300ms after the last `move`. Holding the grip perfectly
+  still for that long mid-drag may snap early. Windows uses the real `moved`
+  event. Linux is untested.
+- **Rounded corners.** The CSS rounds only the inner side, but the OS material
+  window may still round or square the edge-side corners by itself.
+- **Hand-placed panel detection** compares the position with the one main last
+  asked for, with a 200ms grace period; a platform that reports a late
+  intermediate position could be read as a hand move.
+- Not built: dragging the panel across displays does not remember a per-display
+  panel position (the panel has one stored position).

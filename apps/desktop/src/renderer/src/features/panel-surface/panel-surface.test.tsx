@@ -84,6 +84,58 @@ describe("PanelSurface", () => {
     await waitFor(() => expect(state.panelCollapseCalls).toBe(1));
   });
 
+  describe("the rail's Checklist row", () => {
+    it("selects the tab main asks for", async () => {
+      const state = await renderSurface();
+
+      act(() => state.emitSelectTab("checklist"));
+
+      expect(screen.getByRole("tab", { name: new RegExp(`^${t.checklist}`) })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+
+    it("reports the tab it shows, on mount and on every change, so the rail can highlight", async () => {
+      const user = userEvent.setup();
+      const state = await renderSurface();
+      await waitFor(() => expect(state.reportedTabs).toEqual(["thread"]));
+
+      await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.checklist}`) }));
+      act(() => state.emitSelectTab("recaps"));
+
+      await waitFor(() => expect(state.reportedTabs).toEqual(["thread", "checklist", "recaps"]));
+    });
+  });
+
+  describe("placement", () => {
+    it("offers Return beside rail only while main says the panel was moved by hand", async () => {
+      const state = await renderSurface();
+      expect(screen.queryByTestId("panel-return-to-rail")).not.toBeInTheDocument();
+
+      act(() => state.emitPanelMoved(true));
+      expect(screen.getByTestId("panel-return-to-rail")).toBeInTheDocument();
+
+      act(() => state.emitPanelMoved(false));
+      expect(screen.queryByTestId("panel-return-to-rail")).not.toBeInTheDocument();
+    });
+
+    it("starts with the answer main already holds", async () => {
+      await renderSurface({ panelMoved: true });
+
+      expect(await screen.findByTestId("panel-return-to-rail")).toBeInTheDocument();
+    });
+
+    it("asks main to dock it again from Return beside rail", async () => {
+      const user = userEvent.setup();
+      const state = await renderSurface({ panelMoved: true });
+
+      await user.click(await screen.findByRole("button", { name: t.returnBesideRail }));
+
+      await waitFor(() => expect(state.returnToRailCalls).toBe(1));
+    });
+  });
+
   /**
    * The rule a second window most easily breaks. `useSessionCapture` is
    * mounted by the widget's surface and by nothing else; a panel that also
