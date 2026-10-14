@@ -149,6 +149,29 @@ export {
   isPanelTab,
 } from "./session-window";
 export type { SessionWindowLayout, WidgetState, RailSide, PanelTab } from "./session-window";
+export {
+  isRailPopoverAnchor,
+  isRailPopoverCloseReason,
+  isRailPopoverContent,
+  isRailPopoverMenu,
+  isRailPopoverSelection,
+  RAIL_POPOVER_CLOSE_REASONS,
+  RAIL_POPOVER_MENUS,
+} from "./rail-popover";
+export type {
+  RailPopoverAnchor,
+  RailPopoverCloseReason,
+  RailPopoverContent,
+  RailPopoverDisplayContent,
+  RailPopoverDisplayItem,
+  RailPopoverDisplayState,
+  RailPopoverMenu,
+  RailPopoverMicContent,
+  RailPopoverMicDevice,
+  RailPopoverOpenRequest,
+  RailPopoverSelection,
+  RailPopoverState,
+} from "./rail-popover";
 export { APP_SURFACES, resolveSurface } from "./surface";
 export type { AppSurface } from "./surface";
 export { LOG_LEVELS, isLogLevel, isLogRecordInput } from "./log";

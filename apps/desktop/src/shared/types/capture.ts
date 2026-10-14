@@ -120,4 +120,10 @@ export interface CaptureDisplayOption {
   isPrimary: boolean;
   width: number;
   height: number;
+  /** The platform's own name for the display (e.g. "Built-in Retina Display"); the rail and its menu show this, not `label`. */
+  name: string;
+  /** Physical pixels per logical pixel: with `width`/`height` it gives the resolution class. */
+  scaleFactor: number;
+  /** The laptop's own panel. */
+  internal: boolean;
 }

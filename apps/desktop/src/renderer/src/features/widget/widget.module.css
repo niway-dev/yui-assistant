@@ -15,6 +15,8 @@
   /* The design's own palette for the rail, named once. */
   --rail-violet: #6c2bff;
   --rail-violet-soft: rgba(108, 43, 255, 0.28);
+  --rail-open-border: #b99cff;
+  --rail-pink: #ff4fa8;
   --rail-red: #ff4d57;
   --rail-red-text: #ffb3b8;
   --rail-amber: #ffc24d;
@@ -546,95 +548,133 @@
   border-bottom: 1px solid var(--ov-line);
 }
 
-.selectRow {
-  position: relative;
+/*
+ * The two 48px trigger rows. Buttons, not native selects: the menu is a window
+ * of its own beside the rail (`RailPopover`), because this window cannot draw
+ * outside itself. Open is the design's violet border and 3px glow, and the
+ * chevron turns.
+ */
+.trigger {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 42px;
-  padding: 0 10px;
+  width: 100%;
+  height: 48px;
+  padding: 0 10px 0 8px;
   box-sizing: border-box;
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--ov-input);
   border: 1px solid var(--ov-input-border);
+  color: var(--ov-t1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 140ms var(--ease),
+    border-color 140ms var(--ease),
+    box-shadow 140ms var(--ease);
 }
 
-.selectRow:focus-within {
-  border-color: var(--ov-accent);
+.trigger:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.trigger[data-open],
+.trigger:focus-visible {
+  border-color: var(--rail-open-border);
   box-shadow: 0 0 0 3px rgba(108, 43, 255, 0.25);
+  outline: none;
 }
 
-.selectIcon,
+.trigger[data-open] {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.trigger:disabled {
+  cursor: default;
+}
+
+.triggerTile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.triggerTile[data-tone="me"] {
+  background: rgba(195, 166, 255, 0.14);
+  color: var(--ov-accent);
+}
+
+.triggerTile[data-tone="screen"] {
+  background: rgba(255, 30, 140, 0.14);
+  color: var(--rail-pink);
+}
+
+.triggerText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+}
+
+.triggerCaption {
+  font-size: 0.65625rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ov-t3);
+}
+
+.triggerValue {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The resolution class — "5K", "1080p". Physical size in inches is not something an app can read. */
+.triggerChip {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ov-t2);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+.triggerChevron,
 .selectChevron {
   flex: none;
   color: var(--ov-t3);
   pointer-events: none;
 }
 
-.selectIcon {
-  color: var(--ov-t2);
+.triggerChevron {
+  transition: transform 200ms var(--ease);
 }
 
-/*
- * The field is the native select stretched over the whole row, with the
- * caption laid over its top line: the OS picker stays the control (and its
- * keyboard handling with it), and the design's two-line row is a padding
- * choice rather than a custom listbox.
- */
-.selectField {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  line-height: 1.25;
+.trigger[data-open] .triggerChevron {
+  transform: rotate(180deg);
 }
 
-.selectCaption {
-  position: relative;
-  z-index: 1;
-  font-size: 0.65625rem;
-  color: var(--ov-t3);
-  pointer-events: none;
+@media (prefers-reduced-motion: reduce) {
+  .trigger,
+  .triggerChevron {
+    transition: none;
+  }
 }
 
-.selectField select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  max-width: none;
-  height: 100%;
-  padding: 18px 0 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--ov-t1);
-  font-size: 0.8125rem;
-  text-overflow: ellipsis;
-  appearance: none;
-  cursor: pointer;
-}
-
-.selectField select:focus,
-.selectField select:focus-visible {
-  outline: none;
-  box-shadow: none;
-}
-
-.selectField > span:not(.selectCaption),
-.selectValue {
-  font-size: 0.8125rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--ov-t1);
-}
-
-.selectField p {
-  position: relative;
-  z-index: 1;
+.selectorError {
+  margin: 0;
+  color: var(--ov-warn-text);
+  font-size: 0.6875rem;
 }
 
 /* ---- checklist row */

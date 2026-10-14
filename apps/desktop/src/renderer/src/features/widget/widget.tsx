@@ -5,14 +5,11 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  ChevronsUpDown,
   Eye,
   GripHorizontal,
   GripVertical,
   ListChecks,
   Loader,
-  Mic,
-  Monitor,
   MousePointer2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -29,7 +26,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Meter } from "@renderer/features/capture/meter";
-import { DisplayPicker, MicPicker } from "@renderer/features/capture/source-picker";
 import { useCapture } from "@renderer/features/capture/use-capture";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { useSession } from "@renderer/features/session/session-context";
@@ -55,8 +51,8 @@ import {
 import { useAskWidgetStatus } from "./use-ask-widget-status";
 import { useCaptureFlash } from "./use-capture-flash";
 import { useContentHeight } from "./use-content-height";
-import { useDisplayLabel } from "./use-display-label";
 import { useProfileSummary } from "./use-profile-summary";
+import { RailSelectors } from "./rail-selectors";
 import styles from "./widget.module.css";
 
 export interface WidgetProps {
@@ -557,47 +553,6 @@ function capitalise(text: string): string {
   return text.length > 0 ? text[0]!.toUpperCase() + text.slice(1) : text;
 }
 
-/** One of the two 42px selector rows: icon, a caption over the value, and the chevrons. The native select fills the row, so the whole row is the control. */
-function SelectRow({
-  testId,
-  icon: Icon,
-  caption,
-  children,
-}: {
-  testId: string;
-  icon: LucideIcon;
-  caption: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className={[styles.noDrag, styles.selectRow].join(" ")} data-testid={testId}>
-      <Icon size={14} className={styles.selectIcon} aria-hidden="true" />
-      <div className={styles.selectField}>
-        <span className={styles.selectCaption}>{caption}</span>
-        {children}
-      </div>
-      <ChevronsUpDown size={13} className={styles.selectChevron} aria-hidden="true" />
-    </div>
-  );
-}
-
-/**
- * The microphone the session captures, switchable while it runs. Always shown
- * during a session: when capture is not using the mic the picker has nothing
- * to switch, so the row says "Off" instead of vanishing and moving everything
- * below it.
- */
-function MicRow() {
-  const t = useTranslations();
-  const { isRunning, captureState } = useCapture();
-  const pickable = isRunning && captureState.mic !== "available";
-  return (
-    <SelectRow testId="widget-mic" icon={Mic} caption={t("widget.micSelectorLabel")}>
-      {pickable ? <MicPicker /> : <span className={styles.selectValue}>{t("widget.micOff")}</span>}
-    </SelectRow>
-  );
-}
-
 /** The slim rail's two mini meters: three bars each, scaled by the live level. */
 const MINI_SHAPE = [0.6, 1, 0.75] as const;
 
@@ -688,7 +643,6 @@ export function Widget(props: WidgetProps) {
   const { currentSession } = useSession();
   const { captureState, micLevel, systemLevel } = useCapture();
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
-  const displayLabel = useDisplayLabel(currentSession?.settings.captureDisplayId ?? null);
 
   // End asks first: the button only opens the block, the block's own button
   // runs the end flow. Closed again whenever the session is over.
@@ -923,14 +877,9 @@ export function Widget(props: WidgetProps) {
         />
       </section>
 
-      {/* The session toolbar's source pickers (owner decision 2026-10-13):
-          both inputs switch mid-session. */}
-      <section className={styles.selectors}>
-        <MicRow />
-        <SelectRow testId="widget-display" icon={Monitor} caption={t("widget.screenshotsFrom")}>
-          <DisplayPicker fallbackLabel={displayLabel} />
-        </SelectRow>
-      </section>
+      {/* The session toolbar's source pickers (owner decision 2026-10-13): both
+          inputs switch mid-session, from menus that open beside the rail. */}
+      <RailSelectors />
 
       <div className={styles.checklistWrap}>
         <RailButton

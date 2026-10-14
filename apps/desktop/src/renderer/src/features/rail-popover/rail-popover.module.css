@@ -1,0 +1,254 @@
+/*
+ * The selector popover: a small window beside the rail, glass like the rail
+ * and the panel (the blur and the shadow are the OS material's, see
+ * `glassMaterial`; what stays here is the tint, the 1px border and the 14px
+ * radius). Like the rail it is as tall as its content and the window is sized
+ * to the measurement, so the surface fills the window and the popover takes
+ * only what it needs, scrolling if the work area is shorter.
+ */
+.surface {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.popover {
+  --pop-violet: #6c2bff;
+  --pop-pink: #ff4fa8;
+  --pop-hover: rgba(255, 255, 255, 0.07);
+
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: 100%;
+  padding: 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid var(--ov-border);
+  border-radius: 14px;
+  background: var(--ov-shell);
+  color: var(--ov-t1);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px 6px;
+}
+
+.headerTitle {
+  flex: 1;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ov-t3);
+}
+
+.headerSubtitle {
+  font-size: 0.71875rem;
+  color: rgba(255, 255, 255, 0.46);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  cursor: pointer;
+  outline: none;
+}
+
+.option[data-kind="display"] {
+  gap: 12px;
+  min-height: 54px;
+}
+
+.option:hover:not([aria-disabled="true"]),
+.option:focus-visible {
+  background: var(--pop-hover);
+}
+
+.option:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--ov-accent);
+}
+
+.option[data-kind="mic"][data-selected] {
+  background: rgba(108, 43, 255, 0.22);
+}
+
+.option[data-kind="display"][data-selected] {
+  background: rgba(255, 30, 140, 0.14);
+}
+
+.option[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.optionText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.3;
+}
+
+.optionName {
+  font-size: 0.84375rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.optionMeta {
+  font-size: 0.71875rem;
+  color: var(--ov-t3);
+}
+
+/* The radio: a ring, and a white dot inside a violet ring once selected. */
+.radio {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+}
+
+.option[data-selected] .radio {
+  border: 5px solid var(--pop-violet);
+  background: #fff;
+}
+
+.pill {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 0.6875rem;
+}
+
+.thumbCell {
+  flex: 0 0 52px;
+  display: grid;
+  place-items: center;
+  height: 34px;
+}
+
+.thumb {
+  position: relative;
+  box-sizing: border-box;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.thumb[data-selected] {
+  border-color: var(--pop-pink);
+  background: rgba(255, 30, 140, 0.18);
+}
+
+/* Where the rail is on that screen: a thin violet stripe on the rail's side. */
+.thumbRail {
+  position: absolute;
+  top: 4px;
+  width: 5px;
+  height: 60%;
+  background: #b99cff;
+}
+
+.thumbRail[data-side="right"] {
+  right: 0;
+  border-radius: 2px 0 0 2px;
+}
+
+.thumbRail[data-side="left"] {
+  left: 0;
+  border-radius: 0 2px 2px 0;
+}
+
+.check {
+  flex: none;
+  color: var(--pop-pink);
+}
+
+.divider {
+  height: 1px;
+  margin: 6px 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.infoRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 10px;
+}
+
+.infoTile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: rgba(0, 229, 255, 0.12);
+  color: var(--accent-call);
+}
+
+.infoTitle {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.75);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.action:hover,
+.action:focus-visible {
+  background: var(--pop-hover);
+  outline: none;
+}
+
+.action:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--ov-accent);
+}
+
+.note {
+  display: flex;
+  gap: 9px;
+  padding: 8px 10px 6px;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--ov-t2);
+}
+
+.noteIcon {
+  flex: none;
+  margin-top: 2px;
+  color: #b99cff;
+}

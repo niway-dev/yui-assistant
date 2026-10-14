@@ -5,6 +5,7 @@ describe("resolveSurface", () => {
   it("resolves each surface from its own query string", () => {
     expect(resolveSurface("?surface=widget")).toBe("widget");
     expect(resolveSurface("?surface=panel")).toBe("panel");
+    expect(resolveSurface("?surface=popover")).toBe("popover");
     expect(resolveSurface("?surface=main")).toBe("main");
   });
 
