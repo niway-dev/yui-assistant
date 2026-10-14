@@ -34,6 +34,7 @@ import {
   type CaptureCutoff,
   type CaptureDisplayOption,
   type CaptureStateReport,
+  type ChecklistItem,
   type CreateProfileInput,
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
@@ -58,6 +59,7 @@ import {
   type ProfileSummaryDto,
   type RecapGenerateRequest,
   type RecapStreamEvent,
+  type SessionChecklistSnapshot,
   type CurrentSession,
   type DigestRunOutcome,
   type ReplayFixture,
@@ -66,6 +68,13 @@ import {
   type SessionEvent,
   type SessionSettings,
   type SessionSummary,
+  type PanelTab,
+  type RailPopoverCloseReason,
+  type RailPopoverContent,
+  type RailPopoverOpenRequest,
+  type RailPopoverSelection,
+  type RailPopoverState,
+  type RailSide,
   type SessionWindowLayout,
   type ShortcutAction,
   type ShortcutSettings,
@@ -99,7 +108,16 @@ const DEFAULT_STATUS: Record<ShortcutAction, boolean> = Object.fromEntries(
 const DEFAULT_PERMISSION_STATUS: PermissionStatus = { microphone: "granted", screen: "granted" };
 
 const DEFAULT_DISPLAYS: CaptureDisplayOption[] = [
-  { id: "1", label: "Display 1 (1920×1080)", isPrimary: true, width: 1920, height: 1080 },
+  {
+    id: "1",
+    label: "Display 1 (1920×1080)",
+    isPrimary: true,
+    width: 1920,
+    height: 1080,
+    name: "Display 1",
+    scaleFactor: 1,
+    internal: false,
+  },
 ];
 
 /** What `installFakeApi` completes a seeded `currentSession` with, and what `session.start()` uses when no `settings` argument is passed — mirrors `AppSettings`' own defaults above. */
@@ -245,8 +263,20 @@ export function installFakeApi(
     transcriptionEngines?: TranscriptionEngineSeed[];
     /** What `transcription.downloadModel()` resolves with. Defaults to `{ status: "done" }`. */
     transcriptionModelDownloadOutcome?: DownloadOutcome;
+    /** Seeds the checklist of the seeded `currentSession`. Left out, a session's checklist is seeded from its profile's `checklistText` lines on first read, like main does. */
+    checklistItems?: ChecklistItem[];
     /** Seeds `panel.isVisible()` — whether the panel *window* is on screen. Defaults to hidden, which is what it is before a session starts. */
     panelVisible?: boolean;
+    /** Seeds `sessionWindow.getSide()` — the display edge the rail is on. Defaults to the right, the rail's own default. */
+    railSide?: RailSide;
+    /** Seeds `panel.getMoved()`. Defaults to false: the panel sits beside the rail. */
+    panelMoved?: boolean;
+    /** Seeds `panel.getTab()`. Defaults to the panel's own first tab, Thread. */
+    panelTab?: PanelTab;
+    /** Seeds `railPopover.getState()` — what the popover window draws. Defaults to closed (`null`). */
+    railPopoverState?: RailPopoverState | null;
+    /** What `railPopover.open()` resolves with. Defaults to `true`; `false` is main refusing a click that only dismissed that menu. */
+    railPopoverOpens?: boolean;
     /**
      * What `ask.requestCaptureCutoff()` brokers back. Left out, the fake
      * answers exactly as main's broker does: a real cutoff while a session is
@@ -287,6 +317,8 @@ export function installFakeApi(
   captureScreenshotForAskCalls: number;
   /** Publishes an event to every `onEventAppended` subscriber, appending it to `threadEvents` too — the fake's stand-in for a main-process broadcast this window didn't itself trigger. */
   emitThreadEvent: (event: SessionEvent) => void;
+  /** Publishes "a screenshot was taken" to every `onScreenshotCaptured` subscriber. */
+  emitScreenshotCaptured: () => void;
   /** Publishes a navigation action to every `onNavigate` subscriber. */
   emitThreadNavigate: (action: ThreadNavigateAction) => void;
   /** Every request `ask.ask()` received, in order — pins what the renderer actually sent. */
@@ -332,12 +364,56 @@ export function installFakeApi(
   emitSessionChanged: (session: CurrentSession | null) => void;
   /** Every layout `sessionWindow.setLayout()` received, in order. */
   layouts: SessionWindowLayout[];
+  /** Every request `railPopover.open()` received, in order — the trigger rectangle and the menu content the rail sent. */
+  railPopoverOpens: RailPopoverOpenRequest[];
+  /** Every content `railPopover.update()` received, in order. */
+  railPopoverUpdates: RailPopoverContent[];
+  /** Every reason `railPopover.close()` was called with, in order (`"request"` when none). */
+  railPopoverCloses: string[];
+  /** Every height `railPopover.reportHeight()` received, in order. */
+  railPopoverHeights: number[];
+  /** Every selection `railPopover.select()` received, in order. */
+  railPopoverSelections: RailPopoverSelection[];
+  /** How many times `railPopover.openSoundSettings()` was called. */
+  soundSettingsCalls: number;
+  /** Publishes a `rail-popover:state`-shaped event to the popover's subscribers, and stores the state too. */
+  emitRailPopoverState: (next: RailPopoverState | null) => void;
+  /** Publishes a `rail-popover:selected`-shaped event — main relaying a row chosen in the popover to the rail. */
+  emitRailPopoverSelected: (selection: RailPopoverSelection) => void;
+  /** Publishes a `rail-popover:closed`-shaped event — main telling the rail the popover is gone. */
+  emitRailPopoverClosed: (reason: RailPopoverCloseReason) => void;
+  /** Every session's checklist, by session id. A session with no entry is seeded from its profile on first `checklist.get()`. */
+  checklists: Record<string, ChecklistItem[]>;
+  /** Publishes a `checklist:changed`-shaped event to every `checklist.onChanged` subscriber, and stores the list too. */
+  emitChecklistChanged: (snapshot: SessionChecklistSnapshot) => void;
   /** How many times `panel.collapse()` was called — the panel window asking main to take it off screen. */
   panelCollapseCalls: number;
   /** Whether `panel.isVisible()` currently answers true. */
   panelVisible: boolean;
   /** Publishes a `panel:visibility-changed`-shaped event to every subscriber, and updates `panelVisible` too — the fake's stand-in for the panel window's own `show`/`hide`. */
   emitPanelVisibility: (visible: boolean) => void;
+  /** The edge `sessionWindow.getSide()` answers with. */
+  railSide: RailSide;
+  /** Publishes a `session-window:side-changed`-shaped event and updates `railSide`. */
+  emitRailSide: (side: RailSide) => void;
+  /** Whether `panel.getMoved()` answers true. */
+  panelMoved: boolean;
+  /** Publishes a `panel:moved-changed`-shaped event and updates `panelMoved`. */
+  emitPanelMoved: (moved: boolean) => void;
+  /** How many times `panel.returnToRail()` was called. */
+  returnToRailCalls: number;
+  /** The tab `panel.getTab()` answers with. */
+  panelTab: PanelTab;
+  /** Publishes a `panel:tab-changed`-shaped event and updates `panelTab` — what main does after the panel reports one. */
+  emitPanelTab: (tab: PanelTab) => void;
+  /** Publishes a `panel:select-tab`-shaped event — main telling the panel window to select a tab. */
+  emitSelectTab: (tab: PanelTab) => void;
+  /** Every tab `panel.showTab()` was asked for, in order — the rail's Checklist row. */
+  showTabCalls: PanelTab[];
+  /** Every tab `panel.reportTab()` received, in order — the panel telling main what it shows. */
+  reportedTabs: PanelTab[];
+  /** How many times `ask.runAboutTheCall()` was called — the rail's Ask button. */
+  askRunAboutTheCallCalls: number;
   /** How many times `app.showBase()` was called. */
   showBaseCalls: number;
   /** Every segment `transcription.submitSegment()` received, in order — pins what the renderer actually submitted. */
@@ -413,6 +489,13 @@ export function installFakeApi(
     requestCalls: { microphone: 0, screen: 0 } as Record<string, number>,
     openSettingsCalls: { microphone: 0, screen: 0 } as Record<string, number>,
     profiles: {} as Record<string, FakeProfileRecord>,
+    checklists: (initial.checklistItems && initial.currentSession
+      ? { [initial.currentSession.sessionId]: [...initial.checklistItems] }
+      : {}) as Record<string, ChecklistItem[]>,
+    emitChecklistChanged: (snapshot: SessionChecklistSnapshot) => {
+      state.checklists[snapshot.sessionId] = snapshot.items;
+      for (const listener of checklistListeners) listener(snapshot);
+    },
     updateDocumentCalls: 0,
     threadEvents: [...(initial.threadEvents ?? [])] as SessionEvent[],
     captureScreenshotCalls: 0,
@@ -439,6 +522,20 @@ export function installFakeApi(
     layouts: [] as SessionWindowLayout[],
     panelCollapseCalls: 0,
     panelVisible: initial.panelVisible ?? false,
+    railSide: initial.railSide ?? ("right" as RailSide),
+    panelMoved: initial.panelMoved ?? false,
+    returnToRailCalls: 0,
+    railPopoverOpens: [] as RailPopoverOpenRequest[],
+    railPopoverUpdates: [] as RailPopoverContent[],
+    railPopoverCloses: [] as string[],
+    railPopoverHeights: [] as number[],
+    railPopoverSelections: [] as RailPopoverSelection[],
+    soundSettingsCalls: 0,
+    railPopoverState: initial.railPopoverState ?? (null as RailPopoverState | null),
+    panelTab: initial.panelTab ?? ("thread" as PanelTab),
+    showTabCalls: [] as PanelTab[],
+    reportedTabs: [] as PanelTab[],
+    askRunAboutTheCallCalls: 0,
     showBaseCalls: 0,
     generateDigestCalls: [] as string[],
     redigestFailedCalls: 0,
@@ -485,6 +582,9 @@ export function installFakeApi(
       state.threadEvents = [...state.threadEvents, event];
       for (const listener of threadEventListeners) listener(event);
     },
+    emitScreenshotCaptured: (): void => {
+      for (const listener of screenshotCapturedListeners) listener();
+    },
     emitThreadNavigate: (action: ThreadNavigateAction): void => {
       for (const listener of threadNavigateListeners) listener(action);
     },
@@ -513,6 +613,31 @@ export function installFakeApi(
     emitPanelVisibility: (visible: boolean): void => {
       state.panelVisible = visible;
       for (const listener of panelVisibilityListeners) listener(visible);
+    },
+    emitRailSide: (side: RailSide): void => {
+      state.railSide = side;
+      for (const listener of railSideListeners) listener(side);
+    },
+    emitPanelMoved: (moved: boolean): void => {
+      state.panelMoved = moved;
+      for (const listener of panelMovedListeners) listener(moved);
+    },
+    emitPanelTab: (tab: PanelTab): void => {
+      state.panelTab = tab;
+      for (const listener of panelTabListeners) listener(tab);
+    },
+    emitRailPopoverState: (next: RailPopoverState | null): void => {
+      state.railPopoverState = next;
+      for (const listener of railPopoverStateListeners) listener(next);
+    },
+    emitRailPopoverSelected: (selection: RailPopoverSelection): void => {
+      for (const listener of railPopoverSelectedListeners) listener(selection);
+    },
+    emitRailPopoverClosed: (reason: RailPopoverCloseReason): void => {
+      for (const listener of railPopoverClosedListeners) listener(reason);
+    },
+    emitSelectTab: (tab: PanelTab): void => {
+      for (const listener of selectTabListeners) listener(tab);
     },
     emitTranscriptionState: (nextState: TranscriptionEngineState): void => {
       state.transcriptionState = nextState;
@@ -568,6 +693,7 @@ export function installFakeApi(
   const clickThroughListeners = new Set<(enabled: boolean) => void>();
   const shortcutsListeners = new Set<(shortcuts: ShortcutSettings) => void>();
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
+  const screenshotCapturedListeners = new Set<() => void>();
   const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
   const recapEventListeners = new Set<
@@ -583,6 +709,14 @@ export function installFakeApi(
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
   const powerEventListeners = new Set<(event: PowerEvent) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
+  const railSideListeners = new Set<(side: RailSide) => void>();
+  const panelMovedListeners = new Set<(moved: boolean) => void>();
+  const panelTabListeners = new Set<(tab: PanelTab) => void>();
+  const railPopoverStateListeners = new Set<(state: RailPopoverState | null) => void>();
+  const railPopoverSelectedListeners = new Set<(selection: RailPopoverSelection) => void>();
+  const railPopoverClosedListeners = new Set<(reason: RailPopoverCloseReason) => void>();
+  const selectTabListeners = new Set<(tab: PanelTab) => void>();
+  const checklistListeners = new Set<(snapshot: SessionChecklistSnapshot) => void>();
   const llmModelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
   const transcriptionModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
 
@@ -847,6 +981,10 @@ export function installFakeApi(
           imageRef: event?.kind === "screen" ? event.imageRef : "screenshots/ask-capture.png",
         };
       },
+      onScreenshotCaptured: (listener) => {
+        screenshotCapturedListeners.add(listener);
+        return () => screenshotCapturedListeners.delete(listener);
+      },
       onEventAppended: (listener) => {
         threadEventListeners.add(listener);
         return () => threadEventListeners.delete(listener);
@@ -924,6 +1062,9 @@ export function installFakeApi(
       onAnalyzeScreen: (listener) => {
         analyzeScreenListeners.add(listener);
         return () => analyzeScreenListeners.delete(listener);
+      },
+      runAboutTheCall: async () => {
+        state.askRunAboutTheCallCalls += 1;
       },
     },
     recap: {
@@ -1116,6 +1257,11 @@ export function installFakeApi(
       setLayout: async (layout: SessionWindowLayout) => {
         state.layouts = [...state.layouts, layout];
       },
+      getSide: async () => state.railSide,
+      onSideChanged: (listener) => {
+        railSideListeners.add(listener);
+        return () => railSideListeners.delete(listener);
+      },
     },
     panel: {
       collapse: async () => {
@@ -1125,6 +1271,105 @@ export function installFakeApi(
       onVisibilityChanged: (listener) => {
         panelVisibilityListeners.add(listener);
         return () => panelVisibilityListeners.delete(listener);
+      },
+      getMoved: async () => state.panelMoved,
+      onMovedChanged: (listener) => {
+        panelMovedListeners.add(listener);
+        return () => panelMovedListeners.delete(listener);
+      },
+      returnToRail: async () => {
+        state.returnToRailCalls += 1;
+      },
+      showTab: async (tab: PanelTab) => {
+        state.showTabCalls = [...state.showTabCalls, tab];
+      },
+      onSelectTab: (listener) => {
+        selectTabListeners.add(listener);
+        return () => selectTabListeners.delete(listener);
+      },
+      reportTab: async (tab: PanelTab) => {
+        state.reportedTabs = [...state.reportedTabs, tab];
+      },
+      getTab: async () => state.panelTab,
+      onTabChanged: (listener) => {
+        panelTabListeners.add(listener);
+        return () => panelTabListeners.delete(listener);
+      },
+    },
+    railPopover: {
+      open: async (request: RailPopoverOpenRequest) => {
+        state.railPopoverOpens = [...state.railPopoverOpens, request];
+        return initial.railPopoverOpens ?? true;
+      },
+      update: async (content: RailPopoverContent) => {
+        state.railPopoverUpdates = [...state.railPopoverUpdates, content];
+      },
+      close: async (reason?: "escape" | "request") => {
+        state.railPopoverCloses = [...state.railPopoverCloses, reason ?? "request"];
+      },
+      getState: async () => state.railPopoverState,
+      onState: (listener) => {
+        railPopoverStateListeners.add(listener);
+        return () => railPopoverStateListeners.delete(listener);
+      },
+      reportHeight: async (height: number) => {
+        state.railPopoverHeights = [...state.railPopoverHeights, height];
+      },
+      select: async (selection: RailPopoverSelection) => {
+        state.railPopoverSelections = [...state.railPopoverSelections, selection];
+      },
+      onSelected: (listener) => {
+        railPopoverSelectedListeners.add(listener);
+        return () => railPopoverSelectedListeners.delete(listener);
+      },
+      onClosed: (listener) => {
+        railPopoverClosedListeners.add(listener);
+        return () => railPopoverClosedListeners.delete(listener);
+      },
+      openSoundSettings: async () => {
+        state.soundSettingsCalls += 1;
+      },
+    },
+    checklist: {
+      get: async (sessionId: string) => {
+        if (!state.checklists[sessionId]) {
+          const slug = state.currentSession?.profileSlug;
+          const text = slug ? (state.profiles[slug]?.checklistText ?? "") : "";
+          state.checklists[sessionId] = text
+            .split("\n")
+            .map((line) => line.replace(/^[-*]\s+/, "").trim())
+            .filter((line) => line.length > 0)
+            .map((line, index) => ({
+              id: `p-${index}`,
+              text: line,
+              done: false,
+              source: "profile" as const,
+            }));
+        }
+        return { sessionId, items: state.checklists[sessionId]!.map((item) => ({ ...item })) };
+      },
+      toggle: async (sessionId: string, itemId: string) => {
+        const current = (await api.checklist.get(sessionId))!.items;
+        const items = current.map((item) =>
+          item.id === itemId ? { ...item, done: !item.done } : item,
+        );
+        state.emitChecklistChanged({ sessionId, items });
+        return { sessionId, items };
+      },
+      add: async (sessionId: string, text: string) => {
+        const current = (await api.checklist.get(sessionId))!.items;
+        const trimmed = text.trim();
+        if (trimmed.length === 0) return { sessionId, items: current };
+        const items = [
+          ...current,
+          { id: `s-${current.length + 1}`, text: trimmed, done: false, source: "session" as const },
+        ];
+        state.emitChecklistChanged({ sessionId, items });
+        return { sessionId, items };
+      },
+      onChanged: (listener) => {
+        checklistListeners.add(listener);
+        return () => checklistListeners.delete(listener);
       },
     },
     llmModels: {

@@ -27,6 +27,26 @@ describe("loadRenderer", () => {
     });
     expect(t.loadFile).toHaveBeenCalledWith("/out/index.html", { query: { surface: "main" } });
   });
+  it("loads the selector popover through the same entry, told which surface it is", () => {
+    const t = target();
+    loadRenderer(t, {
+      surface: "popover",
+      isDev: true,
+      devServerUrl: "http://localhost:5173",
+      rendererIndexPath: "/out/index.html",
+    });
+    expect(t.loadURL).toHaveBeenCalledWith("http://localhost:5173/?surface=popover");
+    const built = target();
+    loadRenderer(built, {
+      surface: "popover",
+      isDev: false,
+      devServerUrl: undefined,
+      rendererIndexPath: "/out/index.html",
+    });
+    expect(built.loadFile).toHaveBeenCalledWith("/out/index.html", {
+      query: { surface: "popover" },
+    });
+  });
   it("paints the acceptance marker only on the widget surface", () => {
     const s = target();
     loadRenderer(s, {

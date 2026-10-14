@@ -24,6 +24,12 @@ export interface WindowRouterOptions {
   widget: RoutedWindow;
   /** The panel: shown with the session, and toggled independently while it runs. */
   panel: RoutedWindow;
+  /**
+   * How long the widget stays up after a session closes, so the rail can show
+   * its "Session ended" card. 0 (the default) hides it at once. A session
+   * started inside the delay cancels the pending hide.
+   */
+  widgetLingerMs?: number;
   /** Test harness only (`OVERLAY_ACCEPTANCE_MARKER_COLOR`): the widget is the only window, shown at once. */
   widgetOnly?: boolean;
   /** Listed while the base app is the surface, unlisted for the whole session. Absent where the platform needs nothing done. */
@@ -40,6 +46,8 @@ export interface WindowRouter {
   showBase(): void;
   /** `togglePanel`: flips the panel's visibility. A no-op with no session — there is no panel to show. */
   togglePanel(): void;
+  /** The rail asking for a tab or an Ask: shows the panel if it is hidden, never hides it. A no-op with no session. */
+  showPanel(): void;
   /** Whether the panel is on screen right now, so the renderer can be told what it is. */
   isPanelVisible(): boolean;
   /** Dock/tray "bring it forward": the window for the current state, always shown. */
@@ -57,6 +65,9 @@ export interface WindowRouter {
  * launch — and the panel is never shown either, exactly as main is not.
  * `isSessionActive()` is unaffected — it reports the real session lifecycle,
  * not which window `widgetOnly` pins.
+ *
+ * With `widgetLingerMs`, the widget outlives the session by that long (the
+ * rail's "Session ended" card) and is then hidden unless a new session began.
  *
  * Nothing in this module ever hides the widget: `toggleVisibility()` does
  * not exist here because the widget is the status light for a session that
@@ -76,8 +87,15 @@ export interface WindowRouter {
  * their session lifecycle events to this decision layer.
  */
 export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
-  const { main, widget, panel, widgetOnly, appSwitcherPresence } = options;
+  const { main, widget, panel, widgetOnly, appSwitcherPresence, widgetLingerMs = 0 } = options;
   let sessionActive = false;
+  // The pending hide of a lingering widget, if a session closed recently.
+  let lingerTimer: ReturnType<typeof setTimeout> | null = null;
+  const cancelLinger = (): void => {
+    if (lingerTimer === null) return;
+    clearTimeout(lingerTimer);
+    lingerTimer = null;
+  };
   // Whether the panel should be on screen whenever it is allowed to be at
   // all — reset to `true` at the start of every session (spec: the panel
   // always reopens visible) and flipped only by `togglePanel` while one
@@ -116,6 +134,7 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
       }
     },
     onSessionStarted: () => {
+      cancelLinger();
       sessionActive = true;
       syncAppSwitcherPresence();
       main.hide();
@@ -126,7 +145,16 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
     onSessionClosed: () => {
       sessionActive = false;
       syncAppSwitcherPresence();
-      widget.hide();
+      cancelLinger();
+      if (widgetLingerMs > 0) {
+        lingerTimer = setTimeout(() => {
+          lingerTimer = null;
+          // A session that began meanwhile owns the widget again.
+          if (!sessionActive) widget.hide();
+        }, widgetLingerMs);
+      } else {
+        widget.hide();
+      }
       panel.hide();
       showMain();
     },
@@ -141,6 +169,11 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
       } else {
         panel.hide();
       }
+    },
+    showPanel: () => {
+      if (!sessionActive) return;
+      panelVisible = true;
+      showPanel();
     },
     isPanelVisible: () => panel.isVisible(),
     activate: () => {

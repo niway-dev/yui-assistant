@@ -202,8 +202,26 @@ describe("SettingsPage", () => {
       const user = userEvent.setup();
       const state = installFakeApi({
         displays: [
-          { id: "1", label: "Display 1 (1920×1080)", isPrimary: true, width: 1920, height: 1080 },
-          { id: "2", label: "Display 2 (2560×1440)", isPrimary: false, width: 2560, height: 1440 },
+          {
+            id: "1",
+            label: "Display 1 (1920×1080)",
+            isPrimary: true,
+            width: 1920,
+            height: 1080,
+            name: "Display 1",
+            scaleFactor: 1,
+            internal: false,
+          },
+          {
+            id: "2",
+            label: "Display 2 (2560×1440)",
+            isPrimary: false,
+            width: 2560,
+            height: 1440,
+            name: "Display 2",
+            scaleFactor: 1,
+            internal: false,
+          },
         ],
       });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());

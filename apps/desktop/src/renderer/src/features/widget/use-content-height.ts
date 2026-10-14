@@ -6,7 +6,7 @@ const CHROME = 3;
 /**
  * Reports how tall a scroll box's *content* is, whenever that changes.
  *
- * The expanded widget's window is sized from this: its height depends on what
+ * The rail's window is sized from this, in both states: its height depends on what
  * the session is doing — a profile summary line, a paused note, a pending
  * warning — and a window sized to a constant is wrong in every state but the
  * one the constant was measured in. Too small and the card scrolls with its
@@ -26,6 +26,12 @@ const CHROME = 3;
 export function useContentHeight(
   enabled: boolean,
   onHeight: (height: number) => void,
+  /**
+   * Changes when the measured element's tree is rebuilt wholesale — the rail
+   * swapping its slim and expanded content — so the observers re-attach and
+   * report the new height at once instead of waiting for a mutation.
+   */
+  resetKey?: string,
 ): (element: HTMLElement | null) => void {
   const elementRef = useRef<HTMLElement | null>(null);
   const onHeightRef = useRef(onHeight);
@@ -57,7 +63,7 @@ export function useContentHeight(
       resize.disconnect();
       mutations.disconnect();
     };
-  }, [enabled]);
+  }, [enabled, resetKey]);
 
   return (element: HTMLElement | null): void => {
     elementRef.current = element;

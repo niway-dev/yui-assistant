@@ -1,0 +1,19 @@
+.bars {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.bar {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ov-accent);
+  opacity: 0.45;
+  transition: height 80ms linear;
+}
+
+.bars[data-live] .bar {
+  opacity: 1;
+}

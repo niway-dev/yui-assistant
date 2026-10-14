@@ -90,6 +90,8 @@ export const IPC_CHANNELS = {
   threadCaptureScreenshot: "thread:capture-screenshot",
   /** Captures and saves a screenshot for one Ask without creating a standalone thread event. */
   threadCaptureScreenshotForAsk: "thread:capture-screenshot-for-ask",
+  /** main -> renderer, broadcast (no payload) each time a screenshot was actually taken: the rail Capture button, the analyze-screen shortcut and an Ask that attaches the screen all reach it. The rail flashes on it. */
+  threadScreenshotCaptured: "thread:screenshot-captured",
   /** main -> renderer, broadcast with the single new event whenever one is appended — this is what "live arrival" means to the renderer's `useThreadEvents` hook. */
   threadEventAppended: "thread:event-appended",
   /**
@@ -136,6 +138,12 @@ export const IPC_CHANNELS = {
    */
   askAboutTheCall: "ask:about-the-call",
   askAnalyzeScreen: "ask:analyze-screen",
+  /**
+   * renderer (rail's Ask button) -> main: run the same ask the
+   * `askAboutTheCall` shortcut runs — a question-less Ask with the call as
+   * context — and make sure the panel is on screen to show it.
+   */
+  askRunAboutTheCall: "ask:run-about-the-call",
   /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6: "the new
    * application should use Electron `safeStorage`... for the key material").
@@ -239,6 +247,10 @@ export const IPC_CHANNELS = {
   sessionChanged: "session:changed",
   /** renderer (widget window) -> main: which state the widget is in, so main can size its window to it (spec "Position, size and persistence"). */
   sessionWindowSetLayout: "session-window:set-layout",
+  /** The display edge the rail is on — its corners, chevrons and panel icon all depend on it. Read once, then follow the broadcast. */
+  sessionWindowGetSide: "session-window:get-side",
+  /** main -> all windows: the rail changed edge (a drag snapped it, a shortcut moved it, its display went away). */
+  sessionWindowSideChanged: "session-window:side-changed",
   /**
    * renderer (panel window) -> main: the panel's own collapse button was
    * pressed. The panel is an OS window now, so hiding it is `window-router.ts`'s
@@ -251,6 +263,50 @@ export const IPC_CHANNELS = {
   panelIsVisible: "panel:is-visible",
   /** main -> all windows, broadcast from the panel window's own `show`/`hide`, whatever caused them. */
   panelVisibilityChanged: "panel:visibility-changed",
+  /** Whether the person has moved the panel by hand, so rail changes no longer move it. Read once, then follow the broadcast. */
+  panelGetMoved: "panel:get-moved",
+  /** main -> all windows: the panel's `moved` flag flipped. */
+  panelMovedChanged: "panel:moved-changed",
+  /** renderer (panel header's "Return beside rail") -> main: clear `moved` and dock the panel beside the rail again. */
+  panelReturnToRail: "panel:return-to-rail",
+  /** renderer (rail) -> main: show the panel if it is hidden, then select this tab in it. Never takes focus. */
+  panelShowTab: "panel:show-tab",
+  /** main -> panel window only: select this tab. The other half of `panel:show-tab`. */
+  panelSelectTab: "panel:select-tab",
+  /** renderer (panel) -> main: the tab the panel is now showing, reported on every change. */
+  panelReportTab: "panel:report-tab",
+  /** The tab the panel is showing — the rail highlights its Checklist row while it is the one. */
+  panelGetTab: "panel:get-tab",
+  /** main -> all windows: the panel's tab changed. */
+  panelTabChanged: "panel:tab-changed",
+  /** renderer (rail) -> main: open the selector popover for a menu, beside this trigger row. Answers `false` when the click only dismissed that same menu a moment ago. */
+  railPopoverOpen: "rail-popover:open",
+  /** renderer (rail) -> main: the open menu's content changed (a new level, a device came or went). */
+  railPopoverUpdate: "rail-popover:update",
+  /** renderer (rail or popover) -> main: close the popover. */
+  railPopoverClose: "rail-popover:close",
+  /** renderer (popover) -> main: the state to draw, read once on mount; after that follow `rail-popover:state`. */
+  railPopoverGetState: "rail-popover:get-state",
+  /** main -> popover window only: the state to draw changed. */
+  railPopoverState: "rail-popover:state",
+  /** renderer (popover) -> main: how tall its content is, so main can size the window and show it. */
+  railPopoverReportHeight: "rail-popover:report-height",
+  /** renderer (popover) -> main: a row was chosen. Main relays it to the rail and closes the popover. */
+  railPopoverSelect: "rail-popover:select",
+  /** main -> rail window only: a row was chosen in the popover. */
+  railPopoverSelected: "rail-popover:selected",
+  /** main -> rail window only: the popover went away, and why. */
+  railPopoverClosed: "rail-popover:closed",
+  /** renderer (popover) -> main: open the OS sound settings (macOS). */
+  railPopoverOpenSoundSettings: "rail-popover:open-sound-settings",
+  /** renderer -> main: the session's checklist, seeded from the profile on first read. `null` for a session that does not exist. */
+  checklistGet: "checklist:get",
+  /** renderer -> main: flips one item's done state; items never move. */
+  checklistToggle: "checklist:toggle",
+  /** renderer -> main: appends a reminder to the end of the list. */
+  checklistAdd: "checklist:add",
+  /** main -> all windows, broadcast with the whole list after any change, whoever made it. */
+  checklistChanged: "checklist:changed",
   /** renderer -> main: bring the base app forward without ending the session. */
   appShowBase: "app:show-base",
   /**

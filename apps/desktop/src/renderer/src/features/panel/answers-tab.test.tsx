@@ -123,11 +123,10 @@ describe("AnswersTab", () => {
     expect(row).toHaveTextContent(explanationEvent.text);
   });
 
-  it("shows panel.answersEmpty, not panel.comingSoon, when nothing has been asked", () => {
+  it("shows panel.answersEmpty when nothing has been asked", () => {
     renderAnswersTab([SPEECH]);
 
     expect(screen.getByText(t.answersEmpty)).toBeInTheDocument();
-    expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
     expect(screen.queryByTestId("answers-row")).not.toBeInTheDocument();
   });
 

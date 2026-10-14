@@ -122,7 +122,10 @@ describe("registerThreadIpc", () => {
     expect(event?.imageRef).not.toMatch(/^data:/);
 
     await expect(eventLog.readAll()).resolves.toEqual([event]);
-    expect(sentTo).toEqual([{ channel: "thread:event-appended", payload: event }]);
+    expect(sentTo).toEqual([
+      { channel: "thread:event-appended", payload: event },
+      { channel: "thread:screenshot-captured", payload: undefined },
+    ]);
   });
 
   it("thread:capture-screenshot-for-ask saves an attachment without appending a standalone screen event", async () => {
@@ -142,7 +145,8 @@ describe("registerThreadIpc", () => {
 
     expect(attachment?.imageRef).toMatch(/^screenshots\//);
     await expect(eventLog.readAll()).resolves.toEqual([]);
-    expect(sentTo).toEqual([]);
+    // No thread event, but the rail still learns a screenshot was taken.
+    expect(sentTo).toEqual([{ channel: "thread:screenshot-captured", payload: undefined }]);
   });
 
   it("thread:capture-screenshot logs the display id and the real error text under err.message, and rethrows when the capture itself throws", async () => {

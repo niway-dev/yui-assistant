@@ -1,0 +1,334 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OverlayWindowStateStore } from "../overlay/overlay-window-state";
+import type { Rect } from "./display-recovery";
+import { PANEL_DEFAULT_SIZE } from "./panel-window";
+import { createRailController, type PlacedWindow, type ScreenLike } from "./rail-controller";
+import { RailPlacementStore } from "./rail-placement-store";
+
+/** A window with no OS behind it: `setBounds` is recorded, and a test "drags" it with `drag`. */
+class FakeWindow implements PlacedWindow {
+  listeners = new Map<string, () => void>();
+  destroyed = false;
+  constructor(public bounds: Rect) {}
+  getBounds = (): Rect => ({ ...this.bounds });
+  setBounds = vi.fn((bounds: Rect) => {
+    this.bounds = { ...bounds };
+    this.listeners.get("move")?.();
+    this.listeners.get("moved")?.();
+  });
+  on(event: string, listener: () => void): void {
+    this.listeners.set(event, listener);
+  }
+  isDestroyed = (): boolean => this.destroyed;
+  /** The person moves it: the window changes without main asking. */
+  drag(x: number, y: number): void {
+    this.bounds = { ...this.bounds, x, y };
+    this.listeners.get("move")?.();
+    this.listeners.get("moved")?.();
+  }
+}
+
+const MAIN = { id: 1, workArea: { x: 0, y: 25, width: 1440, height: 875 } };
+const SECOND = { id: 2, workArea: { x: 1440, y: 0, width: 1920, height: 1080 } };
+
+function fakeScreen(
+  displays = [MAIN, SECOND],
+  cursor = { x: 10, y: 10 },
+): ScreenLike & { displays: typeof displays; cursor: typeof cursor } {
+  const state = { displays, cursor };
+  return {
+    get displays() {
+      return state.displays;
+    },
+    set displays(value) {
+      state.displays = value;
+    },
+    cursor,
+    getAllDisplays: () => state.displays,
+    getPrimaryDisplay: () => state.displays[0]!,
+    getDisplayNearestPoint: (point) =>
+      state.displays.find(
+        (d) => point.x >= d.workArea.x && point.x < d.workArea.x + d.workArea.width,
+      ) ?? state.displays[0]!,
+    getCursorScreenPoint: () => state.cursor,
+  };
+}
+
+describe("rail controller", () => {
+  let rail: FakeWindow;
+  let panel: FakeWindow;
+  let railStore: RailPlacementStore;
+  let panelStore: OverlayWindowStateStore;
+  let screen: ReturnType<typeof fakeScreen>;
+  let sides: string[];
+  let moved: boolean[];
+  let clock: number;
+  let dir: string;
+
+  const make = (platform: NodeJS.Platform = "darwin") =>
+    createRailController({
+      rail,
+      panel,
+      railStore,
+      panelStore,
+      screen,
+      platform,
+      onSideChanged: (side) => sides.push(side),
+      onPanelMovedChanged: (value) => moved.push(value),
+      now: () => clock,
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    dir = mkdtempSync(join(tmpdir(), "rail-controller-"));
+    rail = new FakeWindow({ x: 0, y: 0, width: 420, height: 640 });
+    panel = new FakeWindow({ x: 100, y: 100, ...PANEL_DEFAULT_SIZE });
+    railStore = new RailPlacementStore(join(dir, "rail.json"));
+    panelStore = new OverlayWindowStateStore(join(dir, "panel.json"), PANEL_DEFAULT_SIZE);
+    screen = fakeScreen();
+    sides = [];
+    moved = [];
+    clock = 10_000;
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  /** Time passes: main's grace period for its own moves is over. */
+  const later = (ms = 1000): void => {
+    clock += ms;
+    vi.advanceTimersByTime(ms);
+  };
+
+  it("seats the rail flush right on the primary display, 70px down, and docks the panel beside it", () => {
+    const controller = make();
+    controller.setRailSize({ width: 280, height: 500 });
+
+    expect(rail.bounds).toEqual({ x: 1160, y: 95, width: 280, height: 500 });
+    expect(panel.bounds).toEqual({ x: 1160 - 12 - 580, y: 95, width: 580, height: 620 });
+  });
+
+  it("makes the panel follow the rail when it goes from slim to expanded", () => {
+    const controller = make();
+    controller.setRailSize({ width: 60, height: 400 });
+    expect(panel.bounds.x + panel.bounds.width + 12).toBe(1380);
+
+    controller.setRailSize({ width: 280, height: 500 });
+    expect(panel.bounds.x + panel.bounds.width + 12).toBe(1160);
+  });
+
+  describe("dragging the rail", () => {
+    it("snaps it to the nearest edge after the drag settles, keeping its y, and remembers that for the display", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+
+      rail.drag(200, 300);
+      expect(rail.bounds.x).toBe(200); // still mid-drag: nothing snaps until the person lets go
+      later(400);
+
+      expect(rail.bounds).toEqual({ x: 0, y: 300, width: 280, height: 500 });
+      expect(railStore.placementFor("1")).toEqual({ side: "left", y: 275 });
+      expect(sides.at(-1)).toBe("left");
+      expect(controller.side).toBe("left");
+    });
+
+    it("snaps at once on Windows, where `moved` fires when the drag ends", () => {
+      const controller = make("win32");
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+
+      rail.drag(900, 200);
+
+      expect(rail.bounds.x).toBe(0 + 1440 - 60);
+    });
+
+    it("lives on the display where it was dropped, and stays there", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+
+      rail.drag(3000, 200);
+      later(400);
+
+      expect(railStore.get().active).toBe("2");
+      expect(rail.bounds.x).toBe(1440 + 1920 - 280);
+      controller.apply();
+      expect(rail.bounds.x).toBe(1440 + 1920 - 280);
+    });
+
+    it("never takes its own seating for a drag", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later(5000);
+
+      expect(railStore.get().active).toBeNull(); // nothing was remembered: nobody dragged
+    });
+  });
+
+  describe("the panel following the rail", () => {
+    it("follows an edge switch", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+
+      controller.nudge("left");
+
+      expect(rail.bounds.x).toBe(0);
+      expect(panel.bounds.x).toBe(280 + 12);
+    });
+
+    it("follows a y change", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+
+      controller.nudge("down");
+
+      expect(rail.bounds.y).toBe(95 + 88);
+      expect(panel.bounds.y).toBe(rail.bounds.y);
+    });
+
+    it("marks itself moved the moment the person moves it, and persists that", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+
+      panel.drag(40, 130);
+
+      expect(controller.panelMoved).toBe(true);
+      expect(moved).toEqual([true]);
+      expect(panelStore.get().moved).toBe(true);
+    });
+
+    it("stops following once moved: edge, y and width changes leave it where it is", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+      panel.drag(40, 130);
+      const before = { ...panel.bounds };
+
+      controller.nudge("left");
+      controller.nudge("down");
+      controller.setRailSize({ width: 60, height: 400 });
+
+      expect(panel.bounds).toEqual(before);
+    });
+
+    it("comes back beside the rail on request, and follows again", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+      panel.drag(40, 130);
+
+      controller.returnPanelToRail();
+
+      expect(controller.panelMoved).toBe(false);
+      expect(moved).toEqual([true, false]);
+      expect(panelStore.get().moved).toBeUndefined();
+      expect(panel.bounds.x + panel.bounds.width + 12).toBe(rail.bounds.x);
+
+      later();
+      controller.nudge("left");
+      expect(panel.bounds.x).toBe(280 + 12);
+    });
+
+    it("remembers it was moved across a restart, so hide/show keeps it where it was left", () => {
+      const first = make();
+      first.setRailSize({ width: 280, height: 500 });
+      later();
+      panel.drag(40, 130);
+
+      const restarted = createRailController({
+        rail,
+        panel,
+        railStore,
+        panelStore: new OverlayWindowStateStore(join(dir, "panel.json"), PANEL_DEFAULT_SIZE),
+        screen,
+        platform: "darwin",
+        onSideChanged: () => {},
+        onPanelMovedChanged: () => {},
+        now: () => clock,
+      });
+
+      expect(restarted.panelMoved).toBe(true);
+      restarted.setRailSize({ width: 60, height: 400 });
+      expect(panel.bounds.x).toBe(40);
+    });
+  });
+
+  describe("displays", () => {
+    it("never moves the rail because the screenshot display changed — nothing in this module reads it", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      const before = { ...rail.bounds };
+
+      // Capture display selection is a renderer/capture concern; the controller's
+      // only inputs are layout, drags, nudges, gathers and display events.
+      controller.apply();
+
+      expect(rail.bounds).toEqual(before);
+    });
+
+    it("moves to the primary display at its remembered placement when its display is unplugged", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+      railStore.remember("1", { side: "left", y: 120 });
+      rail.drag(3000, 200);
+      later(400);
+      expect(rail.bounds.x).toBeGreaterThanOrEqual(1440);
+
+      screen.displays = [MAIN];
+      controller.apply();
+
+      expect(rail.bounds).toEqual({ x: 0, y: 145, width: 280, height: 500 });
+    });
+
+    it("goes home when the display it lives on is plugged back in", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+      rail.drag(3000, 200);
+      later(400);
+      screen.displays = [MAIN];
+      controller.apply();
+
+      screen.displays = [MAIN, SECOND];
+      controller.apply();
+
+      expect(rail.bounds.x).toBe(1440 + 1920 - 280);
+    });
+
+    it("rescues a hand-placed panel whose display is gone", () => {
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 500 });
+      later();
+      panel.drag(2000, 300);
+      later();
+
+      screen.displays = [MAIN];
+      controller.apply();
+
+      expect(panel.bounds.x).toBeLessThan(1440);
+      expect(controller.panelMoved).toBe(true);
+    });
+  });
+
+  it("gather brings the rail to the cursor's display, docks the panel and clears moved", () => {
+    const controller = make();
+    controller.setRailSize({ width: 280, height: 500 });
+    later();
+    panel.drag(40, 130);
+    screen.cursor.x = 2000;
+
+    controller.gather();
+
+    expect(railStore.get().active).toBe("2");
+    expect(rail.bounds.x).toBe(1440 + 1920 - 280);
+    expect(controller.panelMoved).toBe(false);
+    expect(panel.bounds.x + panel.bounds.width + 12).toBe(rail.bounds.x);
+  });
+});

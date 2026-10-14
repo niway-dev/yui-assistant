@@ -19,6 +19,9 @@ function options(overrides: Partial<PanelIpcOptions> = {}): PanelIpcOptions {
   return {
     collapse: vi.fn(),
     isVisible: () => true,
+    getMoved: () => false,
+    returnToRail: vi.fn(),
+    showTab: vi.fn(),
     broadcast: vi.fn(),
     ...overrides,
   };
@@ -63,5 +66,59 @@ describe("panel IPC", () => {
     ipc.broadcastVisibility(false);
 
     expect(broadcast).toHaveBeenCalledWith(IPC_CHANNELS.panelVisibilityChanged, false);
+  });
+
+  it("reports whether the panel was placed by hand, read live", async () => {
+    let moved = false;
+    registerPanelIpc(options({ getMoved: () => moved }));
+    const read = handlerFor(IPC_CHANNELS.panelGetMoved);
+
+    expect(await read({})).toBe(false);
+    moved = true;
+    expect(await read({})).toBe(true);
+  });
+
+  it("broadcasts a moved change to every window", () => {
+    const broadcast = vi.fn();
+    registerPanelIpc(options({ broadcast })).broadcastMoved(true);
+
+    expect(broadcast).toHaveBeenCalledWith(IPC_CHANNELS.panelMovedChanged, true);
+  });
+
+  it("returns the panel to the rail on request", async () => {
+    const returnToRail = vi.fn();
+    registerPanelIpc(options({ returnToRail }));
+
+    await handlerFor(IPC_CHANNELS.panelReturnToRail)({});
+
+    expect(returnToRail).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands a valid tab to showTab and rejects anything else", async () => {
+    const showTab = vi.fn();
+    registerPanelIpc(options({ showTab }));
+    const show = handlerFor(IPC_CHANNELS.panelShowTab);
+
+    await show({}, "checklist");
+    expect(showTab).toHaveBeenCalledWith("checklist");
+
+    expect(() => show({}, "settings")).toThrow(/panel tab/);
+    expect(showTab).toHaveBeenCalledTimes(1);
+  });
+
+  it("remembers the tab the panel reports, broadcasts changes only, and answers reads", async () => {
+    const broadcast = vi.fn();
+    registerPanelIpc(options({ broadcast }));
+    const report = handlerFor(IPC_CHANNELS.panelReportTab);
+    const read = handlerFor(IPC_CHANNELS.panelGetTab);
+
+    expect(await read({})).toBe("thread");
+    await report({}, "checklist");
+    await report({}, "checklist");
+
+    expect(await read({})).toBe("checklist");
+    expect(broadcast).toHaveBeenCalledTimes(1);
+    expect(broadcast).toHaveBeenCalledWith(IPC_CHANNELS.panelTabChanged, "checklist");
+    expect(() => report({}, "nope")).toThrow(/panel tab/);
   });
 });

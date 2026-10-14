@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useClickThrough } from "@renderer/app/click-through-context";
 import { usePlatform } from "@renderer/app/platform-context";
@@ -8,15 +9,19 @@ import { useTranscriptionState } from "@renderer/features/transcription/use-tran
 import { Widget } from "@renderer/features/widget/widget";
 import type { HealthAction, TranscriptionHealth } from "@shared/types";
 import styles from "./widget-surface.module.css";
+import { useSessionEnded } from "./use-session-ended";
 import { useCutoffRequests } from "./use-cutoff-requests";
 import { useElapsed } from "./use-elapsed";
+import { usePanelTab } from "./use-panel-tab";
 import { usePanelVisibility } from "./use-panel-visibility";
+import { useRailChecklist } from "./use-rail-checklist";
+import { useRailSide } from "./use-rail-side";
 import { useSessionCapture } from "./use-session-capture";
 import { useWindowLayout } from "./use-window-layout";
 
 /**
  * What the widget window renders (spec "Two windows, both protected"): the
- * bar over the call, and nothing else. The panel is its own window now, with
+ * rail over the call, and nothing else. The panel is its own window now, with
  * its own surface (`features/panel-surface/`).
  *
  * This is the wiring layer and nothing else. It owns capture for the whole
@@ -65,14 +70,33 @@ export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
   const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
-  const { layout, toggleWidget, reportExpandedHeight } = useWindowLayout();
+  const { layout, setWidget, toggleWidget, reportContentHeight } = useWindowLayout();
   const panelVisible = usePanelVisibility();
+  const panelTab = usePanelTab();
+  const side = useRailSide();
+  const checklist = useRailChecklist(currentSession?.sessionId ?? null);
   const { shortcuts } = useShortcuts();
   const platform = usePlatform();
   const engine = useTranscriptionState();
   const { captureVisible } = useCaptureVisibility();
   const { clickThroughEnabled } = useClickThrough();
   useCutoffRequests();
+  const ended = useSessionEnded(currentSession?.sessionId ?? null, elapsed);
+
+  // The ended card needs the expanded rail's width. A rail that was slim comes
+  // up expanded for the card and goes back to slim once it is over.
+  const slimBeforeEndedRef = useRef(false);
+  const showingEnded = ended !== null;
+  useEffect(() => {
+    if (showingEnded) {
+      slimBeforeEndedRef.current = layout.widget === "collapsed";
+      if (slimBeforeEndedRef.current) setWidget("expanded");
+    } else if (slimBeforeEndedRef.current) {
+      slimBeforeEndedRef.current = false;
+      setWidget("collapsed");
+    }
+    // `layout.widget` is read once, at the moment the card appears.
+  }, [showingEnded, setWidget]);
 
   /** Queued plus the one being transcribed — every segment Stop would discard (spec §7). */
   const processing = engine.queueDepth + (engine.inFlight ? 1 : 0);
@@ -82,6 +106,7 @@ export function WidgetSurface() {
       <Widget
         state={layout.widget}
         onToggleState={toggleWidget}
+        side={side}
         paused={capture.paused}
         onPause={capture.pause}
         onResume={() => void capture.resume()}
@@ -103,17 +128,31 @@ export function WidgetSurface() {
         // Opens the profile in the main window without ending the session
         // (spec "Shortcuts": the same thing `showBaseApp` does).
         onOpenProfile={() => void window.api.app.showBase()}
-        // The two states the other surfaces show as a banner. This window is
-        // 52px tall and has no room for one, so the widget wears them on its
-        // own edge — read here rather than in `Widget` so that component stays
-        // drivable from plain props (`app.tsx`).
+        // The protection-off block's "Open Settings": the base app comes
+        // forward and the session keeps running — the same call as the
+        // profile arrow, the base app being where Settings lives.
+        onOpenSettings={() => void window.api.app.showBase()}
+        // Ask runs at once with the call as context, through main: the same
+        // path as the `askAboutTheCall` shortcut, plus the panel shown.
+        onAsk={() => void window.api.ask.runAboutTheCall()}
+        askShortcut={formatAccelerator(shortcuts.askAboutTheCall, platform)}
+        // One seam for the count (`use-rail-checklist.ts`).
+        checklist={checklist}
+        // The row lights up only while the panel is actually showing that tab.
+        checklistActive={panelVisible && panelTab === "checklist"}
+        onShowChecklist={() => void window.api.panel.showTab("checklist")}
+        // The two states the other surfaces show as a banner. The rail has no
+        // strip to spare, so it says them in chips and, for the one that is a
+        // privacy statement, a red block — read here rather than in `Widget`
+        // so that component stays drivable from plain props (`app.tsx`).
         exposure={{ captureVisible, clickThrough: clickThroughEnabled }}
-        // The expanded card's height is not a constant: a profile summary
-        // line, a paused note and a pending warning each add a row. The card
-        // measures itself and main sizes the window to it, so the widget never
-        // scrolls with its last row cut off and never carries empty window
-        // around the glass.
-        onContentHeight={reportExpandedHeight}
+        ended={ended}
+        // The rail's height is not a constant: a profile summary line, a
+        // paused note and a pending warning each add a row, and the slim rail
+        // has its own height. The rail measures itself in both states and
+        // main sizes the window to it, so it never scrolls with its last row
+        // cut off and never carries empty window around the glass.
+        onContentHeight={reportContentHeight}
       />
     </section>
   );

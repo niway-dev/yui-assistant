@@ -1,14 +1,18 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import { captureEngine } from "@renderer/features/capture/capture-engine";
+import {
+  captureEngine,
+  type CaptureEngineSnapshot,
+} from "@renderer/features/capture/capture-engine";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
 import type { TranscriptionHealth } from "@shared/types";
 import { Widget, type WidgetProps } from "./widget";
+import { CAPTURE_FLASH_MS } from "./use-capture-flash";
 
 /** `renderWithProviders` always renders in `en` — read the copy through the same
  * catalog the component does, so a wording change cannot leave a stale test passing. */
@@ -23,13 +27,17 @@ const DISPLAY = {
   isPrimary: false,
   width: 2560,
   height: 1440,
+  name: "Dell U2723",
+  scaleFactor: 2,
+  internal: false,
 };
 
 /** Every callback is a spy, so "every callback fires" is one assertion per control. */
 function widgetProps(overrides: Partial<WidgetProps> = {}): WidgetProps {
   return {
-    state: "collapsed",
+    state: "expanded",
     onToggleState: vi.fn(),
+    side: "right",
     paused: false,
     onPause: vi.fn(),
     onResume: vi.fn(),
@@ -41,6 +49,12 @@ function widgetProps(overrides: Partial<WidgetProps> = {}): WidgetProps {
     panelShortcut: "Ctrl/⌘ + \\",
     onCapture: vi.fn(),
     onOpenProfile: vi.fn(),
+    onOpenSettings: vi.fn(),
+    onAsk: vi.fn(),
+    askShortcut: "Ctrl/⌘ + ⇧ + A",
+    checklist: { done: 3, total: 12 },
+    checklistActive: false,
+    onShowChecklist: vi.fn(),
     ...overrides,
   };
 }
@@ -91,109 +105,235 @@ async function renderWidget(props: WidgetProps): Promise<void> {
 // update it re-renders from.
 afterEach(() => act(() => captureEngine.stop()));
 
-describe("Widget — collapsed", () => {
-  it("shows exactly the bar's controls", async () => {
+describe("Widget — slim", () => {
+  it("shows exactly the slim stack: grip, status glyph, elapsed, meters, checklist, Ask, panel, expand", async () => {
     installSessionApi();
-    await renderWidget(widgetProps());
+    await renderWidget(widgetProps({ state: "collapsed" }));
 
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-state", "collapsed");
     expect(screen.getByTestId("widget-drag-handle")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: t.pause })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: t.stop })).toBeInTheDocument();
+    expect(screen.getByTestId("widget-status")).toHaveAttribute("data-status", "listening");
     expect(screen.getByTestId("widget-timer")).toHaveTextContent("10:04");
-    expect(screen.getByRole("button", { name: t.capture })).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: t.me })).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: t.call })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("3/12");
+    expect(screen.getByRole("button", { name: t.askAboutTheCall })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.hidePanel })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.expand })).toBeInTheDocument();
   });
 
   it("shows none of the expanded rows", async () => {
     installSessionApi();
-    await renderWidget(widgetProps());
+    await renderWidget(widgetProps({ state: "collapsed" }));
 
     // Waited out, not merely queried once: the profile name is the one piece
-    // that arrives asynchronously, so this proves the bar stays a bar after
-    // the data the expanded card would show has actually landed.
+    // that arrives asynchronously, so this proves the rail stays slim after
+    // the data the expanded rail would show has actually landed.
     await expect(screen.findByText("Acme — renewal call")).rejects.toThrow();
 
     expect(screen.queryByRole("button", { name: t.openProfile })).not.toBeInTheDocument();
-    expect(screen.queryByText("2 documents · 2 items")).not.toBeInTheDocument();
-    expect(screen.queryByText(t.channelsBoth)).not.toBeInTheDocument();
-    expect(screen.queryByText(t.display)).not.toBeInTheDocument();
-    expect(screen.queryAllByRole("meter")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: t.pause })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.capture })).not.toBeInTheDocument();
+    expect(screen.queryByText(t.screenshotsFrom)).not.toBeInTheDocument();
+  });
+
+  it("shows a dash instead of a count when there is no checklist", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed", checklist: { done: 0, total: 0 } }));
+
+    expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("—");
+  });
+
+  it("names the status in the glyph's own tooltip, since there is no room for a label", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed", paused: true }));
+
+    const glyph = screen.getByTestId("widget-status");
+    expect(glyph).toHaveAttribute("data-status", "paused");
+    expect(glyph).toHaveAttribute("title", t.paused);
+  });
+
+  it("shows a red VISIBLE block at the top while protection is off, and none while it is on", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed" }));
+    expect(screen.queryByTestId("widget-protection-off")).not.toBeInTheDocument();
+
+    cleanup();
+    await renderWidget(
+      widgetProps({ state: "collapsed", exposure: { captureVisible: true, clickThrough: false } }),
+    );
+    expect(screen.getByTestId("widget-protection-off")).toHaveTextContent(t.badgeVisible);
+  });
+
+  it("fires its callbacks", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps({ state: "collapsed" });
+    await renderWidget(props);
+
+    await user.click(screen.getByRole("button", { name: t.checklistOpen }));
+    await user.click(screen.getByRole("button", { name: t.askAboutTheCall }));
+    await user.click(screen.getByRole("button", { name: t.hidePanel }));
+    await user.click(screen.getByRole("button", { name: t.expand }));
+
+    expect(props.onShowChecklist).toHaveBeenCalledTimes(1);
+    expect(props.onAsk).toHaveBeenCalledTimes(1);
+    expect(props.onTogglePanel).toHaveBeenCalledTimes(1);
+    expect(props.onToggleState).toHaveBeenCalledTimes(1);
+  });
+
+  it("highlights the checklist button while the panel is on its Checklist tab", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed", checklistActive: true }));
+
+    expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveAttribute("data-active");
   });
 });
 
 describe("Widget — expanded", () => {
   it("shows the profile block with its name, summary and open button", async () => {
     installSessionApi();
-    const props = widgetProps({ state: "expanded" });
-    await renderWidget(props);
+    await renderWidget(widgetProps());
 
     expect(await screen.findByText("Acme — renewal call")).toBeInTheDocument();
     expect(await screen.findByText("2 documents · 2 items")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.openProfile })).toBeInTheDocument();
   });
 
-  it("shows the timer with the session's channel mode", async () => {
-    installSessionApi("microphone");
-    await renderWidget(widgetProps({ state: "expanded" }));
+  it("shows the elapsed time in the header", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
 
-    const timer = screen.getByTestId("widget-timer");
-    expect(timer).toHaveTextContent("10:04");
-    await within(timer).findByText(t.channelsMic);
+    expect(screen.getByTestId("widget-timer")).toHaveTextContent("10:04");
   });
 
-  it("shows the ME and CALL meters", async () => {
+  it("shows the ME and CALL meters as bar rows", async () => {
     installSessionApi();
-    await renderWidget(widgetProps({ state: "expanded" }));
+    await renderWidget(widgetProps());
 
     expect(screen.getByRole("meter", { name: t.me })).toBeInTheDocument();
     expect(screen.getByRole("meter", { name: t.call })).toBeInTheDocument();
+    expect(screen.getByText(t.audio)).toBeInTheDocument();
   });
 
-  it("shows the display being captured", async () => {
+  it("shows the microphone and screenshot selectors, the display by name", async () => {
     installSessionApi();
-    await renderWidget(widgetProps({ state: "expanded" }));
+    await renderWidget(widgetProps());
 
-    expect(screen.getByText(t.display)).toBeInTheDocument();
-    expect(await screen.findByText(DISPLAY.label)).toBeInTheDocument();
+    expect(screen.getByText(t.micSelectorLabel)).toBeInTheDocument();
+    expect(screen.getByText(t.screenshotsFrom)).toBeInTheDocument();
+    // The display by its own name, with its resolution class as a chip (2560×1440 at 2x is 5K).
+    const row = screen.getByTestId("widget-display");
+    expect(await within(row).findByText(DISPLAY.name)).toBeInTheDocument();
+    expect(within(row).getByText("5K")).toBeInTheDocument();
   });
 
-  it("shows Capture and the hide-panel button with its shortcut", async () => {
+  /** The row never vanishes: with capture not running the mic reads "Off", so nothing below it jumps. */
+  it("always shows the microphone row, even when capture is not using the mic", async () => {
     installSessionApi();
-    await renderWidget(widgetProps({ state: "expanded" }));
+    await renderWidget(widgetProps());
+
+    const row = screen.getByTestId("widget-mic");
+    expect(within(row).getByText(t.micOff)).toBeInTheDocument();
+  });
+
+  it("shows Capture, Ask with its configured shortcut, and the panel toggle with its shortcut", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
 
     expect(screen.getByRole("button", { name: t.capture })).toBeInTheDocument();
-
-    const panelToggle = screen.getByRole("button", { name: t.hidePanel });
-    expect(within(panelToggle).getByText("Ctrl/⌘ + \\")).toBeInTheDocument();
+    const ask = screen.getByRole("button", { name: t.askAboutTheCall });
+    expect(within(ask).getByText("Ctrl/⌘ + ⇧ + A")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.hidePanel })).toHaveAttribute(
+      "title",
+      "Hide the panel Ctrl/⌘ + \\",
+    );
   });
 
   it("offers Show the panel while the panel is hidden", async () => {
     installSessionApi();
-    await renderWidget(widgetProps({ state: "expanded", panelVisible: false }));
+    await renderWidget(widgetProps({ panelVisible: false }));
 
     expect(screen.getByRole("button", { name: t.showPanel })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t.hidePanel })).not.toBeInTheDocument();
   });
+
+  it("collapses to slim from its own button", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps();
+    await renderWidget(props);
+
+    await user.click(screen.getByRole("button", { name: t.collapse }));
+
+    expect(props.onToggleState).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the rail is on the left or the right from the panel toggle's icon, without changing its name", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ side: "left" }));
+
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-side", "left");
+    expect(screen.getByRole("button", { name: t.hidePanel })).toBeInTheDocument();
+  });
 });
 
-/**
- * Ask left the widget together with the panel: the composer lives in the
- * panel's own window now, and a button here could neither reach it nor focus
- * it across an OS window boundary (spec "Widget — collapsed", "Widget —
- * expanded").
- */
-describe("Widget — Ask is gone", () => {
-  it("has no Ask button in either state — the composer's Ask is the only one", async () => {
+describe("Widget — the checklist row", () => {
+  it("shows done/total with a progress bar", async () => {
     installSessionApi();
-    await renderWidget(widgetProps({ state: "collapsed" }));
+    await renderWidget(widgetProps());
 
-    expect(screen.queryByRole("button", { name: "Ask" })).not.toBeInTheDocument();
+    const row = screen.getByTestId("widget-checklist");
+    expect(row).toHaveTextContent(t.checklist);
+    expect(row).toHaveTextContent("3/12");
+  });
+
+  it("says Empty when the checklist has no items", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ checklist: { done: 0, total: 0 } }));
+
+    expect(screen.getByTestId("widget-checklist")).toHaveTextContent(t.checklistEmpty);
+  });
+
+  it("shows no count while it is unknown", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ checklist: null }));
+
+    expect(screen.getByTestId("widget-checklist")).not.toHaveTextContent(/\d/);
+  });
+
+  it("highlights only while the panel is on its Checklist tab", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ checklistActive: false }));
+    expect(screen.getByTestId("widget-checklist")).not.toHaveAttribute("data-active");
 
     cleanup();
-    await renderWidget(widgetProps({ state: "expanded" }));
+    await renderWidget(widgetProps({ checklistActive: true }));
+    expect(screen.getByTestId("widget-checklist")).toHaveAttribute("data-active");
+  });
 
-    expect(screen.queryByRole("button", { name: "Ask" })).not.toBeInTheDocument();
+  it("asks for the Checklist tab when pressed", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps();
+    await renderWidget(props);
+
+    await user.click(screen.getByTestId("widget-checklist"));
+
+    expect(props.onShowChecklist).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Widget — Ask", () => {
+  it("runs the ask straight away, in both states", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps();
+    await renderWidget(props);
+
+    await user.click(screen.getByRole("button", { name: t.askAboutTheCall }));
+
+    expect(props.onAsk).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -224,21 +364,19 @@ describe("Widget — pause and stop", () => {
     expect(props.onPause).not.toHaveBeenCalled();
   });
 
-  it("shows the widget as paused", async () => {
+  /** Said in words, not only in a greyed dot: stopping capture mid-call must not read as a glitch. */
+  it("shows the widget as paused, in the status and in a note", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ paused: true }));
 
-    // Two places say "Paused" now — the timer's own tag and Yui's status
-    // label (`Widget — Yui's status` covers the latter directly) — so this
-    // scopes to the timer, which is what the test originally meant.
-    expect(within(screen.getByTestId("widget-timer")).getByText(t.paused)).toBeInTheDocument();
+    expect(screen.getByTestId("widget-status")).toHaveTextContent(t.paused);
+    expect(screen.getByTestId("widget-paused-note")).toHaveTextContent("Paused at 10:04");
+    expect(screen.getByTestId("widget-timer")).toHaveAttribute("data-paused");
   });
 
   /**
-   * The count used to also ride inline on Stop itself while collapsed. That
-   * bare number is gone now — Yui's status label carries the context instead
-   * (spec "Yui becomes the session's status indicator") — but Stop's
-   * accessible name still says in full what pressing it would discard.
+   * End session's accessible name still says in full what pressing it would
+   * discard — the count is not a visible number on the button.
    */
   it("keeps the pending-count wording on Stop's name, with no visible number on the button", async () => {
     installSessionApi();
@@ -247,56 +385,50 @@ describe("Widget — pause and stop", () => {
     const stop = screen.getByRole("button", { name: "Stop (3 processing)" });
     expect(stop).toBeInTheDocument();
     expect(stop).not.toHaveTextContent(/\d/);
-    expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
   });
 
-  /** Expanded has the room, so it says it in words. */
-  it("warns what closing discards, in full, once expanded", async () => {
+  it("shows the processing notice and warns what closing discards, in full", async () => {
     installSessionApi();
-    await renderWidget(widgetProps({ state: "expanded", processing: 3 }));
+    await renderWidget(widgetProps({ processing: 3 }));
 
+    expect(screen.getByText("3 segments processing")).toBeInTheDocument();
+    expect(screen.getByText(t.processingText)).toBeInTheDocument();
     expect(screen.getByText(t.stopWarning)).toBeInTheDocument();
   });
 
-  it("shows no count and no warning when nothing is processing", async () => {
+  it("says 1 segment, not 1 segments", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ processing: 1 }));
+
+    expect(screen.getByText("1 segment processing")).toBeInTheDocument();
+  });
+
+  it("shows no count and no notice when nothing is processing", async () => {
     installSessionApi();
     await renderWidget(widgetProps());
 
     expect(screen.getByRole("button", { name: t.stop })).not.toHaveTextContent(/\d/);
     expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
+    expect(screen.queryByText(t.processingText)).not.toBeInTheDocument();
   });
 });
 
 describe("Widget — callbacks", () => {
-  it("fires every collapsed control's callback", async () => {
+  it("fires every expanded control's callback", async () => {
     const user = userEvent.setup();
     installSessionApi();
     const props = widgetProps();
     await renderWidget(props);
 
-    await user.click(screen.getByRole("button", { name: t.stop }));
-    await user.click(screen.getByRole("button", { name: t.capture }));
-    await user.click(screen.getByRole("button", { name: t.hidePanel }));
-    await user.click(screen.getByRole("button", { name: t.expand }));
-
-    expect(props.onStop).toHaveBeenCalledTimes(1);
-    expect(props.onCapture).toHaveBeenCalledTimes(1);
-    expect(props.onTogglePanel).toHaveBeenCalledTimes(1);
-    expect(props.onToggleState).toHaveBeenCalledTimes(1);
-  });
-
-  it("fires every expanded control's callback", async () => {
-    const user = userEvent.setup();
-    installSessionApi();
-    const props = widgetProps({ state: "expanded" });
-    await renderWidget(props);
-
     await user.click(screen.getByRole("button", { name: t.pause }));
     await user.click(screen.getByRole("button", { name: t.stop }));
+    await user.click(screen.getByRole("button", { name: t.endConfirmAction }));
     await user.click(await screen.findByRole("button", { name: t.openProfile }));
     await user.click(screen.getByRole("button", { name: t.capture }));
     await user.click(screen.getByRole("button", { name: t.hidePanel }));
     await user.click(screen.getByRole("button", { name: t.collapse }));
+    await user.click(screen.getByRole("button", { name: t.askAboutTheCall }));
+    await user.click(screen.getByTestId("widget-checklist"));
 
     expect(props.onPause).toHaveBeenCalledTimes(1);
     expect(props.onStop).toHaveBeenCalledTimes(1);
@@ -304,60 +436,66 @@ describe("Widget — callbacks", () => {
     expect(props.onCapture).toHaveBeenCalledTimes(1);
     expect(props.onTogglePanel).toHaveBeenCalledTimes(1);
     expect(props.onToggleState).toHaveBeenCalledTimes(1);
+    expect(props.onAsk).toHaveBeenCalledTimes(1);
+    expect(props.onShowChecklist).toHaveBeenCalledTimes(1);
   });
 });
 
 /**
- * The widget window is the doc's 52px bar and nothing else, so it cannot hold
- * the banner the other two surfaces render across their bottom edge
- * (`app.module.css`). It carries the same two states on its own shell instead
- * — which is what keeps ADR-0008's promise intact on the surface a demo
- * recording is most likely to be pointed at.
+ * The rail has no strip to spare for the banner the other two surfaces
+ * render, so it says both states itself: a chip each, and — for the one that
+ * is a privacy statement — a red block that opens Settings.
  */
 describe("Widget — what the window is exposing", () => {
-  it("shows no badge when neither override is on", async () => {
+  it("says Hidden and Clicks while neither override is on", async () => {
     installSessionApi();
     await renderWidget(widgetProps());
 
-    expect(screen.queryByTestId("widget-exposure")).not.toBeInTheDocument();
+    expect(screen.getByTestId("widget-protection")).toHaveAttribute("data-protection", "hidden");
+    expect(screen.getByTestId("widget-protection")).toHaveTextContent(t.chipHidden);
+    expect(screen.getByTestId("widget-click-through")).toHaveAttribute("data-click-through", "off");
+    expect(screen.getByTestId("widget-click-through")).toHaveTextContent(t.chipClicks);
+    expect(screen.queryByTestId("widget-protection-off")).not.toBeInTheDocument();
   });
 
-  it.each(["collapsed", "expanded"] as const)(
-    "marks %s as capture-visible while content protection is suspended",
-    async (state) => {
-      installSessionApi();
-      await renderWidget(
-        widgetProps({ state, exposure: { captureVisible: true, clickThrough: false } }),
-      );
+  it("goes loud while content protection is suspended: a VISIBLE chip, the block, and a red edge", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ exposure: { captureVisible: true, clickThrough: false } }));
 
-      expect(screen.getByTestId("widget-exposure")).toHaveAttribute(
-        "data-exposure",
-        "capture-visible",
-      );
-    },
-  );
+    expect(screen.getByTestId("widget-protection")).toHaveAttribute("data-protection", "visible");
+    expect(screen.getByTestId("widget-protection")).toHaveTextContent(t.badgeVisible);
+    expect(screen.getByTestId("widget-protection-off")).toHaveTextContent(t.protectionOffTitle);
+    expect(screen.getByTestId("widget-protection-off")).toHaveTextContent(t.protectionOffBody);
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
+  });
 
-  it("marks click-through when only that is on", async () => {
+  it("opens Settings from the block, without ending the session", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps({ exposure: { captureVisible: true, clickThrough: false } });
+    await renderWidget(props);
+
+    await user.click(screen.getByRole("button", { name: t.protectionOffAction }));
+
+    expect(props.onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(props.onStop).not.toHaveBeenCalled();
+  });
+
+  it("marks click-through when that is on", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ exposure: { captureVisible: false, clickThrough: true } }));
 
-    expect(screen.getByTestId("widget-exposure")).toHaveAttribute("data-exposure", "click-through");
+    expect(screen.getByTestId("widget-click-through")).toHaveAttribute("data-click-through", "on");
+    expect(screen.getByTestId("widget-click-through")).toHaveTextContent(t.chipClickThrough);
   });
 
-  /**
-   * Both can be true at once. Capture-visible wins: one says who can see this
-   * window and the other says where clicks land, and only the first is a
-   * privacy statement — so it is the one that must never be the state hidden
-   * behind the other.
-   */
-  it("shows capture-visible over click-through when both are on", async () => {
+  /** Both can be true at once and neither hides the other: they answer different questions. */
+  it("shows both when both are on", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ exposure: { captureVisible: true, clickThrough: true } }));
 
-    expect(screen.getByTestId("widget-exposure")).toHaveAttribute(
-      "data-exposure",
-      "capture-visible",
-    );
+    expect(screen.getByTestId("widget-protection")).toHaveAttribute("data-protection", "visible");
+    expect(screen.getByTestId("widget-click-through")).toHaveAttribute("data-click-through", "on");
   });
 });
 
@@ -369,7 +507,7 @@ describe("Widget — what the window is exposing", () => {
  * and renders it, and that clicking it does what the spec says.
  */
 describe("Widget — Yui's status", () => {
-  it("shows Listening by default, with no visible number anywhere on the bar", async () => {
+  it("shows Listening by default, with no visible number anywhere on the header", async () => {
     installSessionApi();
     await renderWidget(widgetProps());
 
@@ -379,7 +517,7 @@ describe("Widget — Yui's status", () => {
     expect(screen.queryByText(/^\d+$/)).not.toBeInTheDocument();
   });
 
-  it("shows Paused, reusing the same word the timer's own paused tag uses", async () => {
+  it("shows Paused", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ paused: true }));
 
@@ -512,7 +650,7 @@ describe("Widget — transcription health (ADR-0035)", () => {
     expect(status).not.toHaveTextContent(t.statusListening);
   });
 
-  it("names a lost microphone in the collapsed label", async () => {
+  it("names a lost microphone in the status label", async () => {
     installSessionApi();
     await renderWidget(
       widgetProps({
@@ -572,5 +710,409 @@ describe("Widget — transcription health (ADR-0035)", () => {
     await renderWidget(widgetProps({ state: "expanded", health: health({ state: "live" }) }));
 
     expect(screen.queryByTestId("widget-health")).not.toBeInTheDocument();
+  });
+});
+
+describe("Widget — End asks first", () => {
+  async function openConfirm() {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps();
+    await renderWidget(props);
+    await user.click(screen.getByRole("button", { name: t.stop }));
+    return { user, props };
+  }
+
+  it("does not end the session when End is pressed: it opens the block with the title, text and both buttons", async () => {
+    const { props } = await openConfirm();
+
+    expect(props.onStop).not.toHaveBeenCalled();
+    const block = screen.getByTestId("widget-end-confirm");
+    expect(block).toHaveTextContent(t.endConfirmTitle);
+    expect(block).toHaveTextContent(t.endConfirmText);
+    expect(within(block).getByRole("button", { name: t.endKeepGoing })).toBeInTheDocument();
+    expect(within(block).getByRole("button", { name: t.endConfirmAction })).toBeInTheDocument();
+  });
+
+  it("puts focus on Keep going, so a stray Enter cannot end the call", async () => {
+    const { user, props } = await openConfirm();
+
+    expect(screen.getByRole("button", { name: t.endKeepGoing })).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(props.onStop).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+  });
+
+  it("Keep going closes the block and ends nothing", async () => {
+    const { user, props } = await openConfirm();
+
+    await user.click(screen.getByRole("button", { name: t.endKeepGoing }));
+
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+    expect(props.onStop).not.toHaveBeenCalled();
+  });
+
+  it("Esc closes the block and ends nothing", async () => {
+    const { user, props } = await openConfirm();
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+    expect(props.onStop).not.toHaveBeenCalled();
+  });
+
+  it("End session runs the end flow once and closes the block", async () => {
+    const { user, props } = await openConfirm();
+
+    await user.click(screen.getByRole("button", { name: t.endConfirmAction }));
+
+    expect(props.onStop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+  });
+
+  it("the slim rail has no End control, so there is nothing to confirm there", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed" }));
+
+    expect(screen.queryByRole("button", { name: t.stop })).not.toBeInTheDocument();
+  });
+});
+
+describe("Widget — Session ended card", () => {
+  it("replaces the controls with Yui, the title, the frozen elapsed time and the saved line", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ ended: { elapsed: "42:17" } }));
+
+    const card = screen.getByTestId("widget-ended");
+    expect(card).toHaveTextContent(t.endedTitle);
+    expect(card).toHaveTextContent(t.endedText);
+    expect(screen.getByTestId("widget-ended-elapsed")).toHaveTextContent("42:17");
+    expect(screen.queryByRole("button", { name: t.stop })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("widget-timer")).not.toBeInTheDocument();
+  });
+
+  it("drops an open confirmation when the session ends under it", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    function Harness() {
+      const [ended, setEnded] = useState<{ elapsed: string } | null>(null);
+      return (
+        <>
+          <button type="button" onClick={() => setEnded({ elapsed: "01:00" })}>
+            session over
+          </button>
+          <Widget {...widgetProps({ ended })} />
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await user.click(screen.getByRole("button", { name: t.stop }));
+    expect(screen.getByTestId("widget-end-confirm")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "session over" }));
+
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+    expect(screen.getByTestId("widget-ended")).toBeInTheDocument();
+  });
+});
+
+describe("Widget — capture flash", () => {
+  it("flashes when a screenshot is taken, by any path, and clears after the fade", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const state = installSessionApi();
+      await renderWidget(widgetProps());
+      expect(screen.getByTestId("widget")).not.toHaveAttribute("data-flash");
+
+      act(() => state.emitScreenshotCaptured());
+      expect(screen.getByTestId("widget")).toHaveAttribute("data-flash");
+
+      act(() => {
+        vi.advanceTimersByTime(CAPTURE_FLASH_MS + 10);
+      });
+      expect(screen.getByTestId("widget")).not.toHaveAttribute("data-flash");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restarts the animation when a second capture lands mid-flash", async () => {
+    const state = installSessionApi();
+    await renderWidget(widgetProps());
+
+    act(() => state.emitScreenshotCaptured());
+    const first = screen.getByTestId("widget").getAttribute("data-flash");
+    act(() => state.emitScreenshotCaptured());
+
+    expect(screen.getByTestId("widget").getAttribute("data-flash")).not.toBe(first);
+  });
+
+  it("flashes the slim rail too", async () => {
+    const state = installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed" }));
+
+    act(() => state.emitScreenshotCaptured());
+
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-flash");
+  });
+});
+
+describe("Widget — selector rows and their popover", () => {
+  const rt = messages.en.railPopover;
+  const SECOND_DISPLAY = {
+    id: "8",
+    label: "Display 3 (3024×1964)",
+    isPrimary: true,
+    width: 1512,
+    height: 982,
+    name: "Built-in Retina Display",
+    scaleFactor: 2,
+    internal: true,
+  };
+
+  function running(over: Partial<CaptureEngineSnapshot> = {}): CaptureEngineSnapshot {
+    return {
+      captureState: { mic: "active", system: "active" },
+      micLevel: 0,
+      systemLevel: 0,
+      isRunning: true,
+      isStarting: false,
+      errors: { mic: null, system: null },
+      speakingChannels: [],
+      session: { sessionId: "s1", engineRunId: "run" },
+      micDeviceId: "usb-mic",
+      captureDisplayId: DISPLAY.id,
+      ...over,
+    };
+  }
+
+  let inputs: Array<{ kind: string; deviceId: string; label: string }>;
+  beforeEach(() => {
+    inputs = [
+      { kind: "audioinput", deviceId: "usb-mic", label: "USB Microphone" },
+      { kind: "audioinput", deviceId: "built-in", label: "MacBook Pro Microphone" },
+      { kind: "audiooutput", deviceId: "speakers", label: "Speakers" },
+    ];
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: async () => inputs,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  function installRunning(over: Partial<CaptureEngineSnapshot> = {}) {
+    const api = installFakeApi({
+      displays: [DISPLAY, SECOND_DISPLAY],
+      currentSession: {
+        sessionId: "s1",
+        profileSlug: PROFILE_SLUG,
+        settings: {
+          audioMode: "both",
+          captureDisplayId: DISPLAY.id,
+          transcriptionMode: "local-parakeet",
+          reasoningMode: "gemini",
+        },
+      },
+    });
+    vi.spyOn(captureEngine, "getSnapshot").mockReturnValue(running(over));
+    return api;
+  }
+
+  it("draws the microphone row as a popup button with the device name and a live level", async () => {
+    installRunning();
+    await renderWidget(widgetProps());
+
+    const mic = screen.getByTestId("widget-mic");
+    expect(mic.tagName).toBe("BUTTON");
+    expect(mic).toHaveAttribute("aria-haspopup", "listbox");
+    expect(mic).toHaveAttribute("aria-expanded", "false");
+    expect(within(mic).getByText("USB Microphone")).toBeInTheDocument();
+    expect(within(mic).getByRole("meter", { name: rt.micLevel })).toBeInTheDocument();
+  });
+
+  it("draws the display row with the display's name and its resolution class", async () => {
+    installRunning();
+    await renderWidget(widgetProps());
+
+    const row = screen.getByTestId("widget-display");
+    expect(row).toHaveAttribute("aria-haspopup", "listbox");
+    expect(within(row).getByText(DISPLAY.name)).toBeInTheDocument();
+    expect(within(row).getByText("5K")).toBeInTheDocument();
+  });
+
+  it("asks main to open the microphone menu with the content the popover will draw", async () => {
+    const user = userEvent.setup();
+    const api = installRunning({ micLevel: 0.5 });
+    await renderWidget(widgetProps());
+
+    await user.click(screen.getByTestId("widget-mic"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("widget-mic")).toHaveAttribute("aria-expanded", "true"),
+    );
+    expect(api.railPopoverOpens).toHaveLength(1);
+    const request = api.railPopoverOpens[0]!;
+    expect(request.anchor).toEqual({ x: 0, y: 0, width: 0, height: 0 }); // jsdom has no layout
+    expect(request.content).toEqual({
+      menu: "mic",
+      devices: [
+        { id: "usb-mic", label: "USB Microphone" },
+        { id: "built-in", label: "MacBook Pro Microphone" },
+      ],
+      selectedId: "usb-mic",
+      unavailable: null,
+      level: 0.5,
+      live: true,
+      soundSettings: true,
+    });
+  });
+
+  it("asks for the display menu with only the selection: main owns the display facts", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+
+    await user.click(screen.getByTestId("widget-display"));
+
+    expect(api.railPopoverOpens[0]!.content).toEqual({ menu: "display", selectedId: DISPLAY.id });
+  });
+
+  it("closes the menu when its own trigger is pressed again", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+
+    await user.click(screen.getByTestId("widget-mic"));
+    await user.click(screen.getByTestId("widget-mic"));
+
+    expect(api.railPopoverCloses).toEqual(["request"]);
+    expect(screen.getByTestId("widget-mic")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("stays closed when main refuses the open (the click only dismissed that menu)", async () => {
+    const user = userEvent.setup();
+    const api = installFakeApi({ displays: [DISPLAY], railPopoverOpens: false });
+    vi.spyOn(captureEngine, "getSnapshot").mockReturnValue(running());
+    await renderWidget(widgetProps());
+
+    await user.click(screen.getByTestId("widget-mic"));
+
+    expect(api.railPopoverOpens).toHaveLength(1);
+    expect(screen.getByTestId("widget-mic")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens from the keyboard with the arrow keys", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+
+    screen.getByTestId("widget-mic").focus();
+    await user.keyboard("{ArrowDown}");
+
+    expect(api.railPopoverOpens).toHaveLength(1);
+  });
+
+  it("switches the microphone when the popover reports a choice, as the old select did", async () => {
+    const api = installRunning();
+    const switchMic = vi.spyOn(captureEngine, "switchMic").mockResolvedValue(true);
+    await renderWidget(widgetProps());
+
+    act(() => api.emitRailPopoverSelected({ menu: "mic", id: "built-in" }));
+
+    expect(switchMic).toHaveBeenCalledWith("built-in");
+  });
+
+  it("switches the display when the popover reports a choice, and says so when it fails", async () => {
+    const api = installRunning();
+    const switchDisplay = vi.spyOn(captureEngine, "switchDisplay").mockResolvedValue(false);
+    await renderWidget(widgetProps());
+
+    act(() => api.emitRailPopoverSelected({ menu: "display", id: SECOND_DISPLAY.id }));
+
+    expect(switchDisplay).toHaveBeenCalledWith(SECOND_DISPLAY.id);
+    expect(await screen.findByText(t.sourceSwitchFailed)).toBeInTheDocument();
+  });
+
+  it("gives focus back to the trigger when the popover closes on Esc or a selection, not on a click elsewhere", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+    const mic = screen.getByTestId("widget-mic");
+
+    await user.click(mic);
+    mic.blur();
+    act(() => api.emitRailPopoverClosed("blur"));
+    expect(mic).not.toHaveFocus();
+    expect(mic).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(mic);
+    mic.blur();
+    act(() => api.emitRailPopoverClosed("escape"));
+    expect(mic).toHaveFocus();
+  });
+
+  it("sends the menu its new content while it stays open", async () => {
+    const user = userEvent.setup();
+    const api = installRunning({ micLevel: 0 });
+    const spy = vi.spyOn(captureEngine, "getSnapshot");
+    let rerenderWidget: () => void = () => {};
+    function Harness() {
+      const [, setTick] = useState(0);
+      rerenderWidget = () => setTick((tick) => tick + 1);
+      return <Widget {...widgetProps()} />;
+    }
+    renderWithProviders(<Harness />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await user.click(screen.getByTestId("widget-mic"));
+    expect(api.railPopoverUpdates).toHaveLength(0);
+
+    spy.mockReturnValue(running({ micLevel: 1 }));
+    act(() => rerenderWidget());
+
+    await waitFor(() => expect(api.railPopoverUpdates).toHaveLength(1));
+    const update = api.railPopoverUpdates[0]!;
+    expect(update.menu === "mic" && update.level).toBe(1);
+  });
+
+  it("offers a pinned microphone the OS no longer lists as unavailable", async () => {
+    const user = userEvent.setup();
+    const api = installRunning({ micDeviceId: "gone-mic" });
+    await renderWidget(widgetProps());
+
+    const mic = screen.getByTestId("widget-mic");
+    expect(within(mic).getByText(rt.micSaved)).toBeInTheDocument();
+    await user.click(mic);
+    const content = api.railPopoverOpens[0]!.content;
+    expect(content.menu === "mic" && content.unavailable).toEqual({ id: "gone-mic" });
+  });
+
+  it("is not a menu while capture is not using the channel: the row reads Off and cannot open", async () => {
+    installFakeApi({ displays: [DISPLAY] });
+    await renderWidget(widgetProps());
+
+    const mic = screen.getByTestId("widget-mic");
+    expect(mic).toBeDisabled();
+    expect(within(mic).getByText(t.micOff)).toBeInTheDocument();
+  });
+
+  it("closes an open menu when the rail unmounts (it collapsed or the session ended)", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+    await user.click(screen.getByTestId("widget-mic"));
+
+    cleanup();
+
+    expect(api.railPopoverCloses).toContain("request");
   });
 });

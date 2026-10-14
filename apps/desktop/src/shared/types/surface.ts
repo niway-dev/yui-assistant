@@ -1,11 +1,12 @@
 /**
- * Three windows load the same renderer bundle: the base app (configure the
+ * Four windows load the same renderer bundle: the base app (configure the
  * call), the widget (the small always-visible surface that floats over the
- * call), and the panel (the detached surface that used to be glued under the
- * widget). All three read `?surface=…` from their own URL to know which one
+ * call), the panel (the detached surface that used to be glued under the
+ * widget), and the rail's selector popover (a small menu window beside the
+ * rail, which the rail's own window is too narrow to hold). All of them read `?surface=…` from their own URL to know which one
  * they are.
  */
-export const APP_SURFACES = ["main", "widget", "panel"] as const;
+export const APP_SURFACES = ["main", "widget", "panel", "popover"] as const;
 export type AppSurface = (typeof APP_SURFACES)[number];
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstPanelPosition, PANEL_DEFAULT_SIZE, PANEL_MIN_SIZE } from "./panel-window";
+import { dockPanelBounds, PANEL_DEFAULT_SIZE, PANEL_GAP, PANEL_MIN_SIZE } from "./panel-window";
 
 describe("the panel's sizes", () => {
   /**
@@ -9,39 +9,94 @@ describe("the panel's sizes", () => {
    * noticing.
    */
   it("are the sizes the panel ships with", () => {
-    expect(PANEL_DEFAULT_SIZE).toEqual({ width: 680, height: 672 });
+    expect(PANEL_DEFAULT_SIZE).toEqual({ width: 580, height: 620 });
     expect(PANEL_MIN_SIZE).toEqual({ width: 360, height: 320 });
+    expect(PANEL_GAP).toBe(12);
   });
 });
 
-describe("firstPanelPosition", () => {
-  it("opens the panel to the right of the widget", () => {
-    expect(
-      firstPanelPosition(
-        { x: 100, y: 200, width: 640, height: 72 },
-        { x: 0, y: 0, width: 2560, height: 1400 },
-        PANEL_DEFAULT_SIZE,
-      ),
-    ).toEqual({ x: 752, y: 200 }); // 100 + 640 + 12
+const WORK = { x: 0, y: 25, width: 1920, height: 1055 };
+
+describe("dockPanelBounds", () => {
+  it("docks beside a right-edge rail, toward the interior, top aligned, 12px away", () => {
+    const rail = { x: 1640, y: 95, width: 280, height: 500 };
+    expect(dockPanelBounds(rail, "right", WORK, PANEL_DEFAULT_SIZE)).toEqual({
+      x: 1640 - 12 - 580,
+      y: 95,
+      width: 580,
+      height: 620,
+    });
   });
 
-  it("pulls it back inside the work area when it would not fit to the right", () => {
-    expect(
-      firstPanelPosition(
-        { x: 1800, y: 40, width: 640, height: 72 },
-        { x: 0, y: 0, width: 2560, height: 1400 },
-        PANEL_DEFAULT_SIZE,
-      ),
-    ).toEqual({ x: 1880, y: 40 }); // 2560 - 680
+  it("docks beside a left-edge rail", () => {
+    const rail = { x: 0, y: 95, width: 60, height: 400 };
+    expect(dockPanelBounds(rail, "left", WORK, PANEL_DEFAULT_SIZE)).toEqual({
+      x: 72,
+      y: 95,
+      width: 580,
+      height: 620,
+    });
   });
 
-  it("never places it above the work area's own origin", () => {
+  /** The slim and expanded rail have different widths, and the panel follows the one it sits beside. */
+  it("follows the rail's width when it goes from slim to expanded", () => {
+    const slim = dockPanelBounds(
+      { x: 1860, y: 95, width: 60, height: 400 },
+      "right",
+      WORK,
+      PANEL_DEFAULT_SIZE,
+    );
+    const expanded = dockPanelBounds(
+      { x: 1640, y: 95, width: 280, height: 500 },
+      "right",
+      WORK,
+      PANEL_DEFAULT_SIZE,
+    );
+    expect(slim.x + slim.width + PANEL_GAP).toBe(1860);
+    expect(expanded.x + expanded.width + PANEL_GAP).toBe(1640);
+  });
+
+  /** "Opens at the widest size that keeps the rail clear." */
+  it("narrows to keep the rail clear on a small screen", () => {
+    const laptop = { x: 0, y: 0, width: 800, height: 640 };
+    const rail = { x: 540, y: 44, width: 260, height: 400 };
+    const panel = dockPanelBounds(rail, "right", laptop, PANEL_DEFAULT_SIZE);
+
+    expect(panel.width).toBe(540 - 12); // the room left of the rail, not the 580 it would like
+    expect(panel.x + panel.width + PANEL_GAP).toBe(rail.x);
+  });
+
+  it("never goes below its own minimum width, even if that cannot clear the rail", () => {
+    const tiny = { x: 0, y: 0, width: 500, height: 640 };
+    const panel = dockPanelBounds(
+      { x: 240, y: 0, width: 260, height: 400 },
+      "right",
+      tiny,
+      PANEL_DEFAULT_SIZE,
+    );
+    expect(panel.width).toBe(PANEL_MIN_SIZE.width);
+    expect(panel.x).toBeGreaterThanOrEqual(tiny.x);
+  });
+
+  it("stays inside the work area vertically, whatever the rail's y", () => {
+    const rail = { x: 1860, y: 900, width: 60, height: 150 };
+    const panel = dockPanelBounds(rail, "right", WORK, PANEL_DEFAULT_SIZE);
+    expect(panel.y + panel.height).toBeLessThanOrEqual(WORK.y + WORK.height);
+    expect(panel.y).toBeGreaterThanOrEqual(WORK.y);
+  });
+
+  it("is never taller than the work area", () => {
+    const short = { x: 0, y: 0, width: 1920, height: 400 };
     expect(
-      firstPanelPosition(
-        { x: 0, y: 0, width: 640, height: 72 },
-        { x: 0, y: 25, width: 1440, height: 875 },
-        PANEL_DEFAULT_SIZE,
-      ),
-    ).toEqual({ x: 652, y: 25 });
+      dockPanelBounds({ x: 1860, y: 0, width: 60, height: 300 }, "right", short, PANEL_DEFAULT_SIZE)
+        .height,
+    ).toBe(400);
+  });
+
+  it("honours a second display's own origin", () => {
+    const second = { x: 1920, y: 0, width: 1920, height: 1080 };
+    const rail = { x: 1920, y: 70, width: 280, height: 500 };
+    const panel = dockPanelBounds(rail, "left", second, PANEL_DEFAULT_SIZE);
+    expect(panel.x).toBe(1920 + 280 + 12);
   });
 });

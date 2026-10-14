@@ -8697,3 +8697,202 @@ while the widget showed another. Main now holds the session's pick
 when a session starts and closes); screenshots and the Windows display-media
 handler use it before the settings default. Settings is not changed by a
 mid-session pick.
+
+## The widget becomes a rail on a display edge (2026-10-14)
+
+**Status:** unit-tested (placement, snapping, per-display memory, panel follow
+and moved logic, renderer, IPC); **not seen in a running app.** The first live
+run is the owner's.
+
+The widget window is now a rail from the Yui rail design: flush to the left or
+right edge of a display, 70px below the work-area top, 60px wide (Slim) or
+280px (expanded), as tall as its measured content (both states, capped to the
+work area). Slim and expanded are an explicit button, never hover. The old
+"collapsed"/"expanded" names stay in `WidgetState`; collapsed is Slim.
+
+What shipped:
+
+- **Main** places both session windows (`windows/rail-controller.ts`; the
+  decisions are pure and tested in `rail-placement.ts` and `dockPanelBounds`).
+  A drag of the grip is snapped to the nearest edge of the display it was
+  dropped on, keeping its y; `{ side, y }` is remembered per display
+  (`rail-placement.json`) along with the display the rail lives on. Changing
+  the screenshot display never touches it. Unplugging its display moves it to
+  the primary display at that display's remembered placement, and plugging the
+  display back in returns it. The `moveWidget*` shortcuts now switch edge
+  (left/right) or move by 10% of the work area (up/down); `gatherWindows`
+  brings the rail to the cursor's display.
+- **Panel** docks beside the rail (580x620 by default, 12px gap, top aligned,
+  never covering it, narrowed on small screens). It follows the rail's edge, y
+  and width changes until the person moves it by hand; that is persisted as
+  `moved`, rail changes then leave it alone, and hide/show keeps it where it
+  was left. The header then shows "Return beside rail". Display removal still
+  rescues a stranded hand-placed panel.
+- **Rail renderer:** slim stack and expanded rail as in the design, including
+  the protection-off block, chips, notices, audio bar rows, always-present
+  microphone row, screenshot selector, Checklist row, Ask and the bottom row.
+  Ask runs the `askAboutTheCall` path (`ask:run-about-the-call`), shows the
+  panel, and displays the configured accelerator. The Checklist row and slim
+  button show the panel on its Checklist tab (`panel:show-tab`) and light up
+  while it is on that tab (`panel:report-tab` / `panel:tab-changed`). The count
+  comes through one hook, `use-rail-checklist.ts`, which reads the profile's
+  checklist for now.
+- **Capture protection off:** a red VISIBLE block on the rail, a red strip on
+  the panel and a red edge on both windows.
+- **Panel header:** icons on every tab (Ask Yui now uses the sparkles icon, not
+  the mascot), count chips, Return beside rail, hide.
+
+### Not proven, to check live
+
+- **Fullscreen over Spaces.** Nothing here changes how the windows float over
+  full-screen apps, but the rail is now placed by main with `setBounds` rather
+  than by the person's drag; check it on a full-screen call on macOS.
+- **Snap timing on macOS.** There `moved` is an alias of `move`, so a drag is
+  taken to be over 300ms after the last `move`. Holding the grip perfectly
+  still for that long mid-drag may snap early. Windows uses the real `moved`
+  event. Linux is untested.
+- **Rounded corners.** The CSS rounds only the inner side, but the OS material
+  window may still round or square the edge-side corners by itself.
+- **Hand-placed panel detection** compares the position with the one main last
+  asked for, with a 200ms grace period; a platform that reports a late
+  intermediate position could be read as a hand move.
+- Not built: dragging the panel across displays does not remember a per-display
+  panel position (the panel has one stored position).
+
+## Session checklist (2026-10-14)
+
+**Status:** unit-tested; not yet seen in a running app.
+
+The panel's Checklist tab is a real view now, replacing the "coming soon" body.
+Items are the session profile's checklist lines plus reminders added during
+the call. Ticking and adding belong to the session and never touch the profile.
+
+- Main owns the state: `main/checklist/session-checklist-store.ts` keeps
+  `<sessionDir>/checklist.json` (atomic write, sanitized on read, re-seeded
+  from the profile if the file is unreadable). Seeded on first read. IPC
+  `checklist:get` / `toggle` / `add` and a `checklist:changed` broadcast to
+  every window (`main/ipc/checklist.ipc.ts`).
+- Renderer: `useSessionChecklist(sessionId)` in `features/checklist/` is the
+  one source for the tab badge, the view and (in the rail branch) the widget.
+  `useProfileSummary` no longer carries a `checklist` count; nothing else read it.
+- On the Checklist tab the composer is hidden, not unmounted, so a draft or an
+  in-flight ask survives a glance at the checklist; an "Add a reminder" input
+  takes its place.
+
+Not done: nothing is shown for a closed session in History; no way to edit or
+delete a reminder; no live check yet.
+
+## Rail: End confirmation, Session ended card, capture flash (2026-10-14)
+
+**Status:** unit-tested; not yet seen in a running app.
+
+- **End asks first.** The rail's End button opens an inline "End this session?"
+  block (Keep going / End session) instead of closing. Focus lands on Keep
+  going, Esc cancels, the rail grows to fit (`useContentHeight`). The slim rail
+  has no End button, so only the expanded rail changed. No global end-session
+  shortcut exists, so none was touched.
+- **Session ended card.** When the session goes away (whoever closed it) the
+  rail shows Yui, "Session ended", the frozen elapsed time and a saved line for
+  `SESSION_ENDED_CARD_MS` (3 s). Main's router now takes `widgetLingerMs` and
+  hides the widget that long after the close (panel and base app switch at
+  once); a session started inside the delay cancels the hide. A slim rail
+  comes up expanded for the card and returns to slim after it.
+- **Copy is "summary", not "recap".** Closing a session runs the digest in the
+  background, which the app calls a summary in History; it can still be
+  refused (confidential profile) or fail. So the card says "Transcript saved to
+  History. Yui adds a summary there when it is ready." and the confirm text
+  promises only the transcript. "Recap" in the app is the separate on-demand
+  Recap feature.
+- **Capture flash.** New `thread:screenshot-captured` broadcast, sent by main
+  after every successful screenshot (Capture button, analyze-screen shortcut,
+  an Ask's attachment). The rail flashes a pink (#FF4FA8) inset edge for
+  420 ms; under `prefers-reduced-motion` the same edge is held still instead.
+
+Not proven, to check live: the card on a real session end (window stays up
+3 s, then goes; a new session during it works), the flash colour over the
+glass material, focus landing on Keep going in the non-activating rail window.
+
+## Rail selector popovers (2026-10-14)
+
+**Status:** unit-tested; not yet seen in a running app.
+
+The expanded rail's microphone and screenshot-display `<select>`s are 48px
+trigger rows that open a menu in a window of their own. The rail window is
+280px wide and cannot draw outside itself, and a native `Menu.popup` is not
+content-protected, so the menu is a small protected `BrowserWindow` beside the
+rail.
+
+- **Triggers** (`features/widget/rail-selectors.tsx`): buttons with
+  `aria-haspopup="listbox"` and `aria-expanded`. Mic: violet tile, device name,
+  a 4-bar live level (`features/capture/level-bars.tsx`), chevron. Display:
+  pink tile, display name, a resolution-class chip ("5K", "4K", "1080p"; never
+  inches, an app cannot read physical size), chevron. Open is the violet border
+  and 3px glow. Same enablement as before: the mic row reads "Off" when capture
+  is not using the mic, the display row is a plain label with fewer than two
+  displays or no call audio.
+- **Window:** `main/windows/rail-popover-controller.ts` owns it (Electron-free,
+  fakes in the test); `rail-popover-window.ts` is the `BrowserWindow`. Created
+  lazily on first open and reused for both menus. Same glass material, always
+  on top and visible on all workspaces/fullscreen through the same
+  `platformOverlayActions()`. It is protected like the others and takes the
+  app-wide capture-visible override (it is in `protectedWindows`). Loaded by the
+  same renderer entry with a new surface, `?surface=popover`.
+- **Placement:** the rail sends the trigger row's rectangle (relative to its
+  window) and the menu; main adds the rail window's origin and `popoverBounds`
+  (`rail-placement.ts`) puts it 10px toward the screen interior, top on the
+  trigger, clamped to the work area. Height is the content's: the popover
+  reports it and main shows the window once the first height arrives (or after
+  120ms).
+- **Closing:** Esc, selection, a click outside (blur), the session ending, and
+  the rail moving or resizing (collapse included). Esc and selection give focus
+  back to the rail window and the renderer focuses the trigger; the others
+  leave focus alone. The panel is never activated.
+- **Toggle quirk:** pressing an open menu's own trigger blurs the popover first
+  (it closes) and then clicks the trigger. A menu closed by a blur in the last
+  250ms is not reopened by the same menu's trigger, so that click reads as
+  "close".
+- **Data flow:** the capture engine lives in the rail's renderer, so that
+  renderer owns the mic list, level and selection and sends them (`open`, then
+  `update` while open, the level quantised to 1/16). The popover only draws
+  main's state and reports a choice; main relays it back to the rail, which does
+  exactly what the old `<select>` did (`switchMic` / `switchDisplay`). Display
+  facts (size, scale factor, internal, name, which display hosts the rail) come
+  from `screen.getAllDisplays()` in main; `capture:list-displays` now also
+  carries `name`, `scaleFactor` and `internal` for the trigger.
+- **Mic menu:** radio rows with a meta line inferred from the label
+  (`inferMicMeta`: Built-in, Bluetooth, Continuity, USB, else none), live level
+  on the selected row, a greyed "Unavailable" row for a pinned device the OS no
+  longer lists, the fixed CALL line and, on macOS, "Sound settings…"
+  (`x-apple.systempreferences:com.apple.Sound-Settings.extension`, opened in
+  main). **Display menu:** thumbnails at the real aspect ratio with a violet
+  stripe on the rail's side, name, resolution class, "built-in", "Yui is here",
+  a pink check on the selected one, and the "Yui stays on <display>" note.
+  Choosing never moves the rail.
+- Removed: `source-picker.tsx` (`MicPicker`, `DisplayPicker`) and
+  `use-display-label.ts`, plus the unused `widget.sourceMic`, `sourceCall` and
+  `sourceDisconnected` strings.
+
+### Not proven, to check live
+
+- **Focus.** `show()` on the popover and `focus()` on the rail were never run
+  against a real macOS window server: that Esc and the arrows reach the
+  popover, that Esc returns focus to the trigger, and that nothing activates
+  the panel.
+- **Fullscreen Spaces.** The popover floats like the rail, but `show()` (not
+  `showInactive()`) on a window visible over a full-screen app may switch
+  Space or activate the app.
+- **Vibrancy.** The popover uses the rail's material; whether the OS rounds
+  its corners to the 14px radius is the same open question as the rail's.
+- **Height handshake.** The window is hidden while its renderer lays out
+  (`backgroundThrottling: false` keeps it measuring); if the first report is
+  late the 120ms fallback shows it at 260px and it then resizes.
+- **First click.** `acceptFirstMouse` is on for the popover; the rail itself
+  still follows the app's existing behaviour.
+
+### Not done
+
+- The mic's saved name: settings keep only the device id, so a missing saved
+  microphone reads "Saved microphone".
+- "Call window" detection on a display row (no signal for it).
+- Renderer errors in the popover window are not forwarded to the log
+  (`registerLogIpc` maps only the three permanent windows).

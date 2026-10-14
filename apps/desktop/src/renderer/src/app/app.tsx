@@ -3,6 +3,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { BaseApp } from "@renderer/features/base/base-app";
 import { SetupWizard } from "@renderer/features/onboarding/setup-wizard";
 import { PanelSurface } from "@renderer/features/panel-surface/panel-surface";
+import { RailPopover } from "@renderer/features/rail-popover/rail-popover";
 import { WidgetSurface } from "@renderer/features/widget-surface/widget-surface";
 import type { AppSurface } from "@shared/types";
 import { useCaptureVisibility } from "./capture-visibility-context";
@@ -12,10 +13,10 @@ import { useSettings } from "./settings-store";
 import styles from "./app.module.css";
 
 /**
- * One renderer bundle, three surfaces (spec "One renderer bundle"): each
+ * One renderer bundle, four surfaces (spec "One renderer bundle"): each
  * window passes the surface it read from its own URL (`main.tsx`), and this
  * is where that choice is made — the base app's sidebar frame (`BaseApp`),
- * the widget floating over the call, or the panel beside it.
+ * the widget floating over the call, the panel beside it, or the rail's menu.
  */
 export function App({ surface }: { surface: AppSurface }) {
   const t = useTranslations();
@@ -33,7 +34,7 @@ export function App({ surface }: { surface: AppSurface }) {
   // Every surface shows these: content protection and click-through are
   // properties of a *window*, and the two session windows are exactly the
   // ones whose exposure matters most during a call.
-  const banners = (
+  const captureVisibleBanner = (
     <>
       {/* Deliberately part of the app UI, not a separate OS-level indicator:
           this banner is itself painted inside the window, so it is visible
@@ -45,6 +46,10 @@ export function App({ surface }: { surface: AppSurface }) {
           {t("overlay.captureVisibleBanner")}
         </div>
       )}
+    </>
+  );
+  const clickThroughBanner = (
+    <>
       {/* A different colour and different copy from the capture-visible
           banner above on purpose — the two mean different things (screen
           capture vs. mouse input) and can be true at once; conflating their
@@ -54,6 +59,12 @@ export function App({ surface }: { surface: AppSurface }) {
           {t("overlay.clickThroughBanner")}
         </div>
       )}
+    </>
+  );
+  const banners = (
+    <>
+      {captureVisibleBanner}
+      {clickThroughBanner}
     </>
   );
 
@@ -79,13 +90,27 @@ export function App({ surface }: { surface: AppSurface }) {
     );
   }
 
+  // The rail's microphone and display menus: a small window of their own beside
+  // the rail. No banners, no onboarding — it is a menu, not a surface.
+  if (surface === "popover") {
+    return (
+      <div className={styles.shell}>
+        <TranslatedErrorBoundary>
+          <RailPopover />
+        </TranslatedErrorBoundary>
+      </div>
+    );
+  }
+
   if (surface === "panel") {
     return (
       <div className={styles.shell}>
         <TranslatedErrorBoundary>
           <PanelSurface />
         </TranslatedErrorBoundary>
-        {banners}
+        {/* No capture-visible banner here: the panel draws its own VISIBLE
+            strip across its top edge (`Panel`), and two would say it twice. */}
+        {clickThroughBanner}
       </div>
     );
   }

@@ -1,8 +1,7 @@
-import { app, BrowserWindow, screen } from "electron";
+import { app, BrowserWindow } from "electron";
 import { resolveContentProtection } from "./capture-visibility";
 import { shouldEnableContentProtection } from "./content-protection-gate";
 import { glassMaterial } from "./glass-material";
-import { computeOverlayMove, type MoveDirection } from "./overlay-move";
 import { MIN_WINDOW_SIZE, type OverlayWindowStateStore } from "./overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "./platform-overlay-actions";
 
@@ -45,22 +44,6 @@ export interface OverlayWindow {
    * so there is exactly one call site rather than a branch for on vs. off.
    */
   setClickThrough(enabled: boolean): boolean;
-  /**
-   * Moves the window by 10% of the primary display's work area in the given
-   * direction (`09-reimplementation-reference.md` §8). Persistence is not a
-   * separate path: `window.setPosition` fires the same native `move` event a
-   * drag does, and `persistBoundsOnChange` (below) already listens for it —
-   * a programmatic move and a drag end up going through the exact same
-   * `OverlayWindowStateStore.update` call.
-   */
-  moveBy(direction: MoveDirection): void;
-  /**
-   * Resizes the window and sets whether it can be resized afterwards — the
-   * session window's widget/panel size transitions (spec "Two windows, both
-   * protected") use this instead of touching `BrowserWindow` directly, so
-   * there is exactly one call site for the underlying Electron calls.
-   */
-  setSize(size: { width: number; height: number }, resizable: boolean): void;
 }
 
 export interface RegisterOverlayWindowOptions {
@@ -202,16 +185,6 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
       window.setIgnoreMouseEvents(enabled, { forward: true });
       return clickThroughEnabled;
     },
-    moveBy: (direction: MoveDirection): void => {
-      const [x, y] = window.getPosition();
-      const { workAreaSize } = screen.getPrimaryDisplay();
-      const next = computeOverlayMove(direction, { x, y }, workAreaSize);
-      window.setPosition(next.x, next.y);
-    },
-    setSize: (size: { width: number; height: number }, resizable: boolean): void => {
-      window.setResizable(resizable);
-      window.setSize(size.width, size.height, false);
-    },
   };
 }
 
@@ -247,7 +220,8 @@ export function persistBoundsOnChange(
         return;
       }
       const [width, height] = window.getSize();
-      store.update({ width, height, x, y });
+      // Spread first so a flag that is not a bound (`moved`) survives the write.
+      store.update({ ...store.get(), width, height, x, y });
     }, 300);
   };
   window.on("resize", schedulePersist);
