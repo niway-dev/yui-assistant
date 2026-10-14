@@ -8781,3 +8781,88 @@ the call. Ticking and adding belong to the session and never touch the profile.
 
 Not done: nothing is shown for a closed session in History; no way to edit or
 delete a reminder; no live check yet.
+
+## Rail selector popovers (2026-10-14)
+
+**Status:** unit-tested; not yet seen in a running app.
+
+The expanded rail's microphone and screenshot-display `<select>`s are 48px
+trigger rows that open a menu in a window of their own. The rail window is
+280px wide and cannot draw outside itself, and a native `Menu.popup` is not
+content-protected, so the menu is a small protected `BrowserWindow` beside the
+rail.
+
+- **Triggers** (`features/widget/rail-selectors.tsx`): buttons with
+  `aria-haspopup="listbox"` and `aria-expanded`. Mic: violet tile, device name,
+  a 4-bar live level (`features/capture/level-bars.tsx`), chevron. Display:
+  pink tile, display name, a resolution-class chip ("5K", "4K", "1080p"; never
+  inches, an app cannot read physical size), chevron. Open is the violet border
+  and 3px glow. Same enablement as before: the mic row reads "Off" when capture
+  is not using the mic, the display row is a plain label with fewer than two
+  displays or no call audio.
+- **Window:** `main/windows/rail-popover-controller.ts` owns it (Electron-free,
+  fakes in the test); `rail-popover-window.ts` is the `BrowserWindow`. Created
+  lazily on first open and reused for both menus. Same glass material, always
+  on top and visible on all workspaces/fullscreen through the same
+  `platformOverlayActions()`. It is protected like the others and takes the
+  app-wide capture-visible override (it is in `protectedWindows`). Loaded by the
+  same renderer entry with a new surface, `?surface=popover`.
+- **Placement:** the rail sends the trigger row's rectangle (relative to its
+  window) and the menu; main adds the rail window's origin and `popoverBounds`
+  (`rail-placement.ts`) puts it 10px toward the screen interior, top on the
+  trigger, clamped to the work area. Height is the content's: the popover
+  reports it and main shows the window once the first height arrives (or after
+  120ms).
+- **Closing:** Esc, selection, a click outside (blur), the session ending, and
+  the rail moving or resizing (collapse included). Esc and selection give focus
+  back to the rail window and the renderer focuses the trigger; the others
+  leave focus alone. The panel is never activated.
+- **Toggle quirk:** pressing an open menu's own trigger blurs the popover first
+  (it closes) and then clicks the trigger. A menu closed by a blur in the last
+  250ms is not reopened by the same menu's trigger, so that click reads as
+  "close".
+- **Data flow:** the capture engine lives in the rail's renderer, so that
+  renderer owns the mic list, level and selection and sends them (`open`, then
+  `update` while open, the level quantised to 1/16). The popover only draws
+  main's state and reports a choice; main relays it back to the rail, which does
+  exactly what the old `<select>` did (`switchMic` / `switchDisplay`). Display
+  facts (size, scale factor, internal, name, which display hosts the rail) come
+  from `screen.getAllDisplays()` in main; `capture:list-displays` now also
+  carries `name`, `scaleFactor` and `internal` for the trigger.
+- **Mic menu:** radio rows with a meta line inferred from the label
+  (`inferMicMeta`: Built-in, Bluetooth, Continuity, USB, else none), live level
+  on the selected row, a greyed "Unavailable" row for a pinned device the OS no
+  longer lists, the fixed CALL line and, on macOS, "Sound settings…"
+  (`x-apple.systempreferences:com.apple.Sound-Settings.extension`, opened in
+  main). **Display menu:** thumbnails at the real aspect ratio with a violet
+  stripe on the rail's side, name, resolution class, "built-in", "Yui is here",
+  a pink check on the selected one, and the "Yui stays on <display>" note.
+  Choosing never moves the rail.
+- Removed: `source-picker.tsx` (`MicPicker`, `DisplayPicker`) and
+  `use-display-label.ts`, plus the unused `widget.sourceMic`, `sourceCall` and
+  `sourceDisconnected` strings.
+
+### Not proven, to check live
+
+- **Focus.** `show()` on the popover and `focus()` on the rail were never run
+  against a real macOS window server: that Esc and the arrows reach the
+  popover, that Esc returns focus to the trigger, and that nothing activates
+  the panel.
+- **Fullscreen Spaces.** The popover floats like the rail, but `show()` (not
+  `showInactive()`) on a window visible over a full-screen app may switch
+  Space or activate the app.
+- **Vibrancy.** The popover uses the rail's material; whether the OS rounds
+  its corners to the 14px radius is the same open question as the rail's.
+- **Height handshake.** The window is hidden while its renderer lays out
+  (`backgroundThrottling: false` keeps it measuring); if the first report is
+  late the 120ms fallback shows it at 260px and it then resizes.
+- **First click.** `acceptFirstMouse` is on for the popover; the rail itself
+  still follows the app's existing behaviour.
+
+### Not done
+
+- The mic's saved name: settings keep only the device id, so a missing saved
+  microphone reads "Saved microphone".
+- "Call window" detection on a display row (no signal for it).
+- Renderer errors in the popover window are not forwarded to the log
+  (`registerLogIpc` maps only the three permanent windows).
