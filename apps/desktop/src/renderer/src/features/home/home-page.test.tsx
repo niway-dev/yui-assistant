@@ -78,25 +78,29 @@ function renderHome(
 ) {
   const onOpenSettings = props.onOpenSettings ?? vi.fn();
   const onOpenHistory = props.onOpenHistory ?? vi.fn();
+  const onOpenProfiles = props.onOpenProfiles ?? vi.fn();
   renderWithProviders(
-    <HomePage onOpenSettings={onOpenSettings} onOpenHistory={onOpenHistory} />,
+    <HomePage
+      onOpenSettings={onOpenSettings}
+      onOpenHistory={onOpenHistory}
+      onOpenProfiles={onOpenProfiles}
+    />,
     options.settings ?? DEFAULT_SETTINGS,
     options.captureVisible ?? false,
   );
-  return { onOpenSettings, onOpenHistory };
+  return { onOpenSettings, onOpenHistory, onOpenProfiles };
 }
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("HomePage", () => {
-  it("puts the title, the consequence line and Start in the header, ahead of every setting", () => {
-    installFakeApi();
+  it("puts the title, the consequence line and Start in the header, ahead of every setting", async () => {
+    installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
     renderHome();
 
-    expect(screen.getByRole("heading", { name: "Start a session" })).toBeInTheDocument();
-    expect(
-      screen.getByText("Nothing is captured or written to disk until you press start."),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Who are you meeting?" })).toBeInTheDocument();
+    expect(screen.getByText(t.descriptionMany)).toBeInTheDocument();
+    await screen.findByRole("button", { name: /^Acme — renewal call/ });
 
     // Start is reachable without scrolling past configuration: it precedes
     // the first control in document order.
@@ -372,7 +376,7 @@ describe("HomePage", () => {
     expect(state.settings.reasoningMode).toBe("local-llama");
   });
 
-  it("shows the profile select with its name and the summary counts from profiles.get", async () => {
+  it("shows the selected profile's summary counts from profiles.get", async () => {
     installFakeApi({
       profiles: [
         {
@@ -387,8 +391,6 @@ describe("HomePage", () => {
     });
     renderHome();
 
-    const select = await screen.findByLabelText(t.profile);
-    expect(within(select).getByText("Acme — renewal call")).toBeInTheDocument();
     expect(await screen.findByText("2 notes · 2 checklist items")).toBeInTheDocument();
   });
 
@@ -454,14 +456,6 @@ describe("HomePage", () => {
     await user.click(screen.getByRole("button", { name: "Change defaults" }));
 
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
-  });
-
-  it("disables Start and shows the need-a-profile message when there are no profiles", async () => {
-    installFakeApi();
-    renderHome();
-
-    await waitFor(() => expect(screen.getByText("Choose a profile to start")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
   });
 
   /**
@@ -619,7 +613,7 @@ describe("HomePage", () => {
       });
       renderHome();
 
-      const acme = await screen.findByRole("button", { name: /Acme — renewal call/ });
+      const acme = await screen.findByRole("button", { name: /Acme — renewal call.*42 min/ });
       expect(acme).toHaveTextContent("Sep 3 · 42 min");
 
       // A session whose profile is gone still shows, under its slug.
@@ -638,7 +632,7 @@ describe("HomePage", () => {
       });
       const { onOpenHistory } = renderHome();
 
-      await user.click(await screen.findByRole("button", { name: /Acme — renewal call/ }));
+      await user.click(await screen.findByRole("button", { name: /Acme — renewal call.*42 min/ }));
       expect(onOpenHistory).toHaveBeenLastCalledWith("s-acme");
 
       await user.click(screen.getByRole("button", { name: "All" }));

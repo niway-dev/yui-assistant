@@ -8636,3 +8636,51 @@ through in the running app. Builds on the wizard above (PR #95).
   `microphoneDeviceId`, written in the same single `settings:update`.
 - Not built: the design's "Play test sound" and the RAM-based tier
   recommendation.
+
+## Home and Profiles states from the design (2026-10-13)
+
+**Status:** done; `bun run verify` green. Not run in Electron.
+
+Implements Claude Design "Turn 3" screens 3f-3i, nothing from the larger Turn 2
+redesign (History threads, Settings, Shortcuts).
+
+- **3f Home, no profiles:** "Start your first call." with the design's
+  sub-line, a Quick call panel and "Create your first profile", which opens
+  Profiles with its create form already showing.
+- **3g Home, one to three profiles:** "Who are you meeting?" over profile
+  cards, a Quick call card, and a "New profile" card that spans the columns
+  the others leave (a 4-column grid, as in the design).
+- **3h Home, more than three profiles:** a searchable list headed
+  `N profiles · recent first`, Quick call row first (hidden while searching,
+  as in the design), selected row highlighted, a "no match" state. Search
+  matches the profile name and, for confidential profiles, the word
+  "confidential" - the only "kind" the data has.
+- **3i Profiles, empty:** Yui, "No profiles yet", a Create profile action
+  (reveals the existing name form, focused) and "Start a quick call instead"
+  back to Home.
+- The old Profile `<select>` row on Home is gone; the picker is the selector.
+  Start reads "Start quick call" when the quick call is selected.
+
+Decisions worth knowing:
+
+- **Quick call runs on a reserved profile.** Every session, ask and recap path
+  in main is keyed by a profile folder, so a profile-less session would touch
+  all of them. Instead Home creates an empty profile named "Quick call"
+  (`QUICK_CALL_SLUG`, `quick-call`) on first use and starts on it.
+  `useProfiles` hides that slug from every list and count; History shows the
+  sessions under the raw slug. A user profile that happens to be named
+  "Quick call" would collide with and be hidden by it.
+- **Recency comes from session history** (latest `startedAt` per profile);
+  profiles never used follow in name order. There is no on-disk "last used".
+- **Not built:** the design's "Yui will bring to this call" panel, with
+  carried/open items and the line "First call with this profile. Open items
+  will show up here next time." Home has no carried-items area and there is no
+  data model for open items, so that line was skipped rather than inventing
+  one. Cards also have no "kind" chip or thread line (Turn 2 concepts).
+
+### Not done
+
+- Nothing here was seen in a running app; the layout is checked only by
+  renderer tests and the CSS variables it reuses.
+- The default selection is still the first profile by name, not the most
+  recent one.

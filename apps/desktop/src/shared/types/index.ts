@@ -46,7 +46,7 @@ export type {
   SystemAudioStrategy,
 } from "./capture";
 export type { DesktopApi } from "./electron-api";
-export { PROFILE_OPERATION_ERROR_KINDS } from "./profiles";
+export { PROFILE_OPERATION_ERROR_KINDS, QUICK_CALL_NAME, QUICK_CALL_SLUG } from "./profiles";
 export type {
   CreateProfileInput,
   DeleteProfileInput,

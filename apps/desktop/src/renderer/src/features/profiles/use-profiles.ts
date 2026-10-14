@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import type { CreateProfileInput, ProfileOperationResult, ProfileSummaryDto } from "@shared/types";
+import {
+  QUICK_CALL_SLUG,
+  type CreateProfileInput,
+  type ProfileOperationResult,
+  type ProfileSummaryDto,
+} from "@shared/types";
 
 export interface UseProfilesResult {
   profiles: ProfileSummaryDto[];
@@ -16,7 +21,9 @@ export function useProfiles(): UseProfilesResult {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      setProfiles(await window.api.profiles.list());
+      const all = await window.api.profiles.list();
+      // The reserved quick-call profile is plumbing, not something to pick, edit or count.
+      setProfiles(all.filter((profile) => profile.slug !== QUICK_CALL_SLUG));
     } finally {
       setLoading(false);
     }

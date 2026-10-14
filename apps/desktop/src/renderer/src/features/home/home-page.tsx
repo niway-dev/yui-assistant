@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { type MessageKey, useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { Monitor, Play, ShieldCheck, ShieldOff } from "lucide-react";
 import {
@@ -12,6 +12,8 @@ import {
   type ModelTier,
   type ReasoningMode,
   parseTranscriptionValue,
+  QUICK_CALL_NAME,
+  QUICK_CALL_SLUG,
   transcriptionOptionFor,
   transcriptionOptionsByAvailability,
   type TranscriptionMode,
@@ -29,6 +31,8 @@ import { Button } from "@renderer/ui/button";
 import { Select } from "@renderer/ui/select";
 import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./home.module.css";
+import { lastUsedByProfile, orderByRecent } from "./profile-order";
+import { ProfilePicker, QUICK_SELECTION } from "./profile-picker";
 import { formatSessionDate, sessionMinutes } from "./session-meta";
 import { useSessionDraft } from "./use-session-draft";
 
@@ -165,6 +169,8 @@ export interface HomePageProps {
   onOpenSettings: (section?: "geminiKey" | "openaiKey" | "anthropicKey") => void;
   /** "All", and each resumable card: History, with that session already open when one is named. */
   onOpenHistory: (sessionId?: string) => void;
+  /** "New profile" and "Create your first profile": the Profiles page, with its create form already open when `create` is set. */
+  onOpenProfiles: (options?: { create?: boolean }) => void;
 }
 
 /**
@@ -226,10 +232,10 @@ const ANSWER_TIER_KEYS = {
  * `llmModels.list()` reports it is not ready to run. The choice belongs to
  * this session; Settings keeps the default.
  */
-export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
+export function HomePage({ onOpenSettings, onOpenHistory, onOpenProfiles }: HomePageProps) {
   const t = useTranslations();
   const locale = useLocale();
-  const { profiles } = useProfiles();
+  const { profiles, loading: profilesLoading, createProfile } = useProfiles();
   const { sessions } = useSessionHistory();
   const { start, error } = useSession();
   const { captureVisible } = useCaptureVisibility();
@@ -239,6 +245,9 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [starting, setStarting] = useState(false);
+  // The quick call is a choice beside the profiles, not a profile: with none
+  // to pick it is the only choice, so it is selected without being clicked.
+  const [quickPicked, setQuickPicked] = useState(false);
   // Which local models can actually run right now, plus the in-app download
   // affordance for the ones that can't yet (roadmap §1) — the same hook
   // Settings' language-model section uses, so the two surfaces never
@@ -301,6 +310,21 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
     };
   }, [draft.profileSlug]);
 
+  const noProfiles = !profilesLoading && profiles.length === 0;
+  const isQuick = quickPicked || noProfiles;
+  const selection = isQuick ? QUICK_SELECTION : draft.profileSlug;
+  const orderedProfiles = useMemo(
+    () => orderByRecent(profiles, lastUsedByProfile(sessions)),
+    [profiles, sessions],
+  );
+  const lastUsedText = useMemo(() => {
+    const text = new Map<string, string>();
+    for (const [slug, at] of lastUsedByProfile(sessions)) {
+      text.set(slug, t("home.lastUsed", { date: formatSessionDate(locale, at) }));
+    }
+    return text;
+  }, [sessions, locale, t]);
+
   const primaryDisplay = displays.find((display) => display.isPrimary) ?? displays[0];
   const effectiveDisplayId =
     draft.settings.captureDisplayId ?? primaryDisplay?.id ?? NO_DISPLAY_VALUE;
@@ -313,7 +337,9 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
     .slice(0, RESUMABLE_COUNT);
 
   const profileName = (slug: string): string =>
-    profiles.find((profile) => profile.slug === slug)?.name ?? slug;
+    slug === QUICK_CALL_SLUG
+      ? t("home.quickCall")
+      : (profiles.find((profile) => profile.slug === slug)?.name ?? slug);
 
   // P2-b (review): a profile's own `model:` override (D12) beats the
   // session's Home choice — ADR-0015 "Model precedence". Surfaced here only
@@ -321,7 +347,9 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   // `resolveLocalModelId`, `reasoning-provider.ts`, applies at runtime) and
   // the draft is answering locally at all; an ordinary Gemini override on a
   // profile that is not confidential never triggers this note.
-  const selectedProfile = profiles.find((profile) => profile.slug === draft.profileSlug);
+  const selectedProfile = isQuick
+    ? undefined
+    : profiles.find((profile) => profile.slug === draft.profileSlug);
   const profileLocalOverrideEntry = selectedProfile?.model
     ? llmCatalogEntry(selectedProfile.model)
     : null;
@@ -356,7 +384,7 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
   const selectedLocalModelReady = selectedLocalModelState?.ready === true;
 
   const handleStart = async (): Promise<void> => {
-    if (!draft.profileSlug || starting) return;
+    if ((!isQuick && !draft.profileSlug) || starting) return;
     // A mode no engine implements (`gemini-live`) never starts a session —
     // main refuses it too; this says why before the round trip.
     if (!isImplementedTranscriptionMode(draft.settings.transcriptionMode)) {
@@ -366,7 +394,18 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
     setRefusal(null);
     setStarting(true);
     try {
-      await start(draft.profileSlug, {
+      let slug = draft.profileSlug;
+      if (isQuick) {
+        // The reserved empty profile a quick call runs on (`QUICK_CALL_SLUG`):
+        // created on first use, and an already-existing one is exactly what we want.
+        const created = await createProfile({ name: QUICK_CALL_NAME });
+        if (!created.ok && created.error.kind !== "collision") {
+          setRefusal(t("home.quickCallFailed", { message: created.error.message }));
+          return;
+        }
+        slug = QUICK_CALL_SLUG;
+      }
+      await start(slug, {
         ...draft.settings,
         captureDisplayId: effectiveDisplayId || null,
       });
@@ -383,10 +422,11 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
             {/* Yui, idle, next to the page's own heading — the app's first
                 brand moment after the sidebar's. */}
             <YuiFace className={styles.titleFace} size={32} state="idle" />
-            {t("home.title")}
+            {noProfiles ? t("home.titleFirst") : t("home.titleMany")}
           </h1>
-          <p className={styles.description}>{t("home.description")}</p>
-          {!draft.profileSlug && <p className={styles.needProfile}>{t("home.needProfile")}</p>}
+          <p className={styles.description}>
+            {noProfiles ? t("home.descriptionFirst") : t("home.descriptionMany")}
+          </p>
           {/* `useSession().start` swallows a failed `session:start` into
               `error` (session-context.tsx) — without this the button would
               simply re-enable itself and say nothing, which is the worst
@@ -403,16 +443,37 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
           type="button"
           variant="primary"
           className={styles.startButton}
-          disabled={!draft.profileSlug || starting}
+          disabled={profilesLoading || (!isQuick && !draft.profileSlug) || starting}
           onClick={() => void handleStart()}
         >
           <Play className={styles.startIcon} aria-hidden="true" />
-          {starting ? t("home.starting") : t("home.start")}
+          {starting ? t("home.starting") : isQuick ? t("home.quickCallStart") : t("home.start")}
         </Button>
       </header>
 
       <div className={styles.body}>
         <div className={styles.mainColumn}>
+          {!profilesLoading && (
+            <ProfilePicker
+              profiles={orderedProfiles}
+              lastUsedText={lastUsedText}
+              selected={selection}
+              onSelect={(next) => {
+                if (next === QUICK_SELECTION) {
+                  setQuickPicked(true);
+                  return;
+                }
+                setQuickPicked(false);
+                draft.setProfileSlug(next);
+              }}
+              onCreateProfile={() => onOpenProfiles({ create: true })}
+            />
+          )}
+          {!isQuick && summary && (
+            <p className={styles.profileSummary}>
+              {t("home.profileSummary", { notes: summary.notes, items: summary.items })}
+            </p>
+          )}
           <section className={styles.card} aria-label={t("home.title")}>
             <SettingRow
               label={t("home.runsOn")}
@@ -444,28 +505,6 @@ export function HomePage({ onOpenSettings, onOpenHistory }: HomePageProps) {
               // still stays local while the answer provider sees the
               // transcript and attached context.
               note={t(ANSWERS_RUN_ON_HINT_KEY[draft.settings.reasoningMode])}
-            />
-
-            <SettingRow
-              label={t("home.profile")}
-              control={
-                <Select
-                  className={styles.select}
-                  aria-label={t("home.profile")}
-                  value={draft.profileSlug}
-                  disabled={profiles.length === 0}
-                  onChange={(event) => draft.setProfileSlug(event.target.value)}
-                >
-                  {profiles.map((profile) => (
-                    <option key={profile.slug} value={profile.slug}>
-                      {profile.name}
-                    </option>
-                  ))}
-                </Select>
-              }
-              note={
-                summary && t("home.profileSummary", { notes: summary.notes, items: summary.items })
-              }
             />
 
             {/* Transcript and Answers are two purchases — streaming and
