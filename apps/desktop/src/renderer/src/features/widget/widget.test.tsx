@@ -1,9 +1,12 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import { captureEngine } from "@renderer/features/capture/capture-engine";
+import {
+  captureEngine,
+  type CaptureEngineSnapshot,
+} from "@renderer/features/capture/capture-engine";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
@@ -23,6 +26,9 @@ const DISPLAY = {
   isPrimary: false,
   width: 2560,
   height: 1440,
+  name: "Dell U2723",
+  scaleFactor: 2,
+  internal: false,
 };
 
 /** Every callback is a spy, so "every callback fires" is one assertion per control. */
@@ -215,7 +221,10 @@ describe("Widget — expanded", () => {
 
     expect(screen.getByText(t.micSelectorLabel)).toBeInTheDocument();
     expect(screen.getByText(t.screenshotsFrom)).toBeInTheDocument();
-    expect(await screen.findByText(DISPLAY.label)).toBeInTheDocument();
+    // The display by its own name, with its resolution class as a chip (2560×1440 at 2x is 5K).
+    const row = screen.getByTestId("widget-display");
+    expect(await within(row).findByText(DISPLAY.name)).toBeInTheDocument();
+    expect(within(row).getByText("5K")).toBeInTheDocument();
   });
 
   /** The row never vanishes: with capture not running the mic reads "Off", so nothing below it jumps. */
@@ -699,5 +708,261 @@ describe("Widget — transcription health (ADR-0035)", () => {
     await renderWidget(widgetProps({ state: "expanded", health: health({ state: "live" }) }));
 
     expect(screen.queryByTestId("widget-health")).not.toBeInTheDocument();
+  });
+});
+
+describe("Widget — selector rows and their popover", () => {
+  const rt = messages.en.railPopover;
+  const SECOND_DISPLAY = {
+    id: "8",
+    label: "Display 3 (3024×1964)",
+    isPrimary: true,
+    width: 1512,
+    height: 982,
+    name: "Built-in Retina Display",
+    scaleFactor: 2,
+    internal: true,
+  };
+
+  function running(over: Partial<CaptureEngineSnapshot> = {}): CaptureEngineSnapshot {
+    return {
+      captureState: { mic: "active", system: "active" },
+      micLevel: 0,
+      systemLevel: 0,
+      isRunning: true,
+      isStarting: false,
+      errors: { mic: null, system: null },
+      speakingChannels: [],
+      session: { sessionId: "s1", engineRunId: "run" },
+      micDeviceId: "usb-mic",
+      captureDisplayId: DISPLAY.id,
+      ...over,
+    };
+  }
+
+  let inputs: Array<{ kind: string; deviceId: string; label: string }>;
+  beforeEach(() => {
+    inputs = [
+      { kind: "audioinput", deviceId: "usb-mic", label: "USB Microphone" },
+      { kind: "audioinput", deviceId: "built-in", label: "MacBook Pro Microphone" },
+      { kind: "audiooutput", deviceId: "speakers", label: "Speakers" },
+    ];
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: async () => inputs,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  function installRunning(over: Partial<CaptureEngineSnapshot> = {}) {
+    const api = installFakeApi({
+      displays: [DISPLAY, SECOND_DISPLAY],
+      currentSession: {
+        sessionId: "s1",
+        profileSlug: PROFILE_SLUG,
+        settings: {
+          audioMode: "both",
+          captureDisplayId: DISPLAY.id,
+          transcriptionMode: "local-parakeet",
+          reasoningMode: "gemini",
+        },
+      },
+    });
+    vi.spyOn(captureEngine, "getSnapshot").mockReturnValue(running(over));
+    return api;
+  }
+
+  it("draws the microphone row as a popup button with the device name and a live level", async () => {
+    installRunning();
+    await renderWidget(widgetProps());
+
+    const mic = screen.getByTestId("widget-mic");
+    expect(mic.tagName).toBe("BUTTON");
+    expect(mic).toHaveAttribute("aria-haspopup", "listbox");
+    expect(mic).toHaveAttribute("aria-expanded", "false");
+    expect(within(mic).getByText("USB Microphone")).toBeInTheDocument();
+    expect(within(mic).getByRole("meter", { name: rt.micLevel })).toBeInTheDocument();
+  });
+
+  it("draws the display row with the display's name and its resolution class", async () => {
+    installRunning();
+    await renderWidget(widgetProps());
+
+    const row = screen.getByTestId("widget-display");
+    expect(row).toHaveAttribute("aria-haspopup", "listbox");
+    expect(within(row).getByText(DISPLAY.name)).toBeInTheDocument();
+    expect(within(row).getByText("5K")).toBeInTheDocument();
+  });
+
+  it("asks main to open the microphone menu with the content the popover will draw", async () => {
+    const user = userEvent.setup();
+    const api = installRunning({ micLevel: 0.5 });
+    await renderWidget(widgetProps());
+
+    await user.click(screen.getByTestId("widget-mic"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("widget-mic")).toHaveAttribute("aria-expanded", "true"),
+    );
+    expect(api.railPopoverOpens).toHaveLength(1);
+    const request = api.railPopoverOpens[0]!;
+    expect(request.anchor).toEqual({ x: 0, y: 0, width: 0, height: 0 }); // jsdom has no layout
+    expect(request.content).toEqual({
+      menu: "mic",
+      devices: [
+        { id: "usb-mic", label: "USB Microphone" },
+        { id: "built-in", label: "MacBook Pro Microphone" },
+      ],
+      selectedId: "usb-mic",
+      unavailable: null,
+      level: 0.5,
+      live: true,
+      soundSettings: true,
+    });
+  });
+
+  it("asks for the display menu with only the selection: main owns the display facts", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+
+    await user.click(screen.getByTestId("widget-display"));
+
+    expect(api.railPopoverOpens[0]!.content).toEqual({ menu: "display", selectedId: DISPLAY.id });
+  });
+
+  it("closes the menu when its own trigger is pressed again", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+
+    await user.click(screen.getByTestId("widget-mic"));
+    await user.click(screen.getByTestId("widget-mic"));
+
+    expect(api.railPopoverCloses).toEqual(["request"]);
+    expect(screen.getByTestId("widget-mic")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("stays closed when main refuses the open (the click only dismissed that menu)", async () => {
+    const user = userEvent.setup();
+    const api = installFakeApi({ displays: [DISPLAY], railPopoverOpens: false });
+    vi.spyOn(captureEngine, "getSnapshot").mockReturnValue(running());
+    await renderWidget(widgetProps());
+
+    await user.click(screen.getByTestId("widget-mic"));
+
+    expect(api.railPopoverOpens).toHaveLength(1);
+    expect(screen.getByTestId("widget-mic")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens from the keyboard with the arrow keys", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+
+    screen.getByTestId("widget-mic").focus();
+    await user.keyboard("{ArrowDown}");
+
+    expect(api.railPopoverOpens).toHaveLength(1);
+  });
+
+  it("switches the microphone when the popover reports a choice, as the old select did", async () => {
+    const api = installRunning();
+    const switchMic = vi.spyOn(captureEngine, "switchMic").mockResolvedValue(true);
+    await renderWidget(widgetProps());
+
+    act(() => api.emitRailPopoverSelected({ menu: "mic", id: "built-in" }));
+
+    expect(switchMic).toHaveBeenCalledWith("built-in");
+  });
+
+  it("switches the display when the popover reports a choice, and says so when it fails", async () => {
+    const api = installRunning();
+    const switchDisplay = vi.spyOn(captureEngine, "switchDisplay").mockResolvedValue(false);
+    await renderWidget(widgetProps());
+
+    act(() => api.emitRailPopoverSelected({ menu: "display", id: SECOND_DISPLAY.id }));
+
+    expect(switchDisplay).toHaveBeenCalledWith(SECOND_DISPLAY.id);
+    expect(await screen.findByText(t.sourceSwitchFailed)).toBeInTheDocument();
+  });
+
+  it("gives focus back to the trigger when the popover closes on Esc or a selection, not on a click elsewhere", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+    const mic = screen.getByTestId("widget-mic");
+
+    await user.click(mic);
+    mic.blur();
+    act(() => api.emitRailPopoverClosed("blur"));
+    expect(mic).not.toHaveFocus();
+    expect(mic).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(mic);
+    mic.blur();
+    act(() => api.emitRailPopoverClosed("escape"));
+    expect(mic).toHaveFocus();
+  });
+
+  it("sends the menu its new content while it stays open", async () => {
+    const user = userEvent.setup();
+    const api = installRunning({ micLevel: 0 });
+    const spy = vi.spyOn(captureEngine, "getSnapshot");
+    let rerenderWidget: () => void = () => {};
+    function Harness() {
+      const [, setTick] = useState(0);
+      rerenderWidget = () => setTick((tick) => tick + 1);
+      return <Widget {...widgetProps()} />;
+    }
+    renderWithProviders(<Harness />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await user.click(screen.getByTestId("widget-mic"));
+    expect(api.railPopoverUpdates).toHaveLength(0);
+
+    spy.mockReturnValue(running({ micLevel: 1 }));
+    act(() => rerenderWidget());
+
+    await waitFor(() => expect(api.railPopoverUpdates).toHaveLength(1));
+    const update = api.railPopoverUpdates[0]!;
+    expect(update.menu === "mic" && update.level).toBe(1);
+  });
+
+  it("offers a pinned microphone the OS no longer lists as unavailable", async () => {
+    const user = userEvent.setup();
+    const api = installRunning({ micDeviceId: "gone-mic" });
+    await renderWidget(widgetProps());
+
+    const mic = screen.getByTestId("widget-mic");
+    expect(within(mic).getByText(rt.micSaved)).toBeInTheDocument();
+    await user.click(mic);
+    const content = api.railPopoverOpens[0]!.content;
+    expect(content.menu === "mic" && content.unavailable).toEqual({ id: "gone-mic" });
+  });
+
+  it("is not a menu while capture is not using the channel: the row reads Off and cannot open", async () => {
+    installFakeApi({ displays: [DISPLAY] });
+    await renderWidget(widgetProps());
+
+    const mic = screen.getByTestId("widget-mic");
+    expect(mic).toBeDisabled();
+    expect(within(mic).getByText(t.micOff)).toBeInTheDocument();
+  });
+
+  it("closes an open menu when the rail unmounts (it collapsed or the session ended)", async () => {
+    const user = userEvent.setup();
+    const api = installRunning();
+    await renderWidget(widgetProps());
+    await user.click(screen.getByTestId("widget-mic"));
+
+    cleanup();
+
+    expect(api.railPopoverCloses).toContain("request");
   });
 });

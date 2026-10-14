@@ -3,6 +3,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { BaseApp } from "@renderer/features/base/base-app";
 import { SetupWizard } from "@renderer/features/onboarding/setup-wizard";
 import { PanelSurface } from "@renderer/features/panel-surface/panel-surface";
+import { RailPopover } from "@renderer/features/rail-popover/rail-popover";
 import { WidgetSurface } from "@renderer/features/widget-surface/widget-surface";
 import type { AppSurface } from "@shared/types";
 import { useCaptureVisibility } from "./capture-visibility-context";
@@ -12,10 +13,10 @@ import { useSettings } from "./settings-store";
 import styles from "./app.module.css";
 
 /**
- * One renderer bundle, three surfaces (spec "One renderer bundle"): each
+ * One renderer bundle, four surfaces (spec "One renderer bundle"): each
  * window passes the surface it read from its own URL (`main.tsx`), and this
  * is where that choice is made — the base app's sidebar frame (`BaseApp`),
- * the widget floating over the call, or the panel beside it.
+ * the widget floating over the call, the panel beside it, or the rail's menu.
  */
 export function App({ surface }: { surface: AppSurface }) {
   const t = useTranslations();
@@ -84,6 +85,18 @@ export function App({ surface }: { surface: AppSurface }) {
       <div className={styles.shell}>
         <TranslatedErrorBoundary>
           <WidgetSurface />
+        </TranslatedErrorBoundary>
+      </div>
+    );
+  }
+
+  // The rail's microphone and display menus: a small window of their own beside
+  // the rail. No banners, no onboarding — it is a menu, not a surface.
+  if (surface === "popover") {
+    return (
+      <div className={styles.shell}>
+        <TranslatedErrorBoundary>
+          <RailPopover />
         </TranslatedErrorBoundary>
       </div>
     );
