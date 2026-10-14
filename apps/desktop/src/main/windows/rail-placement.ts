@@ -157,6 +157,39 @@ export function resolveActiveDisplay(
   );
 }
 
+/** The selector popover's width: the design's own 316px, wider than the 280px rail it hangs beside. */
+export const POPOVER_WIDTH = 316;
+
+/** Gap between the rail and the popover beside it. */
+export const POPOVER_GAP = 10;
+
+/**
+ * Where a selector popover goes: beside the rail, toward the interior of the
+ * display — left of a right-edge rail, right of a left-edge one — a 10px gap
+ * away, with its top on the trigger row's top, then moved back inside the work
+ * area if it would hang off the bottom or top. `rail` and `anchor` are in
+ * screen coordinates (the caller adds the rail window's origin to the trigger
+ * rectangle the renderer measured). A popover taller than the work area is
+ * capped to it and its content scrolls.
+ */
+export function popoverBounds(
+  rail: Rect,
+  side: RailSide,
+  anchor: Rect,
+  workArea: Rect,
+  height: number,
+): Rect {
+  const cappedHeight = Math.min(Math.max(1, Math.round(height)), workArea.height);
+  const width = Math.min(POPOVER_WIDTH, workArea.width);
+  const x = side === "right" ? rail.x - POPOVER_GAP - width : rail.x + rail.width + POPOVER_GAP;
+  return {
+    x: clamp(x, workArea.x, workArea.x + workArea.width - width),
+    y: clamp(anchor.y, workArea.y, workArea.y + workArea.height - cappedHeight),
+    width,
+    height: cappedHeight,
+  };
+}
+
 export type NudgeDirection = "up" | "down" | "left" | "right";
 
 /**

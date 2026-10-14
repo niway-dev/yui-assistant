@@ -40,6 +40,13 @@ import type {
   SessionSettings,
   SessionSummary,
 } from "./session";
+import type {
+  RailPopoverCloseReason,
+  RailPopoverContent,
+  RailPopoverOpenRequest,
+  RailPopoverSelection,
+  RailPopoverState,
+} from "./rail-popover";
 import type { PanelTab, RailSide, SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent, ThreadNavigateAction } from "./thread";
@@ -365,6 +372,34 @@ export interface DesktopApi {
     reportTab(tab: PanelTab): Promise<void>;
     getTab(): Promise<PanelTab>;
     onTabChanged(listener: (tab: PanelTab) => void): () => void;
+  };
+  /**
+   * The rail's microphone and screenshot-display menus, drawn in a small
+   * protected window of their own beside the rail (spec: the rail window is
+   * too narrow to hold them and a native menu is not capture-protected).
+   * The rail's renderer owns the data and sends it; main owns where the
+   * window goes, so the rail only reports its trigger row's rectangle.
+   */
+  railPopover: {
+    /** Rail: open the menu beside the trigger. `false` when the click only dismissed that same menu a moment ago, so the trigger stays closed. */
+    open(request: RailPopoverOpenRequest): Promise<boolean>;
+    /** Rail: the open menu's content changed. */
+    update(content: RailPopoverContent): Promise<void>;
+    /** Rail or popover: close it. */
+    close(reason?: "escape" | "request"): Promise<void>;
+    /** Popover: the state to draw now, `null` while closed. */
+    getState(): Promise<RailPopoverState | null>;
+    onState(listener: (state: RailPopoverState | null) => void): () => void;
+    /** Popover: its content's height in CSS pixels. */
+    reportHeight(height: number): Promise<void>;
+    /** Popover: a row was chosen. */
+    select(selection: RailPopoverSelection): Promise<void>;
+    /** Rail: a row was chosen in the popover. */
+    onSelected(listener: (selection: RailPopoverSelection) => void): () => void;
+    /** Rail: the popover is gone, and why. */
+    onClosed(listener: (reason: RailPopoverCloseReason) => void): () => void;
+    /** Popover: opens the OS sound settings. */
+    openSoundSettings(): Promise<void>;
   };
   /**
    * The session's checklist: the profile's lines plus the reminders added

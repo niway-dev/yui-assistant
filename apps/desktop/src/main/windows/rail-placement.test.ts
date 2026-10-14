@@ -6,6 +6,9 @@ import {
   nudgePlacement,
   pickDisplay,
   placementFor,
+  POPOVER_GAP,
+  POPOVER_WIDTH,
+  popoverBounds,
   RAIL_MIN_HEIGHT,
   remember,
   resolveActiveDisplay,
@@ -210,5 +213,85 @@ describe("isProgrammaticMove", () => {
 
   it("is the person's anywhere else, once the grace period has passed", () => {
     expect(isProgrammaticMove({ x: 400, y: 300 }, { x: 10, y: 20 }, 1000)).toBe(false);
+  });
+});
+
+describe("popoverBounds", () => {
+  const WORK_AREA = { x: 0, y: 25, width: 1920, height: 1055 };
+
+  it("pins the popover's size to the design's", () => {
+    expect(POPOVER_WIDTH).toBe(316);
+    expect(POPOVER_GAP).toBe(10);
+  });
+
+  it("goes left of a right-edge rail, 10px away, with its top on the trigger's top", () => {
+    const rail = { x: 1640, y: 95, width: 280, height: 620 };
+    const anchor = { x: 1652, y: 440, width: 256, height: 48 };
+    expect(popoverBounds(rail, "right", anchor, WORK_AREA, 280)).toEqual({
+      x: 1640 - 10 - 316,
+      y: 440,
+      width: 316,
+      height: 280,
+    });
+  });
+
+  it("goes right of a left-edge rail", () => {
+    const rail = { x: 0, y: 95, width: 280, height: 620 };
+    const anchor = { x: 12, y: 440, width: 256, height: 48 };
+    expect(popoverBounds(rail, "left", anchor, WORK_AREA, 280)).toEqual({
+      x: 280 + 10,
+      y: 440,
+      width: 316,
+      height: 280,
+    });
+  });
+
+  it("is lifted back inside the work area when the trigger is near the bottom", () => {
+    const rail = { x: 1640, y: 95, width: 280, height: 900 };
+    const anchor = { x: 1652, y: 900, width: 256, height: 48 };
+    const bounds = popoverBounds(rail, "right", anchor, WORK_AREA, 300);
+    expect(bounds.y + bounds.height).toBe(WORK_AREA.y + WORK_AREA.height);
+    expect(bounds.y).toBe(780);
+  });
+
+  it("never rises above the top of the work area", () => {
+    const rail = { x: 1640, y: 0, width: 280, height: 400 };
+    const anchor = { x: 1652, y: 5, width: 256, height: 48 };
+    expect(popoverBounds(rail, "right", anchor, WORK_AREA, 200).y).toBe(25);
+  });
+
+  it("is capped to the work area's height when its content is taller", () => {
+    const rail = { x: 1640, y: 95, width: 280, height: 620 };
+    const anchor = { x: 1652, y: 440, width: 256, height: 48 };
+    const bounds = popoverBounds(rail, "right", anchor, WORK_AREA, 5000);
+    expect(bounds.height).toBe(WORK_AREA.height);
+    expect(bounds.y).toBe(WORK_AREA.y);
+  });
+
+  it("stays inside the work area horizontally on a screen too narrow to clear the rail", () => {
+    const narrow = { x: 0, y: 0, width: 500, height: 800 };
+    const rail = { x: 220, y: 70, width: 280, height: 600 };
+    const bounds = popoverBounds(
+      rail,
+      "right",
+      { x: 232, y: 300, width: 256, height: 48 },
+      narrow,
+      200,
+    );
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(500);
+  });
+
+  it("honours a second display's own origin", () => {
+    const second = { x: 1920, y: 0, width: 1920, height: 1080 };
+    const rail = { x: 1920, y: 70, width: 280, height: 600 };
+    const bounds = popoverBounds(
+      rail,
+      "left",
+      { x: 1932, y: 300, width: 256, height: 48 },
+      second,
+      200,
+    );
+    expect(bounds.x).toBe(1920 + 280 + 10);
   });
 });

@@ -34,6 +34,8 @@ import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { SessionChecklistStore } from "./checklist/session-checklist-store";
 import { registerChecklistIpc } from "./ipc/checklist.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
+import { registerRailPopoverIpc } from "./ipc/rail-popover.ipc";
+import { shouldEnableContentProtection } from "./overlay/content-protection-gate";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
@@ -67,6 +69,8 @@ import { loadRenderer } from "./windows/load-renderer";
 import { registerMainWindow } from "./windows/main-window";
 import { dockPanelBounds, PANEL_DEFAULT_SIZE, registerPanelWindow } from "./windows/panel-window";
 import { createRailController } from "./windows/rail-controller";
+import { createRailPopover } from "./windows/rail-popover-controller";
+import { createPopoverWindow } from "./windows/rail-popover-window";
 import {
   resolveActiveDisplay,
   resolveRailBounds,
@@ -680,6 +684,48 @@ async function bootstrap(): Promise<void> {
     onPanelMovedChanged: (moved) => panelIpc.broadcastMoved(moved),
   });
 
+  // The rail's microphone and screenshot-display menus: one small protected
+  // window, created the first time a menu opens. The rail is too narrow to
+  // hold them and a native menu is not capture-protected, so they are a
+  // window of their own beside it (`windows/rail-popover-controller.ts`).
+  const railPopover = createRailPopover({
+    rail: {
+      getBounds: () => overlay.window.getBounds(),
+      isDestroyed: () => overlay.window.isDestroyed(),
+      focus: () => overlay.window.focus(),
+      send: (channel, payload) => {
+        if (!overlay.window.isDestroyed()) overlay.window.webContents.send(channel, payload);
+      },
+      on: (event, listener) => {
+        if (event === "move") overlay.window.on("move", listener);
+        else overlay.window.on("resize", listener);
+      },
+    },
+    screen,
+    createHost: (onBlur) =>
+      createPopoverWindow({
+        preloadPath,
+        ...(process.platform === "linux" ? { icon } : {}),
+        loadRenderer: loadFor("popover"),
+        isQuitting: () => quitting,
+        onBlur,
+      }),
+    getSide: () => rail.side,
+    baseProtectionEnabled: shouldEnableContentProtection({ isPackaged: app.isPackaged }),
+    platform: process.platform,
+    openSoundSettings: () =>
+      void shell.openExternal("x-apple.systempreferences:com.apple.Sound-Settings.extension"),
+  });
+  registerRailPopoverIpc({
+    open: (request) => railPopover.open(request),
+    update: (content) => railPopover.update(content),
+    close: (reason) => railPopover.close(reason),
+    select: (selection) => railPopover.select(selection),
+    reportHeight: (height) => railPopover.reportHeight(height),
+    getState: () => railPopover.getState(),
+    openSoundSettings: () => railPopover.openSoundSettings(),
+  });
+
   // The renderer log bridge (spec 2026-09-12 §3.4, ADR-0013): maps a
   // forwarded record's sending `WebContents` to the surface that owns it, so
   // `origin` names the real window rather than trusting the renderer's own
@@ -746,12 +792,12 @@ async function bootstrap(): Promise<void> {
   // launch (`second-instance`, subscribed at module load).
   activateApp = () => router.activate();
 
-  // All three windows, deliberately: the debug/demo capture-visibility
+  // Every window, the selector popover included: the debug/demo capture-visibility
   // override is app-wide, so it must never leave one window exposed while
   // the others stay protected.
   const overlayIpc = registerOverlayIpc({
     session: overlay,
-    protectedWindows: [mainWindow, overlay, panel],
+    protectedWindows: [mainWindow, overlay, panel, railPopover],
   });
   const sessionWindowIpc = registerSessionWindowIpc({
     // Sizes the rail's window to whatever state its renderer now reports and
@@ -846,6 +892,7 @@ async function bootstrap(): Promise<void> {
     },
     onClosed: () => {
       sessionDisplay.clear();
+      railPopover.close("session-ended");
       router.onSessionClosed();
     },
   });

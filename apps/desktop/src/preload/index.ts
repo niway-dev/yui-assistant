@@ -25,6 +25,11 @@ import {
   type LogRecord,
   type PanelTab,
   type PermissionKind,
+  type RailPopoverCloseReason,
+  type RailPopoverContent,
+  type RailPopoverOpenRequest,
+  type RailPopoverSelection,
+  type RailPopoverState,
   type RailSide,
   type RecapGenerateRequest,
   type RecapStreamEvent,
@@ -313,6 +318,36 @@ const api: DesktopApi = {
       ipcRenderer.on(IPC_CHANNELS.panelTabChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.panelTabChanged, handler);
     },
+  },
+  railPopover: {
+    open: (request: RailPopoverOpenRequest) =>
+      ipcRenderer.invoke(IPC_CHANNELS.railPopoverOpen, request),
+    update: (content: RailPopoverContent) =>
+      ipcRenderer.invoke(IPC_CHANNELS.railPopoverUpdate, content),
+    close: (reason?: "escape" | "request") =>
+      ipcRenderer.invoke(IPC_CHANNELS.railPopoverClose, reason),
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.railPopoverGetState),
+    onState: (listener: (state: RailPopoverState | null) => void) => {
+      const handler = (_event: unknown, state: RailPopoverState | null): void => listener(state);
+      ipcRenderer.on(IPC_CHANNELS.railPopoverState, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.railPopoverState, handler);
+    },
+    reportHeight: (height: number) =>
+      ipcRenderer.invoke(IPC_CHANNELS.railPopoverReportHeight, height),
+    select: (selection: RailPopoverSelection) =>
+      ipcRenderer.invoke(IPC_CHANNELS.railPopoverSelect, selection),
+    onSelected: (listener: (selection: RailPopoverSelection) => void) => {
+      const handler = (_event: unknown, selection: RailPopoverSelection): void =>
+        listener(selection);
+      ipcRenderer.on(IPC_CHANNELS.railPopoverSelected, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.railPopoverSelected, handler);
+    },
+    onClosed: (listener: (reason: RailPopoverCloseReason) => void) => {
+      const handler = (_event: unknown, reason: RailPopoverCloseReason): void => listener(reason);
+      ipcRenderer.on(IPC_CHANNELS.railPopoverClosed, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.railPopoverClosed, handler);
+    },
+    openSoundSettings: () => ipcRenderer.invoke(IPC_CHANNELS.railPopoverOpenSoundSettings),
   },
   checklist: {
     get: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.checklistGet, sessionId),

@@ -277,6 +277,26 @@ export const IPC_CHANNELS = {
   panelGetTab: "panel:get-tab",
   /** main -> all windows: the panel's tab changed. */
   panelTabChanged: "panel:tab-changed",
+  /** renderer (rail) -> main: open the selector popover for a menu, beside this trigger row. Answers `false` when the click only dismissed that same menu a moment ago. */
+  railPopoverOpen: "rail-popover:open",
+  /** renderer (rail) -> main: the open menu's content changed (a new level, a device came or went). */
+  railPopoverUpdate: "rail-popover:update",
+  /** renderer (rail or popover) -> main: close the popover. */
+  railPopoverClose: "rail-popover:close",
+  /** renderer (popover) -> main: the state to draw, read once on mount; after that follow `rail-popover:state`. */
+  railPopoverGetState: "rail-popover:get-state",
+  /** main -> popover window only: the state to draw changed. */
+  railPopoverState: "rail-popover:state",
+  /** renderer (popover) -> main: how tall its content is, so main can size the window and show it. */
+  railPopoverReportHeight: "rail-popover:report-height",
+  /** renderer (popover) -> main: a row was chosen. Main relays it to the rail and closes the popover. */
+  railPopoverSelect: "rail-popover:select",
+  /** main -> rail window only: a row was chosen in the popover. */
+  railPopoverSelected: "rail-popover:selected",
+  /** main -> rail window only: the popover went away, and why. */
+  railPopoverClosed: "rail-popover:closed",
+  /** renderer (popover) -> main: open the OS sound settings (macOS). */
+  railPopoverOpenSoundSettings: "rail-popover:open-sound-settings",
   /** renderer -> main: the session's checklist, seeded from the profile on first read. `null` for a session that does not exist. */
   checklistGet: "checklist:get",
   /** renderer -> main: flips one item's done state; items never move. */
