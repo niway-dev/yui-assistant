@@ -1,30 +1,47 @@
-import type { MessageKey } from "@invisible-assistant/i18n";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
-import { useEffect } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
-  Camera,
-  ChevronDown,
+  ArrowUpRight,
   ChevronRight,
-  ChevronUp,
+  ChevronsLeft,
+  ChevronsRight,
+  Eye,
+  GripHorizontal,
   GripVertical,
-  PanelRight,
+  ListChecks,
+  Loader,
+  MousePointer2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Pause,
+  PhoneOff,
   Play,
-  Square,
+  Radio,
+  Scan,
+  ShieldCheck,
+  Sparkles,
+  TriangleAlert,
+  type LucideIcon,
 } from "lucide-react";
 import { Meter } from "@renderer/features/capture/meter";
-import { DisplayPicker, MicPicker } from "@renderer/features/capture/source-picker";
 import { useCapture } from "@renderer/features/capture/use-capture";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { useSession } from "@renderer/features/session/session-context";
-import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import {
   HEALTH_ACTION_KEY,
   HEALTH_REASON_KEY,
   lostSeconds,
 } from "@renderer/features/transcription/health-copy";
-import type { AudioMode, HealthAction, TranscriptionHealth, WidgetState } from "@shared/types";
+import type {
+  CaptureChannelState,
+  HealthAction,
+  RailSide,
+  TranscriptionHealth,
+  WidgetState,
+} from "@shared/types";
 import {
   deriveSessionStatusKind,
   SESSION_STATUS_YUI_STATE,
@@ -32,14 +49,18 @@ import {
   type SessionStatusKind,
 } from "./session-status";
 import { useAskWidgetStatus } from "./use-ask-widget-status";
+import { useCaptureFlash } from "./use-capture-flash";
 import { useContentHeight } from "./use-content-height";
-import { useDisplayLabel } from "./use-display-label";
 import { useProfileSummary } from "./use-profile-summary";
+import { RailSelectors } from "./rail-selectors";
 import styles from "./widget.module.css";
 
 export interface WidgetProps {
+  /** `collapsed` is the design's Slim rail, `expanded` the full one. Explicit (a button), never on hover. */
   state: WidgetState;
   onToggleState(): void;
+  /** The display edge the rail is flush to: it rounds only its inner corners and points its icons from it. */
+  side: RailSide;
   paused: boolean;
   onPause(): void;
   onResume(): void;
@@ -65,98 +86,78 @@ export interface WidgetProps {
   panelShortcut: string;
   onCapture(): void;
   onOpenProfile(): void;
+  /** The protection-off block's "Open Settings": brings the base app forward, the session keeps running. */
+  onOpenSettings(): void;
   /**
-   * How tall the expanded card's content measures, reported whenever it
-   * changes so main can size the window to it. Absent in tests, where there is
-   * no layout to measure.
+   * Ask runs immediately with the call as context — the same path as the
+   * `askAboutTheCall` shortcut — and shows the panel.
+   */
+  onAsk(): void;
+  /** Display form of the configured `askAboutTheCall` accelerator. */
+  askShortcut: string;
+  /**
+   * The checklist's progress, or `null` while it is not known. The one seam
+   * the count comes through (`use-rail-checklist.ts`): the rail renders
+   * `{ done, total }` and does not care which checklist it came from.
+   */
+  checklist: { done: number; total: number } | null;
+  /** The panel is showing and is on its Checklist tab: the row highlights. */
+  checklistActive: boolean;
+  /** Shows the panel and selects its Checklist tab. */
+  onShowChecklist(): void;
+  /**
+   * How tall the rail's content measures, reported whenever it changes so
+   * main can size the window to it, in both states. Absent in tests, where
+   * there is no layout to measure.
    */
   onContentHeight?: (height: number) => void;
   /**
    * The two window states the other surfaces render as a banner across the
    * bottom: content protection deliberately suspended (ADR-0008) and
-   * click-through on.
-   *
-   * This window is the doc's 52px bar and nothing else, so a strip would
-   * either cover the controls or push them out of the window — and it is the
-   * surface a demo recording is most likely to be pointed at, so dropping the
-   * indicator was not an option either. It shows as a small badge instead
-   * (`ExposureBadge`), deliberately not as a coloured shell edge: this is the
-   * mode you are in while hunting visual defects, and an edge is the one thing
-   * that makes the edges impossible to judge.
+   * click-through on. The rail has no strip to spare, so it says both in
+   * chips, and says the first one loudly (a red block, a red edge) because it
+   * is a privacy statement.
    */
   exposure?: { captureVisible: boolean; clickThrough: boolean };
+  /**
+   * Set for a few seconds after the session ends: the rail shows its
+   * "Session ended" card instead of its controls. `elapsed` is the reading
+   * frozen at the end (the live timer has gone back to zero by then).
+   */
+  ended?: { elapsed: string } | null;
 }
-
-type ExposureState = "capture-visible" | "click-through";
-
-/**
- * Which state the widget reports, when both can be true at once.
- * Capture-visible wins: one is about who can see this window, the other about
- * where clicks land, and only the first is a privacy statement.
- */
-function exposureState(exposure: WidgetProps["exposure"]): ExposureState | undefined {
-  if (exposure?.captureVisible) return "capture-visible";
-  if (exposure?.clickThrough) return "click-through";
-  return undefined;
-}
-
-const EXPOSURE_LABEL_KEY: Record<ExposureState, MessageKey> = {
-  "capture-visible": "widget.badgeVisible",
-  "click-through": "widget.badgeClickThrough",
-};
-
-/**
- * A badge, not a coloured edge. The edge was the first answer and it was the
- * wrong one: capture-visible is the mode you are in *while looking for visual
- * defects*, and a red rectangle around the whole shell is precisely what makes
- * the shell impossible to judge. This says the same thing and leaves the
- * design alone.
- */
-function ExposureBadge({ state }: { state: ExposureState | undefined }) {
-  const t = useTranslations();
-  if (!state) return null;
-  return (
-    <span className={styles.exposureBadge} data-exposure={state} data-testid="widget-exposure">
-      {t(EXPOSURE_LABEL_KEY[state])}
-    </span>
-  );
-}
-
-/** The session's audio mode, named for the person rather than for the setting. */
-const CHANNEL_MODE_KEY: Record<AudioMode, MessageKey> = {
-  both: "widget.channelsBoth",
-  microphone: "widget.channelsMic",
-  system: "widget.channelsSystem",
-};
 
 /**
  * The one region the OS window can be dragged by (spec "The session
  * surface"). `-webkit-app-region: drag` appears in exactly one CSS rule,
  * `.dragHandle`; every control carries `.noDrag` so a click on a button is a
- * click, not the start of a window move.
+ * click, not the start of a window move. Dropping the rail anywhere snaps it
+ * to the nearest display edge (main, `rail-controller.ts`).
  */
-function DragHandle() {
+function DragHandle({ horizontal = false }: { horizontal?: boolean }) {
+  const Icon = horizontal ? GripHorizontal : GripVertical;
   return (
-    <div className={styles.dragHandle} data-testid="widget-drag-handle" aria-hidden="true">
-      <GripVertical className={styles.dragIcon} />
+    <div
+      className={[styles.dragHandle, horizontal && styles.dragHandleSlim].filter(Boolean).join(" ")}
+      data-testid="widget-drag-handle"
+      aria-hidden="true"
+    >
+      <Icon className={styles.dragIcon} />
     </div>
   );
 }
 
 /**
  * Yui, her status dot and the short label beside it — one control (spec
- * "Yui becomes the session's status indicator"), replacing the bare
- * `stopCount` that used to be the only account of "what is happening right
- * now" on the bar.
+ * "Yui becomes the session's status indicator").
  *
  * A click always means "show me what that is": it opens the panel when it
  * is not already showing, and does nothing when it is — Yui is never the
  * control that hides the panel, only the one that offers to open it.
  *
- * `aria-label`/`title` carry the fuller context the bare number used to
- * give (e.g. how many segments are transcribing); the visible label stays
- * short, in a `role="status"`/`aria-live="polite"` span so a screen reader
- * hears every change without anyone having to refocus it.
+ * `aria-label`/`title` carry the fuller context (e.g. how many segments are
+ * transcribing); the visible label stays short, in a `role="status"`/
+ * `aria-live="polite"` span so a screen reader hears every change.
  */
 function SessionStatus({
   kind,
@@ -175,9 +176,6 @@ function SessionStatus({
     <button
       type="button"
       className={[styles.noDrag, styles.statusButton].join(" ")}
-      // `data-status` is this control's own state, queried directly by tests
-      // rather than through a CSS module class name — the dot's colour is
-      // the stylesheet's business, but "which status is showing" is not.
       data-testid="widget-status"
       data-status={kind}
       aria-label={ariaLabel}
@@ -201,34 +199,76 @@ function SessionStatus({
   );
 }
 
-/**
- * The recording dot, the elapsed time and — expanded only — which channels
- * the session is listening to. `data-paused` is what makes "paused" visible
- * as state rather than only as a word, the same way the meters distinguish
- * "off" from "active but silent".
- */
-function Timer({
+/** Slim: the status as one 28px glyph — the label lives in its name, since the rail is 60px wide. */
+const SLIM_GLYPH: Partial<Record<SessionStatusKind, LucideIcon>> = {
+  paused: Pause,
+  degraded: TriangleAlert,
+  down: TriangleAlert,
+  recovering: TriangleAlert,
+  failed: TriangleAlert,
+  stopped: TriangleAlert,
+};
+
+function SlimStatus({
+  kind,
+  label,
+  ariaLabel,
+  panelVisible,
+  onOpenPanel,
+}: {
+  kind: SessionStatusKind;
+  label: string;
+  ariaLabel: string;
+  panelVisible: boolean;
+  onOpenPanel(): void;
+}) {
+  const Glyph = SLIM_GLYPH[kind] ?? Radio;
+  return (
+    <button
+      type="button"
+      className={[styles.noDrag, styles.slimGlyph].join(" ")}
+      data-testid="widget-status"
+      data-status={kind}
+      aria-label={ariaLabel}
+      title={label}
+      onClick={() => {
+        if (!panelVisible) onOpenPanel();
+      }}
+    >
+      <Glyph size={14} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** The elapsed reading, mono. `data-paused` makes "paused" state and not only a word. */
+function Elapsed({
   elapsed,
   paused,
-  channelMode,
-  large = false,
+  slim = false,
 }: {
   elapsed: string;
   paused: boolean;
-  channelMode?: string;
-  /** The expanded card gives the reading its own line, at 22px (doc §7.2). */
-  large?: boolean;
+  slim?: boolean;
 }) {
-  const t = useTranslations();
   return (
-    <div className={styles.timer} data-testid="widget-timer" data-paused={paused || undefined}>
-      <span className={styles.dot} aria-hidden="true" />
-      <span className={[styles.elapsed, large && styles.elapsedLarge].filter(Boolean).join(" ")}>
-        {elapsed}
-      </span>
-      {paused && <span className={styles.pausedTag}>{t("widget.paused")}</span>}
-      {channelMode && <span className={styles.channelMode}>{channelMode}</span>}
-    </div>
+    <span
+      className={[styles.elapsed, slim && styles.elapsedSlim].filter(Boolean).join(" ")}
+      data-testid="widget-timer"
+      data-paused={paused || undefined}
+    >
+      {elapsed}
+    </span>
+  );
+}
+
+/** A rail button: plain element, fully styled here, so nothing about it depends on another stylesheet's order. */
+function RailButton({ className, ...props }: ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      className={[styles.noDrag, className].filter(Boolean).join(" ")}
+      {...props}
+    />
   );
 }
 
@@ -236,190 +276,230 @@ function PauseControl({
   paused,
   onPause,
   onResume,
-  iconOnly,
 }: {
   paused: boolean;
   onPause(): void;
   onResume(): void;
-  iconOnly: boolean;
 }) {
   const t = useTranslations();
   const label = paused ? t("widget.resume") : t("widget.pause");
   return (
-    <Button
+    <RailButton
       // Pause is loud (doc §7.3): while paused, the button that resumes takes
-      // the brand fill, so the state cannot be mistaken for a glitch — and a
-      // glitch cannot be mistaken for a pause.
-      variant={paused ? "primary" : "ghost"}
-      iconOnly={iconOnly}
-      className={styles.noDrag}
+      // the brand fill, so the state cannot be mistaken for a glitch.
+      className={[styles.squareButton, paused && styles.resumeButton].filter(Boolean).join(" ")}
       aria-label={label}
+      title={label}
       onClick={paused ? onResume : onPause}
     >
-      {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
-      {!iconOnly && label}
-    </Button>
+      {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+    </RailButton>
   );
 }
 
 /**
- * Stop closes the session, so it carries the pending-work count in its own
- * accessible name — the warning Plan 1 put on the base app's Close button,
- * moved onto the control that now does the closing (spec "Pause and Stop").
- *
- * It used to also show the count inline, on the button itself, while
- * collapsed. That context now lives on Yui's status label instead (spec
- * "Yui becomes the session's status indicator": "a bare number without
- * context is useless"), so Stop stays a plain icon button in both states —
- * its name still says exactly what pressing it would discard.
+ * End session closes the session, so it carries the pending-work count in its
+ * own accessible name (spec "Pause and Stop") — the context the bare number
+ * used to give, on the control that does the closing.
  */
-function StopControl({
-  processing,
-  onStop,
-  iconOnly,
-}: {
-  processing: number;
-  onStop(): void;
-  iconOnly: boolean;
-}) {
+function StopControl({ processing, onStop }: { processing: number; onStop(): void }) {
   const t = useTranslations();
   const label = processing > 0 ? t("widget.stopPending", { count: processing }) : t("widget.stop");
   return (
-    <Button
-      variant="danger"
-      iconOnly={iconOnly}
-      className={styles.noDrag}
+    <RailButton
+      className={[styles.squareButton, styles.endButton].join(" ")}
       aria-label={label}
+      title={label}
       onClick={onStop}
     >
-      <Square size={13} fill="currentColor" aria-hidden="true" />
-      {!iconOnly && label}
-    </Button>
+      <PhoneOff size={14} aria-hidden="true" />
+    </RailButton>
   );
 }
 
 /**
- * The one action the widget can genuinely complete on its own — it takes the
- * shot and opens the panel on Answers with it attached — so it is the one
- * control here that carries a fill (doc §7.4). Pink, not the brand violet:
- * Capture is the one control that does something to your screen, and pink is
- * the Chicha accent that means exactly that. An `Ask` button beside it could
- * not ask anything: there is no question until something is typed.
+ * The inline "End this session?" block under the controls. End is the one
+ * button on the rail that cannot be undone, so it asks first, in place: no
+ * dialog window, the rail simply grows (`useContentHeight`).
+ *
+ * Focus lands on "Keep going", so a stray Enter cancels instead of ending the
+ * call; Esc cancels too. The global end-session shortcut, if any, is
+ * deliberate and does not come through here.
  */
-function CaptureControl({
-  onCapture,
-  fullWidth,
-}: {
-  onCapture(): void;
-  /** The expanded card gives it the whole row; the collapsed bar sizes it to its label. */
-  fullWidth: boolean;
-}) {
+function EndConfirm({ onKeepGoing, onEnd }: { onKeepGoing(): void; onEnd(): void }) {
   const t = useTranslations();
-  const label = t("widget.capture");
-  return (
-    <Button
-      variant="screen"
-      className={[styles.noDrag, fullWidth && styles.captureButton].filter(Boolean).join(" ")}
-      aria-label={label}
-      onClick={onCapture}
-    >
-      <Camera size={15} aria-hidden="true" />
-      {label}
-    </Button>
-  );
-}
+  const keepGoingRef = useRef<HTMLButtonElement>(null);
+  const keepGoingHandler = useRef(onKeepGoing);
+  keepGoingHandler.current = onKeepGoing;
 
-function PanelToggle({
-  panelVisible,
-  onTogglePanel,
-  shortcut,
-  iconOnly,
-}: {
-  panelVisible: boolean;
-  onTogglePanel(): void;
-  shortcut: string;
-  iconOnly: boolean;
-}) {
-  const t = useTranslations();
-  const label = panelVisible ? t("widget.hidePanel") : t("widget.showPanel");
-  return (
-    <Button
-      variant={iconOnly ? "ghost" : "secondary"}
-      iconOnly={iconOnly}
-      className={[styles.noDrag, !iconOnly && styles.panelButton].filter(Boolean).join(" ")}
-      // No `aria-pressed`: the label already changes with the state, and a
-      // toggle button that both renames itself and reports "pressed" says the
-      // same thing twice, in opposite directions.
-      aria-label={label}
-      onClick={onTogglePanel}
-    >
-      {iconOnly ? (
-        <PanelRight size={15} aria-hidden="true" />
-      ) : (
-        <>
-          <span>{label}</span>
-          <kbd className={styles.shortcut}>{shortcut}</kbd>
-        </>
-      )}
-    </Button>
-  );
-}
+  useEffect(() => {
+    keepGoingRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") keepGoingHandler.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
-function StateToggle({ collapsed, onToggleState }: { collapsed: boolean; onToggleState(): void }) {
-  const t = useTranslations();
-  const label = collapsed ? t("widget.expand") : t("widget.collapse");
   return (
-    <Button
-      variant="ghost"
-      iconOnly
-      className={styles.noDrag}
-      aria-label={label}
-      aria-expanded={!collapsed}
-      onClick={onToggleState}
+    <div
+      className={styles.endConfirm}
+      role="alertdialog"
+      aria-labelledby="widget-end-title"
+      aria-describedby="widget-end-text"
+      data-testid="widget-end-confirm"
     >
-      {collapsed ? (
-        <ChevronDown size={15} aria-hidden="true" />
-      ) : (
-        <ChevronUp size={15} aria-hidden="true" />
-      )}
-    </Button>
-  );
-}
-
-/**
- * The bar the person looks at during the call (spec "Widget — collapsed" and
- * "Widget — expanded"). One component with two states, because the two are
- * the same controls at two densities — the collapsed bar is every action as a
- * glyph, the expanded card is the same actions plus what the session is
- * running on: its profile, its channels, its levels, its screen.
- *
- * The window resizes to whichever state is shown; the sizes live in main
- * (`SESSION_WINDOW_SIZES`) and follow the layout this widget's owner reports,
- * so nothing here measures or positions the window itself.
- *
- * There is no Ask button. It promised something the app does not do — there
- * is no answer without a typed question — so its real meaning was "open the
- * panel and let me type", which is what the panel toggle beside it already
- * says honestly. The panel is a separate window now, so a press here could
- * not have put a caret in it anyway. The composer's own Ask, inside the
- * panel, is untouched (spec "The widget's controls").
- *
- * Everything that is *state of the session* comes from hooks, not props —
- * profile, channel mode, display and the two live levels — while everything
- * that is *an action or a layout decision* is a prop, so the session surface
- * stays the one place that wires them to capture and to main.
- */
-/** The microphone the session captures, switchable while it runs. */
-function MicRow() {
-  const t = useTranslations();
-  const { isRunning, captureState } = useCapture();
-  if (!isRunning || captureState.mic === "available") return null;
-  return (
-    <div className={styles.row} data-testid="widget-mic">
-      <div className={styles.rowLabel}>{t("widget.sourceMic")}</div>
-      <div className={styles.rowValue}>
-        <MicPicker />
+      <div className={styles.endConfirmTitle} id="widget-end-title">
+        {t("widget.endConfirmTitle")}
       </div>
+      <div className={styles.endConfirmText} id="widget-end-text">
+        {t("widget.endConfirmText")}
+      </div>
+      <div className={styles.endConfirmActions}>
+        <RailButton
+          ref={keepGoingRef}
+          className={[styles.endConfirmButton, styles.endKeepGoing].join(" ")}
+          onClick={onKeepGoing}
+        >
+          {t("widget.endKeepGoing")}
+        </RailButton>
+        <RailButton
+          className={[styles.endConfirmButton, styles.endConfirmAction].join(" ")}
+          onClick={onEnd}
+        >
+          {t("widget.endConfirmAction")}
+        </RailButton>
+      </div>
+    </div>
+  );
+}
+
+/** What the rail says for a few seconds once the session is over. */
+function EndedCard({ elapsed }: { elapsed: string }) {
+  const t = useTranslations();
+  return (
+    <div className={styles.endedCard} role="status" data-testid="widget-ended">
+      <div className={styles.endedHead}>
+        <YuiFace size={20} state="idle" className={styles.mascot} />
+        <span className={styles.endedTitle}>{t("widget.endedTitle")}</span>
+        <span className={styles.spacer} />
+        <span className={styles.endedElapsed} data-testid="widget-ended-elapsed">
+          {elapsed}
+        </span>
+      </div>
+      <div className={styles.endedText}>{t("widget.endedText")}</div>
+    </div>
+  );
+}
+
+/** Whether capture is hidden from a share, said as a chip. Red and loud when it is not. */
+function ProtectionChip({ visible }: { visible: boolean }) {
+  const t = useTranslations();
+  const Icon = visible ? Eye : ShieldCheck;
+  return (
+    <span
+      className={styles.chip}
+      data-testid="widget-protection"
+      data-protection={visible ? "visible" : "hidden"}
+      title={visible ? t("widget.chipVisibleTitle") : t("widget.chipHiddenTitle")}
+    >
+      <Icon size={12} aria-hidden="true" />
+      {visible ? t("widget.badgeVisible") : t("widget.chipHidden")}
+    </span>
+  );
+}
+
+/** Where clicks land: on Yui, or through her. Orthogonal to protection, and can be on at the same time. */
+function ClickThroughChip({ on }: { on: boolean }) {
+  const t = useTranslations();
+  return (
+    <span
+      className={styles.chip}
+      data-testid="widget-click-through"
+      data-click-through={on ? "on" : "off"}
+      title={on ? t("widget.chipClickThroughTitle") : t("widget.chipClicksTitle")}
+    >
+      <MousePointer2 size={12} aria-hidden="true" />
+      {on ? t("widget.chipClickThrough") : t("widget.chipClicks")}
+    </span>
+  );
+}
+
+/** Expanded: the red block that says, in the rail itself, that a share can see it. */
+function ProtectionOffBlock({ onOpenSettings }: { onOpenSettings(): void }) {
+  const t = useTranslations();
+  return (
+    <div className={styles.protectionBlock} role="status" data-testid="widget-protection-off">
+      <div className={styles.protectionHead}>
+        <span className={styles.visibleTag}>{t("widget.badgeVisible")}</span>
+        <span className={styles.protectionTitle}>{t("widget.protectionOffTitle")}</span>
+      </div>
+      <div className={styles.protectionBody}>
+        {t("widget.protectionOffBody")}{" "}
+        <button type="button" className={styles.linkButton} onClick={onOpenSettings}>
+          {t("widget.protectionOffAction")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Slim: the same statement as a 48px red block at the top of the stack. */
+function SlimProtectionBlock() {
+  const t = useTranslations();
+  return (
+    <div className={styles.slimVisible} role="status" data-testid="widget-protection-off">
+      <Eye size={13} aria-hidden="true" />
+      <span>{t("widget.badgeVisible")}</span>
+    </div>
+  );
+}
+
+type NoticeTone = "quiet" | "warn";
+
+/** A row in the notice stack: an icon, a title and text, and optionally the one action that fixes it. */
+function Notice({
+  tone,
+  icon: Icon,
+  title,
+  text,
+  extra,
+  action,
+  testId,
+  dataHealth,
+}: {
+  tone: NoticeTone;
+  icon: LucideIcon;
+  title?: string;
+  text?: string;
+  extra?: ReactNode;
+  action?: { label: string; onClick(): void };
+  testId?: string;
+  dataHealth?: string;
+}) {
+  return (
+    <div
+      className={styles.notice}
+      data-tone={tone}
+      role="status"
+      data-testid={testId}
+      data-health={dataHealth}
+    >
+      <div className={styles.noticeRow}>
+        <span className={styles.noticeIcon}>
+          <Icon size={14} aria-hidden="true" />
+        </span>
+        <div className={styles.noticeBody}>
+          {title && <div className={styles.noticeTitle}>{title}</div>}
+          {text && <div className={styles.noticeText}>{text}</div>}
+          {extra}
+        </div>
+      </div>
+      {action && (
+        <RailButton className={styles.noticeAction} onClick={action.onClick}>
+          {action.label}
+        </RailButton>
+      )}
     </div>
   );
 }
@@ -427,10 +507,10 @@ function MicRow() {
 const HEALTH_NOTICE_STATES = new Set(["down", "degraded", "recovering"]);
 
 /**
- * Expanded only: what transcription health is reporting, in plain words, and
- * the one action that fixes it. "Listening" over a dead engine is the failure
- * this exists for — the collapsed label says that something is wrong, this
- * says what and what to do.
+ * What transcription health is reporting, in plain words, and the one action
+ * that fixes it. "Listening" over a dead engine is the failure this exists for
+ * — the status label says that something is wrong, this says what and what to
+ * do.
  */
 function HealthNotice({
   health,
@@ -452,20 +532,20 @@ function HealthNotice({
       t("widget.healthTranscriptStopped", { time: formatClockTime(locale, health.lastSpeechAt) }),
     );
   }
+  const action = health.action;
   return (
-    <div
-      className={styles.health}
-      role="status"
-      data-testid="widget-health"
-      data-health={health.state}
-    >
-      <p className={styles.healthText}>{sentences.join(". ")}</p>
-      {health.action && onAction && (
-        <Button variant="ghost" className={styles.noDrag} onClick={() => onAction(health.action!)}>
-          {t(HEALTH_ACTION_KEY[health.action])}
-        </Button>
-      )}
-    </div>
+    <Notice
+      tone="warn"
+      icon={TriangleAlert}
+      text={sentences.join(". ")}
+      testId="widget-health"
+      dataHealth={health.state}
+      action={
+        action && onAction
+          ? { label: t(HEALTH_ACTION_KEY[action]), onClick: () => onAction(action) }
+          : undefined
+      }
+    />
   );
 }
 
@@ -473,18 +553,109 @@ function capitalise(text: string): string {
   return text.length > 0 ? text[0]!.toUpperCase() + text.slice(1) : text;
 }
 
+/** The slim rail's two mini meters: three bars each, scaled by the live level. */
+const MINI_SHAPE = [0.6, 1, 0.75] as const;
+
+function MiniMeter({
+  label,
+  tone,
+  state,
+  level,
+}: {
+  label: string;
+  tone: "me" | "call";
+  state: CaptureChannelState;
+  level: number;
+}) {
+  const active = state === "active";
+  const percent = active ? Math.round(Math.min(1, Math.max(0, level)) * 100) : 0;
+  return (
+    <div
+      className={styles.miniMeter}
+      data-tone={tone}
+      data-state={state}
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+    >
+      {MINI_SHAPE.map((shape, index) => (
+        <span
+          key={index}
+          className={styles.miniBar}
+          style={{
+            height: `${active ? Math.max(2, Math.round((percent / 100) * shape * 20)) : 2}px`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** The checklist's count as the rail words it: "3/12", "Empty", or nothing while unknown. */
+function checklistCount(
+  checklist: { done: number; total: number } | null,
+  emptyLabel: string,
+): string | null {
+  if (!checklist) return null;
+  return checklist.total > 0 ? `${checklist.done}/${checklist.total}` : emptyLabel;
+}
+
+function ProgressBar({ checklist }: { checklist: { done: number; total: number } | null }) {
+  if (!checklist || checklist.total === 0) return null;
+  const complete = checklist.done >= checklist.total;
+  return (
+    <span className={styles.progressTrack} aria-hidden="true">
+      <span
+        className={styles.progressFill}
+        data-complete={complete || undefined}
+        style={{ width: `${Math.round((checklist.done / checklist.total) * 100)}%` }}
+      />
+    </span>
+  );
+}
+
+/** Left-edge rails open the panel to their right and vice versa, so the icon points where the panel is. */
+function panelIcon(side: RailSide, panelVisible: boolean): LucideIcon {
+  if (side === "right") return panelVisible ? PanelLeftClose : PanelLeftOpen;
+  return panelVisible ? PanelRightClose : PanelRightOpen;
+}
+
+/**
+ * The rail the person looks at during the call: flush to a display edge, in
+ * two explicit states — Slim (60px, icons) and expanded (280px, everything).
+ * Slim ↔ expanded is a button and never hover: a rail that grows under the
+ * cursor is a rail that covers the call.
+ *
+ * The window is exactly this: main sizes it to the width of the state and the
+ * height this measures (`useContentHeight`), seats it on the edge and docks
+ * the panel beside it (`windows/rail-controller.ts`). Nothing here measures
+ * or positions the window.
+ *
+ * Everything that is *state of the session* comes from hooks, not props —
+ * profile, display and the two live levels — while everything that is *an
+ * action or a layout decision* is a prop, so the session surface stays the one
+ * place that wires them to capture and to main.
+ */
 export function Widget(props: WidgetProps) {
   const t = useTranslations();
   const { currentSession } = useSession();
   const { captureState, micLevel, systemLevel } = useCapture();
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
-  const displayLabel = useDisplayLabel(currentSession?.settings.captureDisplayId ?? null);
 
-  const collapsed = props.state === "collapsed";
-  const measureCard = useContentHeight(!collapsed, props.onContentHeight ?? (() => {}));
-  const channelMode = currentSession
-    ? t(CHANNEL_MODE_KEY[currentSession.settings.audioMode])
-    : undefined;
+  // End asks first: the button only opens the block, the block's own button
+  // runs the end flow. Closed again whenever the session is over.
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const ended = props.ended ?? null;
+  useEffect(() => {
+    if (ended) setConfirmingEnd(false);
+  }, [ended]);
+  const flash = useCaptureFlash();
+
+  const slim = props.state === "collapsed";
+  const captureVisible = props.exposure?.captureVisible === true;
+  const measure = useContentHeight(true, props.onContentHeight ?? (() => {}), props.state);
 
   // Yui's status (spec "Yui becomes the session's status indicator"): read
   // off the same `ask:chunk` broadcast every window already gets, folded
@@ -511,68 +682,105 @@ export function Widget(props: WidgetProps) {
       ? t("widget.statusTranscribingHint", { count: props.processing })
       : statusLabel;
 
-  /* The one thing the person loses by pressing Stop, next to the button that
-     does it — in both states, because Stop is in both states (spec §7). */
-  /**
-   * Expanded only. The collapsed bar is 52px of window and nothing else, and
-   * a second line of prose there does not shrink the bar — it grows past the
-   * window and gets clipped, which is worse than not showing it: a half-cut
-   * sentence under a control reads as a rendering fault, not as a warning.
-   * Collapsed carries the same fact as a count on Stop itself, and Stop's
-   * accessible name says it in full on both states.
-   */
-  const warning = props.processing > 0 && (
-    <p className={styles.warning} role="status">
-      {t("widget.stopWarning")}
-    </p>
-  );
+  const PanelIcon = panelIcon(props.side, props.panelVisible);
+  const panelLabel = props.panelVisible ? t("widget.hidePanel") : t("widget.showPanel");
+  const panelTip = `${panelLabel} ${props.panelShortcut}`;
+  const askLabel = t("widget.askAboutTheCall");
+  const count = checklistCount(props.checklist, t("widget.checklistEmpty"));
 
-  if (collapsed) {
+  const rootProps = {
+    ref: measure,
+    className: styles.rail,
+    "data-testid": "widget",
+    "data-state": props.state,
+    "data-side": props.side,
+    "data-protection": captureVisible ? "visible" : "hidden",
+    // Alternating a/b restarts the CSS animation when a second capture lands
+    // while the first is still fading, without remounting the rail.
+    "data-flash": flash.flashing ? (flash.count % 2 === 0 ? "b" : "a") : undefined,
+    "aria-label": t("widget.rail"),
+  } as const;
+
+  if (ended) {
     return (
-      <div
-        className={styles.bar}
-        data-testid="widget"
-        data-state="collapsed"
-        data-exposure={exposureState(props.exposure)}
-      >
-        <div className={styles.barRow}>
-          <DragHandle />
-          <SessionStatus
+      <div {...rootProps}>
+        <EndedCard elapsed={ended.elapsed} />
+      </div>
+    );
+  }
+
+  if (slim) {
+    const SlimIcon = props.side === "right" ? ChevronsLeft : ChevronsRight;
+    return (
+      <div {...rootProps}>
+        <div className={styles.slimStack}>
+          {captureVisible && <SlimProtectionBlock />}
+          <DragHandle horizontal />
+          <SlimStatus
             kind={statusKind}
             label={statusLabel}
             ariaLabel={statusAriaLabel}
             panelVisible={props.panelVisible}
             onOpenPanel={props.onTogglePanel}
           />
-          <ExposureBadge state={exposureState(props.exposure)} />
-          <PauseControl
-            paused={props.paused}
-            onPause={props.onPause}
-            onResume={props.onResume}
-            iconOnly
-          />
-          <StopControl processing={props.processing} onStop={props.onStop} iconOnly />
-          <Timer elapsed={props.elapsed} paused={props.paused} />
-          {/* Labelled even collapsed (doc §7.1): it is the one action on this
-              bar that completes something, and a bare camera glyph beside six
-              other glyphs is exactly where a person hesitates. */}
-          <CaptureControl onCapture={props.onCapture} fullWidth={false} />
-          <PanelToggle
-            panelVisible={props.panelVisible}
-            onTogglePanel={props.onTogglePanel}
-            shortcut={props.panelShortcut}
-            iconOnly
-          />
-          <span className={styles.divider} aria-hidden="true" />
-          <StateToggle collapsed onToggleState={props.onToggleState} />
+          <Elapsed elapsed={props.elapsed} paused={props.paused} slim />
+          <div className={styles.miniMeters}>
+            <MiniMeter label={t("widget.me")} tone="me" state={captureState.mic} level={micLevel} />
+            <MiniMeter
+              label={t("widget.call")}
+              tone="call"
+              state={captureState.system}
+              level={systemLevel}
+            />
+          </div>
+          <span className={styles.slimDivider} aria-hidden="true" />
+          <RailButton
+            className={styles.slimChecklist}
+            data-active={props.checklistActive || undefined}
+            aria-label={t("widget.checklistOpen")}
+            title={t("widget.checklist")}
+            onClick={props.onShowChecklist}
+          >
+            <ListChecks size={14} aria-hidden="true" />
+            <span className={styles.slimCount}>{props.checklist?.total ? count : "—"}</span>
+          </RailButton>
+          <RailButton
+            className={styles.slimAsk}
+            aria-label={askLabel}
+            title={`${askLabel} ${props.askShortcut}`}
+            onClick={props.onAsk}
+          >
+            <Sparkles size={16} aria-hidden="true" />
+          </RailButton>
+          <RailButton
+            className={styles.slimToggle}
+            data-active={props.panelVisible || undefined}
+            aria-label={panelLabel}
+            title={panelTip}
+            onClick={props.onTogglePanel}
+          >
+            <PanelIcon size={15} aria-hidden="true" />
+          </RailButton>
+          <RailButton
+            className={styles.slimToggle}
+            aria-label={t("widget.expand")}
+            aria-expanded={false}
+            title={t("widget.expand")}
+            onClick={props.onToggleState}
+          >
+            <SlimIcon size={15} aria-hidden="true" />
+          </RailButton>
         </div>
       </div>
     );
   }
 
+  const SlimToggleIcon = props.side === "right" ? ChevronsRight : ChevronsLeft;
   return (
-    <div ref={measureCard} className={styles.card} data-testid="widget" data-state="expanded">
-      <div className={styles.barRow}>
+    <div {...rootProps}>
+      {captureVisible && <ProtectionOffBlock onOpenSettings={props.onOpenSettings} />}
+
+      <div className={styles.header}>
         <DragHandle />
         <SessionStatus
           kind={statusKind}
@@ -581,87 +789,155 @@ export function Widget(props: WidgetProps) {
           panelVisible={props.panelVisible}
           onOpenPanel={props.onTogglePanel}
         />
-        <ExposureBadge state={exposureState(props.exposure)} />
-        <PauseControl
-          paused={props.paused}
-          onPause={props.onPause}
-          onResume={props.onResume}
-          iconOnly={false}
-        />
-        {/* Icon-only, as the doc's own header list has it: "grip · Pause
-            (labelled) · End · collapse chevron". Two labelled buttons plus the
-            exposure badge do not fit 272px, and a header that overflows
-            sideways is what gave this card a scrollbar in both directions. */}
-        <StopControl processing={props.processing} onStop={props.onStop} iconOnly />
-        <StateToggle collapsed={false} onToggleState={props.onToggleState} />
+        <Elapsed elapsed={props.elapsed} paused={props.paused} />
       </div>
-      {warning}
-      {props.health && <HealthNotice health={props.health} onAction={props.onHealthAction} />}
 
-      <section className={styles.row} data-testid="widget-profile">
-        <div className={styles.rowText}>
-          <div className={styles.rowLabel}>{t("widget.profile")}</div>
+      <div className={styles.controls}>
+        <ProtectionChip visible={captureVisible} />
+        <ClickThroughChip on={props.exposure?.clickThrough === true} />
+        <span className={styles.spacer} />
+        <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />
+        <StopControl processing={props.processing} onStop={() => setConfirmingEnd(true)} />
+      </div>
+
+      {confirmingEnd && (
+        <EndConfirm
+          onKeepGoing={() => setConfirmingEnd(false)}
+          onEnd={() => {
+            setConfirmingEnd(false);
+            props.onStop();
+          }}
+        />
+      )}
+
+      {props.processing > 0 && (
+        <Notice
+          tone="quiet"
+          icon={Loader}
+          title={t("widget.processingTitle", { count: props.processing })}
+          text={t("widget.processingText")}
+          // What Stop would cost, next to the button that does it — in words,
+          // here, because the slim rail has no room to say it.
+          extra={<p className={styles.noticeSmall}>{t("widget.stopWarning")}</p>}
+        />
+      )}
+      {props.health && <HealthNotice health={props.health} onAction={props.onHealthAction} />}
+      {/* Says it in words, not only in a greyed dot: stopping capture mid-call
+          must be impossible to mistake for a glitch (doc §7.3). */}
+      {props.paused && (
+        <Notice
+          tone="warn"
+          icon={Pause}
+          text={t("widget.pausedNote", { time: props.elapsed })}
+          testId="widget-paused-note"
+        />
+      )}
+
+      <section className={styles.profile} data-testid="widget-profile">
+        <div className={styles.profileText}>
           {/* The slug until the snapshot lands — what this session was started
               with, never a placeholder name the profile does not have. */}
           <div className={styles.profileName}>
             {summary?.name ?? currentSession?.profileSlug ?? ""}
           </div>
           {summary && (
-            <p className={styles.hint}>
+            <p className={styles.profileSummary}>
               {t("widget.profileSummary", { documents: summary.documents, items: summary.items })}
             </p>
           )}
         </div>
-        <Button
-          variant="ghost"
-          iconOnly
-          className={styles.noDrag}
+        <RailButton
+          className={styles.smallSquare}
           aria-label={t("widget.openProfile")}
+          title={t("widget.openProfile")}
           onClick={props.onOpenProfile}
         >
-          <ChevronRight size={15} aria-hidden="true" />
-        </Button>
+          <ArrowUpRight size={14} aria-hidden="true" />
+        </RailButton>
       </section>
 
-      <div className={styles.session}>
-        <Timer elapsed={props.elapsed} paused={props.paused} channelMode={channelMode} large />
+      <section className={styles.audio} data-testid="widget-audio">
+        <div className={styles.sectionHead}>
+          <span className={styles.sectionLabel}>{t("widget.audio")}</span>
+          <span className={styles.sectionMono}>{t("widget.audioChannels")}</span>
+        </div>
+        <Meter
+          variant="bars"
+          tone="me"
+          label={t("widget.me")}
+          state={captureState.mic}
+          level={micLevel}
+        />
+        <Meter
+          variant="bars"
+          tone="call"
+          label={t("widget.call")}
+          state={captureState.system}
+          level={systemLevel}
+        />
+      </section>
+
+      {/* The session toolbar's source pickers (owner decision 2026-10-13): both
+          inputs switch mid-session, from menus that open beside the rail. */}
+      <RailSelectors />
+
+      <div className={styles.checklistWrap}>
+        <RailButton
+          className={styles.checklistRow}
+          data-active={props.checklistActive || undefined}
+          data-testid="widget-checklist"
+          aria-label={t("widget.checklistOpen")}
+          onClick={props.onShowChecklist}
+        >
+          <ListChecks size={15} aria-hidden="true" />
+          <span className={styles.checklistLabel}>{t("widget.checklist")}</span>
+          {count && <span className={styles.checklistCount}>{count}</span>}
+          <span className={styles.spacer} />
+          <ProgressBar checklist={props.checklist} />
+          <ChevronRight size={14} className={styles.selectChevron} aria-hidden="true" />
+        </RailButton>
       </div>
 
-      {/* Says it in words, not only in a greyed dot: stopping capture mid-call
-          must be impossible to mistake for a glitch (doc §7.3). */}
-      {props.paused && (
-        <p className={styles.pausedNote} role="status">
-          {t("widget.pausedNote", { time: props.elapsed })}
-        </p>
-      )}
-
-      <div className={styles.meters}>
-        <Meter label={t("widget.me")} state={captureState.mic} level={micLevel} />
-        <Meter label={t("widget.call")} state={captureState.system} level={systemLevel} />
-      </div>
-
-      {/* The session toolbar's source picker (owner decision 2026-10-13):
-          both inputs switch mid-session; each renders as plain text whenever
-          capture is not running with that input. */}
-      <MicRow />
-
-      <div className={styles.row} data-testid="widget-display">
-        <div className={styles.rowLabel}>{t("widget.display")}</div>
-        <div className={styles.rowValue}>
-          <DisplayPicker fallbackLabel={displayLabel} />
+      <div className={styles.footer}>
+        <RailButton
+          className={styles.askButton}
+          aria-label={askLabel}
+          title={`${askLabel} ${props.askShortcut}`}
+          onClick={props.onAsk}
+        >
+          <Sparkles size={15} aria-hidden="true" />
+          {t("widget.ask")}
+          <span className={styles.askShortcut}>{props.askShortcut}</span>
+        </RailButton>
+        <div className={styles.bottomRow}>
+          <RailButton
+            className={styles.captureButton}
+            aria-label={t("widget.capture")}
+            onClick={props.onCapture}
+          >
+            <Scan size={14} className={styles.captureIcon} aria-hidden="true" />
+            {t("widget.capture")}
+          </RailButton>
+          <RailButton
+            className={styles.bottomSquare}
+            data-active={props.panelVisible || undefined}
+            aria-label={panelLabel}
+            title={panelTip}
+            onClick={props.onTogglePanel}
+          >
+            <PanelIcon size={15} aria-hidden="true" />
+          </RailButton>
+          <RailButton
+            className={styles.bottomSquare}
+            aria-label={t("widget.collapse")}
+            aria-expanded
+            title={t("widget.collapse")}
+            onClick={props.onToggleState}
+          >
+            <SlimToggleIcon size={15} aria-hidden="true" />
+          </RailButton>
         </div>
       </div>
-
-      <div className={styles.actions}>
-        <CaptureControl onCapture={props.onCapture} fullWidth />
-      </div>
-
-      <PanelToggle
-        panelVisible={props.panelVisible}
-        onTogglePanel={props.onTogglePanel}
-        shortcut={props.panelShortcut}
-        iconOnly={false}
-      />
     </div>
   );
 }

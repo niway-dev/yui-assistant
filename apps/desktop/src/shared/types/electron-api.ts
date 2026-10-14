@@ -1,3 +1,4 @@
+import type { SessionChecklistSnapshot } from "./checklist";
 import type {
   AskCutoffReply,
   AskCutoffRequest,
@@ -39,7 +40,14 @@ import type {
   SessionSettings,
   SessionSummary,
 } from "./session";
-import type { SessionWindowLayout } from "./session-window";
+import type {
+  RailPopoverCloseReason,
+  RailPopoverContent,
+  RailPopoverOpenRequest,
+  RailPopoverSelection,
+  RailPopoverState,
+} from "./rail-popover";
+import type { PanelTab, RailSide, SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent, ThreadNavigateAction } from "./thread";
 import type {
@@ -177,6 +185,8 @@ export interface DesktopApi {
     captureScreenshot(): Promise<SessionEvent | null>;
     /** Captures an image attachment for one Ask; no standalone `screen` event is written. */
     captureScreenshotForAsk(): Promise<{ imageRef: string } | null>;
+    /** Fired each time a screenshot was taken, by any path (button, shortcut, Ask attachment). Carries nothing: it is feedback, not data. */
+    onScreenshotCaptured(listener: () => void): () => void;
     /** Fired once per newly appended event — this is "live arrival" from the renderer's point of view. */
     onEventAppended(listener: (event: SessionEvent) => void): () => void;
     /**
@@ -231,6 +241,12 @@ export interface DesktopApi {
      */
     onAskAboutTheCall(listener: () => void): () => void;
     onAnalyzeScreen(listener: () => void): () => void;
+    /**
+     * The rail's Ask button: runs the same question-less Ask the
+     * `askAboutTheCall` shortcut runs, and shows the panel so the answer has
+     * somewhere to appear. A no-op with no session.
+     */
+    runAboutTheCall(): Promise<void>;
   };
   /**
    * The manual Recap job (spec 2026-09-11 §7): `generate()` returns an id
@@ -329,6 +345,9 @@ export interface DesktopApi {
    */
   sessionWindow: {
     setLayout(layout: SessionWindowLayout): Promise<void>;
+    /** The display edge the rail is on. */
+    getSide(): Promise<RailSide>;
+    onSideChanged(listener: (side: RailSide) => void): () => void;
   };
   /**
    * The panel window (spec "Two windows, both protected"). `collapse()` asks
@@ -342,6 +361,60 @@ export interface DesktopApi {
     collapse(): Promise<void>;
     isVisible(): Promise<boolean>;
     onVisibilityChanged(listener: (visible: boolean) => void): () => void;
+    /** Whether the person placed the panel by hand — then it stays where they left it and the header offers "Return beside rail". */
+    getMoved(): Promise<boolean>;
+    onMovedChanged(listener: (moved: boolean) => void): () => void;
+    /** Clears `moved` and docks the panel beside the rail again. */
+    returnToRail(): Promise<void>;
+    /** Shows the panel if it is hidden (without taking focus) and selects `tab` in it. */
+    showTab(tab: PanelTab): Promise<void>;
+    /** Panel window only: main asks it to select a tab. */
+    onSelectTab(listener: (tab: PanelTab) => void): () => void;
+    /** The panel reports the tab it is showing; main rebroadcasts it. */
+    reportTab(tab: PanelTab): Promise<void>;
+    getTab(): Promise<PanelTab>;
+    onTabChanged(listener: (tab: PanelTab) => void): () => void;
+  };
+  /**
+   * The rail's microphone and screenshot-display menus, drawn in a small
+   * protected window of their own beside the rail (spec: the rail window is
+   * too narrow to hold them and a native menu is not capture-protected).
+   * The rail's renderer owns the data and sends it; main owns where the
+   * window goes, so the rail only reports its trigger row's rectangle.
+   */
+  railPopover: {
+    /** Rail: open the menu beside the trigger. `false` when the click only dismissed that same menu a moment ago, so the trigger stays closed. */
+    open(request: RailPopoverOpenRequest): Promise<boolean>;
+    /** Rail: the open menu's content changed. */
+    update(content: RailPopoverContent): Promise<void>;
+    /** Rail or popover: close it. */
+    close(reason?: "escape" | "request"): Promise<void>;
+    /** Popover: the state to draw now, `null` while closed. */
+    getState(): Promise<RailPopoverState | null>;
+    onState(listener: (state: RailPopoverState | null) => void): () => void;
+    /** Popover: its content's height in CSS pixels. */
+    reportHeight(height: number): Promise<void>;
+    /** Popover: a row was chosen. */
+    select(selection: RailPopoverSelection): Promise<void>;
+    /** Rail: a row was chosen in the popover. */
+    onSelected(listener: (selection: RailPopoverSelection) => void): () => void;
+    /** Rail: the popover is gone, and why. */
+    onClosed(listener: (reason: RailPopoverCloseReason) => void): () => void;
+    /** Popover: opens the OS sound settings. */
+    openSoundSettings(): Promise<void>;
+  };
+  /**
+   * The session's checklist: the profile's lines plus the reminders added
+   * during the call, with each item's done state. Main owns it and writes it
+   * into the session's own folder; every call resolves to the whole list, and
+   * `onChanged` carries the whole list to every window after any change.
+   * `get` is `null` for a session that does not exist.
+   */
+  checklist: {
+    get(sessionId: string): Promise<SessionChecklistSnapshot | null>;
+    toggle(sessionId: string, itemId: string): Promise<SessionChecklistSnapshot | null>;
+    add(sessionId: string, text: string): Promise<SessionChecklistSnapshot | null>;
+    onChanged(listener: (snapshot: SessionChecklistSnapshot) => void): () => void;
   };
   /**
    * The language-model catalog (`task-5-brief.md`) plus its in-app download

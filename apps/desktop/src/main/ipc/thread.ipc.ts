@@ -61,6 +61,12 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     }
   };
 
+  const broadcastScreenshotCaptured = (): void => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send(IPC_CHANNELS.threadScreenshotCaptured);
+    }
+  };
+
   const broadcastNavigate = (action: ThreadNavigateAction): void => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(IPC_CHANNELS.threadNavigate, action);
@@ -110,6 +116,7 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     const event: SessionEvent = { t, kind: "screen", imageRef: saved.imageRef };
 
     await appendAndBroadcast(event);
+    broadcastScreenshotCaptured();
     return event;
   };
 
@@ -119,6 +126,7 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     const captured = await captureScreenshotLogged();
     if (!captured) return null;
     const saved = await saveScreenshotPng(screenshotsRoot, captured.pngBuffer, Date.now());
+    broadcastScreenshotCaptured();
     return { imageRef: saved.imageRef };
   };
 

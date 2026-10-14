@@ -1,16 +1,28 @@
 import { ipcMain } from "electron";
-import { IPC_CHANNELS } from "@shared/types";
+import { IPC_CHANNELS, isPanelTab, type PanelTab } from "@shared/types";
 
 export interface RegisterPanelIpcOptions {
   /** Hides the panel window — the window router's decision, not this subsystem's. */
   collapse: () => void;
   /** Whether the panel window is on screen right now, read live from the window itself. */
   isVisible: () => boolean;
+  /** Whether the person placed the panel by hand (`rail-controller.ts` owns the flag). */
+  getMoved: () => boolean;
+  /** "Return beside rail": clears the flag and docks the panel again. */
+  returnToRail: () => void;
+  /**
+   * The rail asking for a tab: show the panel if hidden (without taking
+   * focus), then tell the panel window to select it. Both halves need the
+   * real windows, so the composer in `src/main/index.ts` supplies them.
+   */
+  showTab: (tab: PanelTab) => void;
 }
 
 export interface PanelIpc {
   /** Tells every window the panel's visibility changed — call it from the window's own `show`/`hide`, so it reports what happened rather than what was asked for. */
   broadcastVisibility(visible: boolean): void;
+  /** Tells every window the panel's `moved` flag flipped. */
+  broadcastMoved(moved: boolean): void;
 }
 
 export interface PanelIpcOptions extends RegisterPanelIpcOptions {
@@ -45,10 +57,32 @@ export interface PanelIpcOptions extends RegisterPanelIpcOptions {
 export function registerPanelIpc(options: PanelIpcOptions): PanelIpc {
   ipcMain.handle(IPC_CHANNELS.panelCollapse, () => options.collapse());
   ipcMain.handle(IPC_CHANNELS.panelIsVisible, () => options.isVisible());
+  ipcMain.handle(IPC_CHANNELS.panelGetMoved, () => options.getMoved());
+  ipcMain.handle(IPC_CHANNELS.panelReturnToRail, () => options.returnToRail());
+
+  // The tab the panel is showing lives here, in memory: the panel window
+  // reports every change, and the rail (a different window) reads it to
+  // highlight its Checklist row. Not persisted — it is a view state of a
+  // window that is rebuilt with the session.
+  let tab: PanelTab = "thread";
+  ipcMain.handle(IPC_CHANNELS.panelGetTab, () => tab);
+  ipcMain.handle(IPC_CHANNELS.panelReportTab, (_event, raw: unknown): void => {
+    if (!isPanelTab(raw)) throw new Error("panel:report-tab expects a panel tab");
+    if (raw === tab) return;
+    tab = raw;
+    options.broadcast(IPC_CHANNELS.panelTabChanged, tab);
+  });
+  ipcMain.handle(IPC_CHANNELS.panelShowTab, (_event, raw: unknown): void => {
+    if (!isPanelTab(raw)) throw new Error("panel:show-tab expects a panel tab");
+    options.showTab(raw);
+  });
 
   return {
     broadcastVisibility: (visible: boolean): void => {
       options.broadcast(IPC_CHANNELS.panelVisibilityChanged, visible);
+    },
+    broadcastMoved: (moved: boolean): void => {
+      options.broadcast(IPC_CHANNELS.panelMovedChanged, moved);
     },
   };
 }

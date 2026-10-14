@@ -49,4 +49,32 @@ describe("useWindowLayout", () => {
 
     expect(state.layouts).toHaveLength(1);
   });
+
+  it("reports the measured content height, in either state, and only when it changed", async () => {
+    const state = installFakeApi();
+    const { result } = renderHook(() => useWindowLayout());
+    await waitFor(() => expect(state.layouts).toHaveLength(1));
+
+    act(() => result.current.reportContentHeight(388.4));
+    await waitFor(() =>
+      expect(state.layouts.at(-1)).toEqual({ widget: "collapsed", contentHeight: 388 }),
+    );
+    const reported = state.layouts.length;
+
+    act(() => result.current.reportContentHeight(388));
+    expect(state.layouts).toHaveLength(reported);
+  });
+
+  it("drops the measurement when the state changes, so one state's height never sizes the other", async () => {
+    const state = installFakeApi();
+    const { result } = renderHook(() => useWindowLayout());
+    act(() => result.current.reportContentHeight(388));
+    await waitFor(() =>
+      expect(state.layouts.at(-1)).toEqual({ widget: "collapsed", contentHeight: 388 }),
+    );
+
+    act(() => result.current.toggleWidget());
+
+    await waitFor(() => expect(state.layouts.at(-1)).toEqual({ widget: "expanded" }));
+  });
 });

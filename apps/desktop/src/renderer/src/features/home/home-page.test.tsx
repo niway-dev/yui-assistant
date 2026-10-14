@@ -31,6 +31,9 @@ const PRIMARY = {
   isPrimary: true,
   width: 1920,
   height: 1080,
+  name: "Display 1",
+  scaleFactor: 1,
+  internal: false,
 };
 
 const DISPLAY = {
@@ -39,6 +42,9 @@ const DISPLAY = {
   isPrimary: false,
   width: 2560,
   height: 1440,
+  name: "Dell U2723",
+  scaleFactor: 1,
+  internal: false,
 };
 
 /** `deriveProfileSlug("Acme — renewal call")` — the fake seeds profiles by name only, so this

@@ -1,4 +1,15 @@
 export { IPC_CHANNELS } from "./ipc";
+export {
+  CHECKLIST_ITEM_SOURCES,
+  CHECKLIST_MAX_ITEMS,
+  CHECKLIST_TEXT_MAX_LENGTH,
+  isChecklistItem,
+  isChecklistItemId,
+  isChecklistSessionId,
+  isSessionChecklistSnapshot,
+  normalizeChecklistText,
+} from "./checklist";
+export type { ChecklistItem, ChecklistItemSource, SessionChecklistSnapshot } from "./checklist";
 export type { GeminiKeyVerification } from "./credentials";
 export type { IpcChannel } from "./ipc";
 export {
@@ -128,8 +139,39 @@ export type {
   SessionSettings,
   SessionSummary,
 } from "./session";
-export { WIDGET_STATES, isSessionWindowLayout } from "./session-window";
-export type { SessionWindowLayout, WidgetState } from "./session-window";
+export {
+  WIDGET_STATES,
+  RAIL_SIDES,
+  PANEL_TABS,
+  SESSION_ENDED_CARD_MS,
+  isSessionWindowLayout,
+  isRailSide,
+  isPanelTab,
+} from "./session-window";
+export type { SessionWindowLayout, WidgetState, RailSide, PanelTab } from "./session-window";
+export {
+  isRailPopoverAnchor,
+  isRailPopoverCloseReason,
+  isRailPopoverContent,
+  isRailPopoverMenu,
+  isRailPopoverSelection,
+  RAIL_POPOVER_CLOSE_REASONS,
+  RAIL_POPOVER_MENUS,
+} from "./rail-popover";
+export type {
+  RailPopoverAnchor,
+  RailPopoverCloseReason,
+  RailPopoverContent,
+  RailPopoverDisplayContent,
+  RailPopoverDisplayItem,
+  RailPopoverDisplayState,
+  RailPopoverMenu,
+  RailPopoverMicContent,
+  RailPopoverMicDevice,
+  RailPopoverOpenRequest,
+  RailPopoverSelection,
+  RailPopoverState,
+} from "./rail-popover";
 export { APP_SURFACES, resolveSurface } from "./surface";
 export type { AppSurface } from "./surface";
 export { LOG_LEVELS, isLogLevel, isLogRecordInput } from "./log";

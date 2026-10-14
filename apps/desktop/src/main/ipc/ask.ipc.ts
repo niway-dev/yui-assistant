@@ -138,6 +138,14 @@ export interface RegisterAskIpcOptions {
    * Absent in tests: `askSessionDeps`' own log and folder are used.
    */
   bindSessionLog?: () => Pick<AskSessionDeps, "eventLog" | "getSessionDir">;
+  /**
+   * The rail's Ask button asking to run the `askAboutTheCall` flow
+   * (`ask:run-about-the-call`). The composer lives in the panel window and
+   * the panel's visibility is the router's, so what to do — show the panel,
+   * relay the ask — is the composer's (`src/main/index.ts`), not this
+   * subsystem's. Absent in tests that do not exercise it.
+   */
+  onRunAboutTheCall?: () => void;
 }
 
 export interface AskIpc {
@@ -435,6 +443,8 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     // simply dropped — the ask itself already moved on.
     decisions.get(candidate.askId)?.(candidate.decision as AskPendingDecision);
   });
+
+  ipcMain.handle(IPC_CHANNELS.askRunAboutTheCall, () => options.onRunAboutTheCall?.());
 
   ipcMain.handle(IPC_CHANNELS.askCancel, (_event, payload: unknown) => {
     const candidate = payload as { askId?: unknown } | null;

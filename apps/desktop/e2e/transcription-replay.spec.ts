@@ -237,8 +237,11 @@ test("replayed system audio becomes THEM bubbles, survives a tab switch, and lea
 
     // Exit criterion 3: closing the session reaps the child. The widget's Stop
     // is the one control that closes a session now — scoped to the widget
-    // because the panel below it repeats other control names.
-    await sessionPage.getByTestId("widget").getByRole("button", { name: /^Stop/ }).click();
+    // because the panel below it repeats other control names. The rail comes
+    // up slim, which has no Stop, so it is expanded first.
+    const rail = sessionPage.getByTestId("widget");
+    await rail.getByRole("button", { name: "Expand" }).click();
+    await rail.getByRole("button", { name: /^Stop/ }).click();
     await expect.poll(() => isAlive(enginePid), { timeout: 30_000 }).toBe(false);
 
     // With the session closed there is nothing left to freeze, and the broker

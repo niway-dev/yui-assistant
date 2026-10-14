@@ -1,17 +1,14 @@
 import { desktopCapturer, screen } from "electron";
 import type { CaptureDisplayOption } from "@shared/types";
+import { toCaptureDisplayOption } from "./display-info";
 import { matchScreenSource, type ResolvedScreenSource } from "./display-sources";
 
 /** The "capture display" preference picker list (`09-reimplementation-reference.md` §3). */
 export function listDisplays(): CaptureDisplayOption[] {
   const primaryId = screen.getPrimaryDisplay().id;
-  return screen.getAllDisplays().map((display, index) => ({
-    id: String(display.id),
-    label: `Display ${index + 1} (${display.size.width}×${display.size.height})`,
-    isPrimary: display.id === primaryId,
-    width: display.size.width,
-    height: display.size.height,
-  }));
+  return screen
+    .getAllDisplays()
+    .map((display, index) => toCaptureDisplayOption(display, index, primaryId));
 }
 
 /**

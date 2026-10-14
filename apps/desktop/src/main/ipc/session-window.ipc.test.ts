@@ -22,6 +22,12 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   return handler({}, ...args) as Promise<T>;
 }
 
+function options(
+  overrides: Partial<Parameters<typeof registerSessionWindowIpc>[0]> = {},
+): Parameters<typeof registerSessionWindowIpc>[0] {
+  return { onLayout: vi.fn(), getSide: () => "right", broadcast: vi.fn(), ...overrides };
+}
+
 beforeEach(() => {
   vi.mocked(ipcMain.handle).mockClear();
 });
@@ -29,7 +35,7 @@ beforeEach(() => {
 describe("session window IPC", () => {
   it("hands a valid layout to onLayout", async () => {
     const layouts: SessionWindowLayout[] = [];
-    registerSessionWindowIpc({ onLayout: (layout) => layouts.push(layout) });
+    registerSessionWindowIpc(options({ onLayout: (layout) => layouts.push(layout) }));
 
     await invoke(IPC_CHANNELS.sessionWindowSetLayout, { widget: "expanded" });
 
@@ -38,11 +44,29 @@ describe("session window IPC", () => {
 
   it("rejects a payload that is not a layout, without calling onLayout", async () => {
     const layouts: SessionWindowLayout[] = [];
-    registerSessionWindowIpc({ onLayout: (layout) => layouts.push(layout) });
+    registerSessionWindowIpc(options({ onLayout: (layout) => layouts.push(layout) }));
 
     await expect(
       invoke(IPC_CHANNELS.sessionWindowSetLayout, { widget: "enormous" }),
     ).rejects.toThrow(/layout/);
     expect(layouts).toEqual([]);
+  });
+
+  it("answers which edge the rail is on, read live", async () => {
+    let side: "left" | "right" = "right";
+    registerSessionWindowIpc(options({ getSide: () => side }));
+
+    expect(await invoke(IPC_CHANNELS.sessionWindowGetSide)).toBe("right");
+    side = "left";
+    expect(await invoke(IPC_CHANNELS.sessionWindowGetSide)).toBe("left");
+  });
+
+  it("broadcasts an edge change to every window", () => {
+    const broadcast = vi.fn();
+    const ipc = registerSessionWindowIpc(options({ broadcast }));
+
+    ipc.broadcastSide("left");
+
+    expect(broadcast).toHaveBeenCalledWith(IPC_CHANNELS.sessionWindowSideChanged, "left");
   });
 });

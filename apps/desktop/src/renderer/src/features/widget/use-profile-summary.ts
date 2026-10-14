@@ -6,15 +6,6 @@ export interface ProfileSummary {
   documents: number;
   /** How many checklist items it carries — the non-empty lines of the checklist file. */
   items: number;
-  /**
-   * The panel's Checklist badge (spec "The panel — Checklist").
-   *
-   * `done` is `0` and stays `0` until the Checklist tab itself exists —
-   * nothing in the app marks an item done yet, and this is the profile's own
-   * checklist, not a session's progress through it. `total` is `items` under
-   * the name the badge reads it by.
-   */
-  checklist: { done: number; total: number };
 }
 
 /**
@@ -48,7 +39,6 @@ export function useProfileSummary(slug: string | null): ProfileSummary | null {
         name: snapshot.document.name,
         documents: snapshot.notes.length,
         items: items.length,
-        checklist: { done: 0, total: items.length },
       });
     });
     return () => {

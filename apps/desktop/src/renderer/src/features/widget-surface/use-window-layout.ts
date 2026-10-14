@@ -9,10 +9,10 @@ export interface WindowLayoutState {
   setWidget(state: WidgetState): void;
   toggleWidget(): void;
   /**
-   * The expanded card's measured content height. Reporting the same number
-   * twice is a no-op, so an observer may call this as often as it likes.
+   * The rail's measured content height, in either state. Reporting the same
+   * number twice is a no-op, so an observer may call this as often as it likes.
    */
-  reportExpandedHeight(height: number): void;
+  reportContentHeight(height: number): void;
 }
 
 /**
@@ -40,30 +40,33 @@ export function useWindowLayout(initial?: SessionWindowLayout): WindowLayoutStat
     void window.api.sessionWindow.setLayout(layout);
   }, [layout]);
 
+  // A measurement belongs to the state it was taken in: carrying the slim
+  // rail's height into the expanded one would size the window wrongly for the
+  // frame before the new measurement lands, so a state change drops it and
+  // main uses its fallback until the rail reports again.
   const setWidget = useCallback((widget: WidgetState): void => {
-    setLayout((current) => (current.widget === widget ? current : { ...current, widget }));
+    setLayout((current) => (current.widget === widget ? current : { widget }));
   }, []);
 
   const toggleWidget = useCallback((): void => {
     setLayout((current) => ({
-      ...current,
       widget: current.widget === "collapsed" ? "expanded" : "collapsed",
     }));
   }, []);
 
-  const reportExpandedHeight = useCallback((height: number): void => {
+  const reportContentHeight = useCallback((height: number): void => {
     if (!Number.isFinite(height) || height <= 0) return;
     const rounded = Math.round(height);
     // Same number, same object: the reporting effect keys on `layout`, so
     // returning a new object for an unchanged measurement would send an IPC
     // message on every animation frame the observer fires.
     setLayout((current) =>
-      current.expandedHeight === rounded ? current : { ...current, expandedHeight: rounded },
+      current.contentHeight === rounded ? current : { ...current, contentHeight: rounded },
     );
   }, []);
 
   return useMemo(
-    () => ({ layout, setWidget, toggleWidget, reportExpandedHeight }),
-    [layout, setWidget, toggleWidget, reportExpandedHeight],
+    () => ({ layout, setWidget, toggleWidget, reportContentHeight }),
+    [layout, setWidget, toggleWidget, reportContentHeight],
   );
 }

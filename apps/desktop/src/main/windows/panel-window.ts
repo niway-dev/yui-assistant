@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from "electron";
+import type { RailSide } from "@shared/types";
 import { resolveContentProtection } from "../overlay/capture-visibility";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
 import { glassMaterial } from "../overlay/glass-material";
@@ -7,21 +8,17 @@ import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "../overlay/platform-overlay-actions";
 
 /**
- * The panel's own fixed size the very first time it opens, before it has ever
- * been resized.
- *
- * The design doc's own 680×672 (§8). The 10px margin these numbers used to
- * carry is gone for the same reason as the widget's — the OS material fills
- * the window rect, so a margin would be a frosted halo rather than empty
- * space. See `SESSION_WINDOW_SIZES`.
+ * The panel's size the first time it opens, before it has ever been resized:
+ * the design's own 580×620. Smaller than the old 680×672 because it now sits
+ * *beside* a rail, and the rail takes its share of the screen.
  */
-export const PANEL_DEFAULT_SIZE = { width: 680, height: 672 } as const;
+export const PANEL_DEFAULT_SIZE = { width: 580, height: 620 } as const;
 
 /** Floor for the panel's `minWidth`/`minHeight` — its own, smaller than the widget/base app's `MIN_WINDOW_SIZE`, since the panel is a thread view rather than a whole app surface. */
 export const PANEL_MIN_SIZE = { width: 360, height: 320 } as const;
 
-/** Horizontal gap left between the widget's right edge and the panel's first position. */
-const PLACEMENT_GAP = 12;
+/** Horizontal gap between the rail and the panel docked beside it. */
+export const PANEL_GAP = 12;
 
 export interface PanelWindow {
   readonly window: BrowserWindow;
@@ -40,30 +37,51 @@ export interface RegisterPanelWindowOptions {
   icon?: string;
   loadRenderer: (window: BrowserWindow) => void;
   isQuitting: () => boolean;
-  /** Where the panel opens the very first time: to the right of the widget. */
-  initialBounds: () => { x: number; y: number };
+  /** Where the panel opens the very first time: docked beside the rail. */
+  initialBounds: () => PanelRect;
+}
+
+export interface PanelRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /**
- * Places the panel to the right of the widget the very first time it opens
- * (spec "Two windows, both protected"), clamped so it never lands outside
- * the given work area — a monitor edge or a widget parked near one must not
- * push the panel off-screen. Pure and Electron-free on purpose: this is the
- * only part of panel window construction that can be unit-tested without a
- * live `BrowserWindow` (`registerPanelWindow` below has none).
+ * Where the panel sits when main places it: beside the rail, toward the
+ * interior of the display, a 12px gap away, top aligned with the rail — and
+ * never covering the rail.
+ *
+ * "Never covering the rail" is what sets the width on a small screen: the
+ * panel opens at the widest size that keeps the rail clear, down to its own
+ * minimum (below which the window itself refuses to shrink). Everything is
+ * clamped into the work area. Pure and Electron-free on purpose, like
+ * `resolveRailBounds`: the only part of panel placement that can be
+ * unit-tested without a live `BrowserWindow`.
  */
-export function firstPanelPosition(
-  widget: { x: number; y: number; width: number; height: number },
-  workArea: { x: number; y: number; width: number; height: number },
-  size: { width: number; height: number },
-): { x: number; y: number } {
-  const maxX = workArea.x + workArea.width - size.width;
-  const x = Math.max(workArea.x, Math.min(widget.x + widget.width + PLACEMENT_GAP, maxX));
+export function dockPanelBounds(
+  rail: PanelRect,
+  side: RailSide,
+  workArea: PanelRect,
+  desired: { width: number; height: number },
+  minWidth: number = PANEL_MIN_SIZE.width,
+): PanelRect {
+  const available =
+    side === "right"
+      ? rail.x - PANEL_GAP - workArea.x
+      : workArea.x + workArea.width - (rail.x + rail.width) - PANEL_GAP;
+  const width = Math.min(desired.width, Math.max(available, minWidth), workArea.width);
+  const x = side === "right" ? rail.x - PANEL_GAP - width : rail.x + rail.width + PANEL_GAP;
 
-  const maxY = workArea.y + workArea.height - size.height;
-  const y = Math.max(workArea.y, Math.min(widget.y, maxY));
-
-  return { x, y };
+  const height = Math.min(desired.height, workArea.height);
+  const maxY = workArea.y + workArea.height - height;
+  return {
+    x: Math.max(workArea.x, Math.min(x, workArea.x + workArea.width - width)),
+    y: Math.max(workArea.y, Math.min(rail.y, maxY)),
+    width,
+    height,
+  };
 }
 
 /**

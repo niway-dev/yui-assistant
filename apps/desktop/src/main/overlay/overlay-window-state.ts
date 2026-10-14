@@ -20,6 +20,12 @@ export interface OverlayWindowBounds {
   /** Omitted (rather than persisted as 0/0) until the window has actually moved once — Electron centers a window with no `x`/`y`. */
   x?: number;
   y?: number;
+  /**
+   * The panel only: the person put it somewhere by hand, so rail changes must
+   * stop moving it and hide/show must bring it back where they left it. Absent
+   * (not `false`) until it has happened once, like `x`/`y`.
+   */
+  moved?: boolean;
 }
 
 /**
@@ -77,7 +83,13 @@ function sanitize(raw: unknown, defaults: OverlayWindowBounds): OverlayWindowBou
   const height = Math.max(numberOr(value.height, defaults.height), MIN_WINDOW_SIZE.height);
   const x = finiteNumberOrUndefined(value.x);
   const y = finiteNumberOrUndefined(value.y);
-  return { width, height, ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}) };
+  return {
+    width,
+    height,
+    ...(x !== undefined ? { x } : {}),
+    ...(y !== undefined ? { y } : {}),
+    ...(value.moved === true ? { moved: true } : {}),
+  };
 }
 
 function numberOr(value: unknown, fallback: number): number {

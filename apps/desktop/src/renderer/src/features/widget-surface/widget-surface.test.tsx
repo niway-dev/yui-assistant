@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
+import { SESSION_ENDED_CARD_MS } from "@shared/types";
 import { BaseApp } from "@renderer/features/base/base-app";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { installFakeApi } from "@renderer/test/fake-api";
@@ -66,6 +67,17 @@ describe("WidgetSurface", () => {
     await waitFor(() => expect(state.layouts.at(-1)).toEqual({ widget: "expanded" }));
   });
 
+  /** A measurement belongs to the state it was taken in: toggling drops the other state's number. */
+  it("never carries one state's measured height into the other", async () => {
+    const user = userEvent.setup();
+    const state = await renderSurface();
+
+    await user.click(widgetButton(t.expand));
+    await user.click(widgetButton(t.collapse));
+
+    await waitFor(() => expect(state.layouts.at(-1)).toEqual({ widget: "collapsed" }));
+  });
+
   /**
    * The panel is an OS window now, so the toggle does not change anything in
    * this window: it asks main, which answers through the one thing that
@@ -99,6 +111,7 @@ describe("WidgetSurface", () => {
     const user = userEvent.setup();
     const state = await renderSurface();
 
+    await user.click(widgetButton(t.expand));
     await user.click(widgetButton(t.capture));
 
     await waitFor(() => expect(state.captureScreenshotCalls).toBe(1));
@@ -120,21 +133,63 @@ describe("WidgetSurface", () => {
     const user = userEvent.setup();
     const state = await renderSurface();
 
+    await user.click(widgetButton(t.expand));
     await user.click(widgetButton(t.stop));
+    // End asks first: nothing has closed yet.
+    expect(state.sessionCloseCalls).toBe(0);
+    await user.click(widgetButton(t.endConfirmAction));
 
     await waitFor(() => expect(state.sessionCloseCalls).toBe(1));
   });
 
+  it("shows the Session ended card after the session closes, then clears it", async () => {
+    const user = userEvent.setup();
+    await renderSurface();
+    await user.click(widgetButton(t.expand));
+    await user.click(widgetButton(t.stop));
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await user.click(widgetButton(t.endConfirmAction));
+      await waitFor(() => expect(screen.getByTestId("widget-ended")).toBeInTheDocument());
+      expect(screen.getByTestId("widget-ended")).toHaveTextContent(t.endedTitle);
+
+      act(() => {
+        vi.advanceTimersByTime(SESSION_ENDED_CARD_MS + 50);
+      });
+      expect(screen.queryByTestId("widget-ended")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a session that started during the card cancels it", async () => {
+    const user = userEvent.setup();
+    const state = await renderSurface();
+    await user.click(widgetButton(t.expand));
+    await user.click(widgetButton(t.stop));
+    await user.click(widgetButton(t.endConfirmAction));
+    await waitFor(() => expect(screen.getByTestId("widget-ended")).toBeInTheDocument());
+
+    await act(async () => {
+      await window.api.session.start("acme");
+    });
+
+    await waitFor(() => expect(screen.queryByTestId("widget-ended")).not.toBeInTheDocument());
+    expect(state.currentSession).not.toBeNull();
+  });
+
   it("counts queued plus in-flight segments as the work Stop would discard", async () => {
+    const user = userEvent.setup();
     await renderSurface({ transcriptionState: { queueDepth: 2, inFlight: true } });
 
-    // The surface starts collapsed. The count no longer rides on Stop itself
-    // (Yui's status label carries that context now, `widget.tsx`), but
-    // Stop's accessible name still carries it in full, on both states.
+    // The surface starts slim, which has no Stop; expanded, Stop's accessible
+    // name carries the count in full and the notice says it in words.
+    await user.click(widgetButton(t.expand));
     const stop = widgetButton("Stop (3 processing)");
     expect(stop).toBeInTheDocument();
     expect(stop).not.toHaveTextContent(/\d/);
-    expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
+    expect(screen.getByText("3 segments processing")).toBeInTheDocument();
   });
 
   it("shows the bound togglePanel accelerator, not a hardcoded one", async () => {
@@ -143,13 +198,90 @@ describe("WidgetSurface", () => {
 
     await user.click(widgetButton(t.expand));
 
-    // The spec's original Cmd+backslash: `toggleVisibility`, the action
-    // that held it since Phase 3, is now retired rather than repointed
-    // (see shortcuts.ts's module doc and shortcuts.test.ts's collision
-    // guard).
     // The test harness seeds "mac" by default (`renderWithProviders`'s own
     // doc comment) — no separator, and CommandOrControl reads as ⌘ alone.
-    expect(screen.getByText("⌘\\")).toBeInTheDocument();
+    expect(widgetButton(t.hidePanel)).toHaveAttribute("title", "Hide the panel ⌘\\");
+  });
+
+  it("shows the bound askAboutTheCall accelerator on Ask, not the mock's", async () => {
+    const user = userEvent.setup();
+    await renderSurface();
+
+    await user.click(widgetButton(t.expand));
+
+    expect(widgetButton(t.askAboutTheCall)).toHaveTextContent("⌘⇧A");
+  });
+
+  it("runs the ask-about-the-call path from Ask, in both states", async () => {
+    const user = userEvent.setup();
+    const state = await renderSurface();
+
+    await user.click(widgetButton(t.askAboutTheCall));
+    await user.click(widgetButton(t.expand));
+    await user.click(widgetButton(t.askAboutTheCall));
+
+    await waitFor(() => expect(state.askRunAboutTheCallCalls).toBe(2));
+  });
+
+  it("asks main for the Checklist tab from the checklist button, slim and expanded", async () => {
+    const user = userEvent.setup();
+    const state = await renderSurface();
+
+    await user.click(widgetButton(t.checklistOpen));
+    await user.click(widgetButton(t.expand));
+    await user.click(widgetButton(t.checklistOpen));
+
+    await waitFor(() => expect(state.showTabCalls).toEqual(["checklist", "checklist"]));
+  });
+
+  it("highlights the checklist only while the panel is showing its Checklist tab", async () => {
+    const state = await renderSurface();
+    const checklist = (): HTMLElement => widgetButton(t.checklistOpen);
+
+    expect(checklist()).not.toHaveAttribute("data-active");
+
+    act(() => state.emitPanelTab("checklist"));
+    expect(checklist()).toHaveAttribute("data-active");
+
+    act(() => state.emitPanelVisibility(false));
+    expect(checklist()).not.toHaveAttribute("data-active");
+
+    act(() => state.emitPanelVisibility(true));
+    act(() => state.emitPanelTab("thread"));
+    expect(checklist()).not.toHaveAttribute("data-active");
+  });
+
+  it("counts the checklist from the profile, behind the one seam", async () => {
+    await renderSurface({
+      profiles: [{ name: "Acme", checklistText: "- one\n- two\n- three\n" }],
+    });
+
+    expect(widgetButton(t.checklistOpen)).toHaveTextContent("0/3");
+  });
+
+  it("follows main's edge for the rail", async () => {
+    const state = await renderSurface({ railSide: "left" });
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-side", "left");
+
+    act(() => state.emitRailSide("right"));
+
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-side", "right");
+  });
+
+  it("opens the base app from the protection-off block's Open Settings, keeping the session", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+    const state = installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "acme" } });
+    renderWithProviders(<WidgetSurface />, undefined, true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await user.click(widgetButton(t.expand));
+
+    await user.click(widgetButton(t.protectionOffAction));
+
+    await waitFor(() => expect(state.showBaseCalls).toBe(1));
+    expect(state.sessionCloseCalls).toBe(0);
   });
 
   /**

@@ -6,6 +6,7 @@ import { messages } from "@invisible-assistant/i18n";
 import type { SessionEvent } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
+import type { SessionChecklist } from "@renderer/features/checklist/use-session-checklist";
 import { Panel, type PanelProps, type PanelTab } from "./panel";
 
 /** `renderWithProviders` always renders in `en` — read the copy through the same
@@ -21,6 +22,20 @@ const EVENTS: SessionEvent[] = [
 ];
 
 const STARTED_AT = Date.UTC(2026, 8, 6, 14, 32, 0);
+
+/** A checklist of `total` items, the first `done` of them ticked. */
+function checklistOf(done: number, total: number): SessionChecklist {
+  return {
+    items: Array.from({ length: total }, (_, index) => ({
+      id: `p-${index}`,
+      text: `Item ${index + 1}`,
+      done: index < done,
+      source: "profile" as const,
+    })),
+    done,
+    total,
+  };
+}
 
 type HarnessProps = Partial<Omit<PanelProps, "tab" | "onSelectTab">> & {
   initialTab?: PanelTab;
@@ -38,9 +53,15 @@ function PanelHarness({ initialTab = "thread", ...overrides }: HarnessProps) {
       tab={tab}
       onSelectTab={setTab}
       onCollapse={overrides.onCollapse ?? vi.fn()}
+      moved={overrides.moved ?? false}
+      onReturnToRail={overrides.onReturnToRail ?? vi.fn()}
+      captureVisible={overrides.captureVisible ?? false}
       events={overrides.events ?? EVENTS}
       sessionStartedAt={overrides.sessionStartedAt ?? STARTED_AT}
-      checklist={overrides.checklist === undefined ? { done: 0, total: 4 } : overrides.checklist}
+      checklist={overrides.checklist === undefined ? checklistOf(0, 4) : overrides.checklist}
+      profileName={overrides.profileName ?? "Acme"}
+      onToggleChecklistItem={overrides.onToggleChecklistItem ?? vi.fn()}
+      onAddChecklistItem={overrides.onAddChecklistItem ?? vi.fn()}
     />
   );
 }
@@ -81,9 +102,15 @@ function LiveEventsHarness({
       tab={tab}
       onSelectTab={setTab}
       onCollapse={vi.fn()}
+      moved={false}
+      onReturnToRail={vi.fn()}
+      captureVisible={false}
       events={events}
       sessionStartedAt={STARTED_AT}
       checklist={null}
+      profileName={null}
+      onToggleChecklistItem={vi.fn()}
+      onAddChecklistItem={vi.fn()}
     />
   );
 }
@@ -196,12 +223,12 @@ describe("Panel — header", () => {
 
   it("reads done over total on the Checklist tab", async () => {
     installPanelApi();
-    await renderPanel({ checklist: { done: 1, total: 4 } });
+    await renderPanel({ checklist: checklistOf(1, 4) });
 
     expect(screen.getByTestId("panel-badge-checklist")).toHaveTextContent("1/4");
   });
 
-  it("shows no checklist badge while the profile's checklist is unknown", async () => {
+  it("shows no checklist badge while the session's checklist is unknown", async () => {
     installPanelApi();
     await renderPanel({ checklist: null });
 
@@ -250,7 +277,6 @@ describe("Panel — body", () => {
 
     expect(screen.getByTestId("thread-view")).toHaveTextContent("what is D22?");
     expect(screen.getByTestId("engine-status")).toBeInTheDocument();
-    expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
   });
 
   /**
@@ -267,7 +293,16 @@ describe("Panel — body", () => {
     expect(screen.getByRole("tab", { name: /^Ask Yui/ })).toBeInTheDocument();
   });
 
-  it("draws the Answers tab's own content, not the coming-soon placeholder", async () => {
+  it("gives every tab an icon", async () => {
+    installPanelApi();
+    await renderPanel();
+
+    for (const tab of ["answers", "thread", "checklist", "recaps"]) {
+      expect(screen.getByTestId(`panel-tab-${tab}`).querySelector("svg")).not.toBeNull();
+    }
+  });
+
+  it("draws the Answers tab's own content", async () => {
     const user = userEvent.setup();
     installPanelApi();
     await renderPanel();
@@ -279,19 +314,57 @@ describe("Panel — body", () => {
       "true",
     );
     expect(screen.getAllByTestId("answers-row")).toHaveLength(2);
-    expect(screen.queryByText(t.comingSoon)).not.toBeInTheDocument();
     expect(screen.queryByTestId("thread-view")).not.toBeInTheDocument();
   });
 
-  it("draws Checklist the same way", async () => {
+  it("draws the Checklist view on the Checklist tab", async () => {
     const user = userEvent.setup();
     installPanelApi();
-    await renderPanel();
+    await renderPanel({ checklist: checklistOf(1, 4) });
 
     await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.checklist}`) }));
 
-    expect(screen.getByText(t.comingSoon)).toBeInTheDocument();
+    expect(screen.getByTestId("checklist-tab")).toBeInTheDocument();
+    expect(screen.getAllByTestId("checklist-row")).toHaveLength(4);
     expect(screen.queryByTestId("thread-view")).not.toBeInTheDocument();
+  });
+});
+
+describe("Panel — placement and exposure", () => {
+  it("offers no Return beside rail while the panel sits beside the rail", async () => {
+    installPanelApi();
+    await renderPanel({ moved: false });
+
+    expect(screen.queryByTestId("panel-return-to-rail")).not.toBeInTheDocument();
+  });
+
+  it("offers Return beside rail once the panel was moved by hand, and asks for it when pressed", async () => {
+    const user = userEvent.setup();
+    installPanelApi();
+    const onReturnToRail = vi.fn();
+    await renderPanel({ moved: true, onReturnToRail });
+
+    await user.click(screen.getByRole("button", { name: t.returnBesideRail }));
+
+    expect(onReturnToRail).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing extra while content protection is on", async () => {
+    installPanelApi();
+    await renderPanel({ captureVisible: false });
+
+    expect(screen.queryByTestId("panel-visible-strip")).not.toBeInTheDocument();
+    expect(screen.getByTestId("panel")).toHaveAttribute("data-protection", "hidden");
+  });
+
+  it("shows a red VISIBLE strip and edge while content protection is off", async () => {
+    installPanelApi();
+    await renderPanel({ captureVisible: true });
+
+    const strip = screen.getByTestId("panel-visible-strip");
+    expect(strip).toHaveTextContent(t.captureVisibleBadge);
+    expect(strip).toHaveTextContent(t.captureVisible);
+    expect(screen.getByTestId("panel")).toHaveAttribute("data-protection", "visible");
   });
 });
 
@@ -352,6 +425,49 @@ describe("Panel — composer", () => {
     await renderPanel();
 
     expect(screen.getByPlaceholderText(t.composerPlaceholder)).not.toHaveFocus();
+  });
+});
+
+describe("Panel — composer and the Checklist tab", () => {
+  it("swaps the composer for the reminder input on the Checklist tab, and back", async () => {
+    const user = userEvent.setup();
+    installPanelApi();
+    await renderPanel();
+
+    await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.checklist}`) }));
+
+    expect(screen.getByPlaceholderText(messages.en.checklist.addPlaceholder)).toBeVisible();
+    expect(screen.getByPlaceholderText(t.composerPlaceholder)).not.toBeVisible();
+
+    await user.click(screen.getByRole("tab", { name: t.thread }));
+
+    expect(screen.queryByPlaceholderText(messages.en.checklist.addPlaceholder)).toBeNull();
+    expect(screen.getByPlaceholderText(t.composerPlaceholder)).toBeVisible();
+  });
+
+  it("keeps what was typed in the composer while the checklist is open", async () => {
+    const user = userEvent.setup();
+    installPanelApi();
+    await renderPanel();
+
+    await user.type(screen.getByPlaceholderText(t.composerPlaceholder), "half a question");
+    await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.checklist}`) }));
+    await user.click(screen.getByRole("tab", { name: t.thread }));
+
+    expect(screen.getByPlaceholderText(t.composerPlaceholder)).toHaveValue("half a question");
+  });
+
+  it("hands a typed reminder to onAddChecklistItem on Enter and clears the input", async () => {
+    const user = userEvent.setup();
+    const onAddChecklistItem = vi.fn();
+    installPanelApi();
+    await renderPanel({ initialTab: "checklist", onAddChecklistItem });
+
+    const input = screen.getByPlaceholderText(messages.en.checklist.addPlaceholder);
+    await user.type(input, "  Ask about SSO{Enter}");
+
+    expect(onAddChecklistItem).toHaveBeenCalledWith("Ask about SSO");
+    expect(input).toHaveValue("");
   });
 });
 
