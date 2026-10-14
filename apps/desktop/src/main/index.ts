@@ -44,7 +44,6 @@ import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { registerTranscriptionModelIpc } from "./ipc/transcription-model.ipc";
 import { installLogging } from "./observability/install";
 import { registerLocalReasoning } from "./reasoning/local-reasoning";
-import type { MoveDirection } from "./overlay/overlay-move";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
 import {
@@ -62,15 +61,21 @@ import { loadReplayFixtures } from "./transcription/replay-fixtures";
 import { LOCAL_TRANSCRIPTION_MODES, transcriptionEngineInstalled } from "./transcription/engines";
 import { STOP_DRAIN_MS, TranscriptionService } from "./transcription/transcription-service";
 import { createTray, type AppTray } from "./tray";
-import { gatherLayout, isReachable, rehomeBounds, type Rect } from "./windows/display-recovery";
 import { loadRenderer } from "./windows/load-renderer";
 import { registerMainWindow } from "./windows/main-window";
+import { dockPanelBounds, PANEL_DEFAULT_SIZE, registerPanelWindow } from "./windows/panel-window";
+import { createRailController } from "./windows/rail-controller";
 import {
-  firstPanelPosition,
-  PANEL_DEFAULT_SIZE,
-  registerPanelWindow,
-} from "./windows/panel-window";
-import { resolveSessionWindowSize, SESSION_WINDOW_FLOOR } from "./windows/session-window-layout";
+  resolveActiveDisplay,
+  resolveRailBounds,
+  type NudgeDirection,
+} from "./windows/rail-placement";
+import { RailPlacementStore } from "./windows/rail-placement-store";
+import {
+  resolveSessionWindowSize,
+  SESSION_WINDOW_FLOOR,
+  SESSION_WINDOW_SIZES,
+} from "./windows/session-window-layout";
 import { createWindowRouter } from "./windows/window-router";
 
 /** main -> every window, for the two subsystems (Phase 9's digest events) that broadcast without owning their own `register*Ipc` broadcast helper — see `SessionManager`'s construction below for why. */
@@ -190,6 +195,11 @@ async function bootstrap(): Promise<void> {
     join(userData, "panel-window.json"),
     PANEL_DEFAULT_SIZE,
   );
+
+  // Where the person put the rail, per display, and which display it lives on.
+  // Its own file: the widget's bounds file above describes a window main now
+  // places itself, so nothing in it is the rail's placement any more.
+  const railPlacement = new RailPlacementStore(join(userData, "rail-placement.json"));
 
   // `router` is declared further down (it needs both windows, which in turn
   // need everything registered between here and there). Referencing it from
@@ -531,6 +541,15 @@ async function bootstrap(): Promise<void> {
       service: transcriptionService,
       getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
     },
+    // The rail's Ask button: the same question-less Ask the shortcut below
+    // runs, plus the panel brought on screen so the answer has somewhere to
+    // appear. `router` and `askIpc` are used inside the callback only, so
+    // both exist by the time it can run.
+    onRunAboutTheCall: () => {
+      if (!router.isSessionActive()) return;
+      router.showPanel();
+      askIpc.broadcastAskAboutTheCall();
+    },
     // `panel` is declared further down (it needs `preloadPath`, constructed
     // between here and there) — safe to reference from this closure for the
     // same reason `router` is safe inside `registerAppIpc` above: the
@@ -620,12 +639,36 @@ async function bootstrap(): Promise<void> {
     ...(process.platform === "linux" ? { icon } : {}),
     loadRenderer: loadFor("panel"),
     isQuitting: () => quitting,
-    initialBounds: () =>
-      firstPanelPosition(
-        overlay.window.getBounds(),
-        screen.getPrimaryDisplay().workArea,
-        PANEL_DEFAULT_SIZE,
-      ),
+    initialBounds: () => {
+      const displays = screen
+        .getAllDisplays()
+        .map((display) => ({ id: String(display.id), workArea: display.workArea }));
+      const display = resolveActiveDisplay(
+        railPlacement.get().active,
+        displays,
+        String(screen.getPrimaryDisplay().id),
+      );
+      const workArea = display?.workArea ?? screen.getPrimaryDisplay().workArea;
+      const placement = railPlacement.placementFor(display?.id ?? "");
+      const rail = resolveRailBounds(workArea, placement, SESSION_WINDOW_SIZES.collapsed);
+      return dockPanelBounds(rail, placement.side, workArea, PANEL_DEFAULT_SIZE);
+    },
+  });
+
+  // Where both session windows are: the rail flush to a display edge, the
+  // panel docked beside it until the person moves it. The decisions are pure
+  // (`windows/rail-placement.ts`, `dockPanelBounds`); this reads real
+  // displays and applies them. `sessionWindowIpc` and `panelIpc` are declared
+  // below — these callbacks only run later, from window events.
+  const rail = createRailController({
+    rail: overlay.window,
+    panel: panel.window,
+    railStore: railPlacement,
+    panelStore: panelWindowState,
+    screen,
+    platform: process.platform,
+    onSideChanged: (side) => sessionWindowIpc.broadcastSide(side),
+    onPanelMovedChanged: (moved) => panelIpc.broadcastMoved(moved),
   });
 
   // The renderer log bridge (spec 2026-09-12 §3.4, ADR-0013): maps a
@@ -701,15 +744,13 @@ async function bootstrap(): Promise<void> {
     session: overlay,
     protectedWindows: [mainWindow, overlay, panel],
   });
-  registerSessionWindowIpc({
-    // Sizes the widget's window to whatever state its renderer now reports
-    // (`windows/session-window-layout.ts`). No stored size is consulted: the
-    // panel is a window of its own, with its own bounds record, so nothing
-    // this report says can affect it any more.
-    onLayout: (layout) => {
-      const size = resolveSessionWindowSize(layout);
-      overlay.setSize(size, size.resizable);
-    },
+  const sessionWindowIpc = registerSessionWindowIpc({
+    // Sizes the rail's window to whatever state its renderer now reports and
+    // seats it (and the panel beside it) on its display edge. No stored size
+    // is consulted: both are derived from the state and the measured content.
+    onLayout: (layout) => rail.setRailSize(resolveSessionWindowSize(layout)),
+    getSide: () => rail.side,
+    broadcast: broadcastToAllWindows,
   });
   // The panel's own collapse button, answered by the one thing that decides
   // what is on screen — the same call the `togglePanel` shortcut makes — and
@@ -718,6 +759,18 @@ async function bootstrap(): Promise<void> {
   const panelIpc = registerPanelIpc({
     collapse: () => router.togglePanel(),
     isVisible: () => router.isPanelVisible(),
+    getMoved: () => rail.panelMoved,
+    returnToRail: () => rail.returnPanelToRail(),
+    // The rail's Checklist row: the panel comes up if it was hidden (never
+    // taking focus — `showInactive`), then the panel window is told which
+    // tab to select. Selecting is the panel renderer's own state change; it
+    // reports the result back through `panel:report-tab`.
+    showTab: (tab) => {
+      router.showPanel();
+      if (!panel.window.isDestroyed()) {
+        panel.window.webContents.send(IPC_CHANNELS.panelSelectTab, tab);
+      }
+    },
     broadcast: broadcastToAllWindows,
   });
   // Subscribed to the window's own events rather than to the three callers
@@ -729,43 +782,18 @@ async function bootstrap(): Promise<void> {
   panel.window.on("show", broadcastPanelVisibility);
   panel.window.on("hide", broadcastPanelVisibility);
 
-  // Task 7 ("a stranded window comes home"): unplugging a display can leave
-  // a window's saved bounds pointing at a rectangle nothing covers any more.
-  // Nobody drags a window they cannot see, so this is never left for the
-  // person to notice or fix with a shortcut — Electron already tells main
-  // when a display disappears, and that is reason enough to act without
-  // being asked. The geometry (`isReachable`/`rehomeBounds`) is pure —
-  // `display-recovery.ts` has never heard of Electron — so this is the only
-  // place real displays are read and the result applied to a live window.
-  //
-  // `persistSize` mirrors `persistBoundsOnChange`'s own `shouldPersistSize`
-  // invariant: the widget's size is derived from its layout state on every
-  // launch and never persisted (only its position is the person's own), so
-  // rehoming it must not start writing its transient size to disk; the panel
-  // always persists both, exactly as `registerPanelWindow` already does.
-  const persistRehome = (
-    store: OverlayWindowStateStore,
-    bounds: Rect,
-    persistSize: boolean,
-  ): void => {
-    store.update(persistSize ? bounds : { ...store.get(), x: bounds.x, y: bounds.y });
-  };
-  const rehomeIfStranded = (
-    window: BrowserWindow,
-    store: OverlayWindowStateStore,
-    persistSize: boolean,
-  ): void => {
-    const workAreas = screen.getAllDisplays().map((display) => display.workArea);
-    const bounds = window.getBounds();
-    if (isReachable(bounds, workAreas)) return;
-    const rehomed = rehomeBounds(bounds, screen.getPrimaryDisplay().workArea);
-    window.setBounds(rehomed);
-    persistRehome(store, rehomed, persistSize);
-  };
-  screen.on("display-removed", () => {
-    rehomeIfStranded(overlay.window, overlayWindowState, false);
-    rehomeIfStranded(panel.window, panelWindowState, true);
-  });
+  // Displays come and go ("a stranded window comes home"): unplugging the
+  // one the rail lives on must never leave it unreachable, and nobody drags a
+  // window they cannot see, so this never waits to be asked. The rail goes to
+  // the primary display at that display's remembered placement while its own
+  // is gone — and home again when it returns, because the person's choice is
+  // remembered, never overwritten by the fallback. A work area changing (the
+  // Dock hiding, a resolution change) re-seats it for the same reason. A
+  // panel the person placed by hand is rescued by the same `isReachable` /
+  // `rehomeBounds` pair every window always had.
+  screen.on("display-removed", () => rail.apply());
+  screen.on("display-added", () => rail.apply());
+  screen.on("display-metrics-changed", () => rail.apply());
 
   // Nothing is on screen until both windows can be shown without a white
   // flash (Electron's own `show: false` + `ready-to-show` pattern); the router
@@ -784,6 +812,9 @@ async function bootstrap(): Promise<void> {
     sessionsRoot,
     sessionManager,
     onStarted: (sessionId) => {
+      // Seat the rail and dock the panel before either is shown, so neither
+      // appears at a position left over from a previous layout.
+      rail.apply();
       sessionDisplay.clear();
       transcriptionService.start(sessionId);
       router.onSessionStarted();
@@ -830,8 +861,11 @@ async function bootstrap(): Promise<void> {
   // broadcasts to every window's indicator exactly like an IPC-driven one
   // does — one call site for "change it and tell the renderer," reused by
   // both triggers.
-  const moveSession = (direction: MoveDirection): void => {
-    if (router.widgetTarget()) overlay.moveBy(direction);
+  // Left/right switch the rail's edge; up/down move it by 10% of the work
+  // area. A no-op with no session, rather than moving the rail around while
+  // the base app is the surface.
+  const moveSession = (direction: NudgeDirection): void => {
+    if (router.widgetTarget()) rail.nudge(direction);
   };
   const shortcutHandlers: ShortcutHandlers = {
     moveWidgetUp: () => moveSession("up"),
@@ -868,21 +902,11 @@ async function bootstrap(): Promise<void> {
     // app forward without touching the session lifecycle, so it goes
     // through `router.showBase()` rather than `mainWindow.show()` directly.
     showBaseApp: () => router.showBase(),
-    // The deliberate, lesser sibling of the display-removed recovery above:
+    // The deliberate, lesser sibling of the display-changed recovery above:
     // both session windows are merely inconvenient, not lost, so this waits
-    // for the person to ask for it instead of acting on its own. Reuses the
-    // same `rehomeBounds` — "centred on the target work area, keeping size"
-    // is exactly "gathered onto the screen the cursor is on" for a window
-    // that already exists — rather than a second placement rule to keep in
-    // sync with the first.
-    gatherWindows: () => {
-      const workArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-      const layout = gatherLayout(workArea, overlay.window.getBounds(), panel.window.getBounds());
-      overlay.window.setBounds(layout.widget);
-      panel.window.setBounds(layout.panel);
-      persistRehome(overlayWindowState, layout.widget, false);
-      persistRehome(panelWindowState, layout.panel, true);
-    },
+    // for the person to ask for it. The rail comes to the display the cursor
+    // is on (and that becomes its home), and the panel docks beside it again.
+    gatherWindows: () => rail.gather(),
     // Cmd/Ctrl+Shift+A. A no-op with no session running — there is no panel
     // and nothing to ask about — otherwise it relays to the panel, which
     // already knows how to run an ask (its state machine, its streaming

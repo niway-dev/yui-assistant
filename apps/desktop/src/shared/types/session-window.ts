@@ -12,34 +12,56 @@
 export const WIDGET_STATES = ["collapsed", "expanded"] as const;
 export type WidgetState = (typeof WIDGET_STATES)[number];
 
+/**
+ * `collapsed` is the design's "Slim" rail (60px wide), `expanded` its full
+ * 280px rail. The names predate the rail and stay: renaming them would touch
+ * every test and the persisted vocabulary for no behavioural gain.
+ */
+
 /** What the widget window is showing — the renderer reports it, main sizes the window to fit. */
 export interface SessionWindowLayout {
   widget: WidgetState;
   /**
-   * How tall the expanded card's content actually is, in CSS pixels, as the
-   * renderer measures it.
+   * How tall the rail's content actually is, in CSS pixels, as the renderer
+   * measures it — in both states.
    *
-   * The collapsed bar is one fixed row and needs no such thing. The expanded
-   * card does: its height depends on what the session is doing — a profile
-   * with a summary line is taller than one without, pausing adds a note,
-   * pending transcription adds a warning — and a window sized to a constant
-   * is wrong in every state but the one it was measured in. Too small and the
-   * card scrolls with its last row cut off; too large and the surplus shows as
-   * empty window around the glass.
+   * The rail is as tall as what it holds: a profile with a summary line is
+   * taller than one without, pausing adds a note, pending transcription adds
+   * a warning, and the slim rail has its own height. A window sized to a
+   * constant is wrong in every state but the one it was measured in. Too small
+   * and the rail scrolls with its last row cut off; too large and the surplus
+   * shows as empty window around the glass. Main caps it to the work area.
    *
    * Optional because it is a measurement, and a measurement can be absent:
-   * before the first observation, and in any environment without layout.
-   * `resolveSessionWindowSize` falls back to the built-in size then.
+   * before the first observation, right after a state change (the other
+   * state's number is dropped, not reused), and in any environment without
+   * layout. `resolveSessionWindowSize` falls back to a built-in height then.
    */
-  expandedHeight?: number;
+  contentHeight?: number;
 }
 
 export function isSessionWindowLayout(value: unknown): value is SessionWindowLayout {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   if (!(WIDGET_STATES as readonly string[]).includes(v["widget"] as string)) return false;
-  const height = v["expandedHeight"];
+  const height = v["contentHeight"];
   // Rejected rather than coerced: a NaN or an Infinity reaching `setSize`
   // is a window with no size at all.
   return height === undefined || (typeof height === "number" && Number.isFinite(height));
+}
+
+/** The display edge the rail is flush against. Rounded only on the inner side. */
+export const RAIL_SIDES = ["left", "right"] as const;
+export type RailSide = (typeof RAIL_SIDES)[number];
+
+export function isRailSide(value: unknown): value is RailSide {
+  return (RAIL_SIDES as readonly unknown[]).includes(value);
+}
+
+/** Left to right, as the panel header shows them (spec "The panel"). Shared because the rail asks main to open the panel on one of them. */
+export const PANEL_TABS = ["answers", "thread", "checklist", "recaps"] as const;
+export type PanelTab = (typeof PANEL_TABS)[number];
+
+export function isPanelTab(value: unknown): value is PanelTab {
+  return (PANEL_TABS as readonly unknown[]).includes(value);
 }

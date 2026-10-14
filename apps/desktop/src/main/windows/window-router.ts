@@ -40,6 +40,8 @@ export interface WindowRouter {
   showBase(): void;
   /** `togglePanel`: flips the panel's visibility. A no-op with no session — there is no panel to show. */
   togglePanel(): void;
+  /** The rail asking for a tab or an Ask: shows the panel if it is hidden, never hides it. A no-op with no session. */
+  showPanel(): void;
   /** Whether the panel is on screen right now, so the renderer can be told what it is. */
   isPanelVisible(): boolean;
   /** Dock/tray "bring it forward": the window for the current state, always shown. */
@@ -141,6 +143,11 @@ export function createWindowRouter(options: WindowRouterOptions): WindowRouter {
       } else {
         panel.hide();
       }
+    },
+    showPanel: () => {
+      if (!sessionActive) return;
+      panelVisible = true;
+      showPanel();
     },
     isPanelVisible: () => panel.isVisible(),
     activate: () => {

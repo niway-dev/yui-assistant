@@ -137,6 +137,12 @@ export const IPC_CHANNELS = {
   askAboutTheCall: "ask:about-the-call",
   askAnalyzeScreen: "ask:analyze-screen",
   /**
+   * renderer (rail's Ask button) -> main: run the same ask the
+   * `askAboutTheCall` shortcut runs — a question-less Ask with the call as
+   * context — and make sure the panel is on screen to show it.
+   */
+  askRunAboutTheCall: "ask:run-about-the-call",
+  /**
    * Credentials (`docs/execution-plan.md` Phase 8; `09` §6: "the new
    * application should use Electron `safeStorage`... for the key material").
    * `set`/`clear` never return the key itself — only whether one is
@@ -239,6 +245,10 @@ export const IPC_CHANNELS = {
   sessionChanged: "session:changed",
   /** renderer (widget window) -> main: which state the widget is in, so main can size its window to it (spec "Position, size and persistence"). */
   sessionWindowSetLayout: "session-window:set-layout",
+  /** The display edge the rail is on — its corners, chevrons and panel icon all depend on it. Read once, then follow the broadcast. */
+  sessionWindowGetSide: "session-window:get-side",
+  /** main -> all windows: the rail changed edge (a drag snapped it, a shortcut moved it, its display went away). */
+  sessionWindowSideChanged: "session-window:side-changed",
   /**
    * renderer (panel window) -> main: the panel's own collapse button was
    * pressed. The panel is an OS window now, so hiding it is `window-router.ts`'s
@@ -251,6 +261,22 @@ export const IPC_CHANNELS = {
   panelIsVisible: "panel:is-visible",
   /** main -> all windows, broadcast from the panel window's own `show`/`hide`, whatever caused them. */
   panelVisibilityChanged: "panel:visibility-changed",
+  /** Whether the person has moved the panel by hand, so rail changes no longer move it. Read once, then follow the broadcast. */
+  panelGetMoved: "panel:get-moved",
+  /** main -> all windows: the panel's `moved` flag flipped. */
+  panelMovedChanged: "panel:moved-changed",
+  /** renderer (panel header's "Return beside rail") -> main: clear `moved` and dock the panel beside the rail again. */
+  panelReturnToRail: "panel:return-to-rail",
+  /** renderer (rail) -> main: show the panel if it is hidden, then select this tab in it. Never takes focus. */
+  panelShowTab: "panel:show-tab",
+  /** main -> panel window only: select this tab. The other half of `panel:show-tab`. */
+  panelSelectTab: "panel:select-tab",
+  /** renderer (panel) -> main: the tab the panel is now showing, reported on every change. */
+  panelReportTab: "panel:report-tab",
+  /** The tab the panel is showing — the rail highlights its Checklist row while it is the one. */
+  panelGetTab: "panel:get-tab",
+  /** main -> all windows: the panel's tab changed. */
+  panelTabChanged: "panel:tab-changed",
   /** renderer -> main: bring the base app forward without ending the session. */
   appShowBase: "app:show-base",
   /**

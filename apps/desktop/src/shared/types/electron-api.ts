@@ -39,7 +39,7 @@ import type {
   SessionSettings,
   SessionSummary,
 } from "./session";
-import type { SessionWindowLayout } from "./session-window";
+import type { PanelTab, RailSide, SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent, ThreadNavigateAction } from "./thread";
 import type {
@@ -231,6 +231,12 @@ export interface DesktopApi {
      */
     onAskAboutTheCall(listener: () => void): () => void;
     onAnalyzeScreen(listener: () => void): () => void;
+    /**
+     * The rail's Ask button: runs the same question-less Ask the
+     * `askAboutTheCall` shortcut runs, and shows the panel so the answer has
+     * somewhere to appear. A no-op with no session.
+     */
+    runAboutTheCall(): Promise<void>;
   };
   /**
    * The manual Recap job (spec 2026-09-11 §7): `generate()` returns an id
@@ -329,6 +335,9 @@ export interface DesktopApi {
    */
   sessionWindow: {
     setLayout(layout: SessionWindowLayout): Promise<void>;
+    /** The display edge the rail is on. */
+    getSide(): Promise<RailSide>;
+    onSideChanged(listener: (side: RailSide) => void): () => void;
   };
   /**
    * The panel window (spec "Two windows, both protected"). `collapse()` asks
@@ -342,6 +351,19 @@ export interface DesktopApi {
     collapse(): Promise<void>;
     isVisible(): Promise<boolean>;
     onVisibilityChanged(listener: (visible: boolean) => void): () => void;
+    /** Whether the person placed the panel by hand — then it stays where they left it and the header offers "Return beside rail". */
+    getMoved(): Promise<boolean>;
+    onMovedChanged(listener: (moved: boolean) => void): () => void;
+    /** Clears `moved` and docks the panel beside the rail again. */
+    returnToRail(): Promise<void>;
+    /** Shows the panel if it is hidden (without taking focus) and selects `tab` in it. */
+    showTab(tab: PanelTab): Promise<void>;
+    /** Panel window only: main asks it to select a tab. */
+    onSelectTab(listener: (tab: PanelTab) => void): () => void;
+    /** The panel reports the tab it is showing; main rebroadcasts it. */
+    reportTab(tab: PanelTab): Promise<void>;
+    getTab(): Promise<PanelTab>;
+    onTabChanged(listener: (tab: PanelTab) => void): () => void;
   };
   /**
    * The language-model catalog (`task-5-brief.md`) plus its in-app download

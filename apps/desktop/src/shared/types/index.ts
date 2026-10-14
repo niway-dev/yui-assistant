@@ -128,8 +128,15 @@ export type {
   SessionSettings,
   SessionSummary,
 } from "./session";
-export { WIDGET_STATES, isSessionWindowLayout } from "./session-window";
-export type { SessionWindowLayout, WidgetState } from "./session-window";
+export {
+  WIDGET_STATES,
+  RAIL_SIDES,
+  PANEL_TABS,
+  isSessionWindowLayout,
+  isRailSide,
+  isPanelTab,
+} from "./session-window";
+export type { SessionWindowLayout, WidgetState, RailSide, PanelTab } from "./session-window";
 export { APP_SURFACES, resolveSurface } from "./surface";
 export type { AppSurface } from "./surface";
 export { LOG_LEVELS, isLogLevel, isLogRecordInput } from "./log";

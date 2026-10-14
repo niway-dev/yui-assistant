@@ -155,4 +155,44 @@ describe("window router", () => {
       }).not.toThrow();
     });
   });
+
+  describe("showPanel — the rail asking for the panel", () => {
+    it("brings a hidden panel back, and the next toggle then hides it", () => {
+      const r = make();
+      r.router.onSessionStarted();
+      r.router.togglePanel();
+      expect(r.panel.isVisible()).toBe(false);
+
+      r.router.showPanel();
+      expect(r.panel.isVisible()).toBe(true);
+
+      r.router.togglePanel();
+      expect(r.panel.isVisible()).toBe(false);
+    });
+
+    it("never hides a panel that is already showing", () => {
+      const r = make();
+      r.router.onSessionStarted();
+
+      r.router.showPanel();
+
+      expect(r.panel.isVisible()).toBe(true);
+    });
+
+    it("is a no-op with no session — there is no panel to show", () => {
+      const r = make();
+      r.router.start();
+
+      r.router.showPanel();
+
+      expect(r.panel.isVisible()).toBe(false);
+    });
+
+    it("never shows the panel in the widget-only harness", () => {
+      const r = make({ widgetOnly: true });
+      r.router.onSessionStarted();
+      r.router.showPanel();
+      expect(r.panel.isVisible()).toBe(false);
+    });
+  });
 });

@@ -65,7 +65,7 @@ export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
   const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
-  const { layout, toggleWidget, reportExpandedHeight } = useWindowLayout();
+  const { layout, toggleWidget, reportContentHeight } = useWindowLayout();
   const panelVisible = usePanelVisibility();
   const { shortcuts } = useShortcuts();
   const platform = usePlatform();
@@ -113,7 +113,7 @@ export function WidgetSurface() {
         // measures itself and main sizes the window to it, so the widget never
         // scrolls with its last row cut off and never carries empty window
         // around the glass.
-        onContentHeight={reportExpandedHeight}
+        onContentHeight={reportContentHeight}
       />
     </section>
   );

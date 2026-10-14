@@ -84,4 +84,13 @@ describe("OverlayWindowStateStore", () => {
       height: MIN_WINDOW_SIZE.height,
     });
   });
+
+  it("keeps the panel's moved flag across a reload, and drops anything that is not literally true", () => {
+    const store = new OverlayWindowStateStore(filePath);
+    store.update({ width: 500, height: 700, x: 1, y: 2, moved: true });
+    expect(new OverlayWindowStateStore(filePath).get().moved).toBe(true);
+
+    writeFileSync(filePath, JSON.stringify({ width: 500, height: 700, moved: "yes" }));
+    expect(new OverlayWindowStateStore(filePath).get()).not.toHaveProperty("moved");
+  });
 });

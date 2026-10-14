@@ -66,6 +66,8 @@ import {
   type SessionEvent,
   type SessionSettings,
   type SessionSummary,
+  type PanelTab,
+  type RailSide,
   type SessionWindowLayout,
   type ShortcutAction,
   type ShortcutSettings,
@@ -247,6 +249,12 @@ export function installFakeApi(
     transcriptionModelDownloadOutcome?: DownloadOutcome;
     /** Seeds `panel.isVisible()` — whether the panel *window* is on screen. Defaults to hidden, which is what it is before a session starts. */
     panelVisible?: boolean;
+    /** Seeds `sessionWindow.getSide()` — the display edge the rail is on. Defaults to the right, the rail's own default. */
+    railSide?: RailSide;
+    /** Seeds `panel.getMoved()`. Defaults to false: the panel sits beside the rail. */
+    panelMoved?: boolean;
+    /** Seeds `panel.getTab()`. Defaults to the panel's own first tab, Thread. */
+    panelTab?: PanelTab;
     /**
      * What `ask.requestCaptureCutoff()` brokers back. Left out, the fake
      * answers exactly as main's broker does: a real cutoff while a session is
@@ -338,6 +346,28 @@ export function installFakeApi(
   panelVisible: boolean;
   /** Publishes a `panel:visibility-changed`-shaped event to every subscriber, and updates `panelVisible` too — the fake's stand-in for the panel window's own `show`/`hide`. */
   emitPanelVisibility: (visible: boolean) => void;
+  /** The edge `sessionWindow.getSide()` answers with. */
+  railSide: RailSide;
+  /** Publishes a `session-window:side-changed`-shaped event and updates `railSide`. */
+  emitRailSide: (side: RailSide) => void;
+  /** Whether `panel.getMoved()` answers true. */
+  panelMoved: boolean;
+  /** Publishes a `panel:moved-changed`-shaped event and updates `panelMoved`. */
+  emitPanelMoved: (moved: boolean) => void;
+  /** How many times `panel.returnToRail()` was called. */
+  returnToRailCalls: number;
+  /** The tab `panel.getTab()` answers with. */
+  panelTab: PanelTab;
+  /** Publishes a `panel:tab-changed`-shaped event and updates `panelTab` — what main does after the panel reports one. */
+  emitPanelTab: (tab: PanelTab) => void;
+  /** Publishes a `panel:select-tab`-shaped event — main telling the panel window to select a tab. */
+  emitSelectTab: (tab: PanelTab) => void;
+  /** Every tab `panel.showTab()` was asked for, in order — the rail's Checklist row. */
+  showTabCalls: PanelTab[];
+  /** Every tab `panel.reportTab()` received, in order — the panel telling main what it shows. */
+  reportedTabs: PanelTab[];
+  /** How many times `ask.runAboutTheCall()` was called — the rail's Ask button. */
+  askRunAboutTheCallCalls: number;
   /** How many times `app.showBase()` was called. */
   showBaseCalls: number;
   /** Every segment `transcription.submitSegment()` received, in order — pins what the renderer actually submitted. */
@@ -439,6 +469,13 @@ export function installFakeApi(
     layouts: [] as SessionWindowLayout[],
     panelCollapseCalls: 0,
     panelVisible: initial.panelVisible ?? false,
+    railSide: initial.railSide ?? ("right" as RailSide),
+    panelMoved: initial.panelMoved ?? false,
+    returnToRailCalls: 0,
+    panelTab: initial.panelTab ?? ("thread" as PanelTab),
+    showTabCalls: [] as PanelTab[],
+    reportedTabs: [] as PanelTab[],
+    askRunAboutTheCallCalls: 0,
     showBaseCalls: 0,
     generateDigestCalls: [] as string[],
     redigestFailedCalls: 0,
@@ -514,6 +551,21 @@ export function installFakeApi(
       state.panelVisible = visible;
       for (const listener of panelVisibilityListeners) listener(visible);
     },
+    emitRailSide: (side: RailSide): void => {
+      state.railSide = side;
+      for (const listener of railSideListeners) listener(side);
+    },
+    emitPanelMoved: (moved: boolean): void => {
+      state.panelMoved = moved;
+      for (const listener of panelMovedListeners) listener(moved);
+    },
+    emitPanelTab: (tab: PanelTab): void => {
+      state.panelTab = tab;
+      for (const listener of panelTabListeners) listener(tab);
+    },
+    emitSelectTab: (tab: PanelTab): void => {
+      for (const listener of selectTabListeners) listener(tab);
+    },
     emitTranscriptionState: (nextState: TranscriptionEngineState): void => {
       state.transcriptionState = nextState;
       for (const listener of transcriptionStateListeners) listener(nextState);
@@ -583,6 +635,10 @@ export function installFakeApi(
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
   const powerEventListeners = new Set<(event: PowerEvent) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
+  const railSideListeners = new Set<(side: RailSide) => void>();
+  const panelMovedListeners = new Set<(moved: boolean) => void>();
+  const panelTabListeners = new Set<(tab: PanelTab) => void>();
+  const selectTabListeners = new Set<(tab: PanelTab) => void>();
   const llmModelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
   const transcriptionModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
 
@@ -925,6 +981,9 @@ export function installFakeApi(
         analyzeScreenListeners.add(listener);
         return () => analyzeScreenListeners.delete(listener);
       },
+      runAboutTheCall: async () => {
+        state.askRunAboutTheCallCalls += 1;
+      },
     },
     recap: {
       generate: async (request: RecapGenerateRequest) => {
@@ -1116,6 +1175,11 @@ export function installFakeApi(
       setLayout: async (layout: SessionWindowLayout) => {
         state.layouts = [...state.layouts, layout];
       },
+      getSide: async () => state.railSide,
+      onSideChanged: (listener) => {
+        railSideListeners.add(listener);
+        return () => railSideListeners.delete(listener);
+      },
     },
     panel: {
       collapse: async () => {
@@ -1125,6 +1189,29 @@ export function installFakeApi(
       onVisibilityChanged: (listener) => {
         panelVisibilityListeners.add(listener);
         return () => panelVisibilityListeners.delete(listener);
+      },
+      getMoved: async () => state.panelMoved,
+      onMovedChanged: (listener) => {
+        panelMovedListeners.add(listener);
+        return () => panelMovedListeners.delete(listener);
+      },
+      returnToRail: async () => {
+        state.returnToRailCalls += 1;
+      },
+      showTab: async (tab: PanelTab) => {
+        state.showTabCalls = [...state.showTabCalls, tab];
+      },
+      onSelectTab: (listener) => {
+        selectTabListeners.add(listener);
+        return () => selectTabListeners.delete(listener);
+      },
+      reportTab: async (tab: PanelTab) => {
+        state.reportedTabs = [...state.reportedTabs, tab];
+      },
+      getTab: async () => state.panelTab,
+      onTabChanged: (listener) => {
+        panelTabListeners.add(listener);
+        return () => panelTabListeners.delete(listener);
       },
     },
     llmModels: {

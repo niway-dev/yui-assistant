@@ -23,7 +23,9 @@ import {
   type LogFields,
   type LogLevel,
   type LogRecord,
+  type PanelTab,
   type PermissionKind,
+  type RailSide,
   type RecapGenerateRequest,
   type RecapStreamEvent,
   type SessionDigestFinishedPayload,
@@ -172,6 +174,7 @@ const api: DesktopApi = {
       ipcRenderer.on(IPC_CHANNELS.askAnalyzeScreen, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.askAnalyzeScreen, handler);
     },
+    runAboutTheCall: () => ipcRenderer.invoke(IPC_CHANNELS.askRunAboutTheCall),
   },
   recap: {
     generate: (request: RecapGenerateRequest) =>
@@ -274,6 +277,12 @@ const api: DesktopApi = {
   sessionWindow: {
     setLayout: (layout: SessionWindowLayout) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionWindowSetLayout, layout),
+    getSide: () => ipcRenderer.invoke(IPC_CHANNELS.sessionWindowGetSide),
+    onSideChanged: (listener: (side: RailSide) => void) => {
+      const handler = (_event: unknown, side: RailSide): void => listener(side);
+      ipcRenderer.on(IPC_CHANNELS.sessionWindowSideChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionWindowSideChanged, handler);
+    },
   },
   panel: {
     collapse: () => ipcRenderer.invoke(IPC_CHANNELS.panelCollapse),
@@ -282,6 +291,26 @@ const api: DesktopApi = {
       const handler = (_event: unknown, visible: boolean): void => listener(visible);
       ipcRenderer.on(IPC_CHANNELS.panelVisibilityChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.panelVisibilityChanged, handler);
+    },
+    getMoved: () => ipcRenderer.invoke(IPC_CHANNELS.panelGetMoved),
+    onMovedChanged: (listener: (moved: boolean) => void) => {
+      const handler = (_event: unknown, moved: boolean): void => listener(moved);
+      ipcRenderer.on(IPC_CHANNELS.panelMovedChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.panelMovedChanged, handler);
+    },
+    returnToRail: () => ipcRenderer.invoke(IPC_CHANNELS.panelReturnToRail),
+    showTab: (tab: PanelTab) => ipcRenderer.invoke(IPC_CHANNELS.panelShowTab, tab),
+    onSelectTab: (listener: (tab: PanelTab) => void) => {
+      const handler = (_event: unknown, tab: PanelTab): void => listener(tab);
+      ipcRenderer.on(IPC_CHANNELS.panelSelectTab, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.panelSelectTab, handler);
+    },
+    reportTab: (tab: PanelTab) => ipcRenderer.invoke(IPC_CHANNELS.panelReportTab, tab),
+    getTab: () => ipcRenderer.invoke(IPC_CHANNELS.panelGetTab),
+    onTabChanged: (listener: (tab: PanelTab) => void) => {
+      const handler = (_event: unknown, tab: PanelTab): void => listener(tab);
+      ipcRenderer.on(IPC_CHANNELS.panelTabChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.panelTabChanged, handler);
     },
   },
   llmModels: {
