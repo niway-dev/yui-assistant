@@ -9,6 +9,7 @@ import { renderWithProviders } from "@renderer/test/render";
 import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
 import type { TranscriptionHealth } from "@shared/types";
 import { Widget, type WidgetProps } from "./widget";
+import { CAPTURE_FLASH_MS } from "./use-capture-flash";
 
 /** `renderWithProviders` always renders in `en` — read the copy through the same
  * catalog the component does, so a wording change cannot leave a stale test passing. */
@@ -412,6 +413,7 @@ describe("Widget — callbacks", () => {
 
     await user.click(screen.getByRole("button", { name: t.pause }));
     await user.click(screen.getByRole("button", { name: t.stop }));
+    await user.click(screen.getByRole("button", { name: t.endConfirmAction }));
     await user.click(await screen.findByRole("button", { name: t.openProfile }));
     await user.click(screen.getByRole("button", { name: t.capture }));
     await user.click(screen.getByRole("button", { name: t.hidePanel }));
@@ -699,5 +701,153 @@ describe("Widget — transcription health (ADR-0035)", () => {
     await renderWidget(widgetProps({ state: "expanded", health: health({ state: "live" }) }));
 
     expect(screen.queryByTestId("widget-health")).not.toBeInTheDocument();
+  });
+});
+
+describe("Widget — End asks first", () => {
+  async function openConfirm() {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps();
+    await renderWidget(props);
+    await user.click(screen.getByRole("button", { name: t.stop }));
+    return { user, props };
+  }
+
+  it("does not end the session when End is pressed: it opens the block with the title, text and both buttons", async () => {
+    const { props } = await openConfirm();
+
+    expect(props.onStop).not.toHaveBeenCalled();
+    const block = screen.getByTestId("widget-end-confirm");
+    expect(block).toHaveTextContent(t.endConfirmTitle);
+    expect(block).toHaveTextContent(t.endConfirmText);
+    expect(within(block).getByRole("button", { name: t.endKeepGoing })).toBeInTheDocument();
+    expect(within(block).getByRole("button", { name: t.endConfirmAction })).toBeInTheDocument();
+  });
+
+  it("puts focus on Keep going, so a stray Enter cannot end the call", async () => {
+    const { user, props } = await openConfirm();
+
+    expect(screen.getByRole("button", { name: t.endKeepGoing })).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(props.onStop).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+  });
+
+  it("Keep going closes the block and ends nothing", async () => {
+    const { user, props } = await openConfirm();
+
+    await user.click(screen.getByRole("button", { name: t.endKeepGoing }));
+
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+    expect(props.onStop).not.toHaveBeenCalled();
+  });
+
+  it("Esc closes the block and ends nothing", async () => {
+    const { user, props } = await openConfirm();
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+    expect(props.onStop).not.toHaveBeenCalled();
+  });
+
+  it("End session runs the end flow once and closes the block", async () => {
+    const { user, props } = await openConfirm();
+
+    await user.click(screen.getByRole("button", { name: t.endConfirmAction }));
+
+    expect(props.onStop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+  });
+
+  it("the slim rail has no End control, so there is nothing to confirm there", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed" }));
+
+    expect(screen.queryByRole("button", { name: t.stop })).not.toBeInTheDocument();
+  });
+});
+
+describe("Widget — Session ended card", () => {
+  it("replaces the controls with Yui, the title, the frozen elapsed time and the saved line", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ ended: { elapsed: "42:17" } }));
+
+    const card = screen.getByTestId("widget-ended");
+    expect(card).toHaveTextContent(t.endedTitle);
+    expect(card).toHaveTextContent(t.endedText);
+    expect(screen.getByTestId("widget-ended-elapsed")).toHaveTextContent("42:17");
+    expect(screen.queryByRole("button", { name: t.stop })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("widget-timer")).not.toBeInTheDocument();
+  });
+
+  it("drops an open confirmation when the session ends under it", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    function Harness() {
+      const [ended, setEnded] = useState<{ elapsed: string } | null>(null);
+      return (
+        <>
+          <button type="button" onClick={() => setEnded({ elapsed: "01:00" })}>
+            session over
+          </button>
+          <Widget {...widgetProps({ ended })} />
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await user.click(screen.getByRole("button", { name: t.stop }));
+    expect(screen.getByTestId("widget-end-confirm")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "session over" }));
+
+    expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
+    expect(screen.getByTestId("widget-ended")).toBeInTheDocument();
+  });
+});
+
+describe("Widget — capture flash", () => {
+  it("flashes when a screenshot is taken, by any path, and clears after the fade", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const state = installSessionApi();
+      await renderWidget(widgetProps());
+      expect(screen.getByTestId("widget")).not.toHaveAttribute("data-flash");
+
+      act(() => state.emitScreenshotCaptured());
+      expect(screen.getByTestId("widget")).toHaveAttribute("data-flash");
+
+      act(() => {
+        vi.advanceTimersByTime(CAPTURE_FLASH_MS + 10);
+      });
+      expect(screen.getByTestId("widget")).not.toHaveAttribute("data-flash");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restarts the animation when a second capture lands mid-flash", async () => {
+    const state = installSessionApi();
+    await renderWidget(widgetProps());
+
+    act(() => state.emitScreenshotCaptured());
+    const first = screen.getByTestId("widget").getAttribute("data-flash");
+    act(() => state.emitScreenshotCaptured());
+
+    expect(screen.getByTestId("widget").getAttribute("data-flash")).not.toBe(first);
+  });
+
+  it("flashes the slim rail too", async () => {
+    const state = installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed" }));
+
+    act(() => state.emitScreenshotCaptured());
+
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-flash");
   });
 });

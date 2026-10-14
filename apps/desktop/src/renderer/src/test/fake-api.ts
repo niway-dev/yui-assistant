@@ -299,6 +299,8 @@ export function installFakeApi(
   captureScreenshotForAskCalls: number;
   /** Publishes an event to every `onEventAppended` subscriber, appending it to `threadEvents` too — the fake's stand-in for a main-process broadcast this window didn't itself trigger. */
   emitThreadEvent: (event: SessionEvent) => void;
+  /** Publishes "a screenshot was taken" to every `onScreenshotCaptured` subscriber. */
+  emitScreenshotCaptured: () => void;
   /** Publishes a navigation action to every `onNavigate` subscriber. */
   emitThreadNavigate: (action: ThreadNavigateAction) => void;
   /** Every request `ask.ask()` received, in order — pins what the renderer actually sent. */
@@ -537,6 +539,9 @@ export function installFakeApi(
       state.threadEvents = [...state.threadEvents, event];
       for (const listener of threadEventListeners) listener(event);
     },
+    emitScreenshotCaptured: (): void => {
+      for (const listener of screenshotCapturedListeners) listener();
+    },
     emitThreadNavigate: (action: ThreadNavigateAction): void => {
       for (const listener of threadNavigateListeners) listener(action);
     },
@@ -635,6 +640,7 @@ export function installFakeApi(
   const clickThroughListeners = new Set<(enabled: boolean) => void>();
   const shortcutsListeners = new Set<(shortcuts: ShortcutSettings) => void>();
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
+  const screenshotCapturedListeners = new Set<() => void>();
   const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
   const recapEventListeners = new Set<
@@ -918,6 +924,10 @@ export function installFakeApi(
         return {
           imageRef: event?.kind === "screen" ? event.imageRef : "screenshots/ask-capture.png",
         };
+      },
+      onScreenshotCaptured: (listener) => {
+        screenshotCapturedListeners.add(listener);
+        return () => screenshotCapturedListeners.delete(listener);
       },
       onEventAppended: (listener) => {
         threadEventListeners.add(listener);

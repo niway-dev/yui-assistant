@@ -90,6 +90,8 @@ export const IPC_CHANNELS = {
   threadCaptureScreenshot: "thread:capture-screenshot",
   /** Captures and saves a screenshot for one Ask without creating a standalone thread event. */
   threadCaptureScreenshotForAsk: "thread:capture-screenshot-for-ask",
+  /** main -> renderer, broadcast (no payload) each time a screenshot was actually taken: the rail Capture button, the analyze-screen shortcut and an Ask that attaches the screen all reach it. The rail flashes on it. */
+  threadScreenshotCaptured: "thread:screenshot-captured",
   /** main -> renderer, broadcast with the single new event whenever one is appended — this is what "live arrival" means to the renderer's `useThreadEvents` hook. */
   threadEventAppended: "thread:event-appended",
   /**

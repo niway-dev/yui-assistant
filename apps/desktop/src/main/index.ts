@@ -5,7 +5,13 @@ import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 import { app, powerMonitor, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
-import { IPC_CHANNELS, llmCatalogEntry, type AppSurface, type ReasoningMode } from "@shared/types";
+import {
+  IPC_CHANNELS,
+  llmCatalogEntry,
+  SESSION_ENDED_CARD_MS,
+  type AppSurface,
+  type ReasoningMode,
+} from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
 import {
@@ -730,6 +736,8 @@ async function bootstrap(): Promise<void> {
       isVisible: () => panel.window.isVisible(),
     },
     widgetOnly: Boolean(acceptanceMarkerColor),
+    // The rail shows a "Session ended" card; the renderer clears it after the same time.
+    widgetLingerMs: SESSION_ENDED_CARD_MS,
     // macOS only: the Dock icon and the Cmd+Tab entry are one process-level
     // switch (`app.dock` is undefined elsewhere). On Windows the taskbar
     // entry belongs to the main window, so hiding that window already

@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
+import { SESSION_ENDED_CARD_MS } from "@shared/types";
 import { BaseApp } from "@renderer/features/base/base-app";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { installFakeApi } from "@renderer/test/fake-api";
@@ -134,8 +135,48 @@ describe("WidgetSurface", () => {
 
     await user.click(widgetButton(t.expand));
     await user.click(widgetButton(t.stop));
+    // End asks first: nothing has closed yet.
+    expect(state.sessionCloseCalls).toBe(0);
+    await user.click(widgetButton(t.endConfirmAction));
 
     await waitFor(() => expect(state.sessionCloseCalls).toBe(1));
+  });
+
+  it("shows the Session ended card after the session closes, then clears it", async () => {
+    const user = userEvent.setup();
+    await renderSurface();
+    await user.click(widgetButton(t.expand));
+    await user.click(widgetButton(t.stop));
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await user.click(widgetButton(t.endConfirmAction));
+      await waitFor(() => expect(screen.getByTestId("widget-ended")).toBeInTheDocument());
+      expect(screen.getByTestId("widget-ended")).toHaveTextContent(t.endedTitle);
+
+      act(() => {
+        vi.advanceTimersByTime(SESSION_ENDED_CARD_MS + 50);
+      });
+      expect(screen.queryByTestId("widget-ended")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a session that started during the card cancels it", async () => {
+    const user = userEvent.setup();
+    const state = await renderSurface();
+    await user.click(widgetButton(t.expand));
+    await user.click(widgetButton(t.stop));
+    await user.click(widgetButton(t.endConfirmAction));
+    await waitFor(() => expect(screen.getByTestId("widget-ended")).toBeInTheDocument());
+
+    await act(async () => {
+      await window.api.session.start("acme");
+    });
+
+    await waitFor(() => expect(screen.queryByTestId("widget-ended")).not.toBeInTheDocument());
+    expect(state.currentSession).not.toBeNull();
   });
 
   it("counts queued plus in-flight segments as the work Stop would discard", async () => {

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useClickThrough } from "@renderer/app/click-through-context";
 import { usePlatform } from "@renderer/app/platform-context";
@@ -8,6 +9,7 @@ import { useTranscriptionState } from "@renderer/features/transcription/use-tran
 import { Widget } from "@renderer/features/widget/widget";
 import type { HealthAction, TranscriptionHealth } from "@shared/types";
 import styles from "./widget-surface.module.css";
+import { useSessionEnded } from "./use-session-ended";
 import { useCutoffRequests } from "./use-cutoff-requests";
 import { useElapsed } from "./use-elapsed";
 import { usePanelTab } from "./use-panel-tab";
@@ -68,7 +70,7 @@ export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
   const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
-  const { layout, toggleWidget, reportContentHeight } = useWindowLayout();
+  const { layout, setWidget, toggleWidget, reportContentHeight } = useWindowLayout();
   const panelVisible = usePanelVisibility();
   const panelTab = usePanelTab();
   const side = useRailSide();
@@ -79,6 +81,22 @@ export function WidgetSurface() {
   const { captureVisible } = useCaptureVisibility();
   const { clickThroughEnabled } = useClickThrough();
   useCutoffRequests();
+  const ended = useSessionEnded(currentSession?.sessionId ?? null, elapsed);
+
+  // The ended card needs the expanded rail's width. A rail that was slim comes
+  // up expanded for the card and goes back to slim once it is over.
+  const slimBeforeEndedRef = useRef(false);
+  const showingEnded = ended !== null;
+  useEffect(() => {
+    if (showingEnded) {
+      slimBeforeEndedRef.current = layout.widget === "collapsed";
+      if (slimBeforeEndedRef.current) setWidget("expanded");
+    } else if (slimBeforeEndedRef.current) {
+      slimBeforeEndedRef.current = false;
+      setWidget("collapsed");
+    }
+    // `layout.widget` is read once, at the moment the card appears.
+  }, [showingEnded, setWidget]);
 
   /** Queued plus the one being transcribed — every segment Stop would discard (spec §7). */
   const processing = engine.queueDepth + (engine.inFlight ? 1 : 0);
@@ -128,6 +146,7 @@ export function WidgetSurface() {
         // privacy statement, a red block — read here rather than in `Widget`
         // so that component stays drivable from plain props (`app.tsx`).
         exposure={{ captureVisible, clickThrough: clickThroughEnabled }}
+        ended={ended}
         // The rail's height is not a constant: a profile summary line, a
         // paused note and a pending warning each add a row, and the slim rail
         // has its own height. The rail measures itself in both states and

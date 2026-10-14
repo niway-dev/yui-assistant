@@ -133,6 +133,11 @@ const api: DesktopApi = {
     getEvents: () => ipcRenderer.invoke(IPC_CHANNELS.threadGetEvents),
     captureScreenshot: () => ipcRenderer.invoke(IPC_CHANNELS.threadCaptureScreenshot),
     captureScreenshotForAsk: () => ipcRenderer.invoke(IPC_CHANNELS.threadCaptureScreenshotForAsk),
+    onScreenshotCaptured: (listener: () => void) => {
+      const handler = (): void => listener();
+      ipcRenderer.on(IPC_CHANNELS.threadScreenshotCaptured, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.threadScreenshotCaptured, handler);
+    },
     onEventAppended: (listener: (event: SessionEvent) => void) => {
       const handler = (_event: unknown, appended: SessionEvent): void => listener(appended);
       ipcRenderer.on(IPC_CHANNELS.threadEventAppended, handler);

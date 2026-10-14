@@ -8781,3 +8781,33 @@ the call. Ticking and adding belong to the session and never touch the profile.
 
 Not done: nothing is shown for a closed session in History; no way to edit or
 delete a reminder; no live check yet.
+
+## Rail: End confirmation, Session ended card, capture flash (2026-10-14)
+
+**Status:** unit-tested; not yet seen in a running app.
+
+- **End asks first.** The rail's End button opens an inline "End this session?"
+  block (Keep going / End session) instead of closing. Focus lands on Keep
+  going, Esc cancels, the rail grows to fit (`useContentHeight`). The slim rail
+  has no End button, so only the expanded rail changed. No global end-session
+  shortcut exists, so none was touched.
+- **Session ended card.** When the session goes away (whoever closed it) the
+  rail shows Yui, "Session ended", the frozen elapsed time and a saved line for
+  `SESSION_ENDED_CARD_MS` (3 s). Main's router now takes `widgetLingerMs` and
+  hides the widget that long after the close (panel and base app switch at
+  once); a session started inside the delay cancels the hide. A slim rail
+  comes up expanded for the card and returns to slim after it.
+- **Copy is "summary", not "recap".** Closing a session runs the digest in the
+  background, which the app calls a summary in History; it can still be
+  refused (confidential profile) or fail. So the card says "Transcript saved to
+  History. Yui adds a summary there when it is ready." and the confirm text
+  promises only the transcript. "Recap" in the app is the separate on-demand
+  Recap feature.
+- **Capture flash.** New `thread:screenshot-captured` broadcast, sent by main
+  after every successful screenshot (Capture button, analyze-screen shortcut,
+  an Ask's attachment). The rail flashes a pink (#FF4FA8) inset edge for
+  420 ms; under `prefers-reduced-motion` the same edge is held still instead.
+
+Not proven, to check live: the card on a real session end (window stays up
+3 s, then goes; a new session during it works), the flash colour over the
+glass material, focus landing on Keep going in the non-activating rail window.

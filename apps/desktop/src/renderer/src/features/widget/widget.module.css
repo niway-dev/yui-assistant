@@ -937,3 +937,154 @@
 .slimToggle:hover {
   background: rgba(255, 255, 255, 0.14);
 }
+
+/* ---- end confirmation (inline, under the controls) */
+
+.endConfirm {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 12px;
+  background: rgba(255, 77, 87, 0.12);
+  border-bottom: 1px solid rgba(255, 77, 87, 0.35);
+}
+
+.endConfirmTitle {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #ffd1d4;
+}
+
+.endConfirmText {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--rail-red-text);
+}
+
+.endConfirmActions {
+  display: flex;
+  gap: 6px;
+}
+
+.endConfirmButton {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 0.78125rem;
+  cursor: pointer;
+}
+
+.endKeepGoing {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ov-t1);
+  font-weight: 500;
+}
+
+.endKeepGoing:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.endConfirmAction {
+  background: #e5484d;
+  color: #fff;
+  font-weight: 600;
+}
+
+.endConfirmAction:hover {
+  filter: brightness(1.1);
+}
+
+.endKeepGoing:focus-visible,
+.endConfirmAction:focus-visible {
+  outline: 2px solid var(--accent-call);
+  outline-offset: 2px;
+}
+
+/* ---- session ended card (a few seconds, then the window goes) */
+
+.endedCard {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+.endedHead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.endedTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.endedElapsed {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.endedText {
+  font-size: 0.78125rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* ---- capture flash: a pink edge that fades, as feedback for a screenshot */
+
+/* Inset shadows, so the rail is not remounted or given another layer. Two
+   names for the same animation: switching between them restarts it when a
+   second capture lands mid-fade (`data-flash` alternates a / b). */
+.rail[data-flash="a"] {
+  animation: captureFlashA 420ms ease-out forwards;
+}
+
+.rail[data-flash="b"] {
+  animation: captureFlashB 420ms ease-out forwards;
+}
+
+@keyframes captureFlashA {
+  from {
+    box-shadow:
+      inset 0 0 0 3px #ff4fa8,
+      inset 0 0 0 9999px rgba(255, 79, 168, 0.06);
+  }
+  to {
+    box-shadow:
+      inset 0 0 0 3px rgba(255, 79, 168, 0),
+      inset 0 0 0 9999px rgba(255, 79, 168, 0);
+  }
+}
+
+@keyframes captureFlashB {
+  from {
+    box-shadow:
+      inset 0 0 0 3px #ff4fa8,
+      inset 0 0 0 9999px rgba(255, 79, 168, 0.06);
+  }
+  to {
+    box-shadow:
+      inset 0 0 0 3px rgba(255, 79, 168, 0),
+      inset 0 0 0 9999px rgba(255, 79, 168, 0);
+  }
+}
+
+/* No motion: the same pink edge, held still for the flash's duration (the
+   hook removes `data-flash` after 420 ms). */
+@media (prefers-reduced-motion: reduce) {
+  .rail[data-flash] {
+    animation: none;
+    box-shadow:
+      inset 0 0 0 3px #ff4fa8,
+      inset 0 0 0 9999px rgba(255, 79, 168, 0.06);
+  }
+}

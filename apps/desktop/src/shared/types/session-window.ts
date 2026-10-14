@@ -65,3 +65,10 @@ export type PanelTab = (typeof PANEL_TABS)[number];
 export function isPanelTab(value: unknown): value is PanelTab {
   return (PANEL_TABS as readonly unknown[]).includes(value);
 }
+
+/**
+ * How long the rail lingers after a session ends, showing its "Session ended"
+ * card. Main keeps the widget window up this long (`window-router.ts`) and the
+ * rail's renderer clears the card after the same time, so the two agree.
+ */
+export const SESSION_ENDED_CARD_MS = 3_000;

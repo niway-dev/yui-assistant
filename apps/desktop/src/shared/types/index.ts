@@ -143,6 +143,7 @@ export {
   WIDGET_STATES,
   RAIL_SIDES,
   PANEL_TABS,
+  SESSION_ENDED_CARD_MS,
   isSessionWindowLayout,
   isRailSide,
   isPanelTab,

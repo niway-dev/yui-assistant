@@ -178,6 +178,8 @@ export interface DesktopApi {
     captureScreenshot(): Promise<SessionEvent | null>;
     /** Captures an image attachment for one Ask; no standalone `screen` event is written. */
     captureScreenshotForAsk(): Promise<{ imageRef: string } | null>;
+    /** Fired each time a screenshot was taken, by any path (button, shortcut, Ask attachment). Carries nothing: it is feedback, not data. */
+    onScreenshotCaptured(listener: () => void): () => void;
     /** Fired once per newly appended event — this is "live arrival" from the renderer's point of view. */
     onEventAppended(listener: (event: SessionEvent) => void): () => void;
     /**

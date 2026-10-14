@@ -1,5 +1,5 @@
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
   ArrowUpRight,
   ChevronRight,
@@ -53,6 +53,7 @@ import {
   type SessionStatusKind,
 } from "./session-status";
 import { useAskWidgetStatus } from "./use-ask-widget-status";
+import { useCaptureFlash } from "./use-capture-flash";
 import { useContentHeight } from "./use-content-height";
 import { useDisplayLabel } from "./use-display-label";
 import { useProfileSummary } from "./use-profile-summary";
@@ -122,6 +123,12 @@ export interface WidgetProps {
    * is a privacy statement.
    */
   exposure?: { captureVisible: boolean; clickThrough: boolean };
+  /**
+   * Set for a few seconds after the session ends: the rail shows its
+   * "Session ended" card instead of its controls. `elapsed` is the reading
+   * frozen at the end (the live timer has gone back to zero by then).
+   */
+  ended?: { elapsed: string } | null;
 }
 
 /**
@@ -259,7 +266,7 @@ function Elapsed({
 }
 
 /** A rail button: plain element, fully styled here, so nothing about it depends on another stylesheet's order. */
-function RailButton({ className, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+function RailButton({ className, ...props }: ComponentProps<"button">) {
   return (
     <button
       type="button"
@@ -311,6 +318,81 @@ function StopControl({ processing, onStop }: { processing: number; onStop(): voi
     >
       <PhoneOff size={14} aria-hidden="true" />
     </RailButton>
+  );
+}
+
+/**
+ * The inline "End this session?" block under the controls. End is the one
+ * button on the rail that cannot be undone, so it asks first, in place: no
+ * dialog window, the rail simply grows (`useContentHeight`).
+ *
+ * Focus lands on "Keep going", so a stray Enter cancels instead of ending the
+ * call; Esc cancels too. The global end-session shortcut, if any, is
+ * deliberate and does not come through here.
+ */
+function EndConfirm({ onKeepGoing, onEnd }: { onKeepGoing(): void; onEnd(): void }) {
+  const t = useTranslations();
+  const keepGoingRef = useRef<HTMLButtonElement>(null);
+  const keepGoingHandler = useRef(onKeepGoing);
+  keepGoingHandler.current = onKeepGoing;
+
+  useEffect(() => {
+    keepGoingRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") keepGoingHandler.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <div
+      className={styles.endConfirm}
+      role="alertdialog"
+      aria-labelledby="widget-end-title"
+      aria-describedby="widget-end-text"
+      data-testid="widget-end-confirm"
+    >
+      <div className={styles.endConfirmTitle} id="widget-end-title">
+        {t("widget.endConfirmTitle")}
+      </div>
+      <div className={styles.endConfirmText} id="widget-end-text">
+        {t("widget.endConfirmText")}
+      </div>
+      <div className={styles.endConfirmActions}>
+        <RailButton
+          ref={keepGoingRef}
+          className={[styles.endConfirmButton, styles.endKeepGoing].join(" ")}
+          onClick={onKeepGoing}
+        >
+          {t("widget.endKeepGoing")}
+        </RailButton>
+        <RailButton
+          className={[styles.endConfirmButton, styles.endConfirmAction].join(" ")}
+          onClick={onEnd}
+        >
+          {t("widget.endConfirmAction")}
+        </RailButton>
+      </div>
+    </div>
+  );
+}
+
+/** What the rail says for a few seconds once the session is over. */
+function EndedCard({ elapsed }: { elapsed: string }) {
+  const t = useTranslations();
+  return (
+    <div className={styles.endedCard} role="status" data-testid="widget-ended">
+      <div className={styles.endedHead}>
+        <YuiFace size={20} state="idle" className={styles.mascot} />
+        <span className={styles.endedTitle}>{t("widget.endedTitle")}</span>
+        <span className={styles.spacer} />
+        <span className={styles.endedElapsed} data-testid="widget-ended-elapsed">
+          {elapsed}
+        </span>
+      </div>
+      <div className={styles.endedText}>{t("widget.endedText")}</div>
+    </div>
   );
 }
 
@@ -608,6 +690,15 @@ export function Widget(props: WidgetProps) {
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
   const displayLabel = useDisplayLabel(currentSession?.settings.captureDisplayId ?? null);
 
+  // End asks first: the button only opens the block, the block's own button
+  // runs the end flow. Closed again whenever the session is over.
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const ended = props.ended ?? null;
+  useEffect(() => {
+    if (ended) setConfirmingEnd(false);
+  }, [ended]);
+  const flash = useCaptureFlash();
+
   const slim = props.state === "collapsed";
   const captureVisible = props.exposure?.captureVisible === true;
   const measure = useContentHeight(true, props.onContentHeight ?? (() => {}), props.state);
@@ -650,8 +741,19 @@ export function Widget(props: WidgetProps) {
     "data-state": props.state,
     "data-side": props.side,
     "data-protection": captureVisible ? "visible" : "hidden",
+    // Alternating a/b restarts the CSS animation when a second capture lands
+    // while the first is still fading, without remounting the rail.
+    "data-flash": flash.flashing ? (flash.count % 2 === 0 ? "b" : "a") : undefined,
     "aria-label": t("widget.rail"),
   } as const;
+
+  if (ended) {
+    return (
+      <div {...rootProps}>
+        <EndedCard elapsed={ended.elapsed} />
+      </div>
+    );
+  }
 
   if (slim) {
     const SlimIcon = props.side === "right" ? ChevronsLeft : ChevronsRight;
@@ -741,8 +843,18 @@ export function Widget(props: WidgetProps) {
         <ClickThroughChip on={props.exposure?.clickThrough === true} />
         <span className={styles.spacer} />
         <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />
-        <StopControl processing={props.processing} onStop={props.onStop} />
+        <StopControl processing={props.processing} onStop={() => setConfirmingEnd(true)} />
       </div>
+
+      {confirmingEnd && (
+        <EndConfirm
+          onKeepGoing={() => setConfirmingEnd(false)}
+          onEnd={() => {
+            setConfirmingEnd(false);
+            props.onStop();
+          }}
+        />
+      )}
 
       {props.processing > 0 && (
         <Notice

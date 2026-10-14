@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWindowRouter, type WindowRouterOptions } from "./window-router";
 
 function fakeWindow() {
@@ -16,7 +16,9 @@ function fakeWindow() {
 }
 
 function make(
-  overrides: Partial<Pick<WindowRouterOptions, "widgetOnly" | "appSwitcherPresence">> = {},
+  overrides: Partial<
+    Pick<WindowRouterOptions, "widgetOnly" | "appSwitcherPresence" | "widgetLingerMs">
+  > = {},
 ) {
   const main = fakeWindow();
   const widget = fakeWindow();
@@ -42,6 +44,56 @@ describe("window router", () => {
     expect(r.widget.isVisible()).toBe(false);
     expect(r.panel.isVisible()).toBe(false);
     expect(r.main.isVisible()).toBe(true);
+  });
+
+  describe("widgetLingerMs — the rail's Session ended card", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("keeps the widget up for the delay while main and the panel switch at once, then hides it", () => {
+      vi.useFakeTimers();
+      const r = make({ widgetLingerMs: 3000 });
+      r.router.onSessionStarted();
+      r.router.onSessionClosed();
+      expect([r.main.visible, r.panel.visible, r.widget.visible]).toEqual([true, false, true]);
+      expect(r.router.isSessionActive()).toBe(false);
+      vi.advanceTimersByTime(2999);
+      expect(r.widget.visible).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(r.widget.visible).toBe(false);
+    });
+
+    it("a session started during the delay keeps the widget, and the stale hide never fires", () => {
+      vi.useFakeTimers();
+      const r = make({ widgetLingerMs: 3000 });
+      r.router.onSessionStarted();
+      r.router.onSessionClosed();
+      vi.advanceTimersByTime(1000);
+      r.router.onSessionStarted();
+      vi.advanceTimersByTime(10_000);
+      expect(r.widget.visible).toBe(true);
+      expect(r.panel.visible).toBe(true);
+    });
+
+    it("a second close restarts the delay from the second close", () => {
+      vi.useFakeTimers();
+      const r = make({ widgetLingerMs: 3000 });
+      r.router.onSessionStarted();
+      r.router.onSessionClosed();
+      vi.advanceTimersByTime(2000);
+      r.router.onSessionStarted();
+      r.router.onSessionClosed();
+      vi.advanceTimersByTime(2000);
+      expect(r.widget.visible).toBe(true);
+      vi.advanceTimersByTime(1000);
+      expect(r.widget.visible).toBe(false);
+    });
+
+    it("hides at once with no delay configured", () => {
+      const r = make();
+      r.router.onSessionStarted();
+      r.router.onSessionClosed();
+      expect(r.widget.visible).toBe(false);
+    });
   });
 
   it("toggles the panel without ever touching the widget", () => {
