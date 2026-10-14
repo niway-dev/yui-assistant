@@ -108,6 +108,8 @@ const api: DesktopApi = {
     getScreenSource: (displayId?: string | null) =>
       ipcRenderer.invoke(IPC_CHANNELS.captureGetScreenSource, displayId),
     getSystemAudioStrategy: () => ipcRenderer.invoke(IPC_CHANNELS.captureGetSystemAudioStrategy),
+    setSessionDisplay: (displayId: string | null) =>
+      ipcRenderer.invoke(IPC_CHANNELS.captureSetSessionDisplay, displayId),
   },
   profiles: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.profilesList),
