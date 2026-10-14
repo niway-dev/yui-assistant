@@ -1,6 +1,7 @@
 import { ipcMain } from "electron";
 import { IPC_CHANNELS } from "@shared/types";
 import { getScreenSource, listDisplays } from "../capture/capture-devices";
+import type { SessionDisplay } from "../capture/session-display";
 import { resolveSystemAudioStrategy } from "../capture/system-audio-strategy";
 
 /**
@@ -10,7 +11,7 @@ import { resolveSystemAudioStrategy } from "../capture/system-audio-strategy";
  * 17 (`docs/breaking-changes.md`), so `capture:get-screen-source` is the
  * renderer's only way to reach it.
  */
-export function registerCaptureIpc(): void {
+export function registerCaptureIpc(sessionDisplay: SessionDisplay): void {
   ipcMain.handle(IPC_CHANNELS.captureListDisplays, () => listDisplays());
 
   ipcMain.handle(IPC_CHANNELS.captureGetScreenSource, async (_event, displayId: unknown) => {
@@ -23,4 +24,11 @@ export function registerCaptureIpc(): void {
   ipcMain.handle(IPC_CHANNELS.captureGetSystemAudioStrategy, () =>
     resolveSystemAudioStrategy(process.platform),
   );
+
+  ipcMain.handle(IPC_CHANNELS.captureSetSessionDisplay, (_event, displayId: unknown) => {
+    if (displayId !== null && (typeof displayId !== "string" || displayId.trim().length === 0)) {
+      throw new Error("capture:set-session-display expects a non-empty string display id or null");
+    }
+    sessionDisplay.set(displayId);
+  });
 }

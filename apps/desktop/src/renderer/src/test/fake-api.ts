@@ -676,6 +676,7 @@ export function installFakeApi(
           ? { id: "screen:0:0", name: "Screen 1", displayId: "1" }
           : initial.screenSource,
       getSystemAudioStrategy: async () => initial.systemAudioStrategy ?? "desktop-capturer-legacy",
+      setSessionDisplay: async () => {},
     },
     profiles: {
       list: async (): Promise<ProfileSummaryDto[]> =>

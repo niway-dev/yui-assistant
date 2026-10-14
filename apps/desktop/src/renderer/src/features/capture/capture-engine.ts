@@ -1437,6 +1437,9 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
     switchDisplay: async (displayId) => {
       if (lastStart) lastStart = { ...lastStart, captureDisplayId: displayId };
+      // Main captures screenshots; without this it keeps using the settings
+      // display while the widget shows another one.
+      await resolveApi().capture.setSessionDisplay(displayId);
       const ctx = context;
       const token = runToken;
       if (!snapshot.isRunning || !ctx || !wanted.system) {

@@ -8684,3 +8684,16 @@ Decisions worth knowing:
   renderer tests and the CSS variables it reuses.
 - The default selection is still the first profile by name, not the most
   recent one.
+
+## Screenshots follow the display picked in the widget (2026-10-14)
+
+**Status:** unit-tested; checked live by the owner after merge.
+
+The widget's display picker (#124) moved only the renderer's system-audio
+source. Capture and Analyze screen run in main and kept reading
+`settings.captureDisplayId`, so a screenshot came from the settings display
+while the widget showed another. Main now holds the session's pick
+(`capture/session-display.ts`, set over `capture:set-session-display`, cleared
+when a session starts and closes); screenshots and the Windows display-media
+handler use it before the settings default. Settings is not changed by a
+mid-session pick.

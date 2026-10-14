@@ -125,6 +125,12 @@ export interface DesktopApi {
     ): Promise<{ id: string; name: string; displayId: string } | null>;
     /** Which real Electron capability this platform has for system audio — see `src/main/capture/system-audio-strategy.ts`. */
     getSystemAudioStrategy(): Promise<SystemAudioStrategy>;
+    /**
+     * Tells main which display the person picked in the widget for this
+     * session (`null` = the primary display). Screenshots and the Windows
+     * display-media source follow it instead of the settings default.
+     */
+    setSessionDisplay(displayId: string | null): Promise<void>;
   };
   /**
    * The profile editor (`docs/execution-plan.md` Phase 6). Every mutating

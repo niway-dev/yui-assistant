@@ -58,6 +58,8 @@ export const IPC_CHANNELS = {
   captureGetScreenSource: "capture:get-screen-source",
   /** Which real, documented Electron capability this platform has for system audio — see `src/main/capture/system-audio-strategy.ts`. */
   captureGetSystemAudioStrategy: "capture:get-system-audio-strategy",
+  /** The display picked in the widget for the running session; screenshots follow it. */
+  captureSetSessionDisplay: "capture:set-session-display",
   /**
    * The profile editor (`docs/execution-plan.md` Phase 6). Every one of
    * these accepts profile/note *ids* (a slug, a note filename), never a raw

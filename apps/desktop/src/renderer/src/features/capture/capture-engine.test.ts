@@ -1152,6 +1152,22 @@ describe("captureEngine — input liveness (spec 2026-10-13 §4.3)", () => {
       expect(h.state.captureStateReports.at(-1)?.channels?.system).toBe("live");
     });
 
+    it("tells main the picked display so screenshots follow it, running or not", async () => {
+      const told: Array<string | null> = [];
+      const h = harness();
+      window.api.capture.setSessionDisplay = async (displayId) => {
+        told.push(displayId);
+      };
+      engine = h.engine;
+
+      await engine.switchDisplay("3");
+      await engine.start(RUN);
+      await engine.switchDisplay("2");
+      await engine.switchDisplay(null);
+
+      expect(told).toEqual(["3", "2", null]);
+    });
+
     it("applies a choice made while capture is stopped to the next start", async () => {
       const h = livenessHarness();
       engine = h.engine;

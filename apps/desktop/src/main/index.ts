@@ -26,6 +26,7 @@ import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerRecapIpc } from "./ipc/recap.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
+import { createSessionDisplay, effectiveCaptureDisplayId } from "./capture/session-display";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerLlmModelsIpc } from "./ipc/llm-models.ipc";
 import { registerLogIpc } from "./ipc/log.ipc";
@@ -204,7 +205,9 @@ async function bootstrap(): Promise<void> {
   // (`systemPreferences`/`desktopCapturer`/`shell`/`screen`), unlike overlay/
   // shortcuts which act on the one live `OverlayWindow`.
   registerPermissionsIpc();
-  registerCaptureIpc();
+  // The widget's display pick for the running session; cleared at start and close.
+  const sessionDisplay = createSessionDisplay();
+  registerCaptureIpc(sessionDisplay);
 
   // docs/execution-plan.md Phase 6: profiles and the payload contract. A new
   // subfolder under userData, following the exact pattern SettingsStore/
@@ -453,7 +456,8 @@ async function bootstrap(): Promise<void> {
   const threadIpc = registerThreadIpc({
     eventLog: sessionManager.eventLog,
     getScreenshotsRoot: () => sessionManager.getScreenshotsRoot(),
-    getCaptureDisplayId: () => settings.get().captureDisplayId,
+    getCaptureDisplayId: () =>
+      effectiveCaptureDisplayId(sessionDisplay, settings.get().captureDisplayId),
   });
 
   // docs/specs/2026-09-04-live-transcription-pipeline-design.md: the live
@@ -780,6 +784,7 @@ async function bootstrap(): Promise<void> {
     sessionsRoot,
     sessionManager,
     onStarted: (sessionId) => {
+      sessionDisplay.clear();
       transcriptionService.start(sessionId);
       router.onSessionStarted();
     },
@@ -799,7 +804,10 @@ async function bootstrap(): Promise<void> {
       await transcriptionService.drain(STOP_DRAIN_MS);
       return transcriptionService.stop();
     },
-    onClosed: () => router.onSessionClosed(),
+    onClosed: () => {
+      sessionDisplay.clear();
+      router.onSessionClosed();
+    },
   });
 
   // Windows-only real system-audio path (`capture/system-audio-strategy.ts`):
@@ -808,7 +816,9 @@ async function bootstrap(): Promise<void> {
   // no-op to register on any other platform, so it is simply never called
   // there rather than registered-then-ignored.
   if (process.platform === "win32") {
-    registerDisplayMediaHandler(() => settings.get().captureDisplayId);
+    registerDisplayMediaHandler(() =>
+      effectiveCaptureDisplayId(sessionDisplay, settings.get().captureDisplayId),
+    );
   }
 
   // docs/execution-plan.md Phase 3: the global shortcut subsystem. The move
