@@ -2,7 +2,8 @@ import { isLocale } from "@invisible-assistant/i18n";
 import { llmCatalogEntry } from "../models/llm-catalog";
 import { isReasoningMode, isTranscriptionMode } from "./ai";
 import { isAudioMode } from "./capture";
-import { isThemePreference, type AppSettings } from "./settings";
+import { isAliasDeviceId } from "./capture";
+import { isSetupVersion, isThemePreference, type AppSettings } from "./settings";
 
 /**
  * Every `AppSettings` field the renderer may change through
@@ -25,10 +26,12 @@ export const SETTINGS_PATCH_FIELDS = [
   "audioMode",
   "captureDisplayId",
   "hasCompletedOnboarding",
+  "setupVersion",
   "transcriptionMode",
   "reasoningMode",
   "localReasoningModelId",
   "recapReasoningMode",
+  "microphoneDeviceId",
 ] as const satisfies readonly (keyof AppSettings)[];
 
 type SettingsPatchField = (typeof SETTINGS_PATCH_FIELDS)[number];
@@ -42,6 +45,7 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
       value === null || typeof value === "string",
     hasCompletedOnboarding: (value): value is AppSettings["hasCompletedOnboarding"] =>
       typeof value === "boolean",
+    setupVersion: (value): value is AppSettings["setupVersion"] => isSetupVersion(value),
     transcriptionMode: (value): value is AppSettings["transcriptionMode"] =>
       isTranscriptionMode(value),
     reasoningMode: (value): value is AppSettings["reasoningMode"] => isReasoningMode(value),
@@ -51,6 +55,9 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
       typeof value === "string" && llmCatalogEntry(value) !== null,
     recapReasoningMode: (value): value is AppSettings["recapReasoningMode"] =>
       isReasoningMode(value),
+    // `null` clears it; a string must be a concrete device, never an alias.
+    microphoneDeviceId: (value): value is AppSettings["microphoneDeviceId"] =>
+      value === null || (typeof value === "string" && !isAliasDeviceId(value)),
   };
 
 /**

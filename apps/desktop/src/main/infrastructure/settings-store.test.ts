@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  CURRENT_SETUP_VERSION,
   DEFAULT_TRANSCRIPTION_MODE,
   DEFAULT_LLM_MODEL_ID,
   LLM_CATALOG,
@@ -51,6 +52,7 @@ describe("SettingsStore", () => {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: false,
+    setupVersion: 0,
     transcriptionMode: "local-parakeet",
     // Both halves run on this machine by default (ADR-0018): a fresh install
     // holds no Gemini API key, so defaulting to that provider shipped the app
@@ -58,6 +60,7 @@ describe("SettingsStore", () => {
     reasoningMode: "local-llama",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
+    microphoneDeviceId: null,
   } as const;
 
   it("starts from defaults when no file exists", () => {
@@ -163,6 +166,39 @@ describe("SettingsStore", () => {
     it("defaults to false, so a fresh install shows onboarding", () => {
       expect(store().get().hasCompletedOnboarding).toBe(false);
     });
+  });
+
+  describe("setupVersion", () => {
+    it("defaults to 0 — a fresh install has not saved the guided setup", () => {
+      expect(store().get().setupVersion).toBe(0);
+    });
+
+    it("an existing user who only finished the permission onboarding is not marked as set up", () => {
+      // A settings file written before the guided setup existed.
+      writeFileSync(
+        filePath,
+        JSON.stringify({ hasCompletedOnboarding: true, transcriptionMode: "local-parakeet" }),
+      );
+
+      const settings = store().get();
+      expect(settings.hasCompletedOnboarding).toBe(true);
+      expect(settings.setupVersion).toBe(0);
+    });
+
+    it("persists the version the wizard saved", () => {
+      store().update({ setupVersion: CURRENT_SETUP_VERSION });
+
+      expect(store().get().setupVersion).toBe(CURRENT_SETUP_VERSION);
+    });
+
+    it.each([-1, 1.5, "1", CURRENT_SETUP_VERSION + 1, null])(
+      "repairs an invalid stored value (%s) to 0 rather than trusting it",
+      (stored) => {
+        writeFileSync(filePath, JSON.stringify({ setupVersion: stored }));
+
+        expect(store().get().setupVersion).toBe(0);
+      },
+    );
   });
 
   describe("shortcuts", () => {
@@ -303,6 +339,31 @@ describe("SettingsStore", () => {
       store().update({ recapReasoningMode: "gemini" });
 
       expect(store().get().recapReasoningMode).toBe("gemini");
+    });
+  });
+
+  describe("microphoneDeviceId", () => {
+    it("is null when the field is missing from the file", () => {
+      writeFileSync(filePath, JSON.stringify({}));
+
+      expect(store().get().microphoneDeviceId).toBeNull();
+    });
+
+    it.each(["default", "communications", "", 7, {}])(
+      "falls back to null for an alias or invalid value (%j)",
+      (value) => {
+        writeFileSync(filePath, JSON.stringify({ microphoneDeviceId: value }));
+
+        expect(store().get().microphoneDeviceId).toBeNull();
+      },
+    );
+
+    it("persists a concrete device id and clears it with null", () => {
+      store().update({ microphoneDeviceId: "usb-mic-1" });
+      expect(store().get().microphoneDeviceId).toBe("usb-mic-1");
+
+      store().update({ microphoneDeviceId: null });
+      expect(store().get().microphoneDeviceId).toBeNull();
     });
   });
 });

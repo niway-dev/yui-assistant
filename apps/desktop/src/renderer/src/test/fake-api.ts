@@ -391,6 +391,7 @@ export function installFakeApi(
       audioMode: "both",
       captureDisplayId: null,
       hasCompletedOnboarding: true,
+      setupVersion: 1,
       transcriptionMode: "local-parakeet",
       reasoningMode: "gemini",
       // Mirrors `DEFAULT_WHISPER_MODEL_ID` (`src/main/transcription/runtime-locator.ts`) —
@@ -399,6 +400,7 @@ export function installFakeApi(
       // includes `src/main`.
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
       recapReasoningMode: "local-llama",
+      microphoneDeviceId: null,
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,

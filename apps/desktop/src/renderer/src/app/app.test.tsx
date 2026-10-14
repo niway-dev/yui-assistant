@@ -41,10 +41,12 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: true,
+    setupVersion: 1,
     transcriptionMode: "local-parakeet",
     reasoningMode: "gemini",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
+    microphoneDeviceId: null,
     ...patch,
   };
 }
@@ -159,29 +161,37 @@ describe("App onboarding gating", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("finishing onboarding persists hasCompletedOnboarding and closes the dialog", async () => {
+  it("skipping the first-run setup stops it reopening, but does not mark the setup as saved", async () => {
     const user = userEvent.setup();
-    const state = installFakeApi();
-    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
+    const state = installFakeApi({ settings: { hasCompletedOnboarding: false, setupVersion: 0 } });
+    renderWithProviders(
+      <App surface="main" />,
+      settingsWith({ hasCompletedOnboarding: false, setupVersion: 0 }),
+    );
 
-    await user.click(screen.getByText("Skip for now"));
+    await user.click(screen.getByText("Set up later"));
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await waitFor(() => expect(state.settings.hasCompletedOnboarding).toBe(true));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(state.settings.hasCompletedOnboarding).toBe(true);
+    expect(state.settings.setupVersion).toBe(0);
   });
 
-  it("re-entering onboarding from Settings shows it again without touching the persisted flag first", async () => {
+  it("re-entering setup from Settings shows it again without writing anything, and Cancel closes it", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
 
     await user.click(screen.getByText("Settings"));
-    await user.click(screen.getByRole("button", { name: "Permissions" }));
-    await user.click(screen.getByRole("button", { name: "Set up permissions again" }));
+    await user.click(screen.getByRole("button", { name: "Run setup again" }));
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    // Opening the replay must not itself write anything — only finishing does.
+    // A replay offers Cancel, not Skip.
+    expect(screen.queryByText("Skip for now")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(state.settings.hasCompletedOnboarding).toBe(true);
+    expect(state.settings.setupVersion).toBe(1);
   });
 });
 

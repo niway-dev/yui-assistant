@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { CaptureState } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
+import { listAudioInputs, usableSavedMicrophone } from "./mic-capture";
 import { captureEngine, type CaptureErrors, type CaptureSession } from "./capture-engine";
 
 export type { CaptureErrors } from "./capture-engine";
@@ -45,7 +46,7 @@ export function useCapture(): UseCaptureResult {
   // (`docs/progress.md`'s Phase 4 entry). Re-checking on refocus is the same
   // signal real-world apps rely on: the user leaving to change a permission
   // and coming back is exactly what "refocus" means here. This also covers
-  // `OnboardingFlow` granting a permission while this hook's own initial
+  // `SetupWizard` granting a permission while this hook's own initial
   // check already ran (both mount at the same time, see `app.tsx`). Note
   // mic/camera tend to reflect a grant live; Screen Recording specifically
   // can still need a full app relaunch on some macOS versions even after this
@@ -61,13 +62,25 @@ export function useCapture(): UseCaptureResult {
   }, []);
 
   const start = useCallback(
-    (session: CaptureSession | null = null) =>
-      captureEngine.start({
+    async (session: CaptureSession | null = null) => {
+      // The default microphone chosen in setup is the *initial* pin; the
+      // engine keeps the device for the run once it has one.
+      let micDeviceId: string | null = null;
+      if (settings.microphoneDeviceId !== null) {
+        try {
+          micDeviceId = usableSavedMicrophone(settings.microphoneDeviceId, await listAudioInputs());
+        } catch {
+          micDeviceId = null;
+        }
+      }
+      await captureEngine.start({
         audioMode: settings.audioMode,
         captureDisplayId: settings.captureDisplayId,
         session,
-      }),
-    [settings.audioMode, settings.captureDisplayId],
+        micDeviceId,
+      });
+    },
+    [settings.audioMode, settings.captureDisplayId, settings.microphoneDeviceId],
   );
 
   return {

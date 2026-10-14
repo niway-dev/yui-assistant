@@ -75,6 +75,18 @@ export interface CaptureState {
 export const AUDIO_MODES = ["system", "microphone", "both"] as const;
 export type AudioMode = (typeof AUDIO_MODES)[number];
 
+/**
+ * Chromium lists the system default and the communications device a second
+ * time under these ids. They follow whatever the OS default is *now*, so a
+ * capture pinned to one would silently move with it — exactly what the owner
+ * ruled out (2026-10-13).
+ */
+const ALIAS_DEVICE_IDS = new Set(["default", "communications", ""]);
+
+export function isAliasDeviceId(deviceId: string | null | undefined): boolean {
+  return deviceId === null || deviceId === undefined || ALIAS_DEVICE_IDS.has(deviceId);
+}
+
 export function isAudioMode(value: unknown): value is AudioMode {
   return typeof value === "string" && (AUDIO_MODES as readonly string[]).includes(value);
 }
