@@ -65,7 +65,7 @@ describe("PanelSurface", () => {
 
     await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.checklist}`) }));
 
-    expect(screen.getByText(t.comingSoon)).toBeInTheDocument();
+    expect(screen.getByTestId("checklist-tab")).toBeInTheDocument();
     expect(screen.queryByTestId("thread-view")).not.toBeInTheDocument();
   });
 

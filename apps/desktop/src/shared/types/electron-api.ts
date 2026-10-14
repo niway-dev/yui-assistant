@@ -1,3 +1,4 @@
+import type { SessionChecklistSnapshot } from "./checklist";
 import type {
   AskCutoffReply,
   AskCutoffRequest,
@@ -364,6 +365,19 @@ export interface DesktopApi {
     reportTab(tab: PanelTab): Promise<void>;
     getTab(): Promise<PanelTab>;
     onTabChanged(listener: (tab: PanelTab) => void): () => void;
+  };
+  /**
+   * The session's checklist: the profile's lines plus the reminders added
+   * during the call, with each item's done state. Main owns it and writes it
+   * into the session's own folder; every call resolves to the whole list, and
+   * `onChanged` carries the whole list to every window after any change.
+   * `get` is `null` for a session that does not exist.
+   */
+  checklist: {
+    get(sessionId: string): Promise<SessionChecklistSnapshot | null>;
+    toggle(sessionId: string, itemId: string): Promise<SessionChecklistSnapshot | null>;
+    add(sessionId: string, text: string): Promise<SessionChecklistSnapshot | null>;
+    onChanged(listener: (snapshot: SessionChecklistSnapshot) => void): () => void;
   };
   /**
    * The language-model catalog (`task-5-brief.md`) plus its in-app download

@@ -708,6 +708,14 @@
     "askAboutTheCall": "Ask about the call",
     "rail": "Session rail"
   },
+  "checklist": {
+    "summary": "{done} of {total} done",
+    "summaryEmpty": "Nothing yet",
+    "allDone": "All done. Nothing left to bring up.",
+    "emptyTitle": "No checklist for this session",
+    "emptyBody": "Add reminders here or in the profile. They stay with this call.",
+    "addPlaceholder": "Add a reminder"
+  },
   "panel": {
     "answerInterrupted": "Interrupted",
     "answers": "Ask Yui",
@@ -718,7 +726,6 @@
     "analyzeScreenRow": "Analyze screen",
     "collapse": "Hide the panel",
     "sessionStarted": "{time} · session started",
-    "comingSoon": "This tab is coming in the next update.",
     "composerPlaceholder": "Ask about the call, your notes, or the screen",
     "saveScreenshot": "Save a screenshot to the thread",
     "recaps": "Recaps",

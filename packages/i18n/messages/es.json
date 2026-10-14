@@ -708,6 +708,14 @@
     "askAboutTheCall": "Preguntar sobre la llamada",
     "rail": "Barra de la sesión"
   },
+  "checklist": {
+    "summary": "{done} de {total} listos",
+    "summaryEmpty": "Aún nada",
+    "allDone": "Todo listo. No queda nada por mencionar.",
+    "emptyTitle": "Esta sesión no tiene lista",
+    "emptyBody": "Agrega recordatorios aquí o en el perfil. Se quedan con esta llamada.",
+    "addPlaceholder": "Agregar un recordatorio"
+  },
   "panel": {
     "answerInterrupted": "Interrumpida",
     "answers": "Pregunta a Yui",
@@ -718,7 +726,6 @@
     "analyzeScreenRow": "Analizar pantalla",
     "collapse": "Ocultar el panel",
     "sessionStarted": "{time} · sesión iniciada",
-    "comingSoon": "Esta pestaña llega en la próxima actualización.",
     "composerPlaceholder": "Pregunta sobre la llamada, tus notas o la pantalla",
     "saveScreenshot": "Guardar una captura en el hilo",
     "recaps": "Resúmenes",

@@ -222,16 +222,6 @@
   max-height: none;
 }
 
-.comingSoon {
-  margin: auto;
-  padding: 1rem;
-  max-width: 22rem;
-  text-align: center;
-  font-size: 0.8125rem;
-  line-height: 1.6;
-  color: var(--ov-t2);
-}
-
 /*
  * Pinned to the bottom on every tab (doc §8): you can ask from anywhere
  * without changing tab.
@@ -258,7 +248,15 @@
   padding-top: 0.625rem;
 }
 
-.footer > section {
+.composerSlot {
   flex: 1 1 auto;
+  min-width: 0;
+}
+
+.composerSlot[hidden] {
+  display: none;
+}
+
+.composerSlot > section {
   min-width: 0;
 }
