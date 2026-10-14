@@ -1,8 +1,8 @@
 /*
  * The selector popover: a small window beside the rail, glass like the rail
  * and the panel (the blur and the shadow are the OS material's, see
- * `glassMaterial`; what stays here is the tint, the 1px border and the 14px
- * radius). Like the rail it is as tall as its content and the window is sized
+ * `glassMaterial`; what stays here is the tint, the 1px border and the
+ * window's own radius, `--radius-window`). Like the rail it is as tall as its content and the window is sized
  * to the measurement, so the surface fills the window and the popover takes
  * only what it needs, scrolling if the work area is shorter.
  */
@@ -27,7 +27,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   border: 1px solid var(--ov-border);
-  border-radius: 14px;
+  border-radius: var(--radius-window);
   background: var(--ov-shell);
   color: var(--ov-t1);
 }

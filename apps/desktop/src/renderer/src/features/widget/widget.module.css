@@ -37,27 +37,28 @@
   color: var(--ov-t1);
 }
 
+/*
+ * The OS clips this window to its own rounded rect (about 10px on macOS, all
+ * four corners, edge side included — see `--radius-window`), so the shell is
+ * rounded the same everywhere. A larger radius left the material showing past
+ * the shell's curve, and a square edge-side corner had its border cut off.
+ */
+.rail {
+  border-radius: var(--radius-window);
+}
+
 .rail[data-side="right"] {
   border-right: 0;
-  border-radius: 14px 0 0 14px;
 }
 
 .rail[data-side="left"] {
   border-left: 0;
-  border-radius: 0 14px 14px 0;
 }
 
+/* A full ring, edge side included, so the red follows the window's real shape
+   instead of thinning out on the clipped corners. */
 .rail[data-protection="visible"] {
-  border-color: var(--rail-red);
-  border-width: 1.5px;
-}
-
-.rail[data-protection="visible"][data-side="right"] {
-  border-right-width: 0;
-}
-
-.rail[data-protection="visible"][data-side="left"] {
-  border-left-width: 0;
+  border: 1.5px solid var(--rail-red);
 }
 
 .noDrag {
@@ -560,7 +561,9 @@
   gap: 10px;
   width: 100%;
   height: 48px;
-  padding: 0 10px 0 8px;
+  /* More on the left: the chevron glyph carries ~3px of its own space on the
+     right, so this is what reads as even. */
+  padding: 0 8px 0 10px;
   box-sizing: border-box;
   border-radius: 9px;
   background: var(--ov-input);
