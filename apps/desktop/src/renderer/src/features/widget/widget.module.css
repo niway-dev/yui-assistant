@@ -1,128 +1,74 @@
 /*
- * The widget's two states, sized to the window main gives them
- * (`SESSION_WINDOW_SIZES`): a 52px-tall bar collapsed, a 272px-wide card
- * expanded — the doc's own numbers (§7.1, §7.2), and the window is now exactly
- * those numbers: the shell fills it, with no margin around it.
+ * The rail: one shell for both states, flush to a display edge and as tall as
+ * its content (main sizes the window to the measurement, 60px or 280px wide —
+ * `SESSION_WINDOW_SIZES`). It is rounded only on the side facing the
+ * interior and has no border on the edge it sits against; `data-side` says
+ * which. While content protection is off the whole edge turns red
+ * (`data-protection="visible"`), on this window and the panel alike.
  *
- * Both roots are glass, and two of the doc's five properties have moved out of
- * CSS: the blur and the shadow belong to the OS material now
- * (`glassMaterial`), because `backdrop-filter` cannot sample across a window
- * boundary and was doing nothing here. What stays is the tint and the 1px
- * white border, still the only thing separating the edge from a dark backdrop.
- *
- * Nothing inside either shell carries a filter of its own; children are
- * white-alpha fills, which is what keeps them composing over the material.
+ * Both states are glass, and the blur and the shadow belong to the OS
+ * material (`glassMaterial`): what stays here is the tint and the 1px white
+ * border. Nothing inside carries a filter of its own; children are white-alpha
+ * fills, which is what keeps them composing over the material.
  */
-/*
- * A row, not a column. It held a second line — the "unfinished transcription
- * will be discarded" warning — which does not fit 52px: the bar grew past its
- * own window and the sentence came out clipped, which reads as a rendering
- * fault rather than as a warning. That line is expanded-only now, and the
- * collapsed bar carries the same fact as a count on Stop.
- */
-.bar {
-  display: flex;
-  align-items: center;
-  /* Fills the window rather than sitting at a fixed height inside it. The
-     window is the widget: if the two ever disagree — as they did while
-     `minSize` floored the window four pixels taller than the bar — the
-     difference shows as a second, outer edge around the shell. */
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 0 0.625rem;
-  border-radius: var(--radius-window);
-  border: 1px solid var(--ov-border);
-  background: var(--ov-shell);
-  color: var(--ov-t1);
-}
+.rail {
+  /* The design's own palette for the rail, named once. */
+  --rail-violet: #6c2bff;
+  --rail-violet-soft: rgba(108, 43, 255, 0.28);
+  --rail-red: #ff4d57;
+  --rail-red-text: #ffb3b8;
+  --rail-amber: #ffc24d;
+  --rail-amber-text: #ffe2a8;
 
-.card {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  /*
-   * Sizes to its content, capped by the window. The window is sized to that
-   * same content (`useContentHeight` → `resolveSessionWindowSize`), so the two
-   * agree and the card fills its window — this is not the earlier arrangement
-   * where a fixed-height box sat centred inside a larger window and showed a
-   * second edge around itself. The cap is what makes the difference: when the
-   * content passes the ceiling a widget is allowed to reach, the window stops
-   * growing and the card scrolls instead of the widget becoming a panel.
-   */
+  box-sizing: border-box;
+  /* Sizes to its content, capped by the window. The window is sized to that
+     same content, so the two agree; the cap is what makes the difference when
+     the content passes what the work area allows — then the rail scrolls. */
   flex: 0 1 auto;
   max-height: 100%;
-  overflow-y: auto;
-  /* Never sideways. `overflow-y: auto` alone computes `overflow-x` to `auto`
-     as well, so any row a pixel too wide silently earns a second scrollbar. */
   overflow-x: hidden;
-  padding: 0.75rem;
-  /* The window's own radius, not the doc's 16px: this shell is the window.
-     See `--radius-window`. */
-  border-radius: var(--radius-window);
+  overflow-y: auto;
   border: 1px solid var(--ov-border);
   background: var(--ov-shell);
   color: var(--ov-t1);
 }
 
-/*
- * The two states the other surfaces render as a banner across the bottom
- * (`app.module.css`). There is no room for a strip in a 52px window, and this
- * is the surface a demo recording is most likely to be pointed at, so the
- * shell wears them on its edge instead: same information, zero layout.
- *
- * A badge, and deliberately not the shell's border. Colouring the edge was
- * unmissable and cost more than it was worth: capture-visible is the mode you
- * are in *while looking for visual defects*, and a red rectangle around
- * everything is the one thing that makes the edges impossible to judge. The
- * badge says the same thing and leaves the design alone.
- *
- * The colours are the bottom banners' own, so a recording showing more than
- * one window reads as a single statement.
- */
-.exposureBadge {
-  flex: 0 0 auto;
-  padding: 0.125rem 0.375rem;
-  border-radius: var(--radius-check);
-  font-size: 0.5625rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
+.rail[data-side="right"] {
+  border-right: 0;
+  border-radius: 14px 0 0 14px;
 }
 
-.exposureBadge[data-exposure="capture-visible"] {
-  background: #dc2626;
-  color: #ffffff;
+.rail[data-side="left"] {
+  border-left: 0;
+  border-radius: 0 14px 14px 0;
 }
 
-.exposureBadge[data-exposure="click-through"] {
-  background: #d97706;
-  color: #1c1917;
+.rail[data-protection="visible"] {
+  border-color: var(--rail-red);
+  border-width: 1.5px;
+}
+
+.rail[data-protection="visible"][data-side="right"] {
+  border-right-width: 0;
+}
+
+.rail[data-protection="visible"][data-side="left"] {
+  border-left-width: 0;
+}
+
+.noDrag {
+  -webkit-app-region: no-drag;
+}
+
+.spacer {
+  flex: 1 1 auto;
 }
 
 /*
- * `min-width: 0` so a long child shrinks instead of pushing the row wider than
- * the window. A row that overflows sideways is not a cosmetic problem here: it
- * gives the card a horizontal scrollbar, the scrollbar takes its height out of
- * the box, and the card ends up scrolling vertically too — which is how one
- * button too wide turns into a widget with two scrollbars and a cut-off last
- * row.
- */
-.barRow {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-}
-
-.barRow > * {
-  min-width: 0;
-}
-
-/*
- * The only `-webkit-app-region: drag` in the whole app. Everything else that
- * lives inside a widget row carries `.noDrag`, so a button is never a window
- * handle by accident.
+ * The only `-webkit-app-region: drag` in this window. Everything else carries
+ * `.noDrag`, so a button is never a window handle by accident.
  */
 .dragHandle {
   flex: 0 0 auto;
@@ -134,6 +80,11 @@
   color: var(--ov-t3);
   cursor: grab;
   -webkit-app-region: drag;
+}
+
+.dragHandleSlim {
+  width: 2.5rem;
+  height: 1.25rem;
 }
 
 .dragIcon {
@@ -258,77 +209,22 @@
   color: var(--ov-t2);
 }
 
-.noDrag {
-  -webkit-app-region: no-drag;
-}
+/* ---------------------------------------------------------------- expanded */
 
-.divider {
-  flex: 0 0 auto;
-  width: 1px;
-  height: 1.25rem;
-  margin: 0 0.125rem;
-  background: var(--ov-line);
-}
-
-.timer {
+.header {
   display: flex;
   align-items: center;
-  gap: 0.4375rem;
-  padding: 0 0.375rem;
-  white-space: nowrap;
+  gap: 0.5625rem;
+  min-width: 0;
+  padding: 0.6875rem 0.75rem 0.375rem;
 }
 
-/*
- * The single most important pixel in the product: it is the proof that
- * capture is running. Full saturation, 9px, and a 1.7s pulse.
- */
-.dot {
-  width: 9px;
-  height: 9px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-pill);
-  background: var(--status-live);
-  animation: livePulse 1.7s var(--ease) infinite;
-}
-
-@keyframes livePulse {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 var(--status-live-quiet);
-  }
-  50% {
-    opacity: 0.65;
-    box-shadow: 0 0 0 5px transparent;
-  }
-}
-
-/*
- * Reduced motion silences everything else in this app, and deliberately not
- * this: the pulse is information, not decoration. Freeze it and there is no
- * way to tell a live session from a frozen window (doc §9). Re-declared here
- * because the global rule in `theme.css` would otherwise stop it.
- */
-@media (prefers-reduced-motion: reduce) {
-  .dot {
-    animation: livePulse 1.7s var(--ease) infinite !important;
-  }
-}
-
-/* Paused reads as a different state, not only as a word beside the time: the
-   dot stops animating and greys out (doc §7.3). */
-.timer[data-paused] .dot {
-  background: var(--ov-t3);
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .timer[data-paused] .dot {
-    animation: none !important;
-  }
+.header > * {
+  min-width: 0;
 }
 
 .elapsed {
+  flex: 0 0 auto;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.875rem;
@@ -336,181 +232,708 @@
   letter-spacing: -0.01em;
 }
 
-/* The expanded card gives the reading its own line, at 22px (doc §7.2). */
-.elapsedLarge {
-  font-size: 1.375rem;
-  letter-spacing: -0.02em;
+.elapsedSlim {
+  font-size: 0.71875rem;
 }
 
-.pausedTag {
-  font-size: 0.625rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ov-warn-text);
-}
-
-.channelMode {
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+.elapsed[data-paused] {
   color: var(--ov-t3);
 }
 
-/*
- * Stopping capture mid-call must be impossible to mistake for a glitch — and
- * equally, a glitch must be impossible to mistake for a pause. So the paused
- * state says so in words, on a tint of the warning hue.
- */
-.pausedNote {
-  margin: 0;
-  padding: 0.375rem 0.5rem;
-  border-radius: var(--radius-control);
-  background: var(--ov-warn-quiet);
-  color: var(--ov-warn-text);
-  font-size: 0.75rem;
-  line-height: 1.4;
-}
-
-/* What transcription health is reporting, in words, with its one action. */
-.health {
+.controls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0.375rem 0.5rem;
-  border-radius: var(--radius-control);
-  background: var(--ov-warn-quiet);
-  color: var(--ov-warn-text);
-  font-size: 0.75rem;
-  line-height: 1.4;
-}
-
-.healthText {
-  margin: 0;
-  min-width: 0;
-}
-
-/* Expanded only — see `Widget`'s own comment on `warning`. */
-.warning {
-  margin: 0;
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--radius-control);
-  background: var(--ov-warn-quiet);
-  color: var(--ov-warn-text);
-  font-size: 0.6875rem;
-  line-height: 1.4;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0;
+  gap: 0.375rem;
+  padding: 0.125rem 0.75rem 0.625rem;
   border-bottom: 1px solid var(--ov-line);
 }
 
-/*
- * Every `.row` keeps its rule. There is deliberately no "last one loses the
- * border" exception here: the two rows are not adjacent siblings of one type —
- * the profile row is a `<section>` and the display row a `<div>` with
- * `.actions` after it — so `:last-of-type` matched the profile row and left
- * the display row bordered, which is the opposite of what it looked like it
- * said. Both borders are wanted anyway: one separates the profile from the
- * session block, the other separates the readings from the actions.
- */
-.rowText {
-  min-width: 0;
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ov-t2);
+  font-size: 0.71875rem;
+  white-space: nowrap;
 }
 
-/* An uppercase micro label: t3's one correct use (doc §7). */
-.rowLabel {
-  font-size: 0.625rem;
-  font-weight: 500;
+.chip[data-protection="visible"] {
+  background: var(--rail-red);
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+}
+
+.chip[data-click-through="on"] {
+  background: var(--ov-warn-quiet);
+  color: var(--ov-warn-text);
+}
+
+.squareButton {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ov-t1);
+  cursor: pointer;
+}
+
+.squareButton:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.resumeButton {
+  background: var(--rail-violet);
+  color: #fff;
+}
+
+.resumeButton:hover {
+  background: var(--rail-violet);
+  filter: brightness(1.12);
+}
+
+.endButton {
+  background: rgba(255, 77, 87, 0.16);
+  color: #ff7a82;
+}
+
+.endButton:hover {
+  background: rgba(255, 77, 87, 0.26);
+}
+
+.squareButton:focus-visible,
+.smallSquare:focus-visible,
+.slimGlyph:focus-visible,
+.slimChecklist:focus-visible,
+.slimAsk:focus-visible,
+.slimToggle:focus-visible,
+.checklistRow:focus-visible,
+.askButton:focus-visible,
+.captureButton:focus-visible,
+.bottomSquare:focus-visible,
+.noticeAction:focus-visible,
+.linkButton:focus-visible {
+  outline: 2px solid var(--accent-call);
+  outline-offset: 2px;
+}
+
+/* ---- protection-off block */
+
+.protectionBlock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  background: rgba(255, 77, 87, 0.18);
+  border-bottom: 1px solid rgba(255, 77, 87, 0.45);
+}
+
+.protectionHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.visibleTag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--rail-red);
+  color: #fff;
+  font-size: 0.65625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.protectionTitle {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: #ffd1d4;
+}
+
+.protectionBody {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--rail-red-text);
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+/* ---- notices */
+
+.notice {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ov-line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.notice[data-tone="warn"] {
+  border-bottom-color: rgba(255, 176, 32, 0.35);
+  background: rgba(255, 176, 32, 0.12);
+}
+
+.noticeRow {
+  display: flex;
+  gap: 8px;
+}
+
+.noticeIcon {
+  display: flex;
+  padding-top: 1px;
   color: var(--ov-t3);
 }
 
-.rowValue {
-  font-size: 0.75rem;
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--ov-t2);
+.notice[data-tone="warn"] .noticeIcon {
+  color: var(--rail-amber);
+}
+
+.noticeBody {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.78125rem;
+  line-height: 1.45;
+}
+
+.noticeTitle {
+  font-weight: 600;
+  color: var(--ov-t1);
+}
+
+.noticeText {
+  color: var(--ov-t3);
+}
+
+.notice[data-tone="warn"] .noticeText {
+  color: var(--rail-amber-text);
+}
+
+.noticeSmall {
+  margin: 4px 0 0;
+  font-size: 0.6875rem;
+  color: var(--ov-t3);
+}
+
+.noticeAction {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 176, 32, 0.5);
+  background: transparent;
+  color: var(--rail-amber-text);
+  font-size: 0.78125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.noticeAction:hover {
+  background: rgba(255, 176, 32, 0.12);
+}
+
+/* ---- profile */
+
+.profile {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ov-line);
+}
+
+.profileText {
+  flex: 1;
+  min-width: 0;
 }
 
 .profileName {
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: 0.84375rem;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.hint {
-  margin: 0.125rem 0 0;
-  font-size: 0.6875rem;
-  color: var(--ov-t3);
+.profileSummary {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ov-t2);
 }
 
-/* The session block: the timer at 22px with the live dot, and what it is
-   doing beside it. */
-.session {
+.smallSquare {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+}
+
+.smallSquare:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* ---- audio */
+
+.audio {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ov-line);
+}
+
+.sectionHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.25rem 0 0.5rem;
 }
 
-.sessionStatus {
-  font-size: 0.625rem;
+/* An uppercase micro label: t3's one correct use (doc §7). */
+.sectionLabel {
+  font-size: 0.6875rem;
   font-weight: 500;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--ov-t3);
-  text-align: right;
+}
+
+.sectionMono {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--ov-t2);
+}
+
+/* ---- selectors */
+
+.selectors {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ov-line);
+}
+
+.selectRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--ov-input);
+  border: 1px solid var(--ov-input-border);
+}
+
+.selectRow:focus-within {
+  border-color: var(--ov-accent);
+  box-shadow: 0 0 0 3px rgba(108, 43, 255, 0.25);
+}
+
+.selectIcon,
+.selectChevron {
+  flex: none;
+  color: var(--ov-t3);
+  pointer-events: none;
+}
+
+.selectIcon {
+  color: var(--ov-t2);
 }
 
 /*
- * Two voice rows, not one combined level. A single meter cannot show the
- * failure that actually happens — your mic is live and the call channel is
- * dead — because you would see movement and assume everything works.
+ * The field is the native select stretched over the whole row, with the
+ * caption laid over its top line: the OS picker stays the control (and its
+ * keyboard handling with it), and the design's two-line row is a padding
+ * choice rather than a custom listbox.
  */
-.meters {
+.selectField {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.25rem 0 0.5rem;
+  justify-content: center;
+  line-height: 1.25;
 }
 
-.actions {
-  display: flex;
-  gap: 0.5rem;
-}
-
-/* The one thing the widget can genuinely complete on its own, so it is the
-   one thing that takes the brand fill, full width. */
-.captureButton {
-  width: 100%;
-  min-height: 34px;
-}
-
-.panelButton {
-  width: 100%;
-  justify-content: space-between;
-}
-
-.shortcut {
-  margin-left: 0.5rem;
-  padding: 0.0625rem 0.3125rem;
-  border: 1px solid var(--ov-line);
-  border-radius: var(--radius-check);
-  background: var(--ov-thumb);
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
+.selectCaption {
+  position: relative;
+  z-index: 1;
+  font-size: 0.65625rem;
   color: var(--ov-t3);
+  pointer-events: none;
+}
+
+.selectField select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  padding: 18px 0 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ov-t1);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+.selectField select:focus,
+.selectField select:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.selectField > span:not(.selectCaption),
+.selectValue {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ov-t1);
+}
+
+.selectField p {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- checklist row */
+
+.checklistWrap {
+  flex: none;
+  padding: 8px 8px 0;
+}
+
+.checklistRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 42px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ov-t1);
+  cursor: pointer;
+  text-align: left;
+}
+
+.checklistRow:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.checklistRow[data-active] {
+  background: rgba(108, 43, 255, 0.24);
+  border-color: rgba(185, 156, 255, 0.55);
+  color: #e6dcff;
+}
+
+.checklistLabel {
+  font-size: 0.84375rem;
+  font-weight: 500;
+}
+
+.checklistCount {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ov-t2);
+}
+
+.progressTrack {
+  display: block;
+  width: 40px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #b99cff;
+}
+
+.progressFill[data-complete] {
+  background: var(--status-success);
+}
+
+/* ---- footer: Ask, Capture, panel, slim */
+
+.footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.askButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--rail-violet);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 10px 24px -12px rgba(108, 43, 255, 0.9);
+  cursor: pointer;
+}
+
+.askButton:hover {
+  filter: brightness(1.12);
+}
+
+.askShortcut {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.bottomRow {
+  display: flex;
+  gap: 6px;
+}
+
+.captureButton {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ov-t1);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.captureButton:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.captureIcon {
+  color: var(--accent-screen);
+}
+
+.bottomSquare {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ov-t2);
+  cursor: pointer;
+}
+
+.bottomSquare:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.bottomSquare[data-active],
+.slimToggle[data-active] {
+  background: var(--rail-violet-soft);
+  color: #d5c6ff;
+}
+
+/* -------------------------------------------------------------------- slim */
+
+.slimStack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0 12px;
+}
+
+.slimVisible {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 48px;
+  padding: 6px 0;
+  border-radius: 7px;
+  background: var(--rail-red);
+  color: #fff;
+  font-size: 0.53125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.slimGlyph {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 255, 133, 0.14);
+  color: #7dffbe;
+  cursor: pointer;
+}
+
+.slimGlyph[data-status="paused"] {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ov-t2);
+}
+
+.slimGlyph[data-status="degraded"],
+.slimGlyph[data-status="down"],
+.slimGlyph[data-status="recovering"],
+.slimGlyph[data-status="failed"],
+.slimGlyph[data-status="stopped"] {
+  background: rgba(255, 176, 32, 0.2);
+  color: var(--rail-amber);
+}
+
+.miniMeters {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+}
+
+.miniMeter {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+
+.miniBar {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ov-accent);
+  transition: height 80ms linear;
+}
+
+.miniMeter[data-tone="call"] .miniBar {
+  background: var(--accent-call);
+}
+
+.miniMeter:not([data-state="active"]) .miniBar {
+  opacity: 0.45;
+}
+
+.slimDivider {
+  width: 28px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.slimChecklist {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 44px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ov-t2);
+  cursor: pointer;
+}
+
+.slimChecklist[data-active] {
+  background: rgba(108, 43, 255, 0.24);
+  color: #e6dcff;
+}
+
+.slimCount {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--ov-t1);
+}
+
+.slimAsk {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--rail-violet);
+  color: #fff;
+  cursor: pointer;
+}
+
+.slimAsk:hover {
+  filter: brightness(1.12);
+}
+
+.slimToggle {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+}
+
+.slimToggle:hover {
+  background: rgba(255, 255, 255, 0.14);
 }

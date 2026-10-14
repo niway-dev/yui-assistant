@@ -683,7 +683,30 @@
     "sourceDisconnected": "Micrófono elegido (desconectado)",
     "sourceUnnamedMic": "Micrófono {number}",
     "sourceSwitchFailed": "No se pudo cambiar a esa fuente",
-    "statusSaving": "Guardando las últimas palabras…"
+    "statusSaving": "Guardando las últimas palabras…",
+    "protectionOffTitle": "La protección de captura está desactivada",
+    "protectionOffBody": "Otros pueden ver a Yui en tu pantalla compartida.",
+    "protectionOffAction": "Abrir Ajustes",
+    "chipHidden": "Oculto",
+    "chipHiddenTitle": "Oculto al compartir pantalla",
+    "chipVisibleTitle": "La protección de captura está desactivada: visible al compartir pantalla",
+    "chipClicks": "Clics",
+    "chipClicksTitle": "Los clics llegan a Yui",
+    "chipClickThrough": "Clics a través",
+    "chipClickThroughTitle": "Los clics atraviesan a Yui y llegan a la app de detrás",
+    "processingTitle": "{count, plural, one {# segmento en proceso} other {# segmentos en proceso}}",
+    "processingText": "Hay voz en curso.",
+    "audio": "Audio",
+    "audioChannels": "ME + CALL",
+    "micSelectorLabel": "Micrófono · ME",
+    "micOff": "Apagado",
+    "screenshotsFrom": "Capturas desde",
+    "checklist": "Lista",
+    "checklistEmpty": "Vacía",
+    "checklistOpen": "Abrir la lista",
+    "ask": "Preguntar",
+    "askAboutTheCall": "Preguntar sobre la llamada",
+    "rail": "Barra de la sesión"
   },
   "panel": {
     "answerInterrupted": "Interrumpida",
@@ -701,7 +724,10 @@
     "recaps": "Resúmenes",
     "recapsEmpty": "Aún no hay resúmenes. Pulsa Resumen para resumir la conversación hasta ahora.",
     "recapCoverage": "{start}–{end}",
-    "recapExpand": "Detalles"
+    "recapExpand": "Detalles",
+    "returnBesideRail": "Volver junto a la barra",
+    "captureVisible": "Este panel aparece en tu pantalla compartida",
+    "captureVisibleBadge": "Visible"
   },
   "landing": {
     "meta": {

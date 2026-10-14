@@ -683,7 +683,30 @@
     "sourceDisconnected": "Selected microphone (disconnected)",
     "sourceUnnamedMic": "Microphone {number}",
     "sourceSwitchFailed": "Could not switch to that source",
-    "statusSaving": "Saving the last words…"
+    "statusSaving": "Saving the last words…",
+    "protectionOffTitle": "Capture protection is off",
+    "protectionOffBody": "Others can see Yui in your share.",
+    "protectionOffAction": "Open Settings",
+    "chipHidden": "Hidden",
+    "chipHiddenTitle": "Hidden from screen sharing",
+    "chipVisibleTitle": "Capture protection is off: visible in screen sharing",
+    "chipClicks": "Clicks",
+    "chipClicksTitle": "Clicks reach Yui",
+    "chipClickThrough": "Click-through",
+    "chipClickThroughTitle": "Clicks pass through Yui to the app behind it",
+    "processingTitle": "{count, plural, one {# segment processing} other {# segments processing}}",
+    "processingText": "Speech in progress.",
+    "audio": "Audio",
+    "audioChannels": "ME + CALL",
+    "micSelectorLabel": "Microphone · ME",
+    "micOff": "Off",
+    "screenshotsFrom": "Screenshots from",
+    "checklist": "Checklist",
+    "checklistEmpty": "Empty",
+    "checklistOpen": "Open the checklist",
+    "ask": "Ask",
+    "askAboutTheCall": "Ask about the call",
+    "rail": "Session rail"
   },
   "panel": {
     "answerInterrupted": "Interrupted",
@@ -701,7 +724,10 @@
     "recaps": "Recaps",
     "recapsEmpty": "No recap yet. Press Recap to summarise the conversation so far.",
     "recapCoverage": "{start}–{end}",
-    "recapExpand": "Details"
+    "recapExpand": "Details",
+    "returnBesideRail": "Return beside rail",
+    "captureVisible": "This panel appears in your screen share",
+    "captureVisibleBadge": "Visible"
   },
   "landing": {
     "meta": {
