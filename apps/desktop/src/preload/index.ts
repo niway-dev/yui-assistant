@@ -26,6 +26,7 @@ import {
   type PermissionKind,
   type RecapGenerateRequest,
   type RecapStreamEvent,
+  type SessionChecklistSnapshot,
   type SessionDigestFinishedPayload,
   type SessionEvent,
   type SessionSettings,
@@ -282,6 +283,19 @@ const api: DesktopApi = {
       const handler = (_event: unknown, visible: boolean): void => listener(visible);
       ipcRenderer.on(IPC_CHANNELS.panelVisibilityChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.panelVisibilityChanged, handler);
+    },
+  },
+  checklist: {
+    get: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.checklistGet, sessionId),
+    toggle: (sessionId: string, itemId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.checklistToggle, sessionId, itemId),
+    add: (sessionId: string, text: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.checklistAdd, sessionId, text),
+    onChanged: (listener: (snapshot: SessionChecklistSnapshot) => void) => {
+      const handler = (_event: unknown, snapshot: SessionChecklistSnapshot): void =>
+        listener(snapshot);
+      ipcRenderer.on(IPC_CHANNELS.checklistChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.checklistChanged, handler);
     },
   },
   llmModels: {

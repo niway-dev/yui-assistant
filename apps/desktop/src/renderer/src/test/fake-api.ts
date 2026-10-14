@@ -34,6 +34,7 @@ import {
   type CaptureCutoff,
   type CaptureDisplayOption,
   type CaptureStateReport,
+  type ChecklistItem,
   type CreateProfileInput,
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
@@ -58,6 +59,7 @@ import {
   type ProfileSummaryDto,
   type RecapGenerateRequest,
   type RecapStreamEvent,
+  type SessionChecklistSnapshot,
   type CurrentSession,
   type DigestRunOutcome,
   type ReplayFixture,
@@ -245,6 +247,8 @@ export function installFakeApi(
     transcriptionEngines?: TranscriptionEngineSeed[];
     /** What `transcription.downloadModel()` resolves with. Defaults to `{ status: "done" }`. */
     transcriptionModelDownloadOutcome?: DownloadOutcome;
+    /** Seeds the checklist of the seeded `currentSession`. Left out, a session's checklist is seeded from its profile's `checklistText` lines on first read, like main does. */
+    checklistItems?: ChecklistItem[];
     /** Seeds `panel.isVisible()` — whether the panel *window* is on screen. Defaults to hidden, which is what it is before a session starts. */
     panelVisible?: boolean;
     /**
@@ -332,6 +336,10 @@ export function installFakeApi(
   emitSessionChanged: (session: CurrentSession | null) => void;
   /** Every layout `sessionWindow.setLayout()` received, in order. */
   layouts: SessionWindowLayout[];
+  /** Every session's checklist, by session id. A session with no entry is seeded from its profile on first `checklist.get()`. */
+  checklists: Record<string, ChecklistItem[]>;
+  /** Publishes a `checklist:changed`-shaped event to every `checklist.onChanged` subscriber, and stores the list too. */
+  emitChecklistChanged: (snapshot: SessionChecklistSnapshot) => void;
   /** How many times `panel.collapse()` was called — the panel window asking main to take it off screen. */
   panelCollapseCalls: number;
   /** Whether `panel.isVisible()` currently answers true. */
@@ -413,6 +421,13 @@ export function installFakeApi(
     requestCalls: { microphone: 0, screen: 0 } as Record<string, number>,
     openSettingsCalls: { microphone: 0, screen: 0 } as Record<string, number>,
     profiles: {} as Record<string, FakeProfileRecord>,
+    checklists: (initial.checklistItems && initial.currentSession
+      ? { [initial.currentSession.sessionId]: [...initial.checklistItems] }
+      : {}) as Record<string, ChecklistItem[]>,
+    emitChecklistChanged: (snapshot: SessionChecklistSnapshot) => {
+      state.checklists[snapshot.sessionId] = snapshot.items;
+      for (const listener of checklistListeners) listener(snapshot);
+    },
     updateDocumentCalls: 0,
     threadEvents: [...(initial.threadEvents ?? [])] as SessionEvent[],
     captureScreenshotCalls: 0,
@@ -583,6 +598,7 @@ export function installFakeApi(
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
   const powerEventListeners = new Set<(event: PowerEvent) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
+  const checklistListeners = new Set<(snapshot: SessionChecklistSnapshot) => void>();
   const llmModelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
   const transcriptionModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
 
@@ -1125,6 +1141,48 @@ export function installFakeApi(
       onVisibilityChanged: (listener) => {
         panelVisibilityListeners.add(listener);
         return () => panelVisibilityListeners.delete(listener);
+      },
+    },
+    checklist: {
+      get: async (sessionId: string) => {
+        if (!state.checklists[sessionId]) {
+          const slug = state.currentSession?.profileSlug;
+          const text = slug ? (state.profiles[slug]?.checklistText ?? "") : "";
+          state.checklists[sessionId] = text
+            .split("\n")
+            .map((line) => line.replace(/^[-*]\s+/, "").trim())
+            .filter((line) => line.length > 0)
+            .map((line, index) => ({
+              id: `p-${index}`,
+              text: line,
+              done: false,
+              source: "profile" as const,
+            }));
+        }
+        return { sessionId, items: state.checklists[sessionId]!.map((item) => ({ ...item })) };
+      },
+      toggle: async (sessionId: string, itemId: string) => {
+        const current = (await api.checklist.get(sessionId))!.items;
+        const items = current.map((item) =>
+          item.id === itemId ? { ...item, done: !item.done } : item,
+        );
+        state.emitChecklistChanged({ sessionId, items });
+        return { sessionId, items };
+      },
+      add: async (sessionId: string, text: string) => {
+        const current = (await api.checklist.get(sessionId))!.items;
+        const trimmed = text.trim();
+        if (trimmed.length === 0) return { sessionId, items: current };
+        const items = [
+          ...current,
+          { id: `s-${current.length + 1}`, text: trimmed, done: false, source: "session" as const },
+        ];
+        state.emitChecklistChanged({ sessionId, items });
+        return { sessionId, items };
+      },
+      onChanged: (listener) => {
+        checklistListeners.add(listener);
+        return () => checklistListeners.delete(listener);
       },
     },
     llmModels: {

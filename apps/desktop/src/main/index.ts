@@ -31,6 +31,8 @@ import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerLlmModelsIpc } from "./ipc/llm-models.ipc";
 import { registerLogIpc } from "./ipc/log.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
+import { SessionChecklistStore } from "./checklist/session-checklist-store";
+import { registerChecklistIpc } from "./ipc/checklist.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
@@ -421,6 +423,13 @@ async function bootstrap(): Promise<void> {
   // a session is running — now backed by the real SessionManager instead of
   // the Phase 8 placeholder that always reported unlocked.
   registerProfilesIpc({ profilesRoot, isSessionActive: () => sessionManager.isSessionActive() });
+
+  // The session checklist: the profile's lines plus reminders added during the
+  // call, kept in the session's own folder and broadcast to every window.
+  registerChecklistIpc({
+    store: new SessionChecklistStore({ sessionsRoot, profilesRoot }),
+    broadcast: broadcastToAllWindows,
+  });
 
   // The language-model counterpart (Phase 11 Task 5, extended by roadmap §1
   // with in-app downloads) — `llm-models.ipc.ts`'s own doc comment explains

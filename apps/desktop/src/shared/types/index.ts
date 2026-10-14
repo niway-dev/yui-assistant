@@ -1,4 +1,15 @@
 export { IPC_CHANNELS } from "./ipc";
+export {
+  CHECKLIST_ITEM_SOURCES,
+  CHECKLIST_MAX_ITEMS,
+  CHECKLIST_TEXT_MAX_LENGTH,
+  isChecklistItem,
+  isChecklistItemId,
+  isChecklistSessionId,
+  isSessionChecklistSnapshot,
+  normalizeChecklistText,
+} from "./checklist";
+export type { ChecklistItem, ChecklistItemSource, SessionChecklistSnapshot } from "./checklist";
 export type { GeminiKeyVerification } from "./credentials";
 export type { IpcChannel } from "./ipc";
 export {

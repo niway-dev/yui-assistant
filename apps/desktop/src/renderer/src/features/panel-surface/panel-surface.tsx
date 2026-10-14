@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Panel, type PanelTab } from "@renderer/features/panel/panel";
+import { useSessionChecklist } from "@renderer/features/checklist/use-session-checklist";
 import { useSession } from "@renderer/features/session/session-context";
 import { useThreadEvents } from "@renderer/features/thread/use-thread-events";
 import { useProfileSummary } from "@renderer/features/widget/use-profile-summary";
@@ -30,6 +31,8 @@ export function PanelSurface() {
   const { currentSession } = useSession();
   const events = useThreadEvents(currentSession?.sessionId ?? null);
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
+  const sessionId = currentSession?.sessionId ?? null;
+  const checklist = useSessionChecklist(sessionId);
   const [tab, setTab] = useState<PanelTab>("thread");
 
   return (
@@ -43,7 +46,14 @@ export function PanelSurface() {
         onCollapse={() => void window.api.panel.collapse()}
         events={events}
         sessionStartedAt={currentSession?.startedAt ?? null}
-        checklist={summary?.checklist ?? null}
+        checklist={checklist}
+        profileName={summary?.name ?? null}
+        onToggleChecklistItem={(itemId) => {
+          if (sessionId) void window.api.checklist.toggle(sessionId, itemId);
+        }}
+        onAddChecklistItem={(text) => {
+          if (sessionId) void window.api.checklist.add(sessionId, text);
+        }}
       />
     </section>
   );

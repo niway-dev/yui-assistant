@@ -8697,3 +8697,26 @@ while the widget showed another. Main now holds the session's pick
 when a session starts and closes); screenshots and the Windows display-media
 handler use it before the settings default. Settings is not changed by a
 mid-session pick.
+
+## Session checklist (2026-10-14)
+
+**Status:** unit-tested; not yet seen in a running app.
+
+The panel's Checklist tab is a real view now, replacing the "coming soon" body.
+Items are the session profile's checklist lines plus reminders added during
+the call. Ticking and adding belong to the session and never touch the profile.
+
+- Main owns the state: `main/checklist/session-checklist-store.ts` keeps
+  `<sessionDir>/checklist.json` (atomic write, sanitized on read, re-seeded
+  from the profile if the file is unreadable). Seeded on first read. IPC
+  `checklist:get` / `toggle` / `add` and a `checklist:changed` broadcast to
+  every window (`main/ipc/checklist.ipc.ts`).
+- Renderer: `useSessionChecklist(sessionId)` in `features/checklist/` is the
+  one source for the tab badge, the view and (in the rail branch) the widget.
+  `useProfileSummary` no longer carries a `checklist` count; nothing else read it.
+- On the Checklist tab the composer is hidden, not unmounted, so a draft or an
+  in-flight ask survives a glance at the checklist; an "Add a reminder" input
+  takes its place.
+
+Not done: nothing is shown for a closed session in History; no way to edit or
+delete a reminder; no live check yet.

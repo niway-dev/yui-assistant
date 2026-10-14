@@ -5,6 +5,8 @@ import { AudioLines, GripVertical, ListChecks, Minimize2, NotebookText } from "l
 import type { LucideIcon } from "lucide-react";
 import { isAskEvent, isRecapEvent } from "@invisible-assistant/overlay-core/session-context";
 import { AskPanel, type PendingAsk } from "@renderer/features/ask/ask-panel";
+import { AddReminder, ChecklistTab } from "@renderer/features/checklist/checklist-tab";
+import type { SessionChecklist } from "@renderer/features/checklist/use-session-checklist";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import type { AskPendingDecision } from "@shared/types/ask";
@@ -49,19 +51,22 @@ export interface PanelProps {
   events: readonly SessionEvent[];
   /** `CurrentSession.startedAt`, for the Thread tab's own divider. */
   sessionStartedAt: number | null;
-  /** The session profile's checklist, or `null` while the profile has not answered yet. */
-  checklist: { done: number; total: number } | null;
+  /** The session's checklist, or `null` while it has not answered yet. */
+  checklist: SessionChecklist | null;
+  /** The session profile's name, shown beside the checklist's title. */
+  profileName: string | null;
+  onToggleChecklistItem(itemId: string): void;
+  onAddChecklistItem(text: string): void;
 }
 
 /**
  * What the person reads during the call (spec "The panel"): a header of three
  * tabs, the selected tab's body, and the composer along the bottom.
  *
- * Thread and Answers have content; Checklist still renders the "coming in
- * the next update" body rather than being hidden, because the header is
- * where a person learns the surface exists at all; a tab that appears later
- * moves everything they had already learned. Its shape is final, so filling
- * it in later is a body swap and nothing else.
+ * On the Checklist tab the composer gives way to a small "Add a reminder"
+ * input. The composer is hidden, not unmounted: it owns the in-flight ask
+ * (`useAsk`) and whatever the person had typed, and unmounting it would drop
+ * both the moment they glanced at the checklist.
  *
  * Still controlled from its surface (`PanelSurface`) rather than holding its
  * own tab: the selected tab is what the window comes back to, and keeping it
@@ -290,19 +295,30 @@ export function Panel(props: PanelProps) {
         ) : props.tab === "recaps" ? (
           <RecapsTab events={props.events} />
         ) : (
-          <p className={styles.comingSoon}>{t("panel.comingSoon")}</p>
+          <ChecklistTab
+            checklist={props.checklist}
+            profileName={props.profileName}
+            onToggle={props.onToggleChecklistItem}
+          />
         )}
       </div>
 
       <footer className={styles.footer} data-testid="panel-footer">
-        <AskPanel
-          placeholder={t("panel.composerPlaceholder")}
-          onPendingAskChange={onPendingAskChange}
-          explainRequestRef={explainRequestRef}
-          onExplanationFailed={onExplanationFailed}
-          cancelRequestRef={cancelRequestRef}
-          resolvePendingRef={resolvePendingRef}
-        />
+        <div className={styles.composerSlot} hidden={props.tab === "checklist"}>
+          <AskPanel
+            placeholder={t("panel.composerPlaceholder")}
+            onPendingAskChange={onPendingAskChange}
+            explainRequestRef={explainRequestRef}
+            onExplanationFailed={onExplanationFailed}
+            cancelRequestRef={cancelRequestRef}
+            resolvePendingRef={resolvePendingRef}
+          />
+        </div>
+        {props.tab === "checklist" && (
+          <div className={styles.composerSlot}>
+            <AddReminder onAdd={props.onAddChecklistItem} />
+          </div>
+        )}
       </footer>
     </section>
   );

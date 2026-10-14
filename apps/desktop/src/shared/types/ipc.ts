@@ -251,6 +251,14 @@ export const IPC_CHANNELS = {
   panelIsVisible: "panel:is-visible",
   /** main -> all windows, broadcast from the panel window's own `show`/`hide`, whatever caused them. */
   panelVisibilityChanged: "panel:visibility-changed",
+  /** renderer -> main: the session's checklist, seeded from the profile on first read. `null` for a session that does not exist. */
+  checklistGet: "checklist:get",
+  /** renderer -> main: flips one item's done state; items never move. */
+  checklistToggle: "checklist:toggle",
+  /** renderer -> main: appends a reminder to the end of the list. */
+  checklistAdd: "checklist:add",
+  /** main -> all windows, broadcast with the whole list after any change, whoever made it. */
+  checklistChanged: "checklist:changed",
   /** renderer -> main: bring the base app forward without ending the session. */
   appShowBase: "app:show-base",
   /**
