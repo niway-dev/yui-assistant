@@ -1,3 +1,5 @@
+import { isAliasDeviceId } from "@shared/types";
+
 /**
  * Microphone acquisition — a browser/Web API, not a main-process capability:
  * Electron's renderer is a Chromium context, and `getUserMedia` only exists
@@ -28,17 +30,7 @@ export interface AudioInput {
   groupId: string;
 }
 
-/**
- * Chromium lists the system default and the communications device a second
- * time under these ids. They follow whatever the OS default is *now*, so a
- * capture pinned to one would silently move with it — exactly what the owner
- * ruled out (2026-10-13).
- */
-const ALIAS_DEVICE_IDS = new Set(["default", "communications", ""]);
-
-export function isAliasDeviceId(deviceId: string | null | undefined): boolean {
-  return deviceId === null || deviceId === undefined || ALIAS_DEVICE_IDS.has(deviceId);
-}
+export { isAliasDeviceId };
 
 /**
  * Every concrete audio input the OS lists right now, with its name (empty
@@ -50,6 +42,20 @@ export async function listAudioInputs(): Promise<AudioInput[]> {
   return devices
     .filter((d) => d.kind === "audioinput" && !isAliasDeviceId(d.deviceId))
     .map((d) => ({ deviceId: d.deviceId, label: d.label, groupId: d.groupId }));
+}
+
+/**
+ * The saved default microphone, if it is plugged in right now. `exact`
+ * acquisition fails for a device that is gone, which would stop a call from
+ * starting over a headset left at home — so a missing one means "take the
+ * system default", as if nothing were saved.
+ */
+export function usableSavedMicrophone(
+  savedDeviceId: string | null,
+  inputs: readonly AudioInput[],
+): string | null {
+  if (savedDeviceId === null || isAliasDeviceId(savedDeviceId)) return null;
+  return inputs.some((input) => input.deviceId === savedDeviceId) ? savedDeviceId : null;
 }
 
 const ALIAS_LABEL_PREFIX = /^(default|communications)\s*-\s*/i;

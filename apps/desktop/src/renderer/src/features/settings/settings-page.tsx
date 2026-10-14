@@ -7,6 +7,7 @@ import {
 } from "@invisible-assistant/i18n";
 import {
   AUDIO_MODES,
+  CURRENT_SETUP_VERSION,
   PERMISSION_KINDS,
   REASONING_MODES,
   THEME_PREFERENCES,
@@ -27,7 +28,8 @@ import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permi
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
-import { ApiKeyRow, type ApiKeyApi } from "./api-key-row";
+import { ApiKeyRow } from "./api-key-row";
+import { ANTHROPIC_KEY_API, GEMINI_KEY_API, OPENAI_KEY_API } from "./api-key-apis";
 import { LanguageModelSection } from "./language-model-section";
 import { TranscriptionEngineSection } from "./transcription-engine-section";
 import { ShortcutsSection } from "./shortcuts-section";
@@ -98,28 +100,6 @@ const SECTION_GROUP: Record<SettingsSection, SettingsGroup> = {
   anthropicKey: "reasoning",
 };
 
-/** Built once at module scope, so `ApiKeyRow`'s effect does not re-run on every render. */
-const GEMINI_KEY_API: ApiKeyApi = {
-  hasKey: () => window.api.credentials.geminiHasKey(),
-  setKey: (apiKey) => window.api.credentials.geminiSetKey(apiKey),
-  clearKey: () => window.api.credentials.geminiClearKey(),
-  verifyKey: () => window.api.credentials.geminiVerifyKey(),
-};
-
-const OPENAI_KEY_API: ApiKeyApi = {
-  hasKey: () => window.api.credentials.openaiHasKey(),
-  setKey: (apiKey) => window.api.credentials.openaiSetKey(apiKey),
-  clearKey: () => window.api.credentials.openaiClearKey(),
-  verifyKey: () => window.api.credentials.openaiVerifyKey(),
-};
-
-const ANTHROPIC_KEY_API: ApiKeyApi = {
-  hasKey: () => window.api.credentials.anthropicHasKey(),
-  setKey: (apiKey) => window.api.credentials.anthropicSetKey(apiKey),
-  clearKey: () => window.api.credentials.anthropicClearKey(),
-  verifyKey: () => window.api.credentials.anthropicVerifyKey(),
-};
-
 export interface SettingsPageProps {
   /** Re-triggers the same first-run flow, from Settings (`docs/execution-plan.md` Phase 4). */
   onReplayOnboarding: () => void;
@@ -175,6 +155,25 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
       <div className={styles.groupContent}>
         {group === "general" && (
           <Card title={t("settings.title")} description={t("settings.description")}>
+            {/* NIW2-81: the guided setup is reopened from here, prefilled with
+                the saved defaults. Its status reads `setupVersion` — never
+                `hasCompletedOnboarding`, which a person who only saw the old
+                permission screens (or pressed Skip) also has. */}
+            <div className={styles.row} data-testid="setup-status-row">
+              <div>
+                <div className={styles.label}>{t("settings.setupStatus")}</div>
+                <p className={styles.hint}>
+                  {settings.setupVersion >= CURRENT_SETUP_VERSION
+                    ? t("settings.setupStatusDone")
+                    : t("settings.setupStatusNotDone")}
+                </p>
+                <p className={styles.hint}>{t("settings.redoOnboardingHint")}</p>
+              </div>
+              <Button type="button" variant="secondary" onClick={onReplayOnboarding}>
+                {t("settings.redoOnboarding")}
+              </Button>
+            </div>
+
             <div className={styles.row}>
               <div>
                 <div className={styles.label}>{t("language.label")}</div>
@@ -455,15 +454,6 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 </span>
               </div>
             ))}
-            <div className={styles.row}>
-              <div>
-                <div className={styles.label}>{t("settings.redoOnboarding")}</div>
-                <p className={styles.hint}>{t("settings.redoOnboardingHint")}</p>
-              </div>
-              <Button type="button" variant="secondary" onClick={onReplayOnboarding}>
-                {t("settings.redoOnboarding")}
-              </Button>
-            </div>
           </Card>
         )}
 

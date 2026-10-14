@@ -5,8 +5,10 @@ import {
   DEFAULT_LLM_MODEL_ID,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
+  isAliasDeviceId,
   isAudioMode,
   isReasoningMode,
+  isSetupVersion,
   isThemePreference,
   migrateTranscriptionMode,
   llmCatalogEntry,
@@ -45,10 +47,12 @@ export class SettingsStore {
       audioMode: "both",
       captureDisplayId: null,
       hasCompletedOnboarding: false,
+      setupVersion: 0,
       transcriptionMode: DEFAULT_TRANSCRIPTION_MODE,
       reasoningMode: DEFAULT_REASONING_MODE,
       localReasoningModelId: DEFAULT_LLM_MODEL_ID,
       recapReasoningMode: "local-llama",
+      microphoneDeviceId: null,
     };
     this.cache = this.read();
   }
@@ -101,6 +105,11 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
       typeof value.hasCompletedOnboarding === "boolean"
         ? value.hasCompletedOnboarding
         : defaults.hasCompletedOnboarding,
+    // Never derived from `hasCompletedOnboarding`: a file written before the
+    // guided setup existed has no `setupVersion`, and its owner has not set
+    // up transcription or answers just because they once saw the permission
+    // screens — so it reads as `0`, not as done.
+    setupVersion: isSetupVersion(value.setupVersion) ? value.setupVersion : defaults.setupVersion,
     // `migrateTranscriptionMode`, not `isTranscriptionMode`, so a stored
     // `local-whisper` becomes the engine that replaced it instead of falling
     // back to the default by accident (ADR-0025). The two happen to agree
@@ -126,6 +135,11 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     recapReasoningMode: isReasoningMode(value.recapReasoningMode)
       ? value.recapReasoningMode
       : defaults.recapReasoningMode,
+    // A concrete device id or nothing; an alias would follow the OS default.
+    microphoneDeviceId:
+      typeof value.microphoneDeviceId === "string" && !isAliasDeviceId(value.microphoneDeviceId)
+        ? value.microphoneDeviceId
+        : defaults.microphoneDeviceId,
   };
 }
 

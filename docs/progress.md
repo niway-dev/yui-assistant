@@ -1084,8 +1084,18 @@ Mirroring Phase 2's own precedent (a real, separate-process capture-probe, not a
      "rendererResult": {
        "ok": true,
        "isSecureContext": true,
-       "tracks": [{ "label": "Default - MacBook Pro Microphone (Built-in)", "readyState": "live", "muted": false, "enabled": true }],
-       "sampleCount": 15, "minRms": 0, "maxRms": 0.0727193809418855, "avgRms": 0.02669965571573616
+       "tracks": [
+         {
+           "label": "Default - MacBook Pro Microphone (Built-in)",
+           "readyState": "live",
+           "muted": false,
+           "enabled": true
+         }
+       ],
+       "sampleCount": 15,
+       "minRms": 0,
+       "maxRms": 0.0727193809418855,
+       "avgRms": 0.02669965571573616
      }
    }
    ```
@@ -8556,3 +8566,73 @@ restructuring the merge required").
   lockfile. It is private to that app and does not reach any other module
   graph or type-check. Removing it means moving the docs site to Astro 6+ (and
   the matching Starlight), a separate migration.
+
+## First-run setup wizard (2026-10-07, NIW2-81)
+
+**Status:** code done, unit-tested; not yet clicked through in the running app.
+First profile step and RAM-based local tier recommendation not built.
+
+- The 4-step permission onboarding is replaced by a guided setup:
+  Welcome → Permissions → Audio → Transcript → Answers → Done
+  (`features/onboarding/setup-wizard.tsx`). Reopened from Settings › General
+  ("Run setup again"), prefilled with the saved defaults; there the escape
+  hatch is Cancel, which writes nothing.
+- Transcript is one row (ADR-0025): on this Mac, Parakeet, with the same
+  in-app download panel Settings uses. The download runs in main, so it keeps
+  going after the wizard moves on or closes.
+- Preferences are a draft until "Save as my default", which sends one
+  `settings:update` with the defaults and `setupVersion`. Readiness on the
+  review step is read live (`transcription.engines()`,
+  `llmModels.available()`, `credentials.geminiHasKey()`), never inferred from
+  a saved preference.
+- New `AppSettings.setupVersion` (`0` = never saved). A settings file from
+  before this reads as `0`, so an existing user who only finished the old
+  permission onboarding is not treated as set up; Settings says "Not
+  finished". `hasCompletedOnboarding` still only decides whether the wizard
+  opens by itself (Skip sets it, not `setupVersion`).
+
+## Setup wizard redesign: Claude Design "Turn 3 · First run" (2026-10-13, NIW2-81)
+
+**Status:** code done, unit-tested (`bun run verify` green); not yet clicked
+through in the running app. Builds on the wizard above (PR #95).
+
+- Seven steps: Welcome, Permissions, Audio, Transcript, Answers, First profile
+  (optional), Done. The design's Privacy step is dropped by owner decision:
+  capture protection is always on and audio is never stored.
+- Left rail with numbered marks, a check for finished steps, "optional" on
+  First profile; finished steps are clickable, and on a re-run every step is.
+  Kicker and rail note differ for first run ("Set up Yui") and re-run
+  ("Setup again"). Footer: Back, Skip (profile, first run) or "Keep as is"
+  (re-run), Cancel (re-run), "Set up later" (first run).
+- Permissions: Microphone and Screen & system audio recording, both required,
+  Continue blocked until both are granted (a re-run's "Keep as is" passes).
+  Accessibility is not asked for: shortcuts are Electron `globalShortcut`s and
+  `PermissionKind` has no such entry.
+- Audio: a real microphone select (`listAudioInputs`, never the
+  `default`/`communications` aliases) with a live level meter
+  (`features/capture/use-mic-level.ts`), and a THEM row. New setting
+  `microphoneDeviceId` (`string | null`, validated in `sanitize` and
+  `validateSettingsPatch`, aliases rejected). `useCapture().start` passes it as
+  the call's initial pinned device only when that device is plugged in
+  (`usableSavedMicrophone`); otherwise it takes the system default, as before.
+  The listen-to select (both / microphone / system) stays below the card.
+- Transcript: one card, badge "Always on this Mac", Parakeet (ADR-0025), shared
+  download panel, "Downloads in the background. You can keep going."
+- Answers: "This Mac" / "Cloud" cards. This Mac: local model select with size
+  and memory tier note and the shared download panel. Cloud: provider/model
+  select (Claude Sonnet 5.5, GPT-6.1 Sol, Gemini 3.8 Flash; the ids come from
+  `reasoning-selection.ts`), and the existing `ApiKeyRow` for that provider
+  right there. Copy says the key is "encrypted on this Mac" (safeStorage). The
+  key is stored when Save is pressed, not at the final save (it is a
+  credential with its own button); every other choice stays a draft.
+- First profile: name plus "What Yui should know" (the profile's instructions).
+  The profile is created at the final save through `profiles.create`, after the
+  settings write; if creation fails the wizard stays open and says settings
+  were saved.
+- Done: Yui mascot, "Yui is ready.", summary rows (Permissions, Audio,
+  Transcript, Answers, First profile) with Edit links to each step; readiness is
+  still read live. "Go to Home" saves and closes.
+- `SetupDefaults` now also carries `localReasoningModelId` and
+  `microphoneDeviceId`, written in the same single `settings:update`.
+- Not built: the design's "Play test sound" and the RAM-based tier
+  recommendation.

@@ -9,6 +9,8 @@ import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reason
  * no revision/conflict concerns to translate.
  */
 export {
+  DEFAULT_ANTHROPIC_MODEL_ID,
+  DEFAULT_OPENAI_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,

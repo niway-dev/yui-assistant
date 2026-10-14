@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
+  CURRENT_SETUP_VERSION,
   DEFAULT_LLM_MODEL_ID,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
@@ -28,10 +29,12 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     audioMode: "both",
     captureDisplayId: null,
     hasCompletedOnboarding: true,
+    setupVersion: 1,
     transcriptionMode: "local-parakeet",
     reasoningMode: "gemini",
     localReasoningModelId: DEFAULT_LLM_MODEL_ID,
     recapReasoningMode: "local-llama",
+    microphoneDeviceId: null,
     ...patch,
   };
 }
@@ -444,16 +447,36 @@ describe("SettingsPage", () => {
       expect(screen.getByText("Granted")).toBeInTheDocument();
     });
 
-    it("calls onReplayOnboarding when its button is clicked", async () => {
+    it("calls onReplayOnboarding when Run setup again is clicked, from the General group", async () => {
       const user = userEvent.setup();
       const onReplayOnboarding = vi.fn();
       installFakeApi();
       renderWithProviders(<SettingsPage onReplayOnboarding={onReplayOnboarding} />, settings());
 
-      await openGroup(user, "Permissions");
-      await user.click(screen.getByRole("button", { name: "Set up permissions again" }));
+      await user.click(screen.getByRole("button", { name: "Run setup again" }));
 
       expect(onReplayOnboarding).toHaveBeenCalledTimes(1);
+    });
+
+    it("says the guided setup is not finished when only the old permission onboarding was done", () => {
+      installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ hasCompletedOnboarding: true, setupVersion: 0 }),
+      );
+
+      expect(screen.getByTestId("setup-status-row")).toHaveTextContent(/Not finished/);
+    });
+
+    it("says the guided setup is saved once the wizard saved the current version", () => {
+      installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ setupVersion: CURRENT_SETUP_VERSION }),
+      );
+
+      expect(screen.getByTestId("setup-status-row")).toHaveTextContent(/Saved/);
+      expect(screen.getByTestId("setup-status-row")).not.toHaveTextContent(/Not finished/);
     });
   });
 });

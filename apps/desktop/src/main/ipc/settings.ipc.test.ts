@@ -127,10 +127,12 @@ describe("settings IPC — settings:update", () => {
       audioMode: "microphone",
       captureDisplayId: "42",
       hasCompletedOnboarding: true,
+      setupVersion: 1,
       transcriptionMode: "local-parakeet",
       reasoningMode: "local-llama",
       localReasoningModelId: OTHER_LLM_MODEL_ID,
       recapReasoningMode: "gemini",
+      microphoneDeviceId: "usb-mic-1",
     };
     const patch: Partial<AppSettings> = Object.fromEntries(
       SETTINGS_PATCH_FIELDS.map((field) => [field, valueFor[field]]),
