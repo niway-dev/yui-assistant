@@ -125,19 +125,24 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
 
     setCreatingNote(true);
     setNewNoteError(null);
-    const result = await window.api.profiles.updateNote({
-      slug,
-      filename,
-      content: "",
-      expectedRevision: null,
-    });
-    setCreatingNote(false);
-
-    if (result.ok) {
-      setNotes((current) => [...current, result.value]);
-      setNewNoteFilename("");
-    } else {
-      setNewNoteError(result.error.message);
+    try {
+      const result = await window.api.profiles.updateNote({
+        slug,
+        filename,
+        content: "",
+        expectedRevision: null,
+      });
+      if (result.ok) {
+        setNotes((current) => [...current, result.value]);
+        setNewNoteFilename("");
+      } else {
+        setNewNoteError(result.error.message);
+      }
+    } catch (error) {
+      // main rejects a malformed filename instead of returning a result.
+      setNewNoteError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCreatingNote(false);
     }
   };
 

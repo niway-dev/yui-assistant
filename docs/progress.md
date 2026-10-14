@@ -8697,3 +8697,24 @@ while the widget showed another. Main now holds the session's pick
 when a session starts and closes); screenshots and the Windows display-media
 handler use it before the settings default. Settings is not changed by a
 mid-session pick.
+
+## Profile notes save under any name listNotes shows (2026-10-14)
+
+**Status:** unit-tested; to be checked live by the owner.
+
+Saving or deleting a note failed with "profiles: expected a valid note
+filename". `listNotes` showed every `*.md` in `context/`, but
+`isValidNoteFilename` only accepted lowercase `[a-z0-9._-]`, so a note such as
+`CV.md` or `My Notes.md` was listed yet could never be written, and Add note
+accepted the same names and rejected them in main with a thrown error the
+renderer did not catch.
+
+The validator (`overlay-core/src/profile.ts`) now accepts any single path
+segment ending in `.md` (uppercase, spaces, unicode, up to 121 chars before the
+extension). Traversal protection is unchanged in kind: no `/`, `\`, `:`, other
+Windows-reserved characters or control characters, and no leading dot, so
+`.`/`..`/hidden names stay rejected. `listNotes` now lists only names the
+validator accepts, so the list and the editor cannot disagree again. Add note
+and Delete note catch a rejected call and show the existing inline error.
+
+- A hidden `.something.md` file in `context/` is no longer listed.

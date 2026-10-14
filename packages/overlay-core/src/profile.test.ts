@@ -64,12 +64,62 @@ describe("isValidProfileSlug / isValidNoteFilename", () => {
     expect(isValidNoteFilename("cv.md")).toBe(true);
   });
 
+  it.each(["CV.md", "My Notes.md", "résumé.md", "notes (v2).md", "a..b.md"])(
+    "accepts a note filename listNotes can show: %j",
+    (candidate) => {
+      expect(isValidNoteFilename(candidate)).toBe(true);
+    },
+  );
+
+  it.each([
+    ".md",
+    ".hidden.md",
+    "..md",
+    "a\\b.md",
+    "a:b.md",
+    "bad\u0000.md",
+    "x".repeat(130) + ".md",
+  ])("rejects an unsafe or unrepresentable note filename: %j", (candidate) => {
+    expect(isValidNoteFilename(candidate)).toBe(false);
+  });
+
   it.each(["../../etc/passwd.md", "/abs.md", "no-extension", "sub/dir.md", ""])(
     "rejects a note filename that could escape context/: %j",
     (candidate) => {
       expect(isValidNoteFilename(candidate)).toBe(false);
     },
   );
+});
+
+describe("notes with names a person chose by hand", () => {
+  it("every note listNotes returns can be read, rewritten and deleted by its own filename", async () => {
+    const created = await createProfile(profilesRoot, { name: "Interview" });
+    const dir = join(profilesRoot, created.slug, CONTEXT_DIRNAME);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "My Notes.md"), "spaces");
+    await writeFile(join(dir, "CV.md"), "upper");
+    await writeFile(join(dir, ".hidden.md"), "hidden");
+    await writeFile(join(dir, "readme.txt"), "not a note");
+
+    const notes = await listNotes(profilesRoot, created.slug);
+    expect(notes.map((n) => n.filename)).toEqual(["CV.md", "My Notes.md"]);
+
+    for (const note of notes) {
+      const updated = await writeNote(
+        profilesRoot,
+        created.slug,
+        note.filename,
+        "edited",
+        note.revision,
+      );
+      expect(updated.revision).not.toBe(note.revision);
+      expect((await readNote(profilesRoot, created.slug, note.filename))?.content).toBe("edited");
+      await deleteNote(profilesRoot, created.slug, note.filename, {
+        confirmed: true,
+      });
+      expect(await readNote(profilesRoot, created.slug, note.filename)).toBeNull();
+    }
+  });
 });
 
 describe("createProfile", () => {
@@ -123,7 +173,9 @@ describe("createProfile", () => {
   it("a leftover temp directory from an interrupted create is invisible to listProfiles", async () => {
     await createProfile(profilesRoot, { name: "Interview" });
     // Simulate a crash between mkdir(tmpDir) and rename(tmpDir, finalDir).
-    await mkdir(join(profilesRoot, ".tmp-create-deadbeef0000", "context"), { recursive: true });
+    await mkdir(join(profilesRoot, ".tmp-create-deadbeef0000", "context"), {
+      recursive: true,
+    });
     await writeFile(
       join(profilesRoot, ".tmp-create-deadbeef0000", "profile.md"),
       "---\n---\n",
@@ -281,7 +333,10 @@ describe("checklist read/write", () => {
     const dir = join(profilesRoot, "bare");
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "profile.md"), "---\nname: Bare\n---\n", "utf8");
-    expect(await readChecklist(profilesRoot, "bare")).toEqual({ items: [], revision: null });
+    expect(await readChecklist(profilesRoot, "bare")).toEqual({
+      items: [],
+      revision: null,
+    });
   });
 
   it("round-trips items with stable ids", async () => {
@@ -312,7 +367,10 @@ describe("notes (context/*.md)", () => {
     await writeNote(profilesRoot, created.slug, "cv.md", "My CV content.", null);
 
     const note = await readNote(profilesRoot, created.slug, "cv.md");
-    expect(note).toMatchObject({ filename: "cv.md", content: "My CV content." });
+    expect(note).toMatchObject({
+      filename: "cv.md",
+      content: "My CV content.",
+    });
 
     const notes = await listNotes(profilesRoot, created.slug);
     expect(notes.map((n) => n.filename)).toEqual(["cv.md"]);
