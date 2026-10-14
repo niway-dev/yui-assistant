@@ -72,7 +72,7 @@ export function WidgetSurface() {
   const panelVisible = usePanelVisibility();
   const panelTab = usePanelTab();
   const side = useRailSide();
-  const checklist = useRailChecklist(currentSession?.profileSlug ?? null);
+  const checklist = useRailChecklist(currentSession?.sessionId ?? null);
   const { shortcuts } = useShortcuts();
   const platform = usePlatform();
   const engine = useTranscriptionState();

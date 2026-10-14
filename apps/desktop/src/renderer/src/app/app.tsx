@@ -33,7 +33,7 @@ export function App({ surface }: { surface: AppSurface }) {
   // Every surface shows these: content protection and click-through are
   // properties of a *window*, and the two session windows are exactly the
   // ones whose exposure matters most during a call.
-  const banners = (
+  const captureVisibleBanner = (
     <>
       {/* Deliberately part of the app UI, not a separate OS-level indicator:
           this banner is itself painted inside the window, so it is visible
@@ -45,6 +45,10 @@ export function App({ surface }: { surface: AppSurface }) {
           {t("overlay.captureVisibleBanner")}
         </div>
       )}
+    </>
+  );
+  const clickThroughBanner = (
+    <>
       {/* A different colour and different copy from the capture-visible
           banner above on purpose — the two mean different things (screen
           capture vs. mouse input) and can be true at once; conflating their
@@ -54,6 +58,12 @@ export function App({ surface }: { surface: AppSurface }) {
           {t("overlay.clickThroughBanner")}
         </div>
       )}
+    </>
+  );
+  const banners = (
+    <>
+      {captureVisibleBanner}
+      {clickThroughBanner}
     </>
   );
 
@@ -85,7 +95,9 @@ export function App({ surface }: { surface: AppSurface }) {
         <TranslatedErrorBoundary>
           <PanelSurface />
         </TranslatedErrorBoundary>
-        {banners}
+        {/* No capture-visible banner here: the panel draws its own VISIBLE
+            strip across its top edge (`Panel`), and two would say it twice. */}
+        {clickThroughBanner}
       </div>
     );
   }
