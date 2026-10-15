@@ -32,6 +32,13 @@ export default defineConfig({
           ],
         },
         {
+          label: "Product & Business",
+          items: [
+            { slug: "business/live-session-workspace" },
+            { slug: "business/monetization-and-peru-payments" },
+          ],
+        },
+        {
           label: "Architecture",
           autogenerate: { directory: "architecture" },
         },
