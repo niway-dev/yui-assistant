@@ -1,0 +1,394 @@
+---
+title: Monetization, customer value, and getting paid in Peru
+description: Business research notebook for Yui's pricing, early sales, proactive assistance, usage costs, payment providers, and Peru payouts.
+---
+
+## One-minute context
+
+**Recorded: 2026-10-14. Status: research and hypotheses, not approved pricing or an implementation spec.**
+
+Yui's solo founder uses and values the product, but has not yet demonstrated paid
+customer demand. Friends saw a demo rather than using it in their own meetings.
+The founder wants a sustainable product, is interested in generous/free access,
+licenses and donations, and is learning how to charge for software from Peru.
+
+The strongest newly articulated jobs are **recovering the thread of a live
+conversation** and **presenting one's own work with prepared context and speaking
+support**. Post-meeting summaries matter, but have strong existing substitutes.
+
+| Question                         | Working recommendation                                                                             | Still unproven                                                        |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Initial audience                 | Individual technical professionals in recurring meetings, including English-language presentations | Whether other people repeatedly use and pay for these jobs            |
+| Revenue                          | Sell product value and managed convenience; donations may supplement                               | Price and preferred purchase frequency                                |
+| Usage pricing                    | Prefer a predictable included allowance or prepaid packs over a running per-question bill          | Actual cost distribution and customer response                        |
+| Technical users                  | Consider a local/BYOK license with defined update rights                                           | Willingness to pay for software plus provider usage                   |
+| Nontechnical users               | Managed AI, no external API-key setup                                                              | Service design, entitlements, costs, and economics                    |
+| First payment-provider candidate | Investigate Lemon Squeezy first; Peru explicitly appears in bank-payout coverage                   | Store approval, entity/account requirements, exact bank/currency/fees |
+| Automatic assistance             | Optional, narrowly scoped experiment                                                               | Meaning of “jev,” usefulness, interruptions, and incremental cost     |
+
+Related: [Live-session workspace exploration](/business/live-session-workspace/).
+No payment accounts, financial transactions, provider-export jobs, or AI service
+infrastructure were created by this research.
+
+## Founder evidence and customer objections
+
+### Reported needs
+
+The founder described:
+
+- Losing the thread during long meetings, then asking for a recap or explanation
+  of what is being discussed. This is a current personally valuable use.
+- Keeping a meeting record and actionable summaries; wanting to refine daily
+  updates and eventually make a day summary that can be copied into notes.
+- Remembering tasks through the checklist. The word “checkout” appeared in this
+  part of the conversation; interpreted as checklist, to confirm if necessary.
+- Wanting a script or concise phrasing while speaking English, especially earlier
+  in their career.
+- Past stakeholder sprint demos where prepared speaking notes for explaining a
+  feature would have helped while screen sharing.
+- Presentation/university scenarios where slides stay concise and speaking support
+  remains private; this is an adjacent opportunity, not the selected audience.
+- Strong expected interview value, not external validation of an interview market.
+
+Do not claim that adaptive scripts, cross-meeting day summaries, automatic
+assistance, or a polished presentation mode already ship. Profiles exist, but the
+founder explicitly says profile work and UI refinement remain.
+
+### What the skeptical demo viewer actually said
+
+A peer's alternatives were to ask for a ticket and investigate later, open Claude
+in a terminal for immediate help, or rely on existing meeting-summary products
+such as Gemini/Meet or Notion. The peer recognized that Yui could save reconstructing
+the conversation context. These are meaningful substitute workflows, not evidence
+that the peer is simply pessimistic.
+
+Yui must demonstrate why avoiding context reconstruction and remaining inside a
+live presentation is valuable enough to change that workflow. If the only visible
+benefit is an after-call summary, the peer's comparison is reasonable.
+
+The founder is a solo builder with no internal team for validation. That does not
+require building a team first: recruit external individuals with similar meeting
+situations. Separate compliments, actual repeat usage, first payments, and renewals.
+
+## Product hypotheses to test
+
+### 1. Catch me up
+
+Given the ongoing conversation, provide the current topic, key recent decision,
+and any pending question/action for the user. Do not invent that a question was
+directed at the user: ME/CALL channels alone do not identify all remote speakers
+or who a question addresses. Ask for clarification when attribution is uncertain.
+
+Compare against manually opening Claude and supplying context. Measure whether
+the person rejoins the conversation sooner and considers the output accurate.
+
+### 2. Help me present my work
+
+Use a prepared feature outline, goals, and supporting notes to help the presenter
+explain their work and consult context during questions. Start with readable
+prepared notes and explicit assistance; adaptive teleprompting is a separate
+unbuilt hypothesis. Judge legibility and distraction, not only answer quality.
+
+### 3. Useful memory after meetings
+
+Build on existing history/recap capabilities, validate easy copy/export, and
+explore a user-requested daily summary later. Preserve provenance per meeting and
+avoid merging unrelated client contexts. Do not promise an automatic notes-app
+integration before selecting a destination and implementing it.
+
+### 4. Automatic assistance when a question occurs
+
+The founder suggested adding “jev.” Its identity is unresolved; request a link or
+full name before investigating or selecting a dependency.
+
+The requested behavior is understandable independently: detect a relevant question
+and prepare help without a shortcut. This is a meaningful product change, not just
+a new button. `docs/execution-plan.md` N3 currently says **Reactive, never proactive**.
+The assist/prompt roadmap also deferred proactive suggestions. Record any approved
+change in a future design/ADR rather than silently overriding these decisions.
+
+Proposed experiment, not an accepted design:
+
+- Explicit opt-in for a session, with immediate pause/disable.
+- First test question detection on consented recordings or synthetic calls without
+  surfacing anything live. Measure false triggers and missed opportunities.
+- Test optional short assistance cards next; no focus theft, sound, or forced opening
+  of a large panel. Avoid duplicates and stale assistance.
+- Detecting a question is not sufficient: rhetorical questions and questions between
+  other participants should not automatically become interruptions for the user.
+- Measure detector cost, answer cost, trigger count, and dismissed/unused suggestions.
+- Keep explicit Ask available; automatic mode is not a prerequisite for selling a pilot.
+
+Automatic generation can invalidate the founder's current low-cost experience:
+ten deliberate requests and hundreds of speculative requests are different workloads.
+Charging for automatically generated unsolicited answers also changes the user's
+control over spending; include a clear cap/allowance if such a mode is sold.
+
+## Pricing models: keep generosity separate from financial promises
+
+“Free to use,” “open source,” “paid license,” and “optional donation” are different
+decisions. The owner's wording does not authorize changing the proprietary license.
+
+### Candidate packaging
+
+1. **Useful free entry + optional support.** A bounded free experience or selected
+   local features can build trust. Donations/supporter purchases are welcome but
+   cannot be assumed to finance recurring cloud costs. License upgrades need an
+   explicit benefit or entitlement; an optional identical license is patronage.
+2. **Local/BYOK software license.** Technical users supply credentials or use a
+   supported local model. Consider a version license with a defined update period,
+   or an annual license. Decide which it is: a perpetual version with 12 months of
+   updates is not an annual subscription that disables access when it expires.
+   Preserve access to users' historical data under either policy.
+3. **Managed subscription.** A normal buyer pays Yui once, with a stated AI allowance
+   and no provider-key setup. Monthly or annual payment can suit this experience.
+   This adds a managed service; it is not implemented by embedding a shared API
+   secret into the desktop binary.
+4. **Prepaid managed-AI packs.** Useful for occasional meetings or interview periods.
+   Publish the unit, model coverage, expiration/refund terms, and balance visibility.
+   Prefer meaningful packs over a payment transaction per cheap AI request.
+5. **Pure metered postpaid usage.** Tracks consumption closely but creates uncertainty
+   during stressful calls. Not the initial recommendation, especially with automatic
+   suggestions. Developer customers may still value it; test rather than assume.
+
+Do not gate ordinary reading/export of existing meeting records behind fresh cloud
+credits. Define exhaustion behavior before sale; no surprise paid overage.
+
+### Earlier price ideas are experiments, not commitments
+
+The earlier discussion proposed a USD 19 / 30-day BYOK pilot, a possible USD 29/month
+managed plan, and a USD 99–149 annual local/BYOK range. None has been validated or
+selected. Do not implement all three because this notebook lists them. Measure
+costs and choose one offer for the first paid cohort.
+
+Published competitor prices consulted on 2026-10-14:
+
+- [Cluely](https://cluely.com/pricing): Pro USD 19.99/month; Pro + Undetectability
+  USD 149.99/month in the fetched monthly view.
+- [Granola](https://www.granola.ai/pricing): Business USD 14/user/month and Enterprise
+  USD 35/user/month displayed. Recheck billing cadence and checkout terms.
+- [Final Round AI](https://www.finalroundai.com/pricing): advertises Pro from USD
+  25/month; exact commitment requires checking the chosen plan.
+
+These are advertised offers, not verified revenue, conversion, or retention data.
+“Better than Cluely” is the founder's impression, not a validated marketing claim.
+
+## Cost evidence and how to obtain reports
+
+### Evidence currently available
+
+The founder reports a PEN 50 Gemini top-up with less than PEN 10 consumed after
+many tests, and approximately USD 0.20 for today's demos. These are self-reported
+observations without downloaded reports or counts of calls/requests. They are
+encouraging, but insufficient to compute monthly customer economics.
+
+A top-up is a cash payment, not consumption. Separate promotional credits, tax,
+currency conversion, models, retries, and whether the dashboard has settled.
+Do not mix Claude subscription usage or development-agent spend with Yui API usage.
+
+### Gemini / Google billing export
+
+If the Gemini API project is billed through Cloud Billing:
+
+1. Open [Cloud Billing Reports](https://console.cloud.google.com/billing/reports).
+2. Select the billing account linked to Yui's API project.
+3. Filter by that project and a completed date range; inspect service/SKU and daily
+   grouping. The exact service label depends on the API and billing arrangement.
+4. Download the report table as CSV. The official [Reports guide](https://cloud.google.com/billing/docs/how-to/reports)
+   documents CSV download and the effect of filters/grouping.
+5. Keep both cost and credits, report currency, and time basis. Google documents
+   Pacific-time daily report boundaries, so reconcile against local session times.
+
+If the top-up was through another reseller or a different billing arrangement,
+identify that first; do not assume Cloud Billing contains it.
+
+For ongoing detailed analysis, [Cloud Billing export to BigQuery](https://cloud.google.com/billing/docs/how-to/export-data-bigquery)
+exports usage/cost data. Enable only if needed: storage/query costs and historical
+backfill limits apply. Initial US/EU multi-region exports can backfill current and
+previous month; supported single regions generally start from enablement. This is
+not necessary just to inspect the first CSV.
+
+### Anthropic / Claude API
+
+Use [Console Usage](https://platform.claude.com/usage) and
+[Console Cost](https://platform.claude.com/cost) for the API organization/workspace.
+This is distinct from a Claude Pro/Max subscription or Claude Code subscription limits.
+
+The official [Usage and Cost API](https://platform.claude.com/docs/en/manage-claude/usage-cost-api)
+supports historical usage/cost retrieval and CSV-generation workflows. It requires
+eligible organization/admin credentials; the documentation explicitly excludes
+individual accounts from the Admin API. Workspace API keys are insufficient.
+Do not promise that every personal account has a console CSV button. Check the
+actual account's export options; otherwise record daily totals and model usage.
+
+Usage can be filtered/grouped by API key, workspace and model; cost grouping is
+different (workspace/description). Respect pagination and the monetary units of
+the cost endpoint. Do not assume cost is directly attributable to every session.
+
+### Measurement worksheet to prepare after receiving exports
+
+Collect structural data, not conversation text:
+
+- Date, timezone, provider, model, dedicated project/workspace or key identifier.
+- Session minutes, manual Asks, screenshots, recaps/digests, automatic detections
+  and generated suggestions, retries and failures.
+- Reported billed cost, credits, currency, usage/caching/reasoning fields where available.
+- Useful outcomes, repeated use, and support time.
+
+Calculate cost per session and active user/month; compare normal and heavy users,
+not just averages. Review actual provider bills against app logs. ADR-0041 describes
+usage-accounting gaps; confirm the implementation state before relying on logs.
+
+Illustrative economics only: at a USD 10 payment and a 5% + USD 0.50 base checkout
+fee, USD 9 remains before AI, payout/FX costs, refunds, support, and other expenses.
+A USD 1 payment loses USD 0.55 to that base fee alone. Bundle small usage purchases.
+
+## Payments: understand the layers before choosing a vendor
+
+| Layer                       | Job                                                                        | Examples                                                     |
+| --------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Checkout/payment processing | Collect money from the customer                                            | PayPal, standard Stripe Payments                             |
+| Merchant of record (MoR)    | Resell software, collect payment, handle covered sales-tax/VAT obligations | Lemon Squeezy, Paddle                                        |
+| Billing/entitlements        | Track subscriptions, credits, access and consumption                       | Autumn over Stripe; vendor features or own application logic |
+| Payout destination          | Receive proceeds after fees and settlement                                 | Eligible bank account, approved PayPal/Wise route            |
+
+This distinction explains why these products are not interchangeable. Standard
+Stripe Payments is not automatically a MoR; Stripe has separate products, whose
+eligibility must be checked separately. A MoR's buyer-facing tax handling does not
+settle the founder's Peruvian income reporting or business obligations.
+
+### Candidate assessment — checked 2026-10-14
+
+| Option             | Confirmed public information                                                                                                          | Implication / remaining check                                                                                                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Lemon Squeezy**  | Peru explicitly listed for bank payouts; bank/PayPal settlement; USD 50 minimum payout; base price 5% + USD 0.50 with possible extras | First candidate for software licenses/managed plans. Still requires store/identity/product approval and verification of the exact bank, currency, payout and FX fees                                                                           |
+| **Paddle**         | Says software suppliers worldwide except excluded countries; Peru not excluded; published base price 5% + USD 0.50                    | Credible alternative. Exact payout route, Wise support, account type, schedule and thresholds not verified in this research                                                                                                                    |
+| **PayPal direct**  | Peru help documents local-bank withdrawal, potentially up to seven business days                                                      | Viable candidate for an early payment/invoice, subject to actual account features. Recurring billing, merchant fees, FX and withdrawal availability need checking; does not by itself supply app licensing or MoR tax handling                 |
+| **Stripe direct**  | Peru absent from the public supported merchant-account countries list                                                                 | A Peruvian-resident business cannot assume standard local onboarding. Wise receiving details do not change business eligibility. A legitimate supported-country entity is a separate option, not a prerequisite recommended for the first sale |
+| **Autumn**         | Its documentation says it sits between the app and Stripe and requires a Stripe account                                               | Helps credits/entitlements, not a substitute for merchant eligibility or a payout route. No verified Paddle/Lemon Squeezy replacement integration here                                                                                         |
+| **Wise**           | Founder reports already having an account; compatibility with a selected merchant's payouts not verified                              | Treat as a possible destination, not proof of merchant eligibility. Confirm account holder, personal/business status, currency and receiving rail with both providers                                                                          |
+| **Crypto / Bybit** | Founder reports access to a withdrawal route; checkout integration and suitability not researched                                     | Optional later rail, not the default for normal professional buyers. An exchange account does not replace checkout, renewals, refunds, or entitlement handling                                                                                 |
+
+### Proposed first route to verify
+
+**Customer pays a hosted checkout → MoR records sale → proceeds settle to an
+eligible Peruvian bank account.** Use Wise or PayPal only if that route offers a
+confirmed practical advantage. Do not add crypto conversion merely because it is
+available. No assumption that a foreign company is necessary to validate sales.
+
+Lemon Squeezy documents twice-monthly payout creation, holding periods and a USD
+50 payout threshold. The getting-paid page uses differing general wording about
+local-currency and USD settlement; confirm the actual Peruvian account options
+instead of promising a currency. Payment collection and bank receipt are separate
+milestones, and a small first sale may remain below payout threshold.
+
+Before committing to integration, ask provider support/onboarding:
+
+1. Can a solo seller resident in Peru onboard under the intended individual/business status?
+2. What identity/tax documents and business details are required?
+3. Which Peruvian bank/account currencies are supported, and is Wise accepted for this entity?
+4. What are the all-in checkout, subscription, international, payout and FX charges?
+5. What are settlement timing, minimums, refund handling, and reserves?
+6. Does the offered software and managed-AI packaging qualify for approval?
+
+After approval, test checkout/webhooks in sandbox, then verify a legitimate sale,
+entitlement, refund/cancellation behavior, and eventual payout. Use the provider's
+approved testing process rather than manufacturing transactions to reach a threshold.
+
+### Payment sources
+
+- [Stripe supported countries](https://stripe.com/global).
+- [Autumn introduction and Stripe dependency](https://docs.useautumn.com/).
+- [Lemon Squeezy supported countries](https://docs.lemonsqueezy.com/help/getting-started/supported-countries).
+- [Lemon Squeezy getting paid](https://docs.lemonsqueezy.com/help/getting-started/getting-paid).
+- [Lemon Squeezy pricing](https://www.lemonsqueezy.com/pricing) and
+  [fee reference](https://docs.lemonsqueezy.com/help/getting-started/fees) for follow-up.
+- [Paddle supported countries](https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported-by-paddle)
+  and [pricing](https://www.paddle.com/pricing).
+- [PayPal Peru withdrawal help](https://www.paypal.com/pe/webapps/mpp/withdraw-funds).
+
+Public eligibility information is not approval of this specific seller/account.
+No private financial dashboards or credentials were accessed.
+
+## Founder-led sales without waiting for a perfect app
+
+The founder wants to refine profiles/UI before pitching and has only made a demo.
+Separate **learning conversations and supervised demos now** from **unattended
+paid onboarding**, which requires a reliable complete path. Do not use unfinished
+profiles as an indefinite reason to avoid showing a narrow working scenario.
+
+Minimum useful demo readiness:
+
+- One prepared profile that actually loads the relevant material.
+- Working audio setup and a clear healthy/failed state.
+- One reliable question-to-useful-answer flow.
+- Readable placement while presenting; reproduce/fix relevant fullscreen failures.
+- A useful recap/copy outcome if that is part of the demonstrated promise.
+
+### Two demos worth making
+
+**Catch-up demo (about 60 seconds):** simulate a conversation with a decision and
+pending action; explicitly ask what is happening; show the concise accurate result
+and how the person can rejoin the discussion. Label staged material as staged.
+
+**Presentation demo (about 90 seconds):** use a sample feature brief, present the
+feature, receive a question about a scope decision, and retrieve supporting context
+without reconstructing it in another app. Show only current capabilities; a future
+adaptive script is not part of a real-product demo until built.
+
+Ask viewers about their next comparable meeting and arrange a supervised trial.
+The next milestone is a person using Yui again voluntarily, followed by payment
+and renewal—not a list of complimentary demo reactions.
+
+### What sales agents actually do
+
+A useful initial workflow is: founder-supplied prospect list → research relevant
+public context → draft a specific invitation → founder sends → record response →
+prepare the demo → draft follow-up → summarize objections and next steps.
+
+Tools may include a small CRM/spreadsheet, a workflow engine such as n8n, an LLM,
+and mail/calendar integrations. This is an illustrative workflow, not a selected
+stack or something installed in Yui. Early agents should reduce preparation and
+follow-up work; they cannot discover product-market fit from no customer evidence.
+Do not automate high-volume outbound before learning which message and audience
+produce useful conversations. Keep contact provenance and stop contacting people
+who decline.
+
+## Research and execution queue
+
+| Priority | Work                                                                          | Evidence required / exit condition                                                                     |
+| -------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Now      | Identify “jev,” intended question-detection behavior, and opt-in expectations | Link/full name; scenario with a desirable and undesirable automatic trigger                            |
+| Now      | Identify Gemini billing arrangement and Claude account type                   | Correct billing console and export path, no keys shared in chat                                        |
+| Now      | Export completed-period costs and isolate Yui from development usage          | Report plus request/session counts; reported credit versus actual consumption separated                |
+| Now      | Select one demo job and fix only its blocking profile/UI issues               | Another person can complete the scenario with assistance                                               |
+| Next     | Investigate Lemon Squeezy seller onboarding and bank payout for Peru          | Seller/account eligibility and written fee/currency details                                            |
+| Next     | Compare Paddle and PayPal against the same payment-to-payout scenario         | Net proceeds, setup burden, licensing needs, refund and renewal behavior                               |
+| Next     | Recruit five relevant individuals outside the founder's demo audience         | Real scheduled trials and observed repeated use                                                        |
+| Next     | Test one clear paid offer                                                     | Actual payments, reasons for refusal, support effort; no claim of market validation from a tiny sample |
+| Later    | Choose license versus managed subscription/packs                              | Customer preference and normal/heavy-user cost distributions                                           |
+| Later    | Prototype automatic assistance separately                                     | Useful-trigger rate, interruption rate, latency, and incremental cost                                  |
+| Later    | Add daily summary/export or adaptive presentation support                     | Repeated customer need and an agreed destination/workflow                                              |
+
+Earlier six-week pilot outline remains useful: week 1 problem interviews; week 2
+supervised activation; weeks 3–4 a paid cohort; weeks 5–6 repeat usage and renewal
+where the first billing period has elapsed. Counts such as ten activated users,
+six repeat users and four payers are proposed learning gates, not market benchmarks.
+
+## Open decisions and boundaries
+
+- What does “free” mean: free core, free local mode, temporary trial, or entirely
+  free product with optional patronage? No open-source license decision was made.
+- Does the founder prefer a version license with optional paid updates, an annual
+  subscription, or managed AI packs? Developer and mainstream offers need not launch together.
+- Which seller status and bank currency will be used in Peru? Do not persist account
+  numbers or private financial exports in this documentation site.
+- Is proactive help valuable enough to change the reactive-only product principle?
+- Is the initial promise catch-up, presentation support, or both? Validate a focused
+  entry point before expanding the pitch.
+
+This notebook records business questions and provisional recommendations. Final
+payment architecture, entitlements, cloud processing, and proactive triggers require
+their own approved specs/ADRs. Telemetry remains opt-in under ADR-0013; provider
+choice must respect the existing provider-boundary decision (ADR-0038). A managed
+service must explicitly document any changed data path.

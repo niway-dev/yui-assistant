@@ -1,0 +1,376 @@
+---
+title: Live-session workspace — product exploration
+description: Preserved product context for Yui's anchored rail and single-surface alternatives, decisions, rejected directions, and design prompts.
+---
+
+## Start here after a context reset
+
+**Recorded: 2026-10-14. Status: product exploration, not an approved implementation spec.**
+
+The owner used Yui in actual calls and demos and found managing two floating
+windows stressful. The goal is to reduce attention spent positioning Yui while
+preserving useful access to assistance. This is a window-interaction concept
+discussion, not primarily a control-layout or visual-polish exercise.
+
+Two genuinely different concepts remain worth comparing:
+
+| Concept                                                        | Benefit                                                                         | Strongest cost                                                    | Decision status                                                                          |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **A. Edge-anchored rail + independent panel**                  | The session widget has a predictable home; answers retain independent placement | The panel can still require positioning                           | Owner's established direction; baseline for comparison                                   |
+| **B. One edge-anchored surface that unfolds into a workspace** | One placement to manage; the compact anchor becomes part of the open workspace  | Answers cannot live independently elsewhere or on another monitor | Newly proposed alternative, appreciated by the owner but not selected for implementation |
+
+**Latest explicit correction:** checklist items do not belong inside the narrow
+rail. The checklist needs its own spacious view. In A, use the existing panel;
+in B, use the unfolded workspace. The rail/anchor only provides access and progress.
+
+The earlier “Baseline” and “Health-first” designs were **not distinct product
+concepts**: they differed mainly in persistent audio meters. Do not resume by
+presenting those as the two alternatives. The real comparison is A versus B.
+
+The owner requested this record before moving to an important next step. No
+implementation, delegation, PR split, or final architecture choice is authorized
+by this page. Read this page before asking the owner to repeat the conversation.
+
+## Product context and observed problem
+
+Yui is an Electron desktop assistant, macOS first, used during interviews, sales
+calls, and meetings. It transcribes microphone audio (ME) and system audio (CALL)
+and answers explicit requests using conversation context, profile material, and
+screenshots. Answers may be long, streamed, or contain code.
+
+Capture protection is the intended normal behavior. The placement problem is
+that Yui obstructs **its owner's** view, not that the other participant needs a
+new “hide from share” button. Keep the conspicuous indication when protection is
+deliberately disabled. Actual capture exclusion remains dependent on verified
+platform/capture behavior, not a promise a mock can prove.
+
+The owner reported that positioning and repositioning both the widget and answer
+panel takes attention away from the call. The earlier detached-panel design
+already intended both windows to be placed once and left alone. Real usage showed
+that this intention was insufficient.
+
+Success means fewer placement interventions during calls without replacing them
+with constant expansion, collapse, or navigation. A smaller screenshot alone is
+not evidence of less cognitive effort.
+
+## Current application: preserve these capabilities
+
+The inspected expanded widget in
+`apps/desktop/src/renderer/src/features/widget/widget.tsx` contains:
+
+- Yui/session status and capture-visibility/click-through indicators.
+- Pause/Resume, end-session, and expand/collapse controls.
+- Processing notices and transcription-health notices with recovery actions.
+- Profile name, document/item summary, and an action that opens the profile.
+- Elapsed time and audio-channel mode.
+- Separate ME and CALL audio meters.
+- Microphone selection, conditionally shown for the relevant capture state.
+- Capture-display selection.
+- Capture and show/hide-panel actions.
+
+**The current profile arrow opens the profile.** It is not an existing dropdown
+for devices and session controls. Earlier prompts proposed that repurposing
+without making the change explicit; the correction is to preserve its meaning
+and source controls while exploring the spatial concept.
+
+The inspected widget has a display selector, not a separate webcam/video-source
+selector. The owner mentioned microphone, video, and screen capabilities; verify
+any additional source controls in the relevant code before claiming their presence
+or absence across the whole product. Do not invent a webcam selector from that wording.
+
+The existing panel destinations in `features/panel/panel.tsx` are Answers, Thread,
+Checklist, and Recaps. The presence of a destination is not proof that all its
+desired future behavior is implemented.
+
+The panel already persists position and size (`src/main/windows/panel-window.ts`).
+Window recovery and gathering helpers exist (`src/main/windows/display-recovery.ts`).
+macOS fullscreen/workspace flags are configured in
+`src/main/overlay/platform-overlay-actions.ts`; real behavior must still be tested.
+
+### Interaction facts to retain
+
+- The owner clarified that the **Ask shortcut executes a question directly**;
+  it is not merely an action to open/focus the composer.
+- Preserve existing composer behavior and available actions, including Assist me,
+  Analyze screen, Recap, streaming cancellation, and Explain. Verify behavior on
+  the branch used for implementation rather than inferring it from mock labels.
+- In inspected code, `⌘\` toggles the panel, not the whole widget. The initial
+  context described this differently; do not silently redefine the shortcut.
+- Reuse and verify existing shortcuts instead of designing new bindings from memory.
+- Arriving answers must not steal keyboard focus.
+
+## Concept A — anchored rail, independent panel
+
+### Established direction
+
+- Right edge by default, as explicitly requested by the owner.
+- Repositionable to the left/right edge; adjustable vertical placement.
+- Dragging previews and snaps to an edge, with no free-floating final rail position.
+- A side preference in Settings was included in the proposed direction.
+- Explicit Slim and expanded states, not hover-driven expansion or collapse.
+- Content-sized height, bounded by the available space; not a full-height sidebar.
+- Independent broad, movable, resizable panel for reading and typing.
+- Panel opens beside the rail toward the display interior initially.
+- Once manually moved, the panel remembers that location across hide/show.
+- Automatically positioned panels can follow a deliberate rail-side change;
+  manually chosen placement takes priority. The owner said this relation was
+  already intended, not a new contribution by the assistant.
+- Provide a way to return the panel beside the rail. Avoid moving readable text
+  around merely because the rail expands or streaming content changes.
+
+“Fixed” means a stable habitual location with deliberate relocation. It does not
+mean immovable. The value is removing repeated placement decisions, not turning
+a horizontal widget into a vertical one.
+
+### Corrected content allocation
+
+The expanded rail is for session state and controls, retaining real source
+selection and session capabilities. Details can be refined later; do not let
+control-level debates replace the concept comparison.
+
+The rail has a compact **Checklist · 2/12** navigation control, not task rows.
+Activating it opens the panel's dedicated Checklist view at its remembered location.
+The checklist supports multiline text, comfortable targets, and vertical scrolling
+without concealing task meaning with ellipsis. It does not create a third window.
+
+### Trade-off
+
+The rail becomes predictable, but an independent panel can still obstruct content
+and need repositioning. The edge itself may hold chat, participants, or code.
+Right is the owner's chosen default, not a claim that it is universally empty.
+Click-through allows clicks behind Yui but does not restore the obscured view.
+
+## Concept B — one unfolding edge workspace
+
+This was the first genuinely new alternative proposed after the owner challenged
+the similarity of the earlier variants. It deliberately reopens the independent
+panel decision; do not describe it as already agreed.
+
+### Compact state
+
+A small edge anchor shows concise session presence and access to Ask. It can be
+relocated to another edge or vertically. This is the only placement to manage.
+Time and progress may be present if they do not turn it into another control column.
+
+### Reading state
+
+An explicit request unfolds a broad workspace inward from the same anchor. The
+anchor becomes part of its header: **there is no expanded rail sitting beside a
+separate answer window**. Width can be adjusted. Closing returns to the compact
+anchor at the same location.
+
+The surface remains open until explicitly closed; pointer exit or loss of focus
+does not collapse it. Responses must not steal focus. Exact arrival/reopening
+behavior still needs agreement, particularly when the user closes it mid-generation.
+
+### Content views
+
+The same broad workspace provides Answer, Thread, Checklist, and session-control
+views, preserving other current destinations such as Recaps. The dedicated
+Checklist view accommodates long lists and multiline text. Session controls have
+room for profile access, microphone/display selection, ME/CALL inspection, and
+Pause/Resume/end session. They are not all shown beside the answer at once.
+
+### Why this is different from the previously coupled widget and panel
+
+The old coupling stacked/squeezed two regions into a shared window. This concept
+changes between compact and broad states and absorbs presence controls into the
+open workspace header. It does not render a full widget and a full panel together
+inside a cramped wrapper. This distinction is a design hypothesis, not proof that
+all earlier sizing and focus problems disappear.
+
+### Trade-off
+
+One anchor eliminates independent panel placement. The cost is losing the ability
+to leave an answer in an arbitrary interior gap or another monitor. Checklist and
+answer cannot both remain visible without a further layout decision. Closing the
+workspace may be necessary to see the content underneath.
+
+Do not add optional detach modes immediately: that would obscure the very trade-off
+this concept is supposed to test against A.
+
+## Audio meters: a secondary product decision
+
+The owner originally added waveforms to verify that Yui was listening and later
+questioned whether they justified their persistent space.
+
+Audio activity answers “are samples arriving?” It does not prove successful
+transcription. Silence also does not prove failure. Existing transcription-health
+state should provide the primary signal about the pipeline.
+
+The proposed health-first treatment is:
+
+- Concise health and elapsed time in the normal view.
+- Separate ME/CALL meters in explicitly opened audio details.
+- Source selectors remain available; removing meter animation must not remove
+  microphone/display controls.
+- Persistent, understandable failures with a relevant recovery action.
+- Paused state remains obvious, with accessible Resume.
+- Capture-protection warnings remain distinct from transcription health.
+
+This is **not a validated final choice**. Persistent meters provide immediate
+reassurance; if hiding them makes the owner repeatedly open diagnostics, the
+quieter version has failed. Compare equivalent states with identical backgrounds
+and content, not a Slim Thread screenshot against an expanded Answer screenshot.
+
+## Multi-monitor, fullscreen, and focus
+
+The owner liked separating Yui's location from its capture source:
+
+- Rail-host display and screenshot-target display are independent.
+- Changing the capture target must not move Yui.
+- Identify the chosen target clearly; a source name/preview is more useful than
+  relying only on a possibly unstable display number.
+- Remember placement where practical, but recover inaccessible windows when a
+  monitor disappears. Recheck sizes and work areas after topology changes.
+- Proposed recovery policy: do not jump back automatically during a call when
+  a monitor reconnects; do not silently capture a different source when one disappears.
+
+**The owner has experienced fullscreen errors.** The exact symptom remains unknown:
+Yui could disappear behind a fullscreen window, remain in another Space, or cause
+a Space switch when interacted with. Investigate before choosing a fix. Anchoring
+to an edge does not itself solve any of these failures.
+
+Test real fullscreen entry/exit, Space switching, focus while typing, and monitor
+disconnect/reconnect. Mockups and configured Electron flags are insufficient evidence.
+
+## Superseded directions and communication corrections
+
+1. **Full checklist inside the rail:** rejected by the owner after generated mocks.
+   Several items and long text need a dedicated reading surface. A narrow internal
+   scroll area did not answer the concern.
+2. **Baseline versus Health-first as two product proposals:** misleading. Those were
+   one spatial concept with a small information-hierarchy variation.
+3. **Profile arrow assumed to be a settings menu:** incorrect description of current
+   behavior. Any future repurposing must be an explicit design change.
+4. **Left edge by default:** replaced by the owner's explicit right-edge preference.
+5. **Ask merely opens the composer:** contradicted by the owner's clarification.
+6. **A repeated version of the owner's idea presented as a new recommendation:**
+   not a real alternative. Compare freedom of two surfaces against simplicity of one.
+7. **Early implementation sequencing:** two PRs and Sonnet execution agents were
+   floated in the conversation but are not an approved plan. No agents were dispatched
+   for this work and no model choice for a final spec was resolved.
+
+## Design prompts to resume with
+
+These consolidated prompts replace the contradictory earlier prompts. They are
+design inputs, not implementation specifications. The conversation's screenshots
+were supplied in chat; image binaries and generated design-project links are not
+stored here. Use the existing Claude Design project for visual references.
+
+### Prompt A — correct the existing anchored-rail exploration
+
+```text
+Revise the existing Yui design into ONE canonical anchored-rail concept.
+Reuse the existing product's visual language and answer panel capabilities.
+
+Goal: reduce window positioning during live calls.
+Right-edge rail by default; movable vertically and snappable to left/right edges.
+No free-floating final rail position. Explicit Slim/expanded states; no hover magic.
+Keep a broad independent answer panel: adjacent initially, then remember manual
+placement across hide/show. Capture-target display is independent of Yui's location.
+
+Preserve the current application's capabilities: session status, protection and
+click-through indication, Pause/Resume, end session, processing/health notices and
+recovery actions, profile access, timer/channel mode, microphone/display selection,
+Capture, panel toggle, and existing panel destinations/actions. The profile arrow
+opens the profile; do not silently turn it into a device-settings menu.
+Direct Ask executes a call-context request rather than merely focusing the composer.
+
+Remove ALL checklist rows from the rail. Replace them with Checklist + progress.
+Open the existing panel's dedicated Checklist view from that access point.
+No third floating window. Use 12 realistic items, several multiline, comfortable
+click targets, and vertical scrolling. No truncation that conceals task meaning.
+
+Use concise health/time normally; place ME/CALL meters in explicit audio details.
+Preserve source selection. This meter choice is a hypothesis, not a second concept.
+
+Show matching states with identical meeting background and session data:
+1. Slim, panel hidden.
+2. Expanded, panel hidden.
+3. Slim with the existing answer panel open.
+4. Audio details and actual microphone/display controls.
+5. Dedicated Checklist view, including long and empty lists.
+6. Failed input with recovery and protection-disabled warning states.
+
+Preserve legibility with shared code, long answers, and laptop-sized displays.
+Do not restyle away current functionality. Fullscreen/Spaces and focus preservation
+are implementation acceptance requirements, not behavior proved by mockups.
+```
+
+### Prompt B — explore a genuinely different single-surface concept
+
+```text
+Create a separate Yui concept: ONE edge-anchored surface that unfolds into a workspace.
+Compare it against the anchored rail + independent panel concept, not against an
+audio-meter styling variant. Reuse the same visual language, data, and backgrounds.
+
+Problem: managing two window positions during a live call costs attention.
+Hypothesis: one placement and an explicitly opened reading workspace reduce that cost.
+
+Compact: a small right-edge anchor with session presence and direct Ask access.
+Allow deliberate relocation between left/right edges and vertical adjustment.
+
+Open: unfold inward into a broad, width-adjustable workspace. The compact anchor
+becomes part of its header. Do NOT show a separate expanded rail beside a panel.
+Closing returns to the compact anchor at the same location. No hover opening,
+pointer-exit closing, or automatic collapse on blur. Arriving answers never steal focus.
+
+Use dedicated views for answers, conversation, checklist, session controls, and other
+existing panel destinations such as Recaps. The checklist is spacious, with long
+multiline items and scroll. Session controls preserve profile access, microphone,
+capture display, ME/CALL details, Pause/Resume, and end session. Do not cram all these
+views into the answer layout at once. Preserve existing composer/response capabilities.
+Ask executes a question directly; do not redefine it as merely opening the composer.
+
+Capture-target display remains independent of workspace-host display. Show health
+failures and protection-disabled warnings clearly. Fullscreen/Spaces behavior needs
+real implementation verification.
+
+Show compact, answer, long-code answer, checklist, and session-controls states on
+the same laptop-sized call background. Show transitions and the unchanged anchor.
+Do not add detachable panels or another floating window to this exploration.
+
+Explain the real sacrifice: answers cannot be independently parked on another
+monitor or in an arbitrary gap; checklist and answer do not remain visible together.
+Do not claim this concept is approved or that it has solved fullscreen errors.
+```
+
+## Next decisions and validation
+
+- Choose between A and B only after comparing the same realistic call tasks.
+- Observe placement interventions, open/close actions, obstructed content, and
+  whether the owner can return attention to the conversation quickly.
+- Include reading a long code answer, changing a source, consulting 12 long checklist
+  items, sharing another monitor, and entering/exiting fullscreen.
+- Determine whether reading answers and checklist simultaneously is necessary.
+- Diagnose the owner's actual fullscreen failure rather than assuming a cause.
+- Resolve meter visibility based on confidence and diagnostic use, not decoration.
+- After concept selection, write the short implementation spec and any necessary
+  ADRs. Until then this page remains a business/product exploration record.
+
+## Repository evidence and prior art
+
+Relevant repository records, relative to repository root:
+
+- `docs/progress.md` — implementation history and verification limits.
+- `docs/superpowers/specs/2026-09-07-detached-panel-window-design.md` — existing
+  separate-window rationale, focus, positioning, and capture ownership. B would
+  revisit this design; do not silently treat it as already superseded.
+- `docs/adr/0035-transcription-health-is-always-visible.md` — health remains visible
+  and comes from the main-owned state. Neither concept needs to weaken this rule.
+- `docs/adr/0008-debug-capture-visibility-toggle.md` — visible indication of disabled
+  protection. Neither concept removes it.
+- `docs/adr/0018-settings-are-remembered-and-owned-by-main.md` — relevant ownership
+  precedent for preferences; final geometry persistence design remains to be specified.
+
+References consulted during exploration (inspiration, not comparative usability proof):
+
+- [macOS Dock](https://support.apple.com/guide/mac-help/use-the-dock-mh35859/mac):
+  stable edge placement and explicit location choices.
+- [Firefox Picture-in-Picture](https://www.firefox.com/en-US/features/picture-in-picture/):
+  persistent independent content while working in other applications.
+- [PowerToys Always On Top](https://learn.microsoft.com/en-us/windows/powertoys/always-on-top):
+  visible pinning state and limits of topmost-window behavior.
+- [Electron BrowserWindow](https://www.electronjs.org/docs/latest/api/browser-window):
+  window and focus primitives; API configuration alone does not establish live UX.
