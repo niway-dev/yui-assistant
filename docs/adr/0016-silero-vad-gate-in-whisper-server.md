@@ -3,6 +3,8 @@
 - **Status:** accepted by the product owner (2026-09-22, "poner silero vad como
   filtro"); implemented on `feat/silero-vad-gate` (PR #59), not merged.
 - **Date:** 2026-09-22
+- **Status update (2026-10-16):** retired; superseded by ADR-0025. `whisper-server` and the
+  Silero gate no longer exist in the code.
 - **Retired 2026-09-28 by [ADR-0025](./0025-one-transcription-engine.md).** The
   gate is a whisper-server flag and cannot run without that process. Its
   _finding_ stands and is why [ADR-0023](./0023-per-token-confidence-filter.md)

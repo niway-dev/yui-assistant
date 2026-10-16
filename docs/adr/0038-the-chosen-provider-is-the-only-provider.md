@@ -1,6 +1,6 @@
 # ADR 0038 — The reasoning provider the owner chooses is the only one called
 
-- **Status:** proposed (2026-10-13). Owner decision, recorded by the spec
+- **Status:** accepted; describes behavior already in the code (2026-10-13). Owner decision, recorded by the spec
   `docs/specs/2026-10-13-thinking-models-and-timing.md` (D1). No code changes: the code already
   behaves this way. This ADR closes a door that two earlier ADRs left open.
 - **Date:** 2026-10-13

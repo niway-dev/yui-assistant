@@ -176,3 +176,13 @@ applied with `gh` rather than by a PR; the exact call is in the backlog page.
   `paths`-filtered check must not be the required one.
 - `verify` grows past roughly a minute warm, and `LEFTHOOK=0` becomes routine.
 - Releases become frequent enough that per-candidate validation costs more than per-push did.
+
+## Amendment (2026-10-16): trigger details in the workflows today
+
+- `.github/workflows/release-candidate.yml` has no `branches:` filter on its
+  `pull_request` trigger, so it also runs on stacked PRs whose base is another PR
+  branch. Its event types are `opened, reopened, synchronize, edited, labeled,
+unlabeled`; `edited` covers a base change when a lower PR in a stack merges. Its
+  `verify` job still runs only on release-please PRs.
+- `.github/workflows/pr-integration.yml` keeps a path-filtered `pull_request`
+  trigger (base `main`; `apps/server-hono` and the Hono-pattern packages).

@@ -1,5 +1,13 @@
 # Local usability roadmap — model downloads, language switching, and follow-ups
 
+> **Partly built (checked 2026-10-16); the "nothing implemented" status below is stale.** Built:
+> in-app model downloads with a disk-space check and resume (section 1, for language models
+> `apps/desktop/src/main/models/disk-space.ts`, `ipc/llm-models.ipc.ts`; for Parakeet
+> `main/transcription/parakeet-download.ts`) and readiness/availability checks, both surfaced in
+> the setup wizard and Settings. Whisper no longer exists (ADR-0025), so every Whisper downloader
+> and model reference is historical. The Spanish language switch (section 2) and the follow-ups in
+> section 3 should be checked against `docs/progress.md` before relying on them.
+
 > **Status: proposed product backlog, not an approved implementation**
 > (2026-09-21). It collects items raised during the first real local sessions.
 > Nothing listed here is implemented on `main`. Where a branch exists, its state

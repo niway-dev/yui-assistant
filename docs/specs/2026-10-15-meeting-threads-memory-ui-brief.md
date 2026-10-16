@@ -1,5 +1,12 @@
 # Meeting threads and memory — interactive UI brief
 
+> **Status (checked 2026-10-16): the thread, style and memory parts are not built.** The design
+> that follows from this brief is `2026-10-16-meeting-threads-design.md` (ADR-0042 to ADR-0045,
+> proposed; plan in `docs/plans/2026-10-16-meeting-threads.md`). Only the three-stage onboarding
+> of section 11 shipped: access, ready, conversation
+> (`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`; `docs/progress.md`,
+> "First-run setup wizard"), without managed access, threads, styles or the sample workspace.
+
 **Status:** Proposed product flow for a clickable prototype. Not an approved implementation specification or an implemented architecture.
 
 ## Summary (one minute)

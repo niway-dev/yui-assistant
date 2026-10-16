@@ -1,6 +1,7 @@
 # ADR 0043 — Assistant styles are separate from threads; confidentiality stays with the thread
 
-- **Status:** proposed (design PR `design: meeting threads and assistant styles`); not implemented.
+- **Status:** proposed; design only, not implemented (no code as of 2026-10-16). See
+  `docs/specs/2026-10-16-meeting-threads-design.md` and `docs/plans/2026-10-16-meeting-threads.md`.
 - **Date:** 2026-10-16
 - **Spec:** `docs/specs/2026-10-16-meeting-threads-design.md`. **Related:** ADR-0042, ADR-0044. **Touches, without changing:** the confidential hard stop (`confidential-policy.ts`, N6/D13) and ADR-0038 (the chosen provider is the only one called).
 

@@ -1,7 +1,8 @@
 # ADR 0007 — Verify prompt caching explicitly; do not assume it in the cost model (open decision O6)
 
-- **Status:** accepted; verification procedure implemented 2026-09-04, **not yet
-  run** — this environment has no `GEMINI_API_KEY` (Phase 8's own central
+- **Status:** accepted; verification procedure implemented 2026-09-04, **never
+  run as of 2026-10-16**, and only ever designed for Gemini (OpenAI and Anthropic
+  unchecked; see the amendment) — this environment has no `GEMINI_API_KEY` (Phase 8's own central
   constraint). `apps/desktop/src/main/ai/prompt-caching-verification.test.ts`
   is the exact call sequence below, real and runnable, gated on that env var
   (`describe.skipIf`) so it is skipped — not attempted — in every run this
@@ -108,3 +109,13 @@ verify-before-assuming rule.
   holds indefinitely.
 - Adding a second cloud provider — repeat this ADR's verification for it
   before trusting its cost model too.
+
+## Amendment (2026-10-16): still not run, and now three providers to cover
+
+`apps/desktop/src/main/ai/prompt-caching-verification.test.ts` still exists and is
+still skipped without `GEMINI_API_KEY`. Nothing in the repository records a real
+run, so the cost model must still not assume caching. This ADR predates the
+OpenAI and Anthropic providers (ADR-0030, ADR-0031; `openai-provider.ts`,
+`anthropic-provider.ts`). Its rule that each provider repeats the check applies
+to them, and no equivalent verification exists for either. `anthropic-usage.ts`
+reports billed usage; it does not prove a cache hit.

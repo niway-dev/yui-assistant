@@ -5,6 +5,7 @@
   cuando deberia estar guardado"); implemented on
   `feat/remembered-session-defaults`.
 - **Date:** 2026-09-24
+- **Amended by:** ADR-0025 (no engine choice left to remember), ADR-0030 and ADR-0031 (more reasoning modes)
 
 ## Context
 
@@ -134,3 +135,13 @@ The product-agnostic rule — who owns persisted state once a client app has
 more than one runtime, and when `persist` middleware is right — is in the
 knowledge hub, not duplicated here:
 [`general-knowledge/architecture/client-state-persistence.md`](https://github.com/csdev19/general-knowledge/blob/main/architecture/client-state-persistence.md).
+
+## Amendment (2026-10-16): the settings surface has grown
+
+Main still owns the settings (`apps/desktop/src/main/infrastructure/settings-store.ts`).
+What changed: `REASONING_MODES` (`packages/overlay-core/src/reasoning-selection.ts`)
+is now `gemini | openai | anthropic | local-llama` (ADR-0030, ADR-0031), while
+`DEFAULT_REASONING_MODE` is still `local-llama`. The transcription-engine choice
+this ADR made sticky is gone with Whisper (ADR-0025). Settings also carry
+`recapReasoningMode` and `setupVersion` (`apps/desktop/src/shared/types/settings.ts`);
+`setupVersion` records the last guided-setup version the user completed.

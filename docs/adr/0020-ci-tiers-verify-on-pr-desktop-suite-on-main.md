@@ -4,6 +4,7 @@
   implemented in PR #68 (merged 2026-09-24, `522b17d`). The first runs were measured at 2 units
   per PR push and 4 per desktop merge (`docs/backlog/ci-minutes-audit.md`).
 - **Date:** 2026-09-24
+- **Amended by:** ADR-0021 (decision 1, the per-PR gate, is superseded)
 
 ## Context
 
@@ -108,3 +109,12 @@ about 20.2 per push. That puts the month at roughly 375 units instead of 1,290.
   platform.
 - **A native module added to desktop's `dependencies`.** Adopt the full `rebuild:native` + stamp
   pattern from the hub doc.
+
+## Amendment (2026-10-16): decision 1 superseded, one extra step
+
+ADR-0021 moved the per-PR enforcement point: `bun run verify` now runs every test
+suite locally (lefthook pre-push) and the cloud gate sits at the release boundary,
+so decision 1 as written no longer holds. The `main`/tag tier stands:
+`.github/workflows/ci-desktop.yml` runs on push to `main` and `desktop-v*` tags, on
+`ubuntu-latest`, and its job now has a `bun run test` step in `apps/desktop` before
+the Playwright smoke.

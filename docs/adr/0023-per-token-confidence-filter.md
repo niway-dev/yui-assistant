@@ -3,6 +3,7 @@
 - **Status:** accepted by the product owner (2026-09-26, "si armalo"); implemented
   on `feat/parakeet-log-prob-filter`.
 - **Date:** 2026-09-26
+- **Status update (2026-10-16):** current; the 2026-10-07 amendment matches the code.
 - **Amended:** 2026-10-07 — the Whisper-only `no_speech_prob` branch that this
   gate sat beside is removed (see "Amendment" at the end).
 - **Relates to:** ADR-0016 (Silero gate in whisper-server), ADR-0017 (two

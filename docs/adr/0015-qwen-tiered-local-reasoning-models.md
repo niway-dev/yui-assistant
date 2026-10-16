@@ -1,8 +1,8 @@
 # ADR 0015 — Qwen3.5 tiered local reasoning models
 
 - **Status:** accepted by the product owner (2026-09-21, "adopt Qwen by default",
-  with high/medium/low tiers); implemented on `feat/qwen-model-tiers` (PR #55),
-  stacked on PR #52, not merged.
+  with high/medium/low tiers); implemented in PR #55 and present on `main`:
+  `src/shared/models/llm-catalog.json` lists the three Qwen3.5 tiers first.
 - **Date:** 2026-09-21
 
 ## Context
@@ -107,3 +107,11 @@ resident model cache (see ADR-0014), and local vision.
 Real-call measurements show the medium tier is too slow or too memory-hungry
 alongside transcription and a meeting app, or a newer small model beats it on
 the owner's own questions.
+
+## Amendment (2026-10-16): status
+
+The status line used to say PR #55 was not merged. The catalog on `main`
+(`apps/desktop/src/shared/models/llm-catalog.json`) contains `qwen3.5-4b-instruct`,
+`qwen3.5-9b-instruct` and `qwen3.5-2b-instruct`, followed by
+`phi-3.5-mini-instruct` and `llama-3.1-8b-instruct`. The shipped default is the
+catalog's first entry. The measurements above were not re-run in this pass.

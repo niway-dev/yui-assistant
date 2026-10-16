@@ -1,7 +1,8 @@
 # Meeting threads and assistant styles — design
 
-**Status:** proposed, awaiting the owner's review of this PR. Nothing here is
-implemented. Builds on the product flow in
+**Status:** design merged in #146; still a design record. Nothing here is
+implemented (checked 2026-10-16; ADR-0042 to ADR-0045 are proposed, the plan is
+`docs/plans/2026-10-16-meeting-threads.md`). Builds on the product flow in
 `2026-10-15-meeting-threads-memory-ui-brief.md` (#142) and supersedes the
 "profile is the series" framing of `2026-10-15-home-profiles-recurring-calls.md`
 (#141). Backlog: csdev19/invisible-assistant#144.

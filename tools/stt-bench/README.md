@@ -14,16 +14,17 @@ writes into that directory, and never touches a running session.
 Measured on an Apple M4 Pro (24 GB), 300 segments per corpus, engines run
 serially:
 
-| Step                            | Wall clock   | Notes                                               |
-| ------------------------------- | ------------ | --------------------------------------------------- |
-| `fetch-corpus.sh librispeech`   | ~1 min       | 336 MB, once — cached and hash-checked after that   |
-| `fetch-corpus.sh fleurs es_419` | ~2 min       | 582 MB                                              |
-| `prepare-*.ts --limit 300`      | ~1 min       | ffmpeg per clip                                     |
-| Parakeet, 300 segments          | **~1.5 min** | CPU only, all cores busy                            |
-| Whisper, 300 segments           | **~6 min**   | Metal, and it pins the machine — the fans will spin |
+| Step                            | Wall clock   | Notes                                             |
+| ------------------------------- | ------------ | ------------------------------------------------- |
+| `fetch-corpus.sh librispeech`   | ~1 min       | 336 MB, once — cached and hash-checked after that |
+| `fetch-corpus.sh fleurs es_419` | ~2 min       | 582 MB                                            |
+| `prepare-*.ts --limit 300`      | ~1 min       | ffmpeg per clip                                   |
+| Parakeet, 300 segments          | **~1.5 min** | CPU only, all cores busy                          |
 
-So a full three-engine, two-language comparison is roughly **30 minutes and
-about 1 GB of downloads**, most of it Whisper. That is why the numbers live in
+Whisper used to be a second arm (~6 min per 300 segments); ADR-0025 removed it
+from the app and from this bench, so its numbers live only in `docs/learning/`.
+A full two-language Parakeet comparison is roughly **10 minutes and about 1 GB
+of downloads**, most of it the corpora. That is why the numbers live in
 `docs/learning/` with a `corpusDigest` beside them: this is not a suite anybody
 runs on a whim, and re-running it to answer "what was that number again?" is the
 waste this directory exists to prevent.
@@ -35,9 +36,8 @@ Use 300 when a difference is small enough to argue about.
 
 Prefer the cheap arms when the question allows it:
 
-- **A language question** needs Parakeet only if the other engine's number for
-  that language already exists. Do not re-run Whisper to confirm a number you
-  have.
+- **A language question** needs only the Parakeet arm; a historical number for
+  another engine is quoted from `docs/learning/`, not re-run.
 - **A hallucination question** needs `make-noise-clips.ts` — 8 clips, seconds,
   no download.
 - **A latency question** needs a warm engine and a handful of clips, not a WER
@@ -87,16 +87,15 @@ noise-only segment.
 ## Tools
 
 | File                     | What it does                                                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `fetch-corpus.sh`        | Downloads a public corpus and verifies it against a pinned SHA-256. Every measurement starts here.                                                                  |
 | `manifest.ts`            | Fingerprints a prepared corpus (`manifest.json`, one `corpusDigest`), so a rebuild can be proved identical rather than assumed.                                     |
 | `environment.ts`         | Records the machine, tool versions and **model file hashes** a run was taken on.                                                                                    |
 | `prepare-fleurs.ts`      | Turns a FLEURS language into a segments directory; `--pair-with` selects the same sentences in two languages.                                                       |
-| `engines.sh`             | Starts/stops throwaway `whisper-server` and sherpa-onnx servers on spare ports. `--parakeet-model-dir` compares two checkpoints in one session.                     |     |
+| `engines.sh`             | Starts/stops throwaway sherpa-onnx servers on spare ports. `--parakeet-model-dir` compares two checkpoints in one session.                                          |
 | `segment.ts`             | Cuts a WAV into segments with the app's own VAD; `--silence-ms`, `--pre-roll-ms`, `--max-seconds` explore other cuts.                                               |
 | `make-noise-clips.ts`    | Writes deterministic silence/noise/typing/knock clips — the hallucination fixtures.                                                                                 |
 | `prepare-librispeech.ts` | Turns LibriSpeech into a segments directory with an exact reference.                                                                                                |
-| `run-whisper.ts`         | Posts each segment to whisper-server, with the app's own request shape.                                                                                             |
 | `run-parakeet.ts`        | Sends each segment to the sherpa-onnx websocket server (**preferred**: no extra dependency, and it is the path the app would use).                                  |
 | `run-parakeet.cjs`       | The same through the `sherpa-onnx-node` addon, for decode cost without a socket. Needs `npm i sherpa-onnx-node` in a scratch directory; cannot run inside Electron. |
 | `sherpa-ws-client.ts`    | The websocket wire format, shared by the runner and the probe.                                                                                                      |
@@ -107,7 +106,7 @@ noise-only segment.
 
 ## Recipes
 
-### Is engine B better than engine A, on my own voice?
+### Is checkpoint B better than checkpoint A, on my own voice?
 
 ```sh
 # 1. Record one take of fixtures/monologue-script.md + short-answers.md, then:
@@ -116,15 +115,15 @@ ffmpeg -i recording.mov -vn -ac 1 -ar 16000 -c:a pcm_s16le tools/stt-bench/fixtu
 # 2. Cut it the way the app would
 bun tools/stt-bench/segment.ts tools/stt-bench/fixtures/own-voice.wav .stt-bench/own
 
-# 3. Run both engines over the same segments
-tools/stt-bench/engines.sh start whisper
-bun tools/stt-bench/run-whisper.ts .stt-bench/own --port 18095 > .stt-bench/own-whisper.jsonl
-tools/stt-bench/engines.sh start parakeet
-bun tools/stt-bench/run-parakeet.ts .stt-bench/own > .stt-bench/own-parakeet.jsonl
+# 3. Run both checkpoints over the same segments
+tools/stt-bench/engines.sh start parakeet --port 18200
+tools/stt-bench/engines.sh start parakeet --port 18201 --parakeet-model-dir parakeet-tdt-0.6b-v2-int8
+bun tools/stt-bench/run-parakeet.ts .stt-bench/own --url ws://127.0.0.1:18200 > .stt-bench/own-v3.jsonl
+bun tools/stt-bench/run-parakeet.ts .stt-bench/own --url ws://127.0.0.1:18201 > .stt-bench/own-v2.jsonl
 tools/stt-bench/engines.sh stop all
 
 # 4. Score them (--tail-from marks where the recording stops containing speech)
-for f in whisper parakeet; do
+for f in v3 v2; do
   bun tools/stt-bench/score.ts .stt-bench/own-$f.jsonl \
     tools/stt-bench/fixtures/reference.txt --tail-from 182000
 done
@@ -154,11 +153,10 @@ tools/stt-bench/fetch-corpus.sh fleurs en_us
 bun tools/stt-bench/prepare-fleurs.ts es_419 .stt-bench/fleurs-es --limit 300 --pair-with en_us
 bun tools/stt-bench/prepare-fleurs.ts en_us .stt-bench/fleurs-en --limit 300 --pair-with es_419
 
-# Two checkpoints at once, and Whisper told the right language — with
-# `--language en` a Spanish run measures translation, not transcription.
-tools/stt-bench/engines.sh start parakeet --port 18200
-tools/stt-bench/engines.sh start parakeet --port 18201 --parakeet-model-dir parakeet-tdt-0.6b-v2-int8
-bun tools/stt-bench/run-whisper.ts .stt-bench/fleurs-es --language es > .stt-bench/fleurs-es-whisper.jsonl
+tools/stt-bench/engines.sh start parakeet
+bun tools/stt-bench/run-parakeet.ts .stt-bench/fleurs-es > .stt-bench/fleurs-es-parakeet.jsonl
+bun tools/stt-bench/run-parakeet.ts .stt-bench/fleurs-en > .stt-bench/fleurs-en-parakeet.jsonl
+tools/stt-bench/engines.sh stop all
 ```
 
 ### Is the confidence gate dropping real Spanish speech?
@@ -220,8 +218,9 @@ than the app's 12 s cut, so their scores are per utterance; cut them with
 
 ```sh
 bun tools/stt-bench/make-noise-clips.ts .stt-bench/noise
-# Every word any engine produces here is invented. Whisper's control arm:
-tools/stt-bench/engines.sh start whisper --no-vad
+# Every word the engine produces here is invented.
+tools/stt-bench/engines.sh start parakeet
+bun tools/stt-bench/run-parakeet.ts .stt-bench/noise > .stt-bench/noise-parakeet.jsonl
 ```
 
 ### What would live captions cost?
@@ -247,4 +246,6 @@ transcript they produce. **Audio is never committed** — see
 
 `docs/learning/2026-09-22-streaming-stt-spike.md` (engine comparison, the
 provisional layer, cut thresholds) and
-`docs/learning/2026-09-22-silero-vad-gate.md` (the VAD gate).
+`docs/learning/2026-09-22-silero-vad-gate.md` (the VAD gate, Whisper-era), and
+`docs/learning/2026-09-26-parakeet-v3-vs-whisper.md` (the comparison behind
+ADR-0022 and ADR-0025).

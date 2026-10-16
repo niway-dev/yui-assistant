@@ -1,5 +1,13 @@
 # Guided transcription setup — product roadmap
 
+> **Mostly moot (checked 2026-10-16).** The Whisper model-choice premise is gone: ADR-0025 removed
+> Whisper, so there is one transcription engine (Parakeet v3, ADR-0022) and no model table to
+> choose from. What exists instead is the first-run setup wizard
+> (`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`, stages access / ready /
+> conversation; `docs/progress.md`, "First-run setup wizard"), which shows Parakeet readiness and
+> the in-app download. The language and accuracy-versus-resource preferences described below were
+> **not built**; "Mixed-language support" and the O1 remarks are unchanged history.
+
 > **Status: proposed product direction, not an approved implementation**
 > (2026-09-04). This proposal extends Phase 11 local-model planning. It does
 > not close binary-hosting decision O1.

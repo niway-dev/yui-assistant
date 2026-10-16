@@ -1,15 +1,12 @@
 ---
 title: The transcription pipeline
-description: Every stage between a microphone and a line of transcript, what it decides, and the file that implements it.
+description: Every stage between a microphone and a line of transcript, what it decides, how failures are handled, and the file that implements it.
 ---
-
-> **Whisper was removed on 2026-09-28 (ADR-0025).** Where this page says
-> whisper-server, the sidecar is now sherpa-onnx with Parakeet; the VAD,
-> segmentation and IPC shape it describes are unchanged.
 
 Audio crosses five stages before it becomes a line someone can read. Each one
 makes a decision the next cannot undo, which is why a problem that looks like
-"the model is bad" is usually a stage earlier than the model.
+"the model is bad" is usually a stage earlier than the model. Paths below are
+relative to `apps/desktop/` unless they start with `packages/`.
 
 ## 1. Capture — two channels, never mixed
 
@@ -25,15 +22,15 @@ rate the engine wants, so the samples that reach the model are the samples that
 were captured.
 
 **Why two channels matter:** the transcript's `me` / `them` labels are a fact
-about which device the audio came from, not a guess about who was speaking.
-That is decision **D6 / N5** in `docs/execution-plan.md`, "channel labelling,
-not diarisation". It is cheap, it is always right, and it cannot tell two
-people on the far end apart.
+about which device the audio came from, not a guess about who was speaking. That
+is decision **D6 / N5** in `docs/execution-plan.md`, "channel labelling, not
+diarisation". It is cheap, it is always right, and it cannot tell two people on
+the far end apart.
 
 ## 2. Segmentation — a state machine over loudness
 
-`packages/overlay-core/src/vad.ts` decides where a segment starts and ends,
-per channel, from one number per frame: its RMS energy.
+`packages/overlay-core/src/vad.ts` decides where a segment starts and ends, per
+channel, from one number per frame: its RMS energy.
 
 | Setting                     | Value | What it means                                                  |
 | --------------------------- | ----- | -------------------------------------------------------------- |
@@ -47,77 +44,143 @@ per channel, from one number per frame: its RMS energy.
 Two consequences worth stating plainly:
 
 - **A keystroke passes this test.** Energy is not speech; a tap on the desk
-  clears 0.016 easily. That is where invented text comes from — see
-  [Invented text](/desktop/invented-text).
-- **560 ms is most of the latency.** Measured on an M5 Pro, the engine's own
-  decode is 62 ms and the wait is 622 ms. Shortening the silence window makes
-  text appear sooner and makes it worse, because a segment that ends
-  mid-sentence takes the engine's context away:
+  clears 0.016 easily. That is where invented text comes from, and why the
+  confidence filter in stage 4 exists. See [Invented text](/desktop/invented-text).
+- **560 ms is most of the latency.** The engine's own decode is a fraction of the
+  wait; the silence window is the rest. Shortening it makes text appear sooner
+  and makes it worse, because a segment that ends mid-sentence takes the
+  engine's context away. Lowering `maxSegmentSeconds` behaves the same way, since
+  the cut lands inside a sentence. Both stay where they are.
 
-| Silence to close   | Wait to text | Word error rate |
-| ------------------ | ------------ | --------------- |
-| 200 ms             | 373 ms       | 21.6%           |
-| 300 ms             | 344 ms       | 19.4%           |
-| 400 ms             | 448 ms       | 16.3%           |
-| **560 ms (today)** | 622 ms       | **12.7%**       |
+The silence-window trade-off was measured on the Whisper-era engine and has not
+been re-run on Parakeet (see [History](#history)); `tools/stt-bench/segment.ts`
+takes `--silence-ms` and `--max-seconds` to re-cut the same recording.
 
-Lowering `maxSegmentSeconds` behaves the same way: 6 s raises the error to
-18.4%, because the cut lands inside a sentence. Both stay where they are.
+## 3. Transcription — one queue, one request, a supervised engine
 
-## 3. Transcription — one queue, one request at a time
-
-`src/main/transcription/transcription-service.ts` owns an engine run: it
-resolves the runtime, spawns the child process, waits for readiness, and pumps
-segments through a `TranscriptionPort`.
+`src/main/transcription/transcription-service.ts` owns an engine run: it resolves
+the runtime, spawns the child process, waits for readiness, and pumps segments
+through a `TranscriptionPort` (`packages/overlay-core/src/transcription-port.ts`,
+adapter in `src/main/transcription/engines.ts`).
 
 - **One queue for both channels**, one request in flight, `maxQueueDepth: 20`.
   If both speakers finish at the same moment, the second segment waits for the
-  first to decode.
-- **Readiness is not "the port is open"** — whisper-server binds its socket
-  long before the model is loaded, so readiness is a `/health` that answers
-  200, and for sherpa-onnx (which has no health endpoint) a real decode of
-  100 ms of silence.
-- **A child that dies is an error, not silence.** The run moves to `error` and
-  says so in the UI rather than quietly dropping audio.
+  first to decode. If the queue overflows, the **oldest** segment is dropped and
+  recorded as a gap (see stage 5).
+- **Readiness is a real decode.** sherpa-onnx has no health endpoint, so the
+  engine is ready when it decodes 100 ms of silence (`sherpa-process.ts`).
+- **A run belongs to the session; a child process is a generation inside it.**
+  Per ADR-0036, a child that exits after readiness, or stops answering, does not
+  end the run. The run keeps its id, sequence numbers, queue and capture binding,
+  and a new generation starts.
 
-The engine sits behind a port — `transcribe(wavBytes, signal)` in
-`packages/overlay-core/src/transcription-port.ts` — and behind one adapter
-shape in `main/transcription/engines.ts`. Adding the second engine changed
-this file by exactly nothing: it asks for the engine the session chose and
-drives whatever comes back.
+### Supervision (ADR-0036)
+
+| Rule                    | Value                                                                                              |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| Restart backoff         | 1 s, then 5 s, then 15 s                                                                           |
+| Restart intensity       | More than 3 restarts in 5 minutes gives up: state `down`, reason `crash-loop`, with a Retry action |
+| Decode deadline         | `4 s + 0.5 x audio length`, capped at 10 s (`decodeDeadlineMs`)                                    |
+| Wedge detection         | 2 timed-out decodes in a row: the child is killed and restarted                                    |
+| Failed decodes in a row | 3 consecutive failures also lose the generation                                                    |
+| In-flight segment       | Handed back once to the next generation; failing again it is dropped and recorded as a gap         |
+| Retry                   | `transcription:retry`, or a finished model download, starts a new generation in the same run       |
+
+A malformed payload kills this server instead of returning an error, which is
+why the in-flight segment is retried at most once: the same bad segment must not
+turn into a crash loop.
+
+### Health (ADR-0035)
+
+`packages/overlay-core/src/transcription-health.ts` derives one health state per
+session in the main process, from the engine's state and the capture owner's
+reports. Every surface reads it: the widget, the Thread status line and the Ask.
+The app never shows "Listening" over a dead engine or a dead input.
+
+| State        | Meaning                                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| `starting`   | Engine preparing, or capture has not reported frames on every wanted channel yet          |
+| `live`       | Engine ready **and** frames arriving on every wanted channel                              |
+| `degraded`   | Audio was lost in the last 60 s, or an input is lost or silent; it resolves by itself     |
+| `recovering` | A new engine generation is preparing, or every input is lost and being re-acquired        |
+| `down`       | Needs the person: missing model or engine, crash loop, permission denied, all inputs lost |
+| `paused`     | The person paused capture                                                                 |
+| `stopped`    | No session or run                                                                         |
+
+Each non-live state carries a closed-set reason (for example `model-missing`,
+`engine-crashed`, `engine-wedged`, `crash-loop`, `input-lost`, `input-silent`,
+`permission-denied`, `falling-behind`) that the renderer translates
+(`features/transcription/health-copy.ts`). Only `down` offers an action: retry the
+engine, download the model, open permissions or open Settings. A capture report
+older than 3 s counts as a lost input, because a renderer that died says nothing.
+
+These ADRs record "implemented" but also "not yet verified live": engine kill,
+wedge, crash loop, orphan reaping, unplug and sleep/wake have not been run through
+the spec's manual checklist.
 
 ## 4. Filters — what is dropped, and what is only flagged
 
-| Filter              | Decision                                                                            | File                           |
-| ------------------- | ----------------------------------------------------------------------------------- | ------------------------------ |
-| Hallucination (D25) | **Drops** bracketed tags (`[BLANK_AUDIO]`) and known junk phrases                   | `transcript-filter.ts`         |
-| Echo (D23)          | **Flags**, never deletes, a mic turn that repeats what the system channel just said | `echo-filter.ts`               |
-| Empty result        | Drops a segment whose text is empty                                                 | `speech-from-transcription.ts` |
+| Filter                     | Decision                                                                            | File                           |
+| -------------------------- | ----------------------------------------------------------------------------------- | ------------------------------ |
+| Confidence (D25, ADR-0023) | **Drops** a segment whose mean per-token `ys_log_probs` is below -0.3               | `transcript-filter.ts`         |
+| Hallucination (D25)        | **Drops** bracketed tags (`[BLANK_AUDIO]`) and known junk phrases                   | `transcript-filter.ts`         |
+| Echo (D23)                 | **Flags**, never deletes, a mic turn that repeats what the system channel just said | `echo-filter.ts`               |
+| Empty result               | Drops a segment whose text is empty                                                 | `speech-from-transcription.ts` |
 
-D25 originally also checked Whisper's `no_speech_prob >= 0.6`, and that check
-was **inert**: whisper-server reported about 1e-10 for silence and for speech
-alike, so it never fired. It was removed on 2026-10-07, once no engine produced
-the field (ADR-0023, amendment). The engine signal today is Parakeet's
-per-token confidence: a segment whose mean `ys_log_probs` falls below -0.3 is
-dropped (ADR-0023).
+All three drop rules live under `packages/overlay-core/src/`. Every drop is logged
+as `transcription.segmentDropped` with its reason and score, and only the
+character count of the text. Echo scores are logged as `transcription.echoScored`.
+A filter drop is a judgment that the audio was not speech, so it is **not** a gap.
 
-## 5. The transcript — and what the model reads
+## 5. The transcript — speech, gaps, and what the model reads
 
 Confirmed speech becomes an immutable event appended to
-`~/Library/Application Support/desktop/sessions/<id>/events.jsonl`, and the
-thread renders it. **Audio is never stored**, only text.
+`~/Library/Application Support/desktop/sessions/<id>/events.jsonl`, and the thread
+renders it. **Audio is never stored**, only text.
 
-An Ask assembles a stable prefix (profile, instructions) plus a volatile
-suffix (recent transcript) — `packages/overlay-core/src/payload.ts` — and
-sends it to Qwen locally or to Gemini, depending on what the session chose.
+**Lost audio becomes a `gap` event (ADR-0037).** When audio was captured (or should
+have been) and not transcribed, main writes a durable `gap` event with the audio
+start `t`, the `channel`, a duration, and a reason from a closed set:
+`queue-overflow`, `decode-failed`, `decode-timeout`, `engine-down`, `input-lost`,
+`context-stalled`, `session-closed`. Adjacent gaps on one channel within 2 s are
+merged into one, so a long outage is one event. A gap is rendered everywhere the
+transcript is: a muted Thread row, a line in the transcript markdown, and a
+bracketed line (`[gap: N s of <speaker> not transcribed]`) in the model's bounded
+transcript. Without it, a digest or an Ask would read across the hole as if nobody
+spoke.
+
+An Ask assembles a stable prefix (profile, instructions) plus a volatile suffix
+(recent transcript) in `packages/overlay-core/src/payload.ts`, and sends it to the
+reasoning mode the session chose. When Stop is pressed, the service waits up to 3 s
+(`STOP_DRAIN_MS`) for the last words; what is still queued after that is written
+as a `session-closed` gap.
 
 ## What this pipeline does not do yet
 
 - **No provisional text.** There is no grey, in-progress line: a segment is
-  invisible until it closes and comes back decoded. What a provisional layer
-  would cost is measured in [Choosing an engine](/desktop/transcription-engines).
+  invisible until it closes and comes back decoded. It is a post-release idea
+  (`docs/specs/2026-09-04-provisional-live-captions-roadmap.md`), not built.
 - **No speaker separation inside `them`.** Everyone on the far end is one
   speaker (D6).
-- **No confidence shown to the user.** The per-token confidence gates a
-  segment (ADR-0023) and is logged on every drop; it is not surfaced as a
-  score in the transcript, and it is not an accuracy measure.
+- **No confidence shown to the user.** The per-token confidence gates a segment
+  and is logged on every drop; it is not surfaced as a score, and it is not an
+  accuracy measure.
+
+## History
+
+Until ADR-0025 the engine was whisper-server with a Silero speech gate, and the
+documented wait was measured on it (M5 Pro, Whisper large-v3-turbo, own-voice
+fixture):
+
+| Silence to close | Wait to text | Word error rate |
+| ---------------- | ------------ | --------------- |
+| 200 ms           | 373 ms       | 21.6%           |
+| 300 ms           | 344 ms       | 19.4%           |
+| 400 ms           | 448 ms       | 16.3%           |
+| **560 ms**       | 622 ms       | **12.7%**       |
+
+(At 560 ms the engine's own decode was 62 ms and the wait was 622 ms.) This table
+is historical: Parakeet decodes much faster, and nobody has re-run it. Lowering
+`maxSegmentSeconds` to 6 s raised the error to 18.4% on the same fixture. The
+Whisper-era `no_speech_prob` check was inert and was removed on 2026-10-07
+(ADR-0023, amendment).

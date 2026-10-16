@@ -3,62 +3,71 @@ title: Setting up a machine
 description: What to install on a new Mac, in what order, how much disk each piece costs, and how to check it actually works.
 ---
 
-> **Updated 2026-09-28 (ADR-0025).** Whisper and Silero are no longer installed:
-> one engine, and it gates on its own confidence (ADR-0023) rather than a
-> separate VAD model. That took roughly 2 GB and a cmake build out of a first
-> install.
-
-Everything the overlay runs is installed **outside the app**, under Electron's
-`userData` directory (`~/Library/Application Support/desktop` in development).
-Nothing is bundled, nothing is downloaded silently, and the app says so when a
-piece is missing instead of pretending to record.
+This page is for a development machine. A packaged app carries its engines
+inside the bundle (ADR-0024) and only downloads weights; the steps below are how
+a checkout gets the same pieces under Electron's `userData` directory
+(`~/Library/Application Support/desktop` in development). The app never
+downloads engine binaries itself and says so when a piece is missing, instead of
+pretending to record.
 
 ## Order
 
 ```bash
 xcode-select --install          # only if the command-line tools are missing
-brew install cmake              # only if CMake is missing
+brew install cmake              # only if CMake is missing (llama.cpp is built from source)
 bun install --frozen-lockfile
-bun run setup:local             # sherpa-onnx + Parakeet + llama.cpp + Qwen (~3.7 GB)
+bun run setup:local             # sherpa-onnx + Parakeet + llama.cpp + Qwen 4B (~3.7 GB)
 bun run doctor:local --smoke    # hashes every file, then really transcribes and answers
 bun run dev:desktop
 ```
 
-`setup:local` builds both engines from pinned sources with Metal support,
-downloads the weights from revision-pinned URLs, and verifies every one against
-its SHA-256. Re-running it reuses what is installed, resumes an interrupted
-download, and refuses a file whose hash does not match rather than overwriting
-it. **Quit the app first.**
+`bun run setup:local` (`apps/desktop/scripts/local-setup.ts`) does the whole
+installation in one command:
 
-Parakeet is a separate engine, installed on its own (ADR-0017):
+1. Refuses before any download if the weights still to fetch would not fit in
+   the free disk space, naming the artifacts and the path
+   (`local-setup-disk.ts`).
+2. Runs `setup-local-sherpa.sh`: the **prebuilt** sherpa-onnx `v1.13.8` release
+   archive, plus the four Parakeet v3 files, each checked against the SHA-256 in
+   `src/shared/models/parakeet-catalog.json` (ADR-0022).
+3. Runs `setup-local-llama.sh`: **builds** llama.cpp `b10865` from source with
+   Metal shaders embedded. This is the only engine built locally, and the only
+   one `--rebuild` applies to.
+4. Downloads the chosen Qwen weights from a revision-pinned URL and verifies the
+   SHA-256.
 
-```bash
-bash apps/desktop/scripts/setup-local-sherpa.sh    # ~690 MB
-```
+Re-running it reuses what is installed, resumes an interrupted download, and
+refuses a file whose hash does not match rather than overwriting it. **Quit the
+app first**; a lock directory stops two setups racing.
+
+One gap is on record: the sherpa-onnx release archive itself is downloaded
+without a pinned checksum (the Parakeet weights are pinned). ADR-0017 names it
+as the gap to close before a packaged release.
+
+macOS on Apple silicon (arm64) is the only supported target.
 
 ## Disk
 
-| Artifact               | Size               | Needed for                           |
-| ---------------------- | ------------------ | ------------------------------------ |
-| sherpa-onnx + Parakeet | 700 MB             | Parakeet transcription, 25 languages |
-| `llama-server`         | 14 MB              | Local answers                        |
-| Qwen3.5 2B / 4B / 9B   | 1.4 / 3.0 / 6.2 GB | Local answers; one tier is enough    |
+| Artifact                 | Size                  | Needed for                                     |
+| ------------------------ | --------------------- | ---------------------------------------------- |
+| sherpa-onnx              | ~60 MB (full release) | Transcription                                  |
+| Parakeet v3 int8 weights | 670 MB                | Transcription, 25 languages                    |
+| `llama-server`           | ~14 MB                | Local answers                                  |
+| Qwen3.5 2B / 4B / 9B     | 1.4 / 3.0 / 6.2 GB    | Local answers; one tier is enough              |
+| Phi-3.5 mini (Q4_K_M)    | 2.4 GB                | Local answers, 23 languages                    |
+| Llama 3.1 8B             | not verified          | Listed in the catalog, but cannot be installed |
 
-- **Comfortable default:** turbo + Qwen 4B, about **4.6 GB**.
-- **Short on disk:** `--llm-model qwen3.5-2b-instruct`,
-  about **1.9 GB**.
-- **Short on disk:** Parakeet + Qwen 2B, about **2.1 GB**. On the v2 checkpoint
-  this beat `small.en` on English; the installed checkpoint is now v3, which
-  covers 25 languages and has not been measured.
+- **Default:** Parakeet + Qwen 4B, about **3.7 GB**.
+- **Short on disk:** Parakeet + Qwen 2B, about **2.1 GB**:
 
 ```bash
 bun run setup:local --llm-model qwen3.5-2b-instruct
 ```
 
-A second Qwen tier can be downloaded from inside the app once `llama-server`
-exists: pick a not-installed tier on Home's Answers row, and it offers the
-download with its size, the free space it needs, progress and cancel. Engines
-are not downloadable in-app (ADR-0012 Stage 2); models are.
+Another model can be downloaded from inside the app once `llama-server` exists:
+pick a not-installed tier on Home's Answers row, and it offers the download with
+its size, the free space it needs, progress and cancel. The Parakeet weights are
+downloaded in-app the same way. Engines are not downloadable in-app.
 
 ## Permissions
 
@@ -76,39 +85,47 @@ development that is your terminal or IDE, not Electron:
    transcription and a real local answer, on synthetic audio.
 2. Start a session and speak. Words should land in the thread a moment after
    you pause.
-3. Confirm which engine actually ran, in
+3. Confirm which engine ran, in
    `~/Library/Application Support/desktop/logs/desktop-<date>.jsonl`:
 
 ```json
-{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"","vad":false}}
+{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"parakeet-tdt-0.6b-v3-int8","generation":1}}
 ```
 
-That line is the answer to "am I really testing what I think I am testing" —
-`vad: true` means the speech gate is on, and `engine` names the engine.
+(Illustrative; the exact `model` string is whatever id the session resolved.)
+One line is written per engine generation, so a line with a higher
+`generation` means the engine was restarted during the session
+([the pipeline](/desktop/transcription-pipeline) explains why).
 
 ## Choosing what runs
 
-- **Home**, before a session: the engine _and_ its model as one choice, each
-  option showing its size and language coverage. **What you pick is
-  remembered** — the next session starts with it (ADR-0018).
+- **Home**, before a session: the transcription engine (one real option, plus
+  `gemini-live` shown disabled) and where answers run. **What you pick is
+  remembered**, so the next session starts with it (ADR-0018).
 - **Settings**: the same values, as the defaults a new session inherits, plus
   the language model and the recap model.
 
-The two are views of one setting, not an override and a default. A session
-still freezes what it runs the moment it starts, so changing a setting
-mid-call cannot reach the call already in progress — see
+The two are views of one setting, not an override and a default. A session still
+freezes what it runs the moment it starts, so changing a setting mid-call cannot
+reach the call already in progress; see
 [What the app remembers](/desktop/settings-and-memory/).
 
-A model that is not installed still appears, marked as such, with the command
-that installs it. Hiding it would hide the gap — it just no longer leads the
-list, since a list's first entry reads as the recommended one.
+A model that is not installed still appears, marked as such, with its download.
+Hiding it would hide the gap; it just no longer leads the list, since a list's
+first entry reads as the recommended one.
 
 ## Useful paths
 
 | What                                        | Where                                                     |
 | ------------------------------------------- | --------------------------------------------------------- |
-| Engines and weights                         | `~/Library/Application Support/desktop/{runtimes,models}` |
+| Engines and weights (development)           | `~/Library/Application Support/desktop/{runtimes,models}` |
 | Sessions (text only; audio is never stored) | `…/desktop/sessions/<id>/events.jsonl`                    |
 | Logs                                        | `…/desktop/logs/desktop-<date>.jsonl`                     |
 | Settings                                    | `…/desktop/settings.json`                                 |
 | Profiles                                    | `…/desktop/profiles/`                                     |
+
+## History
+
+Until ADR-0025 the setup also built whisper.cpp and downloaded Whisper and Silero
+weights (about 2 GB more, and a cmake build). Those steps are gone with the
+engine.

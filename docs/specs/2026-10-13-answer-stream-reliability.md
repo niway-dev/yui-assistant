@@ -1,6 +1,10 @@
 # Answer stream reliability — design spec
 
-- **Status:** proposed, awaiting the product owner. Design only; no code changed.
+- **Status:** implemented on `main` (2026-10-13), PRs 1-8 of the plan, recorded in
+  `docs/progress.md` under "Answer stream reliability, PR 1" to "PR 8". **Not verified live:**
+  the progress entries record tests and gates, not a manual session. ADRs 0032, 0033 and 0034
+  are the decisions this created. The body below is the original design (written as "proposed,
+  no code changed"). Original status: proposed, awaiting the product owner.
 - **Date:** 2026-10-13
 - **Baseline:** `origin/main` at `337c062`. Every `file:line` below was re-read at
   that commit. "Confirmed" means read in the code; "plausible" means the mechanism

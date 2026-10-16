@@ -1,5 +1,11 @@
 # Home, profiles as recurring calls, and in-call notes — refinement brief
 
+> **Superseded (checked 2026-10-16).** The "profile is the series" framing was replaced by
+> meeting threads (`2026-10-16-meeting-threads-design.md`, ADR-0042 to ADR-0045, all still
+> proposed). Of this brief only what its own header lists shipped: the setup wizard (#95), the
+> Parakeet download (#90) and the Home no / one / many states (#132). In-call notes, recurring-call
+> profiles and the rest were not built.
+
 **Status:** Draft for refinement. Not approved, not implemented. Written to be
 handed to another model or reviewer for refinement before it becomes a spec
 with ADRs. Every "today" statement below was checked against `main` at

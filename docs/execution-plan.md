@@ -422,6 +422,15 @@ risk. **Phase 10 is unblocked.**
 
 ### Phase 11 — Local models
 
+> **Phase 11 status banner (checked 2026-10-16).** Everything below that mentions Whisper, `whisper-process.ts`,
+> `whisper-catalog.json` or "local Whisper" is history: ADR-0025 removed Whisper, so transcription is Parakeet v3 only
+> (ADR-0022) through sherpa (`apps/desktop/src/main/transcription/sherpa-process.ts`). The "Blocked by O1 / do not start"
+> line is stale: O1 was closed by ADR-0012 and engines now ship inside the app (ADR-0024), which replaces the
+> "own release channel for runner binaries" deliverable. In-app weight download with checksums and resume is built
+> (`model-download.ts`, `parakeet-download.ts`). The guided-setup deliverable was not built as written; the first-run
+> setup wizard covers readiness and download instead. The unchecked boxes below were not re-audited item by item;
+> current behaviour: `apps/documentation/src/content/docs/desktop/` and `docs/progress.md`.
+
 **Goal:** transcription and reasoning can run entirely on the machine, as two independent capabilities.
 
 **Blocked by:** the binary hosting decision (§8, open decision O1). Do not start until it is closed. — **Closed by ADR-0012, accepted 2026-09-05.** Design for the first slice (audio → local Whisper → `ME`/`THEM` bubbles): `docs/specs/2026-09-04-live-transcription-pipeline-design.md`.

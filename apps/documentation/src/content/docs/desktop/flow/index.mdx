@@ -1,0 +1,180 @@
+---
+title: "App flow: onboarding to end of session"
+description: Every screen a person meets in the Yui desktop app, from first launch to a saved session, described platform-neutrally with the Electron mechanism named separately — so the product could be rebuilt natively without reverse-engineering the code.
+---
+
+This section describes the product as `apps/desktop` implements it on
+2026-10-16, screen by screen. Every page separates **product behaviour** (what a
+person sees and what the app guarantees) from **platform mechanism** (how the
+Electron build achieves it on macOS, and what a native iOS or Windows port would
+need instead). The code is the source of truth; each section cites the file and
+component that implements it.
+
+Two honesty rules apply throughout:
+
+- Nothing here was verified in a running app by this document. "Shipped" means
+  the code is on `main` and unit-tested; `docs/progress.md` records what the
+  owner has and has not checked live.
+- Designed work that has no code is marked **Planned, not built** and linked to
+  its spec. Meeting threads, assistant styles, in-call notes and the
+  profile-to-thread migration (ADR-0042 to ADR-0045, spec
+  `docs/specs/2026-10-16-meeting-threads-design.md`) are all in that state.
+  Today's entity is the **profile**; there is no thread entity, no style entity
+  and no notes pad.
+
+## The surfaces
+
+The app opens up to four windows. All four load the **same renderer bundle** and
+learn which surface they are from a `?surface=` query on their own URL
+(`apps/desktop/src/shared/types/surface.ts`, `resolveSurface`;
+`apps/desktop/src/renderer/src/app/app.tsx`, `App`).
+
+| Surface                   | Window                                                                                                                                                      | What it holds                                                                             | When it is on screen                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `main` — the **base app** | An ordinary resizable window, min 1100×720 (`windows/main-window.ts`)                                                                                       | Sidebar with Home, Profiles, History, Settings, Shortcuts; the setup wizard draws over it | Whenever no session is running; brought forward during a session on request |
+| `widget` — the **rail**   | A frameless always-on-top strip flush to a display edge, 60 px (slim) or 280 px (expanded) wide (`overlay/overlay-window.ts`, `windows/rail-controller.ts`) | Status, timer, meters, Pause, Ask, Capture, Checklist, panel toggle, End session          | For the whole session, plus a 3 s "Session ended" card                      |
+| `panel`                   | A frameless always-on-top window, 580×620 by default, docked beside the rail until moved by hand (`windows/panel-window.ts`)                                | Four tabs — Ask Yui, Thread, Checklist, Recaps — and the Ask composer                     | Shown at session start; toggled while the session runs                      |
+| `popover`                 | A small always-on-top menu window created on first use (`windows/rail-popover-window.ts`)                                                                   | The rail's microphone menu or screenshot-display menu                                     | While one of those menus is open                                            |
+
+Which surface is visible follows the session lifecycle and nothing else
+(`apps/desktop/src/main/windows/window-router.ts`, `createWindowRouter`):
+
+- **No session:** the base app is shown; the rail and panel are hidden; the app
+  is listed in the OS app switcher.
+- **Session running:** the base app hides, the rail shows (without taking
+  focus), the panel shows. The app is unlisted from the Dock and Cmd+Tab. The
+  base app can still be brought forward (profile arrow on the rail, the
+  `showBaseApp` shortcut, the tray's "Show window", a Dock click) without
+  ending the session.
+- **Session closed:** the panel hides and the base app returns at once; the rail
+  stays 3 s (`SESSION_ENDED_CARD_MS`) to show "Session ended", unless a new
+  session starts inside that window.
+
+Every window has **content protection** on: the app's own rule is that none of
+its windows appears in a screen share or recording (`setContentProtection(true)`
+immediately after construction in every `register*Window`). The only exception is
+a debug override described in [Settings](/desktop/flow/settings/).
+
+## The journey
+
+```mermaid
+flowchart TD
+  launch([First launch]) --> wizard["Setup wizard<br/>Access · Get ready · First conversation"]
+  wizard -->|"Skip for now / Create profile / Start with a quick call"| home
+  wizard -->|"Set up later"| home
+  launch2([Later launch]) --> home
+  home["Home<br/>pick a profile or Quick call,<br/>review capture and answer settings"]
+  home -->|"Profiles / New profile"| profiles["Profiles<br/>name, instructions, checklist, notes"]
+  profiles --> home
+  home -->|"Change defaults / Add a key"| settings["Settings"]
+  settings --> home
+  home -->|"Start session (gated on permissions and model)"| live
+  live["Live session<br/>rail + panel over the call"]
+  live -->|"Ask · Assist me · Analyze screen · Explain · Recap · Capture"| live
+  live -->|"Open profile / showBaseApp"| home
+  live -->|"End session → confirm"| ending["Ending<br/>flush 3 s, close folder,<br/>digest in background"]
+  ending -->|"Session ended card (3 s)"| home
+  ending -.->|"summary appended to profile history.md"| history["History<br/>stored sessions, retry summary"]
+  home -->|"Pick up where you left off / All"| history
+  history --> home
+```
+
+## Glossary
+
+| Term                     | Meaning in this build                                                                                                                                                                                                                               | Where it lives                                                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Profile**              | A folder of markdown that says how Yui should answer (`profile.md`: name, `confidential`, optional `model`, instructions) and carries memory between calls (`checklist.md`, `history.md`, `context/*.md` notes). The unit Home starts a session on. | `userData/profiles/<slug>/`, `packages/overlay-core/src/profile.ts`                                                         |
+| **Quick call**           | A session with no profile material. Implemented as a reserved, empty profile `quick-call` named "Quick call", created on first use and hidden from every list.                                                                                      | `apps/desktop/src/shared/types/profiles.ts` (`QUICK_CALL_SLUG`)                                                             |
+| **Session**              | One call: a folder with `session.json` (metadata, digest state, frozen settings), `events.jsonl` (the thread), `transcript.md` (derived), `checklist.json`, `screenshots/`, `evidence/`. Exactly one is active at a time.                           | `userData/sessions/<id>/`, `packages/overlay-core/src/session-store.ts`, `apps/desktop/src/main/session/session-manager.ts` |
+| **Thread**               | The projection of a session's events into rows: speech turns (`Me`/`Them`), screenshots, asks and answers, checklist notices, recaps, gaps. Shown live in the panel's Thread tab and again in History through the same renderer.                    | `packages/overlay-core/src/thread-view.ts`, `features/thread/thread-view.tsx`                                               |
+| **Ask**                  | A typed question to the model, with the call and profile as context (`context` mode) or without them (`general` mode). The panel's composer is the single entry point.                                                                              | `features/ask/ask-panel.tsx`, `main/ai/ask-session.ts`                                                                      |
+| **Assist me**            | A question-less Ask: "answer what the other person just asked", from the recent conversation and the profile. The rail's Ask button and the `askAboutTheCall` shortcut run it.                                                                      | `shared/source-policy.ts` (`assist-me`)                                                                                     |
+| **Analyze screen**       | An Ask that captures the screen first and sends the image plus the profile instructions, without the transcript or notes.                                                                                                                           | `shared/source-policy.ts` (`analyze-screen`)                                                                                |
+| **Explain**              | A follow-up on one completed answer that replays its exact prompt and evidence and asks the model to go deeper. Never regenerates the answer.                                                                                                       | `main/ai/ask-session.ts` (`runExplain`)                                                                                     |
+| **Recap**                | An on-demand structured summary of the spoken conversation so far, saved as a `recap` event. Later Asks use the latest recap as a checkpoint instead of the raw transcript it covers.                                                               | `main/ai/recap-session.ts`, `packages/overlay-core/src/recap.ts`                                                            |
+| **Digest**               | The automatic post-session summary (10–15 lines: agreements, open items, names and roles, figures and dates) appended to the profile's `history.md`. Called "summary" in the UI.                                                                    | `packages/overlay-core/src/digest.ts`                                                                                       |
+| **Checklist**            | Items to remember to say or ask. The profile's lines seed a per-session copy; ticks and reminders added during the call stay with the session.                                                                                                      | `main/checklist/session-checklist-store.ts`                                                                                 |
+| **Capture**              | Acquiring microphone and system (call) audio, and taking screenshots of a chosen display. Only the rail's window owns audio capture.                                                                                                                | `features/capture/`, `features/widget-surface/use-session-capture.ts`                                                       |
+| **Transcription health** | One derived state — `starting`, `live`, `degraded`, `recovering`, `down`, `paused`, `stopped` — with a reason and a fix action, shown identically on the rail and in the panel.                                                                     | `packages/overlay-core/src/transcription-health.ts` (ADR-0035)                                                              |
+| **Gap**                  | A span of captured audio that was never transcribed, written into the thread so silence is never mistaken for nobody speaking.                                                                                                                      | `packages/overlay-core/src/session-context.ts` (ADR-0037)                                                                   |
+| **Content protection**   | The window flag that keeps every Yui window out of screen captures.                                                                                                                                                                                 | `main/overlay/*.ts` (ADR-0008 for the debug override)                                                                       |
+| **Click-through**        | A mode where clicks pass through the rail to the app behind it.                                                                                                                                                                                     | `main/overlay/overlay-window.ts` (`setClickThrough`)                                                                        |
+
+## Where the data lives
+
+Everything is local files under Electron's `userData` directory, pinned to a
+fixed path regardless of the display name (ADR-0028,
+`main/infrastructure/pinned-user-data.ts`). On macOS this resolves under
+`~/Library/Application Support/`.
+
+| File or folder                                                 | Owner                     | Content                                                                                                         |
+| -------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `settings.json`                                                | main (`SettingsStore`)    | Every preference; the renderer keeps a mirror, never a copy (ADR-0018)                                          |
+| `credentials.json`                                             | main (`CredentialsStore`) | Provider API keys, encrypted with the OS keychain-backed `safeStorage`                                          |
+| `profiles/<slug>/`                                             | main (`profile.ts`)       | `profile.md`, `checklist.md`, `history.md`, `context/*.md`                                                      |
+| `sessions/<id>/`                                               | main (`session-store.ts`) | `session.json`, `events.jsonl`, `transcript.md`, `checklist.json`, `screenshots/*.png`, `evidence/<askId>.json` |
+| `main-window.json`, `overlay-window.json`, `panel-window.json` | main                      | Window bounds (the rail persists position only)                                                                 |
+| `rail-placement.json`                                          | main                      | Per-display rail side and y, and which display the rail lives on                                                |
+| `models/`                                                      | main                      | Downloaded weights (Parakeet checkpoint, local language models)                                                 |
+| `logs/`                                                        | main                      | The JSONL observability log (ADR-0013)                                                                          |
+
+Invariants a port must keep:
+
+- **Main owns settings.** Every setter is a request to the main process, which
+  validates, writes and broadcasts; the renderer shows what came back
+  (`renderer/src/app/settings-store.ts`). See
+  [What the app remembers](/desktop/settings-and-memory/).
+- **A session is a snapshot.** `session:start` copies the capture and engine
+  settings into `session.json`; changing a setting mid-call cannot reach the
+  running session (`session-manager.ts`, `sessionSettingsFrom`).
+- **A digest resolves against its own session** — its recorded reasoning mode
+  and local model, never the live session or the global default (ADR-0019,
+  `buildDigestProviderResolver`).
+- **Raw events are the durable truth.** Every view is a projection over
+  `events.jsonl`; nothing reads `transcript.md` back.
+- **A confidential profile never reaches the cloud.** Its reasoning mode is
+  forced to `local-llama`, and with no local model available every Ask, recap
+  and digest is refused with a stated reason
+  (`packages/overlay-core/src/confidential-policy.ts`).
+- **The chosen provider is the only provider.** No fallback from one cloud
+  provider to another (ADR-0038).
+
+## Reading guide
+
+1. [Onboarding](/desktop/flow/onboarding/) — the three-stage setup wizard, what
+   it saves and what it only reads.
+2. [Home and the base app](/desktop/flow/home/) — the sidebar shell, the
+   profile picker, per-session settings, the Start gate, the tray.
+3. [Profiles](/desktop/flow/profiles/) — the editor, autosave with revisions,
+   the on-disk contract.
+4. [The live session: rail and windows](/desktop/flow/live-session/) — window
+   placement, the rail's two states, status and health, pause, source menus.
+5. [The panel: Ask, thread, checklist, recaps](/desktop/flow/panel/) — the four
+   tabs, every Ask action and its source policy, streaming states, screenshots.
+6. [Ending a session](/desktop/flow/ending-a-session/) — the confirmation, the
+   3 s flush, what is saved, the digest loop, History.
+7. [Settings, shortcuts and permissions](/desktop/flow/settings/) — every
+   control, the global shortcuts, how permissions are read and requested.
+
+## Platform notes: the whole picture
+
+The product is a floating assistant that stays over a call, hears both sides,
+hides from screen capture, and keeps everything in local files. Each page has
+its own notes; the cross-cutting ones are:
+
+| Product requirement                                     | Electron / macOS mechanism today                                                                                                                                                                                                                                       | Porting note                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows float over the call, including full-screen apps | `setAlwaysOnTop(true, "screen-saver", 1)`, `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })`, `setHiddenInMissionControl`, `setSkipTaskbar` (`main/overlay/platform-overlay-actions.ts`)                                                                | **Windows:** topmost windows exist; "visible over full-screen" depends on the other app's exclusive mode. **iOS:** no floating windows over other apps; the closest shapes are Picture-in-Picture, a Live Activity, or a companion device. Porting risk, not an API gap to look up.     |
+| Hidden from screen sharing                              | `BrowserWindow.setContentProtection(true)` — on macOS `NSWindowSharingNone`                                                                                                                                                                                            | **Windows:** `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` is the equivalent (unverified for every capture tool). **iOS:** no per-window capture exclusion for other apps' recordings; only `UIScreen.isCaptured` detection.                                                       |
+| Hear the other side of the call                         | macOS: `desktopCapturer` + legacy `chromeMediaSource: "desktop"` constraints under the Screen Recording permission, with Chromium's CoreAudio-tap loopback disabled (ADR-0011). Windows: `setDisplayMediaRequestHandler` with `audio: "loopback"`. Linux: unavailable. | **Native macOS:** ScreenCaptureKit audio. **Windows:** WASAPI loopback. **iOS:** capturing another app's audio is not permitted; `ReplayKit` records the device's own screen and app audio only with the person's explicit start, and system call audio is not available. Porting risk. |
+| Hear the person                                         | `getUserMedia` on a concrete device id, never the `default` alias                                                                                                                                                                                                      | Standard microphone APIs everywhere; iOS needs the microphone permission and an audio session category that allows recording during a call (unverified whether it coexists with a third-party VoIP app).                                                                                |
+| Transcription on device                                 | sherpa-onnx child process serving Parakeet TDT 0.6B v3 (`main/transcription/sherpa-process.ts`)                                                                                                                                                                        | Any port needs an on-device engine; sherpa-onnx has mobile builds, but model size (about 670 MB) and iOS background-execution limits are unverified constraints.                                                                                                                        |
+| Local answers on device                                 | `llama-server` child process (`main/reasoning/llama-process.ts`), started lazily per request                                                                                                                                                                           | A 2B–9B model as a child process is a desktop assumption; on iOS this would be an in-process runtime with memory limits.                                                                                                                                                                |
+| Global shortcuts while another app has focus            | `globalShortcut` (`main/shortcuts/global-shortcuts.ts`)                                                                                                                                                                                                                | **Windows:** `RegisterHotKey`. **iOS:** no global shortcuts; hardware keyboard shortcuts work only while the app is foreground.                                                                                                                                                         |
+| Screenshots of a chosen display                         | `desktopCapturer.getSources` in main, saved as PNG                                                                                                                                                                                                                     | **Windows:** Graphics Capture or GDI. **iOS:** an app cannot screenshot other apps; only its own screen. Porting risk.                                                                                                                                                                  |
+| Everything local, human-readable                        | Files under `userData`, atomic write-then-rename with revision fingerprints (`packages/overlay-core/src/atomic-file.ts`)                                                                                                                                               | Any file system; the revision-conflict model ("the file changed outside the app") assumes the person may edit the files by hand.                                                                                                                                                        |
+| Secrets encrypted at rest                               | `safeStorage` (Keychain on macOS, DPAPI on Windows)                                                                                                                                                                                                                    | Keychain / DPAPI / iOS Keychain directly.                                                                                                                                                                                                                                               |
+
+Where a page says a mechanism is "unverified", the claim comes from the code's
+own comments or from general platform knowledge, not from a test in this
+repository.

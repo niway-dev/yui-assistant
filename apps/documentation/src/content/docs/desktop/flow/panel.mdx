@@ -1,0 +1,303 @@
+---
+title: "The panel: Ask, thread, checklist, recaps"
+description: The panel window during a session — its four tabs, the Ask composer and every action (Ask, Assist me, Analyze screen, Explain, Recap), what each one sends and records, the streaming and failure states, the live thread, the checklist and screenshots.
+---
+
+The panel (`?surface=panel`, `features/panel-surface/panel-surface.tsx` →
+`features/panel/panel.tsx`, `Panel`) is what the person reads during the call.
+It is a window of its own, docked beside the rail until moved, shown at
+session start and toggled from the rail, the `togglePanel` shortcut
+(Cmd/Ctrl+\) or its own collapse button — all three reach the same
+`router.togglePanel()`. It mounts no capture code.
+
+## Layout
+
+- **Red strip** across the top, only when the debug capture-visible override
+  is on: "Visible" — "This panel appears in your screen share".
+- **Header:** a drag grip; four tabs with icons and badges — "Ask Yui" (count
+  of answers), "Thread", "Checklist" ("done/total"), "Recaps" (count);
+  "Return beside rail" when the panel was moved by hand; a collapse button
+  ("Hide the panel").
+- **Body:** the selected tab.
+- **Footer:** the Ask **composer** on every tab except Checklist, where "Add a
+  reminder" takes its place. The composer is hidden there, not unmounted, so a
+  draft or an in-flight ask survives a glance at the checklist.
+
+The selected tab is the panel window's own state. The rail asks main to open a
+tab (`panel:show-tab`), main relays it (`panel:select-tab`), and the panel
+reports every change back (`panel:report-tab` → `panel:tab-changed`) so the
+rail can highlight its Checklist row. Starting any ask switches the panel to
+the Thread tab, where the exchange streams.
+
+## Thread tab
+
+`features/panel/thread-tab.tsx`. From the top:
+
+1. **Engine status line** (`features/thread/engine-status-line.tsx`), fed by
+   `transcription:state-changed`: "Preparing transcription…", "Listening" or
+   "\{count\} segments processing", a degraded detail ("Microphone disconnected",
+   "Call audio is silent", "missed \{seconds\} s of audio (\{cause\})"),
+   "Restarting the engine…" / "Reconnecting audio…", the `down` reason,
+   "Paused", "Transcription off"; plus "Speech in progress" whenever a channel
+   has open audio — an empty queue is never a claim that every word is saved.
+2. **Divider:** "\{time\} · session started" (main's `startedAt`).
+3. **The thread** (`features/thread/thread-view.tsx`, `ThreadView`): the
+   projection of `events.jsonl` (`packages/overlay-core/src/thread-view.ts`,
+   `projectThread`), recomputed from the whole event array on every change —
+   the same component History renders a stored session with. Empty: "Nothing
+   yet — the thread fills in as the conversation happens." Rows:
+
+| Row              | Source event            | What shows                                                                                                                                                                                                                                                         |
+| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Speech bubble    | `speech`                | "Me" or "Them", the time, the text; "Possible echo — excluded from what the assistant reads." when the echo filter flagged a mic turn that matched the other channel                                                                                               |
+| Screenshot       | `screen`                | "Me", "Screenshot", a thumbnail loaded on demand ("Loading screenshot…" / "Screenshot unavailable")                                                                                                                                                                |
+| Ask bubble       | `ask` (+ `explanation`) | Below                                                                                                                                                                                                                                                              |
+| Checklist notice | `checklist`             | "Checklist item \{itemId\}" and its status                                                                                                                                                                                                                         |
+| Recap card       | `recap`                 | Coverage "\{start\}–\{end\}" and the recap text                                                                                                                                                                                                                    |
+| Gap notice       | `gap`                   | "\{seconds\} s of your/their audio not transcribed (\{cause\})" — causes: "transcription fell behind", "a segment failed", "the engine stopped answering", "transcription was down", "the input disconnected", "audio stopped arriving", "the session ended first" |
+
+The thread sticks to the bottom while the person is at the bottom (within
+48 px) and stops following when they scroll up. The shortcuts `previousAnswer`
+/ `nextAnswer` (Cmd/Ctrl+[ / ]) focus and centre completed answers;
+`scrollThreadUp` / `Down` (Cmd/Ctrl+Shift+Up/Down) scroll by 240 px.
+
+### The ask bubble
+
+`features/thread/ask-bubble.tsx`. "Me" + the question (or, for a no-text ask,
+the action's label: "Assist me" or "Analyze screen"), the attached screenshot
+when there is one, then "Assistant" and one of:
+
+- **Pending:** Yui thinking and "Waiting for an answer…"; "Searching your
+  notes…" while a notes-tool call is in flight; a **"Cancel"** button; or,
+  when recent speech is still being transcribed, the decision buttons "Keep
+  waiting" / "Answer with available context" / "Cancel".
+- **Streaming/completed:** the answer as markdown; **"Stop"** while still
+  streaming; "Cut off at the model's length limit." when the model hit its
+  limit; "This answer could not be saved." when the durable row failed to
+  write. Under a completed answer, the **source badges** — "What this answer
+  used": "Screen" ("The assistant was sent the screenshot shown above."),
+  "Live call" ("…the recent part of this call's conversation, up to the moment
+  you asked."), "Profile" ("…this profile's notes, checklist and history."),
+  "General" ("Your question only. No transcript, notes, checklist or history
+  left this machine.") — and the **"Explain solution"** button.
+- **Explanation** (under its parent, never a row of its own): "Preparing the
+  explanation…", the explanation text, or "Explanation unavailable for this
+  answer." / the specific failure.
+- **Interrupted** (ADR-0032): the text the person already saw, kept and
+  labelled "Answer stopped.", "Answer interrupted — the session ended.",
+  "… — the model stopped responding." or "… — the model stopped with an
+  error."; no badges, no Explain.
+- **Outcome rows** for an attempt that produced nothing: "Not sent: \{reason\}"
+  (refused), "Cancelled.", "Something went wrong.", with the stage "While
+  capturing the screen" / "While preparing the request" / "While waiting for
+  the answer" / "While saving the answer".
+
+## The composer and the Ask actions
+
+`features/ask/ask-panel.tsx` (`AskPanel`), state in `features/ask/use-ask.ts`
+(`useAsk`), orchestration in `main/ai/ask-session.ts` (`runAsk`,
+`runExplain`), transport in `main/ipc/ask.ipc.ts`. The composer is the single
+entry point for asking; it owns the one in-flight run and refuses to stack a
+second one.
+
+Controls:
+
+- Quick actions: **"Assist me"** (tooltip "Answer what the other person just
+  asked, from the conversation and your profile. No screenshot is taken."),
+  **"Analyze screen"** ("Capture the screen now and solve what is on it. Type
+  first to add intent."), **"Recap"**.
+- The input, placeholder "Ask about the call, your notes, or the screen";
+  disabled while a run is in flight or no session is current.
+- "Save a screenshot to the thread" (icon): a manual `screen` event that
+  belongs to nobody's question.
+- The primary button: **"Ask"** when text is typed, otherwise **"Assist me"** —
+  never disabled for being empty.
+- **"Ask without call context"**: sends the typed question in `general` mode.
+- Hint: "Enter: ask with call context · ⌘/Ctrl + Enter: analyze screen ·
+  ⌘/Ctrl + Shift + A: assist me".
+- Recap status under the composer: "Recapping… (\{chunk\}/\{chunks\})", "Recap
+  saved.", "Recap failed: \{message\}", "Cancelled.", or the pending-speech
+  notice with "Keep waiting" / "Cancel" only (a recap never proceeds past
+  unsettled speech, by design).
+- "Could not capture the screen. Check screen permission and try again." when
+  Analyze screen's capture fails.
+
+### Source policy — what each action may read
+
+Decided in main from the action alone; no prompt text can widen it
+(`apps/desktop/src/shared/source-policy.ts`, `resolveSourcePolicy`).
+
+| Action                  | Trigger                                             | Profile instructions        | Profile material (notes, checklist, history) | Transcript | Screenshot                     | Waits for the cutoff |
+| ----------------------- | --------------------------------------------------- | --------------------------- | -------------------------------------------- | ---------- | ------------------------------ | -------------------- |
+| `ask` in `context` mode | Enter / "Ask"                                       | yes                         | yes                                          | bounded    | optional                       | yes                  |
+| `ask` in `general` mode | "Ask without call context"                          | no                          | no                                           | none       | optional                       | no                   |
+| `assist-me`             | "Assist me", rail Ask, Cmd/Ctrl+Shift+A             | yes                         | yes                                          | bounded    | forbidden                      | yes                  |
+| `analyze-screen`        | "Analyze screen", Cmd/Ctrl+Enter (during a session) | yes                         | no                                           | none       | required                       | no                   |
+| `explain`               | "Explain solution"                                  | replays the parent's prompt | replays the parent's evidence                | none       | the parent's, if still on disk | no                   |
+
+The **bounded transcript** is the last 15 minutes, at most 40 turns and
+16 000 characters, echo-flagged turns excluded, the last 3 turns marked as the
+focus (`bounded-transcript.ts`, `BOUNDED_TRANSCRIPT_DEFAULTS`). Once a recap
+exists whose coverage ends at or before the cutoff, the request sends that
+recap's text plus only the speech after it.
+
+The request is assembled as a **stable prefix** (instructions, notes, history,
+checklist — cacheable across asks) and a **volatile suffix** (transcript,
+image, question) (`payload.ts`). A context ask also registers a
+`searchProfileNotes` tool so the model can look up notes; a request the policy
+excludes material from gets no tool.
+
+### Lifecycle of one Ask
+
+1. The composer freezes the **cutoff**: it asks main, main asks the rail's
+   window (the capture owner) for the last audio frame per channel, and waits
+   up to 500 ms. No session, paused capture, or no answer → `null` (nothing to
+   wait for). The run's `askId` comes back from `ask:ask`; every later event
+   is tagged with it.
+2. For actions that wait: main flushes the open audio through the cutoff and
+   waits for the engine to transcribe it, bounded by **3 s**
+   (`ASK_PREPARATION_LIMIT_MS`). If segments are still pending, the renderer
+   gets `context-incomplete` and the person decides: **wait** (another bounded
+   wait, same cutoff — later speech never extends it), **proceed** with what
+   has arrived, or **cancel**.
+3. The profile is read; the provider is resolved — the session's own frozen
+   reasoning mode and local model (`buildAskProviderResolver`), the profile's
+   `model:` override applied, the confidential gate enforced. A refusal
+   (`refused`) ends the run before any provider is built.
+4. The stream runs under two deadlines: first chunk within **20 s** (cloud) or
+   **90 s** (local, cold load included), whole answer within **120 s**
+   (`main/ai/ask-deadlines.ts`). Text deltas are coalesced every 50 ms; the
+   first word goes out at once. Deltas go only to the panel window; the first
+   event and the terminal go to every window (that is how the rail's Yui knows
+   "Thinking…" and "Answer ready").
+5. On the provider's `done`: an **evidence snapshot** (`evidence/<askId>.json`:
+   system prompt, volatile suffix, image ref, tool results, model) is written,
+   then the completed `ask` event (question as typed or `null`, answer, mode,
+   sources, `modelId`, `finishReason`) is appended to the session's log and
+   broadcast; only then does the renderer get `done` (ADR-0033). An empty
+   answer is an error, never saved. If the write fails, the run ends with
+   "This answer could not be saved." and the row stays on screen marked
+   unsaved.
+6. A run that ends early after text was shown writes an **interrupted** row
+   with that text (cause: user, session-closed, timeout, error). Every other
+   failed attempt (error, refused, cancelled) writes an **outcome** row with an
+   empty answer, so the thread records the attempt (never for `explain`).
+7. The composer's provisional row stays until the durable event with the same
+   `askId` arrives, so an answer never blinks out between "done" and "saved".
+   On refusal, cancel or error the typed question returns to the input.
+
+Cancelling: "Stop"/"Cancel" aborts the run in main with reason `user`; a
+cancel that lands before the id is known is honoured the moment it arrives. A
+session closing aborts every run with reason `session-closed` and waits up to
+1 s for rows to be written (`ABORT_ALL_WAIT_MS`). A session disappearing
+mid-stream turns the composer's state into "The session ended before the
+answer arrived."; a request main refuses outright shows "The question could not
+be sent. Try again in a moment."
+
+### Explain
+
+Only a completed answer with an evidence snapshot can be explained, once. The
+replay sends the original system prompt, the original user content (with the
+image, if the file still exists — otherwise "The original screenshot is no
+longer available, so this explanation cannot see what the original answer
+saw."), the original answer, and the explain instruction, with the tool results
+the answer used appended. The model comes from the snapshot (so a later profile
+model change cannot narrate an answer it never produced); confidentiality from
+the current profile. Effort `medium`; first chunk within 60 s. Refusals:
+"This answer already has an explanation.", "Only a completed answer can be
+explained.", "The original answer's evidence is no longer available."
+
+### Recap
+
+`main/ai/recap-session.ts`, `runRecap`; single-flight (`recap:generate`
+returns the running id if one is already running). Same cutoff barrier as an
+Ask but **wait or cancel only**. The spoken turns since the previous recap's
+coverage are chunked (16 000 characters per chunk) and sent one call per
+chunk, each carrying the running summary; a failure on any chunk abandons the
+whole run and appends nothing. Success appends one `recap` event (coverage
+start/end, predecessor id, text, model, chunk count). "Nothing to recap yet."
+or "Nothing new to recap since \{time\}." when there are no new turns. The
+engine is `settings.recapReasoningMode` (default local), never the session's
+Ask mode; a confidential profile forces local.
+
+## Ask Yui tab
+
+`features/panel/answers-tab.tsx`. A flat chronological list of every completed
+answer: the question (or the action label), the answer, "Interrupted" for a
+kept partial answer, and the explanation under it when one exists. Failed
+attempts are excluded here (they show in the Thread). Empty: "Nothing asked
+yet." This is the "find it again" view once the thread has scrolled past an
+answer.
+
+## Checklist tab
+
+`features/checklist/checklist-tab.tsx`, store
+`main/checklist/session-checklist-store.ts`. Header "Checklist" with "\{done\} of
+\{total\} done" (or "Nothing yet"), the profile's name, a progress bar; then every
+item in the order it was added, each a checkbox row — ticking mutes it in place
+and never reorders. "All done. Nothing left to bring up." when complete. Empty:
+"No checklist for this session" / "Add reminders here or in the profile. They
+stay with this call." The footer input "Add a reminder" appends on Enter (up to
+500 characters, 200 items).
+
+Data: `sessions/<id>/checklist.json`, seeded on first read from the profile's
+`checklist.md` (ids `p-<content id>`, source `profile`), then the only truth;
+reminders get `s-<uuid>` and source `session`. Ticks and reminders **never**
+write back to the profile. Every change is broadcast to all windows, so the
+rail's count and badge follow.
+
+## Recaps tab
+
+`features/panel/recaps-tab.tsx`. Every `recap` event, newest first: a one-line
+lead, the coverage "\{start\}–\{end\}", and a "Details" disclosure with the full
+markdown. Expanding is DOM-only. Empty: "No recap yet. Press Recap to summarise
+the conversation so far."
+
+## Screenshots
+
+Three ways a screenshot is taken, all in main (`main/capture/screenshot-capture.ts`,
+saved as PNG under `sessions/<id>/screenshots/`, referenced by a relative
+`imageRef` only):
+
+| Trigger                                                                                             | What is recorded                                                                                    |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Rail "Capture", the composer's "Save a screenshot to the thread", or Cmd/Ctrl+Enter with no session | A standalone `screen` event in the thread (with no session: nothing — there is no log)              |
+| "Analyze screen" or Cmd/Ctrl+Enter during a session                                                 | A screenshot for the Ask only; the completed `ask` event carries `imageRef` and the bubble shows it |
+| An Ask with an attached image                                                                       | Same as above                                                                                       |
+
+The display comes from the session's pick in the rail, else the stored
+`captureDisplayId`, else the primary. No screen source (permission missing)
+returns `null`: "No screen source is available to capture." / the composer's
+capture-failed message.
+
+## Data summary
+
+Reads: `thread:get-events` once, then `thread:event-appended`;
+`session:changed`; `transcription:state-changed`; `checklist:get` and
+`checklist:changed`; `panel:get-moved`; `ask:chunk` for its own run;
+`thread:get-screenshot` for thumbnails (a transient data URL, never stored);
+`thread:navigate` for the shortcuts.
+
+Writes: `ask:ask`, `ask:resolve-pending`, `ask:cancel`, `recap:generate`,
+`recap:resolve-pending`, `thread:capture-screenshot`,
+`thread:capture-screenshot-for-ask`, `checklist:toggle`, `checklist:add`,
+`panel:collapse`, `panel:return-to-rail`, `panel:report-tab`.
+
+Everything durable lands in `sessions/<id>/`: `events.jsonl` (speech, screen,
+ask, explanation, recap, checklist, gap), `screenshots/`, `evidence/`,
+`checklist.json`.
+
+## Planned, not built
+
+In-call notes (`sessions/<id>/notes.md`), preparation notes, and reviewed
+memory are ADR-0045 — design only. The panel has no notes tab today.
+
+## Platform notes
+
+| Behaviour                                                                                            | Mechanism today                                                                                                        | Porting note                                                                                                    |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Streaming answers from three cloud providers and a local model behind one port                       | Provider adapters in `main/ai/*-provider.ts` over HTTPS; `llama-server` child over localhost (`main/reasoning/`)       | HTTP streaming is portable; the local runtime is the desktop-specific part                                      |
+| Keys never reach the renderer                                                                        | Encrypted with `safeStorage`; main makes every provider call                                                           | Keychain/DPAPI; keep "the UI never holds the key"                                                               |
+| Analyze screen captures other apps                                                                   | `desktopCapturer` in main                                                                                              | iOS cannot capture other apps' screens; this action would be limited to images the person shares. Porting risk. |
+| Shortcuts while another app has focus (Cmd/Ctrl+Shift+A, Cmd/Ctrl+Enter, [ ], Shift+Up/Down)         | `globalShortcut` → broadcast to the panel window                                                                       | Windows `RegisterHotKey`; iOS none                                                                              |
+| Timings (500 ms cutoff, 3 s preparation, 20/90/120 s deadlines, 50 ms delta batches, 1 s abort wait) | Constants in `main/ipc/ask-cutoff.ipc.ts`, `main/ai/ask-session.ts`, `main/ai/ask-deadlines.ts`, `main/ipc/ask.ipc.ts` | Product behaviour, not platform; keep them                                                                      |

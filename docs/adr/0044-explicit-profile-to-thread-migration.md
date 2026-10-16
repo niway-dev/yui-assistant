@@ -1,6 +1,7 @@
 # ADR 0044 — Profiles become threads and styles through an explicit, previewed, journaled migration
 
-- **Status:** proposed (design PR `design: meeting threads and assistant styles`); not implemented.
+- **Status:** proposed; design only, not implemented (no code as of 2026-10-16). See
+  `docs/specs/2026-10-16-meeting-threads-design.md` and `docs/plans/2026-10-16-meeting-threads.md`.
 - **Date:** 2026-10-16
 - **Spec:** `docs/specs/2026-10-16-meeting-threads-design.md` §7. **Depends on:** ADR-0042, ADR-0043. **Respects:** ADR-0006 (no automatic import), ADR-0028 (`userData` is pinned; data identity on disk does not move).
 

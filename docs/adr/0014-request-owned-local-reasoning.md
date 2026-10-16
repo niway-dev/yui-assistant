@@ -1,6 +1,8 @@
 # ADR 0014 — Request-owned local reasoning for developer setup
 
-- **Status:** implemented in this working tree; verification is recorded in `docs/progress.md`.
+- **Status:** accepted; implemented and merged (verification is recorded in `docs/progress.md`).
+  The Whisper build and Phi-3.5 default it describes are overtaken (see the 2026-10-16 amendment).
+- **Amended by:** ADR-0015 (Qwen default), ADR-0024 (engines bundled), ADR-0025 (Whisper removed)
 - **Date:** 2026-09-21
 
 ## Context
@@ -63,3 +65,14 @@ If measured reload latency is disruptive in real sessions, add a bounded idle
 cache with model-specific leases while preserving cancellation and quit cleanup.
 Increase context only after memory and latency measurements with simultaneous
 transcription. External distribution still requires ADR-0012 Stage 2.
+
+## Amendment (2026-10-16): Whisper and the Phi default are gone
+
+Request-owned local reasoning (the llama-server lifecycle owned by the request)
+stands. Two details changed. The setup no longer builds Whisper, since ADR-0025
+removed it, and the setup scripts are `apps/desktop/scripts/setup-local-llama.sh`
+and `setup-local-sherpa.sh`. The default local model is no longer Phi-3.5 Mini:
+`apps/desktop/src/shared/models/llm-catalog.json` lists `qwen3.5-4b-instruct`,
+`qwen3.5-9b-instruct` and `qwen3.5-2b-instruct` first (ADR-0015), with Phi-3.5 and
+Llama 3.1 kept as further entries. "External distribution still requires ADR-0012
+Stage 2" is superseded by ADR-0024.

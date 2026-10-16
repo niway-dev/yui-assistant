@@ -1,0 +1,228 @@
+---
+title: Onboarding
+description: The three-stage setup wizard a person meets on first launch — Access, Get ready, First conversation — with every control, its exact copy, what it reads live, what it saves, and what it never writes.
+---
+
+The wizard is a modal dialog drawn over the base app
+(`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`,
+`SetupWizard`). It has one job: leave the person with answers connected,
+capture ready, and optionally a first profile — while writing nothing until
+they press one of the final actions.
+
+## Purpose and entry points
+
+- **First run.** `App` shows the wizard when `settings.hasCompletedOnboarding`
+  is `false` (`renderer/src/app/app.tsx`). This flag only decides whether the
+  wizard opens by itself.
+- **Replay.** Settings › General › "Run setup again" opens the same wizard in
+  `replay` mode, prefilled with the saved defaults (`SettingsPage`,
+  `onReplayOnboarding`). Home's "Fix in setup" link, shown beside a blocked
+  Start button, opens the same replay.
+- Whether the setup was ever _saved_ is a separate fact, `settings.setupVersion`
+  (`0` = never; `CURRENT_SETUP_VERSION` is `1`). Only the wizard's final
+  actions write it. Settings shows "Guided setup — Saved" or "Not finished —
+  your permissions may be set, but transcript and answer defaults were never
+  reviewed." from it (`shared/types/settings.ts`).
+
+## Layout
+
+The dialog has a left **rail** and a main column.
+
+**Rail** (`aria-label` "Setup stages"):
+
+- Yui's face on a tile, "Hi, I’m Yui." and a sub-line: "Set up once" (first run)
+  or "Setup again" (replay).
+- Three numbered steps. Each shows a label and hint: **Access** / "How Yui
+  answers"; **Get ready** / "Permissions and devices"; **First conversation** /
+  "Optional personalisation". A passed step shows a check mark (`aria-label`
+  "Done") only when it is really done: Access when answers are connected, Get
+  ready when both permissions are granted and the transcription model is on
+  disk with its engine present. First conversation never shows a check.
+- A step is clickable when it was already reached and, on a first run, only
+  once answers are connected; on a replay every step is clickable.
+- Footnote: "Everything here can be changed later in Settings." (first run) or
+  "Your current settings stay until you finish." (replay).
+
+**Main column:** a kicker "Stage N of 3", the stage title and description, the
+stage body, and a footer with the navigation buttons and a live status note.
+
+Footer buttons by stage and mode:
+
+| Button                    | Shown when                                  | Effect                                                                                                                             |
+| ------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| "Back"                    | Stage 2 or 3                                | Previous stage, draft kept                                                                                                         |
+| "Set up later"            | First run only, every stage                 | Closes the wizard and sets `hasCompletedOnboarding: true` so it stops reopening; `setupVersion` stays `0`; nothing else is written |
+| "Keep as is"              | Replay, stages 1–2                          | Drops that stage's draft changes (back to the saved values) and moves on                                                           |
+| "Cancel"                  | Replay, every stage                         | Closes; writes nothing                                                                                                             |
+| "Continue"                | Stages 1–2                                  | Next stage. On stage 1 it is disabled until answers are connected; stage 2 never blocks it                                         |
+| "Skip for now"            | Stage 3                                     | Saves the defaults, creates nothing, closes                                                                                        |
+| "Start with a quick call" | Stage 3                                     | Saves the defaults, closes, and hands Home the quick call as its selection                                                         |
+| "Create profile"          | Stage 3, enabled only with a non-empty name | Saves the defaults, then creates the profile; closes and hands Home the new profile                                                |
+
+The footer note under stage 1 reads "Choose one to continue.", "Finish
+connecting answers to continue." or "Answers connected. You can change this
+later."; under stage 2, "All set for a call." or "You can continue while this
+finishes. Start waits for real readiness."
+
+## Stage 1 — Access: "How would you like to use Yui?"
+
+Description: "Pick the setup effort you want, not a job title. You can change
+it anytime in Settings › Answers." (`answers-step.tsx`, `AnswersStep`).
+
+Two radio cards (`aria-label` "Where should answers run?"):
+
+1. **"Connect a provider key"** — "Gemini, OpenAI or Anthropic. Faster and better
+   with screens. Your question, transcript, notes and captures go to the
+   provider you pick." Tag: "Needs an API key".
+2. **"Answers on this Mac"** — "A local model. Nothing leaves your Mac. Slower,
+   and weaker at reading screenshots." Tag: "Private".
+
+On a first run neither is selected. A replay starts from the saved
+`reasoningMode` (`local-llama` → local, anything else → cloud).
+
+**Cloud selected:** a "Provider and model" select with one row per provider —
+"Claude Sonnet 5.5 · Anthropic", "GPT-6.1 Sol · OpenAI", "Gemini 3.8 Flash ·
+Google" (`CLOUD_PROVIDERS`; the model ids are `DEFAULT_ANTHROPIC_MODEL_ID`,
+`DEFAULT_OPENAI_MODEL_ID`, `DEFAULT_GEMINI_MODEL_ID` from
+`packages/overlay-core/src/reasoning-selection.ts`). Under it, the same API key
+row Settings uses (`features/settings/api-key-row.tsx`) for the chosen provider:
+"Paste your API key", "Save", "Remove", "Test", status "Set"/"Not set",
+"Testing…", "Works · \{model\}". Then the note "Your key is encrypted on this Mac
+and sent only to \{provider\}. It is saved as soon as you press Save, not when you
+finish setup." Switching provider remounts the row (draft and test verdict
+reset). The provider choice is kept apart from the cloud/local choice, so
+flipping to local and back does not forget it.
+
+**Local selected:** "Nothing to connect. The answer model downloads separately
+from transcription, and you can keep going while it does." Then a "Model"
+select listing every runnable catalog entry by id (`isRunnable`,
+`shared/models/llm-catalog.ts`), with a line of size and tier ("Light — for 8
+GB Macs", "Balanced — for 16 GB or more", "Heavy — for 24 GB or more; about
+twice as slow as Balanced") and, when the model is not on disk, the shared
+download panel (`features/models/llm-download-panel.tsx`). If the catalog has
+no runnable entry: "No local language model is available in this build."
+
+Always: "Confidential profiles always answer on this Mac, whatever you choose
+here."
+
+**"Answers connected"** means: cloud with a stored key for the selected provider
+(read live through the credentials API, re-read when the key row saves or
+removes), or local with a runnable catalog model chosen — the download may
+still be pending.
+
+## Stage 2 — Get ready: "Get ready for your first call"
+
+Description: "Yui uses your Mac’s defaults. Act only where something is
+missing." (`readiness-stage.tsx`, `ReadinessStage`). One list (`aria-label`
+"Readiness") of five rows, each with an icon, a title, a status with a coloured
+dot (tones: ok, warn, pending, off), a note and optional actions. Every status
+is read live from the OS or main, never from a saved preference.
+
+| Row                         | Status copy                                                                                                                                                                                                                                  | Note                                                                                                                                                                                                                                                                                                                                                          | Controls                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Microphone**              | "Checking…", "Not allowed yet", "Denied", "Not required on this platform", "Allowed · \{device\}", "Heard you · \{device\}"                                                                                                                  | "Your OS default input. Level is checked by listening, not by the device existing." or, when denied, "Yui can’t hear you until it is allowed. Open System Settings › Privacy › Microphone, then come back."                                                                                                                                                   | "Allow" and "Open System Settings" while not granted. Once granted: a "Microphone" select ("System default" plus every concrete input) and a 16-bar level meter (`aria-label` "Microphone level"). "Heard you" appears only after the meter saw a level on that device. If the meter cannot open the device: "Yui can’t open this microphone. Pick another one." |
+| **Call audio**              | Same permission words, suffixed with "Screen & System Audio Recording"; when granted, "Allowed · Screen & System Audio Recording"                                                                                                            | "Needed to hear the other side, even if you never take a screenshot. macOS asks you to quit and reopen Yui once." or, when denied, "Without it Yui hears only you. Allow Screen & System Audio Recording for Yui, reopen it, then confirm here." When granted, also "macOS may ask you to reopen Yui after allowing screen recording. Your progress is kept." | "Allow" / "Open System Settings" while not granted; a "Listen to" select: "Both" (first, the default), "Microphone only", "System audio only"                                                                                                                                                                                                                    |
+| **Screen context**          | The primary display's name (or "Primary display"); pending until the display list answers; the permission words appended when screen is not granted                                                                                          | "Captured only when you explicitly ask for a screenshot. Selecting a display captures nothing. Change it from the call rail."                                                                                                                                                                                                                                 | None — read-only, no setting written                                                                                                                                                                                                                                                                                                                             |
+| **On-device transcription** | "Checking this Mac…", "Not downloaded · \{size\}", "Preparing on-device transcription · \{received\}/\{total\}", "Ready · runs on this Mac", "Downloaded, but the engine is missing from this build"                                         | "One engine, no model to choose. Keep going while it downloads; Start waits for it."                                                                                                                                                                                                                                                                          | The shared download panel ("Download", "Cancel", progress, "Retry", checksum failure text) until ready; a "Technical details" disclosure listing Checkpoint `parakeet-tdt-0.6b-v3`, Engine "Parakeet", Size                                                                                                                                                      |
+| **Answers**                 | Cloud: "Checking…", "\{provider\} key · saved", "\{provider\} key · not saved". Local: "Answers on this Mac · model ready", "… · downloading \{received\}/\{total\}", "… · not downloaded", "… · model not found". Neither: "Not chosen yet" | The provider's model name, or the local model id                                                                                                                                                                                                                                                                                                              | "Change" → back to stage 1                                                                                                                                                                                                                                                                                                                                       |
+
+Below the list: "Transcription runs on your Mac. Cloud answers use relevant
+transcript text and any screenshots you choose to send. Setup only prepares
+capture: nothing is heard until you start a call."
+
+Behaviour rules:
+
+- The microphone meter waits for the device list before opening a stream, so
+  the default and the saved device are not both opened. It listens only while
+  the permission is granted and the audio mode is not "System audio only".
+- A saved microphone that is not plugged in shows as "System default" — the
+  same fallback capture itself makes at session start.
+- Downloads run in the main process and keep going when the person moves on or
+  closes the wizard. Saving neither starts nor waits for a download.
+
+## Stage 3 — First conversation: "What would you like help with?"
+
+Description: "Optional. Everything here can be changed later, and skipping it
+never invents a profile or sample history." (`conversation-stage.tsx`,
+`ConversationStage`). Two columns.
+
+Left column:
+
+- "What will Yui mostly help with?" — four toggle chips: "Team meetings and
+  projects", "Client conversations", "Interviews", "Something else, keep it
+  general". Note: "Suggests an assistant style and example names. It does not
+  decide your plan, your profession or where answers run."
+- "Is there a conversation you want to keep coming back to?" — a text field,
+  placeholder "Name the meeting, e.g. Weekly with Ana"; note "Becomes your first
+  profile. You can edit it later."; three example-name chips per use case (for
+  example "Product review", "Weekly sync", "Sprint planning" for team) that fill
+  the field.
+- A disclosure "How should Yui help in this conversation? · optional" opening a
+  textarea with placeholder "Who is in it, what you want from it, how short the
+  answers should be." and note "Stays with this profile. Change it anytime."
+
+Right column, the **style card** "Suggested assistant style" tagged
+"Illustrative": a fixed template per use case — "Developer", "Client partner",
+"Interview coach", "General" — each with a body paragraph, the note "Built from
+a fixed template; no model call. Using it copies the text into the
+instructions, where you can edit it.", and a "Use this" button that copies the
+body into the instructions field and opens it. Nothing here becomes a shared
+style entity (that is **Planned, not built**, ADR-0043).
+
+Below the columns, when a first call would still be blocked, a warning line in
+the order the code checks: "On-device transcription is not ready yet." →
+"Yui needs the Microphone permission to hear you." → "Call audio needs the
+Screen & System Audio Recording permission." → "Answers are not connected
+yet."; followed by "Creating a profile works now; the call unlocks when this is
+fixed." and a "Fix in Get ready" / "Fix in Access" button. It never disables the
+stage's own buttons: Home gates Start on the real state.
+
+## Data
+
+**Read live, never saved:** permission status (`permissions.check()`, re-read
+on window focus by `use-permission-statuses.ts`), the transcription checkpoint
+and engine state (`transcription.engines()`), language-model download state
+(`llmModels.list()`), whether a key is stored (`credentials.*HasKey()`), the
+display list, the microphone list.
+
+**Written only by a final action**, in one `settings:update` through
+`saveSetupDefaults` (`renderer/src/app/settings-store.ts`): `audioMode`,
+`transcriptionMode` (always `local-parakeet`), `reasoningMode`,
+`localReasoningModelId`, `microphoneDeviceId`, and `setupVersion:
+CURRENT_SETUP_VERSION`. These are _defaults for new calls_.
+
+**Written immediately, by their own buttons:** an API key (the moment "Save" is
+pressed — a credential, encrypted via `safeStorage`), and a model download.
+
+**Create profile** then calls `profiles.create({ name, instructions? })`. If
+that fails (for example a name whose slug collides with an existing profile),
+the wizard stays open with "Your settings were saved, but the profile could not
+be created: \{message\}". A failed settings write shows "Your setup could not be
+saved: \{message\}".
+
+**Handoff to Home:** a one-shot renderer store
+(`features/onboarding/setup-handoff.ts`) tells `BaseApp` to show Home and
+refresh its profile count, and Home to refresh its list and select the new
+profile or the quick call. It is renderer state only, never persisted.
+
+## States
+
+| State                       | Trigger                                                                           |
+| --------------------------- | --------------------------------------------------------------------------------- |
+| Stage 1 with nothing chosen | First run — Continue disabled                                                     |
+| Stage 1 connected           | Key stored for the selected provider, or a runnable local model chosen            |
+| Stage 2 pending rows        | A permission not yet answered, a download in progress                             |
+| Stage 2 all ready           | Both permissions granted, checkpoint on disk, engine present                      |
+| Stage 3 blocker line        | Any of the four readiness facts still false                                       |
+| Saving                      | Final action pressed; buttons disabled until the write returns                    |
+| Error                       | Settings write or profile creation failed; the wizard stays open with the message |
+
+## Platform notes
+
+| Behaviour                                                       | Mechanism today                                                                                                                                                                                                   | Porting note                                                                                                                                               |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Permission status is the OS's answer, never cached              | `systemPreferences.getMediaAccessStatus("microphone" / "screen")` on macOS (`main/permissions/permissions.ts`); Windows never gates screen, so it reads granted; other platforms read granted for both            | iOS: `AVCaptureDevice.authorizationStatus` for the microphone; there is no "screen and system audio" permission because the capability does not exist      |
+| "Allow" shows a prompt only when the OS still can               | macOS `askForMediaAccess("microphone")`; for screen, a 1×1 `desktopCapturer.getSources` call triggers the native dialog (there is no prompt API); once denied, the only recourse is the System Settings deep link | Same shape on iOS: one prompt, then Settings                                                                                                               |
+| "macOS asks you to quit and reopen Yui once"                    | Screen Recording grants apply on the next launch — an OS limitation                                                                                                                                               | macOS native too; not applicable elsewhere                                                                                                                 |
+| Microphone list excludes the `default`/`communications` aliases | `enumerateDevices` filtered in `features/capture/mic-capture.ts`; pinning an alias would silently follow the OS default                                                                                           | Native device enumeration exposes stable ids directly                                                                                                      |
+| The dialog is drawn inside the base app window                  | A React overlay, not an OS sheet                                                                                                                                                                                  | A native port can use a sheet or a full-screen flow; the three-stage structure and the "never write until a final action" rule are the product requirement |

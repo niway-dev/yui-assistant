@@ -1,184 +1,139 @@
 ---
-title: Choosing an engine
-description: Whisper against Parakeet — accuracy, latency, memory, integration cost, and what a provisional caption layer would buy.
+title: The transcription engine
+description: The one engine the app ships, Parakeet v3 through sherpa-onnx, why it won, how it is integrated, and what has not been measured.
 ---
 
-> **One engine since 2026-09-28 (ADR-0025).** Whisper was removed after the
-> 2026-09-26 measurement: Parakeet v3 scored **2.45% against 3.75%** on English
-> (LibriSpeech, 5,996 reference words) and **4.54% against 6.91%** on Spanish
-> (FLEURS, paired, 7,889 words), at roughly a third of the latency. Full record
-> in `docs/learning/2026-09-26-parakeet-v3-vs-whisper.md`.
->
-> Two caveats are recorded in the ADR rather than buried: Whisper's numbers were
-> measured **without** its Silero gate, so its error rate is a ceiling; and it
-> covered 99 languages against Parakeet's 25, which nothing has tested outside.
->
-> This page is kept as the comparison that decided it. Read it as history, not
-> as a description of what the app offers.
+The app ships **one transcription engine**: NVIDIA Parakeet TDT 0.6B **v3**
+(int8, 25 languages), run by the `sherpa-onnx-offline-websocket-server` child
+process. There is no engine picker with alternatives. The decision is ADR-0025;
+the checkpoint is ADR-0022; the confidence filter that replaced the speech gate
+is ADR-0023.
 
-The app ships **both** engines and asks which one a session should use
-(ADR-0017): Whisper on the capture card by default, Parakeet one click away,
-and Settings holding the default a new session inherits. This page is the
-evidence behind that choice.
+This page is the current reference for that engine. The comparison that decided
+it is summarised under [History](#history).
 
-## Two fixtures, two questions
+## What is implemented
 
-- **The owner's own voice** — one take, 3 min 31 s, reading a committed script
-  with deliberate typing and knocking. It is the product's real input: one
-  accent, one room, one microphone.
-- **LibriSpeech `test-clean`** — 300 utterances, 40 native speakers,
-  36.5 minutes, exact reference transcripts. It removes reader error and is
-  what these models publish numbers against. It is also audiobook speech in a
-  quiet room, which no meeting resembles.
+| Fact                 | Value                                                             | Source                                                              |
+| -------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Engine               | sherpa-onnx `v1.13.8`, offline websocket server, 4 work threads   | `src/main/transcription/sherpa-process.ts`                          |
+| Checkpoint           | `parakeet-tdt-0.6b-v3-int8`, 4 files, 670 MB, pinned by SHA-256   | `src/shared/models/parakeet-catalog.json`                           |
+| Transcription modes  | `local-parakeet` (implemented), `gemini-live` (listed, not built) | `TRANSCRIPTION_MODES`, `IMPLEMENTED_TRANSCRIPTION_MODES` in `ai.ts` |
+| Retired mode         | `local-whisper`, migrated to `local-parakeet` when read from disk | `migrateTranscriptionMode` in `reasoning-selection.ts`              |
+| Language             | Never forced; the transducer decodes whatever it hears among 25   | `sherpa-transcription.ts`                                           |
+| Per-token confidence | Parsed from `ys_log_probs` and used by the confidence filter      | `transcript-filter.ts`, [Invented text](/desktop/invented-text)     |
 
-Both engines received **the same segments**, cut by the app's own VAD. A
-whole-file benchmark was rejected: the app never sends a whole file.
+Details that are easy to get wrong:
 
-## Results
+- **`gemini-live` is only a value.** It exists on the preference axis (D14).
+  `engines.ts` has no adapter for it, Home renders it disabled ("not built"),
+  Settings disables it, and main refuses to start a session with it. Asking for it
+  in `engines.ts` is a programming error, never a silent fallback to local.
+- **`local-whisper` is not a mode any more.** A `settings.json` or session record
+  written before ADR-0025 may still contain it. It is kept in
+  `RETIRED_TRANSCRIPTION_MODES` so a stored value is recognised rather than
+  treated as corruption, and `migrateTranscriptionMode` maps it to
+  `local-parakeet`. A past session's history still shows what it was recorded with.
+- **The engine still sits behind a seam.** `TranscriptionEngine` in
+  `src/main/transcription/engines.ts` is one implementation behind an interface,
+  deliberately: it is what allowed a checkpoint swap and what a replacement would
+  arrive through.
+- **The engine does not report a language.** The transducer has no language
+  argument and returns `"lang"` empty, so the app records no detected language.
+  Home therefore shows "Automatic" for the spoken-language row, because the
+  option is marked `detectsLanguage` (`shared/models/transcription-options.ts`),
+  rather than claiming a lock the engine does not honour.
 
-|                                        | Whisper large-v3-turbo | Parakeet TDT 0.6B v2 (int8)               |
-| -------------------------------------- | ---------------------- | ----------------------------------------- |
-| WER, LibriSpeech (300)                 | 3.60%                  | **1.73%**                                 |
-| Substitutions / deletions / insertions | 147 / 34 / 35          | **81 / 14 / 9**                           |
-| WER, owner's voice                     | 12.72%                 | 12.72%                                    |
-| Latency p50 / p95, per segment         | 950 / 1224 ms          | **195 / 544 ms**                          |
-| Peak RSS                               | 1.65 GB                | **1.21 GB**                               |
-| Weights on disk                        | 1.62 GB                | **0.63 GB**                               |
-| Hardware                               | GPU (Metal)            | **CPU only**                              |
-| Languages                              | 99                     | English only (this build ships v3, below) |
-| Per-token confidence                   | no                     | **yes**                                   |
+## Installing and choosing it
 
-**These numbers are v2's.** The app now installs
-`parakeet-tdt-0.6b-v3-int8`, the 25-language checkpoint, because v2 could not
-hear Spanish at all and no setting could add it. Same architecture, same
-sherpa-onnx v1.13.8 sidecar, same `nemo_transducer` decoding — only the four
-model files changed. **v3 has not been re-benchmarked**, so treat every row
-above as v2's measurement and not a promise about what runs today. Whisper
-stays installed and selectable for exactly that reason.
+Weights are downloaded inside the app and checksum-verified; the engine binary
+ships inside the signed app (ADR-0024) or, in development, comes from
+`bun run setup:local` ([Setting up a machine](/desktop/setting-up-a-machine)).
 
-What _was_ checked on v3 is a smoke test, not a benchmark — two reference clips
-through the app's own sidecar and `TranscriptionPort`, on an Apple M4 Pro:
+**Settings, Transcription group.** `TranscriptionEngineSection`
+(`renderer/src/features/settings/transcription-engine-section.tsx`) lists the
+available engine as "Local model (Parakeet)" with its size and language
+coverage. While the checkpoint is missing, the option is disabled and a download
+panel sits right under it with size, progress and cancel
+(`features/models/llm-download-panel.tsx`). When the engine binary itself is
+missing, the panel says so instead of offering a download that could not help.
+This section is not disabled during a session, because the running session
+captured its engine at start and cannot be changed underneath.
 
-|         | Fixture                   | Latency | Transcript                                                                               |
-| ------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------- |
-| English | `test_wavs/en.wav`, 3.8 s | 141 ms  | "Ask not what your country can do for you, ask what you can do for your country."        |
-| Spanish | `test_wavs/es.wav`, 5.3 s | 181 ms  | "No preguntes qué puede hacer tu país por ti, pregunta qué puedes hacer tú por tu país." |
+**Home** shows the same choice as a select for the session about to start, with
+the same download panel, and refuses to start while the checkpoint is missing.
 
-Both exact, with accents, punctuation and capitalization; the sidecar was ready
-in 932 ms and tore down clean. Two clips of clear studio speech prove the wiring
-and the tokenizer, and nothing about accent, crosstalk or Spanglish.
-`"lang"` came back **empty** on both — the engine reports no detected language,
-which is why the app records none.
-
-**The tie on the owner's voice is a fact about the fixture, not the engines.**
-The owner misread parts of the script ("Do you not think" for "I do not
-think"), and both engines transcribed the misreads faithfully. That is exactly
-why the second fixture exists.
-
-### While the reasoning model is working
-
-A session runs Qwen at the same time, holding the GPU and about 3.1 GB. On 60
-utterances, idle versus a `llama-server` generating continuously:
-
-|     | Whisper idle | Whisper busy | Parakeet idle | Parakeet busy |
-| --- | ------------ | ------------ | ------------- | ------------- |
-| p50 | 1000 ms      | 1472 ms      | **155 ms**    | **195 ms**    |
-| p95 | 1516 ms      | 2190 ms      | **414 ms**    | **440 ms**    |
-
-Both slow down; Whisper's median grows 47% against Parakeet's 26%. Accuracy is
-unaffected either way.
-
-## Choosing one
-
-The control is on Home, in the session card, and lists **engine and model
-together** — `Whisper small.en`, `Whisper large-v3-turbo`, `Parakeet
-parakeet-tdt-0.6b-v3` — each with its size and language coverage, because
-"Whisper" alone does not say whether a session hears 99 languages or only
-English. The choice belongs to the session that is about to start — captured when the engine starts, so a running session
-keeps the engine it began with. An option whose runtime is missing still appears, marked
-"not installed", because the app cannot fetch a binary itself (ADR-0012
-Stage 2) and hiding the choice would hide the gap. The spoken-language row
-follows the chosen engine, and the two engines differ in kind: Whisper is
-_told_ a language (the app pins English — `TRANSCRIPTION_LANGUAGE`, because
-per-segment `auto` misread short clips), while the Parakeet transducer takes no
-language argument at all and decodes whatever it hears among its 25. For
-Parakeet the row therefore reads "Automatic" and says so, rather than claiming
-a lock the engine does not honour.
-
-Which engine actually ran is in the log, once per session:
+Which engine and checkpoint ran is in the log, once per engine generation:
 
 ```json
-{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"large-v3-turbo","vad":false}}
+{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"parakeet-tdt-0.6b-v3-int8","generation":1}}
 ```
 
-That line exists because a session once looked like a test of Parakeet and was
-really Whisper — the environment-variable switch it used never survived
-Turbo's strict environment mode.
+(Illustrative values.) That line exists because a session once looked like a
+test of one engine and was really the other.
 
-## Integration: a child process, like today
+## Integration: a child process
 
-The obvious shortcut — loading sherpa-onnx as a library inside Electron — does
-not work. The N-API addon fails with `External buffers are not allowed` on
-Electron 44.1.1, and `utilityProcess` runs the same Node.
+Loading sherpa-onnx as a library inside Electron does not work: the N-API addon
+fails with `External buffers are not allowed` on Electron 44.1.1, and
+`utilityProcess` runs the same Node. So the engine is spawned, awaited for
+readiness, fed audio and reaped on quit, exactly like `llama-server`. The service
+that drives it did not change when the engines were swapped, which is the
+strongest evidence the port abstraction holds
+(`packages/overlay-core/src/transcription-port.ts`).
 
-That is not a blocker, because it is the architecture the app already has.
-`sherpa-onnx-offline-websocket-server` is the counterpart of `whisper-server`:
-spawn it, wait for readiness, send audio, reap it on quit. A prototype behind
-`INVISIBLE_STT_ENGINE=parakeet` does exactly that, and
-**`transcription-service.ts` did not change at all** — the strongest evidence
-that the port abstraction holds.
+Properties of the server that shape the code:
 
-Rough edges found by running it, not by reading about it:
+- It **exits** on a malformed payload instead of rejecting it, so an exit is
+  treated as the engine dying, and the supervisor never retries one bad segment
+  into a crash loop (ADR-0036).
+- It has **no health endpoint**; readiness is a real decode of 100 ms of silence.
+- It runs with **4 work threads**. Two (the upstream example) measured a 278 ms
+  median segment on an M5 Pro, four measured 84 ms (`sherpa-process.ts`).
 
-- The server **exits** on a malformed payload instead of rejecting it, so a
-  caller must treat an exit as the engine dying.
-- It has **no health endpoint**; readiness is a real decode of 100 ms of
-  silence.
-- It defaults to **2 work threads** in upstream's example, which put the median
-  segment at 278 ms; **4 threads** put it at 84 ms.
-- It writes `log.txt` into its working directory unless `--log-file` says
-  otherwise.
-
-## What a fast engine unlocks: provisional captions
-
-The 560 ms silence window is most of what a person waits for, and shortening it
-costs accuracy ([the pipeline](/desktop/transcription-pipeline) has the table).
-A provisional layer avoids that trade entirely: leave segmentation alone, and
-re-decode the _open_ segment every few hundred milliseconds, shown greyed until
-the confirmed text replaces it.
-
-Measured over the 24 segments longer than 2 s:
-
-| Refresh | First grey text | Decode p50 | Words revised | Last grey vs confirmed |
-| ------- | --------------- | ---------- | ------------- | ---------------------- |
-| 400 ms  | **400 ms**      | 101 ms     | 16.4%         | 15.4%                  |
-| 600 ms  | 600 ms          | 102 ms     | 13.0%         | 14.2%                  |
-
-The cost is CPU — about 100 ms per refresh per open channel — and no accuracy
-at all: the confirmed transcript is byte-for-byte what it is today.
-**Whisper could not afford this**: its own decode, 858 ms, is longer than the
-refresh interval.
+Orphaned engine children from a previous launch are reaped before a new run
+spawns its own (`engine-record.ts`; ADR-0036).
 
 ## What is not settled
 
-- No meeting audio was tested: both fixtures are one speaker at a time,
+- **No meeting audio was tested.** The measurements used one speaker at a time,
   without crosstalk or room noise.
-- **v3's quality is unmeasured.** It was adopted for language coverage, not on
-  evidence that it beats v2 on English or Whisper on Spanish. The benchmark
-  above is v2's, and nothing has replayed it against v3 — in particular no
-  Spanish, mixed-language or technical-vocabulary fixture exists yet. Whisper
-  remains the Spanish path of record until that measurement exists.
-- **Parakeet's language is never forced.** The transducer has no language
-  argument, so a Spanish speaker with strong English terms may get either, and
-  a language outside its 25 comes back as confident nonsense rather than an
-  error. The app records no detected language, because the engine reports none.
-- **Parakeet's install is not checksum-pinned**, unlike Whisper's and
-  Silero's: it unpacks a prebuilt release archive. ADR-0017 records this as
-  the gap to close before a packaged release.
-- Parakeet spells numbers out ("two point seven point three") where Whisper
-  writes digits; nothing normalizes that yet.
-- Its per-token confidence is parsed and thrown away — D25's real confidence
-  rule is a change of its own.
+- **Spanish-with-English-terms and technical vocabulary** have no fixture. A
+  language outside the 25 comes back as confident nonsense rather than an error.
+- **Numbers**: Parakeet spells them out ("two point seven") where Whisper wrote
+  digits; nothing normalizes that.
+- **The release archive is not checksum-pinned** (the weights are). ADR-0017
+  records this as the gap to close before a packaged release.
+- **The confidence threshold (-0.3) was set on twelve English clips.** Spanish
+  scored closer to it. `tools/stt-bench/gate-report.ts` exists to measure it, and
+  the transcription-reliability spec (D11) forbids moving it until it is
+  measured on Spanish.
+- **No provisional ("grey") captions.** They are not built; the transcript
+  commits closed segments only. The idea is recorded in
+  `docs/specs/2026-09-04-provisional-live-captions-roadmap.md`.
 
-Full write-up: `docs/learning/2026-09-22-streaming-stt-spike.md`; the decision
-and its consequences: `docs/adr/0017-two-local-transcription-engines.md`.
+## History
+
+Until 2026-09-28 the app shipped two engines and asked which a session should use
+(ADR-0017): Whisper large-v3-turbo through whisper.cpp, and Parakeet. ADR-0025
+removed Whisper after the 2026-09-26 measurement
+(`docs/learning/2026-09-26-parakeet-v3-vs-whisper.md`):
+
+| Corpus                                | Whisper turbo | Parakeet v3 |
+| ------------------------------------- | ------------- | ----------- |
+| LibriSpeech, English (5,996 words)    | 3.75%         | **2.45%**   |
+| FLEURS, Spanish (paired, 7,889 words) | 6.91%         | **4.54%**   |
+| Median latency per segment            | ~1150 ms      | **~230 ms** |
+
+Two caveats are recorded in the ADR rather than buried. Whisper was measured
+without its Silero gate, so its error rate is a ceiling. And Whisper covered 99
+languages against Parakeet's 25, which nothing tested outside the two languages
+above.
+
+Earlier steps: ADR-0017 added Parakeet on the English-only v2 checkpoint
+(1.73% against Whisper's 3.60% on LibriSpeech, 195 against 950 ms median),
+ADR-0022 moved it to the 25-language v3 checkpoint because v2 could not hear
+Spanish, and ADR-0023 gave it its own speech gate from per-token confidence.
+Full records: `docs/learning/2026-09-22-streaming-stt-spike.md` and
+`docs/learning/2026-09-26-parakeet-v3-vs-whisper.md`. The tools that produced the
+numbers are in [Measuring transcription](/desktop/measuring-transcription).

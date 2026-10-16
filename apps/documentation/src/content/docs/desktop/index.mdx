@@ -3,30 +3,45 @@ title: The desktop overlay
 description: What the overlay app is, how a session flows through it, and where each part is documented.
 ---
 
-> **Updated 2026-09-28 (ADR-0025).** Whisper was removed; Parakeet is the only
-> transcription engine.
+`apps/desktop` is the product being built (shipped under the display name Yui,
+ADR-0028): a desktop overlay that listens to a live conversation, keeps a
+transcript, and answers questions about it. Transcription always runs on the
+machine; answers run locally or with a cloud provider the person chose.
 
-`apps/desktop` is the product being built: a desktop overlay that listens to a
-live conversation, keeps a transcript, and answers questions about it without
-anything leaving the machine. It shares no code with the Hono pattern the rest
-of this site documents — those apps are the template it was scaffolded from,
-kept inert on purpose.
+It shares no code with the Hono pattern the rest of this site documents. Those
+apps are the template it was scaffolded from. `apps/web-hono` is no longer inert:
+it also serves the public landing site (ADR-0029), but it is still unrelated to
+the overlay and is not part of the overlay's `verify` gate.
 
-## Everything is local
+For the journey a person takes, from first launch to the end of a session, read
+[App flow: onboarding to end of session](/desktop/flow/).
 
-Both models run as child processes of the app, on the same machine:
+## What runs where
 
-| Concern          | Engine                                  | Weights                      |
-| ---------------- | --------------------------------------- | ---------------------------- |
-| Transcription    | whisper.cpp `v1.9.2` (`whisper-server`) | `large-v3-turbo`, 1.62 GB    |
-| Speech detection | Silero VAD, inside whisper-server       | `ggml-silero-v5.1.2`, 885 KB |
-| Reasoning        | llama.cpp `b10865` (`llama-server`)     | Qwen3.5 Q4_K_M, three tiers  |
+| Concern       | Engine                                                          | Weights                                         |
+| ------------- | --------------------------------------------------------------- | ----------------------------------------------- |
+| Transcription | sherpa-onnx `v1.13.8` offline websocket server, a child process | Parakeet TDT 0.6B v3 int8, 670 MB, 25 languages |
+| Local answers | llama.cpp `b10865` (`llama-server`), a child process            | Qwen3.5 2B / 4B / 9B or Phi-3.5 mini, Q4_K_M    |
+| Cloud answers | Gemini, OpenAI or Anthropic, with the person's own API key      | none                                            |
 
-Neither the engine binaries nor the weights ship inside the app. They are
-installed into the app's data directory by a setup script and verified by
-checksum, and the app reports honestly when one is missing instead of
-pretending to record. The one exception to "local": a session can use Gemini
-for answers if a key is configured, chosen per session on Home.
+Sources: `apps/desktop/src/main/transcription/sherpa-process.ts`,
+`apps/desktop/src/main/transcription/runtime-locator.ts`,
+`apps/desktop/src/shared/models/{parakeet,llm}-catalog.json`.
+
+- **Transcription has one engine** (ADR-0025). The second value on the
+  transcription axis, `gemini-live`, is listed but not built: Home shows it
+  disabled and main refuses it.
+- **Answers have four modes**: `gemini`, `openai`, `anthropic` and
+  `local-llama` (`packages/overlay-core/src/reasoning-selection.ts`; ADR-0030,
+  ADR-0031). The mode the person chose is the only provider called; there is no
+  fallback from one provider to another (ADR-0038). The default is `local-llama`.
+- **Engines ship inside the signed app, weights do not** (ADR-0024). The app
+  looks for its bundled `engines/` directory first and falls back to
+  `userData/runtimes/` for development installs. Weights are downloaded into
+  `userData/models/`, from Home or Settings, and verified by checksum. The app
+  reports honestly when one is missing instead of pretending to record. The
+  packaged path has been built unsigned only; ADR-0024 records that a signed
+  build is unverified.
 
 ## How a session flows
 
@@ -36,36 +51,42 @@ flowchart LR
   sys[System audio] --> worklet
   worklet[AudioWorklet<br/>20 ms frames, 16 kHz mono] --> vad
   vad[RMS VAD<br/>closes a segment after<br/>560 ms of silence] --> service
-  service[TranscriptionService<br/>one queue, one request in flight] --> engine
-  engine[whisper-server<br/>Silero gate] --> filters
-  filters[Echo + hallucination filters] --> thread
-  thread[(events.jsonl<br/>the transcript)] --> ask
-  ask[Ask → Qwen or Gemini] --> answer[Answer in the panel]
+  service[TranscriptionService<br/>one queue, one request in flight,<br/>supervised engine] --> engine
+  engine[sherpa-onnx<br/>Parakeet v3] --> filters
+  filters[Confidence, junk and echo filters] --> thread
+  thread[(events.jsonl<br/>speech and gap events)] --> ask
+  ask[Ask → Gemini, OpenAI,<br/>Anthropic or local Qwen] --> answer[Answer in the panel]
 ```
 
-Two things about that diagram carry most of the product's behaviour:
+Three things about that diagram carry most of the product's behaviour:
 
 - **The labels come from the channel, not from recognising voices.** Whatever
   arrives on the microphone is `me`; whatever arrives from system audio is
-  `them`. Telling two people apart inside `them` is a separate, unbuilt thing.
+  `them`. Telling two people apart inside `them` is not built.
 - **A segment is a unit of silence, not of meaning.** Nothing reaches the
   engine until the speaker pauses for 560 ms (or talks for 12 s straight), so
-  that pause is most of what a person waits for — not the engine.
+  that pause is most of what a person waits for, not the engine.
+- **Lost audio is recorded, not hidden.** When the engine or an input fails, the
+  app shows a health state and writes a `gap` event into the transcript, so a
+  silence in the record is never mistaken for nobody speaking (ADR-0035,
+  ADR-0037).
 
 ## Where things are documented
 
-This section explains the transcription pipeline in depth:
-
+- [App flow: onboarding to end of session](/desktop/flow/) — the whole journey a
+  person takes through the app.
 - [Setting up a machine](/desktop/setting-up-a-machine) — what to install, in
   what order, and what each piece costs in disk.
 - [The transcription pipeline](/desktop/transcription-pipeline) — every stage,
-  with the file that implements it.
+  with the file that implements it, including health and recovery.
 - [Invented text](/desktop/invented-text) — why an engine writes "Thank you."
-  over a keyboard, and what was done about it.
-- [Choosing an engine](/desktop/transcription-engines) — Whisper against
-  Parakeet, measured.
+  over a keyboard, and the confidence filter that handles it now.
+- [The transcription engine](/desktop/transcription-engines) — Parakeet v3, why
+  it is the only engine, and what is still unmeasured.
 - [Measuring transcription](/desktop/measuring-transcription) — the tools, so a
   claim can be re-checked instead of believed.
+- [What the app remembers](/desktop/settings-and-memory) — who owns each
+  setting and what a running session freezes.
 
 In the repository, and authoritative when they disagree with this site:
 

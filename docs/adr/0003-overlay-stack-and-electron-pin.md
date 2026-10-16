@@ -1,7 +1,9 @@
 # ADR 0003 — Stack and Electron pin for the desktop overlay product
 
 - **Status:** accepted. Superseded in part by ADR-0029 (the "`apps/web-hono` stays inert"
-  clause only — `apps/web-hono` now serves Yui's public landing site).
+  clause only — `apps/web-hono` now serves Yui's public landing site). Two other
+  statements are stale; see the 2026-10-16 amendment.
+- **Superseded in part by:** ADR-0029 (web-hono clause); ADR-0020 / ADR-0021 (CI shape)
 - **Date:** 2026-09-03
 - **Applies to:** the desktop overlay product (Phases 0–12 of `docs/execution-plan.md`)
 
@@ -131,3 +133,17 @@ sqlite-todo.repository.*`, `src/main/ipc/todos.ipc.ts`, the renderer's `todos`
   product's CI, or stay fully separate.
 - A second local-first Electron/desktop product appearing in this workspace —
   re-open the "extract a shared package" question this ADR declines to answer now.
+
+## Amendment (2026-10-16): TanStack AI and the CI matrix
+
+- **TanStack AI is no longer "not now".** `apps/desktop/package.json` pins
+  `@tanstack/ai` `0.64.1`, `@tanstack/ai-anthropic` `0.19.4` and
+  `@tanstack/ai-openai` `0.26.0`; the providers live in `apps/desktop/src/main/ai/`
+  (see ADR-0030 and ADR-0031). The non-goal about deciding the exact version and
+  adapters was resolved in Phase 8.
+- **There is no per-OS CI matrix.** `.github/workflows/ci-desktop.yml` runs one
+  `ubuntu-latest` job (`bun run test`, then the Playwright smoke), only on push to
+  `main` and `desktop-v*` tags. The decision and its reversal condition are in
+  ADR-0020 and ADR-0021: Windows/Linux product legs return only when that platform
+  work starts. macOS is used only for signing in `release-desktop.yml`.
+- The `apps/web-hono` inert clause is superseded by ADR-0029, as the status says.

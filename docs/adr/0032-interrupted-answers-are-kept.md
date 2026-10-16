@@ -1,8 +1,10 @@
 # ADR 0032 — An interrupted answer is kept, and recorded as interrupted
 
-- **Status:** proposed (2026-10-13). The product owner made the decision ("the text
-  already shown is kept"); this ADR records it and the shape chosen for it. **Not
-  implemented**: on `origin/main` (337c062) a partial answer is discarded.
+- **Status:** accepted; implemented (answer-stream reliability PRs, see
+  `docs/progress.md`). The product owner made the decision ("the text already
+  shown is kept"). `ask-session.ts` now writes an `interrupted` outcome
+  (`{ kind: "interrupted", phase: "answer", cause }`) holding the text that was
+  on screen. Not verified live.
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-answer-stream-reliability.md` (items D1, D7).
 - **Amends:** the persistence contract in `apps/desktop/src/main/ai/ask-session.ts`'s
@@ -93,3 +95,10 @@ the screen, and from the session record, is worse than showing it with a clear
   rule for interrupted ones.
 - Interrupted rows turn out to be noise in practice (for example, most of them are
   a few words long), which would argue for a minimum length before keeping one.
+
+## Amendment (2026-10-16): implemented
+
+The "discarded on `origin/main` (337c062)" description in Context was true
+only before the answer-stream PRs. Today `apps/desktop/src/main/ai/ask-session.ts`
+persists an interrupted answer with its partial text and an `interrupted`
+`AskOutcomeKind`.

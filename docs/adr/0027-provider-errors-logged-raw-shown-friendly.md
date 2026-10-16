@@ -1,7 +1,7 @@
 # ADR 0027 — A provider error is logged raw before it is made friendly
 
-- **Status:** accepted by the product owner (2026-09-29). **Implemented in the working
-  tree, not yet committed**. Verified live: the log records written on 2026-09-28
+- **Status:** accepted by the product owner (2026-09-29). **Implemented** (committed; the
+  working-tree wording was written before the commit). Verified live: the log records written on 2026-09-28
   carry the provider's real error (see Context).
 - **Date:** 2026-09-29 (incident 2026-09-25)
 - **Amends:** ADR-0013 (structured local logging). This ADR closes a gap between

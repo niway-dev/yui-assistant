@@ -7,6 +7,9 @@
   amendment is verified by unit tests and type checks, and live by the product
   owner: on 2026-09-29 the Settings **Test** button answered on
   `gemini-3.5-flash` with the same key that got `503`s from `gemini-3.8-flash`.
+- **Superseded in part by:** ADR-0039 (2026-10-13): the default is `gemini-3.8-flash` again and
+  the only fallback is `gemini-3.5-flash-lite`; the chain and default in the amendments below
+  describe the history, not the code today.
 - **Date:** 2026-09-29 (the `404` on 2026-09-25; the `503`s recorded 2026-09-28 and 2026-09-29)
 - **Amends:** D9, the shipped default-model choice that
   `packages/overlay-core/src/reasoning-selection.ts` cites for
@@ -253,3 +256,12 @@ NOT_FOUND` from the Test button, or a `gemini.chatStream` error record naming
 - `gemini-3.8-flash` turns out to be persistently overloaded (the `503`s of
   2026-09-28, ADR-0027) rather than briefly. That would make a different default
   worth choosing on availability alone.
+
+## Amendment (2026-10-16): the default and chain in this ADR are no longer current
+
+ADR-0039 moved the default back to `gemini-3.8-flash` and shrank the chain to
+`gemini-3.8-flash -> gemini-3.5-flash-lite`. The code is
+`DEFAULT_GEMINI_MODEL_ID` and `GEMINI_FALLBACK_MODEL_IDS` in
+`packages/overlay-core/src/reasoning-selection.ts`. The thinking-knob rule
+(`thinkingLevel` for Gemini 3 models) still holds. The per-model waits and the
+Explain effort are further amended by ADR-0040, which is not implemented.

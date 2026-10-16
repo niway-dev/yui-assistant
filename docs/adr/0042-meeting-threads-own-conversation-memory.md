@@ -1,6 +1,7 @@
 # ADR 0042 — A meeting thread owns conversation memory, as a folder of markdown
 
-- **Status:** proposed (design PR `design: meeting threads and assistant styles`); not implemented.
+- **Status:** proposed; design only, not implemented (no code as of 2026-10-16). See
+  `docs/specs/2026-10-16-meeting-threads-design.md` and `docs/plans/2026-10-16-meeting-threads.md`.
 - **Date:** 2026-10-16
 - **Spec:** `docs/specs/2026-10-16-meeting-threads-design.md`. **Builds on:** ADR-0019 (a digest resolves against its own session), ADR-0028 (`userData` is pinned). **Related:** ADR-0043, ADR-0044, ADR-0045.
 

@@ -4,6 +4,7 @@
   manera nativa… mantenemos ambos… en el home con un switch"); implemented on
   `feat/transcription-engine-choice`.
 - **Date:** 2026-09-22
+- **Status update (2026-10-16):** superseded by ADR-0025; only one engine (Parakeet) exists in code.
 - **Amended by:** ADR-0022 — the engine now installs the v3 multilingual
   checkpoint, so "English only" below describes v2, not what ships.
 - **Superseded 2026-09-28 by [ADR-0025](./0025-one-transcription-engine.md).**

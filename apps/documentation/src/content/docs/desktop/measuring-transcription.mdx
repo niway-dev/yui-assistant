@@ -3,10 +3,6 @@ title: Measuring transcription
 description: How to re-check any claim on this site — the fixtures, the tools, the metrics, and what each one hides.
 ---
 
-> **Whisper was removed on 2026-09-28 (ADR-0025).** The `whisper` arm of
-> `stt-bench` and its `--no-vad` control arm are gone with it; the commands
-> below that name them no longer work. Everything about Parakeet still does.
-
 Every number in this section came from `tools/stt-bench/`, and every one of
 them can be produced again. That is the point: a claim about transcription
 quality that cannot be re-run is an opinion with a table around it.
@@ -42,19 +38,23 @@ from it has an exact ground truth.
 # Cut a recording the way the app would
 bun tools/stt-bench/segment.ts tools/stt-bench/fixtures/own-voice.wav .stt-bench/own
 
-# Both engines over the same segments
-tools/stt-bench/engines.sh start whisper
-bun tools/stt-bench/run-whisper.ts .stt-bench/own --port 18095 > .stt-bench/own-whisper.jsonl
+# Run the engine over the segments
 tools/stt-bench/engines.sh start parakeet
 bun tools/stt-bench/run-parakeet.ts .stt-bench/own > .stt-bench/own-parakeet.jsonl
 tools/stt-bench/engines.sh stop all
 
-# Score them
-bun tools/stt-bench/score.ts .stt-bench/own-whisper.jsonl \
+# Score the result
+bun tools/stt-bench/score.ts .stt-bench/own-parakeet.jsonl \
   tools/stt-bench/fixtures/reference.txt --tail-from 182000
 ```
 
-`engines.sh` starts throwaway servers on spare ports, reading the binaries and
+`own-voice.wav` is not committed (see above): record it yourself from
+`fixtures/monologue-script.md`. There is only one engine since ADR-0025, so a
+run compares a checkpoint or a setting against an earlier run, not two engines.
+`engines.sh start parakeet --parakeet-model-dir <name>` starts a second
+checkpoint on another port for that purpose.
+
+`engines.sh` starts a throwaway sherpa-onnx server on a spare port, reading the binaries and
 weights the app installed. It never writes into the app's data directory and
 never touches a running session.
 
@@ -69,8 +69,9 @@ never touches a running session.
 | **Tail words**        | Words produced over audio known to be silent       | Every one is invented, by definition                          |
 
 Numbers are normalized before scoring: digits become words on both sides
-("14" ↔ "fourteen"), because one engine writes digits and the other spells them
-out, and without that the score would measure formatting rather than hearing.
+("14" ↔ "fourteen"), because a reference may write digits where the engine spells
+them out (Parakeet does), and without that the score would measure formatting
+rather than hearing.
 
 ## Other questions the tools answer
 
@@ -80,6 +81,10 @@ out, and without that the score would measure formatting rather than hearing.
 - **What would live captions cost?** `provisional-probe.ts` re-decodes an open
   segment every N ms and reports first-text latency, decode cost, and how many
   already-shown words change.
+- **Is the confidence gate dropping real speech?** `gate-report.ts` takes a
+  results file and its reference, reports false drops, the score distribution, a
+  threshold sweep and a noise arm. The 2026-10-13 reliability spec (D11) requires
+  this on Spanish before the -0.3 threshold moves.
 - **Is a VAD threshold worth changing?** `segment.ts` takes `--silence-ms`,
   `--pre-roll-ms` and `--max-seconds`, so the same recording can be re-cut and
   re-scored.

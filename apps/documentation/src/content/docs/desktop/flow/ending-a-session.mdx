@@ -1,0 +1,185 @@
+---
+title: Ending a session
+description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History and the retry controls — and how the app returns to Home.
+---
+
+Ending is the one rail action that cannot be undone, so it asks first; closing
+is instant and never waits on a model; the summary runs afterwards in the
+background and reports where it landed.
+
+## The confirmation
+
+`features/widget/widget.tsx`, `EndConfirm`. Pressing **"End session"** replaces
+the button, in place, with an inline block (the rail grows to fit; no dialog
+window): title "End this session?", text "Transcription stops and Yui saves the
+transcript to History.", and — only while segments are still being
+transcribed — "Stop waits up to 3 seconds for unfinished transcription;
+anything still pending is marked as missing." Buttons: **"Keep going"**
+(focused, so a stray Enter cancels; Esc cancels too) and **"End session"**.
+From the slim rail, End first expands the rail and opens the same block; "Keep
+going" returns it to slim. The button's accessible name carries the pending
+count: "End session (\{count\} processing)". There is no global end-session
+shortcut.
+
+## The close, step by step
+
+Renderer `use-session-capture.ts` (`stop`) → `session:close`
+(`main/ipc/session.ipc.ts`) → `SessionManager.closeSession`
+(`main/session/session-manager.ts`).
+
+1. **Flush.** The rail's window stops capture with `flush: true`: the open audio
+   is submitted to the engine and acknowledged **before** the close IPC, so the
+   last words reach main while the run is still valid. The rail shows "Saving
+   the last words…".
+2. **Abort in-flight work** (`onClosing`): every recap is aborted; every Ask is
+   aborted with reason `session-closed` and given up to **1 s** to write its
+   row (an answer the provider already finished is still saved; one still
+   streaming is written as interrupted — ADR-0032/0033).
+3. **Drain.** Main waits up to **3 s** (`STOP_DRAIN_MS`) for the queued segments
+   to be transcribed. Anything still pending after that is written as a `gap`
+   event with reason `session-closed` — recorded as missing, never silently
+   dropped (ADR-0037). Then the engine run is invalidated so no late result can
+   land in a closed session.
+4. **Durable close** (`session-store.ts`, `closeSession`): `session.json` gets
+   `endedAt` and `digest.status: "pending"` (the mark a crash would leave for
+   the next launch to find); `transcript.md` is regenerated from the whole
+   event log (a derived, human-readable file nothing ever reads back). Closing
+   an already-closed session is refused, so a completed digest can never be
+   reset by a second close.
+5. **Broadcast** `session:changed` with `null`; `onClosed` clears the session's
+   display pick, closes any open rail menu, and the router hides the panel,
+   shows the base app, relists the app in the switcher, and keeps the rail up
+   for 3 s.
+6. **Digest, detached.** `runDigestDetached` starts the summary and is not
+   awaited: `session:close` returns the instant the disk work is done (D24).
+
+## The "Session ended" card
+
+`use-session-ended.ts`, `EndedCard`. For `SESSION_ENDED_CARD_MS` (3 s) the rail
+shows Yui, "Session ended", the elapsed time frozen at the last reading, and
+"Transcript saved to History. Yui adds a summary there when it is ready." A
+slim rail comes up expanded for the card and returns to slim after. It follows
+the session going away whoever closed it, not the End button; a session that
+starts inside the 3 s cancels the card. The copy promises only the transcript:
+the summary can still be refused or fail.
+
+## What is saved
+
+```
+userData/sessions/<id>/
+  session.json     sessionId, profileSlug, startedAt, endedAt, settings (frozen), digest { status, attempts, lastError?, completedAt? }
+  events.jsonl     every event, append-only: speech, screen, ask, explanation, recap, checklist, gap
+  transcript.md    derived on close (and on demand); never a source of truth
+  checklist.json   the session's checklist with ticks and reminders
+  screenshots/     PNGs referenced by relative imageRef
+  evidence/        <askId>.json snapshots for Explain
+```
+
+Audio is never stored. What was transcribed is in `events.jsonl`; what was
+not is a `gap`. Profile files are untouched by the close itself; only the digest
+writes to the profile.
+
+## The digest (summary)
+
+`packages/overlay-core/src/digest.ts`, `runSessionDigest`; ADR-0019, D17, D24.
+
+- **Input:** the session's speech, echo-flagged turns excluded, with one line
+  per gap so the model does not read across a hole. Instruction: write only
+  what was said, under "## Agreements", "## Open items", "## Names and roles",
+  "## Figures and dates", omit empty sections, 10–15 lines.
+- **Provider:** resolved against **this session's own recorded settings**
+  (`reasoningMode`, `localReasoningModelId` from its `session.json`), never the
+  live session and never the global default alone
+  (`buildDigestProviderResolver`). The profile's `model:` override and the
+  confidential gate apply exactly as for an Ask. Deadlines: first word within
+  60 s, whole summary within 120 s.
+- **Output:** one entry appended to the profile's `history.md` under a
+  `## <ISO timestamp>` heading, and the file trimmed to the last **20** entries
+  so the cached prompt prefix cannot grow without bound. Then
+  `digest.status: "complete"` with `completedAt`.
+- **Attempts:** the counter is incremented before the provider call. A genuine
+  failure leaves `pending` with `lastError` below the cap and flips to terminal
+  `failed` at **3** attempts. A **refusal** (confidential profile with no local
+  model) is terminal `refused` at once and never auto-retries — it would refuse
+  identically every time. A cancel because the app quit **refunds** the attempt
+  (the mark goes back to what it was). A timeout counts as a failure.
+- **Resume on launch:** every `pending` digest below the cap is resumed,
+  detached, before any window opens (`SessionManager.resumePendingDigests`). A
+  `pending` mark already at the cap with nothing running (a quit mid-last-
+  attempt) is settled as `failed` with "digest: interrupted before it
+  finished." so it never badges "Summarizing…" for ever.
+- **Guarantees:** never two concurrent attempts for one session within a run;
+  a `complete` or `refused` session is never re-submitted (no double charge);
+  a digest is only ever attempted because its `session.json` says so.
+
+Live feedback: `session:digest-started` and `session:digest-finished` are
+broadcast to every window with the outcome (`complete`, `refused`, `error`,
+`skipped`). The session context exposes the last one; the i18n strings are
+"Summarizing the session…", "Summary saved to this profile's history.",
+"Summary skipped — this profile is confidential and no local reasoning is
+available yet.", "The summary could not be generated."
+
+## History
+
+`features/history/history-page.tsx`, `HistoryPage`. Sidebar → "History", or
+Home's "All" / a "Pick up where you left off" card (which preselects that
+session).
+
+**List card** "History" — "Every stored session, and what the assistant
+remembers from each.": every session newest first as "**\{profileSlug\}** —
+\{start date and time\}" (the raw slug, so quick calls read `quick-call`) with a
+digest badge:
+
+| Badge                           | `digest` state                                                                           |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| "No summary"                    | `not-started` — the session is still open                                                |
+| "Summarizing…"                  | `pending` with no error — genuinely queued or running                                    |
+| "Waiting to retry…"             | `pending` with a recorded `lastError` — a previous attempt failed and nothing is running |
+| "Summarized"                    | `complete`                                                                               |
+| "Confidential — not summarized" | `refused`                                                                                |
+| "Summary failed"                | `failed` (cap reached)                                                                   |
+
+Above the list, when any session awaits a retry: "Retry 1 failed summary" /
+"Retry all N failed summaries" → `session:redigest-failed`, which queues every
+`failed` or pending-with-error session (never `refused`) and runs them **one
+after another**; the button reads "Retrying \{n\} of \{total\}…" until each reports
+back. Empty: "No sessions yet — start one from Home, then press Stop to see it
+here."
+
+**Detail card** "\{profileSlug\} session" with the start time: "Last attempt
+failed: \{message\}" when an error is on file; a button **"Generate summary"**
+(for `failed` or `refused` — resets to a fresh attempt cycle) or **"Retry
+summary"** (for pending-with-error — spends one of the remaining attempts); then
+the session's events through the very same `ThreadView` the live panel uses,
+read once via `session:get-events`. A genuinely running digest offers no button.
+
+Not shown in History today: the session's checklist, the transcript file, the
+digest text itself (it lives in the profile's `history.md`, which the profile
+editor does not display either).
+
+## Back to Home
+
+The base app returns the moment the session closes (the router shows it
+before the rail's card ends). Home's "Pick up where you left off" lists the two
+most recent finished sessions; the profile picker reorders by recency from the
+same session list. The profile editor unlocks. The next session on the same
+profile loads `history.md` — now one entry longer — into its stable prefix, so
+the digest is how memory carries between calls.
+
+## Quit during or after a session
+
+`main/index.ts`, `will-quit`. Shortcuts are unregistered; every Ask and recap
+is aborted; in-flight digests are aborted (and refunded); the transcription
+child is stopped and awaited; the local reasoning child is stopped; then the
+app quits. A `pending` digest left behind resumes on the next launch. On
+macOS the app stays resident when its windows close; Quit is explicit (tray,
+Dock, Cmd+Q).
+
+## Platform notes
+
+| Behaviour                                             | Mechanism today                                                                 | Porting note                                                                                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Close waits bounded for the engine, never for a model | `transcriptionService.drain(3_000)` then `stop()`; digest fired without `await` | Product rule; any port should keep "close is instant, summary is background"                                                        |
+| Background summary survives an app restart            | The `pending` mark in `session.json` plus a resume scan at launch               | Same file-based state machine works anywhere; iOS would additionally need a background task or to run the digest on next foreground |
+| Child engine processes reaped on quit                 | Deferred `will-quit` with `stop({ awaitChild: true })`                          | Not applicable where the engine is in-process                                                                                       |
+| Everything in one folder per session                  | `sessions/<id>/` under `userData`                                               | Any sandboxed documents directory; keep the folder-per-session shape so a session is one unit to inspect or delete                  |
