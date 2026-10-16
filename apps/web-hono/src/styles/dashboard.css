@@ -1,0 +1,546 @@
+/*
+ * Account dashboard (`/dashboard`), ported from the Claude Design prototype
+ * "Yui Dashboard". Uses the `--y-*` tokens that `.y-site` defines in
+ * landing.css; every class here is `yd-` prefixed.
+ */
+
+.yd-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+}
+
+.yd-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.yd-crumb {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.yd-crumb-current {
+  font-size: 14px;
+  color: var(--y-text-72);
+}
+
+.yd-spacer {
+  flex: 1;
+}
+
+.yd-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  min-width: 0;
+}
+
+.yd-chip--link {
+  padding: 0 14px;
+  border: 1px solid var(--y-line-strong);
+  font-weight: 500;
+}
+
+.yd-chip--user {
+  padding: 0 6px 0 12px;
+  background: var(--y-fill-raised);
+  border: 1px solid var(--y-line);
+}
+
+.yd-chip-email {
+  color: var(--y-text-82);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yd-avatar {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(185, 156, 255, 0.2);
+  color: var(--y-you-soft);
+}
+
+.yd-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 40px;
+  margin-top: 28px;
+  padding-bottom: 80px;
+  align-items: start;
+}
+
+.yd-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: sticky;
+  top: 24px;
+}
+
+.yd-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--y-text-60);
+  background: transparent;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.yd-nav-item:hover {
+  color: var(--y-text);
+}
+
+.yd-nav-item[aria-current="page"] {
+  background: var(--y-fill-chip);
+  color: var(--y-text);
+}
+
+.yd-nav-rule {
+  height: 1px;
+  background: var(--y-line);
+  margin: 12px 10px;
+}
+
+.yd-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.yd-main:focus {
+  outline: none;
+}
+
+.yd-heading h1 {
+  font-size: 34px;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.yd-heading p {
+  font-size: 15px;
+  color: var(--y-text-66);
+  margin-top: 6px;
+}
+
+.yd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+
+.yd-card {
+  padding: 22px 24px;
+  border-radius: var(--y-radius-surface);
+  background: var(--y-fill-soft);
+  border: 1px solid var(--y-line);
+}
+
+.yd-card--plan {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  background: rgba(13, 15, 19, 0.6);
+  backdrop-filter: var(--y-blur);
+  -webkit-backdrop-filter: var(--y-blur);
+}
+
+.yd-card--accent {
+  border-color: rgba(185, 156, 255, 0.45);
+}
+
+.yd-card--table {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.yd-card--list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.yd-card--note {
+  background: rgba(108, 43, 255, 0.12);
+  border-color: rgba(185, 156, 255, 0.35);
+}
+
+.yd-card--faq {
+  border-radius: 14px;
+  padding: 20px 24px;
+}
+
+.yd-card-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.yd-card--note .yd-card-title {
+  font-size: 15px;
+}
+
+.yd-body {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--y-text-72);
+  margin-top: 6px;
+  text-wrap: pretty;
+}
+
+.yd-card--plan .yd-body {
+  margin-top: 0;
+  line-height: 1.5;
+}
+
+.yd-small {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--y-text-66);
+}
+
+.yd-faint {
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 2px;
+}
+
+.yd-muted {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.yd-note {
+  font-size: 15px;
+  color: var(--y-text-72);
+}
+
+.yd-top {
+  margin-top: 10px;
+}
+
+.yd-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.yd-card--table .yd-label {
+  padding: 14px 0 6px;
+}
+
+.yd-plan-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.yd-plan-title h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.yd-plan-icon--license {
+  color: var(--y-violet-text);
+}
+
+.yd-plan-icon--cloud {
+  color: var(--y-call);
+}
+
+.yd-badge {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  text-align: right;
+}
+
+.yd-badge--trial {
+  background: rgba(255, 230, 0, 0.14);
+  color: #ffe97a;
+}
+
+.yd-badge--active {
+  background: rgba(0, 255, 133, 0.1);
+  color: #7dffbe;
+}
+
+.yd-badge--canceled {
+  background: var(--y-fill-chip);
+  color: var(--y-text-66);
+}
+
+.yd-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.yd-price-amount {
+  font-family: var(--y-font-mono);
+  font-size: 34px;
+  letter-spacing: -0.03em;
+}
+
+.yd-card .yd-label + .yd-price-amount {
+  font-size: 26px;
+}
+
+.yd-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.yd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: var(--y-transition-control);
+}
+
+.yd-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.yd-btn--outline {
+  border: 1px solid var(--y-line-strong);
+}
+
+.yd-btn--outline:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.yd-btn--primary {
+  background: var(--y-violet);
+  color: #fff;
+  font-weight: 600;
+}
+
+.yd-btn--primary:hover:not(:disabled) {
+  background: var(--y-violet-pressed);
+}
+
+.yd-btn--ghost {
+  color: var(--y-text-66);
+}
+
+.yd-btn--ghost:hover:not(:disabled) {
+  color: var(--y-text);
+}
+
+.yd-btn--danger {
+  border: 1px solid rgba(255, 79, 168, 0.6);
+  color: var(--y-screen-text);
+}
+
+.yd-link {
+  color: var(--y-violet-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.yd-error {
+  font-size: 13.5px;
+  color: var(--y-screen-text);
+}
+
+.yd-empty {
+  padding: 22px 24px;
+  font-size: 14.5px;
+  color: var(--y-text-72);
+}
+
+.yd-runs li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--y-line-soft);
+  font-size: 14px;
+}
+
+.yd-run-icon {
+  flex: none;
+  color: var(--y-text-60);
+}
+
+.yd-run-key {
+  flex: 1;
+}
+
+.yd-run-value {
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.yd-run-value--local {
+  color: #7dffbe;
+}
+
+.yd-run-value--cloud {
+  color: #7ff2ff;
+}
+
+.yd-mac {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--y-line-soft);
+}
+
+.yd-mac-icon {
+  flex: none;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.yd-mac-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.yd-mac-name {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.yd-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.yd-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.yd-pill--active {
+  background: rgba(0, 255, 133, 0.1);
+  color: #7dffbe;
+}
+
+.yd-pill--offline {
+  background: rgba(255, 176, 32, 0.14);
+  color: #ffc24d;
+}
+
+.yd-pill--expired {
+  background: rgba(255, 79, 168, 0.12);
+  color: var(--y-screen-text);
+}
+
+.yd-addseat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 24px;
+  font-size: 14px;
+  color: var(--y-text-60);
+}
+
+.yd-soon {
+  margin-left: auto;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--y-fill-chip);
+}
+
+.yd-faq {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Phone and small tablet: the 200px sidebar cannot fit, so the nav becomes a
+   horizontally scrollable tab row above the content. */
+@media (max-width: 760px) {
+  .yd-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .yd-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--y-line);
+  }
+
+  .yd-nav-rule {
+    display: none;
+  }
+
+  .yd-nav-signout {
+    margin-left: auto;
+  }
+
+  .yd-heading h1 {
+    font-size: 28px;
+  }
+
+  .yd-header {
+    gap: 10px;
+  }
+
+  .yd-chip--user {
+    max-width: 55%;
+  }
+
+  .yd-mac {
+    flex-wrap: wrap;
+    padding: 16px;
+  }
+
+  .yd-mac-text {
+    flex-basis: calc(100% - 50px);
+  }
+}
