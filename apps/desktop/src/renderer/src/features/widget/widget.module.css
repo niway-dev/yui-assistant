@@ -6,10 +6,9 @@
  * which. While content protection is off the whole edge turns red
  * (`data-protection="visible"`), on this window and the panel alike.
  *
- * Both states are glass, and the blur and the shadow belong to the OS
- * material (`glassMaterial`): what stays here is the tint and the 1px white
- * border. Nothing inside carries a filter of its own; children are white-alpha
- * fills, which is what keeps them composing over the material.
+ * Both states are the "terminal" shell (ADR-0047): an almost opaque dark
+ * gradient, the 1px border and a top highlight, all CSS — the window has no
+ * OS material. Children are white-alpha fills over it.
  */
 .rail {
   /* The design's own palette for the rail, named once. */
@@ -37,10 +36,24 @@
   color: var(--ov-t1);
 }
 
-/* Square, like its window (`roundedCorners: false`, overlay-window.ts): the
-   rail is docked flush to the display edge, not a floating card. */
+/*
+ * Docked flush to the display edge: square on that side, rounded on the inner
+ * one. The window is square and transparent (`overlayWindowMaterial`), so
+ * this shape is the whole visible shape.
+ */
 .rail {
-  border-radius: 0;
+  border-radius: var(--radius-window);
+  box-shadow: var(--ov-highlight);
+}
+
+.rail[data-side="right"] {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.rail[data-side="left"] {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 /*

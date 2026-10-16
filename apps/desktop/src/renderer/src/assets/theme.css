@@ -125,33 +125,25 @@
    * ------------------------------------------------------------------ */
 
   /*
-   * Alpha is the one variable here. The doc sets it at 0.58 with a hard floor
-   * of 0.40, and both numbers were derived for a shell that only *tints* — at
-   * the time the doc was written that was all a shell could do.
+   * The "terminal" shell (ADR-0047): the overlay windows have no OS glass
+   * material, so the shell is drawn here — an almost opaque dark gradient,
+   * 0.96 so it does not read as a cut-out block, the same over a white
+   * document as over a dark video. The 1px border and a 1px inner highlight
+   * along the top give the edge the glass used to. Rail and panel share it;
+   * the rail's menus sit a step darker.
    *
-   * The overlay windows now sit on an OS material that darkens and blurs the
-   * backdrop before this layer is composited at all, so the same alpha is
-   * counted twice: 0.58 over the HUD material is a black hole, and the point
-   * of the floor — keeping body text readable over a bright screen — is
-   * already met by the material. 0.30 is what reads correctly over both a
-   * dark call and a white slide with the material underneath.
-   *
-   * Raised to 0.50 (2026-10-16, Claude Design glass pass): over a white
-   * document white text at 0.30 read thin. The prototype went .58 -> .80, but
-   * it has no OS material under it; here the HUD material already darkens the
-   * backdrop, so the same intent lands lower. Menus sit a step denser
-   * (`rail-popover.module.css`). Check over a white slide before moving it.
-   *
-   * Nothing writes this at runtime: Settings has no opacity control. If one
-   * is ever added, its range and floor derive from this value over the
-   * material, not from the doc's 0.40 floor for a tint-only shell.
+   * The doc's 0.58 alpha with its 0.40 floor was for a tint over whatever is
+   * behind; there is no tint any more, so neither number applies.
    */
-  --ov-shell-alpha: 0.5;
-  --ov-shell: rgba(13, 11, 16, var(--ov-shell-alpha)); /* --background's own RGB */
-  /* Menus beside the rail: a step denser, their rows are small text. */
-  --ov-shell-menu: rgba(13, 11, 16, 0.58);
-  --ov-blur: blur(26px) saturate(150%);
-  --ov-border: rgba(255, 255, 255, 0.15);
+  --ov-shell: linear-gradient(180deg, rgba(28, 30, 36, 0.96) 0%, rgba(18, 19, 24, 0.96) 100%);
+  --ov-shell-menu: linear-gradient(180deg, rgba(22, 23, 28, 0.97) 0%, rgba(14, 15, 19, 0.97) 100%);
+  --ov-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  /* The main window's two grounds, the same palette, opaque (ADR-0047). The
+     page gradient ends on the window's own background colour (#121318,
+     `mainWindowMaterial`). */
+  --app-page: linear-gradient(180deg, #1c1e24 0%, #121318 100%);
+  --app-sidebar: #0f1014;
+  --ov-border: rgba(255, 255, 255, 0.12);
   --ov-shadow: 0 26px 70px rgba(0, 0, 0, 0.62);
   --ov-quiet: rgba(255, 255, 255, 0.09);
   --ov-thumb: rgba(255, 255, 255, 0.05);

@@ -12,9 +12,8 @@ import type { SessionWindowLayout } from "@shared/types";
  * They are deliberately close to what the real rail measures so the window
  * does not visibly jump when the number arrives.
  *
- * The OS material fills the window rect (`glassMaterial`), so the shell fills
- * the window with no margin around it — see the history in `git log` for why
- * the old 10px margin turned into a frosted halo.
+ * The shell fills the window with no margin around it (the overlay windows
+ * are transparent and drawn by CSS, `overlayWindowMaterial`).
  */
 export const SESSION_WINDOW_SIZES = {
   collapsed: { width: 60, height: 420 },

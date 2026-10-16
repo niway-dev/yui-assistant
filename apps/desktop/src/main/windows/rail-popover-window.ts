@@ -1,5 +1,5 @@
 import { BrowserWindow } from "electron";
-import { glassMaterial } from "../overlay/glass-material";
+import { overlayWindowMaterial } from "../overlay/glass-material";
 import { applyPlatformActions, platformOverlayActions } from "../overlay/platform-overlay-actions";
 import { POPOVER_WIDTH } from "./rail-placement";
 import { POPOVER_FALLBACK_HEIGHT, type PopoverHost } from "./rail-popover-controller";
@@ -43,7 +43,7 @@ export function createPopoverWindow(options: CreatePopoverWindowOptions): Popove
     height: POPOVER_FALLBACK_HEIGHT,
     show: false,
     frame: false,
-    ...glassMaterial(process.platform),
+    ...overlayWindowMaterial(process.platform, { shadow: true }),
     fullscreenable: false,
     resizable: false,
     minimizable: false,

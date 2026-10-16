@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from "electron";
 import { resolveContentProtection } from "./capture-visibility";
 import { shouldEnableContentProtection } from "./content-protection-gate";
-import { glassMaterial } from "./glass-material";
+import { overlayWindowMaterial } from "./glass-material";
 import { MIN_WINDOW_SIZE, type OverlayWindowStateStore } from "./overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "./platform-overlay-actions";
 
@@ -94,21 +94,11 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
     // Frameless and never-fullscreen-able are still the spec's own properties
     // (§1) — this window sits *above* whatever else is full-screen, it never
     // becomes the full-screen surface.
-    //
-    // `transparent` and `hasShadow` used to be literals here, the other two of
-    // the spec's four. They are now per-platform, because they are part of
-    // what makes the window actually frosted rather than merely tinted: on
-    // macOS and Windows the OS material needs a non-transparent window and
-    // supplies the shadow itself. `glassMaterial` is where that reasoning
-    // lives, and Linux still gets exactly the pair this line used to hold.
     frame: false,
-    // The rail docks flush to a display edge, so it is square, not a floating
-    // card: macOS rounds every corner of a frameless window, and a rounded
-    // corner against the screen edge read as a gap. Not per side — the OS
-    // material fills the window, so a CSS radius on the inner side would show
-    // a square of glass behind it. (macOS-only option; ignored elsewhere.)
-    roundedCorners: false,
-    ...glassMaterial(process.platform),
+    // Transparent, square, its shape and shell drawn by CSS (square on the
+    // docked side, rounded inside): see `overlayWindowMaterial`. Docked and
+    // resized in place, so no OS shadow.
+    ...overlayWindowMaterial(process.platform, { shadow: false }),
     fullscreenable: false,
     resizable: true,
     autoHideMenuBar: true,

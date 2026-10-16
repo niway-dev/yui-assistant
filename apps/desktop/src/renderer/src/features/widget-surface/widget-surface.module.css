@@ -2,11 +2,8 @@
  * The window is the widget: main sizes it to whichever state the widget is in
  * (`SESSION_WINDOW_SIZES`), so the surface simply fills it.
  *
- * No padding: the shell fills the window exactly. It used to keep a 10px
- * transparent margin for its own CSS drop shadow, which a frameless window
- * needed because it drew none. The OS material fills the window rect now
- * (`glassMaterial`), so that margin would render as a frosted halo around the
- * shell instead of as empty space — and the shadow comes from the OS with it.
+ * No padding: the shell fills the window exactly (a transparent window drawn
+ * by CSS, `overlayWindowMaterial`).
  */
 /* No centring: the shell fills this, so there is nothing left to centre. */
 .surface {

@@ -79,13 +79,9 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     title: "Yui",
     autoHideMenuBar: true,
     ...titleBarChrome(),
-    /* Glass here too. The design doc gives this window an opaque
-       `--surface-page`, on the reasoning that a window which is 80% of the
-       pixels has nothing useful to show through — true of the *content*, and
-       wrong about the feel: seen next to the frosted overlay, an opaque main
-       window reads as a different product. The renderer keeps a dark wash over
-       the material so the body text still has a ground (`base.module.css`);
-       what comes through is colour and depth, not detail. */
+    /* Solid, the same "terminal" palette as the overlays (ADR-0047): no OS
+       material behind the content, so every page reads the same whatever is
+       on the desktop. */
     ...mainWindowMaterial(process.platform),
     ...(process.platform === "linux" && options.icon ? { icon: options.icon } : {}),
     webPreferences: {

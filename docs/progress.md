@@ -9138,12 +9138,14 @@ wizard above, and tones the violet down so the mascot reads.
   fades out and in with a 24px slide instead. Only window position and
   opacity move. Instant on Linux and for the first seat; plain height changes
   stay instant.
-- Flush edge: the rail's window is created with `roundedCorners: false`
-  (overlay-window.ts) and the rail has no radius, so it reads as docked to
-  the display edge. A first try pushed the window 16px past a free edge to
-  hide the docked corners; with a display beside that edge it could not, and
-  the owner's setup has one. Per-side rounding is not possible: the OS
-  material fills the window, so the inner corners are square too.
+- Flush edge: square on the docked side, rounded on the inner one. macOS's
+  material fills the window rect and rounds all four corners or none, so the
+  rail's window on macOS has no material (`overlayWindowMaterial`: transparent,
+  `roundedCorners: false`) and the shell is a CSS tint, `--ov-shell-rail` at
+  0.82 — the design's tint-only value, since there is no blur behind it now.
+  The panel keeps its material. Two earlier tries are dropped: a 16px
+  overhang past the edge (impossible next to another display, the owner's
+  setup) and a fully square rail.
 - The rail is laid out at its state's final width (60 / 280px, anchored to
   its docked edge), so the height it measures is right the moment the state
   flips.
@@ -9155,6 +9157,8 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not proven, to check live
 
 - The swap's feel at the real speed; tune `RAIL_SWAP` only.
+- The rail without blur next to the frosted panel: does the difference read
+  as a defect? Tune `--ov-shell-rail` only.
 - That the neighbour check finds an external display beside the laptop (the
   owner reports the rail never shows on the other display).
 - Whether 1.6s feels right for the held status; tune `STATUS_HOLD_MS` only.
@@ -9162,3 +9166,35 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not done
 
 - Nothing on Windows beyond the same swap (it has window opacity too).
+
+## Overlay windows drop the OS glass: the "terminal" shell (2026-10-16)
+
+### What was built
+
+- ADR-0047. The rail, the panel and the rail's menus are transparent windows
+  with no OS material on every platform (`overlayWindowMaterial`), square on
+  macOS. Their shell is CSS: a dark gradient `#1C1E24 -> #121318` at 0.96, a
+  1px `rgba(255,255,255,.12)` border and a 1px top inner highlight
+  (`--ov-shell`, `--ov-border`, `--ov-highlight`); menus a step darker
+  (`--ov-shell-menu`). Panel and menus keep an OS shadow; the docked rail has
+  none.
+- Why: with the material the rail could not be square against the edge and
+  rounded inside; dropping it on the rail alone made it look different from
+  the frosted panel; legibility depended on the backdrop; it costs GPU over a
+  call.
+- The main window follows (owner's call after trying the overlays): no
+  `under-window` material, a solid `#121318` window background, the content
+  column in the same gradient (`--app-page`) and the sidebar a step darker
+  (`--app-sidebar`).
+
+### Not proven, to check live
+
+- The main window's pages (Home, History, Profiles, Settings) on the solid
+  ground: cards are white alphas and should read as steps above it.
+- The panel's and menus' OS shadow on a transparent window, and that it
+  follows a resize.
+- The shell over a white document and over a dark video.
+
+### Not done
+
+- No Glass / Terminal toggle (rejected in the ADR).
