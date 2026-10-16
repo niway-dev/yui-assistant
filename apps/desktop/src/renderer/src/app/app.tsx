@@ -115,18 +115,30 @@ export function App({ surface }: { surface: AppSurface }) {
     );
   }
 
+  // Setup is a full-window screen, not a dialog over Home. A first run shows
+  // only the wizard (Home is not even mounted); a replay hides Home but keeps
+  // it mounted, so Cancel and "Keep as is" land on the page the person left.
+  const settingUp = showOnboarding;
+  const firstRunSetup = settingUp && !replayOnboarding;
+
   return (
     <div className={styles.shell}>
-      <TranslatedErrorBoundary>
-        <BaseApp onReplayOnboarding={() => setReplayOnboarding(true)} />
-      </TranslatedErrorBoundary>
-      {banners}
-      {showOnboarding && (
-        <SetupWizard
-          mode={replayOnboarding ? "replay" : "first-run"}
-          onClose={() => setReplayOnboarding(false)}
-        />
+      {settingUp && (
+        <TranslatedErrorBoundary>
+          <SetupWizard
+            mode={replayOnboarding ? "replay" : "first-run"}
+            onClose={() => setReplayOnboarding(false)}
+          />
+        </TranslatedErrorBoundary>
       )}
+      {!firstRunSetup && (
+        <div className={styles.surface} hidden={settingUp}>
+          <TranslatedErrorBoundary>
+            <BaseApp onReplayOnboarding={() => setReplayOnboarding(true)} />
+          </TranslatedErrorBoundary>
+        </div>
+      )}
+      {banners}
     </div>
   );
 }

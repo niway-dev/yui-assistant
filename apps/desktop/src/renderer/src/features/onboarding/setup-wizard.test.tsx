@@ -740,7 +740,7 @@ describe("SetupWizard", () => {
       );
       await user.click(screen.getByRole("button", { name: "Create profile" }));
 
-      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument());
       await user.click(await screen.findByRole("button", { name: "Start session" }));
       await waitFor(() => expect(state.sessionStarts).toHaveLength(1));
       expect(state.sessionStarts[0]?.profileSlug).toBe("weekly-with-tom");
@@ -758,7 +758,7 @@ describe("SetupWizard", () => {
 
       await user.click(screen.getByRole("button", { name: "Start with a quick call" }));
 
-      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument());
       expect(await screen.findByRole("button", { name: "Start quick call" })).toBeInTheDocument();
     });
   });
@@ -842,7 +842,7 @@ describe("SetupWizard", () => {
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       const forbidden =
         /simulated|sample (workspace|data)|Yui plan|handle AI setup|Activate access|Recommended|plan activation|Demo:/i;
-      const dialog = screen.getByRole("dialog");
+      const dialog = screen.getByTestId("setup-wizard");
 
       expect(dialog).not.toHaveTextContent(forbidden);
       await chooseThisMac(user);
@@ -947,6 +947,19 @@ describe("SetupWizard", () => {
       const current = block(css("./setup-wizard.module.css"), '.mark[data-state="current"]');
       expect(current).toMatch(/background: transparent/);
       expect(current).not.toMatch(/background: var\(--primary\)/);
+    });
+
+    it("the wizard fills the window with no scrim, border, shadow or radius", () => {
+      const screenBlock = block(css("./setup-wizard.module.css"), ".overlay");
+      expect(screenBlock).toMatch(/width: 100%/);
+      expect(screenBlock).toMatch(/height: 100%/);
+      expect(screenBlock).not.toMatch(/position: fixed|rgb\(0 0 0|box-shadow|border|radius/);
+    });
+
+    it("the rail leaves room for the traffic lights and drags the window", () => {
+      const rail = block(css("./setup-wizard.module.css"), ".rail");
+      expect(rail).toMatch(/padding-top: /);
+      expect(rail).toMatch(/-webkit-app-region: drag/);
     });
 
     it("the wizard stylesheet uses theme tokens only, no literal colours", () => {
