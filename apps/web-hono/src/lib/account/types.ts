@@ -1,50 +1,21 @@
+import type { client } from "@/lib/orpc-client";
+
 /**
- * Account and device types used by the dashboard.
- *
- * These mirror the oRPC contract being built on `feat/account-backend`
- * (`apps/server-hono/src/contract`). The server contract is not on main yet,
- * so they are defined locally; replace them with the types inferred from the
- * contract (and drop the untyped client cast in `./api.ts`) when that branch
- * merges.
+ * Account and device types used by the dashboard, inferred from the server's
+ * oRPC contract (`apps/server-hono/src/contract/account.contract.ts`) through
+ * the typed client, so the dashboard breaks at type-check when the contract
+ * changes.
  */
 
-export type PlanKind = "license" | "cloud";
-export type PlanStatus = "trial" | "active" | "canceled";
+type AccountRouter = (typeof client)["account"];
+type DevicesRouter = (typeof client)["devices"];
 
-export interface AccountUser {
-  id: string;
-  email: string;
-  name: string | null;
-}
+export type Account = Awaited<ReturnType<AccountRouter["get"]>>;
+export type AccountUser = Account["user"];
+export type AccountPlan = Awaited<ReturnType<AccountRouter["selectPlan"]>>;
+export type AccountSeats = Account["seats"];
+export type PlanKind = AccountPlan["kind"];
+export type PlanStatus = AccountPlan["status"];
 
-export interface AccountPlan {
-  kind: PlanKind;
-  status: PlanStatus;
-  /** ISO timestamp; null until the first Mac is activated. */
-  trialEndsAt: string | null;
-  priceMonthlyUsd: number;
-}
-
-export interface AccountSeats {
-  used: number;
-  included: number;
-}
-
-export interface Account {
-  user: AccountUser;
-  plan: AccountPlan | null;
-  seats: AccountSeats;
-}
-
-export type DeviceStatus = "active" | "offline" | "expired";
-
-export interface Device {
-  id: string;
-  name: string;
-  osVersion: string;
-  appVersion: string;
-  /** ISO timestamp of the last license check. */
-  lastCheckAt: string;
-  status: DeviceStatus;
-  graceDaysLeft: number | null;
-}
+export type Device = Awaited<ReturnType<DevicesRouter["list"]>>[number];
+export type DeviceStatus = Device["status"];
