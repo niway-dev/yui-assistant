@@ -1,7 +1,7 @@
 {
   "name": "@invisible-assistant/application",
   "version": "1.0.0",
-  "description": "Application layer — shared use cases for all server-side consumers (Elysia, TanStack serverFn, Astro, cron jobs)",
+  "description": "Application layer — shared use cases for all server-side consumers (Hono API, TanStack serverFn, cron jobs)",
   "keywords": [
     "application",
     "server-only",
@@ -14,16 +14,16 @@
     "src"
   ],
   "type": "module",
-  "main": "./dist/todos.mjs",
-  "module": "./dist/todos.mjs",
-  "types": "./dist/todos.d.mts",
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
   "exports": {
-    ".": "./src/todos/index.ts",
+    ".": "./src/index.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
     "exports": {
-      ".": "./dist/todos.mjs",
+      ".": "./dist/index.mjs",
       "./package.json": "./package.json"
     }
   },
