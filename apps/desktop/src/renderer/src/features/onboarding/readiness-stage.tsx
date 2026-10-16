@@ -79,7 +79,7 @@ export function ReadinessStage(props: ReadinessStageProps) {
       <ul className={styles.readyList} aria-label={t("onboarding.readyListLabel")}>
         <MicrophoneRow {...props} />
         <CallAudioRow {...props} />
-        <ScreenRow />
+        <ScreenRow permissions={props.permissions} />
         <TranscriptionRow engines={props.engines} />
         <AnswersRow {...props} />
       </ul>
@@ -193,15 +193,23 @@ function MicrophoneRow({
   const status = permissions.statuses.microphone;
   const granted = status === "granted";
   const [inputs, setInputs] = useState<AudioInput[]>([]);
+  // The meter waits for the device list: opening the default first and the
+  // saved device once it is listed would be two `getUserMedia` calls. Reset
+  // when the grant changes, because device ids are only real once granted.
+  const [inputsRead, setInputsRead] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setInputsRead(false);
     const refresh = (): void => {
       void listAudioInputs()
         .then((list) => {
           if (!cancelled) setInputs(list);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setInputsRead(true);
+        });
     };
     refresh();
     const unsubscribe = onAudioDeviceChange(refresh);
@@ -217,7 +225,7 @@ function MicrophoneRow({
   const selected = listed ? microphoneDeviceId : null;
   const deviceName = listed?.label || t("onboarding.audioMicDefault");
   const listening = granted && audioMode !== "system";
-  const { level, status: levelStatus } = useMicLevel(selected, listening);
+  const { level, status: levelStatus } = useMicLevel(selected, listening && inputsRead);
   const lit = Math.round(level * METER_BARS);
 
   // "Heard you" is evidence from the meter, per device: a device existing is not.
@@ -250,6 +258,7 @@ function MicrophoneRow({
             className={styles.micSelect}
             aria-label={t("onboarding.audioMicLabel")}
             value={selected ?? ""}
+            disabled={audioMode === "system"}
             onChange={(event) =>
               onMicrophone(event.target.value === "" ? null : event.target.value)
             }
@@ -314,6 +323,10 @@ function CallAudioRow({ permissions, audioMode, onAudioMode }: ReadinessStagePro
       note={t("onboarding.callNote")}
       actions={<PermissionActions kind="screen" status={status} permissions={permissions} />}
     >
+      {/* macOS applies Screen & System Audio Recording on the next launch. */}
+      {status === "granted" && (
+        <p className={styles.itemNote}>{t("onboarding.permissionsRestart")}</p>
+      )}
       <label className={styles.rowControl}>
         <span className={styles.fieldLabel}>{t("onboarding.audioListenLabel")}</span>
         <Select
@@ -332,10 +345,17 @@ function CallAudioRow({ permissions, audioMode, onAudioMode }: ReadinessStagePro
   );
 }
 
-/** Read-only: the display a screenshot would come from. Selecting one captures nothing. */
-function ScreenRow() {
+/**
+ * Read-only: the display a screenshot would come from. Selecting one captures
+ * nothing. A screenshot needs the same Screen & System Audio Recording grant
+ * as call audio, so the tone follows that permission — pending until the
+ * display list has answered.
+ */
+function ScreenRow({ permissions }: { permissions: Permissions }) {
   const t = useTranslations();
+  const notGranted = useNotGranted();
   const [name, setName] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -345,19 +365,32 @@ function ScreenRow() {
         const primary = displays.find((display) => display.isPrimary) ?? displays[0];
         if (!cancelled) setName(primary?.name || null);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const status = permissions.statuses.screen;
+  const display = name ?? t("onboarding.screenPrimaryFallback");
+  const state: { tone: Tone; text: string } = !loaded
+    ? { tone: "pending", text: t("onboarding.checkingStatus") }
+    : status === "granted"
+      ? { tone: "ok", text: display }
+      : status === undefined
+        ? { tone: "pending", text: display }
+        : { tone: notGranted(status).tone, text: `${display} · ${notGranted(status).text}` };
 
   return (
     <ReadyRow
       testId="setup-ready-screen"
       icon={Monitor}
       title={t("onboarding.screenTitle")}
-      tone="ok"
-      status={name ?? t("onboarding.screenPrimaryFallback")}
+      tone={state.tone}
+      status={state.text}
       note={t("onboarding.screenNote")}
     />
   );
@@ -441,7 +474,7 @@ function AnswersRow({
   onChangeAnswers,
 }: ReadinessStageProps) {
   const t = useTranslations();
-  const { models } = useLlmDownloads();
+  const { models, loaded } = useLlmDownloads();
   const local = models.find((model) => model.entry.id === localModelId) ?? null;
 
   let state: { tone: Tone; text: string };
@@ -462,7 +495,9 @@ function AnswersRow({
     note = localModelId;
     state =
       local === null
-        ? { tone: "pending", text: t("onboarding.checkingStatus") }
+        ? loaded
+          ? { tone: "warn", text: t("onboarding.answersLocalUnknown") }
+          : { tone: "pending", text: t("onboarding.checkingStatus") }
         : local.ready
           ? { tone: "ok", text: t("onboarding.answersLocalReady") }
           : local.progress

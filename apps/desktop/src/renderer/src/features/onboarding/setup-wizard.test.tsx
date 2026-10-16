@@ -22,9 +22,14 @@ const micLevel = vi.hoisted(() => ({
     level: number;
     status: "idle" | "listening" | "unavailable";
   },
+  /** Every device the meter was asked to open (`enabled` true), in render order. */
+  opened: [] as (string | null)[],
 }));
 vi.mock("@renderer/features/capture/use-mic-level", () => ({
-  useMicLevel: () => micLevel.value,
+  useMicLevel: (deviceId: string | null, enabled = true) => {
+    if (enabled && micLevel.opened.at(-1) !== deviceId) micLevel.opened.push(deviceId);
+    return micLevel.value;
+  },
 }));
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -69,6 +74,7 @@ function stubMicrophones(devices: { deviceId: string; label: string }[]): void {
 describe("SetupWizard", () => {
   beforeEach(() => {
     micLevel.value = { level: 0, status: "listening" };
+    micLevel.opened = [];
     useSetupHandoff.getState().clear();
     installFakeApi({
       settings: { hasCompletedOnboarding: false, setupVersion: 0 },
@@ -351,6 +357,84 @@ describe("SetupWizard", () => {
       expect(screen.getByRole("meter", { name: "Microphone level" })).toBeInTheDocument();
     });
 
+    it("opens the meter once, on the saved device, after the device list answers", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ settings: { microphoneDeviceId: "usb-mic-1" } });
+      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
+        ...DEFAULT_SETTINGS,
+        microphoneDeviceId: "usb-mic-1",
+      });
+      await user.click(screen.getByRole("button", { name: /Get ready/ }));
+
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-microphone")).toHaveTextContent(
+          "Allowed · Shure MV7",
+        ),
+      );
+      expect(micLevel.opened).toEqual(["usb-mic-1"]);
+    });
+
+    it("disables the microphone select when Listen to is System only", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      const select = await screen.findByRole("combobox", { name: "Microphone" });
+      expect(select).toBeEnabled();
+      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "system");
+      expect(select).toBeDisabled();
+    });
+
+    it("notes the relaunch once Screen & System Audio Recording is granted", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-call-audio")).toHaveTextContent(
+          /may ask you to reopen Yui/,
+        ),
+      );
+    });
+
+    it("keeps the screen row pending until the display list answers, then follows the permission", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { hasCompletedOnboarding: false },
+        permissionStatus: { microphone: "granted", screen: "denied" },
+      });
+      let resolveDisplays: (displays: never[]) => void = () => {};
+      vi.spyOn(window.api.capture, "listDisplays").mockReturnValue(
+        new Promise((resolve) => {
+          resolveDisplays = resolve;
+        }),
+      );
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      const row = screen.getByTestId("setup-ready-screen");
+      expect(row).toHaveTextContent("Checking…");
+      resolveDisplays([]);
+      await waitFor(() => expect(row).toHaveTextContent("Primary display · Denied"));
+    });
+
+    it("says the saved local model is missing once the model list answers without it", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { reasoningMode: "local-llama", localReasoningModelId: "no-such-model" },
+      });
+      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
+        ...DEFAULT_SETTINGS,
+        reasoningMode: "local-llama",
+        localReasoningModelId: "no-such-model",
+      });
+      await user.click(screen.getByRole("button", { name: /Get ready/ }));
+
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-answers")).toHaveTextContent("model not found"),
+      );
+    });
+
     it("says Heard you only after the meter has seen a level, not because a device exists", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
@@ -601,6 +685,24 @@ describe("SetupWizard", () => {
       expect(onClose).not.toHaveBeenCalled();
       expect(state.settings.setupVersion).toBe(CURRENT_SETUP_VERSION);
       expect(useSetupHandoff.getState().pending).toBeNull();
+    });
+
+    it("keeps the wizard open with the reason when saving the setup fails", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ settings: { hasCompletedOnboarding: false, setupVersion: 0 } });
+      vi.spyOn(window.api.settings, "update").mockRejectedValue(new Error("disk is full"));
+      const onClose = vi.fn();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
+      await reach(user, "conversation");
+
+      await user.click(screen.getByRole("button", { name: "Start with a quick call" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Your setup could not be saved: disk is full",
+      );
+      expect(onClose).not.toHaveBeenCalled();
+      expect(useSetupHandoff.getState().pending).toBeNull();
+      expect(screen.getByRole("button", { name: "Start with a quick call" })).toBeEnabled();
     });
 
     it("Start with a quick call saves once and hands the quick call to Home", async () => {

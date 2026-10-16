@@ -8929,9 +8929,10 @@ Implements §11 of `docs/specs/2026-10-15-meeting-threads-memory-ui-brief.md`
   permissions or downloads; Home gates Start.
 - **First conversation**: use-case chips, a name (the first **profile**; there
   is no thread entity), three example names per use case, an optional
-  instructions field, and an "Illustrative" style card with four fixed English
-  templates (Developer, Client partner, Interview coach, General) that "Use
-  this" copies into the instructions. Actions: Skip for now, Start with a quick
+  instructions field, and an "Illustrative" style card with four fixed
+  templates (Developer, Client partner, Interview coach, General), each a pair
+  of `MessageKey`s with EN and ES strings, that "Use this" copies into the
+  instructions. Actions: Skip for now, Start with a quick
   call, Create profile. All three write the defaults and `setupVersion` in one
   `settings:update`; Create profile then calls `profiles.create`, and on
   failure the wizard stays open saying settings were saved.

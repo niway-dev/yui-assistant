@@ -91,6 +91,7 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
             onOpenSettings={openSettings}
             onOpenHistory={openHistory}
             onOpenProfiles={openProfiles}
+            onOpenSetup={onReplayOnboarding}
           />
         ) : (
           <div className={styles.content}>

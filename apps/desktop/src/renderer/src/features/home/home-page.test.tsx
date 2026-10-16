@@ -85,16 +85,18 @@ function renderHome(
   const onOpenSettings = props.onOpenSettings ?? vi.fn();
   const onOpenHistory = props.onOpenHistory ?? vi.fn();
   const onOpenProfiles = props.onOpenProfiles ?? vi.fn();
+  const onOpenSetup = props.onOpenSetup ?? vi.fn();
   renderWithProviders(
     <HomePage
       onOpenSettings={onOpenSettings}
       onOpenHistory={onOpenHistory}
       onOpenProfiles={onOpenProfiles}
+      onOpenSetup={onOpenSetup}
     />,
     options.settings ?? DEFAULT_SETTINGS,
     options.captureVisible ?? false,
   );
-  return { onOpenSettings, onOpenHistory, onOpenProfiles };
+  return { onOpenSettings, onOpenHistory, onOpenProfiles, onOpenSetup };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -115,6 +117,61 @@ describe("HomePage", () => {
     expect(start.compareDocumentPosition(firstControl) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
+  });
+
+  /**
+   * The setup wizard lets a person continue past a missing permission or
+   * download because Start waits for real readiness here.
+   */
+  describe("Start readiness", () => {
+    it("disables Start with the reason when a permission is missing, and Fix in setup opens the wizard", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        permissionStatus: { microphone: "denied", screen: "granted" },
+      });
+      const { onOpenSetup } = renderHome();
+
+      const blocked = await screen.findByTestId("home-start-blocked");
+      await waitFor(() => expect(blocked).toHaveTextContent(t.startBlockedMicrophone));
+      expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
+
+      await user.click(within(blocked).getByRole("button", { name: t.fixInSetup }));
+      expect(onOpenSetup).toHaveBeenCalledTimes(1);
+    });
+
+    it("names the screen permission when only that one is missing, for a quick call too", async () => {
+      installFakeApi({ permissionStatus: { microphone: "granted", screen: "not-determined" } });
+      renderHome();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("home-start-blocked")).toHaveTextContent(t.startBlockedScreen),
+      );
+      expect(screen.getByRole("button", { name: t.quickCallStart })).toBeDisabled();
+    });
+
+    it("disables Start when the transcription model is not on disk", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        transcriptionEngines: [{ mode: "local-parakeet", installed: false }],
+      });
+      renderHome();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("home-start-blocked")).toHaveTextContent(t.startBlockedModel),
+      );
+      expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
+    });
+
+    it("enables Start, with no reason, once permissions and the model are ready", async () => {
+      installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+      renderHome();
+
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled(),
+      );
+      expect(screen.queryByTestId("home-start-blocked")).not.toBeInTheDocument();
+    });
   });
 
   describe("Answers run on", () => {

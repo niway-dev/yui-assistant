@@ -17,11 +17,14 @@ import type { DownloadProgress, LlmModelState } from "@shared/types";
  */
 export function useLlmDownloads() {
   const [models, setModels] = useState<LlmModelState[]>([]);
+  /** `false` until the first `list()` resolves: an empty `models` before then means "not read yet", not "none". */
+  const [loaded, setLoaded] = useState(false);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async (): Promise<void> => {
     setModels(await window.api.llmModels.list());
+    setLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -89,5 +92,5 @@ export function useLlmDownloads() {
     [refresh],
   );
 
-  return { models, refresh, pendingIds, errors, download, cancel };
+  return { models, loaded, refresh, pendingIds, errors, download, cancel };
 }

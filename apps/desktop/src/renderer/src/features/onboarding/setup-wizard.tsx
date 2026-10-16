@@ -137,19 +137,21 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const engines = useTranscriptionEngines();
   const stage = SETUP_STAGES[stageIndex] ?? "access";
 
-  // The selected provider's key, re-read whenever the provider changes or a
-  // stage is entered; the key row reports its own saves through `onKeyChange`.
+  // The selected provider's key, read when Cloud is chosen or the provider
+  // changes, and forgotten when the choice leaves Cloud. Saves and removals in
+  // the key row arrive through its `onKeyChange`, so moving between stages
+  // does not re-read it.
   useEffect(() => {
+    setCloudKeySaved(null);
     if (where !== "cloud") return;
     let cancelled = false;
-    setCloudKeySaved(null);
     void cloudHasKey(cloudMode).then((value) => {
       if (!cancelled) setCloudKeySaved(value);
     });
     return () => {
       cancelled = true;
     };
-  }, [where, cloudMode, stageIndex]);
+  }, [where, cloudMode]);
 
   const answersConnected =
     where === "cloud"
@@ -225,6 +227,14 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
         setHandoff({ kind: "quick" });
       }
       onClose();
+    } catch (caught) {
+      // A failed save or profile call keeps the wizard open with the reason,
+      // so the person can retry or skip instead of facing a silent dead end.
+      setSaveError(
+        t("onboarding.saveError", {
+          message: caught instanceof Error ? caught.message : String(caught),
+        }),
+      );
     } finally {
       setSaving(false);
     }

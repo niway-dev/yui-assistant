@@ -13,7 +13,12 @@ const MINUTE = 60_000;
 function renderHome() {
   const onOpenProfiles = vi.fn();
   renderWithProviders(
-    <HomePage onOpenSettings={vi.fn()} onOpenHistory={vi.fn()} onOpenProfiles={onOpenProfiles} />,
+    <HomePage
+      onOpenSettings={vi.fn()}
+      onOpenHistory={vi.fn()}
+      onOpenProfiles={onOpenProfiles}
+      onOpenSetup={vi.fn()}
+    />,
     DEFAULT_SETTINGS,
     false,
   );
