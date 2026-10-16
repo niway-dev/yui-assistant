@@ -1,16 +1,33 @@
 import { db } from "@invisible-assistant/infra-db/client";
-import { userTable, accountTable, sessionTable } from "@invisible-assistant/infra-db/schemas";
+import {
+  userTable,
+  accountTable,
+  sessionTable,
+  verificationTable,
+} from "@invisible-assistant/infra-db/schemas";
 import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { randomBytes, scryptSync } from "node:crypto";
 
+/** Website sessions last 30 days, refreshed at most once a day while in use. */
+export const SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
+
 export const baseConfig: BetterAuthOptions = {
-  appName: "Monorepo Template",
+  appName: "Yui",
   database: drizzleAdapter(db, {
     provider: "pg",
-    schema: { user: userTable, account: accountTable, session: sessionTable },
+    // `verification` stores magic-link tokens (and OAuth state); without it the
+    // magic-link plugin fails at sign-in time.
+    schema: {
+      user: userTable,
+      account: accountTable,
+      session: sessionTable,
+      verification: verificationTable,
+    },
   }),
   session: {
+    expiresIn: SESSION_EXPIRES_IN_SECONDS,
+    updateAge: 60 * 60 * 24,
     cookieCache: {
       enabled: true,
       maxAge: 10 * 60, // Cache duration in seconds (10 minutes)
