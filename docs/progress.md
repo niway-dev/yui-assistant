@@ -9198,3 +9198,32 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not done
 
 - No Glass / Terminal toggle (rejected in the ADR).
+
+## Rail: collapse without a floating slim rail, a fixed End warning, a higher expanded rail (2026-10-16)
+
+### What was built
+
+- Collapse: the renderer kept drawing the slim rail the instant the state
+  flipped, inside the still-280px window, so it floated mid-screen for the
+  whole slide. `useShownRailState` keeps drawing the old state for
+  `RAIL_SWAP.outMs` (the old rail sliding into the wall), and main waits
+  `RAIL_SWAP.gapMs` (60ms) out of sight for the new height before seating the
+  new size. The timing lives in `src/shared/rail-swap.ts`, shared by both
+  sides. The rail also sits against its docked edge inside the window.
+- End confirmation: the "Stop waits up to 3 seconds…" note appeared and
+  vanished with the processing count, too fast to read. It is gone; the
+  confirmation always says, in fixed words, that words still being
+  transcribed are dropped (`widget.endConfirmText`, en and es).
+- Expanded placement: the remembered `y` is the slim rail's top; the
+  expanded rail now grows around the slim rail's middle (lifted by half the
+  height difference) and keeps 16px off the bottom of the work area. A drag
+  of the expanded rail remembers the slim rail's top again.
+
+### Not proven, to check live
+
+- The collapse at real speed, on both edges.
+- The expanded rail's height with "End this session?" open near the bottom.
+
+### Not done
+
+- Nothing else on the rail changes.

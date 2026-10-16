@@ -1,3 +1,4 @@
+import { RAIL_SWAP } from "@shared/rail-swap";
 import type { RailSide } from "@shared/types";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { isReachable, rehomeBounds, type Rect } from "./display-recovery";
@@ -6,6 +7,7 @@ import { SESSION_WINDOW_SIZES } from "./session-window-layout";
 import {
   isProgrammaticMove,
   nudgePlacement,
+  RAIL_BOTTOM_MARGIN,
   resolveActiveDisplay,
   resolveRailBounds,
   snapRail,
@@ -86,7 +88,7 @@ const DRAG_SETTLE_MS = 300;
  * fades out and in with a short slide instead. Only position and opacity
  * move; neither re-lays anything.
  */
-export const RAIL_SWAP = { outMs: 130, inMs: 190, fadeSlidePx: 24, frameMs: 16 } as const;
+export { RAIL_SWAP };
 
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
 const easeIn = (t: number): number => t * t;
@@ -114,6 +116,10 @@ export function createRailController(options: RailControllerOptions): RailContro
 
   let railSize: RailSize = SESSION_WINDOW_SIZES.collapsed;
   let swapping = false;
+  // The slim rail's last measured height (expanded grows around its middle),
+  // and how far above the remembered `y` the rail was last seated.
+  let slimHeight: number = SESSION_WINDOW_SIZES.collapsed.height;
+  let seatOffset = 0;
   let side: RailSide = "right";
   let panelMoved = panelStore.get().moved === true;
   // What main last asked each window for, and when — see `isProgrammaticMove`.
@@ -172,14 +178,31 @@ export function createRailController(options: RailControllerOptions): RailContro
         : Math.abs(b.x + b.width - a.x) <= 2;
     });
 
-  /** Where the rail goes now, and whether its edge is a free wall it can slide into. */
+  /**
+   * Where the rail goes now, and whether its edge is a free wall it can slide
+   * into. The remembered `y` is the slim rail's top. The expanded rail is much
+   * taller, so it grows around the slim rail's middle instead of only
+   * downward, and it keeps `RAIL_BOTTOM_MARGIN` off the bottom of the work
+   * area. `seatOffset` is how far above the remembered `y` that put it, so a
+   * drag of the expanded rail remembers the slim rail's top again.
+   */
   const resolveSeat = (): { window: Rect; wall: boolean; workArea: Rect } | null => {
     const display = activeDisplay();
     if (!display) return null;
     const placement = railStore.placementFor(display.id);
-    const window = resolveRailBounds(display.workArea, placement, railSize);
+    const expanded = railSize.width > SESSION_WINDOW_SIZES.collapsed.width;
+    const lift = expanded ? Math.max(0, Math.round((railSize.height - slimHeight) / 2)) : 0;
+    const window = resolveRailBounds(
+      display.workArea,
+      { ...placement, y: Math.max(0, placement.y - lift) },
+      railSize,
+    );
+    const { workArea } = display;
+    const lowest = workArea.y + workArea.height - RAIL_BOTTOM_MARGIN - window.height;
+    if (window.y > lowest) window.y = Math.max(workArea.y, lowest);
+    seatOffset = placement.y - (window.y - workArea.y);
     setSide(placement.side);
-    return { window, wall: !neighbourOn(display, placement.side), workArea: display.workArea };
+    return { window, wall: !neighbourOn(display, placement.side), workArea };
   };
 
   const seat = (): void => {
@@ -226,33 +249,37 @@ export function createRailController(options: RailControllerOptions): RailContro
         place(rail, "rail", { ...from, x: from.x + toEdge * outDistance * e });
       },
       () => {
-        // Out of sight now: the size changes in one frame, at whatever height
-        // the renderer measured meanwhile, and the panel re-docks. Placed
-        // straight at its off-screen start — never at the final spot first,
-        // which would flash it there for a frame.
-        const target = resolveSeat();
-        if (!target || rail.isDestroyed()) {
-          swapping = false;
-          if (!wall) setOpacity(1);
-          return;
-        }
-        dockPanel(target.window, target.workArea);
-        const seated = target.window;
-        const inDistance = wall ? seated.width : RAIL_SWAP.fadeSlidePx;
-        place(rail, "rail", { ...seated, x: seated.x + toEdge * inDistance });
-        tween(
-          RAIL_SWAP.inMs,
-          (p) => {
-            const e = easeOut(p);
-            if (!wall) setOpacity(e);
-            place(rail, "rail", { ...seated, x: seated.x + toEdge * inDistance * (1 - e) });
-          },
-          () => {
+        // Out of sight: wait `gapMs` for the renderer to swap its content and
+        // report the new height, so the new rail comes in at its real size.
+        setTimeout(() => {
+          // Out of sight now: the size changes in one frame, at whatever height
+          // the renderer measured meanwhile, and the panel re-docks. Placed
+          // straight at its off-screen start — never at the final spot first,
+          // which would flash it there for a frame.
+          const target = resolveSeat();
+          if (!target || rail.isDestroyed()) {
             swapping = false;
             if (!wall) setOpacity(1);
-            seat(); // the latest measured height, exactly on the edge
-          },
-        );
+            return;
+          }
+          dockPanel(target.window, target.workArea);
+          const seated = target.window;
+          const inDistance = wall ? seated.width : RAIL_SWAP.fadeSlidePx;
+          place(rail, "rail", { ...seated, x: seated.x + toEdge * inDistance });
+          tween(
+            RAIL_SWAP.inMs,
+            (p) => {
+              const e = easeOut(p);
+              if (!wall) setOpacity(e);
+              place(rail, "rail", { ...seated, x: seated.x + toEdge * inDistance * (1 - e) });
+            },
+            () => {
+              swapping = false;
+              if (!wall) setOpacity(1);
+              seat(); // the latest measured height, exactly on the edge
+            },
+          );
+        }, RAIL_SWAP.gapMs);
       },
     );
   };
@@ -262,7 +289,9 @@ export function createRailController(options: RailControllerOptions): RailContro
     if (rail.isDestroyed()) return;
     const snapped = snapRail(rail.getBounds(), displays());
     if (!snapped) return;
-    railStore.remember(snapped.displayId, snapped.placement);
+    // Remember where the slim rail's top would be, not the lifted top.
+    const y = Math.max(0, snapped.placement.y + seatOffset);
+    railStore.remember(snapped.displayId, { ...snapped.placement, y });
     seat();
   };
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -307,6 +336,7 @@ export function createRailController(options: RailControllerOptions): RailContro
   return {
     setRailSize: (size) => {
       const widthChanged = size.width !== railSize.width;
+      if (size.width === SESSION_WINDOW_SIZES.collapsed.width) slimHeight = size.height;
       const seated = asked.rail.target !== null;
       railSize = size;
       // Mid-swap the size is only recorded: the swap seats it while invisible
