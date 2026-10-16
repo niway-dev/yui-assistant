@@ -64,6 +64,17 @@ src/
 | `sessionRelations`  | relations | Session → one user                                               |
 | `accountRelations`  | relations | Account → one user                                               |
 
+### `account.ts`
+
+| Item                   | Kind      | Description                                                                                 |
+| ---------------------- | --------- | ------------------------------------------------------------------------------------------- |
+| `accountPlanTable`     | table     | One plan per user (kind `license`/`cloud`, status `trial`/`active`/`canceled`, trialEndsAt) |
+| `deviceTable`          | table     | Macs (name, osVersion, appVersion, lastCheckAt, revokedAt, userId FK)                       |
+| `accountPlanRelations` | relations | Plan → one user                                                                             |
+| `deviceRelations`      | relations | Device → one user                                                                           |
+
+See `docs/adr/0046-website-accounts-on-better-auth-and-neon.md`.
+
 ### `todo.ts`
 
 | Item            | Kind      | Description                                                                       |
@@ -86,14 +97,16 @@ src/
 
 ## `repositories/`
 
-| Item                                       | Kind   | Description                                                            |
-| ------------------------------------------ | ------ | ---------------------------------------------------------------------- |
-| `TodoRepository`                           | class  | Implements `ITodoRepository`                                           |
-| `.findById(id, userId)`                    | method | Find by ID + userId, excludes soft-deleted                             |
-| `.findPaginated(userId, params, filters?)` | method | Paginated list with status/priority filters, ordered by updatedAt DESC |
-| `.save(todo)`                              | method | Insert new todo                                                        |
-| `.update(id, userId, data)`                | method | Update fields, sets updatedAt, returns updated entity                  |
-| `.delete(id, userId)`                      | method | Soft delete (sets deletedAt)                                           |
+| Item                                       | Kind   | Description                                                             |
+| ------------------------------------------ | ------ | ----------------------------------------------------------------------- |
+| `TodoRepository`                           | class  | Implements `ITodoRepository`                                            |
+| `AccountPlanRepository`                    | class  | Implements `IAccountPlanRepository` (find/create/update by userId)      |
+| `DeviceRepository`                         | class  | Implements `IDeviceRepository` (list/count non-revoked, create, revoke) |
+| `.findById(id, userId)`                    | method | Find by ID + userId, excludes soft-deleted                              |
+| `.findPaginated(userId, params, filters?)` | method | Paginated list with status/priority filters, ordered by updatedAt DESC  |
+| `.save(todo)`                              | method | Insert new todo                                                         |
+| `.update(id, userId, data)`                | method | Update fields, sets updatedAt, returns updated entity                   |
+| `.delete(id, userId)`                      | method | Soft delete (sets deletedAt)                                            |
 
 ---
 
