@@ -9017,3 +9017,46 @@ copy from docs/specs/2026-10-15-yui-website-copy.md, in `apps/web-hono`
   before. No field data.
 - Capture protection (FAQ Q7) stays conditional; no capture-tool matrix
   exists.
+
+## Setup wizard follows Onboarding v2: copy, flow, quieter accent (2026-10-16)
+
+**Status:** code done, unit-tested; not clicked through in the running app (no
+visual run was possible from the worktree). Follows the Claude Design
+walkthrough "Yui Onboarding v2" for copy and flow on top of the three-stage
+wizard above, and tones the violet down so the mascot reads.
+
+- Copy taken from the prototype: Access cards now read "Connect a provider key"
+  (Gemini, OpenAI or Anthropic) and "Answers on this Mac" (local model), key
+  card first; local answers say "Nothing to connect" and that the model
+  downloads separately from transcription; the rail footnote is just
+  "Everything here can be changed later in Settings."; denied microphone and
+  call-audio rows say how to fix it; stage 3 gets the use-case note, the name
+  placeholder "Name the meeting, e.g. Weekly with Ana", notes under the name,
+  instructions and style card, and Back/Continue/Create profile carry arrows
+  and a plus.
+- Flow: the last stage now warns when a first call would be blocked (transcription,
+  microphone, call audio or answers, in that order) with "Fix in Get ready" /
+  "Fix in Access"; it never blocks the stage's own buttons (Home still gates Start).
+- Colour: the dialog ground is `--background` (the popover token was violet-tinted);
+  the rail mascot is the light Yui on a neutral tile (the pink tone on a pink tile
+  made body and ground the same value); the current stage mark is an accent ring;
+  selected cards and chips use a neutral selected surface; a disabled primary
+  button is a neutral surface with muted text (this one is global, in
+  `ui/button.module.css`, so it applies to every primary button in the app).
+- Left out on purpose: "Let Yui handle AI setup" and plan activation, "Explore a
+  sample workspace", every "Simulated" tag, the thread language (this is a
+  profile), the scenario switcher and the landing screens after setup. The
+  shipped wizard did not contain the managed option or simulation copy to begin
+  with; PR #145 already left them out.
+
+### Not proven, to check live
+
+- How the quieter palette looks at the real window size and whether the light
+  Yui is legible on the neutral tile.
+- The stage-3 warning against a real incomplete setup (tested with a fake API only).
+- The global disabled-primary look on other screens that use `Button variant="primary"`.
+
+### Not done
+
+- Managed access, threads and sample workspaces (still need their own ADRs, brief §11.9).
+- A "Recommended" badge: it belonged to the managed option.

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Plus } from "lucide-react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { isRunnable, llmCatalogEntry } from "@shared/types";
@@ -16,9 +16,10 @@ import styles from "./setup-wizard.module.css";
 
 /**
  * The three stages, in order (brief `2026-10-15-meeting-threads-memory-ui-brief.md`
- * §11). Three conceptual stages, not three clicks: macOS dialogs and key
- * entry add their own steps. There is no "managed AI" option and no thread
- * entity on purpose — neither exists yet (§11.4, §11.9).
+ * §11) and the Claude Design "Yui Onboarding v2" walkthrough. Three
+ * conceptual stages, not three clicks: macOS dialogs and key entry add their
+ * own steps. There is no "managed AI" option, no sample workspace and no
+ * thread entity on purpose — none of them exists yet (§11.4, §11.9).
  */
 export const SETUP_STAGES = ["access", "ready", "conversation"] as const;
 export type SetupStage = (typeof SETUP_STAGES)[number];
@@ -240,6 +241,19 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     }
   };
 
+  // What would stop a first call, in the order the prototype checks it. Home
+  // gates Start on the real thing; this only says so before the person leaves.
+  const blocker: { reason: MessageKey; fix: MessageKey; stage: number } | null =
+    transcription === null || !transcription.onDisk || !transcription.engineReady
+      ? { reason: "onboarding.blockTranscription", fix: "onboarding.blockFixReady", stage: 1 }
+      : permissions.statuses.microphone !== "granted"
+        ? { reason: "onboarding.blockMicrophone", fix: "onboarding.blockFixReady", stage: 1 }
+        : permissions.statuses.screen !== "granted"
+          ? { reason: "onboarding.blockCallAudio", fix: "onboarding.blockFixReady", stage: 1 }
+          : !answersConnected
+            ? { reason: "onboarding.blockAnswers", fix: "onboarding.blockFixAccess", stage: 0 }
+            : null;
+
   let body: ReactNode = null;
   let footerNote: string | null = null;
   switch (stage) {
@@ -298,6 +312,15 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
             onName={(profileName) => patch({ profileName })}
             onInstructions={(profileInstructions) => patch({ profileInstructions })}
           />
+          {blocker && (
+            <p className={styles.blocked} data-testid="setup-first-call-blocker">
+              <span>{t(blocker.reason)}</span>
+              <span className={styles.blockedRest}>{t("onboarding.blockRest")}</span>
+              <Button type="button" variant="ghost" onClick={() => goTo(blocker.stage)}>
+                {t(blocker.fix)}
+              </Button>
+            </p>
+          )}
           {saveError && (
             <p className={styles.warn} role="alert">
               {saveError}
@@ -322,7 +345,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           <div>
             <div className={styles.railHead}>
               <span className={styles.mascotTile}>
-                <YuiFace size={30} state="ready" tone="pink" />
+                <YuiFace size={26} state="idle" />
               </span>
               <div>
                 <div className={styles.railHello}>{t("onboarding.railHello")}</div>
@@ -389,6 +412,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           <footer className={styles.footer}>
             {stageIndex > 0 && (
               <Button type="button" variant="ghost" onClick={() => goTo(stageIndex - 1)}>
+                <ArrowLeft size={14} aria-hidden="true" />
                 {t("onboarding.back")}
               </Button>
             )}
@@ -434,6 +458,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
                   disabled={saving || draft.profileName.trim().length === 0}
                   onClick={() => void finish("profile")}
                 >
+                  <Plus size={14} aria-hidden="true" />
                   {t("onboarding.createProfile")}
                 </Button>
               </>
@@ -445,6 +470,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
                 onClick={next}
               >
                 {t("onboarding.continue")}
+                <ArrowRight size={14} aria-hidden="true" />
               </Button>
             )}
           </footer>

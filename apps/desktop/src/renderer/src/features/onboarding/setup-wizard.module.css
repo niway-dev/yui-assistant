@@ -2,7 +2,9 @@
  * The setup wizard, over the main window (three stages, brief 2026-10-15 §11).
  * A scrim rather than more glass: this sits inside an opaque window, and
  * blurring a surface that has nothing translucent behind it only costs a
- * compositing pass. Colours are the Chicha tokens from theme.css.
+ * compositing pass. Colours are the Chicha tokens from theme.css. Violet is
+ * an accent here (focus ring, the current stage's outline, the Continue
+ * fill), never the ground: the dialog and its rail are neutral.
  */
 .overlay {
   position: fixed;
@@ -16,9 +18,10 @@
 }
 
 /*
- * Read against a scrim rather than the page, so it takes the opaque popover
- * ground instead of the white alpha every other card uses (at 10% white over
- * a 62% black scrim the dialog and the page behind it are the same value).
+ * Read against a scrim rather than the page, so it takes the opaque page
+ * ground (near-neutral, unlike the violet-tinted popover) instead of the
+ * white alpha every other card uses (at 10% white over a 62% black scrim the
+ * dialog and the page behind it are the same value).
  */
 .dialog {
   display: grid;
@@ -28,7 +31,7 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--popover);
+  background: var(--background);
   box-shadow: var(--ov-shadow);
   color: var(--card-foreground);
 }
@@ -56,14 +59,21 @@
   padding: 1.25rem 1.25rem 1rem;
 }
 
+/*
+ * A quiet neutral tile with the light Yui (white body, dark eyes, pink
+ * sparks): the pink tone on a pink tile made body and ground the same value.
+ */
 .mascotTile {
   display: grid;
   flex: none;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding-top: 0.25rem;
+  box-sizing: border-box;
+  border: 1px solid var(--border-strong);
   border-radius: 0.625rem;
-  background: var(--accent-screen);
+  background: var(--ov-quiet);
 }
 
 .railHello {
@@ -134,7 +144,7 @@
   font-size: 0.75rem;
 }
 
-/* The current stage's mark is brand-filled; a finished one is the success green. */
+/* The current stage's mark is an accent ring, not a violet disc; a finished one is the success green. */
 .mark {
   display: grid;
   flex: none;
@@ -149,9 +159,9 @@
 }
 
 .mark[data-state="current"] {
-  border-color: transparent;
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--ov-accent);
+  background: transparent;
+  color: var(--card-foreground);
 }
 
 .mark[data-state="done"] {
@@ -471,9 +481,13 @@
   cursor: pointer;
 }
 
+.whereCard input {
+  accent-color: var(--ov-accent);
+}
+
 .whereCard[data-checked="true"] {
-  border-color: var(--primary);
-  background: var(--ov-accent-quiet);
+  border-color: var(--border-strong);
+  background: var(--ov-hover);
 }
 
 .whereCard:has(input:focus-visible) {
@@ -563,8 +577,8 @@
 }
 
 .chip[aria-pressed="true"] {
-  border-color: var(--primary);
-  background: var(--ov-accent-quiet);
+  border-color: var(--border-strong);
+  background: var(--ov-hover);
 }
 
 .chip:focus-visible {
@@ -626,6 +640,27 @@
   color: var(--status-warn);
   font-size: 0.6875rem;
   font-weight: 500;
+}
+
+/* ---- Stage 3: what still blocks the first call ---- */
+
+.blocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--ov-line);
+  border-radius: var(--radius-card);
+  background: var(--status-warn-quiet);
+  color: var(--status-warn);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.blockedRest {
+  color: var(--muted-foreground);
 }
 
 /* ---- Footer ---- */

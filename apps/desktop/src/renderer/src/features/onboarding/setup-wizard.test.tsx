@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -50,7 +51,7 @@ function continueButton(): HTMLElement {
 
 /** Stage 1 on a first run: This Mac with the catalog's default model, which needs no key. */
 async function chooseThisMac(user: User): Promise<void> {
-  await user.click(screen.getByRole("radio", { name: /This Mac/ }));
+  await user.click(screen.getByRole("radio", { name: /Answers on this Mac/ }));
 }
 
 /** From a fresh first run to the given stage, through stage 1 on This Mac. */
@@ -100,9 +101,7 @@ describe("SetupWizard", () => {
     );
     expect(nav).toHaveTextContent("Hi, I’m Yui.");
     expect(nav).toHaveTextContent("Set up once");
-    expect(nav).toHaveTextContent(
-      "Three stages, not three clicks: macOS dialogs add their own steps. Everything here can be changed later in Settings.",
-    );
+    expect(nav).toHaveTextContent("Everything here can be changed later in Settings.");
     expect(SETUP_STAGES).toHaveLength(3);
     expect(currentStage()).toContain("Access");
     expect(screen.getByText("Stage 1 of 3")).toBeInTheDocument();
@@ -119,8 +118,8 @@ describe("SetupWizard", () => {
     it("starts a first run with nothing chosen and Continue disabled", () => {
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-      expect(screen.getByRole("radio", { name: /This Mac/ })).not.toBeChecked();
-      expect(screen.getByRole("radio", { name: /Cloud/ })).not.toBeChecked();
+      expect(screen.getByRole("radio", { name: /Answers on this Mac/ })).not.toBeChecked();
+      expect(screen.getByRole("radio", { name: /Connect a provider key/ })).not.toBeChecked();
       expect(continueButton()).toBeDisabled();
       expect(screen.getByText("Choose one to continue.")).toBeInTheDocument();
     });
@@ -137,7 +136,7 @@ describe("SetupWizard", () => {
         reasoningMode: "anthropic",
       });
 
-      await user.click(screen.getByRole("radio", { name: /Cloud/ }));
+      await user.click(screen.getByRole("radio", { name: /Connect a provider key/ }));
       await waitFor(() =>
         expect(screen.getByText("Finish connecting answers to continue.")).toBeInTheDocument(),
       );
@@ -201,7 +200,7 @@ describe("SetupWizard", () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-      await user.click(screen.getByRole("radio", { name: /Cloud/ }));
+      await user.click(screen.getByRole("radio", { name: /Connect a provider key/ }));
 
       const select = screen.getByRole("combobox", { name: "Provider and model" });
       expect(
@@ -226,7 +225,7 @@ describe("SetupWizard", () => {
         ...FRESH,
         reasoningMode: "anthropic",
       });
-      await user.click(screen.getByRole("radio", { name: /Cloud/ }));
+      await user.click(screen.getByRole("radio", { name: /Connect a provider key/ }));
 
       expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
       expect(screen.queryByTestId("api-key-row-openai")).not.toBeInTheDocument();
@@ -526,7 +525,7 @@ describe("SetupWizard", () => {
         ...FRESH,
         reasoningMode: "anthropic",
       });
-      await user.click(screen.getByRole("radio", { name: /Cloud/ }));
+      await user.click(screen.getByRole("radio", { name: /Connect a provider key/ }));
       await waitFor(() => expect(continueButton()).toBeEnabled());
       await user.click(continueButton());
 
@@ -601,7 +600,7 @@ describe("SetupWizard", () => {
       const onClose = vi.fn();
       renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
 
-      await user.click(screen.getByRole("radio", { name: /This Mac/ }));
+      await user.click(screen.getByRole("radio", { name: /Answers on this Mac/ }));
       await user.click(continueButton());
       const mic = await screen.findByRole("combobox", { name: "Microphone" });
       await waitFor(() => expect(within(mic).getAllByRole("option")).toHaveLength(3));
@@ -793,7 +792,7 @@ describe("SetupWizard", () => {
       const nav = screen.getByRole("navigation", { name: "Setup stages" });
       expect(nav).toHaveTextContent("Setup again");
       expect(nav).toHaveTextContent("Your current settings stay until you finish.");
-      expect(screen.getByRole("radio", { name: /This Mac/ })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /Answers on this Mac/ })).toBeChecked();
       expect(screen.queryByRole("button", { name: "Set up later" })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /First conversation/ }));
@@ -834,6 +833,126 @@ describe("SetupWizard", () => {
       await user.click(screen.getByRole("button", { name: "Keep as is" }));
 
       expect(currentStage()).toContain("Get ready");
+    });
+  });
+
+  describe("Onboarding v2 copy and flow", () => {
+    it("does not show simulated-service copy on any stage", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      const forbidden =
+        /simulated|sample (workspace|data)|Yui plan|handle AI setup|Activate access|Recommended|plan activation|Demo:/i;
+      const dialog = screen.getByRole("dialog");
+
+      expect(dialog).not.toHaveTextContent(forbidden);
+      await chooseThisMac(user);
+      await user.click(continueButton());
+      expect(dialog).not.toHaveTextContent(forbidden);
+      await user.click(continueButton());
+      expect(dialog).not.toHaveTextContent(forbidden);
+    });
+
+    it("offers the two ways to connect answers in the prototype's order and words", () => {
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      const radios = screen.getAllByRole("radio");
+      expect(radios).toHaveLength(2);
+      expect(radios[0]).toHaveAccessibleName(/Connect a provider key.*Gemini, OpenAI or Anthropic/);
+      expect(radios[1]).toHaveAccessibleName(/Answers on this Mac.*Nothing leaves your Mac/);
+    });
+
+    it("says nothing needs connecting for local answers, instead of asking for a key", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await chooseThisMac(user);
+
+      expect(screen.getByText(/^Nothing to connect\./)).toBeInTheDocument();
+      expect(screen.queryByLabelText("Provider and model")).not.toBeInTheDocument();
+    });
+
+    it("draws the Yui mascot in its light tone, not pink on a pink tile", () => {
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      const nav = screen.getByRole("navigation", { name: "Setup stages" });
+      const face = nav.querySelector("svg[data-state]");
+      expect(face).toHaveAttribute("data-tone", "light");
+    });
+
+    it("tells the person how to fix a denied permission, in the row itself", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { hasCompletedOnboarding: false },
+        permissionStatus: { microphone: "denied", screen: "denied" },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-microphone")).toHaveTextContent(
+          "Yui can’t hear you until it is allowed.",
+        ),
+      );
+      expect(screen.getByTestId("setup-ready-call-audio")).toHaveTextContent(
+        "Without it Yui hears only you.",
+      );
+    });
+
+    it("warns on the last stage when the first call is not ready, and the fix goes back to Get ready", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+        permissionStatus: { microphone: "granted", screen: "granted" },
+        transcriptionEngines: [{ mode: "local-parakeet", installed: false }],
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "conversation");
+
+      const blocker = await screen.findByTestId("setup-first-call-blocker");
+      expect(blocker).toHaveTextContent("On-device transcription is not ready yet.");
+      expect(blocker).toHaveTextContent("Creating a profile works now");
+      // The warning never blocks the stage's own actions.
+      expect(screen.getByRole("button", { name: "Start with a quick call" })).toBeEnabled();
+
+      await user.click(within(blocker).getByRole("button", { name: "Fix in Get ready" }));
+      expect(currentStage()).toContain("Get ready");
+    });
+
+    it("shows no warning on the last stage once everything is ready", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "conversation");
+
+      await waitFor(() => expect(screen.getByTestId("setup-style-card")).toBeInTheDocument());
+      expect(screen.queryByTestId("setup-first-call-blocker")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Quieter accent (stylesheet guards)", () => {
+    const css = (relative: string): string =>
+      readFileSync(new URL(relative, import.meta.url), "utf8");
+    const block = (source: string, selector: string): string => {
+      const start = source.indexOf(`${selector} {`);
+      expect(start, `${selector} exists`).toBeGreaterThanOrEqual(0);
+      return source.slice(start, source.indexOf("}", start));
+    };
+
+    it("disabled Continue is not accent-coloured", () => {
+      const disabled = block(css("../../ui/button.module.css"), ".primary:disabled");
+      expect(disabled).not.toMatch(/--primary|--ov-accent|--ring/);
+      expect(disabled).toMatch(/background: var\(--ov-quiet\)/);
+      expect(disabled).toMatch(/opacity: 1/);
+    });
+
+    it("the current stage mark is an outline, not a solid violet disc", () => {
+      const current = block(css("./setup-wizard.module.css"), '.mark[data-state="current"]');
+      expect(current).toMatch(/background: transparent/);
+      expect(current).not.toMatch(/background: var\(--primary\)/);
+    });
+
+    it("the wizard stylesheet uses theme tokens only, no literal colours", () => {
+      const wizard = css("./setup-wizard.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(wizard).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+      expect(wizard).not.toMatch(/var\(--popover\)/);
     });
   });
 
