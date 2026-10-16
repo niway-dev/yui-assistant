@@ -102,6 +102,65 @@ describe("rail controller", () => {
     vi.advanceTimersByTime(ms);
   };
 
+  describe("slim <-> expanded grow", () => {
+    it("animates a width change and the docked panel with it", () => {
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+      rail.setBounds.mockClear();
+      panel.setBounds.mockClear();
+
+      controller.setRailSize({ width: 280, height: 400 });
+
+      expect(rail.setBounds).toHaveBeenLastCalledWith(
+        expect.objectContaining({ width: 280 }),
+        true,
+      );
+      expect(panel.setBounds).toHaveBeenLastCalledWith(expect.any(Object), true);
+    });
+
+    it("keeps the first seat and plain height changes instant", () => {
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      expect(rail.setBounds).toHaveBeenLastCalledWith(expect.objectContaining({ width: 60 }));
+      later();
+
+      controller.setRailSize({ width: 60, height: 460 });
+
+      expect(rail.setBounds).toHaveBeenLastCalledWith(expect.objectContaining({ height: 460 }));
+    });
+
+    it("animates the height that follows a width change while the grow runs", () => {
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+      controller.setRailSize({ width: 280, height: 400 });
+      later(50);
+
+      controller.setRailSize({ width: 280, height: 620 });
+
+      expect(rail.setBounds).toHaveBeenLastCalledWith(
+        expect.objectContaining({ height: 620 }),
+        true,
+      );
+    });
+
+    it("does not take the grow's intermediate moves for a drag", () => {
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+      controller.setRailSize({ width: 280, height: 400 });
+      const target = rail.getBounds();
+
+      // macOS reports positions on the way there, a few hundred ms long.
+      later(300);
+      rail.drag(target.x + 120, target.y);
+      later(1000);
+
+      expect(rail.bounds.x).toBe(target.x + 120);
+    });
+  });
+
   it("seats the rail flush right on the primary display, 70px down, and docks the panel beside it", () => {
     const controller = make();
     controller.setRailSize({ width: 280, height: 500 });

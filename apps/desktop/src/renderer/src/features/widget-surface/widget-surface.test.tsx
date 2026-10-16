@@ -183,13 +183,12 @@ describe("WidgetSurface", () => {
     const user = userEvent.setup();
     await renderSurface({ transcriptionState: { queueDepth: 2, inFlight: true } });
 
-    // The surface starts slim, which has no Stop; expanded, Stop's accessible
-    // name carries the count in full and the notice says it in words.
+    // Expanded, End's accessible name carries the count in full; there is no
+    // processing notice any more (it grew and shrank the rail mid-phrase).
     await user.click(widgetButton(t.expand));
     const stop = widgetButton("End session (3 processing)");
     expect(stop).toBeInTheDocument();
     expect(stop).not.toHaveTextContent(/\d/);
-    expect(screen.getByText("3 segments processing")).toBeInTheDocument();
   });
 
   it("shows the bound togglePanel accelerator, not a hardcoded one", async () => {

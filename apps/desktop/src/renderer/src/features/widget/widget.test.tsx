@@ -388,29 +388,32 @@ describe("Widget — pause and stop", () => {
     expect(stop).not.toHaveTextContent(/\d/);
   });
 
-  it("shows the processing notice and warns what closing discards, in full", async () => {
+  it("shows no processing notice while segments transcribe, so the rail never grows mid-phrase", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ processing: 3 }));
 
-    expect(screen.getByText("3 segments processing")).toBeInTheDocument();
-    expect(screen.getByText(t.processingText)).toBeInTheDocument();
-    expect(screen.getByText(t.stopWarning)).toBeInTheDocument();
+    expect(screen.queryByText(/segments? processing/)).not.toBeInTheDocument();
+    expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
   });
 
-  it("says 1 segment, not 1 segments", async () => {
+  it("says what ending discards inside the confirmation, only while work is pending", async () => {
+    const user = userEvent.setup();
     installSessionApi();
-    await renderWidget(widgetProps({ processing: 1 }));
+    await renderWidget(widgetProps({ processing: 2 }));
 
-    expect(screen.getByText("1 segment processing")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "End session (2 processing)" }));
+
+    expect(screen.getByTestId("widget-end-pending")).toHaveTextContent(t.stopWarning);
   });
 
-  it("shows no count and no notice when nothing is processing", async () => {
+  it("says nothing extra in the confirmation when nothing is pending", async () => {
+    const user = userEvent.setup();
     installSessionApi();
     await renderWidget(widgetProps());
 
-    expect(screen.getByRole("button", { name: t.endSession })).not.toHaveTextContent(/\d/);
-    expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
-    expect(screen.queryByText(t.processingText)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: t.endSession }));
+
+    expect(screen.queryByTestId("widget-end-pending")).not.toBeInTheDocument();
   });
 });
 

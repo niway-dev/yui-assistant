@@ -1151,3 +1151,56 @@
       inset 0 0 0 9999px rgba(255, 79, 168, 0.06);
   }
 }
+
+/* ---------------------------------------------------------------- motion */
+
+/*
+ * Slim <-> expanded: main grows the window itself (an animated frame change,
+ * `rail-controller.ts`); the new content fades in under it instead of
+ * snapping. Every direct child mounts on the toggle, so this runs once per
+ * toggle, and once for a notice that appears later — which is also wanted.
+ */
+.rail[data-state="expanded"] > *,
+.rail[data-state="collapsed"] .slimStack > * {
+  animation: railContentIn var(--dur-expand) var(--ease) both;
+}
+
+@keyframes railContentIn {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Yui working (transcribing, thinking, saving): the dot breathes while the
+   face bobs, so the state reads at a glance and never as a blink — the hook
+   holds it on screen at least `STATUS_HOLD_MS`. */
+.statusDot[data-status="transcribing"],
+.statusDot[data-status="thinking"],
+.statusDot[data-status="saving"],
+.slimGlyph[data-status="transcribing"],
+.slimGlyph[data-status="thinking"],
+.slimGlyph[data-status="saving"] {
+  animation: statusBreathe 1.6s ease-in-out infinite;
+}
+
+.slimGlyph[data-status="transcribing"],
+.slimGlyph[data-status="thinking"],
+.slimGlyph[data-status="saving"] {
+  background: rgba(255, 230, 0, 0.14);
+  color: #ffe97a;
+}
+
+@keyframes statusBreathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}

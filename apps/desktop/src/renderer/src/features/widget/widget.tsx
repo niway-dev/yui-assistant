@@ -9,7 +9,6 @@ import {
   GripHorizontal,
   GripVertical,
   ListChecks,
-  Loader,
   MousePointer2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -49,6 +48,7 @@ import {
   type SessionStatusKind,
 } from "./session-status";
 import { useAskWidgetStatus } from "./use-ask-widget-status";
+import { useHeldStatusKind } from "./use-held-status-kind";
 import { useCaptureFlash } from "./use-capture-flash";
 import { useContentHeight } from "./use-content-height";
 import { useProfileSummary } from "./use-profile-summary";
@@ -348,7 +348,15 @@ function StopControl({
  * call; Esc cancels too. The global end-session shortcut, if any, is
  * deliberate and does not come through here.
  */
-function EndConfirm({ onKeepGoing, onEnd }: { onKeepGoing(): void; onEnd(): void }) {
+function EndConfirm({
+  processing,
+  onKeepGoing,
+  onEnd,
+}: {
+  processing: number;
+  onKeepGoing(): void;
+  onEnd(): void;
+}) {
   const t = useTranslations();
   const keepGoingRef = useRef<HTMLButtonElement>(null);
   const keepGoingHandler = useRef(onKeepGoing);
@@ -377,6 +385,14 @@ function EndConfirm({ onKeepGoing, onEnd }: { onKeepGoing(): void; onEnd(): void
       <div className={styles.endConfirmText} id="widget-end-text">
         {t("widget.endConfirmText")}
       </div>
+      {/* What ending would cost, said only when it is being decided: the rail
+          no longer carries a processing notice that grows and shrinks with
+          every phrase. */}
+      {processing > 0 && (
+        <div className={styles.endConfirmText} data-testid="widget-end-pending">
+          {t("widget.stopWarning")}
+        </div>
+      )}
       <div className={styles.endConfirmActions}>
         <RailButton
           ref={keepGoingRef}
@@ -692,13 +708,15 @@ export function Widget(props: WidgetProps) {
   useEffect(() => {
     if (props.panelVisible) clearReady();
   }, [props.panelVisible, clearReady]);
-  const statusKind = deriveSessionStatusKind({
+  const liveStatusKind = deriveSessionStatusKind({
     askStatus,
     processing: props.processing,
     paused: props.paused,
     health: props.health?.state,
     saving: props.saving,
   });
+  // A phrase is transcribed in half a second; held, Yui visibly works on it.
+  const statusKind = useHeldStatusKind(liveStatusKind);
   const statusLabel = t(sessionStatusLabelKey(statusKind, props.health));
   // Only "transcribing" carries the extra context the bare count used to —
   // the other states are already fully said by their short label.
@@ -833,17 +851,6 @@ export function Widget(props: WidgetProps) {
         <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />
       </div>
 
-      {props.processing > 0 && (
-        <Notice
-          tone="quiet"
-          icon={Loader}
-          title={t("widget.processingTitle", { count: props.processing })}
-          text={t("widget.processingText")}
-          // What Stop would cost, next to the button that does it — in words,
-          // here, because the slim rail has no room to say it.
-          extra={<p className={styles.noticeSmall}>{t("widget.stopWarning")}</p>}
-        />
-      )}
       {props.health && <HealthNotice health={props.health} onAction={props.onHealthAction} />}
       {/* Says it in words, not only in a greyed dot: stopping capture mid-call
           must be impossible to mistake for a glitch (doc §7.3). */}
@@ -964,6 +971,7 @@ export function Widget(props: WidgetProps) {
             one violet action; it asks in place, where the button was. */}
         {confirmingEnd ? (
           <EndConfirm
+            processing={props.processing}
             onKeepGoing={() => {
               setConfirmingEnd(false);
               if (expandedForEnd.current) {

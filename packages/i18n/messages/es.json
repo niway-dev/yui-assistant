@@ -727,8 +727,6 @@
     "chipClicksTitle": "Los clics llegan a Yui",
     "chipClickThrough": "Clics a través",
     "chipClickThroughTitle": "Los clics atraviesan a Yui y llegan a la app de detrás",
-    "processingTitle": "{count, plural, one {# segmento en proceso} other {# segmentos en proceso}}",
-    "processingText": "Hay voz en curso.",
     "audio": "Audio",
     "audioChannels": "ME + CALL",
     "micSelectorLabel": "Yo · Micrófono",

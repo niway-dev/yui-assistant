@@ -18,7 +18,8 @@ import type { RailPlacementStore } from "./rail-placement-store";
 /** The part of a `BrowserWindow` the controller touches, so a fake can stand in for it in tests. */
 export interface PlacedWindow {
   getBounds(): Rect;
-  setBounds(bounds: Rect): void;
+  /** `animate` is honoured on macOS only (Electron); elsewhere it is ignored. */
+  setBounds(bounds: Rect, animate?: boolean): void;
   on(event: "move" | "moved" | "resize", listener: () => void): unknown;
   isDestroyed(): boolean;
 }
@@ -75,6 +76,14 @@ export interface RailController {
 const DRAG_SETTLE_MS = 300;
 
 /**
+ * How long `move` events after an animated `setBounds` still count as main's
+ * own. macOS animates a frame change over about a quarter of a second and
+ * reports every intermediate position; inside the default 200ms grace some of
+ * them would look like the person dragging and snap the rail mid-grow.
+ */
+const ANIMATED_MOVE_GRACE_MS = 450;
+
+/**
  * Owns where the two session windows are. The decisions are all pure
  * (`rail-placement.ts`, `dockPanelBounds`); this is the glue that reads real
  * displays, applies the answers to real windows and tells the two apart —
@@ -96,12 +105,13 @@ export function createRailController(options: RailControllerOptions): RailContro
   const now = options.now ?? Date.now;
 
   let railSize: RailSize = SESSION_WINDOW_SIZES.collapsed;
+  let lastAnimatedAt = Number.NEGATIVE_INFINITY;
   let side: RailSide = "right";
   let panelMoved = panelStore.get().moved === true;
   // What main last asked each window for, and when — see `isProgrammaticMove`.
   const asked = {
-    rail: { target: null as { x: number; y: number } | null, at: 0 },
-    panel: { target: null as { x: number; y: number } | null, at: 0 },
+    rail: { target: null as { x: number; y: number } | null, at: 0, graceMs: 200 },
+    panel: { target: null as { x: number; y: number } | null, at: 0, graceMs: 200 },
   };
   // The size the person gave the panel, kept apart from what main squeezed it
   // to on a small display so going back to a big one restores it.
@@ -118,9 +128,19 @@ export function createRailController(options: RailControllerOptions): RailContro
   const activeDisplay = (): DisplayInfo | null =>
     resolveActiveDisplay(railStore.get().active, displays(), String(screen.getPrimaryDisplay().id));
 
-  const place = (window: PlacedWindow, key: "rail" | "panel", bounds: Rect): void => {
-    asked[key] = { target: { x: bounds.x, y: bounds.y }, at: now() };
-    window.setBounds(bounds);
+  const place = (
+    window: PlacedWindow,
+    key: "rail" | "panel",
+    bounds: Rect,
+    animate = false,
+  ): void => {
+    asked[key] = {
+      target: { x: bounds.x, y: bounds.y },
+      at: now(),
+      graceMs: animate ? ANIMATED_MOVE_GRACE_MS : 200,
+    };
+    if (animate) window.setBounds(bounds, true);
+    else window.setBounds(bounds);
   };
 
   const setSide = (next: RailSide): void => {
@@ -137,19 +157,20 @@ export function createRailController(options: RailControllerOptions): RailContro
     options.onPanelMovedChanged(panelMoved);
   };
 
-  const dockPanel = (railBounds: Rect, workArea: Rect): void => {
+  const dockPanel = (railBounds: Rect, workArea: Rect, animate = false): void => {
     if (panelMoved || panel.isDestroyed()) return;
-    place(panel, "panel", dockPanelBounds(railBounds, side, workArea, panelPreferred));
+    place(panel, "panel", dockPanelBounds(railBounds, side, workArea, panelPreferred), animate);
   };
 
-  const seat = (): void => {
+  /** `animate`: the rail grows or shrinks in place (slim <-> expanded); the docked panel slides with it. */
+  const seat = (animate = false): void => {
     const display = activeDisplay();
     if (!display || rail.isDestroyed()) return;
     const placement = railStore.placementFor(display.id);
     const bounds = resolveRailBounds(display.workArea, placement, railSize);
     setSide(placement.side);
-    place(rail, "rail", bounds);
-    dockPanel(bounds, display.workArea);
+    place(rail, "rail", bounds, animate);
+    dockPanel(bounds, display.workArea, animate);
   };
 
   // --- the person drags the rail ---------------------------------------
@@ -162,7 +183,15 @@ export function createRailController(options: RailControllerOptions): RailContro
   };
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
   const onRailMoved = (debounce: boolean) => (): void => {
-    if (isProgrammaticMove(rail.getBounds(), asked.rail.target, now() - asked.rail.at)) return;
+    if (
+      isProgrammaticMove(
+        rail.getBounds(),
+        asked.rail.target,
+        now() - asked.rail.at,
+        asked.rail.graceMs,
+      )
+    )
+      return;
     if (settleTimer) clearTimeout(settleTimer);
     if (!debounce) {
       settleRailDrag();
@@ -177,12 +206,19 @@ export function createRailController(options: RailControllerOptions): RailContro
   else rail.on("move", onRailMoved(true));
 
   // --- the person moves or resizes the panel ---------------------------
+  const panelEcho = (): boolean =>
+    isProgrammaticMove(
+      panel.getBounds(),
+      asked.panel.target,
+      now() - asked.panel.at,
+      asked.panel.graceMs,
+    );
   panel.on("move", () => {
-    if (isProgrammaticMove(panel.getBounds(), asked.panel.target, now() - asked.panel.at)) return;
+    if (panelEcho()) return;
     setPanelMoved(true);
   });
   panel.on("resize", () => {
-    if (isProgrammaticMove(panel.getBounds(), asked.panel.target, now() - asked.panel.at)) return;
+    if (panelEcho()) return;
     const { width, height } = panel.getBounds();
     panelPreferred = { width, height };
   });
@@ -201,8 +237,18 @@ export function createRailController(options: RailControllerOptions): RailContro
 
   return {
     setRailSize: (size) => {
+      // Only a width change is the slim <-> expanded toggle; height follows the
+      // measured content and changes all the time, so it stays instant.
+      // The new height usually lands a frame after the new width (the renderer
+      // measures its new content); while the grow is still running that
+      // follow-up animates too, or an instant frame would cut it short.
+      const widthChanged = size.width !== railSize.width;
+      const seated = asked.rail.target !== null;
+      const growing = now() - lastAnimatedAt < ANIMATED_MOVE_GRACE_MS;
       railSize = size;
-      seat();
+      const animate = seated && (widthChanged || growing);
+      if (animate && widthChanged) lastAnimatedAt = now();
+      seat(animate);
     },
     apply: () => {
       seat();

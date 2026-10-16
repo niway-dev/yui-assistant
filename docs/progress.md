@@ -9115,3 +9115,34 @@ wizard above, and tones the violet down so the mascot reads.
 
 - The design's disclosure under the profile name (mic, display and Pause in
   one menu): the rail keeps its current selectors row.
+
+## Rail: Yui carries the working state, and the rail grows instead of snapping (2026-10-16)
+
+### What was built
+
+- The expanded rail's "N segments processing / Speech in progress" notice is
+  gone. It appeared and vanished with every phrase, so the rail grew and
+  shrank under the cursor (the owner's clicks landed on the wrong control and
+  the panel closed). What ending would discard now shows only inside the
+  "End this session?" confirmation, while work is pending.
+- Yui is the status: `useHeldStatusKind` keeps a working state (transcribing,
+  thinking, saving) on screen for at least 1.6s (`STATUS_HOLD_MS`) before
+  going back to a calm one, so the face completes a bob instead of blinking.
+  Failures, health changes and Pause are never held. The status dot and the
+  slim glyph breathe while Yui works.
+- Slim <-> expanded: main animates the frame change on macOS
+  (`setBounds(bounds, true)`), the docked panel slides with it, and the
+  follow-up height change inside the grow animates too. Moves during the grow
+  get a 450ms grace so they are never read as a drag. The new content fades
+  in (`--dur-expand`, zero under reduced motion).
+
+### Not proven, to check live
+
+- How the macOS frame animation looks with the panel sliding beside it, and
+  that the rail never snaps mid-grow.
+- Whether 1.6s feels right; tune `STATUS_HOLD_MS` only.
+
+### Not done
+
+- Windows and Linux keep the instant resize (Electron animates frames on
+  macOS only).
