@@ -42,6 +42,19 @@
 }
 
 /*
+ * A disabled primary is a neutral surface with muted text, not a dimmed
+ * violet: 45% of a saturated fill over a dark ground reads as a muddy purple
+ * and still looks pressable.
+ */
+.primary:disabled {
+  border-color: var(--border);
+  background: var(--ov-quiet);
+  color: var(--text-tertiary);
+  box-shadow: none;
+  opacity: 1;
+}
+
+/*
  * Pink, not violet: the Chicha accent for "this does something to your
  * screen" (`--accent-screen`). Capture is the one control that fires that,
  * so it is the one button that wears this fill rather than the brand one.

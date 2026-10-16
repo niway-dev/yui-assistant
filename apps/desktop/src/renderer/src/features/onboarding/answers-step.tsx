@@ -86,9 +86,11 @@ const TIER_LABEL = {
 export type AnswersWhere = "local" | "cloud";
 
 /**
- * Stage 1, Access: This Mac or Cloud, then the provider and its key, or the
- * local model. There is no "let Yui handle it" option on purpose: that would
- * be a managed service that does not exist (brief §11.4).
+ * Stage 1, Access: connect a provider key (then the provider and its key) or
+ * keep answers on this Mac (then the local model). The prototype's first card,
+ * "Let Yui handle AI setup", is left out on purpose: it is a managed service
+ * with a plan that does not exist yet (brief §11.4), so its "Use my own
+ * setup" level is shown directly.
  */
 export function AnswersStep({
   where,
@@ -116,16 +118,6 @@ export function AnswersStep({
       <div className={styles.cards} role="radiogroup" aria-label={t("onboarding.answersTitle")}>
         <WhereCard
           name="setup-answers"
-          value="local"
-          checked={where === "local"}
-          title={t("onboarding.answersLocalTitle")}
-          body={t("onboarding.answersLocalBody")}
-          tag={t("onboarding.answersLocalTag")}
-          tone="private"
-          onSelect={() => onWhere("local")}
-        />
-        <WhereCard
-          name="setup-answers"
           value="cloud"
           checked={where === "cloud"}
           title={t("onboarding.answersCloudTitle")}
@@ -134,10 +126,23 @@ export function AnswersStep({
           tone="cloud"
           onSelect={() => onWhere("cloud")}
         />
+        <WhereCard
+          name="setup-answers"
+          value="local"
+          checked={where === "local"}
+          title={t("onboarding.answersLocalTitle")}
+          body={t("onboarding.answersLocalBody")}
+          tag={t("onboarding.answersLocalTag")}
+          tone="private"
+          onSelect={() => onWhere("local")}
+        />
       </div>
 
       {where === "local" && (
-        <LocalModelPicker localModelId={localModelId} onLocalModel={onLocalModel} />
+        <>
+          <p className={styles.note}>{t("onboarding.answersLocalNote")}</p>
+          <LocalModelPicker localModelId={localModelId} onLocalModel={onLocalModel} />
+        </>
       )}
       {where === "cloud" && (
         <div className={styles.cloudBlock}>

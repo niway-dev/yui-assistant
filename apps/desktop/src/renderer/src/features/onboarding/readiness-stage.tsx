@@ -249,7 +249,7 @@ function MicrophoneRow({
       title={t("onboarding.micTitle")}
       tone={state.tone}
       status={state.text}
-      note={t("onboarding.micNote")}
+      note={t(status === "denied" ? "onboarding.micNoteDenied" : "onboarding.micNote")}
       actions={<PermissionActions kind="microphone" status={status} permissions={permissions} />}
     >
       {granted && (
@@ -320,7 +320,7 @@ function CallAudioRow({ permissions, audioMode, onAudioMode }: ReadinessStagePro
       title={t("onboarding.callTitle")}
       tone={state.tone}
       status={text}
-      note={t("onboarding.callNote")}
+      note={t(status === "denied" ? "onboarding.callNoteDenied" : "onboarding.callNote")}
       actions={<PermissionActions kind="screen" status={status} permissions={permissions} />}
     >
       {/* macOS applies Screen & System Audio Recording on the next launch. */}

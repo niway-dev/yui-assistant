@@ -89,6 +89,7 @@ export function ConversationStage({
               </button>
             ))}
           </div>
+          <p className={styles.note}>{t("onboarding.useCaseNote")}</p>
         </fieldset>
 
         <label className={styles.field}>
@@ -99,6 +100,7 @@ export function ConversationStage({
             onChange={(event) => onName(event.target.value)}
           />
         </label>
+        <p className={styles.note}>{t("onboarding.conversationNameNote")}</p>
         <div className={styles.chips} aria-label={t("onboarding.examplesLabel")} role="group">
           {EXAMPLE_NAMES[effective].map((key) => (
             <button
@@ -133,6 +135,7 @@ export function ConversationStage({
             onChange={(event) => onInstructions(event.target.value)}
           />
         )}
+        {helpOpen && <p className={styles.note}>{t("onboarding.helpNote")}</p>}
       </div>
 
       <aside className={styles.styleCard} data-testid="setup-style-card">
@@ -142,6 +145,7 @@ export function ConversationStage({
         </div>
         <div className={styles.itemTitle}>{t(template.name)}</div>
         <p className={styles.itemNote}>{t(template.body)}</p>
+        <p className={styles.note}>{t("onboarding.styleNote")}</p>
         <Button
           type="button"
           variant="secondary"
