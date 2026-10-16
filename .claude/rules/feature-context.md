@@ -1,15 +1,19 @@
 ---
-paths: [packages/**/*.ts, apps/**/*.ts]
+paths: [packages/**/*.ts, packages/**/*.tsx, apps/**/*.ts, apps/**/*.tsx]
 ---
 
-Before modifying an existing feature, check if a matching folder
-exists in the feature docs directory. To resolve the correct path:
+Before modifying an existing feature, read its current documentation, and update it in the same
+change if the behaviour moves (see "Docs track the code" in the root `CLAUDE.md`).
 
-1. Read the **Configuration** section from `.claude/skills/feature-docs/SKILL.md`
-   to get `DOCS_BASE`, `DOCS_EXT`, and `INDEX_FILE`
-2. Check if `{DOCS_BASE}/features/{feature-name}/` exists
-3. If it does:
-   - Read `{DOCS_BASE}/features/{feature-name}/{INDEX_FILE}` for architecture overview and shared decisions
-   - If working on a specific sub-feature, read that sub-feature's doc (`{sub-feature}{DOCS_EXT}`)
-   - Respect any gotchas or decisions documented there
-4. Do NOT read unrelated sub-feature docs. Only read the index + the specific sub-feature you need.
+For `apps/desktop` and `packages/overlay-core` (the overlay product):
+
+1. Find the stage in `apps/documentation/src/content/docs/desktop/flow/` — `index.mdx` maps the
+   surfaces and links every stage page (onboarding, home, profiles, live-session, panel,
+   ending-a-session, settings). Read only the page for the stage you are changing.
+2. For the transcription or reasoning pipeline, read the matching `desktop/*.mdx` reference page.
+3. Read the ADRs those pages cite. Respect their decisions; if the change contradicts one, say so
+   and follow the ADR's reopen condition instead of silently diverging.
+
+For the web product (`apps/web-hono`, `apps/server-hono`) and the shared Hono packages, the
+`feature-docs` skill's `{DOCS_BASE}/features/{feature-name}/` layout applies when such a folder
+exists; none does yet.
