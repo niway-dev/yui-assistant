@@ -9,10 +9,13 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as FeaturesRouteImport } from './routes/features'
 import { Route as EsRouteImport } from './routes/es'
 import { Route as EnRouteImport } from './routes/en'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as EsFeaturesRouteImport } from './routes/es_.features'
+import { Route as EnFeaturesRouteImport } from './routes/en_.features'
 import { Route as AppAuthenticatedRouteImport } from './routes/_app/_authenticated'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -20,6 +23,11 @@ import { Route as AppAuthSignupRouteImport } from './routes/_app/auth/signup'
 import { Route as AppAuthLoginRouteImport } from './routes/_app/auth/login'
 import { Route as AppAuthenticatedTodosIndexRouteImport } from './routes/_app/_authenticated/todos/index'
 
+const FeaturesRoute = FeaturesRouteImport.update({
+  id: '/features',
+  path: '/features',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EsRoute = EsRouteImport.update({
   id: '/es',
   path: '/es',
@@ -37,6 +45,16 @@ const AppRoute = AppRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EsFeaturesRoute = EsFeaturesRouteImport.update({
+  id: '/es_/features',
+  path: '/es/features',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnFeaturesRoute = EnFeaturesRouteImport.update({
+  id: '/en_/features',
+  path: '/en/features',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAuthenticatedRoute = AppAuthenticatedRouteImport.update({
@@ -74,6 +92,9 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/en': typeof EnRoute
   '/es': typeof EsRoute
+  '/features': typeof FeaturesRoute
+  '/en/features': typeof EnFeaturesRoute
+  '/es/features': typeof EsFeaturesRoute
   '/auth/login': typeof AppAuthLoginRoute
   '/auth/signup': typeof AppAuthSignupRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -84,6 +105,9 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/en': typeof EnRoute
   '/es': typeof EsRoute
+  '/features': typeof FeaturesRoute
+  '/en/features': typeof EnFeaturesRoute
+  '/es/features': typeof EsFeaturesRoute
   '/auth/login': typeof AppAuthLoginRoute
   '/auth/signup': typeof AppAuthSignupRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -96,7 +120,10 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/en': typeof EnRoute
   '/es': typeof EsRoute
+  '/features': typeof FeaturesRoute
   '/_app/_authenticated': typeof AppAuthenticatedRouteWithChildren
+  '/en_/features': typeof EnFeaturesRoute
+  '/es_/features': typeof EsFeaturesRoute
   '/_app/auth/login': typeof AppAuthLoginRoute
   '/_app/auth/signup': typeof AppAuthSignupRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -109,6 +136,9 @@ export interface FileRouteTypes {
     | '/'
     | '/en'
     | '/es'
+    | '/features'
+    | '/en/features'
+    | '/es/features'
     | '/auth/login'
     | '/auth/signup'
     | '/api/auth/$'
@@ -119,6 +149,9 @@ export interface FileRouteTypes {
     | '/'
     | '/en'
     | '/es'
+    | '/features'
+    | '/en/features'
+    | '/es/features'
     | '/auth/login'
     | '/auth/signup'
     | '/api/auth/$'
@@ -130,7 +163,10 @@ export interface FileRouteTypes {
     | '/_app'
     | '/en'
     | '/es'
+    | '/features'
     | '/_app/_authenticated'
+    | '/en_/features'
+    | '/es_/features'
     | '/_app/auth/login'
     | '/_app/auth/signup'
     | '/api/auth/$'
@@ -143,12 +179,22 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   EnRoute: typeof EnRoute
   EsRoute: typeof EsRoute
+  FeaturesRoute: typeof FeaturesRoute
+  EnFeaturesRoute: typeof EnFeaturesRoute
+  EsFeaturesRoute: typeof EsFeaturesRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/features': {
+      id: '/features'
+      path: '/features'
+      fullPath: '/features'
+      preLoaderRoute: typeof FeaturesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/es': {
       id: '/es'
       path: '/es'
@@ -175,6 +221,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/es_/features': {
+      id: '/es_/features'
+      path: '/es/features'
+      fullPath: '/es/features'
+      preLoaderRoute: typeof EsFeaturesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en_/features': {
+      id: '/en_/features'
+      path: '/en/features'
+      fullPath: '/en/features'
+      preLoaderRoute: typeof EnFeaturesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/_authenticated': {
@@ -252,6 +312,9 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   EnRoute: EnRoute,
   EsRoute: EsRoute,
+  FeaturesRoute: FeaturesRoute,
+  EnFeaturesRoute: EnFeaturesRoute,
+  EsFeaturesRoute: EsFeaturesRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
 }

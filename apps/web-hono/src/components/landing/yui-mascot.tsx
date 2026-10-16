@@ -32,7 +32,7 @@ export interface YuiMascotProps {
   /**
    * A stronger, wider violet glow behind the mascot (the Together section's
    * "the mascot has a violet glow behind it"). Implemented as a CSS
-   * `::before` on a wrapping element (theme.css's `.yui-mascot-glow`)
+   * `::before` on a wrapping element (`.yui-mascot-glow` in src/styles/landing.css)
    * rather than an SVG `drop-shadow` filter — a filter clips hard at the
    * SVG's own viewBox edge and reads as a ring, not a soft glow.
    */

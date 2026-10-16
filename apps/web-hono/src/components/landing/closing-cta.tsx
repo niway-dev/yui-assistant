@@ -1,35 +1,68 @@
-import { useTranslations } from "@invisible-assistant/i18n";
-import { Button } from "@invisible-assistant/web-ui";
 import { Download } from "lucide-react";
 import { DOWNLOAD_URL } from "@/config";
+import type { SitePage } from "@/lib/locale-routing";
+import { useLanding } from "./copy";
+import { SECTION, featuresHref, homeHref } from "./site-links";
 import { YuiMascot } from "./yui-mascot";
 
-export function ClosingCta() {
-  const t = useTranslations("landing.closing");
+/**
+ * Closing call to action shared by Home (H6) and Features (F9), in the one
+ * site-wide availability state (`DOWNLOAD_URL`).
+ *
+ * Without a verified build it says so and links to useful content; Features
+ * points back to Home's scenarios rather than to itself.
+ */
+export function ClosingCta({ page }: { page: SitePage }) {
+  const { locale, copy } = useLanding();
+  const c = copy.closing;
+  const titleId = `${SECTION.getYui}-title`;
+
+  if (DOWNLOAD_URL !== null) {
+    return (
+      <section id={SECTION.getYui} className="y-closing" aria-labelledby={titleId}>
+        <div className="y-closing-yui">
+          <YuiMascot size={84} glow />
+        </div>
+        <h2 id={titleId}>{c.releaseHeadline}</h2>
+        <p className="y-closing-body">{c.releaseBody}</p>
+        <div className="y-closing-actions">
+          <a className="y-btn y-btn--primary y-btn--xl" href={DOWNLOAD_URL}>
+            <Download size={18} strokeWidth={1.75} aria-hidden="true" />
+            {c.releasePrimary}
+          </a>
+          <a className="y-btn y-btn--outline y-btn--xl" href={homeHref(locale, SECTION.useCases)}>
+            {c.releaseSecondary}
+          </a>
+        </div>
+        <p className="y-fineprint">{c.releaseRequirements}</p>
+      </section>
+    );
+  }
 
   return (
-    <section id="download" className="mx-auto max-w-[1100px] px-4 py-20 text-center md:py-28">
-      <div className="flex justify-center">
-        <YuiMascot variant="closed" size={72} />
+    <section id={SECTION.getYui} className="y-closing" aria-labelledby={titleId}>
+      <div className="y-closing-yui">
+        <YuiMascot size={84} glow />
       </div>
-
-      <h2 className="mx-auto mt-6 max-w-[640px] text-3xl font-bold tracking-[-0.035em] leading-[1.05] text-foreground md:text-6xl">
-        {t("headline")}
-      </h2>
-      <p className="mt-4 text-lg text-foreground/90">
-        {t("lead")}
-        <br />
-        <span className="font-serif italic text-brand-text">{t("accent")}</span>
-      </p>
-
-      <div className="mt-8 flex justify-center">
-        <Button size="lg" className="rounded-full px-6" render={<a href={DOWNLOAD_URL} />}>
-          <Download data-icon="inline-start" />
-          {t("cta")}
-        </Button>
+      <h2 id={titleId}>{c.headline}</h2>
+      <p className="y-closing-body">{c.body}</p>
+      <p className="y-availability">{c.availability}</p>
+      <div className="y-closing-actions">
+        {page === "home" ? (
+          <>
+            <a className="y-btn y-btn--primary y-btn--xl" href={featuresHref(locale)}>
+              {c.homePrimary}
+            </a>
+            <a className="y-btn y-btn--outline y-btn--xl" href={homeHref(locale, SECTION.useCases)}>
+              {c.homeSecondary}
+            </a>
+          </>
+        ) : (
+          <a className="y-btn y-btn--primary y-btn--xl" href={homeHref(locale, SECTION.useCases)}>
+            {c.featuresPrimary}
+          </a>
+        )}
       </div>
-
-      <p className="mt-5 font-mono text-xs text-muted-foreground">{t("finePrint")}</p>
     </section>
   );
 }

@@ -5,10 +5,11 @@ import { defineConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { cloudflare } from "@cloudflare/vite-plugin";
 
-// The landing routes ("/", "/en", "/es") are pure static copy (no server
-// data, no auth), so they're prerendered to static HTML at build time; every
-// other route (auth, todos, api/*) keeps running through the SSR Worker
-// entry in wrangler.jsonc's `main`. `pages` lists exactly those three routes
+// The six public routes (Home: "/", "/en", "/es"; Features: "/features",
+// "/en/features", "/es/features") are pure static copy (no server data, no
+// auth), so they're prerendered to static HTML at build time; every other
+// route (auth, todos, api/*) keeps running through the SSR Worker entry in
+// wrangler.jsonc's `main`. `pages` lists exactly those six routes
 // instead of `crawlLinks: true` discovering them (crawling would also try to
 // prerender the template's SSR-only routes it can reach by link), and
 // `autoStaticPathsDiscovery: false` is required too — left at its default,
@@ -21,7 +22,14 @@ export default defineConfig({
     tailwindcss(),
     tsconfigPaths(),
     tanstackStart({
-      pages: [{ path: "/" }, { path: "/en" }, { path: "/es" }],
+      pages: [
+        { path: "/" },
+        { path: "/en" },
+        { path: "/es" },
+        { path: "/features" },
+        { path: "/en/features" },
+        { path: "/es/features" },
+      ],
       prerender: {
         enabled: true,
         crawlLinks: false,

@@ -1,16 +1,21 @@
 import { messages, type Locale } from "@invisible-assistant/i18n";
 import { SITE_URL } from "@/config";
+import { pagePath, type SitePage } from "@/lib/locale-routing";
 
 /**
- * Per-route `head()` meta for a locale landing page: title, description, OG
- * tags and the en/es hreflang alternates (including x-default, pointing at
- * the English page the same way "/" does). Reads straight from the i18n
- * catalog's `landing.meta` namespace rather than a hook, since route `head()`
- * functions run outside a React render.
+ * Per-route `head()` meta for a public page in one locale: title,
+ * description, OG tags, the canonical URL and reciprocal en/es hreflang
+ * alternates for that same page (x-default points at the English page, as
+ * the unprefixed `/` and `/features` aliases do).
+ *
+ * Reads the catalog's `landing.meta` / `landing.featuresMeta` directly
+ * rather than through a hook, since route `head()` functions run outside a
+ * React render.
  */
-export function landingHead(locale: Locale, canonicalPath: "/en" | "/es") {
-  const { title, description } = messages[locale].landing.meta;
-  const canonicalUrl = `${SITE_URL}${canonicalPath}`;
+export function landingHead(locale: Locale, page: SitePage) {
+  const copy = messages[locale].landing;
+  const { title, description } = page === "features" ? copy.featuresMeta : copy.meta;
+  const canonicalUrl = `${SITE_URL}${pagePath(locale, page)}`;
 
   return {
     meta: [
@@ -24,9 +29,9 @@ export function landingHead(locale: Locale, canonicalPath: "/en" | "/es") {
     ],
     links: [
       { rel: "canonical", href: canonicalUrl },
-      { rel: "alternate", hreflang: "en", href: `${SITE_URL}/en` },
-      { rel: "alternate", hreflang: "es", href: `${SITE_URL}/es` },
-      { rel: "alternate", hreflang: "x-default", href: `${SITE_URL}/en` },
+      { rel: "alternate", hreflang: "en", href: `${SITE_URL}${pagePath("en", page)}` },
+      { rel: "alternate", hreflang: "es", href: `${SITE_URL}${pagePath("es", page)}` },
+      { rel: "alternate", hreflang: "x-default", href: `${SITE_URL}${pagePath("en", page)}` },
     ],
   };
 }

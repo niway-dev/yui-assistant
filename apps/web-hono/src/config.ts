@@ -1,23 +1,26 @@
 /**
- * Every "Download" button on the landing site points here.
+ * The verified public download destination for Yui, or `null` while none
+ * exists.
  *
- * There is no signed public build yet (see the issue #86 checklist item:
- * `publish.url` in the desktop app's updater config is still the
- * placeholder `https://example.com/updates/`). Until a real release exists,
- * this points at the closing CTA section's own anchor (`id="download"`), so
- * the button is a real, working link instead of a dead one.
+ * There is no public build yet: the desktop app's updater feed is still the
+ * placeholder `https://example.com/updates/` (apps/desktop/electron-builder.yml)
+ * and the release workflow only produces internal macOS arm64 artifacts. Per
+ * docs/specs/2026-10-15-yui-website-implementation-brief.md ("CTA and
+ * availability behavior"), the site therefore runs in its "no verified
+ * build" state: every primary CTA says "See how Yui works" and points at the
+ * Home use cases, and the closing section says a public download is not
+ * available yet. No button ever claims a download it cannot deliver.
  *
- * When a signed build ships, change this one constant to the real download
- * URL (a release asset, or an updater-aware redirect) — every nav, hero and
- * closing CTA button reads from here, so nothing else needs to change.
+ * Set this to the verified release URL (and re-check the requirements note
+ * in `landing.closing.releaseRequirements` against that artifact) to switch
+ * the nav, hero and closing CTAs to the release state on both pages at once.
  */
-export const DOWNLOAD_URL = "#download";
+export const DOWNLOAD_URL: string | null = null;
 
 /**
- * The site's own public URL, used only for absolute values that the spec
- * (SEO: OG tags, hreflang alternates) requires to be absolute — relative
- * URLs are not valid there. This site has not shipped to a real domain yet
- * (see docs/progress.md), so this is a placeholder; replace it with the real
- * domain before the first deploy, alongside DOWNLOAD_URL above.
+ * The site's own public URL, used only for absolute values that SEO requires
+ * to be absolute (canonical, hreflang alternates, OG URL). This site has not
+ * shipped to a real domain yet (see docs/progress.md), so this is a
+ * placeholder; replace it only with an owner-supplied or verified domain.
  */
 export const SITE_URL = "https://yui.example.com";
