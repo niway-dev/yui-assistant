@@ -1181,53 +1181,35 @@
 
 /*
  * Slim <-> expanded: main grows the window in one animated move
- * (`rail-controller.ts`). For that quarter second the content is hidden and
- * only the glass and a small Yui travel (`RAIL_SETTLE_MS`); text clipped and
- * revealed frame by frame read as choppy. The content then fades back in.
- * `opacity` only: the content keeps its layout, so the height measured for
- * the window is the real one while it is hidden.
+ * (`rail-controller.ts`). The new content comes in with it: a fade and a short
+ * slide from the docked edge, over `RAIL_SETTLE_MS`. `data-settling` is set
+ * for exactly one toggle, so a notice that appears later does not replay it.
+ * Opacity and transform only: the layout, and so the height measured for the
+ * window, is the final one from the first frame.
  */
-.rail {
-  position: relative;
+.rail[data-settling] > * {
+  animation: railContentIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.rail > :not(.settleVeil) {
-  transition: opacity var(--dur-panel) var(--ease);
+.rail[data-side="right"] {
+  --rail-enter-from: 10px;
 }
 
-.rail[data-settling] > :not(.settleVeil) {
-  opacity: 0;
-  transition: none;
+.rail[data-side="left"] {
+  --rail-enter-from: -10px;
 }
 
-.settleVeil {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: grid;
-  align-items: center;
-  pointer-events: none;
-  animation: settleVeilIn var(--dur-hover) var(--ease) both;
-}
-
-/* Yui sits where the slim rail's centre will be on either state: the window
-   grows from the docked edge, so the docked edge is what is visible first. */
-.rail[data-side="right"] .settleVeil {
-  justify-items: end;
-  padding-right: 21px;
-}
-
-.rail[data-side="left"] .settleVeil {
-  justify-items: start;
-  padding-left: 21px;
-}
-
-@keyframes settleVeilIn {
-  from {
+@keyframes railContentIn {
+  0% {
     opacity: 0;
+    transform: translateX(var(--rail-enter-from, 0));
   }
-  to {
+  35% {
+    opacity: 0.25;
+  }
+  100% {
     opacity: 1;
+    transform: none;
   }
 }
 

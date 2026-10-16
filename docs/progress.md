@@ -9145,10 +9145,11 @@ wizard above, and tones the violet down so the mascot reads.
 - Second live pass ("choppy"): the toggle now moves the window once. Main
   waits `GROW_COALESCE_MS` (60ms) for the renderer's new height and animates
   width and height together; before, the width move and the height move
-  that followed it cut each other off. While the window grows the content is
-  hidden (opacity only, so its measured height stays real) and a small
-  thinking Yui sits at the docked edge; the content fades back after
-  `RAIL_SETTLE_MS` (340ms).
+  that followed it cut each other off. A first try hid the content behind a
+  small Yui while the window grew; the empty glass looked worse and was
+  dropped. The new content now fades and slides in from the docked edge over
+  the same 340ms as the grow (`RAIL_SETTLE_MS`, `railContentIn`), once per
+  toggle.
 
 ### Not proven, to check live
 

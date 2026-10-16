@@ -812,23 +812,23 @@ describe("Widget — End asks first", () => {
     );
   }
 
-  it("hides the content behind a small Yui while the window grows, then shows it", async () => {
+  it("marks one toggle as settling, so the new content animates in once, and keeps it visible", async () => {
     const user = userEvent.setup();
     installSessionApi();
     renderWithProviders(<StatefulRail {...widgetProps({ state: "collapsed" })} />);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(screen.queryByTestId("widget-settling")).not.toBeInTheDocument();
+    expect(screen.getByTestId("widget")).not.toHaveAttribute("data-settling");
 
     await user.click(screen.getByRole("button", { name: t.expand }));
 
     expect(screen.getByTestId("widget")).toHaveAttribute("data-settling", "true");
-    expect(screen.getByTestId("widget-settling")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByTestId("widget-settling")).not.toBeInTheDocument(), {
+    // The content is there from the first frame; only CSS fades it in.
+    expect(screen.getByRole("button", { name: t.askAboutTheCall })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("widget")).not.toHaveAttribute("data-settling"), {
       timeout: RAIL_SETTLE_MS + 500,
     });
-    expect(screen.getByTestId("widget")).not.toHaveAttribute("data-settling");
   });
 
   async function openConfirmFromSlim() {
