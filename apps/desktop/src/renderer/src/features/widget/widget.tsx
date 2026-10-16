@@ -9,7 +9,6 @@ import {
   GripHorizontal,
   GripVertical,
   ListChecks,
-  Loader,
   MousePointer2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -49,6 +48,7 @@ import {
   type SessionStatusKind,
 } from "./session-status";
 import { useAskWidgetStatus } from "./use-ask-widget-status";
+import { useHeldStatusKind } from "./use-held-status-kind";
 import { useCaptureFlash } from "./use-capture-flash";
 import { useContentHeight } from "./use-content-height";
 import { useProfileSummary } from "./use-profile-summary";
@@ -273,12 +273,10 @@ function RailButton({ className, ...props }: ComponentProps<"button">) {
 }
 
 function PauseControl({
-  slim = false,
   paused,
   onPause,
   onResume,
 }: {
-  slim?: boolean;
   paused: boolean;
   onPause(): void;
   onResume(): void;
@@ -289,9 +287,7 @@ function PauseControl({
     <RailButton
       // Pause is loud (doc §7.3): while paused, the button that resumes takes
       // the brand fill, so the state cannot be mistaken for a glitch.
-      className={[slim ? styles.slimToggle : styles.squareButton, paused && styles.resumeButton]
-        .filter(Boolean)
-        .join(" ")}
+      className={[styles.squareButton, paused && styles.resumeButton].filter(Boolean).join(" ")}
       aria-label={label}
       title={label}
       onClick={paused ? onResume : onPause}
@@ -316,15 +312,29 @@ function StopControl({
   onStop(): void;
 }) {
   const t = useTranslations();
-  const label = processing > 0 ? t("widget.stopPending", { count: processing }) : t("widget.stop");
+  const label =
+    processing > 0 ? t("widget.stopPending", { count: processing }) : t("widget.endSession");
+  if (slim) {
+    return (
+      <RailButton
+        className={[styles.slimToggle, styles.endOutline].join(" ")}
+        aria-label={label}
+        title={label}
+        onClick={onStop}
+      >
+        <PhoneOff size={14} aria-hidden="true" />
+      </RailButton>
+    );
+  }
   return (
     <RailButton
-      className={[slim ? styles.slimToggle : styles.squareButton, styles.endButton].join(" ")}
+      className={[styles.endSessionButton, styles.endOutline].join(" ")}
       aria-label={label}
       title={label}
       onClick={onStop}
     >
       <PhoneOff size={14} aria-hidden="true" />
+      {t("widget.endSession")}
     </RailButton>
   );
 }
@@ -338,7 +348,15 @@ function StopControl({
  * call; Esc cancels too. The global end-session shortcut, if any, is
  * deliberate and does not come through here.
  */
-function EndConfirm({ onKeepGoing, onEnd }: { onKeepGoing(): void; onEnd(): void }) {
+function EndConfirm({
+  processing,
+  onKeepGoing,
+  onEnd,
+}: {
+  processing: number;
+  onKeepGoing(): void;
+  onEnd(): void;
+}) {
   const t = useTranslations();
   const keepGoingRef = useRef<HTMLButtonElement>(null);
   const keepGoingHandler = useRef(onKeepGoing);
@@ -367,6 +385,14 @@ function EndConfirm({ onKeepGoing, onEnd }: { onKeepGoing(): void; onEnd(): void
       <div className={styles.endConfirmText} id="widget-end-text">
         {t("widget.endConfirmText")}
       </div>
+      {/* What ending would cost, said only when it is being decided: the rail
+          no longer carries a processing notice that grows and shrinks with
+          every phrase. */}
+      {processing > 0 && (
+        <div className={styles.endConfirmText} data-testid="widget-end-pending">
+          {t("widget.stopWarning")}
+        </div>
+      )}
       <div className={styles.endConfirmActions}>
         <RailButton
           ref={keepGoingRef}
@@ -659,8 +685,8 @@ export function Widget(props: WidgetProps) {
   // End asks first: the button only opens the block, the block's own button
   // runs the end flow. Closed again whenever the session is over.
   const [confirmingEnd, setConfirmingEnd] = useState(false);
-  // End from the slim rail expands it to ask (the 60px rail has no room for
-  // the block); Keep going then puts the rail back the way the person had it.
+  // End from the slim rail expands it to ask at the foot (the 60px rail has no
+  // room for the block); Keep going then puts the rail back to slim.
   const expandedForEnd = useRef(false);
   const ended = props.ended ?? null;
   useEffect(() => {
@@ -682,13 +708,15 @@ export function Widget(props: WidgetProps) {
   useEffect(() => {
     if (props.panelVisible) clearReady();
   }, [props.panelVisible, clearReady]);
-  const statusKind = deriveSessionStatusKind({
+  const liveStatusKind = deriveSessionStatusKind({
     askStatus,
     processing: props.processing,
     paused: props.paused,
     health: props.health?.state,
     saving: props.saving,
   });
+  // A phrase is transcribed in half a second; held, Yui visibly works on it.
+  const statusKind = useHeldStatusKind(liveStatusKind);
   const statusLabel = t(sessionStatusLabelKey(statusKind, props.health));
   // Only "transcribing" carries the extra context the bare count used to —
   // the other states are already fully said by their short label.
@@ -767,22 +795,6 @@ export function Widget(props: WidgetProps) {
           >
             <Sparkles size={16} aria-hidden="true" />
           </RailButton>
-          <span className={styles.slimDivider} aria-hidden="true" />
-          <PauseControl
-            slim
-            paused={props.paused}
-            onPause={props.onPause}
-            onResume={props.onResume}
-          />
-          <StopControl
-            slim
-            processing={props.processing}
-            onStop={() => {
-              expandedForEnd.current = true;
-              setConfirmingEnd(true);
-              props.onToggleState();
-            }}
-          />
           <RailButton
             className={styles.slimToggle}
             data-active={props.panelVisible || undefined}
@@ -801,6 +813,15 @@ export function Widget(props: WidgetProps) {
           >
             <SlimIcon size={15} aria-hidden="true" />
           </RailButton>
+          <StopControl
+            slim
+            processing={props.processing}
+            onStop={() => {
+              expandedForEnd.current = true;
+              setConfirmingEnd(true);
+              props.onToggleState();
+            }}
+          />
         </div>
       </div>
     );
@@ -828,37 +849,8 @@ export function Widget(props: WidgetProps) {
         <ClickThroughChip on={props.exposure?.clickThrough === true} />
         <span className={styles.spacer} />
         <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />
-        <StopControl processing={props.processing} onStop={() => setConfirmingEnd(true)} />
       </div>
 
-      {confirmingEnd && (
-        <EndConfirm
-          onKeepGoing={() => {
-            setConfirmingEnd(false);
-            if (expandedForEnd.current) {
-              expandedForEnd.current = false;
-              props.onToggleState();
-            }
-          }}
-          onEnd={() => {
-            expandedForEnd.current = false;
-            setConfirmingEnd(false);
-            props.onStop();
-          }}
-        />
-      )}
-
-      {props.processing > 0 && (
-        <Notice
-          tone="quiet"
-          icon={Loader}
-          title={t("widget.processingTitle", { count: props.processing })}
-          text={t("widget.processingText")}
-          // What Stop would cost, next to the button that does it — in words,
-          // here, because the slim rail has no room to say it.
-          extra={<p className={styles.noticeSmall}>{t("widget.stopWarning")}</p>}
-        />
-      )}
       {props.health && <HealthNotice health={props.health} onAction={props.onHealthAction} />}
       {/* Says it in words, not only in a greyed dot: stopping capture mid-call
           must be impossible to mistake for a glitch (doc §7.3). */}
@@ -975,6 +967,27 @@ export function Widget(props: WidgetProps) {
             <SlimToggleIcon size={15} aria-hidden="true" />
           </RailButton>
         </div>
+        {/* End lives at the foot, outlined rather than filled so Ask stays the
+            one violet action; it asks in place, where the button was. */}
+        {confirmingEnd ? (
+          <EndConfirm
+            processing={props.processing}
+            onKeepGoing={() => {
+              setConfirmingEnd(false);
+              if (expandedForEnd.current) {
+                expandedForEnd.current = false;
+                props.onToggleState();
+              }
+            }}
+            onEnd={() => {
+              expandedForEnd.current = false;
+              setConfirmingEnd(false);
+              props.onStop();
+            }}
+          />
+        ) : (
+          <StopControl processing={props.processing} onStop={() => setConfirmingEnd(true)} />
+        )}
       </div>
     </div>
   );

@@ -9084,3 +9084,81 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not done
 
 - Nothing else on the rail changes.
+
+## Rail glass and End session at the foot (2026-10-16)
+
+### What was built
+
+- From the Claude Design glass pass: End session is its own full-width button
+  at the foot of the expanded rail, under Ask and Capture, outlined red (never
+  filled, so Ask stays the only violet fill). Pressing it shows "End this
+  session?" in the same place. It left the controls row, which keeps the
+  protection and click-through chips and Pause.
+- Slim rail: End is the last control, an outlined red icon; it expands the
+  rail and opens the confirmation at the foot, and Keep going returns to slim.
+  Pause left the slim rail again (the design keeps it with the expanded rail).
+- Glass: the shell tint `--ov-shell-alpha` goes 0.30 -> 0.50 for the rail and
+  the panel, and the rail's menus get `--ov-shell-menu` at 0.58. The
+  prototype's .58 -> .80 / .86 assumes no OS material; here the HUD material
+  already darkens the backdrop, so the same intent lands lower.
+- Copy: the control is named "End session" ("Terminar sesión"); the pending
+  form is "End session ({count} processing)". The unused `widget.stop` string
+  is gone.
+
+### Not proven, to check live
+
+- Readability of white text over a white slide at 0.50, and that a dark call
+  does not turn the panel into a black slab. Tune `--ov-shell-alpha` only.
+- The rail's height with the foot button on a short display.
+
+### Not done
+
+- The design's disclosure under the profile name (mic, display and Pause in
+  one menu): the rail keeps its current selectors row.
+
+## Rail: Yui carries the working state, and slim <-> expanded is a swap (2026-10-16)
+
+### What was built
+
+- The expanded rail's "N segments processing / Speech in progress" notice is
+  gone. It appeared and vanished with every phrase, so the rail grew and
+  shrank under the cursor (the owner's clicks landed on the wrong control and
+  the panel closed). What ending would discard now shows only inside the
+  "End this session?" confirmation, while work is pending.
+- Yui is the status: `useHeldStatusKind` keeps a working state (transcribing,
+  thinking, saving) on screen for at least 1.6s (`STATUS_HOLD_MS`) before
+  going back to a calm one, so the face completes a bob instead of blinking.
+  Failures, health changes and Pause are never held. The status dot and the
+  slim glyph breathe while Yui works.
+- Slim <-> expanded is a swap, not a grow (`RAIL_SWAP`, rail-controller.ts).
+  On a free edge the rail slides out into the wall at its own size (130ms),
+  changes size while out of sight (the panel re-docks then) and the new rail
+  slides in from the wall, revealed edge first (190ms); nothing fades. With a
+  display beyond that edge it would slide onto the neighbour, so there it
+  fades out and in with a 24px slide instead. Only window position and
+  opacity move. Instant on Linux and for the first seat; plain height changes
+  stay instant.
+- Flush edge: the rail's window is created with `roundedCorners: false`
+  (overlay-window.ts) and the rail has no radius, so it reads as docked to
+  the display edge. A first try pushed the window 16px past a free edge to
+  hide the docked corners; with a display beside that edge it could not, and
+  the owner's setup has one. Per-side rounding is not possible: the OS
+  material fills the window, so the inner corners are square too.
+- The rail is laid out at its state's final width (60 / 280px, anchored to
+  its docked edge), so the height it measures is right the moment the state
+  flips.
+- Tried and dropped, after live checks: animating the window frame
+  (`setBounds(…, true)`) stuttered with the glass material however it was
+  tuned — overshooting height, two moves cutting each other off, an empty
+  veil, a content crossfade. Do not bring it back without a new reason.
+
+### Not proven, to check live
+
+- The swap's feel at the real speed; tune `RAIL_SWAP` only.
+- That the neighbour check finds an external display beside the laptop (the
+  owner reports the rail never shows on the other display).
+- Whether 1.6s feels right for the held status; tune `STATUS_HOLD_MS` only.
+
+### Not done
+
+- Nothing on Windows beyond the same swap (it has window opacity too).

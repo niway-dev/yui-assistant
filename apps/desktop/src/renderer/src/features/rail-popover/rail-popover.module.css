@@ -28,7 +28,7 @@
   overflow-y: auto;
   border: 1px solid var(--ov-border);
   border-radius: var(--radius-window);
-  background: var(--ov-shell);
+  background: var(--ov-shell-menu);
   color: var(--ov-t1);
 }
 

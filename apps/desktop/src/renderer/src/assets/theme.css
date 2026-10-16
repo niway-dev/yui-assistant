@@ -136,12 +136,20 @@
    * already met by the material. 0.30 is what reads correctly over both a
    * dark call and a white slide with the material underneath.
    *
+   * Raised to 0.50 (2026-10-16, Claude Design glass pass): over a white
+   * document white text at 0.30 read thin. The prototype went .58 -> .80, but
+   * it has no OS material under it; here the HUD material already darkens the
+   * backdrop, so the same intent lands lower. Menus sit a step denser
+   * (`rail-popover.module.css`). Check over a white slide before moving it.
+   *
    * Nothing writes this at runtime: Settings has no opacity control. If one
    * is ever added, its range and floor derive from this value over the
    * material, not from the doc's 0.40 floor for a tint-only shell.
    */
-  --ov-shell-alpha: 0.3;
+  --ov-shell-alpha: 0.5;
   --ov-shell: rgba(13, 11, 16, var(--ov-shell-alpha)); /* --background's own RGB */
+  /* Menus beside the rail: a step denser, their rows are small text. */
+  --ov-shell-menu: rgba(13, 11, 16, 0.58);
   --ov-blur: blur(26px) saturate(150%);
   --ov-border: rgba(255, 255, 255, 0.15);
   --ov-shadow: 0 26px 70px rgba(0, 0, 0, 0.62);

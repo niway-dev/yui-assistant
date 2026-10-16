@@ -14,4 +14,6 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  /* Mid-grow the window is narrower than the rail inside it: clip, never scroll. */
+  overflow: hidden;
 }

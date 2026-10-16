@@ -37,14 +37,25 @@
   color: var(--ov-t1);
 }
 
-/*
- * The OS clips this window to its own rounded rect (about 10px on macOS, all
- * four corners, edge side included — see `--radius-window`), so the shell is
- * rounded the same everywhere. A larger radius left the material showing past
- * the shell's curve, and a square edge-side corner had its border cut off.
- */
+/* Square, like its window (`roundedCorners: false`, overlay-window.ts): the
+   rail is docked flush to the display edge, not a floating card. */
 .rail {
-  border-radius: var(--radius-window);
+  border-radius: 0;
+}
+
+/*
+ * The rail is laid out at its state's final width, never at the window's:
+ * the height it measures is then right the moment the state flips, while the
+ * window still has the old size (main swaps the size while the rail is faded
+ * out, `RAIL_SWAP` in rail-controller.ts).
+ * The two numbers are `SESSION_WINDOW_SIZES` (main/windows/session-window-layout.ts).
+ */
+.rail[data-state="collapsed"] {
+  width: 60px;
+}
+
+.rail[data-state="expanded"] {
+  width: 280px;
 }
 
 .rail[data-side="right"] {
@@ -302,15 +313,6 @@
 .resumeButton:hover {
   background: var(--rail-violet);
   filter: brightness(1.12);
-}
-
-.endButton {
-  background: rgba(255, 77, 87, 0.16);
-  color: #ff7a82;
-}
-
-.endButton:hover {
-  background: rgba(255, 77, 87, 0.26);
 }
 
 .squareButton:focus-visible,
@@ -981,22 +983,35 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
-/* Pause and End on the slim rail keep their expanded-rail colours. */
-.slimToggle.endButton {
-  background: rgba(255, 77, 87, 0.16);
+/* End session: outlined red, never filled, so Ask stays the only violet fill. */
+.endOutline {
+  border: 1px solid rgba(255, 77, 87, 0.55);
+  background: transparent;
   color: #ff7a82;
 }
 
-.slimToggle.endButton:hover {
-  background: rgba(255, 77, 87, 0.26);
+.endOutline:hover {
+  background: rgba(255, 77, 87, 0.12);
 }
 
-.slimToggle.resumeButton {
-  background: var(--rail-violet);
-  color: #fff;
+.endSessionButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
 }
 
-/* ---- end confirmation (inline, under the controls) */
+.endSessionButton:focus-visible {
+  outline: 2px solid var(--accent-call);
+  outline-offset: 2px;
+}
+
+/* ---- end confirmation (inline, in place of the End button at the foot) */
 
 .endConfirm {
   flex: none;
@@ -1004,8 +1019,9 @@
   flex-direction: column;
   gap: 9px;
   padding: 11px 12px;
+  border-radius: 8px;
   background: rgba(255, 77, 87, 0.12);
-  border-bottom: 1px solid rgba(255, 77, 87, 0.35);
+  border: 1px solid rgba(255, 77, 87, 0.35);
 }
 
 .endConfirmTitle {
@@ -1144,5 +1160,36 @@
     box-shadow:
       inset 0 0 0 3px #ff4fa8,
       inset 0 0 0 9999px rgba(255, 79, 168, 0.06);
+  }
+}
+
+/* ---------------------------------------------------------------- motion */
+
+/* Yui working (transcribing, thinking, saving): the dot breathes while the
+   face bobs, so the state reads at a glance and never as a blink — the hook
+   holds it on screen at least `STATUS_HOLD_MS`. */
+.statusDot[data-status="transcribing"],
+.statusDot[data-status="thinking"],
+.statusDot[data-status="saving"],
+.slimGlyph[data-status="transcribing"],
+.slimGlyph[data-status="thinking"],
+.slimGlyph[data-status="saving"] {
+  animation: statusBreathe 1.6s ease-in-out infinite;
+}
+
+.slimGlyph[data-status="transcribing"],
+.slimGlyph[data-status="thinking"],
+.slimGlyph[data-status="saving"] {
+  background: rgba(255, 230, 0, 0.14);
+  color: #ffe97a;
+}
+
+@keyframes statusBreathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
   }
 }

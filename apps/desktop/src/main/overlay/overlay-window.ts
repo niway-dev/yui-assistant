@@ -102,6 +102,12 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
     // supplies the shadow itself. `glassMaterial` is where that reasoning
     // lives, and Linux still gets exactly the pair this line used to hold.
     frame: false,
+    // The rail docks flush to a display edge, so it is square, not a floating
+    // card: macOS rounds every corner of a frameless window, and a rounded
+    // corner against the screen edge read as a gap. Not per side — the OS
+    // material fills the window, so a CSS radius on the inner side would show
+    // a square of glass behind it. (macOS-only option; ignored elsewhere.)
+    roundedCorners: false,
     ...glassMaterial(process.platform),
     fullscreenable: false,
     resizable: true,

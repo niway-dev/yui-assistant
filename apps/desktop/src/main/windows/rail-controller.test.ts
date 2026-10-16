@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import type { Rect } from "./display-recovery";
 import { PANEL_DEFAULT_SIZE } from "./panel-window";
-import { createRailController, type PlacedWindow, type ScreenLike } from "./rail-controller";
+import {
+  createRailController,
+  RAIL_SWAP,
+  type PlacedWindow,
+  type ScreenLike,
+} from "./rail-controller";
 import { RailPlacementStore } from "./rail-placement-store";
 
 /** A window with no OS behind it: `setBounds` is recorded, and a test "drags" it with `drag`. */
@@ -14,6 +19,10 @@ class FakeWindow implements PlacedWindow {
   destroyed = false;
   constructor(public bounds: Rect) {}
   getBounds = (): Rect => ({ ...this.bounds });
+  opacity = 1;
+  setOpacity = vi.fn((value: number) => {
+    this.opacity = value;
+  });
   setBounds = vi.fn((bounds: Rect) => {
     this.bounds = { ...bounds };
     this.listeners.get("move")?.();
@@ -102,6 +111,113 @@ describe("rail controller", () => {
     vi.advanceTimersByTime(ms);
   };
 
+  describe("slim <-> expanded swap", () => {
+    const SWAP_MS = RAIL_SWAP.outMs + RAIL_SWAP.inMs + RAIL_SWAP.frameMs * 4;
+    /** Time passes frame by frame, as it does for the swap's own timers. */
+    const frames = (ms: number): void => {
+      for (let t = 0; t < ms; t += RAIL_SWAP.frameMs) later(RAIL_SWAP.frameMs);
+    };
+
+    it("fades the rail out toward its edge, swaps the size while invisible, and fades the new one in", () => {
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+      const slim = rail.getBounds();
+
+      controller.setRailSize({ width: 280, height: 400 });
+      // Out: moving right (toward the right edge), going transparent, still slim.
+      frames(RAIL_SWAP.outMs / 2);
+      expect(rail.bounds.width).toBe(60);
+      expect(rail.bounds.x).toBeGreaterThan(slim.x);
+      expect(rail.opacity).toBeLessThan(1);
+
+      // The renderer's new height lands mid-swap and is the one used.
+      controller.setRailSize({ width: 280, height: 620 });
+      frames(SWAP_MS);
+
+      expect(rail.opacity).toBe(1);
+      expect(rail.bounds).toEqual({ x: 1160, y: 95, width: 280, height: 620 });
+      expect(panel.bounds.x + panel.bounds.width + 12).toBe(1160);
+    });
+
+    it("is never mid-size: every frame is either the old size or the new one", () => {
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+      rail.setBounds.mockClear();
+
+      controller.setRailSize({ width: 280, height: 620 });
+      frames(SWAP_MS);
+
+      const widths = new Set(rail.setBounds.mock.calls.map(([bounds]) => bounds.width));
+      expect([...widths].sort()).toEqual([280, 60]);
+    });
+
+    it("slides toward the left edge for a left rail", () => {
+      railStore.remember("1", { side: "left", y: 70 });
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+      const slim = rail.getBounds();
+
+      controller.setRailSize({ width: 280, height: 400 });
+      frames(RAIL_SWAP.outMs / 2);
+
+      expect(rail.bounds.x).toBeLessThan(slim.x);
+    });
+
+    describe("on a free edge (no display beyond it)", () => {
+      beforeEach(() => {
+        screen.displays = [MAIN];
+      });
+
+      it("slides out into the wall and back in at full size, never fading", () => {
+        const controller = make();
+        controller.setRailSize({ width: 60, height: 400 });
+        later();
+        rail.setBounds.mockClear();
+
+        controller.setRailSize({ width: 280, height: 620 });
+        frames(SWAP_MS);
+
+        const moves = rail.setBounds.mock.calls.map(([bounds]) => bounds);
+        const slim = moves.filter((bounds) => bounds.width === 60);
+        const expanded = moves.filter((bounds) => bounds.width === 280);
+        // Every frame is one size or the other, never in between.
+        expect(slim.length + expanded.length).toBe(moves.length);
+        // Out: the slim rail ends entirely past the edge (x = the edge, 1440).
+        expect(Math.max(...slim.map((bounds) => bounds.x))).toBe(1440);
+        // In: the expanded rail starts there too and is revealed from the wall.
+        expect(expanded[0]!.x).toBe(1440);
+        expect(rail.bounds.x).toBe(1160);
+        expect(rail.setOpacity).not.toHaveBeenCalled();
+      });
+    });
+
+    it("keeps the first seat and plain height changes instant", () => {
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      expect(rail.setOpacity).not.toHaveBeenCalled();
+      later();
+
+      controller.setRailSize({ width: 60, height: 460 });
+
+      expect(rail.setOpacity).not.toHaveBeenCalled();
+      expect(rail.bounds.height).toBe(460);
+    });
+
+    it("is instant on Linux, where window opacity does nothing", () => {
+      const controller = make("linux");
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+
+      controller.setRailSize({ width: 280, height: 620 });
+
+      expect(rail.setOpacity).not.toHaveBeenCalled();
+      expect(rail.bounds.width).toBe(280);
+    });
+  });
+
   it("seats the rail flush right on the primary display, 70px down, and docks the panel beside it", () => {
     const controller = make();
     controller.setRailSize({ width: 280, height: 500 });
@@ -116,6 +232,7 @@ describe("rail controller", () => {
     expect(panel.bounds.x + panel.bounds.width + 12).toBe(1380);
 
     controller.setRailSize({ width: 280, height: 500 });
+    for (let t = 0; t < 400; t += RAIL_SWAP.frameMs) later(RAIL_SWAP.frameMs);
     expect(panel.bounds.x + panel.bounds.width + 12).toBe(1160);
   });
 

@@ -19,6 +19,8 @@ import type { RailPlacementStore } from "./rail-placement-store";
 export interface PlacedWindow {
   getBounds(): Rect;
   setBounds(bounds: Rect): void;
+  /** Whole-window opacity, 0..1. Absent (or a no-op, as on Linux) means the toggle is instant. */
+  setOpacity?(opacity: number): void;
   on(event: "move" | "moved" | "resize", listener: () => void): unknown;
   isDestroyed(): boolean;
 }
@@ -75,6 +77,21 @@ export interface RailController {
 const DRAG_SETTLE_MS = 300;
 
 /**
+ * Slim <-> expanded is a swap, never a grow: animating the window's frame made
+ * macOS re-render the glass and re-lay the content every frame, and it
+ * stuttered however it was tuned. On a free edge the rail slides out into the
+ * wall at its own size, changes size while out of sight, and the new rail
+ * slides in from the wall — revealed edge first, column by column. With a
+ * display beyond that edge it would slide onto the neighbour, so there it
+ * fades out and in with a short slide instead. Only position and opacity
+ * move; neither re-lays anything.
+ */
+export const RAIL_SWAP = { outMs: 130, inMs: 190, fadeSlidePx: 24, frameMs: 16 } as const;
+
+const easeOut = (t: number): number => 1 - (1 - t) ** 3;
+const easeIn = (t: number): number => t * t;
+
+/**
  * Owns where the two session windows are. The decisions are all pure
  * (`rail-placement.ts`, `dockPanelBounds`); this is the glue that reads real
  * displays, applies the answers to real windows and tells the two apart —
@@ -96,6 +113,7 @@ export function createRailController(options: RailControllerOptions): RailContro
   const now = options.now ?? Date.now;
 
   let railSize: RailSize = SESSION_WINDOW_SIZES.collapsed;
+  let swapping = false;
   let side: RailSide = "right";
   let panelMoved = panelStore.get().moved === true;
   // What main last asked each window for, and when — see `isProgrammaticMove`.
@@ -142,14 +160,101 @@ export function createRailController(options: RailControllerOptions): RailContro
     place(panel, "panel", dockPanelBounds(railBounds, side, workArea, panelPreferred));
   };
 
-  const seat = (): void => {
+  /** Whether another display touches `display` on the `edge` side (and overlaps it vertically). */
+  const neighbourOn = (display: DisplayInfo, edge: RailSide): boolean =>
+    displays().some((other) => {
+      if (other.id === display.id) return false;
+      const a = display.workArea;
+      const b = other.workArea;
+      if (b.y >= a.y + a.height || b.y + b.height <= a.y) return false;
+      return edge === "right"
+        ? Math.abs(b.x - (a.x + a.width)) <= 2
+        : Math.abs(b.x + b.width - a.x) <= 2;
+    });
+
+  /** Where the rail goes now, and whether its edge is a free wall it can slide into. */
+  const resolveSeat = (): { window: Rect; wall: boolean; workArea: Rect } | null => {
     const display = activeDisplay();
-    if (!display || rail.isDestroyed()) return;
+    if (!display) return null;
     const placement = railStore.placementFor(display.id);
-    const bounds = resolveRailBounds(display.workArea, placement, railSize);
+    const window = resolveRailBounds(display.workArea, placement, railSize);
     setSide(placement.side);
-    place(rail, "rail", bounds);
-    dockPanel(bounds, display.workArea);
+    return { window, wall: !neighbourOn(display, placement.side), workArea: display.workArea };
+  };
+
+  const seat = (): void => {
+    if (rail.isDestroyed()) return;
+    const target = resolveSeat();
+    if (!target) return;
+    place(rail, "rail", target.window);
+    dockPanel(target.window, target.workArea);
+  };
+
+  /** Runs `frame(p)` for p in (0, 1] over `ms`, then `done`. */
+  const tween = (ms: number, frame: (p: number) => void, done: () => void): void => {
+    const start = now();
+    const step = (): void => {
+      if (rail.isDestroyed()) {
+        swapping = false;
+        return;
+      }
+      const p = Math.min(1, (now() - start) / ms);
+      frame(p);
+      if (p >= 1) done();
+      else setTimeout(step, RAIL_SWAP.frameMs);
+    };
+    setTimeout(step, RAIL_SWAP.frameMs);
+  };
+
+  /**
+   * Out at the old size, re-seated at `railSize` while out of sight, in at the
+   * new size. `offset(p)` is how far toward the edge the window sits at each
+   * step: the whole visible width into a free wall, a short slide otherwise.
+   */
+  const swap = (setOpacity: (opacity: number) => void): void => {
+    swapping = true;
+    const toEdge = side === "right" ? 1 : -1;
+    const from = rail.getBounds();
+    const before = resolveSeat();
+    const wall = before?.wall ?? false;
+    const outDistance = wall ? from.width : RAIL_SWAP.fadeSlidePx;
+    tween(
+      RAIL_SWAP.outMs,
+      (p) => {
+        const e = easeIn(p);
+        if (!wall) setOpacity(1 - e);
+        place(rail, "rail", { ...from, x: from.x + toEdge * outDistance * e });
+      },
+      () => {
+        // Out of sight now: the size changes in one frame, at whatever height
+        // the renderer measured meanwhile, and the panel re-docks. Placed
+        // straight at its off-screen start — never at the final spot first,
+        // which would flash it there for a frame.
+        const target = resolveSeat();
+        if (!target || rail.isDestroyed()) {
+          swapping = false;
+          if (!wall) setOpacity(1);
+          return;
+        }
+        dockPanel(target.window, target.workArea);
+        const seated = target.window;
+        const inDistance = wall ? seated.width : RAIL_SWAP.fadeSlidePx;
+        place(rail, "rail", { ...seated, x: seated.x + toEdge * inDistance });
+        tween(
+          RAIL_SWAP.inMs,
+          (p) => {
+            const e = easeOut(p);
+            if (!wall) setOpacity(e);
+            place(rail, "rail", { ...seated, x: seated.x + toEdge * inDistance * (1 - e) });
+          },
+          () => {
+            swapping = false;
+            if (!wall) setOpacity(1);
+            seat(); // the latest measured height, exactly on the edge
+          },
+        );
+      },
+    );
   };
 
   // --- the person drags the rail ---------------------------------------
@@ -201,7 +306,17 @@ export function createRailController(options: RailControllerOptions): RailContro
 
   return {
     setRailSize: (size) => {
+      const widthChanged = size.width !== railSize.width;
+      const seated = asked.rail.target !== null;
       railSize = size;
+      // Mid-swap the size is only recorded: the swap seats it while invisible
+      // and once more when it lands.
+      if (swapping) return;
+      const setOpacity = rail.setOpacity?.bind(rail);
+      if (widthChanged && seated && setOpacity && platform !== "linux") {
+        swap(setOpacity);
+        return;
+      }
       seat();
     },
     apply: () => {
