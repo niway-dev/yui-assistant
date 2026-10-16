@@ -1,6 +1,6 @@
 ---
 title: Home and the base app
-description: The base app's sidebar shell, the Home screen that starts a session — profile picker, per-session settings, the Start gate, "pick up where you left off" — and the tray and window lifecycle around it.
+description: The base app's sidebar shell, the Home screen that starts a session — profile picker, what Yui will bring, the defaults the call runs with, the Start gate — and the tray and window lifecycle around it.
 ---
 
 The **base app** is the ordinary window a person configures the call in. It is
@@ -23,7 +23,8 @@ visible whenever no session runs and hides when one starts
 Navigation is local state (`page`); there are no deep links. Three cross-page
 hand-offs exist: Home → Settings on a named row ("Add a key" opens the
 reasoning group with that provider's key row focused), Home → Profiles with
-the create form open, Home → History with a session preselected.
+the create form open, and History → Home with a thread's profile selected
+("Continue thread").
 
 **Window** (`main/windows/main-window.ts`, `registerMainWindow`): minimum
 1100×720 so Home fits with nothing to scroll; bounds persisted in
@@ -40,12 +41,14 @@ and redraw the menu), "Quit".
 **Single instance** (`main/index.ts`): a second launch exits immediately and
 the first brings its current surface forward.
 
-## Home — "Start a session"
+## Home — "Who are you meeting?"
 
-`features/home/home-page.tsx`, `HomePage`. One job: start a session with the
-right profile and settings. Start lives in the header so nobody scrolls past
-configuration to reach it; only the body scrolls, and only on a window smaller
-than the minimum.
+`features/home/home-page.tsx`, `HomePage` (Claude Design "App 1 Home",
+2026-10-16). One question and one button: who the call is with, and Start.
+The capture and engine defaults are not edited here — since ADR-0018 Home's
+controls wrote the stored defaults anyway, so they live only in Settings, and
+the footer states what the call will run with. The header and the footer stay
+put; only the body scrolls.
 
 ### Header
 
@@ -53,17 +56,17 @@ than the minimum.
   add notes, a checklist and memory between calls." when there are no profiles;
   otherwise "Who are you meeting?" with "Pick a profile. Yui brings its notes,
   its checklist and what was left open last time."
-- The primary button: "Start session", or "Start quick call" when the quick call
-  is selected, or "Preparing…" while the start round-trip is in flight.
-- Under a disabled Start, the reason and a fix: "Checking your setup…",
-  "Microphone permission is missing", "Screen & System Audio Recording
-  permission is missing", "Transcription model not downloaded", "Transcription
-  engine is missing", each (except "Checking…") followed by " · Fix in setup",
-  which opens the wizard as a replay.
-- Errors: main's own message when `session:start` fails (never invented copy),
-  "Gemini Live transcription is not built yet. Choose the local model to start
-  a session." when the draft names the unbuilt mode, and "Could not set up the
-  quick call: \{message\}" when the reserved profile could not be created.
+- "New" opens Profiles with the create form.
+- A help button ("How Yui fits together") toggles a three-step strip:
+  **Profile** ("Who you meet more than once: what Yui should know, notes, a
+  checklist."), **Thread** ("Every call with that profile joins one thread, so
+  what was left open carries over."), **Call** ("Pick the profile, press
+  Start. Yui listens to both sides and answers when you ask."). It is open by
+  default only while there is no profile.
+
+A thread, today, is a profile's own run of calls: there is no separate thread
+record yet (`docs/specs/2026-10-16-meeting-threads-design.md` is proposed, not
+built).
 
 ### The profile picker
 
@@ -72,85 +75,66 @@ recent first by the latest session `startedAt` per profile
 (`profile-order.ts`); never-used profiles follow in name order. There is no
 on-disk "last used".
 
-| Profiles | Shape                                                                                                                                                                                                                                                                     | Controls                                                                                                                                                   |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0        | A "Quick call" panel ("No notes, no checklist. Yui listens and answers what you ask.") and the button "Create your first profile"                                                                                                                                         | The quick call is selected without a click                                                                                                                 |
-| 1–3      | A 4-column card grid: one card per profile (name, "Confidential" chip when set, "Last call \{date\}" or "Not used yet", a check on the selected one), a "Quick call" card ("No profile — just listen and answer"), and a "New profile" card filling the remaining columns | Click selects; "New profile" opens Profiles with the create form                                                                                           |
-| 4+       | A searchable list: "Find a profile" search field, "\{count\} profiles · recent first", a "Quick call" row first (hidden while searching), one row per profile with name, "Confidential" when set, last-call text and a check                                              | Search matches the name and, for confidential profiles, the word "confidential"; "No profile matches. Try another name, or start a quick call." when empty |
-
-Under the picker, for a selected profile: "\{n\} notes · \{m\} checklist items",
-read from `profiles.get(slug)` (notes = files in `context/`, items = non-empty
-checklist lines).
+| Profiles | Shape                                                                                                                                                                                                                                                                                                                                                                                   | Controls                                                                                                                                                   |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0        | A "Quick call" panel ("No notes, no checklist. Yui listens and answers what you ask.") and the button "Create your first profile"                                                                                                                                                                                                                                                       | The quick call is selected without a click                                                                                                                 |
+| 1–3      | A 4-column card grid: one card per profile (name, "Confidential" chip when set, "Last call \{date\}" or "Not used yet", "Call \{n\} in its thread" — the call Start would make, from the profile's session count — and a check on the selected one), a "Quick call" card ("No profile" / "No profile — just listen and answer"), and a "New profile" card filling the remaining columns | Click selects; "New profile" opens Profiles with the create form                                                                                           |
+| 4+       | A searchable list: "Find a profile" search field, "\{count\} profiles · recent first", a "Quick call" row first (hidden while searching), one row per profile with name, "Confidential" and "Call \{n\} in its thread", last-call text and a check                                                                                                                                      | Search matches the name and, for confidential profiles, the word "confidential"; "No profile matches. Try another name, or start a quick call." when empty |
 
 The initial selection is the first profile in the loaded list until the person
 picks one (`use-session-draft.ts`, `touchedRef`); a later list refresh never
-overrides a choice. After the wizard, the handoff store selects the profile it
-created or the quick call.
+overrides a choice. After the wizard — or History's "Continue thread" — the
+handoff store (`setup-handoff.ts`) selects the named profile or the quick call.
 
-### Card A — engine and answer settings
+### "Yui will bring to this call"
 
-Three rows with one grammar: a label, a fixed-width control, a note
-(`SettingRow`). **These choices are remembered**: each setter writes the stored
-default through main (`useSettings()`), and the session that starts copies
-them into its own `session.json` (ADR-0018; `use-session-draft.ts` explains
-why Home stopped being a non-persisting override).
+`features/home/bring-panel.tsx`, `BringPanel`, for a selected profile, read
+from `profiles.get(slug)`. Header link "Edit profile" opens Profiles.
 
-1. **"Answers run on"** — a segmented control: "This Mac" (`local-llama`) and
-   "Cloud, your keys" (the draft's current cloud provider, or `gemini`). Note:
-   "Nothing leaves this machine. Slower, and it needs the models on disk." or
-   "Transcription stays on this Mac. Your answer provider receives the
-   transcript and attached context." Cloud is disabled, with the reason in its
-   tooltip and accessible name, when the selected profile is confidential
-   ("This profile is confidential, so answers stay on this Mac") or names a
-   real local model in its `model:` override ("This profile keeps answers on
-   this Mac").
-2. **"Transcript"** — a select with one enabled option, "Local model
-   (Parakeet)" (suffixed " — not installed" when the runtime is missing, and
-   sunk to the bottom of the list), plus a disabled "Gemini Live · streaming —
-   Not built yet". Note: "parakeet-tdt-0.6b-v3 · \{size\} · 25 languages · Always
-   on this Mac — turns both voices into the thread." When the checkpoint is
-   missing: "The local model is not on this machine yet." with the download
-   panel inline.
-3. **"Answers"** — a select whose options follow the side chosen above. Local:
-   every verified catalog model as "This Mac · \{id\} · Light/Balanced/Heavy",
-   suffixed " — not installed" when not ready, plus the draft's own selection
-   rendered disabled if it is not among them. Cloud: "OpenAI · GPT-6 Sol",
-   "Anthropic · Claude Sonnet 5.5", "Gemini". Picking a local model also moves
-   the side to "This Mac" (one gesture, one meaning; the two writes are
-   sequenced so the stored settings never name a local model while answering
-   with a cloud provider). Note, in priority order: "This profile answers with
-   \{model\}" when the profile's `model:` pins a local model; "No Anthropic /
-   OpenAI / Gemini key on this Mac yet." with an "Add a key" button; "This
-   model is not installed yet; local Asks will fail until it is." with the
-   download panel; otherwise "Answers what you ask, from your material."
+- **"Checklist · \{count\}"** — the profile's `checklist.md` lines, bullets and
+  boxes stripped (`checklist-lines.ts`, display only); "No checklist yet."
+  when empty. These seed the session's checklist when it starts.
+- **"Notes"** — the file names in the profile's `context/`; "No notes
+  attached." when empty.
+- **"Left open · \{date\}"** — the design's first column, with a checkbox per
+  item carried from the last call ("Ticked items join the checklist for this
+  call."). **Not drawn yet**: nothing turns a call's digest into items the
+  renderer can read. The component takes `carried` and draws the column only
+  when it is given; an empty column would claim the last call left nothing
+  open. See `docs/backlog/2026-10-16-threads-history-and-carryover.md`.
 
-A missing key or model never disables Start: the session still transcribes;
-only the asks would fail, and the note says so before Start.
+With the quick call selected (and at least one profile existing), a dashed
+note replaces the panel: "No notes, no checklist. Yui listens and answers what
+you ask."
 
-### Card B — "Capture, from your defaults"
+### Footer — what the call runs with, and Start
 
-Header link "Change defaults" opens Settings.
-
-- **"Audio"** — segmented "Microphone" / "System" / "Both". With "Microphone"
-  the hint "Microphone only means the thread has one voice in it." appears.
-- **"Screen to capture"** — a select of every display by label ("Display 1
-  (2560×1440)" style; `main/capture/display-info.ts`). The value falls back to
-  the primary display.
-- **"Spoken language"** — decorative: "Automatic" with the hint
-  "parakeet-tdt-0.6b-v3 detects the language itself, across the 25 it knows."
-  for Parakeet (it has no language input), or "English" with "Transcription is
-  English-only for now; Spanish comes next." for an engine that takes one.
-
-### Side column — "Pick up where you left off"
-
-- "All" opens History.
-- Up to two finished sessions (`endedAt` set) as cards: the profile's name (or
-  "Quick call"), the start date and "\{minutes\} min". Clicking opens History with
-  that session selected. Empty: "Your sessions will show up here once you have
-  run one."
-- Two confirmations of what Start will do: "Opens on \{display\}" / "Opens on the
-  primary display", and "Hidden from screen captures" — or, when the debug
-  override is on, "Visible to screen captures" with a struck shield.
+- Facts, read from the stored settings: audio ("Mic + call audio", "Mic only",
+  "Call audio only"), the display the session opens on (or "Primary display"),
+  "Answers in cloud · \{provider\}" or "Answers on this Mac · \{model\}", and
+  "Hidden from screen captures" — or "Visible to screen captures" with a struck
+  shield while the debug override is on.
+- "Profile: answers on this Mac" when the selected profile is confidential or
+  names a local model in `model:` while the default answers in the cloud
+  (D13, ADR-0015 "Model precedence"); the answers fact then says This Mac.
+- "From your defaults. Change in Settings" — the link opens Settings.
+- Warnings that do not block Start (the session still transcribes; only the
+  asks would fail): "No Gemini / OpenAI / Anthropic key on this Mac yet." with
+  "Add a key" (opens Settings on that key row), or "This model is not installed
+  yet; local Asks will fail until it is." with "Change in Settings".
+- Under a disabled Start, the reason and a fix: "Checking your setup…",
+  "Microphone permission is missing", "Screen & System Audio Recording
+  permission is missing", "Transcription model not downloaded", "Transcription
+  engine is missing", each (except "Checking…") followed by " · Fix in setup",
+  which opens the wizard as a replay.
+- Errors: main's own message when `session:start` fails (never invented copy),
+  "Gemini Live transcription is not built yet. Choose the local model to start
+  a session." when the stored mode is the unbuilt one, and "Could not set up the
+  quick call: \{message\}" when the reserved profile could not be created.
+- The primary button, the only brand fill on the screen: Yui's face, "Start
+  session" / "Start quick call" / "Preparing…", and the chord "⌘⏎". ⌘⏎
+  (Ctrl+Enter) anywhere on Home presses it; it is window-local, not a global
+  shortcut.
 
 ## Starting a session
 
@@ -179,24 +163,24 @@ Home is hidden then, so this is a guard, not a path.
 
 ## Data
 
-| Reads                                                                                                                   | Writes                                                     |
-| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `profiles.list()`, `profiles.get(slug)` for the summary                                                                 | `settings.update` for every Card A/B change (through main) |
-| `session.listHistory()` for recency and the side column                                                                 | `profiles.create` for the quick call's reserved profile    |
-| `permissions.check()`, `transcription.engines()`, `llmModels.list()`, `credentials.*HasKey()`, `capture.listDisplays()` | `session.start(slug, settings)`                            |
+| Reads                                                                                                                                                 | Writes                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `profiles.list()`, `profiles.get(slug)` for the bring panel                                                                                           | `profiles.create` for the quick call's reserved profile |
+| `session.listHistory()` for recency and each profile's call count                                                                                     | `session.start(slug, settings)`                         |
+| `settings` (stored defaults), `permissions.check()`, `transcription.engines()`, `llmModels.list()`, `credentials.*HasKey()`, `capture.listDisplays()` |                                                         |
 
 ## States
 
-| State                                     | What shows                                                           |
-| ----------------------------------------- | -------------------------------------------------------------------- |
-| Profiles loading                          | Picker hidden; Start disabled                                        |
-| No profiles                               | First-call copy, quick call preselected, "Create your first profile" |
-| Readiness unknown                         | "Checking your setup…" under a disabled Start                        |
-| Permission or model missing               | The specific reason and "Fix in setup"                               |
-| Key missing for the chosen cloud provider | Note with "Add a key"; Start still enabled                           |
-| Local model not downloaded                | Download panel inline; Start still enabled                           |
-| Starting                                  | Button reads "Preparing…", disabled                                  |
-| Start refused by main                     | Main's message under the title                                       |
+| State                                     | What shows                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Profiles loading                          | Picker hidden; Start disabled                                                                    |
+| No profiles                               | First-call copy, the how-it-fits strip open, quick call preselected, "Create your first profile" |
+| Readiness unknown                         | "Checking your setup…" under a disabled Start                                                    |
+| Permission or model missing               | The specific reason and "Fix in setup"                                                           |
+| Key missing for the chosen cloud provider | Footer warning with "Add a key"; Start still enabled                                             |
+| Local model not downloaded                | Footer warning with "Change in Settings"; Start still enabled                                    |
+| Starting                                  | Button reads "Preparing…", disabled                                                              |
+| Start refused by main                     | Main's message in the footer                                                                     |
 
 ## Platform notes
 

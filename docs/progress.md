@@ -9227,3 +9227,46 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not done
 
 - Nothing else on the rail changes.
+
+## Home and History follow "App 1 Home": threads in the UI (2026-10-16)
+
+**Status:** unit-tested (`bun run verify` green, 1916 desktop tests); not yet
+seen in a running app.
+
+### What was built
+
+- Home asks one question, "Who are you meeting?", and holds Start in a footer
+  that states the defaults the call runs with (audio, display, where answers
+  run, capture protection) and links to Settings. The capture and engine
+  controls left Home: since ADR-0018 they wrote the stored defaults anyway.
+  Start readiness, missing-key / local-model warnings and the confidential
+  override stay, as footer lines. ⌘⏎ starts the call.
+- A "How Yui fits together" strip (Profile → Thread → Call), open by default
+  only with no profile; each profile card says which call of its thread Start
+  would make.
+- "Yui will bring to this call": the selected profile's checklist lines and
+  note names. Its "Left open" column exists in the component but is not drawn:
+  nothing yet turns a call's digest into items the renderer can read.
+- History is grouped by thread — today a profile's own run of calls — with
+  quick calls under "Not in a thread", and a timeline of calls that open in
+  place to the same `ThreadView`. "Continue thread" returns to Home with that
+  profile selected.
+- Cards and popovers drop the violet cast (`theme.css`); violet stays the
+  primary fill only.
+- Research for the next steps (grouped History and per-call actionables as a
+  carried checklist), with the open questions for the owner:
+  `docs/backlog/2026-10-16-threads-history-and-carryover.md`.
+
+### Not proven, to check live
+
+- Home at the 1100×720 minimum with a long checklist (the body scrolls, the
+  footer must stay put).
+- "Continue thread" selecting the profile on a Home that was already mounted.
+
+### Not done
+
+- The meetings backend of `docs/specs/2026-10-16-meeting-threads-design.md`;
+  the profile/thread model conflict between that spec and the design is open
+  question 1 in the backlog doc.
+- Left open / Still open / Decided, call summaries and counts, moving a quick
+  call into a thread, search and Export.

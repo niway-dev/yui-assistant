@@ -74,9 +74,9 @@ flowchart TD
   live -->|"Open profile / showBaseApp"| home
   live -->|"End session → confirm"| ending["Ending<br/>flush 3 s, close folder,<br/>digest in background"]
   ending -->|"Session ended card (3 s)"| home
-  ending -.->|"summary appended to profile history.md"| history["History<br/>stored sessions, retry summary"]
-  home -->|"Pick up where you left off / All"| history
-  history --> home
+  ending -.->|"summary appended to profile history.md"| history["History<br/>calls grouped by thread, retry summary"]
+  home -->|"Sidebar → History"| history
+  history -->|"Continue thread"| home
 ```
 
 ## Glossary
