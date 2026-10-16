@@ -568,7 +568,20 @@
     "generateDigestButton": "Generar resumen",
     "retryDigestButton": "Reintentar resumen",
     "redigestFailedButton": "{count, plural, one {Reintentar # resumen fallido} other {Reintentar los # resúmenes fallidos}}",
-    "redigestFailedRunning": "Reintentando {remaining} de {total}…"
+    "redigestFailedRunning": "Reintentando {remaining} de {total}…",
+    "threads": "Hilos",
+    "notInThread": "Fuera de un hilo",
+    "threadMeta": "{count, plural, one {# llamada} other {# llamadas}} · desde {date}",
+    "toRetry": "{count} por reintentar",
+    "calls": "Llamadas",
+    "callLabel": "Llamada {n}",
+    "callMeta": "{date} · {minutes} min",
+    "callOngoing": "en curso",
+    "continueThread": "Continuar hilo",
+    "profileGone": "Su perfil se eliminó, así que este hilo no puede continuar.",
+    "quickCall": "Llamada rápida",
+    "quickCallOn": "Llamada rápida · {date}",
+    "quickCallNote": "Una llamada hecha sin perfil. No pertenece a ningún hilo."
   },
   "home": {
     "title": "Inicia una sesión",

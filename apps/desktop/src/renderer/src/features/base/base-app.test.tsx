@@ -95,28 +95,34 @@ describe("BaseApp", () => {
     expect(await screen.findByText("Permissions missing")).toBeInTheDocument();
   });
 
-  it("Home's 'Change defaults' opens Settings, the one place stored values are edited", async () => {
+  it("Home's 'Change in Settings' opens Settings, the one place stored values are edited", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: PROFILES });
     renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
 
-    await user.click(await screen.findByRole("button", { name: "Change defaults" }));
+    await user.click(await screen.findByRole("button", { name: "Change in Settings" }));
 
     expect(navItemFor("Settings")).toHaveAttribute("aria-current", "page");
     expect(navItemFor("Home")).not.toHaveAttribute("aria-current");
   });
 
-  it("a previous session on Home opens History with that session already selected", async () => {
+  it("History's 'Continue thread' brings Home back with that thread's profile selected", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: PROFILES, sessionHistory: SESSIONS });
     renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
 
-    // The newest session belongs to Bob (s3); its card is named by the profile.
-    const cards = await screen.findAllByRole("button", { name: /^Bob.*min/ });
-    await user.click(cards[0]!);
+    await user.click(navItemFor("History"));
+    const threads = await screen.findByRole("navigation", { name: "Threads" });
+    await user.click(within(threads).getByRole("button", { name: /^Alice/ }));
+    await user.click(screen.getByRole("button", { name: "Continue thread" }));
 
-    expect(navItemFor("History")).toHaveAttribute("aria-current", "page");
-    expect(await screen.findByRole("heading", { name: "bob session" })).toBeInTheDocument();
+    expect(navItemFor("Home")).toHaveAttribute("aria-current", "page");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Alice/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
   });
 
   it("Home's 'Add a key' opens Settings on the Gemini key row, input focused", async () => {

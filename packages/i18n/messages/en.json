@@ -568,7 +568,20 @@
     "generateDigestButton": "Generate summary",
     "retryDigestButton": "Retry summary",
     "redigestFailedButton": "{count, plural, one {Retry # failed summary} other {Retry all # failed summaries}}",
-    "redigestFailedRunning": "Retrying {remaining} of {total}…"
+    "redigestFailedRunning": "Retrying {remaining} of {total}…",
+    "threads": "Threads",
+    "notInThread": "Not in a thread",
+    "threadMeta": "{count, plural, one {# call} other {# calls}} · since {date}",
+    "toRetry": "{count} to retry",
+    "calls": "Calls",
+    "callLabel": "Call {n}",
+    "callMeta": "{date} · {minutes} min",
+    "callOngoing": "in progress",
+    "continueThread": "Continue thread",
+    "profileGone": "Its profile was deleted, so this thread cannot continue.",
+    "quickCall": "Quick call",
+    "quickCallOn": "Quick call · {date}",
+    "quickCallNote": "A call made without a profile. It belongs to no thread."
   },
   "home": {
     "title": "Start a session",
