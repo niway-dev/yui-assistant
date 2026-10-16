@@ -1,7 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { HistoryPage } from "@renderer/features/history/history-page";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
 import { HomePage } from "@renderer/features/home/home-page";
+import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { ProfilesPage } from "@renderer/features/profiles/profiles-page";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { SettingsPage, type SettingsSection } from "@renderer/features/settings/settings-page";
@@ -44,8 +45,12 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
   /** Set when Home sent the person to Profiles to create one; cleared by any other navigation. */
   const [profilesCreate, setProfilesCreate] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
-  const { profiles } = useProfiles();
+  const { profiles, refresh: refreshProfiles } = useProfiles();
   const { sessions } = useSessionHistory();
+  // The setup wizard finished with a destination: Home, with its new profile
+  // or the quick call selected. Home applies the selection and clears it;
+  // this only brings Home up and refreshes the sidebar's profile count.
+  const setupHandoff = useSetupHandoff((state) => state.pending);
 
   const navigate = useCallback((next: BasePage) => {
     setHistorySessionId(null);
@@ -53,6 +58,12 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
     setProfilesCreate(false);
     setPage(next);
   }, []);
+
+  useEffect(() => {
+    if (setupHandoff === null) return;
+    navigate("home");
+    void refreshProfiles();
+  }, [setupHandoff, navigate, refreshProfiles]);
 
   const openSettings = useCallback((section?: SettingsSection) => {
     setSettingsSection(section ?? null);
@@ -80,6 +91,7 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
             onOpenSettings={openSettings}
             onOpenHistory={openHistory}
             onOpenProfiles={openProfiles}
+            onOpenSetup={onReplayOnboarding}
           />
         ) : (
           <div className={styles.content}>

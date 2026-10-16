@@ -8,8 +8,8 @@ export type PermissionStatuses = Partial<Record<PermissionKind, PermissionState>
  * assumption. Re-checked on window focus because the grant happens in System
  * Settings, outside this window, and macOS/Electron expose no "permission
  * changed" event (`docs/progress.md`, Phase 4). The wizard owns this hook (not
- * the Permissions step) so the footer can block Continue and the Done step can
- * summarise it from the same answer.
+ * the readiness list) so the rail and the footer note read the same answer
+ * the Get ready stage shows.
  *
  * Accessibility is deliberately not asked for: the app's shortcuts are
  * Electron `globalShortcut`s, which need no macOS Accessibility grant, and
@@ -51,7 +51,7 @@ export function usePermissionStatuses(): {
   return { statuses, requesting, request };
 }
 
-/** Both permissions the product needs are granted — the gate for leaving the Permissions step. */
+/** Both permissions the product needs are granted — part of "All set for a call". */
 export function requiredPermissionsGranted(statuses: PermissionStatuses): boolean {
   return statuses.microphone === "granted" && statuses.screen === "granted";
 }

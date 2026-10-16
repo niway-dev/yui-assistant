@@ -8896,3 +8896,68 @@ rail.
 - "Call window" detection on a display row (no signal for it).
 - Renderer errors in the popover window are not forwarded to the log
   (`registerLogIpc` maps only the three permanent windows).
+
+## Setup wizard in three stages (2026-10-15, NIW2-81)
+
+**Status:** code done, unit-tested; not yet clicked through in the running app.
+Implements §11 of `docs/specs/2026-10-15-meeting-threads-memory-ui-brief.md`
+(the brief lives on the `wip/threads-onboarding-design` branch, not on
+`main`). Replaces the seven-step wizard above.
+
+- Three stages on the same rail: **Access** (How Yui answers), **Get ready**
+  (Permissions and devices), **First conversation** (Optional
+  personalisation). The rail opens with the Yui tile ("Hi, I’m Yui." / "Set
+  up once", or "Setup again" on a replay); a passed stage shows a check only
+  when it is really done (Access: answers connected; Get ready: both
+  permissions granted and the transcription model on disk with its engine).
+  Welcome, the separate Permissions/Audio/Transcript steps and the Done
+  review are gone.
+- **Access** is the old Answers step. A first run starts with neither card
+  selected; Continue needs answers connected: Cloud with a stored key for the
+  selected provider (read through the credentials API, re-read when the key
+  row saves or removes one; `ApiKeyRow` gained an optional `onKeyChange`), or
+  This Mac with a runnable catalog model (the download can wait). No
+  "managed AI" option: that service does not exist.
+- **Get ready** is one readiness list: Microphone (OS permission, then device
+  select and live meter; "Heard you" only after the meter saw a level),
+  Call audio ("Screen & System Audio Recording", Allow / Open System
+  Settings, and the Listen-to select), Screen context (primary display name
+  from `capture.listDisplays()`, read-only, no new setting), On-device
+  transcription (status, the shared download panel, Technical details with
+  checkpoint, engine and size from `TRANSCRIPTION_OPTIONS[0]`), Answers (live
+  status of stage 1, Change goes back). Continue is no longer blocked by
+  permissions or downloads; Home gates Start.
+- **First conversation**: use-case chips, a name (the first **profile**; there
+  is no thread entity), three example names per use case, an optional
+  instructions field, and an "Illustrative" style card with four fixed
+  templates (Developer, Client partner, Interview coach, General), each a pair
+  of `MessageKey`s with EN and ES strings, that "Use this" copies into the
+  instructions. Actions: Skip for now, Start with a quick
+  call, Create profile. All three write the defaults and `setupVersion` in one
+  `settings:update`; Create profile then calls `profiles.create`, and on
+  failure the wizard stays open saying settings were saved.
+- Leaving to Home: a one-shot renderer store (`features/onboarding/setup-handoff.ts`)
+  tells `BaseApp` to show Home and Home to refresh its profile list and select
+  the new profile (or the quick call). Without it Home kept the list it loaded
+  before the wizard created the profile and selected the first existing one.
+- Replay: every stage reachable, prefilled; "Keep as is" on Access or Get
+  ready drops that stage's draft changes and moves on; Cancel writes nothing.
+  `CURRENT_SETUP_VERSION` stays `1`, so existing users are not sent through it.
+- Removed: `permissions-step.tsx`, `audio-step.tsx`, `transcript-step.tsx`,
+  `profile-step.tsx`, `done-step.tsx` and their unused `onboarding.*` strings
+  (EN and ES).
+
+### Not proven, to check live
+
+- The layout at the real window size, and the readiness list with all five
+  rows plus a download panel open (it scrolls inside the dialog).
+- "Heard you" against a real microphone: the meter is mocked in tests.
+- The handoff to Home after a replay opened from Settings (switches to Home;
+  unit-tested only from the first-run path).
+
+### Not done
+
+- Managed access, threads, shared assistant styles and the sample workspace
+  from the brief: they need their own ADRs first (brief §11.9).
+- A "Change" for the screen-context display inside the wizard: the brief's
+  table offers one, the owner's instructions keep it read-only.

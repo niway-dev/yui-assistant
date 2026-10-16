@@ -7,32 +7,57 @@ import {
   DEFAULT_OPENAI_MODEL_ID,
   llmCatalogEntry,
 } from "@shared/types";
+import { App } from "@renderer/app/app";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOUD_PROVIDERS } from "./answers-step";
-import { SETUP_STEPS, SetupWizard } from "./setup-wizard";
+import { useSetupHandoff } from "./setup-handoff";
+import { SETUP_STAGES, SetupWizard } from "./setup-wizard";
+
+// The meter's level is driven by the test: jsdom has no AudioContext, and
+// "Heard you" must only follow a level the meter actually saw.
+const micLevel = vi.hoisted(() => ({
+  value: { level: 0, status: "listening" } as {
+    level: number;
+    status: "idle" | "listening" | "unavailable";
+  },
+  /** Every device the meter was asked to open (`enabled` true), in render order. */
+  opened: [] as (string | null)[],
+}));
+vi.mock("@renderer/features/capture/use-mic-level", () => ({
+  useMicLevel: (deviceId: string | null, enabled = true) => {
+    if (enabled && micLevel.opened.at(-1) !== deviceId) micLevel.opened.push(deviceId);
+    return micLevel.value;
+  },
+}));
 
 type User = ReturnType<typeof userEvent.setup>;
 
 const FRESH = { ...DEFAULT_SETTINGS, hasCompletedOnboarding: false, setupVersion: 0 };
 
-/** The step the wizard is on, by its `aria-current` rail entry. */
-function currentStep(): string {
-  const nav = screen.getByRole("navigation", { name: "Setup steps" });
+/** The stage the wizard is on, by its `aria-current` rail entry. */
+function currentStage(): string {
+  const nav = screen.getByRole("navigation", { name: "Setup stages" });
   return within(nav)
     .getAllByRole("listitem")
     .find((item) => item.getAttribute("aria-current") === "step")!.textContent!;
 }
 
-async function next(user: User, times = 1): Promise<void> {
-  for (let i = 0; i < times; i += 1) {
-    await user.click(
-      screen.getByRole("button", {
-        name: /^(Continue|Get started|Start|Save profile)$/,
-      }),
-    );
-  }
+function continueButton(): HTMLElement {
+  return screen.getByRole("button", { name: "Continue" });
+}
+
+/** Stage 1 on a first run: This Mac with the catalog's default model, which needs no key. */
+async function chooseThisMac(user: User): Promise<void> {
+  await user.click(screen.getByRole("radio", { name: /This Mac/ }));
+}
+
+/** From a fresh first run to the given stage, through stage 1 on This Mac. */
+async function reach(user: User, stage: "ready" | "conversation"): Promise<void> {
+  await chooseThisMac(user);
+  await user.click(continueButton());
+  if (stage === "conversation") await user.click(continueButton());
 }
 
 function stubMicrophones(devices: { deviceId: string; label: string }[]): void {
@@ -48,6 +73,9 @@ function stubMicrophones(devices: { deviceId: string; label: string }[]): void {
 
 describe("SetupWizard", () => {
   beforeEach(() => {
+    micLevel.value = { level: 0, status: "listening" };
+    micLevel.opened = [];
+    useSetupHandoff.getState().clear();
     installFakeApi({
       settings: { hasCompletedOnboarding: false, setupVersion: 0 },
       permissionStatus: { microphone: "granted", screen: "granted" },
@@ -63,239 +91,101 @@ describe("SetupWizard", () => {
     Reflect.deleteProperty(navigator, "mediaDevices");
   });
 
-  it("lists the seven steps in order, with no Privacy step, starting on Welcome", () => {
+  it("lists the three stages with their hints, starting on Access, with no managed-AI option", () => {
     renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-    const nav = screen.getByRole("navigation", { name: "Setup steps" });
+    const nav = screen.getByRole("navigation", { name: "Setup stages" });
     expect(nav).toHaveTextContent(
-      /Welcome.*Permissions.*Audio.*Transcript.*Answers.*First profile.*Done/,
+      /Access.*How Yui answers.*Get ready.*Permissions and devices.*First conversation.*Optional personalisation/,
     );
-    expect(nav).not.toHaveTextContent("Privacy");
-    expect(SETUP_STEPS).toHaveLength(7);
-    expect(currentStep()).toContain("Welcome");
-    expect(screen.getByRole("heading", { name: "Hi, I’m Yui." })).toBeInTheDocument();
-    expect(screen.getByText("Hidden from screen shares")).toBeInTheDocument();
-    expect(screen.getByText("Transcript stays on this Mac")).toBeInTheDocument();
-    expect(screen.getByText("Only answers when you ask")).toBeInTheDocument();
+    expect(nav).toHaveTextContent("Hi, I’m Yui.");
+    expect(nav).toHaveTextContent("Set up once");
+    expect(nav).toHaveTextContent(
+      "Three stages, not three clicks: macOS dialogs add their own steps. Everything here can be changed later in Settings.",
+    );
+    expect(SETUP_STAGES).toHaveLength(3);
+    expect(currentStage()).toContain("Access");
+    expect(screen.getByText("Stage 1 of 3")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "How would you like to use Yui?" }),
+    ).toBeInTheDocument();
+    // Two real options, and no promise of a managed service that does not exist.
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryByText(/handle AI setup|Yui plan/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /First conversation/ })).toBeDisabled();
   });
 
-  it("marks First profile optional and finished steps with a check, and explains the first run", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+  describe("Stage 1, Access", () => {
+    it("starts a first run with nothing chosen and Continue disabled", () => {
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-    const nav = screen.getByRole("navigation", { name: "Setup steps" });
-    expect(nav).toHaveTextContent("Set up Yui");
-    expect(nav).toHaveTextContent("About two minutes. Everything is saved to Settings.");
-    expect(nav).toHaveTextContent("optional");
-    expect(screen.getByRole("button", { name: /First profile/ })).toBeDisabled();
+      expect(screen.getByRole("radio", { name: /This Mac/ })).not.toBeChecked();
+      expect(screen.getByRole("radio", { name: /Cloud/ })).not.toBeChecked();
+      expect(continueButton()).toBeDisabled();
+      expect(screen.getByText("Choose one to continue.")).toBeInTheDocument();
+    });
 
-    await next(user);
+    it("Cloud enables Continue only once the selected provider's key is saved", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, reasoningMode: "anthropic" },
+        anthropicHasKey: false,
+        openaiHasKey: false,
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
+        ...FRESH,
+        reasoningMode: "anthropic",
+      });
 
-    // Welcome is behind us: reachable again, later steps are not.
-    expect(screen.getByRole("button", { name: /Welcome/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /Audio/ })).toBeDisabled();
-  });
+      await user.click(screen.getByRole("radio", { name: /Cloud/ }));
+      await waitFor(() =>
+        expect(screen.getByText("Finish connecting answers to continue.")).toBeInTheDocument(),
+      );
+      expect(continueButton()).toBeDisabled();
 
-  describe("Permissions", () => {
-    it("shows both permissions as required, with Allow only where something is missing", async () => {
+      const row = within(screen.getByTestId("api-key-row-anthropic"));
+      await user.type(await row.findByLabelText("Anthropic API key"), "sk-ant-test");
+      await user.click(row.getByRole("button", { name: "Save" }));
+
+      await waitFor(() => expect(continueButton()).toBeEnabled());
+      expect(state.anthropicHasKey).toBe(true);
+      expect(screen.getByText("Answers connected. You can change this later.")).toBeInTheDocument();
+
+      // Another provider has no key: the gate is per provider, read live.
+      await user.selectOptions(
+        screen.getByRole("combobox", { name: "Provider and model" }),
+        "openai",
+      );
+      await waitFor(() => expect(continueButton()).toBeDisabled());
+    });
+
+    it("This Mac enables Continue as soon as a runnable model is chosen, downloaded or not", async () => {
       const user = userEvent.setup();
       installFakeApi({
-        permissionStatus: { microphone: "granted", screen: "not-determined" },
+        settings: { hasCompletedOnboarding: false },
+        llmModels: [
+          { entry: llmCatalogEntry("qwen3.5-4b-instruct")!, onDisk: false, ready: false },
+        ],
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-      await next(user);
+      await chooseThisMac(user);
 
-      const mic = screen.getByTestId("setup-permission-microphone");
-      const scr = screen.getByTestId("setup-permission-screen");
-      await waitFor(() => expect(mic).toHaveTextContent("Allowed"));
-      expect(mic).toHaveTextContent("Required");
-      expect(scr).toHaveTextContent("Required");
-      expect(scr).toHaveTextContent("Not requested yet");
-      expect(screen.getAllByRole("button", { name: "Allow" })).toHaveLength(1);
-      // Accessibility is not something this app needs, so it is not asked for.
-      expect(screen.queryByText("Accessibility")).not.toBeInTheDocument();
-    });
-
-    it("blocks Continue until both are granted, then lets the person on", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({
-        permissionStatus: { microphone: "granted", screen: "denied" },
-      });
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-
-      await next(user);
-      await waitFor(() =>
-        expect(screen.getByTestId("setup-permission-screen")).toHaveTextContent("Denied"),
-      );
-
-      expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-      expect(
-        screen.getByText("Microphone and screen recording are needed to continue."),
-      ).toBeInTheDocument();
-      expect(screen.queryByText(/may ask you to reopen Yui/)).not.toBeInTheDocument();
-
-      state.permissionStatus = { ...state.permissionStatus, screen: "granted" };
-      fireEvent(window, new Event("focus"));
-
-      await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
-      expect(screen.getByText(/macOS may ask you to reopen Yui/)).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Continue" }));
-      expect(currentStep()).toContain("Audio");
-    });
-
-    it("Allow shows exactly what the OS returns — never an assumed grant", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({
-        permissionStatus: { microphone: "granted", screen: "denied" },
-      });
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-
-      await next(user);
-      await waitFor(() =>
-        expect(screen.getByTestId("setup-permission-screen")).toHaveTextContent("Denied"),
-      );
-      await user.click(screen.getByRole("button", { name: "Allow" }));
-
-      await waitFor(() => expect(state.requestCalls.screen).toBe(1));
-      expect(screen.getByTestId("setup-permission-screen")).toHaveTextContent("Denied");
-      expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    });
-
-    it("opens System Settings for the missing permission", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({
-        permissionStatus: { microphone: "granted", screen: "denied" },
-      });
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-
-      await next(user);
-      await waitFor(() =>
-        expect(screen.getByTestId("setup-permission-screen")).toHaveTextContent("Denied"),
-      );
-      await user.click(screen.getByRole("button", { name: "Open System Settings" }));
-
-      expect(state.openSettingsCalls.screen).toBe(1);
-    });
-  });
-
-  describe("Audio", () => {
-    it("offers real microphones — never the default/communications aliases — and changes only a draft", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({ settings: { hasCompletedOnboarding: false } });
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-
-      await next(user, 2);
-
-      const select = await screen.findByRole("combobox", { name: "Microphone" });
-      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(3));
-      const options = within(select)
-        .getAllByRole("option")
-        .map((option) => option.textContent);
-      expect(options).toEqual(["System default", "MacBook Pro Microphone", "Shure MV7"]);
-
-      await user.selectOptions(select, "usb-mic-1");
-
-      expect(select).toHaveValue("usb-mic-1");
-      expect(state.settings.microphoneDeviceId).toBeNull();
-      expect(screen.getByRole("meter", { name: "Microphone level" })).toBeInTheDocument();
-      expect(screen.getByText("System audio from your call app")).toBeInTheDocument();
-    });
-
-    it("is prefilled from the saved default and only changes a draft", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({ settings: { audioMode: "microphone" } });
-      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
-        ...DEFAULT_SETTINGS,
-        audioMode: "microphone",
-      });
-
-      await next(user, 2);
-
-      const listen = screen.getByRole("combobox", { name: "Listen to" });
-      expect(listen).toHaveValue("microphone");
-      await user.selectOptions(listen, "both");
-      expect(listen).toHaveValue("both");
-      expect(state.settings.audioMode).toBe("microphone");
-    });
-  });
-
-  describe("Transcript", () => {
-    it("offers one card — always on this Mac, Parakeet — and downloading it does not save any preference", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-        permissionStatus: { microphone: "granted", screen: "granted" },
-        transcriptionEngines: [{ mode: "local-parakeet", installed: false }],
-      });
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-
-      await next(user, 3);
-
-      expect(screen.getByText("Always on this Mac")).toBeInTheDocument();
-      const row = screen.getByTestId("setup-transcript-row");
-      expect(row).toHaveTextContent("Parakeet");
-      await waitFor(() => expect(row).toHaveTextContent("Not downloaded yet."));
-      expect(row).toHaveTextContent("Downloads in the background. You can keep going.");
-      expect(screen.queryAllByRole("radio")).toHaveLength(0);
-
-      await user.click(screen.getByRole("button", { name: "Download" }));
-
-      await waitFor(() => expect(state.transcriptionModelDownloadCalls).toHaveLength(1));
-      expect(state.settings.setupVersion).toBe(0);
-      expect(state.settings.hasCompletedOnboarding).toBe(false);
-    });
-
-    it("says the model is ready when it is already on disk, with no Download button", async () => {
-      const user = userEvent.setup();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-
-      await next(user, 3);
-
-      await waitFor(() =>
-        expect(screen.getByTestId("setup-transcript-row")).toHaveTextContent(
-          "Downloaded and ready to use.",
-        ),
-      );
-      expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
-    });
-  });
-
-  describe("Answers", () => {
-    async function openAnswers(user: User, settings = FRESH): Promise<void> {
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, settings);
-      await next(user, 4);
-    }
-
-    it("offers This Mac and Cloud, and starts on the saved choice", async () => {
-      const user = userEvent.setup();
-      await openAnswers(user, { ...FRESH, reasoningMode: "local-llama" });
-
-      expect(screen.getByRole("radio", { name: /This Mac/ })).toBeChecked();
-      expect(screen.getByRole("radio", { name: /Cloud/ })).not.toBeChecked();
-      expect(screen.getAllByRole("radio")).toHaveLength(2);
-      expect(screen.getByText(/Confidential profiles always answer on this Mac/)).toBeVisible();
+      expect(continueButton()).toBeEnabled();
+      expect(await screen.findByRole("button", { name: "Download" })).toBeInTheDocument();
     });
 
     it("This Mac shows the local model choice with its size and memory note", async () => {
       const user = userEvent.setup();
       installFakeApi({
         settings: { hasCompletedOnboarding: false, reasoningMode: "local-llama" },
-        permissionStatus: { microphone: "granted", screen: "granted" },
         llmModels: [
-          {
-            entry: llmCatalogEntry("qwen3.5-4b-instruct")!,
-            onDisk: true,
-            ready: true,
-          },
-          {
-            entry: llmCatalogEntry("qwen3.5-9b-instruct")!,
-            onDisk: false,
-            ready: false,
-          },
+          { entry: llmCatalogEntry("qwen3.5-4b-instruct")!, onDisk: true, ready: true },
+          { entry: llmCatalogEntry("qwen3.5-9b-instruct")!, onDisk: false, ready: false },
         ],
       });
-      await openAnswers(user, { ...FRESH, reasoningMode: "local-llama" });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await chooseThisMac(user);
 
       const select = await screen.findByRole("combobox", { name: "Model" });
       await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
@@ -304,11 +194,12 @@ describe("SetupWizard", () => {
       expect(screen.getByText(/Heavy — for 24 GB or more/)).toBeInTheDocument();
       expect(screen.getByText(/5\.7 GB/)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Download" })).toBeInTheDocument();
+      expect(screen.getByText(/Confidential profiles always answer on this Mac/)).toBeVisible();
     });
 
-    it("Cloud covers every provider with its shipped default model, and sets reasoningMode", async () => {
+    it("Cloud covers every provider with its shipped default model", async () => {
       const user = userEvent.setup();
-      await openAnswers(user, { ...FRESH, reasoningMode: "local-llama" });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
       await user.click(screen.getByRole("radio", { name: /Cloud/ }));
 
@@ -322,44 +213,24 @@ describe("SetupWizard", () => {
         "GPT-6.1 Sol · OpenAI",
         "Gemini 3.8 Flash · Google",
       ]);
-      // The labels name the models the app really calls by default.
       expect(CLOUD_PROVIDERS.map((provider) => provider.modelId)).toEqual([
         DEFAULT_ANTHROPIC_MODEL_ID,
         DEFAULT_OPENAI_MODEL_ID,
         DEFAULT_GEMINI_MODEL_ID,
       ]);
-      expect(DEFAULT_ANTHROPIC_MODEL_ID).toBe("claude-sonnet-5-5");
-      expect(DEFAULT_OPENAI_MODEL_ID).toBe("gpt-6.1-sol");
-      expect(DEFAULT_GEMINI_MODEL_ID).toBe("gemini-3.8-flash");
     });
 
-    it("pastes and tests the selected provider's key right there, and says it is encrypted on this Mac", async () => {
+    it("shows one key row for the selected provider, encrypted on this Mac, and swaps it on a switch", async () => {
       const user = userEvent.setup();
-      const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, reasoningMode: "local-llama" },
-        permissionStatus: { microphone: "granted", screen: "granted" },
-        anthropicHasKey: false,
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
+        ...FRESH,
+        reasoningMode: "anthropic",
       });
-      await openAnswers(user, { ...FRESH, reasoningMode: "local-llama" });
       await user.click(screen.getByRole("radio", { name: /Cloud/ }));
 
       expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
       expect(screen.queryByTestId("api-key-row-openai")).not.toBeInTheDocument();
       expect(screen.getByText(/encrypted on this Mac and sent only to Anthropic/)).toBeVisible();
-      expect(screen.queryByText(/Keychain/)).not.toBeInTheDocument();
-
-      const row = within(screen.getByTestId("api-key-row-anthropic"));
-      await user.type(await row.findByLabelText("Anthropic API key"), "sk-ant-test");
-      await user.click(row.getByRole("button", { name: "Save" }));
-      await waitFor(() => expect(state.anthropicHasKey).toBe(true));
-      await user.click(await row.findByRole("button", { name: "Test" }));
-      await waitFor(() => expect(row.getByRole("status")).toHaveTextContent(/Works/));
-    });
-
-    it("switching provider swaps the key row for that provider and the saved mode follows", async () => {
-      const user = userEvent.setup();
-      await openAnswers(user, { ...FRESH, reasoningMode: "local-llama" });
-      await user.click(screen.getByRole("radio", { name: /Cloud/ }));
 
       await user.selectOptions(
         screen.getByRole("combobox", { name: "Provider and model" }),
@@ -370,154 +241,383 @@ describe("SetupWizard", () => {
       expect(screen.queryByTestId("api-key-row-anthropic")).not.toBeInTheDocument();
       expect(screen.getByText(/sent only to OpenAI/)).toBeVisible();
     });
+
+    it("a passed stage gets a check and stays reachable; later stages are not", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      await reach(user, "ready");
+
+      expect(currentStage()).toContain("Get ready");
+      const access = screen.getByRole("button", { name: /Access/ });
+      expect(access).toBeEnabled();
+      expect(within(access).getByLabelText("Done")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /First conversation/ })).toBeDisabled();
+    });
   });
 
-  describe("First profile", () => {
-    async function openProfile(user: User, mode: "first-run" | "replay" = "first-run") {
-      renderWithProviders(<SetupWizard mode={mode} onClose={vi.fn()} />, FRESH);
-      await next(user, 5);
-    }
+  describe("Stage 2, Get ready", () => {
+    it("shows each permission exactly as the OS reports it, with Allow only where something is missing", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { hasCompletedOnboarding: false },
+        permissionStatus: { microphone: "granted", screen: "not-determined" },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
 
-    it("needs a name to save, can be skipped, and creates nothing until the end", async () => {
+      const mic = screen.getByTestId("setup-ready-microphone");
+      const call = screen.getByTestId("setup-ready-call-audio");
+      await waitFor(() => expect(mic).toHaveTextContent("Allowed · System default"));
+      expect(call).toHaveTextContent("Not allowed yet · Screen & System Audio Recording");
+      expect(call).toHaveTextContent(/Needed to hear the other side/);
+      expect(screen.getAllByRole("button", { name: "Allow" })).toHaveLength(1);
+      expect(screen.queryByText("Accessibility")).not.toBeInTheDocument();
+    });
+
+    it("Allow shows exactly what the OS returns — never an assumed grant", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({
         settings: { hasCompletedOnboarding: false },
-        permissionStatus: { microphone: "granted", screen: "granted" },
+        permissionStatus: { microphone: "granted", screen: "denied" },
       });
-      await openProfile(user);
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
 
-      expect(currentStep()).toContain("First profile");
-      expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
-      await user.type(screen.getByLabelText("Name"), "Weekly with Tom");
-      await user.type(screen.getByLabelText("What Yui should know"), "Tom runs ops.");
-      await user.click(screen.getByRole("button", { name: "Save profile" }));
+      const call = screen.getByTestId("setup-ready-call-audio");
+      await waitFor(() => expect(call).toHaveTextContent("Denied"));
+      await user.click(within(call).getByRole("button", { name: "Allow" }));
 
-      expect(currentStep()).toContain("Done");
-      expect(screen.getByText("Weekly with Tom")).toBeInTheDocument();
-      expect(Object.keys(state.profiles)).toHaveLength(0);
+      await waitFor(() => expect(state.requestCalls.screen).toBe(1));
+      expect(call).toHaveTextContent("Denied");
     });
 
-    it("Skip leaves no profile and the summary says so", async () => {
+    it("opens System Settings for the missing permission", async () => {
       const user = userEvent.setup();
-      await openProfile(user);
-      await user.type(screen.getByLabelText("Name"), "Weekly with Tom");
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false },
+        permissionStatus: { microphone: "not-determined", screen: "denied" },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
 
-      await user.click(screen.getByRole("button", { name: "Skip" }));
+      const call = screen.getByTestId("setup-ready-call-audio");
+      await waitFor(() => expect(call).toHaveTextContent("Denied"));
+      expect(screen.getByTestId("setup-ready-microphone")).toHaveTextContent("Not allowed yet");
+      await user.click(within(call).getByRole("button", { name: "Open System Settings" }));
 
-      expect(currentStep()).toContain("Done");
-      expect(screen.getByText("Skipped — quick calls only")).toBeInTheDocument();
+      expect(state.openSettingsCalls.screen).toBe(1);
     });
-  });
 
-  describe("Done", () => {
-    async function openDone(user: User, onClose = vi.fn(), settings = FRESH): Promise<void> {
-      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, settings);
-      await next(user, 5);
-      await user.click(screen.getByRole("button", { name: "Skip" }));
-    }
+    it("never blocks Continue, and says All set only once permissions and transcription are really ready", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false },
+        permissionStatus: { microphone: "granted", screen: "denied" },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
 
-    it("reports readiness from the real state, not from the saved preference", async () => {
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-call-audio")).toHaveTextContent("Denied"),
+      );
+      expect(continueButton()).toBeEnabled();
+      expect(
+        screen.getByText("You can continue while this finishes. Start waits for real readiness."),
+      ).toBeInTheDocument();
+
+      state.permissionStatus = { ...state.permissionStatus, screen: "granted" };
+      fireEvent(window, new Event("focus"));
+
+      await waitFor(() => expect(screen.getByText("All set for a call.")).toBeInTheDocument());
+      expect(screen.getByTestId("setup-ready-call-audio")).toHaveTextContent(
+        "Allowed · Screen & System Audio Recording",
+      );
+    });
+
+    it("offers real microphones — never the default/communications aliases — and changes only a draft", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { hasCompletedOnboarding: false } });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      const select = await screen.findByRole("combobox", { name: "Microphone" });
+      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(3));
+      expect(
+        within(select)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual(["System default", "MacBook Pro Microphone", "Shure MV7"]);
+
+      await user.selectOptions(select, "usb-mic-1");
+
+      expect(select).toHaveValue("usb-mic-1");
+      expect(state.settings.microphoneDeviceId).toBeNull();
+      expect(screen.getByTestId("setup-ready-microphone")).toHaveTextContent("Allowed · Shure MV7");
+      expect(screen.getByRole("meter", { name: "Microphone level" })).toBeInTheDocument();
+    });
+
+    it("opens the meter once, on the saved device, after the device list answers", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ settings: { microphoneDeviceId: "usb-mic-1" } });
+      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
+        ...DEFAULT_SETTINGS,
+        microphoneDeviceId: "usb-mic-1",
+      });
+      await user.click(screen.getByRole("button", { name: /Get ready/ }));
+
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-microphone")).toHaveTextContent(
+          "Allowed · Shure MV7",
+        ),
+      );
+      expect(micLevel.opened).toEqual(["usb-mic-1"]);
+    });
+
+    it("disables the microphone select when Listen to is System only", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      const select = await screen.findByRole("combobox", { name: "Microphone" });
+      expect(select).toBeEnabled();
+      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "system");
+      expect(select).toBeDisabled();
+    });
+
+    it("notes the relaunch once Screen & System Audio Recording is granted", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-call-audio")).toHaveTextContent(
+          /may ask you to reopen Yui/,
+        ),
+      );
+    });
+
+    it("keeps the screen row pending until the display list answers, then follows the permission", async () => {
       const user = userEvent.setup();
       installFakeApi({
+        settings: { hasCompletedOnboarding: false },
+        permissionStatus: { microphone: "granted", screen: "denied" },
+      });
+      let resolveDisplays: (displays: never[]) => void = () => {};
+      vi.spyOn(window.api.capture, "listDisplays").mockReturnValue(
+        new Promise((resolve) => {
+          resolveDisplays = resolve;
+        }),
+      );
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      const row = screen.getByTestId("setup-ready-screen");
+      expect(row).toHaveTextContent("Checking…");
+      resolveDisplays([]);
+      await waitFor(() => expect(row).toHaveTextContent("Primary display · Denied"));
+    });
+
+    it("says the saved local model is missing once the model list answers without it", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { reasoningMode: "local-llama", localReasoningModelId: "no-such-model" },
+      });
+      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
+        ...DEFAULT_SETTINGS,
+        reasoningMode: "local-llama",
+        localReasoningModelId: "no-such-model",
+      });
+      await user.click(screen.getByRole("button", { name: /Get ready/ }));
+
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-answers")).toHaveTextContent("model not found"),
+      );
+    });
+
+    it("says Heard you only after the meter has seen a level, not because a device exists", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      const mic = screen.getByTestId("setup-ready-microphone");
+      await waitFor(() => expect(mic).toHaveTextContent("Allowed · System default"));
+      expect(mic).not.toHaveTextContent("Heard you");
+
+      // Any re-render reads the new level; changing Listen to is one.
+      micLevel.value = { level: 0.4, status: "listening" };
+      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "microphone");
+
+      await waitFor(() => expect(mic).toHaveTextContent("Heard you · System default"));
+    });
+
+    it("keeps Listen to prefilled from the saved default, as a draft", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { audioMode: "microphone" } });
+      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
+        ...DEFAULT_SETTINGS,
+        audioMode: "microphone",
+      });
+      await user.click(screen.getByRole("button", { name: /Get ready/ }));
+
+      const listen = screen.getByRole("combobox", { name: "Listen to" });
+      expect(listen).toHaveValue("microphone");
+      await user.selectOptions(listen, "both");
+      expect(listen).toHaveValue("both");
+      expect(state.settings.audioMode).toBe("microphone");
+    });
+
+    it("shows the primary display read-only, or a fallback when none is reported", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      const row = screen.getByTestId("setup-ready-screen");
+      await waitFor(() => expect(row).toHaveTextContent("Display 1"));
+      expect(row).toHaveTextContent(/Selecting a display captures nothing/);
+      expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("downloads transcription in place without saving any preference, with technical details on request", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
         settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-        permissionStatus: { microphone: "granted", screen: "granted" },
         transcriptionEngines: [{ mode: "local-parakeet", installed: false }],
-        anthropicHasKey: false,
-        llmReasoningAvailable: false,
       });
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
-        ...FRESH,
-        reasoningMode: "anthropic",
-      });
-      await next(user, 5);
-      await user.click(screen.getByRole("button", { name: "Skip" }));
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
 
-      expect(screen.getByRole("heading", { name: "Yui is ready." })).toBeInTheDocument();
-      await waitFor(() =>
-        expect(screen.getByTestId("setup-review-transcript")).toHaveTextContent(
-          /not downloaded yet/,
-        ),
-      );
-      await waitFor(() =>
-        expect(screen.getByTestId("setup-review-answers")).toHaveTextContent(
-          /Cloud · Claude Sonnet 5\.5.*add a Anthropic key in Settings/,
-        ),
-      );
-      expect(screen.getByText(/does not download anything or start an engine/)).toBeInTheDocument();
+      const row = screen.getByTestId("setup-ready-transcription");
+      await waitFor(() => expect(row).toHaveTextContent(/Not downloaded · /));
+      expect(row).toHaveTextContent("One engine, no model to choose.");
+      expect(row).not.toHaveTextContent("parakeet-tdt-0.6b-v3");
+
+      await user.click(within(row).getByRole("button", { name: "Technical details" }));
+      expect(row).toHaveTextContent("parakeet-tdt-0.6b-v3");
+      expect(row).toHaveTextContent("Parakeet");
+
+      await user.click(within(row).getByRole("button", { name: "Download" }));
+
+      await waitFor(() => expect(state.transcriptionModelDownloadCalls).toHaveLength(1));
+      expect(state.settings.setupVersion).toBe(0);
+      expect(state.settings.hasCompletedOnboarding).toBe(false);
     });
 
-    it("reports the chosen cloud provider's own key", async () => {
+    it("says transcription is ready when it is on disk, with no Download button", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-transcription")).toHaveTextContent(
+          "Ready · runs on this Mac",
+        ),
+      );
+      expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+    });
+
+    it("reports answers from the live key state, and Change goes back to Access", async () => {
       const user = userEvent.setup();
       installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-        permissionStatus: { microphone: "granted", screen: "granted" },
-        geminiHasKey: false,
+        settings: { hasCompletedOnboarding: false, reasoningMode: "anthropic" },
         anthropicHasKey: true,
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
         reasoningMode: "anthropic",
       });
-      await next(user, 5);
-      await user.click(screen.getByRole("button", { name: "Skip" }));
+      await user.click(screen.getByRole("radio", { name: /Cloud/ }));
+      await waitFor(() => expect(continueButton()).toBeEnabled());
+      await user.click(continueButton());
+
+      const answers = screen.getByTestId("setup-ready-answers");
+      await waitFor(() => expect(answers).toHaveTextContent("Anthropic key · saved"));
+
+      await user.click(within(answers).getByRole("button", { name: "Change" }));
+      expect(currentStage()).toContain("Access");
+    });
+
+    it("reports a local model that is not downloaded as such", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { hasCompletedOnboarding: false },
+        llmModels: [
+          { entry: llmCatalogEntry("qwen3.5-4b-instruct")!, onDisk: false, ready: false },
+        ],
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
 
       await waitFor(() =>
-        expect(screen.getByTestId("setup-review-answers")).toHaveTextContent(/Anthropic key saved/),
+        expect(screen.getByTestId("setup-ready-answers")).toHaveTextContent(
+          "Answers on this Mac · not downloaded",
+        ),
       );
     });
+  });
 
-    it("lists a row per step and Edit jumps back to that step", async () => {
+  describe("Stage 3, First conversation", () => {
+    it("needs a name to create a profile, and examples and the template follow the use case", async () => {
       const user = userEvent.setup();
-      await openDone(user);
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "conversation");
 
-      for (const label of ["Permissions", "Audio", "Transcript", "Answers", "First profile"]) {
-        expect(screen.getAllByText(label).length).toBeGreaterThan(0);
-      }
-      expect(screen.getAllByRole("button", { name: /^Edit/ })).toHaveLength(5);
+      expect(
+        screen.getByRole("heading", { name: "What would you like help with?" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Create profile" })).toBeDisabled();
+      const card = screen.getByTestId("setup-style-card");
+      expect(card).toHaveTextContent("Illustrative");
+      expect(card).toHaveTextContent("General");
 
-      await user.click(screen.getByRole("button", { name: "Edit Answers" }));
-      expect(currentStep()).toContain("Answers");
-      // Finished steps stay reachable from the rail; Audio is one of them.
-      await user.click(screen.getByRole("button", { name: /Audio/ }));
-      expect(currentStep()).toContain("Audio");
+      await user.click(screen.getByRole("button", { name: "Interviews" }));
+      expect(screen.getByRole("button", { name: "Interviews" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(card).toHaveTextContent("Interview coach");
+      await user.click(screen.getByRole("button", { name: "Hiring loop" }));
+      expect(
+        screen.getByLabelText("Is there a conversation you want to keep coming back to?"),
+      ).toHaveValue("Hiring loop");
+      expect(screen.getByRole("button", { name: "Create profile" })).toBeEnabled();
+
+      expect(
+        screen.queryByLabelText("How should Yui help in this conversation?"),
+      ).not.toBeInTheDocument();
+      await user.click(within(card).getByRole("button", { name: "Use this" }));
+      expect(
+        (screen.getByLabelText("How should Yui help in this conversation?") as HTMLTextAreaElement)
+          .value,
+      ).toContain("structured interview");
     });
 
-    it("Go to Home writes the reviewed defaults and the setup version in one update, then closes", async () => {
+    it("Skip for now writes the defaults and the setup version in one update, creates nothing, and closes", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0, reasoningMode: "local-llama" },
-        permissionStatus: { microphone: "granted", screen: "granted" },
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
       });
       const update = vi.spyOn(window.api.settings, "update");
       const onClose = vi.fn();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, {
-        ...FRESH,
-        reasoningMode: "local-llama",
-      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
 
-      await next(user, 2);
+      await user.click(screen.getByRole("radio", { name: /This Mac/ }));
+      await user.click(continueButton());
       const mic = await screen.findByRole("combobox", { name: "Microphone" });
       await waitFor(() => expect(within(mic).getAllByRole("option")).toHaveLength(3));
       await user.selectOptions(mic, "usb-mic-1");
-      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "system");
-      await next(user, 2);
-      await user.click(screen.getByRole("radio", { name: /Cloud/ }));
-      await user.selectOptions(
-        screen.getByRole("combobox", { name: "Provider and model" }),
-        "gemini",
-      );
-      await next(user);
-      await user.click(screen.getByRole("button", { name: "Skip" }));
+      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "both");
+      await user.click(continueButton());
       expect(update).not.toHaveBeenCalled();
 
-      await user.click(screen.getByRole("button", { name: "Go to Home" }));
+      await user.click(screen.getByRole("button", { name: "Skip for now" }));
 
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
       expect(update).toHaveBeenCalledTimes(1);
       expect(update).toHaveBeenCalledWith({
-        audioMode: "system",
+        audioMode: "both",
         transcriptionMode: "local-parakeet",
-        reasoningMode: "gemini",
+        reasoningMode: "local-llama",
         localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
         microphoneDeviceId: "usb-mic-1",
         setupVersion: CURRENT_SETUP_VERSION,
@@ -525,50 +625,142 @@ describe("SetupWizard", () => {
       });
       expect(state.settings.setupVersion).toBe(CURRENT_SETUP_VERSION);
       expect(Object.keys(state.profiles)).toHaveLength(0);
+      expect(useSetupHandoff.getState().pending).toBeNull();
     });
 
-    it("creates the first profile at the final save, with what Yui should know as its instructions", async () => {
+    it("Create profile saves once, then creates the profile with its instructions and hands it to Home", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({
         settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-        permissionStatus: { microphone: "granted", screen: "granted" },
       });
+      const update = vi.spyOn(window.api.settings, "update");
       const onClose = vi.fn();
       renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
-      await next(user, 5);
-      await user.type(screen.getByLabelText("Name"), "Weekly with Tom");
-      await user.type(screen.getByLabelText("What Yui should know"), "Tom runs ops.");
-      await next(user);
+      await reach(user, "conversation");
 
-      await user.click(screen.getByRole("button", { name: "Go to Home" }));
+      await user.type(
+        screen.getByLabelText("Is there a conversation you want to keep coming back to?"),
+        "Weekly with Tom",
+      );
+      await user.click(
+        screen.getByRole("button", { name: /How should Yui help in this conversation/ }),
+      );
+      await user.type(
+        screen.getByLabelText("How should Yui help in this conversation?"),
+        "Tom runs ops.",
+      );
+      await user.click(screen.getByRole("button", { name: "Create profile" }));
 
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(update).toHaveBeenCalledTimes(1);
       const profiles = Object.values(state.profiles);
       expect(profiles).toHaveLength(1);
       expect(profiles[0]!.document.name).toBe("Weekly with Tom");
       expect(profiles[0]!.document.instructions).toBe("Tom runs ops.");
+      expect(useSetupHandoff.getState().pending).toEqual({
+        kind: "profile",
+        slug: profiles[0]!.document.slug,
+      });
     });
 
     it("keeps the wizard open and says so when the profile cannot be created", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({
         settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-        permissionStatus: { microphone: "granted", screen: "granted" },
         profiles: [{ name: "Weekly with Tom" }],
       });
       const onClose = vi.fn();
       renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
-      await next(user, 5);
-      await user.type(screen.getByLabelText("Name"), "Weekly with Tom");
-      await next(user);
+      await reach(user, "conversation");
 
-      await user.click(screen.getByRole("button", { name: "Go to Home" }));
+      await user.type(
+        screen.getByLabelText("Is there a conversation you want to keep coming back to?"),
+        "Weekly with Tom",
+      );
+      await user.click(screen.getByRole("button", { name: "Create profile" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
         /settings were saved, but the profile could not be created/,
       );
       expect(onClose).not.toHaveBeenCalled();
       expect(state.settings.setupVersion).toBe(CURRENT_SETUP_VERSION);
+      expect(useSetupHandoff.getState().pending).toBeNull();
+    });
+
+    it("keeps the wizard open with the reason when saving the setup fails", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ settings: { hasCompletedOnboarding: false, setupVersion: 0 } });
+      vi.spyOn(window.api.settings, "update").mockRejectedValue(new Error("disk is full"));
+      const onClose = vi.fn();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
+      await reach(user, "conversation");
+
+      await user.click(screen.getByRole("button", { name: "Start with a quick call" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Your setup could not be saved: disk is full",
+      );
+      expect(onClose).not.toHaveBeenCalled();
+      expect(useSetupHandoff.getState().pending).toBeNull();
+      expect(screen.getByRole("button", { name: "Start with a quick call" })).toBeEnabled();
+    });
+
+    it("Start with a quick call saves once and hands the quick call to Home", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+      });
+      const update = vi.spyOn(window.api.settings, "update");
+      const onClose = vi.fn();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
+      await reach(user, "conversation");
+
+      await user.click(screen.getByRole("button", { name: "Start with a quick call" }));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(Object.keys(state.profiles)).toHaveLength(0);
+      expect(useSetupHandoff.getState().pending).toEqual({ kind: "quick" });
+    });
+  });
+
+  describe("Leaving to Home", () => {
+    it("Create profile leaves Home with the new profile selected, not the first existing one", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+        permissionStatus: { microphone: "granted", screen: "granted" },
+        profiles: [{ name: "Acme" }],
+      });
+      renderWithProviders(<App surface="main" />, FRESH);
+      await reach(user, "conversation");
+
+      await user.type(
+        screen.getByLabelText("Is there a conversation you want to keep coming back to?"),
+        "Weekly with Tom",
+      );
+      await user.click(screen.getByRole("button", { name: "Create profile" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await user.click(await screen.findByRole("button", { name: "Start session" }));
+      await waitFor(() => expect(state.sessionStarts).toHaveLength(1));
+      expect(state.sessionStarts[0]?.profileSlug).toBe("weekly-with-tom");
+    });
+
+    it("Start with a quick call leaves Home with the quick call selected", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+        permissionStatus: { microphone: "granted", screen: "granted" },
+        profiles: [{ name: "Acme" }],
+      });
+      renderWithProviders(<App surface="main" />, FRESH);
+      await reach(user, "conversation");
+
+      await user.click(screen.getByRole("button", { name: "Start with a quick call" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(await screen.findByRole("button", { name: "Start quick call" })).toBeInTheDocument();
     });
   });
 
@@ -591,32 +783,37 @@ describe("SetupWizard", () => {
   });
 
   describe("Run setup again", () => {
-    it("says so, starts with Start, and makes every step reachable", async () => {
+    it("says so, starts from the saved choice, and makes every stage reachable", async () => {
       const user = userEvent.setup();
-      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />);
+      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
+        ...DEFAULT_SETTINGS,
+        reasoningMode: "local-llama",
+      });
 
-      const nav = screen.getByRole("navigation", { name: "Setup steps" });
+      const nav = screen.getByRole("navigation", { name: "Setup stages" });
       expect(nav).toHaveTextContent("Setup again");
       expect(nav).toHaveTextContent("Your current settings stay until you finish.");
-      expect(screen.getByRole("heading", { name: "Go through setup again" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /Done/ })).toBeEnabled();
-      expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: /This Mac/ })).toBeChecked();
+      expect(screen.queryByRole("button", { name: "Set up later" })).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: /Answers/ }));
-      expect(currentStep()).toContain("Answers");
+      await user.click(screen.getByRole("button", { name: /First conversation/ }));
+      expect(currentStage()).toContain("First conversation");
     });
 
-    it("Keep as is moves on without changing anything, and Cancel writes nothing", async () => {
+    it("Keep as is moves on without the stage's changes, and Cancel writes nothing", async () => {
       const user = userEvent.setup();
       const state = installFakeApi();
       const update = vi.spyOn(window.api.settings, "update");
       const onClose = vi.fn();
       renderWithProviders(<SetupWizard mode="replay" onClose={onClose} />);
 
-      await next(user, 2);
+      await user.click(screen.getByRole("button", { name: /Get ready/ }));
       await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "system");
       await user.click(screen.getByRole("button", { name: "Keep as is" }));
-      expect(currentStep()).toContain("Transcript");
+      expect(currentStage()).toContain("First conversation");
+      await user.click(screen.getByRole("button", { name: /Get ready/ }));
+      expect(screen.getByRole("combobox", { name: "Listen to" })).toHaveValue("both");
+
       await user.click(screen.getByRole("button", { name: "Cancel" }));
 
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -625,31 +822,34 @@ describe("SetupWizard", () => {
       expect(state.settings.hasCompletedOnboarding).toBe(true);
     });
 
-    it("Keep as is passes the Permissions step even when a permission is missing", async () => {
+    it("Keep as is passes Access even when the saved provider has no key", async () => {
       const user = userEvent.setup();
-      installFakeApi({ permissionStatus: { microphone: "granted", screen: "denied" } });
+      installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />);
 
-      await next(user);
       await waitFor(() =>
-        expect(screen.getByTestId("setup-permission-screen")).toHaveTextContent("Denied"),
+        expect(screen.getByText("Finish connecting answers to continue.")).toBeInTheDocument(),
       );
-      expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+      expect(continueButton()).toBeDisabled();
       await user.click(screen.getByRole("button", { name: "Keep as is" }));
 
-      expect(currentStep()).toContain("Audio");
+      expect(currentStage()).toContain("Get ready");
     });
   });
 
-  it("Back returns to the previous step", async () => {
+  it("Back returns to the previous stage", async () => {
     const user = userEvent.setup();
     renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
     expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
-    await next(user, 2);
-    expect(screen.getByRole("heading", { name: "Check your audio" })).toBeInTheDocument();
+    await reach(user, "ready");
+    expect(
+      screen.getByRole("heading", { name: "Get ready for your first call" }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
 
-    expect(screen.getByRole("heading", { name: "Let Yui hear and see" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "How would you like to use Yui?" }),
+    ).toBeInTheDocument();
   });
 });

@@ -25,6 +25,8 @@ import { useSessionHistory } from "@renderer/features/history/use-session-histor
 import { LlmDownloadPanel, ModelDownloadPanel } from "@renderer/features/models/llm-download-panel";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
+import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
+import { usePermissionStatuses } from "@renderer/features/onboarding/use-permission-statuses";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
@@ -171,6 +173,8 @@ export interface HomePageProps {
   onOpenHistory: (sessionId?: string) => void;
   /** "New profile" and "Create your first profile": the Profiles page, with its create form already open when `create` is set. */
   onOpenProfiles: (options?: { create?: boolean }) => void;
+  /** "Fix in setup", beside a Start that is not ready: the setup wizard, opened as a replay (Settings' "Run setup again"). */
+  onOpenSetup: () => void;
 }
 
 /**
@@ -232,10 +236,20 @@ const ANSWER_TIER_KEYS = {
  * `llmModels.list()` reports it is not ready to run. The choice belongs to
  * this session; Settings keeps the default.
  */
-export function HomePage({ onOpenSettings, onOpenHistory, onOpenProfiles }: HomePageProps) {
+export function HomePage({
+  onOpenSettings,
+  onOpenHistory,
+  onOpenProfiles,
+  onOpenSetup,
+}: HomePageProps) {
   const t = useTranslations();
   const locale = useLocale();
-  const { profiles, loading: profilesLoading, createProfile } = useProfiles();
+  const {
+    profiles,
+    loading: profilesLoading,
+    createProfile,
+    refresh: refreshProfiles,
+  } = useProfiles();
   const { sessions } = useSessionHistory();
   const { start, error } = useSession();
   const { captureVisible } = useCaptureVisibility();
@@ -248,6 +262,23 @@ export function HomePage({ onOpenSettings, onOpenHistory, onOpenProfiles }: Home
   // The quick call is a choice beside the profiles, not a profile: with none
   // to pick it is the only choice, so it is selected without being clicked.
   const [quickPicked, setQuickPicked] = useState(false);
+  // The setup wizard's destination (`setup-handoff.ts`): the profile it just
+  // created, which this page's list loaded too early to contain, or the
+  // quick call. Applied once, then cleared.
+  const setupHandoff = useSetupHandoff((state) => state.pending);
+  const clearSetupHandoff = useSetupHandoff((state) => state.clear);
+  const { setProfileSlug } = draft;
+  useEffect(() => {
+    if (setupHandoff === null) return;
+    if (setupHandoff.kind === "profile") {
+      setQuickPicked(false);
+      setProfileSlug(setupHandoff.slug);
+      void refreshProfiles();
+    } else {
+      setQuickPicked(true);
+    }
+    clearSetupHandoff();
+  }, [setupHandoff, setProfileSlug, refreshProfiles, clearSetupHandoff]);
   // Which local models can actually run right now, plus the in-app download
   // affordance for the ones that can't yet (roadmap §1) — the same hook
   // Settings' language-model section uses, so the two surfaces never
@@ -383,8 +414,29 @@ export function HomePage({ onOpenSettings, onOpenHistory, onOpenProfiles }: Home
   );
   const selectedLocalModelReady = selectedLocalModelState?.ready === true;
 
+  // Start waits for real readiness — the setup wizard lets a person continue
+  // past a missing permission or download on the promise that this gate
+  // exists. Read live: the OS permission state (re-checked on focus) and
+  // the transcription checkpoint, never a saved preference. Unknown is
+  // "checking", not "ready".
+  const permissions = usePermissionStatuses();
+  const startBlockedKey: MessageKey | null = (() => {
+    const { microphone, screen } = permissions.statuses;
+    const mode = selectedTranscription?.mode;
+    const modelLoading = mode !== undefined && engineInstalled(mode) === null;
+    if (microphone === undefined || screen === undefined || modelLoading) {
+      return "home.startBlockedChecking";
+    }
+    if (microphone !== "granted") return "home.startBlockedMicrophone";
+    if (screen !== "granted") return "home.startBlockedScreen";
+    const model = mode !== undefined ? transcriptionModelFor(mode) : null;
+    if (model && !model.onDisk) return "home.startBlockedModel";
+    if (model && !model.engineReady) return "home.startBlockedEngine";
+    return null;
+  })();
+
   const handleStart = async (): Promise<void> => {
-    if ((!isQuick && !draft.profileSlug) || starting) return;
+    if ((!isQuick && !draft.profileSlug) || starting || startBlockedKey !== null) return;
     // A mode no engine implements (`gemini-live`) never starts a session —
     // main refuses it too; this says why before the round trip.
     if (!isImplementedTranscriptionMode(draft.settings.transcriptionMode)) {
@@ -439,16 +491,42 @@ export function HomePage({ onOpenSettings, onOpenHistory, onOpenProfiles }: Home
             page the brand fill appears. No key chord beside it: there is no
             global binding for Start yet, and a `<kbd>` for a shortcut that
             does not exist would be the interface lying. */}
-        <Button
-          type="button"
-          variant="primary"
-          className={styles.startButton}
-          disabled={profilesLoading || (!isQuick && !draft.profileSlug) || starting}
-          onClick={() => void handleStart()}
-        >
-          <Play className={styles.startIcon} aria-hidden="true" />
-          {starting ? t("home.starting") : isQuick ? t("home.quickCallStart") : t("home.start")}
-        </Button>
+        <div className={styles.startColumn}>
+          <Button
+            type="button"
+            variant="primary"
+            className={styles.startButton}
+            disabled={
+              profilesLoading ||
+              (!isQuick && !draft.profileSlug) ||
+              starting ||
+              startBlockedKey !== null
+            }
+            aria-describedby={startBlockedKey !== null ? "home-start-blocked" : undefined}
+            onClick={() => void handleStart()}
+          >
+            <Play className={styles.startIcon} aria-hidden="true" />
+            {starting ? t("home.starting") : isQuick ? t("home.quickCallStart") : t("home.start")}
+          </Button>
+          {/* What is missing and how to fix it, beside the Start it disables. */}
+          {startBlockedKey !== null && (
+            <p
+              className={styles.startBlocked}
+              id="home-start-blocked"
+              data-testid="home-start-blocked"
+            >
+              {t(startBlockedKey)}
+              {startBlockedKey !== "home.startBlockedChecking" && (
+                <>
+                  {" · "}
+                  <button type="button" className={styles.link} onClick={onOpenSetup}>
+                    {t("home.fixInSetup")}
+                  </button>
+                </>
+              )}
+            </p>
+          )}
+        </div>
       </header>
 
       <div className={styles.body}>
