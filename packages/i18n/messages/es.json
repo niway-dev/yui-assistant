@@ -811,6 +811,8 @@
       "localeLabel": "Cambiar a inglés",
       "menuOpen": "Abrir menú",
       "menuClose": "Cerrar menú",
+      "signIn": "Iniciar sesión",
+      "createAccount": "Crear cuenta",
       "skip": "Ir al contenido"
     },
     "cta": {

@@ -481,6 +481,13 @@
   }
 }
 
+@media (max-width: 640px) {
+  /* The account entries move into the menu panel on phones. */
+  .y-nav-account {
+    display: none;
+  }
+}
+
 @media (min-width: 961px) {
   .y-menu-panel {
     display: none;

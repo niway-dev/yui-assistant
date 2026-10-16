@@ -27,6 +27,25 @@ describe("Home", () => {
     expect(closing).toHaveTextContent("A public download is not available yet.");
   });
 
+  it("offers a way into the account from the nav in each locale", () => {
+    const { unmount } = render(<LandingPage locale="en" pathname="/en" />);
+    const header = within(screen.getByRole("banner"));
+    expect(header.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute(
+      "href",
+      "/account?mode=signin",
+    );
+    expect(header.getAllByRole("link", { name: "Create account" })[0]).toHaveAttribute(
+      "href",
+      "/account",
+    );
+    unmount();
+    render(<LandingPage locale="es" pathname="/es" />);
+    expect(screen.getAllByRole("link", { name: "Iniciar sesión" })[0]).toHaveAttribute(
+      "href",
+      "/account?mode=signin",
+    );
+  });
+
   it("points Spanish destinations at Spanish pages", () => {
     render(<LandingPage locale="es" pathname="/es" />);
 

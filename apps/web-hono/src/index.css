@@ -40,6 +40,7 @@
 /* The public site's own layer (Home + Features): Niway design-system values
    mapped to `--y-*` properties and `y-` classes. See that file's header. */
 @import "./styles/landing.css";
+@import "./styles/account.css";
 @import "./styles/dashboard.css";
 
 @source "./components/**/*.tsx";

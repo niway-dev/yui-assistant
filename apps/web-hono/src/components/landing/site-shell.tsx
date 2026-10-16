@@ -3,7 +3,14 @@ import type { Locale } from "@invisible-assistant/i18n";
 import { Download, Menu, X } from "lucide-react";
 import { otherLocalePath, type SitePage } from "@/lib/locale-routing";
 import { LandingProvider, useLanding } from "./copy";
-import { SECTION, featuresHref, homeHref, primaryAction } from "./site-links";
+import {
+  ACCOUNT_SIGN_IN_HREF,
+  ACCOUNT_SIGN_UP_HREF,
+  SECTION,
+  featuresHref,
+  homeHref,
+  primaryAction,
+} from "./site-links";
 import { YuiMascot } from "./yui-mascot";
 
 /**
@@ -124,6 +131,12 @@ function SiteNav({ page, pathname }: { page: SitePage; pathname: string }) {
 
       <div className="y-nav-actions">
         <LocaleSwitch pathname={pathname} />
+        <a className="y-nav-link y-nav-account" href={ACCOUNT_SIGN_IN_HREF}>
+          {copy.nav.signIn}
+        </a>
+        <a className="y-btn y-btn--outline y-btn--sm y-nav-account" href={ACCOUNT_SIGN_UP_HREF}>
+          {copy.nav.createAccount}
+        </a>
         <a className="y-btn y-btn--primary y-btn--sm" href={action.href}>
           {action.isDownload ? <Download size={15} strokeWidth={1.75} aria-hidden="true" /> : null}
           {action.label}
@@ -160,6 +173,12 @@ function SiteNav({ page, pathname }: { page: SitePage; pathname: string }) {
             {link.label}
           </a>
         ))}
+        <a href={ACCOUNT_SIGN_IN_HREF} onClick={() => setMenuOpen(false)}>
+          {copy.nav.signIn}
+        </a>
+        <a href={ACCOUNT_SIGN_UP_HREF} onClick={() => setMenuOpen(false)}>
+          {copy.nav.createAccount}
+        </a>
       </nav>
     </header>
   );
