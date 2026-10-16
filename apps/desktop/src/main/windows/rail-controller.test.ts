@@ -7,7 +7,7 @@ import type { Rect } from "./display-recovery";
 import { PANEL_DEFAULT_SIZE } from "./panel-window";
 import {
   createRailController,
-  GROW_COALESCE_MS,
+  RAIL_SWAP,
   type PlacedWindow,
   type ScreenLike,
 } from "./rail-controller";
@@ -19,6 +19,10 @@ class FakeWindow implements PlacedWindow {
   destroyed = false;
   constructor(public bounds: Rect) {}
   getBounds = (): Rect => ({ ...this.bounds });
+  opacity = 1;
+  setOpacity = vi.fn((value: number) => {
+    this.opacity = value;
+  });
   setBounds = vi.fn((bounds: Rect) => {
     this.bounds = { ...bounds };
     this.listeners.get("move")?.();
@@ -107,68 +111,82 @@ describe("rail controller", () => {
     vi.advanceTimersByTime(ms);
   };
 
-  describe("slim <-> expanded grow", () => {
-    it("animates a width change once, with the height that arrives just after it, panel included", () => {
+  describe("slim <-> expanded swap", () => {
+    const SWAP_MS = RAIL_SWAP.outMs + RAIL_SWAP.inMs + RAIL_SWAP.frameMs * 4;
+    /** Time passes frame by frame, as it does for the swap's own timers. */
+    const frames = (ms: number): void => {
+      for (let t = 0; t < ms; t += RAIL_SWAP.frameMs) later(RAIL_SWAP.frameMs);
+    };
+
+    it("fades the rail out toward its edge, swaps the size while invisible, and fades the new one in", () => {
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+      const slim = rail.getBounds();
+
+      controller.setRailSize({ width: 280, height: 400 });
+      // Out: moving right (toward the right edge), going transparent, still slim.
+      frames(RAIL_SWAP.outMs / 2);
+      expect(rail.bounds.width).toBe(60);
+      expect(rail.bounds.x).toBeGreaterThan(slim.x);
+      expect(rail.opacity).toBeLessThan(1);
+
+      // The renderer's new height lands mid-swap and is the one used.
+      controller.setRailSize({ width: 280, height: 620 });
+      frames(SWAP_MS);
+
+      expect(rail.opacity).toBe(1);
+      expect(rail.bounds).toEqual({ x: 1160, y: 95, width: 280, height: 620 });
+      expect(panel.bounds.x + panel.bounds.width + 12).toBe(1160);
+    });
+
+    it("is never mid-size: every frame is either the old size or the new one", () => {
       const controller = make();
       controller.setRailSize({ width: 60, height: 400 });
       later();
       rail.setBounds.mockClear();
-      panel.setBounds.mockClear();
+
+      controller.setRailSize({ width: 280, height: 620 });
+      frames(SWAP_MS);
+
+      const widths = new Set(rail.setBounds.mock.calls.map(([bounds]) => bounds.width));
+      expect([...widths].sort()).toEqual([280, 60]);
+    });
+
+    it("slides toward the left edge for a left rail", () => {
+      railStore.remember("1", { side: "left", y: 70 });
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      later();
+      const slim = rail.getBounds();
 
       controller.setRailSize({ width: 280, height: 400 });
-      controller.setRailSize({ width: 280, height: 620 });
-      expect(rail.setBounds).not.toHaveBeenCalled();
+      frames(RAIL_SWAP.outMs / 2);
 
-      later(GROW_COALESCE_MS);
-
-      expect(rail.setBounds).toHaveBeenCalledTimes(1);
-      expect(rail.setBounds).toHaveBeenCalledWith(
-        expect.objectContaining({ width: 280, height: 620 }),
-        true,
-      );
-      expect(panel.setBounds).toHaveBeenLastCalledWith(expect.any(Object), true);
+      expect(rail.bounds.x).toBeLessThan(slim.x);
     });
 
     it("keeps the first seat and plain height changes instant", () => {
       const controller = make();
       controller.setRailSize({ width: 60, height: 400 });
-      expect(rail.setBounds).toHaveBeenLastCalledWith(expect.objectContaining({ width: 60 }));
+      expect(rail.setOpacity).not.toHaveBeenCalled();
       later();
 
       controller.setRailSize({ width: 60, height: 460 });
 
-      expect(rail.setBounds).toHaveBeenLastCalledWith(expect.objectContaining({ height: 460 }));
+      expect(rail.setOpacity).not.toHaveBeenCalled();
+      expect(rail.bounds.height).toBe(460);
     });
 
-    it("animates a measurement that lands late, while the grow still runs", () => {
-      const controller = make();
+    it("is instant on Linux, where window opacity does nothing", () => {
+      const controller = make("linux");
       controller.setRailSize({ width: 60, height: 400 });
       later();
-      controller.setRailSize({ width: 280, height: 400 });
-      later(GROW_COALESCE_MS + 50);
 
-      controller.setRailSize({ width: 280, height: 640 });
+      controller.setRailSize({ width: 280, height: 620 });
 
-      expect(rail.setBounds).toHaveBeenLastCalledWith(
-        expect.objectContaining({ height: 640 }),
-        true,
-      );
-    });
-
-    it("does not take the grow's intermediate moves for a drag", () => {
-      const controller = make();
-      controller.setRailSize({ width: 60, height: 400 });
-      later();
-      controller.setRailSize({ width: 280, height: 400 });
-      later(GROW_COALESCE_MS);
-      const target = rail.getBounds();
-
-      // macOS reports positions on the way there, a few hundred ms long.
-      later(300);
-      rail.drag(target.x + 120, target.y);
-      later(1000);
-
-      expect(rail.bounds.x).toBe(target.x + 120);
+      expect(rail.setOpacity).not.toHaveBeenCalled();
+      expect(rail.bounds.width).toBe(280);
     });
   });
 
@@ -186,7 +204,7 @@ describe("rail controller", () => {
     expect(panel.bounds.x + panel.bounds.width + 12).toBe(1380);
 
     controller.setRailSize({ width: 280, height: 500 });
-    later(GROW_COALESCE_MS);
+    for (let t = 0; t < 400; t += RAIL_SWAP.frameMs) later(RAIL_SWAP.frameMs);
     expect(panel.bounds.x + panel.bounds.width + 12).toBe(1160);
   });
 

@@ -11,7 +11,7 @@ import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
 import type { TranscriptionHealth } from "@shared/types";
-import { RAIL_SETTLE_MS, Widget, type WidgetProps } from "./widget";
+import { Widget, type WidgetProps } from "./widget";
 import { CAPTURE_FLASH_MS } from "./use-capture-flash";
 
 /** `renderWithProviders` always renders in `en` — read the copy through the same
@@ -811,25 +811,6 @@ describe("Widget — End asks first", () => {
       />
     );
   }
-
-  it("marks one toggle as settling, so the new content animates in once, and keeps it visible", async () => {
-    const user = userEvent.setup();
-    installSessionApi();
-    renderWithProviders(<StatefulRail {...widgetProps({ state: "collapsed" })} />);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(screen.getByTestId("widget")).not.toHaveAttribute("data-settling");
-
-    await user.click(screen.getByRole("button", { name: t.expand }));
-
-    expect(screen.getByTestId("widget")).toHaveAttribute("data-settling", "true");
-    // The content is there from the first frame; only CSS fades it in.
-    expect(screen.getByRole("button", { name: t.askAboutTheCall })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId("widget")).not.toHaveAttribute("data-settling"), {
-      timeout: RAIL_SETTLE_MS + 500,
-    });
-  });
 
   async function openConfirmFromSlim() {
     const user = userEvent.setup();

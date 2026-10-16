@@ -48,12 +48,10 @@
 }
 
 /*
- * The rail is laid out at its state's final width, never at the window's.
- * While main animates the frame between 60 and 280px, a rail that filled the
- * window was laid out at every intermediate width: the expanded content
- * wrapped, measured hundreds of pixels too tall, and the window flew up and
- * came back down. Pinned, the measured height is the final one from the
- * first frame, and the growing window reveals the rail from its docked edge.
+ * The rail is laid out at its state's final width, never at the window's:
+ * the height it measures is then right the moment the state flips, while the
+ * window still has the old size (main swaps the size while the rail is faded
+ * out, `RAIL_SWAP` in rail-controller.ts).
  * The two numbers are `SESSION_WINDOW_SIZES` (main/windows/session-window-layout.ts).
  */
 .rail[data-state="collapsed"] {
@@ -1178,40 +1176,6 @@
 }
 
 /* ---------------------------------------------------------------- motion */
-
-/*
- * Slim <-> expanded: main grows the window in one animated move
- * (`rail-controller.ts`). The new content comes in with it: a fade and a short
- * slide from the docked edge, over `RAIL_SETTLE_MS`. `data-settling` is set
- * for exactly one toggle, so a notice that appears later does not replay it.
- * Opacity and transform only: the layout, and so the height measured for the
- * window, is the final one from the first frame.
- */
-.rail[data-settling] > * {
-  animation: railContentIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.rail[data-side="right"] {
-  --rail-enter-from: 10px;
-}
-
-.rail[data-side="left"] {
-  --rail-enter-from: -10px;
-}
-
-@keyframes railContentIn {
-  0% {
-    opacity: 0;
-    transform: translateX(var(--rail-enter-from, 0));
-  }
-  35% {
-    opacity: 0.25;
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
 
 /* Yui working (transcribing, thinking, saving): the dot breathes while the
    face bobs, so the state reads at a glance and never as a blink — the hook

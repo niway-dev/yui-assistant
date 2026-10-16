@@ -9116,7 +9116,7 @@ wizard above, and tones the violet down so the mascot reads.
 - The design's disclosure under the profile name (mic, display and Pause in
   one menu): the rail keeps its current selectors row.
 
-## Rail: Yui carries the working state, and the rail grows instead of snapping (2026-10-16)
+## Rail: Yui carries the working state, and slim <-> expanded is a swap (2026-10-16)
 
 ### What was built
 
@@ -9130,34 +9130,24 @@ wizard above, and tones the violet down so the mascot reads.
   going back to a calm one, so the face completes a bob instead of blinking.
   Failures, health changes and Pause are never held. The status dot and the
   slim glyph breathe while Yui works.
-- Slim <-> expanded: main animates the frame change on macOS
-  (`setBounds(bounds, true)`), the docked panel slides with it, and the
-  follow-up height change inside the grow animates too. Moves during the grow
-  get a 450ms grace so they are never read as a drag. The new content fades
-  in (`--dur-expand`, zero under reduced motion).
-
-- Fix after the first live try: the rail is laid out at its state's final
-  width (60 / 280px, anchored to its docked edge) instead of the window's.
-  Filling the window, the expanded content was laid out at every
-  intermediate width of the grow, wrapped, measured far too tall, and the
-  window flew up and came back down — in both directions.
-
-- Second live pass ("choppy"): the toggle now moves the window once. Main
-  waits `GROW_COALESCE_MS` (60ms) for the renderer's new height and animates
-  width and height together; before, the width move and the height move
-  that followed it cut each other off. A first try hid the content behind a
-  small Yui while the window grew; the empty glass looked worse and was
-  dropped. The new content now fades and slides in from the docked edge over
-  the same 340ms as the grow (`RAIL_SETTLE_MS`, `railContentIn`), once per
-  toggle.
+- Slim <-> expanded is a swap, not a grow (`RAIL_SWAP`, rail-controller.ts):
+  the rail fades out sliding 24px toward its screen edge (120ms), changes
+  size in one frame while invisible (the panel re-docks then), and the new
+  rail fades in sliding back (170ms). Only window opacity and position move.
+  Instant on Linux and for the first seat; plain height changes stay instant.
+- The rail is laid out at its state's final width (60 / 280px, anchored to
+  its docked edge), so the height it measures is right the moment the state
+  flips.
+- Tried and dropped, after live checks: animating the window frame
+  (`setBounds(…, true)`) stuttered with the glass material however it was
+  tuned — overshooting height, two moves cutting each other off, an empty
+  veil, a content crossfade. Do not bring it back without a new reason.
 
 ### Not proven, to check live
 
-- How the macOS frame animation looks with the panel sliding beside it, and
-  that the rail never snaps mid-grow.
-- Whether 1.6s feels right; tune `STATUS_HOLD_MS` only.
+- The swap's feel at the real speed; tune `RAIL_SWAP` only.
+- Whether 1.6s feels right for the held status; tune `STATUS_HOLD_MS` only.
 
 ### Not done
 
-- Windows and Linux keep the instant resize (Electron animates frames on
-  macOS only).
+- Nothing on Windows beyond the same swap (it has window opacity too).
