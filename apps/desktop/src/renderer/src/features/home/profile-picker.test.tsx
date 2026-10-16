@@ -159,7 +159,11 @@ describe("Home profile picker", () => {
       // delta (1 day ago) > bravo (3 days ago) > never used, in name order.
       expect(rows[1]).toMatch(/^Delta/);
       expect(rows[2]).toMatch(/^Bravo/);
-      expect(rows.slice(3).map((row) => row.slice(0, 5))).toEqual(["Alpha", "Charl", "Echo"]);
+      expect(rows[3]).toMatch(/^Alpha/);
+      expect(rows[4]).toMatch(/^Charlie/);
+      expect(rows[5]).toMatch(/^Echo/);
+      // Each row says which call of its thread Start would make.
+      expect(rows[1]).toContain("Call 3 in its thread");
       expect(rows[1]).toContain("Last call Sep 19");
     });
 
@@ -242,7 +246,7 @@ describe("Home profile picker", () => {
       expect(state.sessionStarts[0]?.profileSlug).toBe("quick-call");
     });
 
-    it("keeps confidential handling: Cloud stays disabled for a confidential selection, free again for the quick call", async () => {
+    it("keeps confidential handling: answers stay on this Mac for a confidential selection, back to the default for the quick call", async () => {
       const user = userEvent.setup();
       installFakeApi({
         profiles: [
@@ -254,12 +258,12 @@ describe("Home profile picker", () => {
       });
       renderHome();
 
-      const cloud = await screen.findByRole("button", { name: /Cloud, your keys/ });
-      await waitFor(() => expect(cloud).toBeDisabled());
+      expect(await screen.findByText(t.profileAnswersLocal)).toBeInTheDocument();
 
       const picker = screen.getByRole("group", { name: t.profilesPicker });
       await user.click(within(picker).getByRole("button", { name: /^Quick call/ }));
-      expect(screen.getByRole("button", { name: /Cloud, your keys/ })).toBeEnabled();
+      expect(screen.queryByText(t.profileAnswersLocal)).not.toBeInTheDocument();
+      expect(screen.getByText(`Answers in cloud · ${t.answerGemini}`)).toBeInTheDocument();
     });
   });
 });

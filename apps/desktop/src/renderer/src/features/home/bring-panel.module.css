@@ -1,0 +1,149 @@
+/*
+ * "Yui will bring to this call": a header row, then two or three columns
+ * split by hairlines — left open (when there is a source for it), the
+ * checklist, the notes.
+ */
+.panel {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 14px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.875rem 1.125rem;
+  border-bottom: 1px solid var(--ov-line);
+}
+
+.face {
+  flex: 0 0 auto;
+}
+
+.title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--foreground);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.columns[data-carried] {
+  grid-template-columns: 1.25fr 1fr 1fr;
+}
+
+.column {
+  min-width: 0;
+  padding: 0.875rem 1.125rem 1rem;
+}
+
+.column + .column {
+  border-left: 1px solid var(--ov-line);
+}
+
+.kicker {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+/* Chicha "Warning" as ink: what was left open is the one thing to look at. */
+.kickerOpen {
+  color: var(--status-warn);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.6875rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.box {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+}
+
+.carried {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5625rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.carried input {
+  margin: 2px 0 0;
+  accent-color: var(--primary);
+}
+
+.carried[data-dropped] span {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--ring);
+  overflow-wrap: anywhere;
+}
+
+.noteIcon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.empty,
+.hint {
+  margin: 0.6875rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.hint {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}

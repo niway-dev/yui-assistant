@@ -60,19 +60,20 @@
   --background: #0d0b10; /* --surface-page */
   --foreground: #f2f2f4; /* --text-primary — 19.6:1 on the new ground */
 
-  /* A slightly violet-tinted dark, not a hex grey: 7% of Chicha "Brand"
-     (#7a00ff) laid over the ground, same technique as --ov-accent-quiet
-     below. Reads as "a touch lighter than the page, with a faint violet
-     cast" rather than a flat panel. */
-  --card: rgba(122, 0, 255, 0.07); /* --surface-card */
+  /* A cool white at 4% over the ground (Claude Design "App 1 Home",
+     2026-10-16: `rgba(234,251,255,.04)`). It used to be 7% of Chicha "Brand"
+     (#7a00ff), which tinted every card violet; violet is now kept for the
+     primary fill alone, so a card reads as "a touch lighter than the page"
+     and nothing more. */
+  --card: rgba(234, 251, 255, 0.04); /* --surface-card */
   --card-foreground: #f2f2f4; /* --text-primary */
 
   /* A menu that opens over glass must not be see-through as well: a popover
      is the one surface read against whatever it covers, so it takes an opaque
-     hex rather than a white alpha — here, 10% Brand over the ground,
-     pre-composited (#180a28). One step more violet than --card: it sits
-     above it, not beside it. */
-  --popover: #180a28;
+     hex rather than a white alpha — a neutral step above the page ground
+     (#1c1e24), not the 10% Brand it was before the design dropped the violet
+     cast. */
+  --popover: #24262d;
   --popover-foreground: #f2f2f4;
 
   /* Chicha "Brand / primary" (#7a00ff) as FILL — white on it is 6.4:1 (doc
