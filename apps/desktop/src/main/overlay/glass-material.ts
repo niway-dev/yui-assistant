@@ -37,33 +37,16 @@ export function overlayWindowMaterial(
 }
 
 /**
- * The OS material for the *main* window, which is a different kind of window:
- * a framed app window you look at for minutes, not an overlay, so it keeps
- * its frosted material.
+ * The main (base) window's background: solid, no OS material (ADR-0047). It
+ * used to carry `under-window` vibrancy to match the frosted overlays; the
+ * overlays are the CSS "terminal" shell now, so the main window takes the
+ * same palette (`--app-page`, `--app-sidebar` in theme.css). This colour is
+ * what shows before the renderer paints, the bottom of `--app-page`'s
+ * gradient, so opening the window never flashes a different shade.
  *
- * It keeps its frame, its shadow and its opacity-by-default shape — nothing
- * here says `transparent` or `hasShadow`, because a standard framed window
- * already has both answers right. All it takes is a clear background colour
- * so the material has somewhere to show, and the material itself.
- *
- * `under-window` rather than the overlay's `hud`: this is a window you look
- * *at* for minutes at a time with a page of body text on it, not a bar you
- * glance at, and `hud` is tuned to be dark and heavy enough to read a chip
- * against. On Linux it stays exactly the opaque page the design doc specifies.
+ * The window keeps its frame and its shadow: nothing here says `transparent`
+ * or `hasShadow`, because a standard framed window already has both right.
  */
-export function mainWindowMaterial(platform: NodeJS.Platform): BrowserWindowConstructorOptions {
-  if (platform === "darwin") {
-    return {
-      backgroundColor: "#00000000",
-      vibrancy: "under-window",
-      visualEffectState: "active",
-    };
-  }
-
-  if (platform === "win32") {
-    return { backgroundColor: "#00000000", backgroundMaterial: "acrylic" };
-  }
-
-  // Kept in step with `--background` in `theme.css`.
-  return { backgroundColor: "#0e1013" };
+export function mainWindowMaterial(_platform: NodeJS.Platform): BrowserWindowConstructorOptions {
+  return { backgroundColor: "#121318" };
 }

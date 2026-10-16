@@ -9182,10 +9182,15 @@ wizard above, and tones the violet down so the mascot reads.
   rounded inside; dropping it on the rail alone made it look different from
   the frosted panel; legibility depended on the backdrop; it costs GPU over a
   call.
-- The main window keeps its `under-window` material.
+- The main window follows (owner's call after trying the overlays): no
+  `under-window` material, a solid `#121318` window background, the content
+  column in the same gradient (`--app-page`) and the sidebar a step darker
+  (`--app-sidebar`).
 
 ### Not proven, to check live
 
+- The main window's pages (Home, History, Profiles, Settings) on the solid
+  ground: cards are white alphas and should read as steps above it.
 - The panel's and menus' OS shadow on a transparent window, and that it
   follows a resize.
 - The shell over a white document and over a dark video.

@@ -1,4 +1,4 @@
-# ADR 0047 — Overlay windows drop the OS glass material
+# ADR 0047 — Overlay and main windows drop the OS glass material
 
 - **Status:** accepted; implemented in the PR that adds this file (`feat/rail-inner-corners`).
 - **Date:** 2026-10-16
@@ -31,12 +31,12 @@ The owner's call: "lo importante no es que sea un vidrio, es que sea un asistent
 
 ## Decision
 
-| Decision                                                                                                                                                                                    | Why                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Rail, panel and menus are transparent windows with no OS material on every platform (`overlayWindowMaterial`), square on macOS (`roundedCorners: false`)                                    | Each window's CSS decides its own shape: the rail is square against the edge and rounded inside              |
-| The shell is the "terminal" recipe in `theme.css`: a dark gradient `#1C1E24 → #121318` at 0.96, a 1px `rgba(255,255,255,.12)` border and a 1px top inner highlight. Menus are a step darker | It looks like glass without being glass (Raycast dark, Warp, Terminal), and reads the same over any backdrop |
-| The panel and menus keep an OS shadow. The rail, which is docked and resized in place, has none                                                                                             | A transparent window's shadow follows its drawn pixels, so the panel and menus keep their lift               |
-| The main (base) window keeps its `under-window` material                                                                                                                                    | It is a framed app window, not an overlay, and has none of the problems above                                |
+| Decision                                                                                                                                                                                    | Why                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Rail, panel and menus are transparent windows with no OS material on every platform (`overlayWindowMaterial`), square on macOS (`roundedCorners: false`)                                    | Each window's CSS decides its own shape: the rail is square against the edge and rounded inside                   |
+| The shell is the "terminal" recipe in `theme.css`: a dark gradient `#1C1E24 → #121318` at 0.96, a 1px `rgba(255,255,255,.12)` border and a 1px top inner highlight. Menus are a step darker | It looks like glass without being glass (Raycast dark, Warp, Terminal), and reads the same over any backdrop      |
+| The panel and menus keep an OS shadow. The rail, which is docked and resized in place, has none                                                                                             | A transparent window's shadow follows its drawn pixels, so the panel and menus keep their lift                    |
+| The main (base) window drops its `under-window` material too: solid `#121318`, the page in the same gradient (`--app-page`) and the sidebar a step darker (`--app-sidebar`)                 | Owner's call once the overlays had it: one palette across the app, and every page reads the same over any desktop |
 
 ## Alternatives rejected
 
@@ -58,7 +58,7 @@ The owner's call: "lo importante no es que sea un vidrio, es que sea un asistent
 
 ## Non-goals
 
-- No change to the main window's material, to capture protection, or to window placement.
+- No change to capture protection or to window placement.
 - No opacity setting in Settings.
 
 ## Reopen condition

@@ -138,6 +138,11 @@
   --ov-shell: linear-gradient(180deg, rgba(28, 30, 36, 0.96) 0%, rgba(18, 19, 24, 0.96) 100%);
   --ov-shell-menu: linear-gradient(180deg, rgba(22, 23, 28, 0.97) 0%, rgba(14, 15, 19, 0.97) 100%);
   --ov-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  /* The main window's two grounds, the same palette, opaque (ADR-0047). The
+     page gradient ends on the window's own background colour (#121318,
+     `mainWindowMaterial`). */
+  --app-page: linear-gradient(180deg, #1c1e24 0%, #121318 100%);
+  --app-sidebar: #0f1014;
   --ov-border: rgba(255, 255, 255, 0.12);
   --ov-shadow: 0 26px 70px rgba(0, 0, 0, 0.62);
   --ov-quiet: rgba(255, 255, 255, 0.09);

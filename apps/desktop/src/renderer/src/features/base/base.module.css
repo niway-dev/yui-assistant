@@ -35,9 +35,9 @@
   overflow-y: auto;
   padding: 3.25rem 0.75rem 1rem;
   border-right: 1px solid var(--ov-line);
-  /* The lighter of the two washes: the sidebar holds five short labels, so it
-     can let more of the material through than the content column can. */
-  background: rgba(13, 15, 19, 0.34);
+  /* A step darker than the page, the way the overlays' menus sit under the
+     panel (ADR-0047). */
+  background: var(--app-sidebar);
   color: var(--foreground);
   /* Any empty area of the sidebar drags the window; every control inside it
      re-declares `no-drag` below. */
@@ -207,10 +207,9 @@
   overflow-y: auto;
   min-height: 0;
   padding: 2rem 2rem 2.5rem;
-  /* The heavier wash. This column is a page of body text and every card on it
-     is a white alpha, so the material has to be held back further here than
-     under the sidebar or the cards stop reading as steps above their ground. */
-  background: rgba(13, 15, 19, 0.58);
+  /* The overlays' "terminal" gradient, opaque here: cards are white alphas
+     and read as steps above it. */
+  background: var(--app-page);
 }
 
 /*
