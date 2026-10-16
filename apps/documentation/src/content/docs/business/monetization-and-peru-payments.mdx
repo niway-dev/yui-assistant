@@ -154,6 +154,36 @@ decisions. The owner's wording does not authorize changing the proprietary licen
 Do not gate ordinary reading/export of existing meeting records behind fresh cloud
 credits. Define exhaustion behavior before sale; no surprise paid overage.
 
+### Credit model hypothesis — recorded 2026-10-15
+
+The founder floated a concrete shape for the managed subscription: the customer pays
+about USD 20 a month and receives roughly USD 10 of provider usage as credits. Status:
+hypothesis, not a price. The threads design spec records it the same way.
+
+Assessment from the 2026-10-15 discussion:
+
+- **The shape is sound.** Prepaid credits cap exposure: no customer can cost more than
+  they paid. A 2x gross margin on AI usage is the common range for AI products and
+  leaves room for the merchant-of-record fee, refunds, taxes and currency conversion
+  when paying out to Peru. It matches the recommendation above: a predictable included
+  allowance, never a running per-question bill.
+- **Two adjustments.** Show the allowance as call hours per month, not as dollars, or
+  the customer does the subtraction and feels cheated. Credits expire monthly; no
+  rollover, or unused credits become a liability a customer can spend in one week.
+- **The unknown that decides the number.** The cost of one hour of a real call. The
+  desktop app already records billed token totals per run (ADR-0041) and keeps the
+  exact payload of every Ask under `evidence/`. Two weeks of the founder's own usage
+  give a median cost per call hour with the default Gemini model; set the allowance so
+  the typical user consumes well under half of it.
+- **Why not now.** Managed access needs a backend that does not exist: login (being
+  built separately), a proxy that holds the provider key, a credit ledger, payment
+  webhooks and abuse control. That would build on `apps/server-hono`, which ADR-0003
+  parked, so it also reopens that ADR. No non-technical user has asked to pay yet.
+
+Recommended order: ship BYOK and the license first, measure the cost per call hour in
+parallel, and build managed access on top of the login once one non-technical user is
+ready to pay and the allowance is calibrated.
+
 ### Earlier price ideas are experiments, not commitments
 
 The earlier discussion proposed a USD 19 / 30-day BYOK pilot, a possible USD 29/month

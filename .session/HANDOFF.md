@@ -2,90 +2,46 @@
 
 ## Goal
 
-Develop everything from the parked `wip/onboarding-home-profiles` design (Home as "who are you meeting?", profiles as recurring calls) plus the owner's new in-call notes idea, starting from the refinement brief.
+Close the 2026-10-15/16 session: every decision of the day recorded in the repo, the threads work ready to implement from its plan and Linear tickets, and the landing waiting on the owner's Claude Design pass.
 
 ## Mode
 
-idea (brief written; owner will refine it in another AI before specs and code)
+discussion (documentation branch; no code in flight)
 
 ## Where we stopped
 
-- Last done: wrote and committed `docs/specs/2026-10-15-home-profiles-recurring-calls.md` (refinement brief, 465 lines). It covers sections A–H, data/IPC changes, 6 open questions and a 4-PR delivery plan.
-- Next:
-  - Ask the owner whether they refined the brief. Then start **PR A** (brief §2–§3: remove the six setting rows from `apps/desktop/src/renderer/src/features/home/home-page.tsx:478-762`, add the read-only defaults footer line, sidebar DEFAULTS block, Start `⌘↵`) on a **Sonnet** subagent in its own worktree from `origin/main`.
-  - PR A was offered but not yet explicitly green-lit; confirm first.
+- Last done: committed `12f0c04` on this branch: credits-model analysis in the monetization page, `docs/specs/2026-10-16-claude-design-project-map.md`, ADR-0029 amendment, pointer from the threads UI brief. `bun run verify` exit 0 on that commit.
+- Next: on pickup, open this branch's PR for review as a normal `docs:` PR (its body is this handoff until then). Then, once the owner approves, start NIW2-427 (plan PR 1, overlay-core documents and parsers) on a Sonnet subagent in its own worktree from `origin/main`, following `docs/plans/2026-10-16-meeting-threads.md` §PR 1.
 
 ## Decided
 
-- **Owner answers to the 7 improvement points (2026-10-15).** Settled; do not reopen.
-  1. "Left open" v1 = last session's unchecked reminders + last digest's `## Open items`. Liked.
-  2. Answer location per call comes from the profile, not Home. Liked.
-  3. Card meta "Call N · last <date>". go.
-  4. Free-text tags, which enable dynamic filtering.
-  5. `.md` notes only.
-  6. A single `profiles:list` with counts.
-  7. A last-call memory line; the profile is framed as a recurring call.
-- **New feature requested by the owner: in-call notes.** A simple notes pad in the panel, saved with the session and kept as history (brief §8).
-- **Split into 4 PRs**, from brief §12. PR B–D need a spec + ADRs (tags, carried items, session notes) before code.
-  - A: settings out of Home.
-  - B: tags, call count, summary DTO.
-  - C: the "Yui will bring" panel.
-  - D: in-call notes.
-- **Recurring-call memory already exists.** `profiles/<slug>/history.md` holds the last 20 digests and is already sent to Asks (`apps/desktop/src/main/ai/ask-session.ts:289`), so no new "series" entity.
-- **Standing rules.** Execution subagents run on Sonnet. Design/spec work runs on Opus 5, Fable or astra-gpt-6, and the owner chooses (ask). Durable artifacts are in English, chat in Spanish.
+- Threads own conversation memory; assistant styles are separate; storage is files under userData, no database — ADR-0042/0043/0044/0045, merged in PR #146. Settled; do not reopen.
+- Implementation order and parallelism come from `docs/plans/2026-10-16-meeting-threads.md` (PR #147, merged) and Linear NIW2-426 with sub-issues NIW2-427…433 — one ticket per plan PR, blocking relations set. Settled.
+- The wizard ships without a managed-AI option and O3 creates a profile until threads exist — PR #145, merged. Settled.
+- Onboarding prototype colour: design-system tokens, violet only as accent, dark shell kept despite the DS readme preferring white product UI — recorded in the project map. Settled unless the owner asks to see the light variant.
+- The landing's visual pass belongs to Claude Design, prompted by the owner with the brief and copy now uploaded to the project's `docs/`; Claude Code's own landing design attempt (`Yui Website v2`, `Yui Features v2`, `yui-site-v2.css`) was rejected and is disposable. Settled.
+- Credit model (pay USD 20, get ~USD 10 of usage) is a hypothesis; sequencing is BYOK and license first, measure cost per call hour, managed access after login — recorded in the monetization page. Not a price decision.
+- Standing rules: execution subagents on Sonnet (Opus 5 when the task needs it), design on the model the owner picks, durable artifacts in English, chat in Spanish. Settled.
 
 ## Open
 
-- The model for the PR B–D specs (Opus 5 / Fable / astra-gpt-6). Not answered.
-- The brief's 6 open questions (§11):
-  1. Notes as a tab or a section.
-  2. Notes into `history.md` automatically.
-  3. "Left open" default unchecked.
-  4. One tag or several.
-  5. What counts as a call.
-  6. Show the carried item's origin date.
-- PR #89 (`wip/onboarding-home-profiles`, draft): close it and delete the branch?
-  - It only holds a `wip: session checkpoint` with the old HANDOFF + 10 design screenshots in `.session/design/`. No code.
-  - Its design is mostly shipped: #95 wizard, #90 Parakeet download, #132 Home states.
-  - If closing, first save the screenshots to a backlog issue. Not answered.
-- PR #139 (`fix/profile-note-update`, notes saving under any listed filename) is OPEN and MERGEABLE, with verify green on current main. It waits for the owner's merge.
-- Assist prompt follow-ups from the demo analysis, not started:
-  - Fix 1: tell Assist which questions it already answered.
-  - Fix 3: accept "me" questions when CALL has no speech.
-  - A replay eval suite of recorded call audio should come first, owner's idea.
-  - Automatic recap checkpoints (milestones) need a spec.
-- The owner wants to demo Assist by playing a recording of themselves asking questions, so the questions arrive on the CALL channel.
+- PR #148 (landing Home + Features in code): merge now and restyle later, or hold until the Claude Design pass? Owner has not said.
+- Delete the three disposable `v2` files from the Claude Design project? Owner has not answered.
+- Light variant of Onboarding v2 for comparison: offered, not requested.
+- PR #139 (profile notes fix) is still open and mergeable.
+- NIW2-427 model: Sonnet proposed; owner has not confirmed.
 
 ## State
 
-- Branch `docs/home-profiles-brief`, PR: see the draft PR for this branch.
-- Committed: `8810bae docs(specs): brief for Home, profiles as recurring calls and in-call notes`, on top of `origin/main` `17a6e11`. The rail stack #134–#137 is merged to main.
-- Uncommitted at park time: nothing.
-- Local worktrees on the parking machine, which the other machine won't have:
-  - `../ia-home-brief`: this branch.
-  - `../ia-onboarding`: #89 checkpoint, untouched.
-  - `../ia-note-fix`: #139, pushed.
-- The main checkout is on `main`.
+- Branch `docs/record-session-decisions`, PR: see this branch's draft PR (created at park time).
+- Committed: `12f0c04` docs commit (four files, see above). Checkpoint commit on top carries only this file.
+- Uncommitted at park time: `docs/specs/2026-10-15-yui-website-implementation-brief.md` and `docs/specs/2026-10-15-yui-website-copy.md` are untracked in the main checkout on purpose; PR #148 adds the same files, so they must not be committed here.
+- Checkpoint message exception: the commit-msg hook rejects `wip:`; the checkpoint is `chore: session checkpoint`. cs-pickup should treat it as the disposable checkpoint.
+- Merged today, all on `main`: #141, #142, #145, #146, #147. Closed: #89 (pointer issue #143). Open: #139, #148, this branch.
 
 ## For the agent
 
-- Original requests, verbatim:
-  - "perfecto entonces trabajremos quiero desarrollar todo lo de esta rama. hay algo que podamos mejorar de eso?"
-  - Then: "generame un .md file con toda la explicacion de cada uno. pero muy detallado quiero que expliques todos los parametros de lo que tratamos de hacer para hacerle un refine en otra ia"
-- Files in play:
-  - `docs/specs/2026-10-15-home-profiles-recurring-calls.md`
-  - `apps/desktop/src/renderer/src/features/home/home-page.tsx`
-  - `apps/desktop/src/renderer/src/features/base/sidebar.tsx`
-  - `apps/desktop/src/shared/types/profiles.ts`
-  - `packages/overlay-core/src/frontmatter.ts`
-  - `packages/overlay-core/src/digest.ts`
-  - `apps/desktop/src/main/checklist/session-checklist-store.ts`
-  - `apps/desktop/src/shared/types/session-window.ts` (`PANEL_TABS`)
-- Design screenshots: `.session/design/*.png` on branch `wip/onboarding-home-profiles` (commit 30e7aed).
-- Check command: `bun run verify` (repo root). Result at park time: exit 0, 8/8 turbo tasks (lint, format, build, check-types, tests; desktop 161 files passed, 1 skipped).
-- Conventions to keep:
-  - Read `docs/progress.md` before touching `apps/desktop`.
-  - Never leave the main checkout on a feature branch (it runs the live app); use one worktree per subagent and run `bun install` in it.
-  - `progress.md` conflicts: keep both sides.
-  - Name the model before every dispatch.
-  - Ask design questions in prose with numbered options, implications, the counterargument and a recommendation.
+- Original request, verbatim: "guardalo quiero cerrar session" (after: "todo esto esta guardado en la documentacion ?").
+- Files in play: `docs/specs/2026-10-16-claude-design-project-map.md`, `docs/specs/2026-10-15-meeting-threads-memory-ui-brief.md`, `docs/adr/0029-web-hono-serves-the-landing.md`, `apps/documentation/src/content/docs/business/monetization-and-peru-payments.mdx`, `docs/plans/2026-10-16-meeting-threads.md`.
+- Check command: `bun run verify` — result at park time: exit 0 on `12f0c04` (lint, format check, package builds, type checks, desktop and package tests; the "simulated network failure" lines in the log are expected test output).
+- Conventions to keep: the Claude Design MCP writes need `finalize_plan` with `scope: "project"` first; never write to the owner's `Yui Website.dc.html` / `Yui Features.dc.html`; verification of prototypes runs headless Brave through the CDP driver in the session scratchpad (`drive.mjs`, `drive2.mjs`), not the Chrome extension, which did not respond on this machine; the `gh` account for this remote is `csdev19`.
