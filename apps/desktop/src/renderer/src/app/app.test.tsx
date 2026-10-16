@@ -152,13 +152,49 @@ describe("App onboarding gating", () => {
   it("shows onboarding automatically when hasCompletedOnboarding is false", () => {
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
 
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("setup-wizard")).toBeInTheDocument();
+  });
+
+  it("first-run setup renders full-window, not inside a dialog, and Home is not rendered behind it", () => {
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
+
+    const wizard = screen.getByTestId("setup-wizard");
+    expect(wizard.tagName).toBe("MAIN");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(wizard).not.toHaveAttribute("aria-modal");
+    // Home's sidebar is not in the document at all (hidden would still be a DOM node).
+    expect(screen.queryByText("Settings")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: /Main|Sidebar/i })).not.toBeInTheDocument();
+  });
+
+  it("Escape does not close the first-run setup, because it is not a dialog", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.getByTestId("setup-wizard")).toBeInTheDocument();
+  });
+
+  it("a replayed setup hides Home but keeps it mounted, so Cancel returns to the same page", async () => {
+    const user = userEvent.setup();
+    installFakeApi();
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
+    await user.click(screen.getByText("Settings"));
+    await user.click(screen.getByRole("button", { name: "Run setup again" }));
+
+    // Hidden from the accessibility tree and the screen...
+    expect(screen.queryByRole("button", { name: "Run setup again" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // ...and back on Settings, not reset to Home.
+    expect(screen.getByRole("button", { name: "Run setup again" })).toBeInTheDocument();
   });
 
   it("never shows onboarding automatically once it has been completed", () => {
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument();
   });
 
   it("skipping the first-run setup stops it reopening, but does not mark the setup as saved", async () => {
@@ -171,7 +207,7 @@ describe("App onboarding gating", () => {
 
     await user.click(screen.getByText("Set up later"));
 
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument());
     expect(state.settings.hasCompletedOnboarding).toBe(true);
     expect(state.settings.setupVersion).toBe(0);
   });
@@ -184,12 +220,12 @@ describe("App onboarding gating", () => {
     await user.click(screen.getByText("Settings"));
     await user.click(screen.getByRole("button", { name: "Run setup again" }));
 
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("setup-wizard")).toBeInTheDocument();
     // A replay offers Cancel, not Skip.
     expect(screen.queryByText("Skip for now")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument();
     expect(state.settings.hasCompletedOnboarding).toBe(true);
     expect(state.settings.setupVersion).toBe(1);
   });

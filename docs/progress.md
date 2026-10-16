@@ -9060,3 +9060,19 @@ wizard above, and tones the violet down so the mascot reads.
 
 - Managed access, threads and sample workspaces (still need their own ADRs, brief §11.9).
 - A "Recommended" badge: it belonged to the managed option.
+
+### Follow-up: setup is a full-window screen, not a dialog (2026-10-16)
+
+- `SetupWizard` renders as a `<main>` that fills the window: no scrim, border,
+  shadow, radius or `role="dialog"`. The rail runs the full height, starts below
+  the macOS traffic lights (the window is `hiddenInset`) and is a drag region
+  (controls re-declare `no-drag`); the content scrolls on its own and the footer
+  stays pinned to the bottom.
+- `App`: a first run mounts only the wizard (Home is not rendered behind it).
+  "Run setup again" hides Home (`hidden`, `display: none`) but keeps it mounted,
+  so Cancel and "Keep as is" return to the page the person left. Escape never
+  closed the wizard and still does not.
+- No window, main-process or content-protection change.
+- Not proven, to check live: the traffic lights over the rail at the real window
+  size, dragging the window by the rail, and Cancel landing back on Settings
+  after a replay.
