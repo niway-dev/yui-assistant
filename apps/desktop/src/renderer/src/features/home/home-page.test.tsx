@@ -95,21 +95,21 @@ describe("HomePage", () => {
     expect(onOpenProfiles).toHaveBeenCalledWith({ create: true });
   });
 
-  it("explains profile, thread and call on demand, and opens it by itself when there is no profile", async () => {
+  it("explains profile, call and history on demand, and opens it by itself when there is no profile", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
     renderHome();
 
     await screen.findByRole("button", { name: /^Acme — renewal call/ });
-    expect(screen.queryByText(t.howThreadBody)).not.toBeInTheDocument();
+    expect(screen.queryByText(t.howHistoryBody)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: t.howTitle }));
-    expect(screen.getByText(t.howThreadBody)).toBeInTheDocument();
+    expect(screen.getByText(t.howHistoryBody)).toBeInTheDocument();
   });
 
   it("opens the explanation for someone with no profile yet", async () => {
     installFakeApi();
     renderHome();
-    expect(await screen.findByText(t.howThreadBody)).toBeInTheDocument();
+    expect(await screen.findByText(t.howHistoryBody)).toBeInTheDocument();
   });
 
   it("starts the call with ⌘⏎", async () => {

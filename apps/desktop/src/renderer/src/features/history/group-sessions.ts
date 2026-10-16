@@ -1,12 +1,12 @@
 import { QUICK_CALL_SLUG, type ProfileSummaryDto, type SessionSummary } from "@shared/types";
 
-/** One thread in History: a profile's calls, newest first. */
-export interface HistoryThread {
+/** One profile's calls in History, newest first. */
+export interface ProfileCalls {
   /** The profile slug the calls were made under. */
   slug: string;
   /** The profile's name, or its slug when the profile no longer exists. */
   name: string;
-  /** `false` when the profile was deleted: its calls stay, it cannot be continued. */
+  /** `false` when the profile was deleted: its calls stay. */
   exists: boolean;
   /** Newest first. */
   calls: SessionSummary[];
@@ -17,32 +17,34 @@ export interface HistoryThread {
 }
 
 export interface GroupedHistory {
-  /** Most recently active first. */
-  threads: HistoryThread[];
-  /** Quick calls: not in any thread. Newest first. */
-  loose: SessionSummary[];
+  /** Most recently used profile first. */
+  profiles: ProfileCalls[];
+  /** Calls on the reserved quick-call profile. Newest first. */
+  quickCalls: SessionSummary[];
 }
 
 /**
- * Groups stored sessions into threads for History.
+ * Groups stored sessions by the profile they used, for History.
  *
- * Until the meetings backend exists (`docs/specs/2026-10-16-meeting-threads-
- * design.md`), a thread is a profile's own run of calls — every session
- * already names its profile, and every call with a profile feeds that
- * profile's `history.md`. Quick calls run on the reserved `quick-call`
- * profile and belong to no thread. Nothing here writes; regrouping is a view.
+ * This is a view over the one field every session already records
+ * (`profileSlug`), not a thread: a profile is reusable help and can serve
+ * unrelated subjects (ADR-0048), so its calls are not one story and must not
+ * be presented as one. Threads need their own entity
+ * (`docs/specs/2026-10-16-profiles-threads-and-session-launch.md`). Nothing
+ * here writes, and grouping isolates nothing: Ask still reads the profile's
+ * shared `history.md`.
  */
-export function groupSessionsByThread(
+export function groupSessionsByProfile(
   sessions: readonly SessionSummary[],
   profiles: readonly ProfileSummaryDto[],
 ): GroupedHistory {
   const names = new Map(profiles.map((profile) => [profile.slug, profile.name]));
   const bySlug = new Map<string, SessionSummary[]>();
-  const loose: SessionSummary[] = [];
+  const quickCalls: SessionSummary[] = [];
 
   for (const session of sessions) {
     if (session.profileSlug === QUICK_CALL_SLUG) {
-      loose.push(session);
+      quickCalls.push(session);
       continue;
     }
     const calls = bySlug.get(session.profileSlug) ?? [];
@@ -51,7 +53,7 @@ export function groupSessionsByThread(
   }
 
   const newestFirst = (a: SessionSummary, b: SessionSummary) => b.startedAt - a.startedAt;
-  const threads = [...bySlug].map(([slug, calls]): HistoryThread => {
+  const grouped = [...bySlug].map(([slug, calls]): ProfileCalls => {
     calls.sort(newestFirst);
     return {
       slug,
@@ -62,7 +64,7 @@ export function groupSessionsByThread(
       last: calls[0]!.startedAt,
     };
   });
-  threads.sort((a, b) => b.last - a.last);
-  loose.sort(newestFirst);
-  return { threads, loose };
+  grouped.sort((a, b) => b.last - a.last);
+  quickCalls.sort(newestFirst);
+  return { profiles: grouped, quickCalls };
 }

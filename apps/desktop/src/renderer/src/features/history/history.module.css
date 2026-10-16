@@ -1,9 +1,9 @@
 /*
- * History, grouped by thread: two panes that fill the window's content
+ * History, grouped by profile: two panes that fill the window's content
  * column and scroll on their own.
  *
- *   threads (300px)   title · bulk retry · Threads · Not in a thread
- *   detail  (rest)    thread header · Calls timeline (a call opens in place)
+ *   groups (300px)    title · bulk retry · By profile · Quick calls
+ *   detail  (rest)    profile header · Calls timeline (a call opens in place)
  */
 .page {
   display: flex;
@@ -11,7 +11,7 @@
   min-height: 0;
 }
 
-.threads {
+.groups {
   display: flex;
   flex-direction: column;
   flex: 0 0 300px;
@@ -19,7 +19,7 @@
   border-right: 1px solid var(--ov-line);
 }
 
-.threadsHeader {
+.groupsHeader {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -28,7 +28,7 @@
   -webkit-app-region: drag;
 }
 
-.threadsHeader button {
+.groupsHeader button {
   -webkit-app-region: no-drag;
 }
 
@@ -43,7 +43,7 @@
   font-size: 0.8125rem;
 }
 
-.threadList {
+.groupList {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -94,8 +94,8 @@
   background: var(--ov-card-raised);
 }
 
-/* A quick call is not in a thread; the dashed edge says so. */
-.looseRow {
+/* A quick call ran on no profile; the dashed edge says so. */
+.quickRow {
   border: 1px dashed var(--border-strong);
 }
 

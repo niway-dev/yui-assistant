@@ -18,8 +18,6 @@ export interface ProfilePickerProps {
   profiles: ProfileSummaryDto[];
   /** slug -> preformatted "last call" text, absent when never used. */
   lastUsedText: ReadonlyMap<string, string>;
-  /** slug -> "Call 5 in this thread"; absent while history is loading. */
-  threadText?: ReadonlyMap<string, string>;
   selected: string;
   onSelect: (selection: string) => void;
   onCreateProfile: () => void;
@@ -61,7 +59,6 @@ function EmptyPicker({ selected, onSelect, onCreateProfile }: ProfilePickerProps
 function ProfileGrid({
   profiles,
   lastUsedText,
-  threadText,
   selected,
   onSelect,
   onCreateProfile,
@@ -91,9 +88,6 @@ function ProfileGrid({
           <span className={styles.cardMeta}>
             {lastUsedText.get(profile.slug) ?? t("home.neverUsed")}
           </span>
-          {threadText?.get(profile.slug) && (
-            <span className={styles.cardThread}>{threadText.get(profile.slug)}</span>
-          )}
         </button>
       ))}
       <button
@@ -108,8 +102,7 @@ function ProfileGrid({
           )}
         </span>
         <span className={styles.cardName}>{t("home.quickCall")}</span>
-        <span className={styles.cardMeta}>{t("home.quickCallMeta")}</span>
-        <span className={styles.cardThread}>{t("home.quickCallRow")}</span>
+        <span className={styles.cardMeta}>{t("home.quickCallRow")}</span>
       </button>
       {showNew && (
         <button
@@ -128,13 +121,7 @@ function ProfileGrid({
   );
 }
 
-function ProfileList({
-  profiles,
-  lastUsedText,
-  threadText,
-  selected,
-  onSelect,
-}: ProfilePickerProps) {
+function ProfileList({ profiles, lastUsedText, selected, onSelect }: ProfilePickerProps) {
   const t = useTranslations();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
@@ -190,12 +177,7 @@ function ProfileList({
             profile.slug,
             profile.slug,
             profile.name,
-            [
-              profile.confidential ? t("profiles.confidentialBadge") : "",
-              threadText?.get(profile.slug) ?? "",
-            ]
-              .filter(Boolean)
-              .join(" · "),
+            profile.confidential ? t("profiles.confidentialBadge") : "",
             lastUsedText.get(profile.slug) ?? "",
           ),
         )}

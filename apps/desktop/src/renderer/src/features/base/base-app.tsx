@@ -98,13 +98,7 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
             onOpenSetup={onReplayOnboarding}
           />
         ) : page === "history" ? (
-          <HistoryPage
-            initialSessionId={historySessionId}
-            // "Continue thread": Home, with that thread's profile selected —
-            // the same one-shot hand-over the setup wizard uses, which also
-            // brings Home up (the effect above).
-            onContinueThread={(slug) => useSetupHandoff.getState().set({ kind: "profile", slug })}
-          />
+          <HistoryPage initialSessionId={historySessionId} />
         ) : (
           <div className={styles.content}>
             {page === "profiles" ? (

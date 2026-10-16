@@ -32,12 +32,3 @@ export function orderByRecent(
     .sort((a, b) => b.at - a.at || a.index - b.index)
     .map((entry) => entry.profile);
 }
-
-/** How many calls each profile has had — the length of its thread so far. */
-export function callCountByProfile(sessions: readonly SessionStamp[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const session of sessions) {
-    counts.set(session.profileSlug, (counts.get(session.profileSlug) ?? 0) + 1);
-  }
-  return counts;
-}

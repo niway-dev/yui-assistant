@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileSummaryDto, SessionSummary } from "@shared/types";
-import { groupSessionsByThread } from "./group-sessions";
-
-const DAY = 24 * 60 * 60_000;
+import { groupSessionsByProfile } from "./group-sessions";
 
 function call(sessionId: string, profileSlug: string, day: number): SessionSummary {
   const startedAt = Date.UTC(2026, 8, day, 10);
@@ -16,43 +14,41 @@ function call(sessionId: string, profileSlug: string, day: number): SessionSumma
 }
 
 const PROFILES: ProfileSummaryDto[] = [
-  { slug: "acme", name: "Acme — renewal", confidential: false },
-  { slug: "tom", name: "Weekly with Tom", confidential: false },
+  { slug: "sales", name: "Sales", confidential: false },
+  { slug: "one-on-one", name: "1:1 support", confidential: false },
 ];
 
-describe("groupSessionsByThread", () => {
-  it("puts each profile's calls in one thread, newest first, and orders threads by their last call", () => {
-    const { threads } = groupSessionsByThread(
-      [call("a1", "acme", 1), call("t1", "tom", 5), call("a2", "acme", 9)],
+describe("groupSessionsByProfile", () => {
+  it("collects each profile's calls, newest first, and orders profiles by their last call", () => {
+    const { profiles } = groupSessionsByProfile(
+      [call("s1", "sales", 1), call("o1", "one-on-one", 5), call("s2", "sales", 9)],
       PROFILES,
     );
 
-    expect(threads.map((thread) => thread.name)).toEqual(["Acme — renewal", "Weekly with Tom"]);
-    expect(threads[0]!.calls.map((c) => c.sessionId)).toEqual(["a2", "a1"]);
-    expect(threads[0]!.since).toBe(Date.UTC(2026, 8, 1, 10));
-    expect(threads[0]!.last).toBe(Date.UTC(2026, 8, 9, 10));
+    expect(profiles.map((group) => group.name)).toEqual(["Sales", "1:1 support"]);
+    expect(profiles[0]!.calls.map((c) => c.sessionId)).toEqual(["s2", "s1"]);
+    expect(profiles[0]!.since).toBe(Date.UTC(2026, 8, 1, 10));
+    expect(profiles[0]!.last).toBe(Date.UTC(2026, 8, 9, 10));
   });
 
-  it("keeps quick calls out of every thread", () => {
-    const { threads, loose } = groupSessionsByThread(
-      [call("q1", "quick-call", 2), call("a1", "acme", 1), call("q2", "quick-call", 4)],
+  it("keeps quick calls apart from every profile", () => {
+    const { profiles, quickCalls } = groupSessionsByProfile(
+      [call("q1", "quick-call", 2), call("s1", "sales", 1), call("q2", "quick-call", 4)],
       PROFILES,
     );
 
-    expect(threads.map((thread) => thread.slug)).toEqual(["acme"]);
-    expect(loose.map((c) => c.sessionId)).toEqual(["q2", "q1"]);
+    expect(profiles.map((group) => group.slug)).toEqual(["sales"]);
+    expect(quickCalls.map((c) => c.sessionId)).toEqual(["q2", "q1"]);
   });
 
-  it("keeps a deleted profile's calls, under its slug, marked as no longer continuable", () => {
-    const { threads } = groupSessionsByThread([call("g1", "gone", 3)], PROFILES);
+  it("keeps a deleted profile's calls under its slug", () => {
+    const { profiles } = groupSessionsByProfile([call("g1", "gone", 3)], PROFILES);
 
-    expect(threads).toHaveLength(1);
-    expect(threads[0]).toMatchObject({ name: "gone", exists: false });
-    expect(threads[0]!.since).toBe(threads[0]!.last);
-    expect(threads[0]!.since - Date.UTC(2026, 8, 3, 10)).toBeLessThan(DAY);
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]).toMatchObject({ name: "gone", exists: false });
   });
 
   it("is empty for no sessions", () => {
-    expect(groupSessionsByThread([], PROFILES)).toEqual({ threads: [], loose: [] });
+    expect(groupSessionsByProfile([], PROFILES)).toEqual({ profiles: [], quickCalls: [] });
   });
 });

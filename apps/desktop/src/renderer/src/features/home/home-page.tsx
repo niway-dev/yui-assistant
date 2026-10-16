@@ -4,7 +4,7 @@ import {
   AudioLines,
   CircleHelp,
   FolderOpen,
-  GitCommitHorizontal,
+  History,
   Monitor,
   Plus,
   ShieldCheck,
@@ -35,7 +35,7 @@ import { YuiFace } from "@renderer/ui/yui-face";
 import { BringPanel, type BringSnapshot } from "./bring-panel";
 import { checklistLines } from "./checklist-lines";
 import styles from "./home.module.css";
-import { callCountByProfile, lastUsedByProfile, orderByRecent } from "./profile-order";
+import { lastUsedByProfile, orderByRecent } from "./profile-order";
 import { ProfilePicker, QUICK_SELECTION } from "./profile-picker";
 import { formatSessionDate } from "./session-meta";
 import { useSessionDraft } from "./use-session-draft";
@@ -66,8 +66,8 @@ const CLOUD_PROVIDER_KEYS = {
 /** The three ideas Home rests on, in the order a person meets them. */
 const HOW_STEPS = [
   { icon: FolderOpen, title: "home.howProfileTitle", body: "home.howProfileBody" },
-  { icon: GitCommitHorizontal, title: "home.howThreadTitle", body: "home.howThreadBody" },
   { icon: AudioLines, title: "home.howCallTitle", body: "home.howCallBody" },
+  { icon: History, title: "home.howHistoryTitle", body: "home.howHistoryBody" },
 ] as const satisfies readonly { icon: unknown; title: MessageKey; body: MessageKey }[];
 
 /**
@@ -77,14 +77,13 @@ const HOW_STEPS = [
  * fill this screen were never per-call overrides — since ADR-0018 they wrote
  * straight through to the stored defaults — so they now live only in
  * Settings, and the footer states what the call will run with and links
- * there. What stays on Home is what changes from one call to the next: who
- * the call is with, and what Yui will bring into it (its checklist, its
- * notes, and what was left open last time in its thread).
+ * there. What stays on Home is what changes from one call to the next: the
+ * profile, and what Yui will bring into the call (its checklist and notes).
  *
- * A "thread" here is a profile's own run of calls: until the meetings
- * backend of `docs/specs/2026-10-16-meeting-threads-design.md` exists, every
- * call with a profile continues that profile's thread, and that is all the
- * call counts on this screen claim.
+ * Nothing here mentions threads: a profile is reusable help, not a story
+ * (ADR-0048), and the thread entity of
+ * `docs/specs/2026-10-16-profiles-threads-and-session-launch.md` is not
+ * built. The "Left open" column of the bring panel waits for it.
  */
 export function HomePage({
   onOpenSettings,
@@ -172,7 +171,6 @@ export function HomePage({
   }, [draft.profileSlug, isQuick]);
 
   const lastUsed = useMemo(() => lastUsedByProfile(sessions), [sessions]);
-  const callCounts = useMemo(() => callCountByProfile(sessions), [sessions]);
   const orderedProfiles = useMemo(() => orderByRecent(profiles, lastUsed), [profiles, lastUsed]);
   const lastUsedText = useMemo(() => {
     const text = new Map<string, string>();
@@ -181,17 +179,6 @@ export function HomePage({
     }
     return text;
   }, [lastUsed, locale, t]);
-  // "Call 5 in this thread": the call that Start is about to make.
-  const threadText = useMemo(() => {
-    const text = new Map<string, string>();
-    for (const profile of profiles) {
-      text.set(
-        profile.slug,
-        t("home.nextCallInThread", { n: (callCounts.get(profile.slug) ?? 0) + 1 }),
-      );
-    }
-    return text;
-  }, [profiles, callCounts, t]);
 
   const selectedProfile = isQuick
     ? undefined
@@ -362,7 +349,6 @@ export function HomePage({
           <ProfilePicker
             profiles={orderedProfiles}
             lastUsedText={lastUsedText}
-            threadText={threadText}
             selected={selection}
             onSelect={(next) => {
               if (next === QUICK_SELECTION) {

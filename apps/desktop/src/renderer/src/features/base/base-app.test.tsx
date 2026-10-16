@@ -106,23 +106,15 @@ describe("BaseApp", () => {
     expect(navItemFor("Home")).not.toHaveAttribute("aria-current");
   });
 
-  it("History's 'Continue thread' brings Home back with that thread's profile selected", async () => {
+  it("History lists calls by profile, and offers no way back as a thread", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: PROFILES, sessionHistory: SESSIONS });
     renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
 
     await user.click(navItemFor("History"));
-    const threads = await screen.findByRole("navigation", { name: "Threads" });
-    await user.click(within(threads).getByRole("button", { name: /^Alice/ }));
-    await user.click(screen.getByRole("button", { name: "Continue thread" }));
-
-    expect(navItemFor("Home")).toHaveAttribute("aria-current", "page");
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Alice/ })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      ),
-    );
+    const groups = await screen.findByRole("navigation", { name: "History" });
+    expect(within(groups).getByRole("button", { name: /^Alice/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue thread" })).not.toBeInTheDocument();
   });
 
   it("Home's 'Add a key' opens Settings on the Gemini key row, input focused", async () => {

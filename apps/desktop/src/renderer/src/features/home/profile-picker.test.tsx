@@ -162,8 +162,6 @@ describe("Home profile picker", () => {
       expect(rows[3]).toMatch(/^Alpha/);
       expect(rows[4]).toMatch(/^Charlie/);
       expect(rows[5]).toMatch(/^Echo/);
-      // Each row says which call of its thread Start would make.
-      expect(rows[1]).toContain("Call 3 in its thread");
       expect(rows[1]).toContain("Last call Sep 19");
     });
 

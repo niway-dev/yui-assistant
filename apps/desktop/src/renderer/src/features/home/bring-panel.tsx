@@ -34,8 +34,8 @@ export interface BringPanelProps {
 
 /**
  * "Yui will bring to this call" (Claude Design "App 1 Home"): the selected
- * profile's thread, laid out as what was left open, the checklist and the
- * notes — the three things Start brings into the session.
+ * profile's checklist and notes — what Start brings into the session — and,
+ * once threads exist, what was left open in the thread being continued.
  */
 export function BringPanel({
   snapshot,
