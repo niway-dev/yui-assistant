@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as FeaturesRouteImport } from './routes/features'
 import { Route as EsRouteImport } from './routes/es'
 import { Route as EnRouteImport } from './routes/en'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
@@ -37,6 +38,11 @@ const EsRoute = EsRouteImport.update({
 const EnRoute = EnRouteImport.update({
   id: '/en',
   path: '/en',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccountRoute = AccountRouteImport.update({
@@ -97,6 +103,7 @@ const AppAuthenticatedTodosIndexRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/dashboard': typeof DashboardRoute
   '/en': typeof EnRoute
   '/es': typeof EsRoute
   '/features': typeof FeaturesRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/dashboard': typeof DashboardRoute
   '/en': typeof EnRoute
   '/es': typeof EsRoute
   '/features': typeof FeaturesRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/account': typeof AccountRoute
+  '/dashboard': typeof DashboardRoute
   '/en': typeof EnRoute
   '/es': typeof EsRoute
   '/features': typeof FeaturesRoute
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/dashboard'
     | '/en'
     | '/es'
     | '/features'
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
+    | '/dashboard'
     | '/en'
     | '/es'
     | '/features'
@@ -173,6 +184,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/account'
+    | '/dashboard'
     | '/en'
     | '/es'
     | '/features'
@@ -190,6 +202,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   AccountRoute: typeof AccountRoute
+  DashboardRoute: typeof DashboardRoute
   EnRoute: typeof EnRoute
   EsRoute: typeof EsRoute
   FeaturesRoute: typeof FeaturesRoute
@@ -220,6 +233,13 @@ declare module '@tanstack/react-router' {
       path: '/en'
       fullPath: '/en'
       preLoaderRoute: typeof EnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account': {
@@ -331,6 +351,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   AccountRoute: AccountRoute,
+  DashboardRoute: DashboardRoute,
   EnRoute: EnRoute,
   EsRoute: EsRoute,
   FeaturesRoute: FeaturesRoute,
