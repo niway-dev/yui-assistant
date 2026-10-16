@@ -9142,6 +9142,14 @@ wizard above, and tones the violet down so the mascot reads.
   intermediate width of the grow, wrapped, measured far too tall, and the
   window flew up and came back down — in both directions.
 
+- Second live pass ("choppy"): the toggle now moves the window once. Main
+  waits `GROW_COALESCE_MS` (60ms) for the renderer's new height and animates
+  width and height together; before, the width move and the height move
+  that followed it cut each other off. While the window grows the content is
+  hidden (opacity only, so its measured height stays real) and a small
+  thinking Yui sits at the docked edge; the content fades back after
+  `RAIL_SETTLE_MS` (340ms).
+
 ### Not proven, to check live
 
 - How the macOS frame animation looks with the panel sliding beside it, and

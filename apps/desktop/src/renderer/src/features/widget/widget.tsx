@@ -1,5 +1,12 @@
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   ArrowUpRight,
   ChevronRight,
@@ -655,6 +662,38 @@ function ProgressBar({ checklist }: { checklist: { done: number; total: number }
 }
 
 /** Left-edge rails open the panel to their right and vice versa, so the icon points where the panel is. */
+/**
+ * How long the rail hides its content after slim <-> expanded: main waits
+ * `GROW_COALESCE_MS` (60ms) for the new height, then macOS animates the frame
+ * for about a quarter of a second. Text clipped and revealed frame by frame is
+ * what made the grow look choppy, so only the glass and a small Yui move.
+ */
+export const RAIL_SETTLE_MS = 340;
+
+/** True from the frame the state flips until the window has finished growing; never on first mount. */
+function useRailSettling(state: WidgetState): boolean {
+  const [settling, setSettling] = useState(false);
+  const previous = useRef(state);
+  // Layout effect: hidden before the first paint of the new content, not a frame after it.
+  useLayoutEffect(() => {
+    if (previous.current === state) return;
+    previous.current = state;
+    setSettling(true);
+    const timer = setTimeout(() => setSettling(false), RAIL_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [state]);
+  return settling;
+}
+
+/** What shows while the window grows: Yui at work, where the slim rail's centre is. */
+function SettleVeil() {
+  return (
+    <div className={styles.settleVeil} aria-hidden="true" data-testid="widget-settling">
+      <YuiFace size={18} state="thinking" />
+    </div>
+  );
+}
+
 function panelIcon(side: RailSide, panelVisible: boolean): LucideIcon {
   if (side === "right") return panelVisible ? PanelLeftClose : PanelLeftOpen;
   return panelVisible ? PanelRightClose : PanelRightOpen;
@@ -695,6 +734,7 @@ export function Widget(props: WidgetProps) {
   const flash = useCaptureFlash();
 
   const slim = props.state === "collapsed";
+  const settling = useRailSettling(props.state);
   const captureVisible = props.exposure?.captureVisible === true;
   const measure = useContentHeight(true, props.onContentHeight ?? (() => {}), props.state);
 
@@ -738,6 +778,7 @@ export function Widget(props: WidgetProps) {
     "data-state": props.state,
     "data-side": props.side,
     "data-protection": captureVisible ? "visible" : "hidden",
+    "data-settling": settling || undefined,
     // Alternating a/b restarts the CSS animation when a second capture lands
     // while the first is still fading, without remounting the rail.
     "data-flash": flash.flashing ? (flash.count % 2 === 0 ? "b" : "a") : undefined,
@@ -747,6 +788,7 @@ export function Widget(props: WidgetProps) {
   if (ended) {
     return (
       <div {...rootProps}>
+        {settling && <SettleVeil />}
         <EndedCard elapsed={ended.elapsed} />
       </div>
     );
@@ -756,6 +798,7 @@ export function Widget(props: WidgetProps) {
     const SlimIcon = props.side === "right" ? ChevronsLeft : ChevronsRight;
     return (
       <div {...rootProps}>
+        {settling && <SettleVeil />}
         <div className={styles.slimStack}>
           {captureVisible && <SlimProtectionBlock />}
           <DragHandle horizontal />
@@ -830,6 +873,7 @@ export function Widget(props: WidgetProps) {
   const SlimToggleIcon = props.side === "right" ? ChevronsRight : ChevronsLeft;
   return (
     <div {...rootProps}>
+      {settling && <SettleVeil />}
       {captureVisible && <ProtectionOffBlock onOpenSettings={props.onOpenSettings} />}
 
       <div className={styles.header}>

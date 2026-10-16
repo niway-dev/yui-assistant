@@ -83,6 +83,9 @@ const DRAG_SETTLE_MS = 300;
  */
 const ANIMATED_MOVE_GRACE_MS = 450;
 
+/** How long a slim <-> expanded toggle waits for the renderer's new height before the single animated move. */
+export const GROW_COALESCE_MS = 60;
+
 /**
  * Owns where the two session windows are. The decisions are all pure
  * (`rail-placement.ts`, `dockPanelBounds`); this is the glue that reads real
@@ -106,6 +109,7 @@ export function createRailController(options: RailControllerOptions): RailContro
 
   let railSize: RailSize = SESSION_WINDOW_SIZES.collapsed;
   let lastAnimatedAt = Number.NEGATIVE_INFINITY;
+  let growTimer: ReturnType<typeof setTimeout> | undefined;
   let side: RailSide = "right";
   let panelMoved = panelStore.get().moved === true;
   // What main last asked each window for, and when — see `isProgrammaticMove`.
@@ -239,16 +243,25 @@ export function createRailController(options: RailControllerOptions): RailContro
     setRailSize: (size) => {
       // Only a width change is the slim <-> expanded toggle; height follows the
       // measured content and changes all the time, so it stays instant.
-      // The new height usually lands a frame after the new width (the renderer
-      // measures its new content); while the grow is still running that
-      // follow-up animates too, or an instant frame would cut it short.
       const widthChanged = size.width !== railSize.width;
       const seated = asked.rail.target !== null;
-      const growing = now() - lastAnimatedAt < ANIMATED_MOVE_GRACE_MS;
       railSize = size;
-      const animate = seated && (widthChanged || growing);
-      if (animate && widthChanged) lastAnimatedAt = now();
-      seat(animate);
+      if (growTimer) return; // the grow is still collecting its height
+      if (widthChanged && seated) {
+        // The new height lands a frame or two after the new width (the
+        // renderer measures its new content). Two animated frames in a row
+        // cut each other off and the grow stutters, so wait for it and move
+        // once, width and height together.
+        growTimer = setTimeout(() => {
+          growTimer = undefined;
+          lastAnimatedAt = now();
+          seat(true);
+        }, GROW_COALESCE_MS);
+        return;
+      }
+      // A late measurement while the grow still runs animates too, or an
+      // instant frame would cut it short.
+      seat(seated && now() - lastAnimatedAt < ANIMATED_MOVE_GRACE_MS);
     },
     apply: () => {
       seat();

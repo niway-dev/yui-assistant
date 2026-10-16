@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import type { Rect } from "./display-recovery";
 import { PANEL_DEFAULT_SIZE } from "./panel-window";
-import { createRailController, type PlacedWindow, type ScreenLike } from "./rail-controller";
+import {
+  createRailController,
+  GROW_COALESCE_MS,
+  type PlacedWindow,
+  type ScreenLike,
+} from "./rail-controller";
 import { RailPlacementStore } from "./rail-placement-store";
 
 /** A window with no OS behind it: `setBounds` is recorded, and a test "drags" it with `drag`. */
@@ -103,7 +108,7 @@ describe("rail controller", () => {
   };
 
   describe("slim <-> expanded grow", () => {
-    it("animates a width change and the docked panel with it", () => {
+    it("animates a width change once, with the height that arrives just after it, panel included", () => {
       const controller = make();
       controller.setRailSize({ width: 60, height: 400 });
       later();
@@ -111,9 +116,14 @@ describe("rail controller", () => {
       panel.setBounds.mockClear();
 
       controller.setRailSize({ width: 280, height: 400 });
+      controller.setRailSize({ width: 280, height: 620 });
+      expect(rail.setBounds).not.toHaveBeenCalled();
 
-      expect(rail.setBounds).toHaveBeenLastCalledWith(
-        expect.objectContaining({ width: 280 }),
+      later(GROW_COALESCE_MS);
+
+      expect(rail.setBounds).toHaveBeenCalledTimes(1);
+      expect(rail.setBounds).toHaveBeenCalledWith(
+        expect.objectContaining({ width: 280, height: 620 }),
         true,
       );
       expect(panel.setBounds).toHaveBeenLastCalledWith(expect.any(Object), true);
@@ -130,17 +140,17 @@ describe("rail controller", () => {
       expect(rail.setBounds).toHaveBeenLastCalledWith(expect.objectContaining({ height: 460 }));
     });
 
-    it("animates the height that follows a width change while the grow runs", () => {
+    it("animates a measurement that lands late, while the grow still runs", () => {
       const controller = make();
       controller.setRailSize({ width: 60, height: 400 });
       later();
       controller.setRailSize({ width: 280, height: 400 });
-      later(50);
+      later(GROW_COALESCE_MS + 50);
 
-      controller.setRailSize({ width: 280, height: 620 });
+      controller.setRailSize({ width: 280, height: 640 });
 
       expect(rail.setBounds).toHaveBeenLastCalledWith(
-        expect.objectContaining({ height: 620 }),
+        expect.objectContaining({ height: 640 }),
         true,
       );
     });
@@ -150,6 +160,7 @@ describe("rail controller", () => {
       controller.setRailSize({ width: 60, height: 400 });
       later();
       controller.setRailSize({ width: 280, height: 400 });
+      later(GROW_COALESCE_MS);
       const target = rail.getBounds();
 
       // macOS reports positions on the way there, a few hundred ms long.
@@ -175,6 +186,7 @@ describe("rail controller", () => {
     expect(panel.bounds.x + panel.bounds.width + 12).toBe(1380);
 
     controller.setRailSize({ width: 280, height: 500 });
+    later(GROW_COALESCE_MS);
     expect(panel.bounds.x + panel.bounds.width + 12).toBe(1160);
   });
 

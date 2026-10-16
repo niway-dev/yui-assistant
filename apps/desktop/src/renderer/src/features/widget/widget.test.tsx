@@ -11,7 +11,7 @@ import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { STOPPED_HEALTH } from "@invisible-assistant/overlay-core/transcription-health";
 import type { TranscriptionHealth } from "@shared/types";
-import { Widget, type WidgetProps } from "./widget";
+import { RAIL_SETTLE_MS, Widget, type WidgetProps } from "./widget";
 import { CAPTURE_FLASH_MS } from "./use-capture-flash";
 
 /** `renderWithProviders` always renders in `en` — read the copy through the same
@@ -811,6 +811,25 @@ describe("Widget — End asks first", () => {
       />
     );
   }
+
+  it("hides the content behind a small Yui while the window grows, then shows it", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    renderWithProviders(<StatefulRail {...widgetProps({ state: "collapsed" })} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByTestId("widget-settling")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: t.expand }));
+
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-settling", "true");
+    expect(screen.getByTestId("widget-settling")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("widget-settling")).not.toBeInTheDocument(), {
+      timeout: RAIL_SETTLE_MS + 500,
+    });
+    expect(screen.getByTestId("widget")).not.toHaveAttribute("data-settling");
+  });
 
   async function openConfirmFromSlim() {
     const user = userEvent.setup();
