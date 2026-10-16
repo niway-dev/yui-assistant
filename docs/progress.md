@@ -9060,3 +9060,27 @@ wizard above, and tones the violet down so the mascot reads.
 
 - Managed access, threads and sample workspaces (still need their own ADRs, brief §11.9).
 - A "Recommended" badge: it belonged to the managed option.
+
+## Slim rail: Pause and End without expanding (2026-10-16)
+
+### What was built
+
+- The slim rail (60px) now carries Pause/Resume and End, between Ask and the
+  panel toggle, with the expanded rail's colours (End red, Resume violet). The
+  owner had to expand the rail to end a call; the earlier "no End on slim" rule
+  is reversed on purpose.
+- End on slim never ends at once: it expands the rail and opens the existing
+  inline "End this session?" block (focus on Keep going). Keep going puts the
+  rail back to slim; End session runs the end flow once, as before.
+- Pause on slim pauses in place, without expanding.
+
+### Not proven, to check live
+
+- The slim stack's height on a short display with protection off (the red
+  VISIBLE block adds height) — the rail must still fit.
+- Expand-then-collapse after Keep going: the window resize is main's
+  (`rail-controller.ts`); only the renderer side is tested.
+
+### Not done
+
+- Nothing else on the rail changes.

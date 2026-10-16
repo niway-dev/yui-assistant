@@ -106,7 +106,7 @@ async function renderWidget(props: WidgetProps): Promise<void> {
 afterEach(() => act(() => captureEngine.stop()));
 
 describe("Widget — slim", () => {
-  it("shows exactly the slim stack: grip, status glyph, elapsed, meters, checklist, Ask, panel, expand", async () => {
+  it("shows exactly the slim stack: grip, status glyph, elapsed, meters, checklist, Ask, Pause, End, panel, expand", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ state: "collapsed" }));
 
@@ -118,6 +118,8 @@ describe("Widget — slim", () => {
     expect(screen.getByRole("meter", { name: t.call })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("3/12");
     expect(screen.getByRole("button", { name: t.askAboutTheCall })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.pause })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.stop })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.hidePanel })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.expand })).toBeInTheDocument();
   });
@@ -132,7 +134,6 @@ describe("Widget — slim", () => {
     await expect(screen.findByText("Acme — renewal call")).rejects.toThrow();
 
     expect(screen.queryByRole("button", { name: t.openProfile })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: t.pause })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t.capture })).not.toBeInTheDocument();
     expect(screen.queryByText(t.screenshotsFrom)).not.toBeInTheDocument();
   });
@@ -142,6 +143,18 @@ describe("Widget — slim", () => {
     await renderWidget(widgetProps({ state: "collapsed", checklist: { done: 0, total: 0 } }));
 
     expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("—");
+  });
+
+  it("pauses and resumes from the slim rail without expanding it", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps({ state: "collapsed" });
+    await renderWidget(props);
+
+    await user.click(screen.getByRole("button", { name: t.pause }));
+
+    expect(props.onPause).toHaveBeenCalledTimes(1);
+    expect(props.onToggleState).not.toHaveBeenCalled();
   });
 
   it("names the status in the glyph's own tooltip, since there is no room for a label", async () => {
@@ -771,11 +784,65 @@ describe("Widget — End asks first", () => {
     expect(screen.queryByTestId("widget-end-confirm")).not.toBeInTheDocument();
   });
 
-  it("the slim rail has no End control, so there is nothing to confirm there", async () => {
-    installSessionApi();
-    await renderWidget(widgetProps({ state: "collapsed" }));
+  /** The rail as the surface wires it: `onToggleState` really flips slim and expanded. */
+  function StatefulRail(props: WidgetProps) {
+    const [state, setState] = useState(props.state);
+    return (
+      <Widget
+        {...props}
+        state={state}
+        onToggleState={() => {
+          props.onToggleState();
+          setState((current) => (current === "collapsed" ? "expanded" : "collapsed"));
+        }}
+      />
+    );
+  }
 
-    expect(screen.queryByRole("button", { name: t.stop })).not.toBeInTheDocument();
+  async function openConfirmFromSlim() {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps({ state: "collapsed" });
+    renderWithProviders(<StatefulRail {...props} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await user.click(screen.getByRole("button", { name: t.stop }));
+    return { user, props };
+  }
+
+  it("End on the slim rail never ends at once: it expands the rail to ask", async () => {
+    const { props } = await openConfirmFromSlim();
+
+    expect(props.onStop).not.toHaveBeenCalled();
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-state", "expanded");
+    expect(screen.getByTestId("widget-end-confirm")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.endKeepGoing })).toHaveFocus();
+  });
+
+  it("Keep going after End from the slim rail puts the rail back to slim", async () => {
+    const { user, props } = await openConfirmFromSlim();
+
+    await user.click(screen.getByRole("button", { name: t.endKeepGoing }));
+
+    expect(props.onStop).not.toHaveBeenCalled();
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-state", "collapsed");
+  });
+
+  it("End session after End from the slim rail runs the end flow once", async () => {
+    const { user, props } = await openConfirmFromSlim();
+
+    await user.click(screen.getByRole("button", { name: t.endConfirmAction }));
+
+    expect(props.onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("Keep going after End from the expanded rail leaves it expanded", async () => {
+    const { user, props } = await openConfirm();
+
+    await user.click(screen.getByRole("button", { name: t.endKeepGoing }));
+
+    expect(props.onToggleState).not.toHaveBeenCalled();
   });
 });
 
