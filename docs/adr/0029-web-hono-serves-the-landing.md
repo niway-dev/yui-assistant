@@ -99,3 +99,12 @@ A real product need reappears for a landing site that must be fully static with 
 runtime (for example, a CDN-only deployment target that cannot run an SSR Worker at all) — revisit
 whether the landing should be split back out, this time weighed against the duplication cost this
 ADR just removed.
+
+## Amendments
+
+- **2026-10-16 (PR #148).** The landing gains a Features page at `/features`, `/en/features`
+  and `/es/features`, so the build prerenders six public pages, not three. Behaviour and copy
+  come from `docs/specs/2026-10-15-yui-website-implementation-brief.md` and
+  `docs/specs/2026-10-15-yui-website-copy.md`. `DOWNLOAD_URL` is `null` until a public build
+  exists; every primary CTA then points at Home's use cases instead of a download. The decision
+  of this ADR is unchanged.
