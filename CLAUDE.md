@@ -61,6 +61,33 @@ below) and has no domain layer of its own yet (that is Phase 5, a new, separate 
   subsystems) — do not copy from it, or from `cheating-daddy-cris`, without checking
   `docs/adr/0002-clean-room-policy.md` first.
 
+## Docs track the code
+
+The docs are meant to be precise enough to rebuild the overlay natively (iOS, Windows) without
+reading the Electron code, so they must describe `main` as it is, not as it was planned. A PR that
+changes something a person can observe updates the docs **in the same PR**:
+
+| The PR changes…                                                          | Update                                                                                                |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| A screen, a control, UI copy, a state, or a flow step                    | The matching page in `apps/documentation/src/content/docs/desktop/flow/`                              |
+| A setting, a default (model, provider, threshold, timing), or a shortcut | `desktop/flow/settings.mdx` and the reference page that owns it (`desktop/*.mdx`)                     |
+| The transcription or reasoning pipeline                                  | `desktop/transcription-*.mdx`, `desktop/settings-and-memory.mdx`                                      |
+| Implements, retires or contradicts an ADR                                | That ADR's **Status** line, plus a dated `## Amendment (YYYY-MM-DD)` when a fact changed              |
+| Ships, abandons or supersedes part of a spec                             | A status banner at the top of the spec in `docs/specs/`; delete a plan in `docs/plans/` once it ships |
+
+Rules that keep this honest:
+
+- **ADR decision text is never rewritten.** Change the Status line, add "Superseded by" / "Amended
+  by" links, and record the new fact in a dated Amendment section. A new decision gets a new ADR.
+- **Spec bodies stay as designed**; only their status banner moves.
+- **Shipped vs planned:** a flow page describes only code on `main`. Designed-but-unbuilt work
+  appears only in a "Planned, not built" note linking its spec.
+- **No claim beyond the evidence:** never mark something implemented without the code, and keep
+  "not verified live" where nobody checked it in the running app.
+- Every PR body answers the template's **Docs** section; "N/A" needs a reason.
+- A full audit (every ADR, spec and doc page against the code) is on demand only — before a
+  release or a native port — not scheduled.
+
 ## Project-specific rules
 
 - **Skill Configuration:** Skills in `.claude/skills/` may have a **Configuration** table with paths
