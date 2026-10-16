@@ -4314,7 +4314,7 @@ protected windows and the lifecycle between them), **#17** (the base app's sideb
 belonged with #15 and missed its merge by minutes. 36 commits, 107 files, +6154/−1638 against
 `c74f4bd` — the commit that carried the spec and the plan — of which 105 files and +6061/−1587 are
 under `apps/` and `packages/`. The design is
-`docs/superpowers/specs/2026-09-06-two-surface-session-flow-design.md`; the plan is
+`docs/specs/2026-09-06-two-surface-session-flow-design.md`; the plan is
 `docs/superpowers/plans/2026-09-06-two-surface-session-flow.md`. The plan's execution ledger is
 **not** in the repository (`.superpowers/sdd/` is gitignored), so everything from it a future reader
 needs — every gate number, every ruling, every gap left open — is written out here rather than
@@ -4659,7 +4659,7 @@ renderer split, and the Ask-cutoff broker) and the pull request this commit is p
 set, the accelerator adapter, display recovery, the e2e follow-through and these records). The spec
 and the plan arrived in **#21**. 16 commits, 92 files, +3563/−1130 against `c68d42f` — the commit
 that carried the plan — of which 89 files and +3056/−1088 are under `apps/` and `packages/`. The
-design is `docs/superpowers/specs/2026-09-07-detached-panel-window-design.md`; the plan is
+design is `docs/specs/2026-09-07-detached-panel-window-design.md`; the plan is
 `docs/superpowers/plans/2026-09-07-detached-panel-window.md`. The plan's execution ledger is **not**
 in the repository (`.superpowers/sdd/` is gitignored), so everything from it a future reader needs —
 every gate number, every ruling, every gap left open — is written out here rather than referenced.
@@ -5082,7 +5082,7 @@ deleted before their commits.
 **Status:** implemented. The app fetches, verifies and manages its own Whisper model weights instead
 of handing the person a shell command, shipped as **one pull request** — the one this commit is part
 of — carrying six code commits and these records. The design is
-`docs/superpowers/specs/2026-09-07-in-app-model-download-design.md` and the plan is
+`docs/specs/2026-09-07-in-app-model-download-design.md` and the plan is
 `docs/superpowers/plans/2026-09-07-in-app-model-download.md`; both arrived on the
 `docs/in-app-model-download` branch, which this pull request targets, so the owner merges the open
 stack in order. The code half is 35 files, +1678/−32 against `fd1e04d` — the commit that carried the
@@ -5411,7 +5411,7 @@ from either prior repository.
 were just asked, from the payload main already assembles, and the panel's Answers tab lists what
 came back instead of saying "coming in the next update". Shipped as **one pull request** — the one
 this commit is part of — carrying six code commits and these records. The design is
-`docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md` and the plan is
+`docs/specs/2026-09-07-ask-about-the-call-design.md` and the plan is
 `docs/superpowers/plans/2026-09-07-ask-about-the-call.md`; both arrived on the
 `docs/ask-about-the-call` branch, which this pull request targets, so the owner merges the open
 stack in order. The code half is 41 files, +1093/−106 against `9ee3e11` — the commit that carried
@@ -5806,7 +5806,7 @@ pull request** carrying 14 code commits and these records, on the `feat/local-re
 from `docs/local-reasoning` (`52fe526`), which this pull request targets. The code half is 58 files,
 +4108/−318 against `52fe526` — the commit that carried the plan — every one of them under `apps/` and
 `packages/`; this commit adds the documentation on top. The design is
-`docs/superpowers/specs/2026-09-08-local-reasoning-design.md` and the plan is
+`docs/specs/2026-09-08-local-reasoning-design.md` and the plan is
 `docs/superpowers/plans/2026-09-08-local-reasoning.md`. The plan's execution ledger is **not** in the
 repository (`.superpowers/sdd/` is gitignored), so everything from it a future reader needs — every
 gate number, every ruling, every gap left open — is written out here rather than referenced.
@@ -6346,7 +6346,7 @@ I2 fake-allow-list test, and M3's three smuggle-guard cases. overlay-core is unt
 **Status:** built and gated; the live-provider smoke is **not run** (see below).
 
 Implements sections 3, 4, 5.1, 5.4, 8 and 10 of
-`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-design.md`, which
+`docs/specs/2026-09-11-assist-and-prompt-redesign-design.md`, which
 is the contract this block argues from. Blocks 2 (Explain solution) and 3
 (manual Recap) are separate plans and are **not** in this branch.
 
@@ -6445,7 +6445,7 @@ compatibility comment on `BASE_INSTRUCTIONS`, and one dead translation key.
 providers, so nothing here demonstrates that the new prompt actually makes the
 model solve a spreadsheet or a coding challenge — that is the whole point of
 the change and it remains unproven until the fixture trials in
-`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-test-plan.md`
+`docs/specs/2026-09-11-assist-and-prompt-redesign-test-plan.md`
 sections 3 and 5 are run by hand against Gemini, three runs per case, baseline
 against candidate. The manual smoke this plan asked for (start a session, press
 each action, read the badges) needs a real session with microphone and screen
@@ -6472,7 +6472,7 @@ the CI matrix, not hands-on verification.
 **Status:** built and gated; the live manual smoke is **not run** (see below).
 
 Implements sections 3, 4 and 5 of
-`docs/superpowers/specs/2026-09-12-observability-and-telemetry-design.md`.
+`docs/specs/2026-09-12-observability-and-telemetry-design.md`.
 Decision record: `docs/adr/0013-observability-and-opt-in-telemetry.md`. Block B
 (PostHog, the opt-in toggle, `deviceId`) is a separate plan and is not here.
 
@@ -6614,7 +6614,7 @@ ADR-0013, block B. `registerSink` is the seam it plugs into.
 **Status:** built and gated; not exercised against a live provider.
 
 Implements sections 5.2 and 6 of
-`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-design.md`.
+`docs/specs/2026-09-11-assist-and-prompt-redesign-design.md`.
 Block 3 (manual Recap) is a separate plan and is not here.
 
 ### Why
@@ -6723,7 +6723,7 @@ Manual Recap — spec §5.3 and §7, block 3.
 **Status:** built and gated; not exercised against a live provider.
 
 Implements sections 5.3 and 7 of
-`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-design.md`, and
+`docs/specs/2026-09-11-assist-and-prompt-redesign-design.md`, and
 closes the Assist redesign: blocks 1, 2 and 3 are now all built.
 
 ### Why
@@ -6859,7 +6859,7 @@ Blocks 1, 2 and 3 are complete. Not one of them has made a live provider call:
 every test in all three runs against fakes. Whether the new prompt makes the
 model solve instead of describe — the failure that started this whole line of
 work on 2026-09-11 — is still unproven. The fixtures are in
-`docs/superpowers/specs/2026-09-11-assist-and-prompt-redesign-test-plan.md`,
+`docs/specs/2026-09-11-assist-and-prompt-redesign-test-plan.md`,
 sections 3 and 5: three runs per case, baseline against candidate, model and
 configuration held fixed.
 

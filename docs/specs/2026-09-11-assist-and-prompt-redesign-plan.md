@@ -1,5 +1,8 @@
 # Assist me / Analyze screen / Explain / Recap — delivery index
 
+> **Status (checked 2026-10-16):** Implemented (blocks 1-3 shipped). The "nothing implemented yet" line below is stale, and the
+> three block plans were deleted on ship (see git history). Current description: `apps/documentation/src/content/docs/desktop/flow/panel.mdx`.
+
 > 2026-09-11. Contracts frozen in the [specification](2026-09-11-assist-and-prompt-redesign-design.md).
 > Nothing implemented yet. Each block below is one PR, executed task by task
 > from its own plan file by implementer subagents (Sonnet by default; Opus 5

@@ -73,6 +73,7 @@ changes something a person can observe updates the docs **in the same PR**:
 | A setting, a default (model, provider, threshold, timing), or a shortcut | `desktop/flow/settings.mdx` and the reference page that owns it (`desktop/*.mdx`)                     |
 | The transcription or reasoning pipeline                                  | `desktop/transcription-*.mdx`, `desktop/settings-and-memory.mdx`                                      |
 | Implements, retires or contradicts an ADR                                | That ADR's **Status** line, plus a dated `## Amendment (YYYY-MM-DD)` when a fact changed              |
+| Adds an ADR or changes an ADR's state                                    | Its row in `docs/adr/README.md`                                                                       |
 | Ships, abandons or supersedes part of a spec                             | A status banner at the top of the spec in `docs/specs/`; delete a plan in `docs/plans/` once it ships |
 
 Rules that keep this honest:
@@ -84,6 +85,8 @@ Rules that keep this honest:
   appears only in a "Planned, not built" note linking its spec.
 - **No claim beyond the evidence:** never mark something implemented without the code, and keep
   "not verified live" where nobody checked it in the running app.
+- One place per doc type: specs in `docs/specs/`, ADRs in `docs/adr/`, plans in `docs/plans/`. The old
+  `docs/superpowers/` folder was retired into `docs/specs/` and `docs/plans/`; do not recreate it.
 - Every PR body answers the template's **Docs** section; "N/A" needs a reason.
 - A full audit (every ADR, spec and doc page against the code) is on demand only — before a
   release or a native port — not scheduled.

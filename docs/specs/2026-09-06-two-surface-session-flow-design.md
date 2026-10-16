@@ -1,5 +1,10 @@
 # Two-surface session flow — design
 
+> **Status (checked 2026-10-16):** Implemented in PRs #15-#19. The widget + panel pair was later replaced by the rail
+> (`apps/desktop/src/main/windows/rail-controller.ts`), and the "The session surface" and
+> "Shortcuts" sections were superseded by `2026-09-07-detached-panel-window-design.md`. Current
+> description: `apps/documentation/src/content/docs/desktop/flow/live-session.mdx`, `apps/documentation/src/content/docs/desktop/flow/panel.mdx` and `apps/documentation/src/content/docs/desktop/flow/settings.mdx`.
+
 > **Status: implemented** (proposed 2026-09-06, implemented 2026-09-07). Written from the
 > product owner's screens and the flow he described: _base app → the call starts → widget +
 > panel_. Builds on Plan 1 of Phase 11

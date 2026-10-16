@@ -1,5 +1,10 @@
 # In-app model download — design
 
+> **Status (checked 2026-10-16):** The downloader is real (`apps/desktop/src/main/transcription/model-download.ts`,
+> `parakeet-download.ts`). The Whisper parts were removed by ADR-0025 (one transcription engine).
+> Current description: `apps/documentation/src/content/docs/desktop/transcription-engines.mdx`, `apps/documentation/src/content/docs/desktop/setting-up-a-machine.mdx` and
+> `apps/documentation/src/content/docs/desktop/flow/settings.mdx`.
+
 > **Status: implemented** (proposed 2026-09-07, implemented 2026-09-07, in the pull request that
 > carries this line). Phase 11's "download with SHA-256 verification and resumable transfers" —
 > now ticked — and the transcription half of "two independent controls", whose reasoning half is

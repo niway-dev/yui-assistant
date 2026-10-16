@@ -1,5 +1,9 @@
 # Assist me / Analyze screen / Explain / Recap — acceptance guide
 
+> **Status (checked 2026-10-16):** The actions it tests are implemented (`apps/desktop/src/shared/types/ask.ts`), but the "all cases
+> NOT RUN" status refers to the manual and live-provider trials, whose results are not recorded
+> here. Current description of the feature: `apps/documentation/src/content/docs/desktop/flow/panel.mdx`.
+
 > 2026-09-11. All cases **NOT RUN**. Companion to the
 > [specification](2026-09-11-assist-and-prompt-redesign-design.md) and the
 > [delivery index](2026-09-11-assist-and-prompt-redesign-plan.md).
@@ -106,7 +110,7 @@ with the pre-block-1 build (baseline) and once after. Record per run: commit,
 model id, action, typed text, first line of the answer, solved vs described,
 correct language, any invented fact, whether a second "solve it" was needed,
 and wall-clock time from click to first token. Keep the answers in
-`docs/superpowers/specs/trials/2026-09-11-assist/` as `<case>-<run>.md`.
+`docs/specs/trials/2026-09-11-assist/` as `<case>-<run>.md`.
 Report counts; do not claim quality beyond the recorded runs.
 
 ## 6. Release gates per block

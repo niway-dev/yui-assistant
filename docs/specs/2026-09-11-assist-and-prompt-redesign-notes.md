@@ -1,5 +1,8 @@
 # Assist and prompt redesign — discussion notes
 
+> **Status (checked 2026-10-16):** Historical discussion notes, not a spec. The accepted scope was implemented (see
+> `2026-09-11-assist-and-prompt-redesign-design.md`). Current description: `apps/documentation/src/content/docs/desktop/flow/panel.mdx`.
+
 > Companion to `2026-09-11-assist-and-prompt-redesign-design.md`. Raw input
 > gathered while the design is being discussed; folded into the design once a
 > point is decided. Not a spec. Earlier open proposals are historical; the
@@ -353,7 +356,7 @@ explicit proposals. No implementation or live acceptance runs were performed.
 The user closed every open decision and asked for implementation-grade detail.
 The spec was rewritten as one contract (verbatim prompt texts, types, policy
 table, algorithms, event schema, numeric values). The plan document became a
-delivery index; three executable plans live in `docs/superpowers/plans/`
+delivery index; three executable plans live in `docs/plans/`
 (`2026-09-11-assist-block-{1,2,3}-*.md`) with per-task tests, code, commands
 and commits. The test plan was rewritten to map requirements to those tests
 plus the manual and live cases. The roadmap is historical from this point.

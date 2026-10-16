@@ -1,5 +1,8 @@
 # Ask about the call — design
 
+> **Status (checked 2026-10-16):** Implemented and still consistent with the code (`askAboutTheCall` shortcut, `AskRequest.question: null`).
+> Current description: `apps/documentation/src/content/docs/desktop/flow/live-session.mdx`, `apps/documentation/src/content/docs/desktop/flow/panel.mdx` and `apps/documentation/src/content/docs/desktop/flow/settings.mdx`.
+
 > **Status: implemented** (proposed 2026-09-07, implemented 2026-09-08, in the pull request that
 > carries this line). The capability deferred from the detached-panel plan, plus the Answers tab
 > its results land in. The Checklist tab keeps its placeholder, as this document says it should.
