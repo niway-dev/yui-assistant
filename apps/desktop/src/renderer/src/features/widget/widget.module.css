@@ -47,6 +47,31 @@
   border-radius: var(--radius-window);
 }
 
+/*
+ * The rail is laid out at its state's final width, never at the window's.
+ * While main animates the frame between 60 and 280px, a rail that filled the
+ * window was laid out at every intermediate width: the expanded content
+ * wrapped, measured hundreds of pixels too tall, and the window flew up and
+ * came back down. Pinned, the measured height is the final one from the
+ * first frame, and the growing window reveals the rail from its docked edge.
+ * The two numbers are `SESSION_WINDOW_SIZES` (main/windows/session-window-layout.ts).
+ */
+.rail[data-state="collapsed"] {
+  width: 60px;
+}
+
+.rail[data-state="expanded"] {
+  width: 280px;
+}
+
+.rail[data-side="right"] {
+  align-self: flex-end;
+}
+
+.rail[data-side="left"] {
+  align-self: flex-start;
+}
+
 .rail[data-side="right"] {
   border-right: 0;
 }

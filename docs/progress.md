@@ -9136,6 +9136,12 @@ wizard above, and tones the violet down so the mascot reads.
   get a 450ms grace so they are never read as a drag. The new content fades
   in (`--dur-expand`, zero under reduced motion).
 
+- Fix after the first live try: the rail is laid out at its state's final
+  width (60 / 280px, anchored to its docked edge) instead of the window's.
+  Filling the window, the expanded content was laid out at every
+  intermediate width of the grow, wrapped, measured far too tall, and the
+  window flew up and came back down — in both directions.
+
 ### Not proven, to check live
 
 - How the macOS frame animation looks with the panel sliding beside it, and
