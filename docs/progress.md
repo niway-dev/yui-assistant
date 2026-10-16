@@ -9138,10 +9138,12 @@ wizard above, and tones the violet down so the mascot reads.
   fades out and in with a 24px slide instead. Only window position and
   opacity move. Instant on Linux and for the first seat; plain height changes
   stay instant.
-- Flush edge: on a free edge the window reaches `RAIL_EDGE_BLEED` (16px) past
-  the screen edge, so macOS's rounded window corners on the docked side are
-  off screen; the rail sits on the window's inner side, square on the docked
-  side and rounded on the inner one. The panel docks to the visible rail.
+- Flush edge: the rail's window is created with `roundedCorners: false`
+  (overlay-window.ts) and the rail has no radius, so it reads as docked to
+  the display edge. A first try pushed the window 16px past a free edge to
+  hide the docked corners; with a display beside that edge it could not, and
+  the owner's setup has one. Per-side rounding is not possible: the OS
+  material fills the window, so the inner corners are square too.
 - The rail is laid out at its state's final width (60 / 280px, anchored to
   its docked edge), so the height it measures is right the moment the state
   flips.
@@ -9153,9 +9155,8 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not proven, to check live
 
 - The swap's feel at the real speed; tune `RAIL_SWAP` only.
-- That macOS lets the window sit partly past the edge on the owner's displays
-  (it constrains windows vertically, not horizontally), and that the
-  neighbour check finds the external display when it is beside the laptop.
+- That the neighbour check finds an external display beside the laptop (the
+  owner reports the rail never shows on the other display).
 - Whether 1.6s feels right for the held status; tune `STATUS_HOLD_MS` only.
 
 ### Not done

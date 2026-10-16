@@ -77,16 +77,6 @@ export interface RailController {
 const DRAG_SETTLE_MS = 300;
 
 /**
- * How far the rail's window reaches past the screen edge it is docked to.
- * macOS rounds every corner of the window (about 10px); pushed this far past
- * the edge, the docked side's corners are off screen and the rail reads as
- * flush with the edge, square on that side, rounded only on the inner one.
- * Not done when another display touches that edge: the overhang would show
- * on it.
- */
-export const RAIL_EDGE_BLEED = 16;
-
-/**
  * Slim <-> expanded is a swap, never a grow: animating the window's frame made
  * macOS re-render the glass and re-lay the content every frame, and it
  * stuttered however it was tuned. On a free edge the rail slides out into the
@@ -182,23 +172,14 @@ export function createRailController(options: RailControllerOptions): RailContro
         : Math.abs(b.x + b.width - a.x) <= 2;
     });
 
-  /**
-   * Where the rail goes now: `visible` is the rail as the person sees it
-   * (what the panel docks to), `window` adds the overhang past a free edge.
-   */
-  const resolveSeat = (): { visible: Rect; window: Rect; wall: boolean; workArea: Rect } | null => {
+  /** Where the rail goes now, and whether its edge is a free wall it can slide into. */
+  const resolveSeat = (): { window: Rect; wall: boolean; workArea: Rect } | null => {
     const display = activeDisplay();
     if (!display) return null;
     const placement = railStore.placementFor(display.id);
-    const visible = resolveRailBounds(display.workArea, placement, railSize);
-    const wall = !neighbourOn(display, placement.side);
-    const bleed = wall ? RAIL_EDGE_BLEED : 0;
-    const window: Rect =
-      placement.side === "right"
-        ? { ...visible, width: visible.width + bleed }
-        : { ...visible, x: visible.x - bleed, width: visible.width + bleed };
+    const window = resolveRailBounds(display.workArea, placement, railSize);
     setSide(placement.side);
-    return { visible, window, wall, workArea: display.workArea };
+    return { window, wall: !neighbourOn(display, placement.side), workArea: display.workArea };
   };
 
   const seat = (): void => {
@@ -206,7 +187,7 @@ export function createRailController(options: RailControllerOptions): RailContro
     const target = resolveSeat();
     if (!target) return;
     place(rail, "rail", target.window);
-    dockPanel(target.visible, target.workArea);
+    dockPanel(target.window, target.workArea);
   };
 
   /** Runs `frame(p)` for p in (0, 1] over `ms`, then `done`. */
@@ -236,7 +217,7 @@ export function createRailController(options: RailControllerOptions): RailContro
     const from = rail.getBounds();
     const before = resolveSeat();
     const wall = before?.wall ?? false;
-    const outDistance = wall ? from.width - RAIL_EDGE_BLEED : RAIL_SWAP.fadeSlidePx;
+    const outDistance = wall ? from.width : RAIL_SWAP.fadeSlidePx;
     tween(
       RAIL_SWAP.outMs,
       (p) => {
@@ -255,9 +236,9 @@ export function createRailController(options: RailControllerOptions): RailContro
           if (!wall) setOpacity(1);
           return;
         }
-        dockPanel(target.visible, target.workArea);
+        dockPanel(target.window, target.workArea);
         const seated = target.window;
-        const inDistance = wall ? seated.width - RAIL_EDGE_BLEED : RAIL_SWAP.fadeSlidePx;
+        const inDistance = wall ? seated.width : RAIL_SWAP.fadeSlidePx;
         place(rail, "rail", { ...seated, x: seated.x + toEdge * inDistance });
         tween(
           RAIL_SWAP.inMs,

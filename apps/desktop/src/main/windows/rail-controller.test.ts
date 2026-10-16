@@ -7,7 +7,6 @@ import type { Rect } from "./display-recovery";
 import { PANEL_DEFAULT_SIZE } from "./panel-window";
 import {
   createRailController,
-  RAIL_EDGE_BLEED,
   RAIL_SWAP,
   type PlacedWindow,
   type ScreenLike,
@@ -172,15 +171,6 @@ describe("rail controller", () => {
         screen.displays = [MAIN];
       });
 
-      it("reaches past the edge so the docked corners are off screen", () => {
-        const controller = make();
-        controller.setRailSize({ width: 280, height: 500 });
-
-        expect(rail.bounds).toEqual({ x: 1160, y: 95, width: 280 + RAIL_EDGE_BLEED, height: 500 });
-        // The panel docks to the rail that shows, not to the overhang.
-        expect(panel.bounds.x + panel.bounds.width + 12).toBe(1160);
-      });
-
       it("slides out into the wall and back in at full size, never fading", () => {
         const controller = make();
         controller.setRailSize({ width: 60, height: 400 });
@@ -191,8 +181,8 @@ describe("rail controller", () => {
         frames(SWAP_MS);
 
         const moves = rail.setBounds.mock.calls.map(([bounds]) => bounds);
-        const slim = moves.filter((bounds) => bounds.width === 60 + RAIL_EDGE_BLEED);
-        const expanded = moves.filter((bounds) => bounds.width === 280 + RAIL_EDGE_BLEED);
+        const slim = moves.filter((bounds) => bounds.width === 60);
+        const expanded = moves.filter((bounds) => bounds.width === 280);
         // Every frame is one size or the other, never in between.
         expect(slim.length + expanded.length).toBe(moves.length);
         // Out: the slim rail ends entirely past the edge (x = the edge, 1440).
@@ -256,8 +246,7 @@ describe("rail controller", () => {
       expect(rail.bounds.x).toBe(200); // still mid-drag: nothing snaps until the person lets go
       later(400);
 
-      // A free left edge: the window reaches RAIL_EDGE_BLEED past it.
-      expect(rail.bounds).toEqual({ x: -16, y: 300, width: 296, height: 500 });
+      expect(rail.bounds).toEqual({ x: 0, y: 300, width: 280, height: 500 });
       expect(railStore.placementFor("1")).toEqual({ side: "left", y: 275 });
       expect(sides.at(-1)).toBe("left");
       expect(controller.side).toBe("left");
@@ -304,8 +293,7 @@ describe("rail controller", () => {
 
       controller.nudge("left");
 
-      // The window overhangs the free left edge; the panel docks to what shows.
-      expect(rail.bounds.x).toBe(-16);
+      expect(rail.bounds.x).toBe(0);
       expect(panel.bounds.x).toBe(280 + 12);
     });
 
@@ -413,7 +401,7 @@ describe("rail controller", () => {
       screen.displays = [MAIN];
       controller.apply();
 
-      expect(rail.bounds).toEqual({ x: -16, y: 145, width: 296, height: 500 });
+      expect(rail.bounds).toEqual({ x: 0, y: 145, width: 280, height: 500 });
     });
 
     it("goes home when the display it lives on is plugged back in", () => {

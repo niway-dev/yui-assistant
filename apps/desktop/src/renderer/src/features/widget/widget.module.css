@@ -37,14 +37,10 @@
   color: var(--ov-t1);
 }
 
-/*
- * The OS clips this window to its own rounded rect (about 10px on macOS, all
- * four corners, edge side included — see `--radius-window`), so the shell is
- * rounded the same everywhere. A larger radius left the material showing past
- * the shell's curve, and a square edge-side corner had its border cut off.
- */
+/* Square, like its window (`roundedCorners: false`, overlay-window.ts): the
+   rail is docked flush to the display edge, not a floating card. */
 .rail {
-  border-radius: var(--radius-window);
+  border-radius: 0;
 }
 
 /*
@@ -60,26 +56,6 @@
 
 .rail[data-state="expanded"] {
   width: 280px;
-}
-
-/*
- * On a free edge main makes the window `RAIL_EDGE_BLEED` (16px) wider than the
- * rail and pushes the extra past the screen edge, so the window's rounded
- * corners on that side are off screen. The rail therefore sits on the window's
- * inner side, its docked edge exactly on the screen edge, square there and
- * rounded only on the inner side. With no overhang (a display beyond that
- * edge) the window is exactly the rail and the OS rounds all four corners.
- */
-.rail[data-side="right"] {
-  align-self: flex-start;
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.rail[data-side="left"] {
-  align-self: flex-end;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
 }
 
 .rail[data-side="right"] {
