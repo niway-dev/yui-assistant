@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { glassMaterial, mainWindowMaterial } from "./glass-material";
+import { glassMaterial, mainWindowMaterial, railWindowMaterial } from "./glass-material";
 
 describe("glassMaterial", () => {
   /**
@@ -91,5 +91,18 @@ describe("mainWindowMaterial", () => {
       expect(mainWindowMaterial(platform)).not.toHaveProperty("transparent");
       expect(mainWindowMaterial(platform)).not.toHaveProperty("hasShadow");
     }
+  });
+});
+
+describe("railWindowMaterial", () => {
+  it("is a transparent, square window with no material on macOS, so the rail can round only its inner side", () => {
+    const options = railWindowMaterial("darwin");
+    expect(options).toMatchObject({ transparent: true, roundedCorners: false });
+    expect(options).not.toHaveProperty("vibrancy");
+  });
+
+  it("keeps the overlay material elsewhere", () => {
+    expect(railWindowMaterial("win32")).toEqual(glassMaterial("win32"));
+    expect(railWindowMaterial("linux")).toEqual(glassMaterial("linux"));
   });
 });

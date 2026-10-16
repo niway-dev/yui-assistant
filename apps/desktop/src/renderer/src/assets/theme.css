@@ -148,6 +148,10 @@
    */
   --ov-shell-alpha: 0.5;
   --ov-shell: rgba(13, 11, 16, var(--ov-shell-alpha)); /* --background's own RGB */
+  /* The rail has no OS material behind it (square docked side, see
+     `railWindowMaterial`), so no blur: the tint alone keeps text readable
+     over a white slide. The design's tint-only value. */
+  --ov-shell-rail: rgba(13, 11, 16, 0.82);
   /* Menus beside the rail: a step denser, their rows are small text. */
   --ov-shell-menu: rgba(13, 11, 16, 0.58);
   --ov-blur: blur(26px) saturate(150%);

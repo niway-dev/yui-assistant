@@ -74,6 +74,27 @@ export function glassMaterial(platform: NodeJS.Platform): BrowserWindowConstruct
 }
 
 /**
+ * The rail's window on macOS: no material, a transparent window and square
+ * corners, so the rail can be square on the side docked to the display edge
+ * and rounded on the inner side. The material fills the whole window rect and
+ * macOS rounds either all four of its corners or none, so a per-side shape is
+ * impossible with it; the shell is a CSS tint instead (`--ov-shell-rail`,
+ * dense enough to read over a white slide without the blur). Elsewhere the
+ * rail keeps `glassMaterial`.
+ */
+export function railWindowMaterial(platform: NodeJS.Platform): BrowserWindowConstructorOptions {
+  if (platform === "darwin") {
+    return {
+      transparent: true,
+      backgroundColor: "#00000000",
+      hasShadow: false,
+      roundedCorners: false,
+    };
+  }
+  return glassMaterial(platform);
+}
+
+/**
  * The same material for the *main* window, which is a different kind of
  * window and needs a different subset.
  *

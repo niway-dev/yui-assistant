@@ -37,10 +37,25 @@
   color: var(--ov-t1);
 }
 
-/* Square, like its window (`roundedCorners: false`, overlay-window.ts): the
-   rail is docked flush to the display edge, not a floating card. */
+/*
+ * Docked flush to the display edge: square on that side, rounded on the inner
+ * one. The window is square and transparent on macOS (`railWindowMaterial`),
+ * so this shape is the whole visible shape, and the shell is its own tint —
+ * there is no OS material behind it to blur, so it is denser than the panel's.
+ */
 .rail {
-  border-radius: 0;
+  border-radius: var(--radius-window);
+  background: var(--ov-shell-rail);
+}
+
+.rail[data-side="right"] {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.rail[data-side="left"] {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 /*
