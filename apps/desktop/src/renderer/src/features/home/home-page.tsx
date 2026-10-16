@@ -25,6 +25,7 @@ import { useSessionHistory } from "@renderer/features/history/use-session-histor
 import { LlmDownloadPanel, ModelDownloadPanel } from "@renderer/features/models/llm-download-panel";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
+import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
@@ -235,7 +236,12 @@ const ANSWER_TIER_KEYS = {
 export function HomePage({ onOpenSettings, onOpenHistory, onOpenProfiles }: HomePageProps) {
   const t = useTranslations();
   const locale = useLocale();
-  const { profiles, loading: profilesLoading, createProfile } = useProfiles();
+  const {
+    profiles,
+    loading: profilesLoading,
+    createProfile,
+    refresh: refreshProfiles,
+  } = useProfiles();
   const { sessions } = useSessionHistory();
   const { start, error } = useSession();
   const { captureVisible } = useCaptureVisibility();
@@ -248,6 +254,23 @@ export function HomePage({ onOpenSettings, onOpenHistory, onOpenProfiles }: Home
   // The quick call is a choice beside the profiles, not a profile: with none
   // to pick it is the only choice, so it is selected without being clicked.
   const [quickPicked, setQuickPicked] = useState(false);
+  // The setup wizard's destination (`setup-handoff.ts`): the profile it just
+  // created, which this page's list loaded too early to contain, or the
+  // quick call. Applied once, then cleared.
+  const setupHandoff = useSetupHandoff((state) => state.pending);
+  const clearSetupHandoff = useSetupHandoff((state) => state.clear);
+  const { setProfileSlug } = draft;
+  useEffect(() => {
+    if (setupHandoff === null) return;
+    if (setupHandoff.kind === "profile") {
+      setQuickPicked(false);
+      setProfileSlug(setupHandoff.slug);
+      void refreshProfiles();
+    } else {
+      setQuickPicked(true);
+    }
+    clearSetupHandoff();
+  }, [setupHandoff, setProfileSlug, refreshProfiles, clearSetupHandoff]);
   // Which local models can actually run right now, plus the in-app download
   // affordance for the ones that can't yet (roadmap §1) — the same hook
   // Settings' language-model section uses, so the two surfaces never

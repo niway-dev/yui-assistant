@@ -71,29 +71,44 @@ export function cloudProvider(mode: CloudMode): CloudProvider {
   return CLOUD_PROVIDERS.find((provider) => provider.mode === mode)!;
 }
 
+/** Whether the selected provider's key is stored — read live, never from a saved preference. */
+export function cloudHasKey(mode: CloudMode): Promise<boolean> {
+  return cloudProvider(mode).keyApi.hasKey();
+}
+
 const TIER_LABEL = {
   low: "languageModel.tierLow",
   medium: "languageModel.tierMedium",
   high: "languageModel.tierHigh",
 } as const;
 
+/** Where answers run, or `null` on a first run before the person has picked one. */
+export type AnswersWhere = "local" | "cloud";
+
+/**
+ * Stage 1, Access: This Mac or Cloud, then the provider and its key, or the
+ * local model. There is no "let Yui handle it" option on purpose: that would
+ * be a managed service that does not exist (brief §11.4).
+ */
 export function AnswersStep({
-  reasoningMode,
+  where,
   cloudMode,
   localModelId,
   onWhere,
   onCloudMode,
   onLocalModel,
+  onKeyChange,
 }: {
-  reasoningMode: ReasoningMode;
+  where: AnswersWhere | null;
   cloudMode: CloudMode;
   localModelId: string;
-  onWhere: (where: "local" | "cloud") => void;
+  onWhere: (where: AnswersWhere) => void;
   onCloudMode: (mode: CloudMode) => void;
   onLocalModel: (modelId: string) => void;
+  /** Told after the key row saves or removes a key, so the wizard re-reads it. */
+  onKeyChange: (hasKey: boolean) => void;
 }) {
   const t = useTranslations();
-  const isLocal = reasoningMode === "local-llama";
   const provider = cloudProvider(cloudMode);
 
   return (
@@ -102,7 +117,7 @@ export function AnswersStep({
         <WhereCard
           name="setup-answers"
           value="local"
-          checked={isLocal}
+          checked={where === "local"}
           title={t("onboarding.answersLocalTitle")}
           body={t("onboarding.answersLocalBody")}
           tag={t("onboarding.answersLocalTag")}
@@ -112,7 +127,7 @@ export function AnswersStep({
         <WhereCard
           name="setup-answers"
           value="cloud"
-          checked={!isLocal}
+          checked={where === "cloud"}
           title={t("onboarding.answersCloudTitle")}
           body={t("onboarding.answersCloudBody")}
           tag={t("onboarding.answersCloudTag")}
@@ -121,9 +136,10 @@ export function AnswersStep({
         />
       </div>
 
-      {isLocal ? (
+      {where === "local" && (
         <LocalModelPicker localModelId={localModelId} onLocalModel={onLocalModel} />
-      ) : (
+      )}
+      {where === "cloud" && (
         <div className={styles.cloudBlock}>
           <label className={styles.field}>
             <span className={styles.fieldLabel}>{t("onboarding.answersProviderLabel")}</span>
@@ -146,6 +162,7 @@ export function AnswersStep({
             api={provider.keyApi}
             titleKey={provider.keyTitle}
             hintKey={provider.keyHint}
+            onKeyChange={onKeyChange}
           />
           <p className={styles.note}>
             {t("onboarding.answersKeyNote", { provider: provider.company })}
@@ -250,7 +267,7 @@ function LocalModelPicker({
   );
 }
 
-/** The company behind a cloud mode, for the Done step and the key note. */
+/** The company behind a cloud mode, for the readiness row and the key note. */
 export function providerName(mode: CloudMode): string {
   return cloudProvider(mode).company;
 }

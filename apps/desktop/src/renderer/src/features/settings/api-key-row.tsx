@@ -20,6 +20,8 @@ export interface ApiKeyRowProps {
   hintKey: MessageKey;
   /** Scrolled into view and focused once, when a link from another screen named this row. */
   focus?: boolean;
+  /** Told after Save or Remove lands, so a screen gated on a stored key (the setup wizard) re-reads it. */
+  onKeyChange?: (hasKey: boolean) => void;
 }
 
 /**
@@ -29,7 +31,14 @@ export interface ApiKeyRowProps {
  * shown verbatim on failure. Gemini, OpenAI (ADR-0030) and Anthropic
  * (ADR-0031) each get one.
  */
-export function ApiKeyRow({ id, api, titleKey, hintKey, focus = false }: ApiKeyRowProps) {
+export function ApiKeyRow({
+  id,
+  api,
+  titleKey,
+  hintKey,
+  focus = false,
+  onKeyChange,
+}: ApiKeyRowProps) {
   const t = useTranslations();
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [draft, setDraft] = useState("");
@@ -56,6 +65,7 @@ export function ApiKeyRow({ id, api, titleKey, hintKey, focus = false }: ApiKeyR
     setDraft("");
     setHasKey(true);
     setVerification(null);
+    onKeyChange?.(true);
   };
 
   const clear = async (): Promise<void> => {
@@ -63,6 +73,7 @@ export function ApiKeyRow({ id, api, titleKey, hintKey, focus = false }: ApiKeyR
     revision.current += 1;
     setHasKey(false);
     setVerification(null);
+    onKeyChange?.(false);
   };
 
   const test = async (): Promise<void> => {

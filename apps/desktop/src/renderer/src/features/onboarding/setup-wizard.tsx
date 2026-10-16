@@ -1,94 +1,60 @@
-import { useState, type ReactNode } from "react";
-import { Check, MessageCircleQuestion, ShieldCheck, Lock, type LucideIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Check } from "lucide-react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
-import type { AudioMode, ReasoningMode } from "@shared/types";
+import { isRunnable, llmCatalogEntry } from "@shared/types";
 import { useSettings, type SetupDefaults } from "@renderer/app/settings-store";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
-import { AnswersStep, type CloudMode } from "./answers-step";
-import { AudioStep } from "./audio-step";
-import { DoneStep } from "./done-step";
-import { PermissionsStep } from "./permissions-step";
-import { ProfileStep } from "./profile-step";
-import { LOCAL_TRANSCRIPTION, TranscriptBadge, TranscriptStep } from "./transcript-step";
+import { AnswersStep, cloudHasKey, type AnswersWhere, type CloudMode } from "./answers-step";
+import { ConversationStage, type UseCase } from "./conversation-stage";
+import { LOCAL_TRANSCRIPTION, ReadinessStage } from "./readiness-stage";
+import { useSetupHandoff } from "./setup-handoff";
 import { requiredPermissionsGranted, usePermissionStatuses } from "./use-permission-statuses";
 import styles from "./setup-wizard.module.css";
 
 /**
- * The steps, in order (NIW2-81; Claude Design "Turn 3 · First run"). There is
- * no Privacy step on purpose: capture protection is always on (it is the
- * product's point) and audio is never stored, so there is nothing to choose.
+ * The three stages, in order (brief `2026-10-15-meeting-threads-memory-ui-brief.md`
+ * §11). Three conceptual stages, not three clicks: macOS dialogs and key
+ * entry add their own steps. There is no "managed AI" option and no thread
+ * entity on purpose — neither exists yet (§11.4, §11.9).
  */
-export const SETUP_STEPS = [
-  "welcome",
-  "permissions",
-  "audio",
-  "transcript",
-  "answers",
-  "profile",
-  "done",
-] as const;
-export type SetupStep = (typeof SETUP_STEPS)[number];
+export const SETUP_STAGES = ["access", "ready", "conversation"] as const;
+export type SetupStage = (typeof SETUP_STAGES)[number];
 
-const STEP_LABEL: Record<SetupStep, MessageKey> = {
-  welcome: "onboarding.stepWelcome",
-  permissions: "onboarding.stepPermissions",
-  audio: "onboarding.stepAudio",
-  transcript: "onboarding.stepTranscript",
-  answers: "onboarding.stepAnswers",
-  profile: "onboarding.stepProfile",
-  done: "onboarding.stepDone",
+const STAGE_LABEL: Record<SetupStage, MessageKey> = {
+  access: "onboarding.stageAccess",
+  ready: "onboarding.stageReady",
+  conversation: "onboarding.stageConversation",
 };
 
-const STEP_TITLE: Partial<Record<SetupStep, MessageKey>> = {
-  permissions: "onboarding.permissionsTitle",
-  audio: "onboarding.audioTitle",
-  transcript: "onboarding.transcriptTitle",
-  answers: "onboarding.answersTitle",
-  profile: "onboarding.profileTitle",
+const STAGE_HINT: Record<SetupStage, MessageKey> = {
+  access: "onboarding.stageAccessHint",
+  ready: "onboarding.stageReadyHint",
+  conversation: "onboarding.stageConversationHint",
 };
 
-const STEP_DESCRIPTION: Partial<Record<SetupStep, MessageKey>> = {
-  permissions: "onboarding.permissionsDescription",
-  audio: "onboarding.audioDescription",
-  transcript: "onboarding.transcriptDescription",
-  answers: "onboarding.answersDescription",
-  profile: "onboarding.profileDescription",
+const STAGE_TITLE: Record<SetupStage, MessageKey> = {
+  access: "onboarding.accessTitle",
+  ready: "onboarding.readyTitle",
+  conversation: "onboarding.conversationTitle",
 };
 
-const WELCOME_POINTS: readonly {
-  icon: LucideIcon;
-  tone: "call" | "live" | "brand";
-  title: MessageKey;
-  body: MessageKey;
-}[] = [
-  {
-    icon: ShieldCheck,
-    tone: "call",
-    title: "onboarding.pointHiddenTitle",
-    body: "onboarding.pointHiddenBody",
-  },
-  {
-    icon: Lock,
-    tone: "live",
-    title: "onboarding.pointLocalTitle",
-    body: "onboarding.pointLocalBody",
-  },
-  {
-    icon: MessageCircleQuestion,
-    tone: "brand",
-    title: "onboarding.pointAskTitle",
-    body: "onboarding.pointAskBody",
-  },
-];
+const STAGE_DESCRIPTION: Record<SetupStage, MessageKey> = {
+  access: "onboarding.accessDescription",
+  ready: "onboarding.readyDescription",
+  conversation: "onboarding.conversationDescription",
+};
 
-/** What the wizard collects. Nothing here is written until the last step. */
+/** What the wizard collects. Nothing here is written until a final action. */
 export interface SetupDraft extends SetupDefaults {
   profileName: string;
-  profileNotes: string;
+  profileInstructions: string;
+  useCase: UseCase | null;
 }
+
+type FinishOutcome = "skip" | "quick" | "profile";
 
 export interface SetupWizardProps {
   /**
@@ -102,24 +68,37 @@ export interface SetupWizardProps {
   onClose: () => void;
 }
 
+function whereOf(mode: SetupDefaults["reasoningMode"]): AnswersWhere {
+  return mode === "local-llama" ? "local" : "cloud";
+}
+
+/** A local model counts as chosen when it is one this build can run; the download can come later. */
+function localModelChosen(modelId: string): boolean {
+  const entry = llmCatalogEntry(modelId);
+  return entry !== null && isRunnable(entry);
+}
+
 /**
  * The guided setup (NIW2-81; guided-setup spec,
- * `docs/specs/2026-09-04-guided-transcription-setup-roadmap.md`).
+ * `docs/specs/2026-09-04-guided-transcription-setup-roadmap.md`), in the
+ * three stages of the 2026-10-15 brief: Access, Get ready, First
+ * conversation.
  *
  * Three things stay separate on purpose, because the spec's acceptance
  * criteria require it:
  *
- * - **Preferences** are a local draft until "Go to Home", which writes them in
- *   one `settings:update` (`saveSetupDefaults`), then creates the optional
- *   first profile. Cancel or "Set up later" never writes them. Two actions are
- *   the exception because they are explicit buttons of their own: saving an
- *   API key (a credential, stored the moment it is pasted and saved) and
- *   downloading a model.
+ * - **Preferences** are a local draft until one of the three final actions
+ *   (Skip for now, Start with a quick call, Create profile), each of which
+ *   writes them in one `settings:update` (`saveSetupDefaults`, ADR-0018);
+ *   Create profile then creates the first profile. Cancel or "Set up later"
+ *   never writes them. Two actions are the exception because they are
+ *   explicit buttons of their own: saving an API key (a credential, stored
+ *   the moment it is pasted and saved) and downloading a model.
  * - **Downloading** runs in main, so it keeps going when the person moves on
  *   or closes the wizard — and saving neither starts nor waits for it.
- * - **Readiness** is never inferred from a saved preference: the Done step
- *   reads it live from `transcription.engines()`, `llmModels.available()` and
- *   the credentials API.
+ * - **Readiness** is never inferred from a saved preference: stage 1's gate
+ *   and stage 2's list read it live from `transcription.engines()`, the
+ *   language-model list and the credentials API.
  *
  * Everything saved here is a *default for new calls*. Home's per-call
  * choices ("this meeting only") are untouched.
@@ -127,8 +106,10 @@ export interface SetupWizardProps {
 export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const t = useTranslations();
   const { settings, saveSetupDefaults, setHasCompletedOnboarding } = useSettings();
+  const setHandoff = useSetupHandoff((state) => state.set);
   const rerun = mode === "replay";
-  const [stepIndex, setStepIndex] = useState(0);
+  const [stageIndex, setStageIndex] = useState(0);
+  const [maxReached, setMaxReached] = useState(0);
   const [draft, setDraft] = useState<SetupDraft>(() => ({
     audioMode: settings.audioMode,
     transcriptionMode: LOCAL_TRANSCRIPTION.mode,
@@ -136,25 +117,80 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     localReasoningModelId: settings.localReasoningModelId,
     microphoneDeviceId: settings.microphoneDeviceId,
     profileName: "",
-    profileNotes: "",
+    profileInstructions: "",
+    useCase: null,
   }));
+  // A first run starts with no access chosen ("Choose one to continue");
+  // a replay starts from what is saved.
+  const [where, setWhere] = useState<AnswersWhere | null>(
+    rerun ? whereOf(settings.reasoningMode) : null,
+  );
   // The provider the Cloud card selects; kept apart from `reasoningMode`
   // so flipping to This Mac and back does not forget the choice.
-  const [cloudMode, setCloudMode] = useState<CloudMode>(
-    settings.reasoningMode === "local-llama" ? "anthropic" : settings.reasoningMode,
-  );
+  const savedCloudMode: CloudMode =
+    settings.reasoningMode === "local-llama" ? "anthropic" : settings.reasoningMode;
+  const [cloudMode, setCloudMode] = useState<CloudMode>(savedCloudMode);
+  const [cloudKeySaved, setCloudKeySaved] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const permissions = usePermissionStatuses();
   const engines = useTranscriptionEngines();
-  const step = SETUP_STEPS[stepIndex] ?? "welcome";
-  const isDone = step === "done";
+  const stage = SETUP_STAGES[stageIndex] ?? "access";
+
+  // The selected provider's key, re-read whenever the provider changes or a
+  // stage is entered; the key row reports its own saves through `onKeyChange`.
+  useEffect(() => {
+    if (where !== "cloud") return;
+    let cancelled = false;
+    setCloudKeySaved(null);
+    void cloudHasKey(cloudMode).then((value) => {
+      if (!cancelled) setCloudKeySaved(value);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [where, cloudMode, stageIndex]);
+
+  const answersConnected =
+    where === "cloud"
+      ? cloudKeySaved === true
+      : where === "local"
+        ? localModelChosen(draft.localReasoningModelId)
+        : false;
+  const transcription = engines.modelFor(LOCAL_TRANSCRIPTION.mode);
+  const allReady =
+    requiredPermissionsGranted(permissions.statuses) &&
+    transcription !== null &&
+    transcription.onDisk &&
+    transcription.engineReady;
+  const stageDone: Record<SetupStage, boolean> = {
+    access: answersConnected,
+    ready: allReady,
+    conversation: false,
+  };
 
   const patch = (changes: Partial<SetupDraft>): void =>
     setDraft((prev) => ({ ...prev, ...changes }));
-  const goTo = (index: number): void => setStepIndex(index);
-  const next = (): void => setStepIndex((index) => Math.min(index + 1, SETUP_STEPS.length - 1));
-  const blocked = step === "permissions" && !requiredPermissionsGranted(permissions.statuses);
+  const goTo = (index: number): void => {
+    setStageIndex(index);
+    setMaxReached((reached) => Math.max(reached, index));
+  };
+  const next = (): void => goTo(Math.min(stageIndex + 1, SETUP_STAGES.length - 1));
+
+  /** Replay only: drop this stage's draft changes and move on. */
+  const keepAsIs = (): void => {
+    if (stage === "access") {
+      setWhere(whereOf(settings.reasoningMode));
+      setCloudMode(savedCloudMode);
+      patch({
+        reasoningMode: settings.reasoningMode,
+        localReasoningModelId: settings.localReasoningModelId,
+      });
+    } else if (stage === "ready") {
+      patch({ audioMode: settings.audioMode, microphoneDeviceId: settings.microphoneDeviceId });
+    }
+    next();
+  };
 
   const dismiss = (): void => {
     // "Set up later" on a first run only stops the automatic display;
@@ -166,17 +202,17 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     onClose();
   };
 
-  const save = async (): Promise<void> => {
+  const finish = async (outcome: FinishOutcome): Promise<void> => {
     setSaving(true);
     setSaveError(null);
     try {
       await saveSetupDefaults(draft);
-      const name = draft.profileName.trim();
-      if (name) {
-        const notes = draft.profileNotes.trim();
+      if (outcome === "profile") {
+        const name = draft.profileName.trim();
+        const instructions = draft.profileInstructions.trim();
         const result = await window.api.profiles.create({
           name,
-          ...(notes ? { instructions: notes } : {}),
+          ...(instructions ? { instructions } : {}),
         });
         // Settings are already saved; keep the wizard open so the profile can
         // be retried, renamed (a taken name is a "collision") or skipped.
@@ -184,6 +220,9 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           setSaveError(t("onboarding.profileError", { message: result.error.message }));
           return;
         }
+        setHandoff({ kind: "profile", slug: result.value.slug });
+      } else if (outcome === "quick") {
+        setHandoff({ kind: "quick" });
       }
       onClose();
     } finally {
@@ -191,109 +230,63 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     }
   };
 
-  const skipProfile = (): void => {
-    patch({ profileName: "", profileNotes: "" });
-    next();
-  };
-
-  let title: ReactNode = step === "welcome" || isDone ? null : t(STEP_TITLE[step]!);
-  let description: string | null = STEP_DESCRIPTION[step] ? t(STEP_DESCRIPTION[step]!) : null;
   let body: ReactNode = null;
-  switch (step) {
-    case "welcome":
-      body = (
-        <>
-          <div className={styles.mascotTile}>
-            <YuiFace size={46} state="ready" tone="pink" />
-          </div>
-          <h2 className={styles.heroTitle}>
-            {t(rerun ? "onboarding.welcomeTitleRerun" : "onboarding.welcomeTitle")}
-          </h2>
-          <p className={styles.heroBody}>
-            {t(rerun ? "onboarding.welcomeDescriptionRerun" : "onboarding.welcomeDescription")}
-          </p>
-          <ul className={styles.points}>
-            {WELCOME_POINTS.map(({ icon: Icon, tone, title: pointTitle, body: pointBody }) => (
-              <li key={pointTitle} className={styles.point}>
-                <span className={styles.pointIcon} data-tone={tone}>
-                  <Icon size={16} aria-hidden="true" />
-                </span>
-                <div>
-                  <div className={styles.itemTitle}>{t(pointTitle)}</div>
-                  <p className={styles.itemNote}>{t(pointBody)}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      );
-      break;
-    case "permissions":
-      body = <PermissionsStep permissions={permissions} />;
-      break;
-    case "audio":
-      body = (
-        <AudioStep
-          audioMode={draft.audioMode}
-          microphoneDeviceId={draft.microphoneDeviceId}
-          onAudioMode={(audioMode: AudioMode) => patch({ audioMode })}
-          onMicrophone={(microphoneDeviceId) => patch({ microphoneDeviceId })}
-        />
-      );
-      break;
-    case "transcript":
-      title = (
-        <span className={styles.titleWithBadge}>
-          {t("onboarding.transcriptTitle")}
-          <TranscriptBadge />
-        </span>
-      );
-      body = <TranscriptStep engines={engines} />;
-      break;
-    case "answers":
+  let footerNote: string | null = null;
+  switch (stage) {
+    case "access":
       body = (
         <AnswersStep
-          reasoningMode={draft.reasoningMode}
+          where={where}
           cloudMode={cloudMode}
           localModelId={draft.localReasoningModelId}
-          onWhere={(where) =>
-            patch({
-              reasoningMode: where === "local" ? "local-llama" : (cloudMode as ReasoningMode),
-            })
-          }
-          onCloudMode={(mode) => {
-            setCloudMode(mode);
-            patch({ reasoningMode: mode });
+          onWhere={(choice) => {
+            setWhere(choice);
+            patch({ reasoningMode: choice === "local" ? "local-llama" : cloudMode });
+          }}
+          onCloudMode={(provider) => {
+            setCloudMode(provider);
+            patch({ reasoningMode: provider });
           }}
           onLocalModel={(localReasoningModelId) => patch({ localReasoningModelId })}
+          onKeyChange={setCloudKeySaved}
         />
       );
+      footerNote = t(
+        where === null
+          ? "onboarding.accessNoteChoose"
+          : answersConnected
+            ? "onboarding.accessNoteConnected"
+            : "onboarding.accessNoteFinish",
+      );
       break;
-    case "profile":
+    case "ready":
       body = (
-        <ProfileStep
-          name={draft.profileName}
-          notes={draft.profileNotes}
-          onName={(profileName) => patch({ profileName })}
-          onNotes={(profileNotes) => patch({ profileNotes })}
+        <ReadinessStage
+          permissions={permissions}
+          engines={engines}
+          audioMode={draft.audioMode}
+          microphoneDeviceId={draft.microphoneDeviceId}
+          onAudioMode={(audioMode) => patch({ audioMode })}
+          onMicrophone={(microphoneDeviceId) => patch({ microphoneDeviceId })}
+          where={where}
+          cloudMode={cloudMode}
+          localModelId={draft.localReasoningModelId}
+          cloudKeySaved={cloudKeySaved}
+          onChangeAnswers={() => goTo(0)}
         />
       );
+      footerNote = t(allReady ? "onboarding.readyNoteAllSet" : "onboarding.readyNotePending");
       break;
-    case "done":
-      title = (
-        <span className={styles.doneTitle}>
-          <YuiFace size={44} state="ready" />
-          {t("onboarding.doneTitle")}
-        </span>
-      );
-      description = t("onboarding.doneDescription");
+    case "conversation":
       body = (
         <>
-          <DoneStep
-            draft={draft}
-            permissions={permissions.statuses}
-            model={engines.modelFor(draft.transcriptionMode)}
-            onEdit={(target) => goTo(SETUP_STEPS.indexOf(target))}
+          <ConversationStage
+            useCase={draft.useCase}
+            name={draft.profileName}
+            instructions={draft.profileInstructions}
+            onUseCase={(useCase) => patch({ useCase })}
+            onName={(profileName) => patch({ profileName })}
+            onInstructions={(profileInstructions) => patch({ profileInstructions })}
           />
           {saveError && (
             <p className={styles.warn} role="alert">
@@ -305,17 +298,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
       break;
   }
 
-  const primaryLabel =
-    step === "welcome"
-      ? t(rerun ? "onboarding.start" : "onboarding.getStarted")
-      : step === "profile"
-        ? t("onboarding.saveProfile")
-        : isDone
-          ? t("onboarding.goHome")
-          : t("onboarding.continue");
-  const primaryDisabled =
-    blocked || saving || (step === "profile" && draft.profileName.trim().length === 0);
-  const canSkip = step === "profile" || (rerun && stepIndex > 0 && !isDone);
+  const isLast = stage === "conversation";
 
   return (
     <div
@@ -325,31 +308,46 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
       aria-label={t("onboarding.title")}
     >
       <section className={styles.dialog}>
-        <nav className={styles.rail} aria-label={t("onboarding.stepsLabel")}>
+        <nav className={styles.rail} aria-label={t("onboarding.stagesLabel")}>
           <div>
-            <p className={styles.kicker}>
-              {t(rerun ? "onboarding.kickerRerun" : "onboarding.kickerFirst")}
-            </p>
+            <div className={styles.railHead}>
+              <span className={styles.mascotTile}>
+                <YuiFace size={30} state="ready" tone="pink" />
+              </span>
+              <div>
+                <div className={styles.railHello}>{t("onboarding.railHello")}</div>
+                <div className={styles.itemNote}>
+                  {t(rerun ? "onboarding.railSubRerun" : "onboarding.railSubFirst")}
+                </div>
+              </div>
+            </div>
             <ol className={styles.steps}>
-              {SETUP_STEPS.map((candidate, index) => {
-                const state = index < stepIndex ? "past" : index === stepIndex ? "current" : "next";
-                const reachable = rerun || index < stepIndex;
+              {SETUP_STAGES.map((candidate, index) => {
+                const state =
+                  index < stageIndex ? "past" : index === stageIndex ? "current" : "next";
+                const checked = state === "past" && stageDone[candidate];
+                const reachable =
+                  rerun || (index <= maxReached && (index === 0 || answersConnected));
                 return (
-                  <li key={candidate} aria-current={index === stepIndex ? "step" : undefined}>
+                  <li key={candidate} aria-current={index === stageIndex ? "step" : undefined}>
                     <button
                       type="button"
                       className={styles.stepItem}
                       data-state={state}
-                      disabled={!reachable || index === stepIndex}
+                      disabled={!reachable || index === stageIndex}
                       onClick={() => goTo(index)}
                     >
-                      <span className={styles.mark} data-state={state}>
-                        {state === "past" ? <Check size={12} aria-hidden="true" /> : index + 1}
+                      <span className={styles.mark} data-state={checked ? "done" : state}>
+                        {checked ? (
+                          <Check size={12} aria-label={t("onboarding.done")} />
+                        ) : (
+                          index + 1
+                        )}
                       </span>
-                      <span className={styles.grow}>{t(STEP_LABEL[candidate])}</span>
-                      {candidate === "profile" && (
-                        <span className={styles.optional}>{t("onboarding.optional")}</span>
-                      )}
+                      <span className={styles.grow}>
+                        <span className={styles.stepLabel}>{t(STAGE_LABEL[candidate])}</span>
+                        <span className={styles.stepHint}>{t(STAGE_HINT[candidate])}</span>
+                      </span>
                     </button>
                   </li>
                 );
@@ -363,34 +361,38 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
 
         <div className={styles.main}>
           <div className={styles.scroll}>
-            {(title || description) && (
-              <header className={styles.header}>
-                {title && <h2 className={styles.title}>{title}</h2>}
-                {description && <p className={styles.description}>{description}</p>}
-              </header>
-            )}
-            {body && <div className={styles.body}>{body}</div>}
+            <header className={styles.header}>
+              <p className={styles.stageKicker}>
+                {t("onboarding.stageOf", {
+                  current: stageIndex + 1,
+                  total: SETUP_STAGES.length,
+                })}
+              </p>
+              <h2 className={styles.title}>{t(STAGE_TITLE[stage])}</h2>
+              <p className={styles.description}>{t(STAGE_DESCRIPTION[stage])}</p>
+            </header>
+            <div className={styles.body} data-wide={isLast}>
+              {body}
+            </div>
           </div>
 
           <footer className={styles.footer}>
-            {stepIndex > 0 && (
-              <Button type="button" variant="ghost" onClick={() => goTo(stepIndex - 1)}>
+            {stageIndex > 0 && (
+              <Button type="button" variant="ghost" onClick={() => goTo(stageIndex - 1)}>
                 {t("onboarding.back")}
               </Button>
             )}
-            {!rerun && !isDone && (
+            {!rerun && (
               <Button type="button" variant="ghost" onClick={dismiss}>
                 {t("onboarding.setUpLater")}
               </Button>
             )}
-            <span className={styles.grow} />
-            {canSkip && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={step === "profile" ? skipProfile : next}
-              >
-                {t(rerun ? "onboarding.keepAsIs" : "onboarding.skip")}
+            <span className={styles.footerNote} role="status">
+              {footerNote}
+            </span>
+            {rerun && !isLast && (
+              <Button type="button" variant="ghost" onClick={keepAsIs}>
+                {t("onboarding.keepAsIs")}
               </Button>
             )}
             {rerun && (
@@ -398,14 +400,43 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
                 {t("onboarding.cancel")}
               </Button>
             )}
-            <Button
-              type="button"
-              variant="primary"
-              disabled={primaryDisabled}
-              onClick={isDone ? () => void save() : next}
-            >
-              {primaryLabel}
-            </Button>
+            {isLast ? (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={saving}
+                  onClick={() => void finish("skip")}
+                >
+                  {t("onboarding.skipForNow")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving}
+                  onClick={() => void finish("quick")}
+                >
+                  {t("onboarding.quickCall")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={saving || draft.profileName.trim().length === 0}
+                  onClick={() => void finish("profile")}
+                >
+                  {t("onboarding.createProfile")}
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                disabled={stage === "access" && !answersConnected}
+                onClick={next}
+              >
+                {t("onboarding.continue")}
+              </Button>
+            )}
           </footer>
         </div>
       </section>
