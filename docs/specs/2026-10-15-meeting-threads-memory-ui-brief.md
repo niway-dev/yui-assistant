@@ -468,7 +468,7 @@ At the second call, show the previous state and notes with clear sources. That i
 
 ## References
 
-- Clickable prototype of O1–O3 and the empty S3, built from section 11: [Yui Onboarding v2 in Claude Design](https://claude.ai/design/p/b794d6a2-22f2-442a-850d-f9df797d9a7b?file=Yui+Onboarding+v2.dc.html). S3, S7 and Assistant styles live in [Yui Meetings](https://claude.ai/design/p/b794d6a2-22f2-442a-850d-f9df797d9a7b?file=Yui+Meetings.dc.html) in the same project.
+- Clickable prototype of O1–O3 and the empty S3, built from section 11: [Yui Onboarding v2 in Claude Design](https://claude.ai/design/p/b794d6a2-22f2-442a-850d-f9df797d9a7b?file=Yui+Onboarding+v2.dc.html). S2, S3, S7, S8, S9 and Assistant styles live in [Yui Meetings](https://claude.ai/design/p/b794d6a2-22f2-442a-850d-f9df797d9a7b?file=Yui+Meetings.dc.html), and S4 and S6 in [Yui Meetings 2](https://claude.ai/design/p/b794d6a2-22f2-442a-850d-f9df797d9a7b?file=Yui+Meetings+2.dc.html), in the same project. S1 Home and S5 live panel are not prototyped yet.
 - Earlier local brief: `../ia-home-brief/docs/specs/2026-10-15-home-profiles-recurring-calls.md` (separate worktree; not a portable repository link).
 - Current behavior: `packages/overlay-core/src/digest.ts` and `apps/desktop/src/main/ai/ask-session.ts`.
 - [ADR-0018](../adr/0018-settings-are-remembered-and-owned-by-main.md).
