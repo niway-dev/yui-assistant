@@ -9130,11 +9130,18 @@ wizard above, and tones the violet down so the mascot reads.
   going back to a calm one, so the face completes a bob instead of blinking.
   Failures, health changes and Pause are never held. The status dot and the
   slim glyph breathe while Yui works.
-- Slim <-> expanded is a swap, not a grow (`RAIL_SWAP`, rail-controller.ts):
-  the rail fades out sliding 24px toward its screen edge (120ms), changes
-  size in one frame while invisible (the panel re-docks then), and the new
-  rail fades in sliding back (170ms). Only window opacity and position move.
-  Instant on Linux and for the first seat; plain height changes stay instant.
+- Slim <-> expanded is a swap, not a grow (`RAIL_SWAP`, rail-controller.ts).
+  On a free edge the rail slides out into the wall at its own size (130ms),
+  changes size while out of sight (the panel re-docks then) and the new rail
+  slides in from the wall, revealed edge first (190ms); nothing fades. With a
+  display beyond that edge it would slide onto the neighbour, so there it
+  fades out and in with a 24px slide instead. Only window position and
+  opacity move. Instant on Linux and for the first seat; plain height changes
+  stay instant.
+- Flush edge: on a free edge the window reaches `RAIL_EDGE_BLEED` (16px) past
+  the screen edge, so macOS's rounded window corners on the docked side are
+  off screen; the rail sits on the window's inner side, square on the docked
+  side and rounded on the inner one. The panel docks to the visible rail.
 - The rail is laid out at its state's final width (60 / 280px, anchored to
   its docked edge), so the height it measures is right the moment the state
   flips.
@@ -9146,6 +9153,9 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not proven, to check live
 
 - The swap's feel at the real speed; tune `RAIL_SWAP` only.
+- That macOS lets the window sit partly past the edge on the owner's displays
+  (it constrains windows vertically, not horizontally), and that the
+  neighbour check finds the external display when it is beside the laptop.
 - Whether 1.6s feels right for the held status; tune `STATUS_HOLD_MS` only.
 
 ### Not done
