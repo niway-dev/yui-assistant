@@ -106,7 +106,7 @@ async function renderWidget(props: WidgetProps): Promise<void> {
 afterEach(() => act(() => captureEngine.stop()));
 
 describe("Widget — slim", () => {
-  it("shows exactly the slim stack: grip, status glyph, elapsed, meters, checklist, Ask, Pause, End, panel, expand", async () => {
+  it("shows exactly the slim stack: grip, status glyph, elapsed, meters, checklist, Ask, panel, expand, End", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ state: "collapsed" }));
 
@@ -118,10 +118,9 @@ describe("Widget — slim", () => {
     expect(screen.getByRole("meter", { name: t.call })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("3/12");
     expect(screen.getByRole("button", { name: t.askAboutTheCall })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: t.pause })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: t.stop })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.hidePanel })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.expand })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.endSession })).toBeInTheDocument();
   });
 
   it("shows none of the expanded rows", async () => {
@@ -134,6 +133,7 @@ describe("Widget — slim", () => {
     await expect(screen.findByText("Acme — renewal call")).rejects.toThrow();
 
     expect(screen.queryByRole("button", { name: t.openProfile })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.pause })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t.capture })).not.toBeInTheDocument();
     expect(screen.queryByText(t.screenshotsFrom)).not.toBeInTheDocument();
   });
@@ -143,18 +143,6 @@ describe("Widget — slim", () => {
     await renderWidget(widgetProps({ state: "collapsed", checklist: { done: 0, total: 0 } }));
 
     expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("—");
-  });
-
-  it("pauses and resumes from the slim rail without expanding it", async () => {
-    const user = userEvent.setup();
-    installSessionApi();
-    const props = widgetProps({ state: "collapsed" });
-    await renderWidget(props);
-
-    await user.click(screen.getByRole("button", { name: t.pause }));
-
-    expect(props.onPause).toHaveBeenCalledTimes(1);
-    expect(props.onToggleState).not.toHaveBeenCalled();
   });
 
   it("names the status in the glyph's own tooltip, since there is no room for a label", async () => {
@@ -395,7 +383,7 @@ describe("Widget — pause and stop", () => {
     installSessionApi();
     await renderWidget(widgetProps({ processing: 3 }));
 
-    const stop = screen.getByRole("button", { name: "Stop (3 processing)" });
+    const stop = screen.getByRole("button", { name: "End session (3 processing)" });
     expect(stop).toBeInTheDocument();
     expect(stop).not.toHaveTextContent(/\d/);
   });
@@ -420,7 +408,7 @@ describe("Widget — pause and stop", () => {
     installSessionApi();
     await renderWidget(widgetProps());
 
-    expect(screen.getByRole("button", { name: t.stop })).not.toHaveTextContent(/\d/);
+    expect(screen.getByRole("button", { name: t.endSession })).not.toHaveTextContent(/\d/);
     expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
     expect(screen.queryByText(t.processingText)).not.toBeInTheDocument();
   });
@@ -434,7 +422,7 @@ describe("Widget — callbacks", () => {
     await renderWidget(props);
 
     await user.click(screen.getByRole("button", { name: t.pause }));
-    await user.click(screen.getByRole("button", { name: t.stop }));
+    await user.click(screen.getByRole("button", { name: t.endSession }));
     await user.click(screen.getByRole("button", { name: t.endConfirmAction }));
     await user.click(await screen.findByRole("button", { name: t.openProfile }));
     await user.click(screen.getByRole("button", { name: t.capture }));
@@ -732,7 +720,7 @@ describe("Widget — End asks first", () => {
     installSessionApi();
     const props = widgetProps();
     await renderWidget(props);
-    await user.click(screen.getByRole("button", { name: t.stop }));
+    await user.click(screen.getByRole("button", { name: t.endSession }));
     return { user, props };
   }
 
@@ -775,6 +763,28 @@ describe("Widget — End asks first", () => {
     expect(props.onStop).not.toHaveBeenCalled();
   });
 
+  it("puts End session at the foot, after Ask, and asks in its place", async () => {
+    const { user } = await (async () => {
+      const user = userEvent.setup();
+      installSessionApi();
+      await renderWidget(widgetProps());
+      return { user };
+    })();
+    const ask = screen.getByRole("button", { name: t.askAboutTheCall });
+    const end = screen.getByRole("button", { name: t.endSession });
+    expect(ask.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(end).toHaveTextContent(t.endSession);
+
+    await user.click(end);
+
+    const block = screen.getByTestId("widget-end-confirm");
+    // The only "End session" left is the confirmation's own button.
+    const remaining = screen.getAllByRole("button", { name: t.endSession });
+    expect(remaining).toHaveLength(1);
+    expect(block).toContainElement(remaining[0]);
+    expect(ask.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("End session runs the end flow once and closes the block", async () => {
     const { user, props } = await openConfirm();
 
@@ -807,7 +817,7 @@ describe("Widget — End asks first", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    await user.click(screen.getByRole("button", { name: t.stop }));
+    await user.click(screen.getByRole("button", { name: t.endSession }));
     return { user, props };
   }
 
@@ -855,7 +865,7 @@ describe("Widget — Session ended card", () => {
     expect(card).toHaveTextContent(t.endedTitle);
     expect(card).toHaveTextContent(t.endedText);
     expect(screen.getByTestId("widget-ended-elapsed")).toHaveTextContent("42:17");
-    expect(screen.queryByRole("button", { name: t.stop })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.endSession })).not.toBeInTheDocument();
     expect(screen.queryByTestId("widget-timer")).not.toBeInTheDocument();
   });
 
@@ -877,7 +887,7 @@ describe("Widget — Session ended card", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    await user.click(screen.getByRole("button", { name: t.stop }));
+    await user.click(screen.getByRole("button", { name: t.endSession }));
     expect(screen.getByTestId("widget-end-confirm")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "session over" }));

@@ -304,15 +304,6 @@
   filter: brightness(1.12);
 }
 
-.endButton {
-  background: rgba(255, 77, 87, 0.16);
-  color: #ff7a82;
-}
-
-.endButton:hover {
-  background: rgba(255, 77, 87, 0.26);
-}
-
 .squareButton:focus-visible,
 .smallSquare:focus-visible,
 .slimGlyph:focus-visible,
@@ -981,22 +972,35 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
-/* Pause and End on the slim rail keep their expanded-rail colours. */
-.slimToggle.endButton {
-  background: rgba(255, 77, 87, 0.16);
+/* End session: outlined red, never filled, so Ask stays the only violet fill. */
+.endOutline {
+  border: 1px solid rgba(255, 77, 87, 0.55);
+  background: transparent;
   color: #ff7a82;
 }
 
-.slimToggle.endButton:hover {
-  background: rgba(255, 77, 87, 0.26);
+.endOutline:hover {
+  background: rgba(255, 77, 87, 0.12);
 }
 
-.slimToggle.resumeButton {
-  background: var(--rail-violet);
-  color: #fff;
+.endSessionButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
 }
 
-/* ---- end confirmation (inline, under the controls) */
+.endSessionButton:focus-visible {
+  outline: 2px solid var(--accent-call);
+  outline-offset: 2px;
+}
+
+/* ---- end confirmation (inline, in place of the End button at the foot) */
 
 .endConfirm {
   flex: none;
@@ -1004,8 +1008,9 @@
   flex-direction: column;
   gap: 9px;
   padding: 11px 12px;
+  border-radius: 8px;
   background: rgba(255, 77, 87, 0.12);
-  border-bottom: 1px solid rgba(255, 77, 87, 0.35);
+  border: 1px solid rgba(255, 77, 87, 0.35);
 }
 
 .endConfirmTitle {

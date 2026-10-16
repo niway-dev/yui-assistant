@@ -134,7 +134,7 @@ describe("WidgetSurface", () => {
     const state = await renderSurface();
 
     await user.click(widgetButton(t.expand));
-    await user.click(widgetButton(t.stop));
+    await user.click(widgetButton(t.endSession));
     // End asks first: nothing has closed yet.
     expect(state.sessionCloseCalls).toBe(0);
     await user.click(widgetButton(t.endConfirmAction));
@@ -146,7 +146,7 @@ describe("WidgetSurface", () => {
     const user = userEvent.setup();
     await renderSurface();
     await user.click(widgetButton(t.expand));
-    await user.click(widgetButton(t.stop));
+    await user.click(widgetButton(t.endSession));
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -167,7 +167,7 @@ describe("WidgetSurface", () => {
     const user = userEvent.setup();
     const state = await renderSurface();
     await user.click(widgetButton(t.expand));
-    await user.click(widgetButton(t.stop));
+    await user.click(widgetButton(t.endSession));
     await user.click(widgetButton(t.endConfirmAction));
     await waitFor(() => expect(screen.getByTestId("widget-ended")).toBeInTheDocument());
 
@@ -186,7 +186,7 @@ describe("WidgetSurface", () => {
     // The surface starts slim, which has no Stop; expanded, Stop's accessible
     // name carries the count in full and the notice says it in words.
     await user.click(widgetButton(t.expand));
-    const stop = widgetButton("Stop (3 processing)");
+    const stop = widgetButton("End session (3 processing)");
     expect(stop).toBeInTheDocument();
     expect(stop).not.toHaveTextContent(/\d/);
     expect(screen.getByText("3 segments processing")).toBeInTheDocument();

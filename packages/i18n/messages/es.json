@@ -665,8 +665,8 @@
   "widget": {
     "pause": "Pausar",
     "resume": "Reanudar",
-    "stop": "Detener",
-    "stopPending": "Detener ({count} en proceso)",
+    "stopPending": "Terminar sesión ({count} en proceso)",
+    "endSession": "Terminar sesión",
     "stopWarning": "Detener espera hasta 3 segundos la transcripción pendiente; lo que falte se marca como perdido.",
     "endConfirmTitle": "¿Terminar esta sesión?",
     "endConfirmText": "La transcripción se detiene y Yui guarda la transcripción en el Historial.",

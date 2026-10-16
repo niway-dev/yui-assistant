@@ -9084,3 +9084,34 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not done
 
 - Nothing else on the rail changes.
+
+## Rail glass and End session at the foot (2026-10-16)
+
+### What was built
+
+- From the Claude Design glass pass: End session is its own full-width button
+  at the foot of the expanded rail, under Ask and Capture, outlined red (never
+  filled, so Ask stays the only violet fill). Pressing it shows "End this
+  session?" in the same place. It left the controls row, which keeps the
+  protection and click-through chips and Pause.
+- Slim rail: End is the last control, an outlined red icon; it expands the
+  rail and opens the confirmation at the foot, and Keep going returns to slim.
+  Pause left the slim rail again (the design keeps it with the expanded rail).
+- Glass: the shell tint `--ov-shell-alpha` goes 0.30 -> 0.50 for the rail and
+  the panel, and the rail's menus get `--ov-shell-menu` at 0.58. The
+  prototype's .58 -> .80 / .86 assumes no OS material; here the HUD material
+  already darkens the backdrop, so the same intent lands lower.
+- Copy: the control is named "End session" ("Terminar sesión"); the pending
+  form is "End session ({count} processing)". The unused `widget.stop` string
+  is gone.
+
+### Not proven, to check live
+
+- Readability of white text over a white slide at 0.50, and that a dark call
+  does not turn the panel into a black slab. Tune `--ov-shell-alpha` only.
+- The rail's height with the foot button on a short display.
+
+### Not done
+
+- The design's disclosure under the profile name (mic, display and Pause in
+  one menu): the rail keeps its current selectors row.
