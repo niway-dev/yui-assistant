@@ -1,7 +1,10 @@
 # Local runtime binary distribution (ADR-0012 Stage 2) — specification
 
+> **Status (checked 2026-10-16):** Superseded by ADR-0024 (see the note below); its plan was deleted unshipped (see git history).
+> Current description: `apps/documentation/src/content/docs/desktop/setting-up-a-machine.mdx` and `apps/documentation/src/content/docs/desktop/transcription-engines.mdx`.
+
 > **SUPERSEDED IN DIRECTION, 2026-09-27 — do not implement §2.1 or §2.2 as
-> written.** [ADR-0024](../../adr/0024-engines-ship-inside-the-app.md) decided
+> written.** [ADR-0024](../adr/0024-engines-ship-inside-the-app.md) decided
 > that engines ship **inside the signed app bundle** (`extraResources`) and only
 > weights are downloaded. This document designed the opposite: engines published
 > to R2 and fetched by the app. Bundling was never evaluated here — the word does

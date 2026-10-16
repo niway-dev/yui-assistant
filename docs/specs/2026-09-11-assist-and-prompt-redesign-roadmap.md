@@ -1,6 +1,9 @@
 # Assist and prompt redesign — decision roadmap (historical)
 
-> **Superseded 2026-09-11:** every decision below is closed in the [specification](2026-09-11-assist-and-prompt-redesign-design.md); execution follows the [delivery index](2026-09-11-assist-and-prompt-redesign-plan.md) and the plans in `docs/superpowers/plans/`. Kept for history only.
+> **Status (checked 2026-10-16):** Historical and superseded; the decisions it lists were closed in the design and implemented
+> (`apps/desktop/src/shared/types/ask.ts`). Current description: `apps/documentation/src/content/docs/desktop/flow/panel.mdx`.
+
+> **Superseded 2026-09-11:** every decision below is closed in the [specification](2026-09-11-assist-and-prompt-redesign-design.md); execution follows the [delivery index](2026-09-11-assist-and-prompt-redesign-plan.md) and the three block plans (deleted on ship; see git history). Kept for history only.
 
 > **Current reference:** the [consolidated spec](2026-09-11-assist-and-prompt-redesign-design.md)
 > and [implementation plan](2026-09-11-assist-and-prompt-redesign-plan.md)

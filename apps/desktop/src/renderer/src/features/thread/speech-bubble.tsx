@@ -26,7 +26,7 @@ interface SpeechBubbleProps {
  * and this phase renders the existing projection, it does not redesign it.
  *
  * Every bubble carries its speaker label *and* the time the block started
- * (`docs/superpowers/specs/2026-09-09-thread-turn-boundaries-design.md`).
+ * (`docs/specs/2026-09-09-thread-turn-boundaries-design.md`).
  * The label stays on continuation bubbles too, so a block identifies its
  * speaker on its own while scrolling, without relying on the colour of the
  * bar. The time is the block's start, not the moment of everything inside it;

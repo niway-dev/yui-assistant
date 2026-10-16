@@ -28,7 +28,7 @@ export const DEFAULT_SPEECH_MERGE_WINDOW_MS = 8_000;
 
 /**
  * How long one speech row may span before the merge stops extending it
- * (`docs/superpowers/specs/2026-09-09-thread-turn-boundaries-design.md`).
+ * (`docs/specs/2026-09-09-thread-turn-boundaries-design.md`).
  *
  * The merge window above has no ceiling of its own: a fluent speaker never
  * pauses for 8 s, so without these every fragment of a monologue joins the

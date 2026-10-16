@@ -25,7 +25,7 @@ export interface AskRequest {
   profileSlug: string;
   /** Absent means `ask`, except that a legacy `question: null` with no action is treated as `assist-me` (`source-policy.ts`'s `effectiveAction`). */
   action?: AskAction;
-  /** `null` when nobody typed one: main supplies the instruction (the `askAboutTheCall` shortcut's own flow — `docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`). Never an empty string standing in for "no question" — that would be a typed, blank question, a different thing than none at all. */
+  /** `null` when nobody typed one: main supplies the instruction (the `askAboutTheCall` shortcut's own flow — `docs/specs/2026-09-07-ask-about-the-call-design.md`). Never an empty string standing in for "no question" — that would be a typed, blank question, a different thing than none at all. */
   question: string | null;
   /** Defaults to `context` for IPC callers from older renderer builds. */
   mode?: AskMode;

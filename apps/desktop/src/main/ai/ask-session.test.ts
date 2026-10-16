@@ -205,7 +205,7 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
 
   /**
    * `AskRequest.question` is `string | null` (the `askAboutTheCall` shortcut
-   * asks with none typed at all — `docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`).
+   * asks with none typed at all — `docs/specs/2026-09-07-ask-about-the-call-design.md`).
    * `null` with no action defaults to `assist-me` (`effectiveAction`), whose
    * instruction is substituted before anything ever reaches the provider —
    * never coerced into an empty string, and never treated as a reason to

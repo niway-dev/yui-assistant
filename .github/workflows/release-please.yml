@@ -12,7 +12,7 @@ name: release-please
 #
 # PAUSED (2026-09-19, product-owner decision): there is nothing to distribute
 # yet. Shipping a binary is still an open design question — see
-# docs/superpowers/specs/2026-09-16-runtime-binary-distribution-design.md and
+# docs/specs/2026-09-16-runtime-binary-distribution-design.md and
 # its plan — and release-desktop.yml cannot produce a signed build until the
 # Developer ID and App Store Connect secrets exist. Cutting a release PR now
 # would only version something nobody can download.

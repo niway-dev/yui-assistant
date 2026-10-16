@@ -1,5 +1,11 @@
 # Assist me, Analyze screen, Explain solution, and manual Recap — specification
 
+> **Status (checked 2026-10-16):** Implemented. The "nothing implemented" status below is stale: `ASK_ACTIONS` (`ask`,
+> `assist-me`, `analyze-screen`, `explain`) lives in `apps/desktop/src/shared/types/ask.ts`, and
+> Recap exists too (`recap-session.ts`). The "All cases NOT RUN" acceptance status of the test plan
+> is likewise not a claim about the code. Current description: `apps/documentation/src/content/docs/desktop/flow/panel.mdx` and
+> `apps/documentation/src/content/docs/desktop/settings-and-memory.mdx`.
+
 > **Status, 2026-09-11: contracts frozen for implementation. Nothing here is
 > implemented or runtime-validated.** This document is the single contract the
 > implementation plans argue from. Every value below is a decision, not a

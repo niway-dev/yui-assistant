@@ -6,6 +6,6 @@
 
 - [ ] `desktop/flow/` page(s) for any changed screen, control, copy, state or flow step
 - [ ] Reference page(s) in `desktop/*.mdx` for a changed setting, default or pipeline
-- [ ] ADR Status line / dated Amendment for an ADR this implements, retires or contradicts
+- [ ] ADR Status line / dated Amendment, and its row in `docs/adr/README.md`
 - [ ] Spec status banner, or the shipped plan deleted from `docs/plans/`
 - [ ] N/A — reason:

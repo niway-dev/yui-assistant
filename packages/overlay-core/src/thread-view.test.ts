@@ -320,7 +320,7 @@ describe("speech duration (spec §6)", () => {
 /**
  * 12 s `them` fragments tiling the timeline from 0 — the VAD's own maximum
  * segment length, so the arithmetic here is the arithmetic of the worked
- * example in `docs/superpowers/specs/2026-09-09-thread-turn-boundaries-design.md`.
+ * example in `docs/specs/2026-09-09-thread-turn-boundaries-design.md`.
  */
 const frag = (index: number, text: string): SpeechEvent => ({
   t: index * 12_000,

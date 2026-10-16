@@ -177,15 +177,15 @@ misleading thread item.
 
 ## Backlog assessment
 
-| Capability                                               | Existing record                                                                      | Status after this roadmap                                                         |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| Optional image part in `AskRequest` and provider payload | Ask implementation and `docs/superpowers/specs/2026-09-08-local-reasoning-design.md` | Plumbing exists; UI capture-to-Ask association is incomplete. P0.                 |
-| Cloud reads screenshots; text-only local model refuses   | `docs/superpowers/specs/2026-09-08-local-reasoning-design.md`                        | Design already names this; real end-to-end proof is missing. P0/P4.               |
-| Analyze screen as one action                             | `docs/specs/2026-09-04-local-models-research.md` identifies it as split/deferred     | Replaced by explicit Vision Ask design. P1.                                       |
-| Ask about the latest question in a call                  | `docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`                     | Implemented narrow shortcut; Live rescue generalizes the useful context path. P2. |
-| Search current profile notes                             | `searchProfileNotes` tool                                                            | Exists, but is not retrieval across live turns or prior session summaries. P2/P3. |
-| Compact relevant context / automatic live rescue         | No local backlog entry found                                                         | New. P2.                                                                          |
-| Explicit previous-call retrieval                         | No local backlog entry found                                                         | New. P3.                                                                          |
+| Capability                                               | Existing record                                                                  | Status after this roadmap                                                         |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Optional image part in `AskRequest` and provider payload | Ask implementation and `docs/specs/2026-09-08-local-reasoning-design.md`         | Plumbing exists; UI capture-to-Ask association is incomplete. P0.                 |
+| Cloud reads screenshots; text-only local model refuses   | `docs/specs/2026-09-08-local-reasoning-design.md`                                | Design already names this; real end-to-end proof is missing. P0/P4.               |
+| Analyze screen as one action                             | `docs/specs/2026-09-04-local-models-research.md` identifies it as split/deferred | Replaced by explicit Vision Ask design. P1.                                       |
+| Ask about the latest question in a call                  | `docs/specs/2026-09-07-ask-about-the-call-design.md`                             | Implemented narrow shortcut; Live rescue generalizes the useful context path. P2. |
+| Search current profile notes                             | `searchProfileNotes` tool                                                        | Exists, but is not retrieval across live turns or prior session summaries. P2/P3. |
+| Compact relevant context / automatic live rescue         | No local backlog entry found                                                     | New. P2.                                                                          |
+| Explicit previous-call retrieval                         | No local backlog entry found                                                     | New. P3.                                                                          |
 
 The historical execution plan refers to `07-backlog.md`, but that file is not
 present in this repository. This roadmap is therefore the local backlog record

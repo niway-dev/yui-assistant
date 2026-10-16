@@ -1,5 +1,9 @@
 # Detached panel window — design
 
+> **Status (checked 2026-10-16):** Implemented (`apps/desktop/src/main/windows/panel-window.ts`, `apps/desktop/src/renderer/src/features/panel`).
+> The rail's geometry and placement have changed since (`rail-controller.ts`). Current description:
+> `apps/documentation/src/content/docs/desktop/flow/panel.mdx` and `apps/documentation/src/content/docs/desktop/flow/live-session.mdx`.
+
 > **Status: implemented** (proposed 2026-09-07, implemented 2026-09-07). Supersedes the
 > "The session surface" and "Shortcuts" sections of
 > `2026-09-06-two-surface-session-flow-design.md`, which shipped as PRs #15, #17, #18, #19

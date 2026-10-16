@@ -46,8 +46,8 @@ import type { MessageKey } from "@invisible-assistant/i18n";
  * the one these actions move. `gatherWindows` brings both session windows to
  * the screen the cursor is on.
  *
- * `askAboutTheCall` (`docs/superpowers/specs/2026-09-07-ask-about-the-call-design.md`,
- * Task 1 of `docs/superpowers/plans/2026-09-07-ask-about-the-call.md`) answers
+ * `askAboutTheCall` (`docs/specs/2026-09-07-ask-about-the-call-design.md`,
+ * Task 1 of its plan, deleted on ship) answers
  * the last question asked of you in the call without typing one — Ask's own
  * `AskRequest.question` accepts `null` for exactly this. This task only
  * registers the action and its default accelerator; wiring `CommandOrControl+Shift+A`

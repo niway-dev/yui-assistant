@@ -1,5 +1,10 @@
 # Observability: a hung Ask, a structured log, and opt-in telemetry — specification
 
+> **Status (checked 2026-10-16):** Block A (hang fix, structured log, Ask lifecycle, token usage) is built
+> (`apps/desktop/src/main/observability`). Block B (PostHog sink, opt-in toggle, crash reporting) is
+> not built; see ADR-0013. The "nothing here is implemented" line below is stale for block A.
+> Current description: `apps/documentation/src/content/docs/desktop/settings-and-memory.mdx`.
+
 > **Status, 2026-09-12: contracts frozen for implementation. Nothing here is
 > implemented.** Two delivery blocks: **A** (the hang, the log function, the Ask
 > lifecycle, token usage) and **B** (PostHog sink, opt-in toggle, crash

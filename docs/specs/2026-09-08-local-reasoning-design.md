@@ -1,5 +1,10 @@
 # Local reasoning — design
 
+> **Status (checked 2026-10-16):** Implemented, and now well past the "wiring only" state below: the LLM catalog has 4
+> verified entries and 1 unverified (`apps/desktop/src/shared/models/llm-catalog.json`), the model
+> tiers follow Qwen (ADR-0015), and local reasoning is request-owned (ADR-0014). Current
+> description: `apps/documentation/src/content/docs/desktop/settings-and-memory.mdx` and `apps/documentation/src/content/docs/desktop/flow/settings.mdx`.
+
 > **Status: implemented — the wiring only** (proposed 2026-09-08, implemented 2026-09-09, in the
 > pull request that carries this line). Phase 11's reasoning half: the second of the "two
 > independent controls" deliverable, and what makes `reasoningMode: "local-llama"` mean
