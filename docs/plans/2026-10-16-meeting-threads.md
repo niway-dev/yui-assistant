@@ -1,5 +1,7 @@
 # Meeting threads — implementation plan
 
+> **Blocked pending revision (2026-10-16):** ADR-0048 and [the revised product specification](../specs/2026-10-16-profiles-threads-and-session-launch.md) supersede this plan's minimal styles, profile migration mapping, launch contract and ambiguous checklist semantics. Preserve this working record, but do not execute it unchanged. The replacement implementation plan has not been written.
+
 Working document. The PR that ships the last step deletes it; git keeps it.
 
 Backlog: csdev19/invisible-assistant#144. Spec:

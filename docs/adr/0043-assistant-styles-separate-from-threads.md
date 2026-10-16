@@ -1,9 +1,13 @@
 # ADR 0043 — Assistant styles are separate from threads; confidentiality stays with the thread
 
-- **Status:** proposed; design only, not implemented (no code as of 2026-10-16). See
+- **Status:** superseded by ADR-0048; replacement implementation pending. See
   `docs/specs/2026-10-16-meeting-threads-design.md` and `docs/plans/2026-10-16-meeting-threads.md`.
 - **Date:** 2026-10-16
 - **Spec:** `docs/specs/2026-10-16-meeting-threads-design.md`. **Related:** ADR-0042, ADR-0044. **Touches, without changing:** the confidential hard stop (`confidential-policy.ts`, N6/D13) and ADR-0038 (the chosen provider is the only one called).
+
+## Amendment (2026-10-16)
+
+[ADR-0048](0048-profiles-are-reusable-help-threads-own-continuity.md) replaces minimal styles with reusable profiles containing references and checklist templates. The “data beyond instructions” reopen condition is met. Thread protection remains, while sensitive profile material and individual sessions may add local-only restrictions. Default links are launch shortcuts; each session records its chosen profile independently. Original decision text is preserved below.
 
 ## Context
 

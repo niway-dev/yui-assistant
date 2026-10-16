@@ -23,8 +23,7 @@ visible whenever no session runs and hides when one starts
 Navigation is local state (`page`); there are no deep links. Three cross-page
 hand-offs exist: Home → Settings on a named row ("Add a key" opens the
 reasoning group with that provider's key row focused), Home → Profiles with
-the create form open, and History → Home with a thread's profile selected
-("Continue thread").
+and the create form open.
 
 **Window** (`main/windows/main-window.ts`, `registerMainWindow`): minimum
 1100×720 so Home fits with nothing to scroll; bounds persisted in
@@ -59,14 +58,11 @@ put; only the body scrolls.
 - "New" opens Profiles with the create form.
 - A help button ("How Yui fits together") toggles a three-step strip:
   **Profile** ("Who you meet more than once: what Yui should know, notes, a
-  checklist."), **Thread** ("Every call with that profile joins one thread, so
-  what was left open carries over."), **Call** ("Pick the profile, press
-  Start. Yui listens to both sides and answers when you ask."). It is open by
-  default only while there is no profile.
-
-A thread, today, is a profile's own run of calls: there is no separate thread
-record yet (`docs/specs/2026-10-16-meeting-threads-design.md` is proposed, not
-built).
+  checklist."), **Call** ("Pick a profile, or a quick call, and press Start.
+  Yui listens to both sides and answers when you ask."), **History** ("Every
+  call is kept with its transcript and answers, grouped by the profile it
+  used."). It is open by default only while there is no profile. It does not
+  mention threads: they are not built (ADR-0048).
 
 ### The profile picker
 
@@ -75,16 +71,15 @@ recent first by the latest session `startedAt` per profile
 (`profile-order.ts`); never-used profiles follow in name order. There is no
 on-disk "last used".
 
-| Profiles | Shape                                                                                                                                                                                                                                                                                                                                                                                   | Controls                                                                                                                                                   |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0        | A "Quick call" panel ("No notes, no checklist. Yui listens and answers what you ask.") and the button "Create your first profile"                                                                                                                                                                                                                                                       | The quick call is selected without a click                                                                                                                 |
-| 1–3      | A 4-column card grid: one card per profile (name, "Confidential" chip when set, "Last call \{date\}" or "Not used yet", "Call \{n\} in its thread" — the call Start would make, from the profile's session count — and a check on the selected one), a "Quick call" card ("No profile" / "No profile — just listen and answer"), and a "New profile" card filling the remaining columns | Click selects; "New profile" opens Profiles with the create form                                                                                           |
-| 4+       | A searchable list: "Find a profile" search field, "\{count\} profiles · recent first", a "Quick call" row first (hidden while searching), one row per profile with name, "Confidential" and "Call \{n\} in its thread", last-call text and a check                                                                                                                                      | Search matches the name and, for confidential profiles, the word "confidential"; "No profile matches. Try another name, or start a quick call." when empty |
+| Profiles | Shape                                                                                                                                                                                                                                                                     | Controls                                                                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0        | A "Quick call" panel ("No notes, no checklist. Yui listens and answers what you ask.") and the button "Create your first profile"                                                                                                                                         | The quick call is selected without a click                                                                                                                 |
+| 1–3      | A 4-column card grid: one card per profile (name, "Confidential" chip when set, "Last call \{date\}" or "Not used yet", a check on the selected one), a "Quick call" card ("No profile — just listen and answer"), and a "New profile" card filling the remaining columns | Click selects; "New profile" opens Profiles with the create form                                                                                           |
+| 4+       | A searchable list: "Find a profile" search field, "\{count\} profiles · recent first", a "Quick call" row first (hidden while searching), one row per profile with name, "Confidential" when set, last-call text and a check                                              | Search matches the name and, for confidential profiles, the word "confidential"; "No profile matches. Try another name, or start a quick call." when empty |
 
 The initial selection is the first profile in the loaded list until the person
 picks one (`use-session-draft.ts`, `touchedRef`); a later list refresh never
-overrides a choice. After the wizard — or History's "Continue thread" — the
-handoff store (`setup-handoff.ts`) selects the named profile or the quick call.
+overrides a choice. After the wizard, the handoff store (`setup-handoff.ts`) selects the named profile or the quick call.
 
 ### "Yui will bring to this call"
 
@@ -96,12 +91,11 @@ from `profiles.get(slug)`. Header link "Edit profile" opens Profiles.
   when empty. These seed the session's checklist when it starts.
 - **"Notes"** — the file names in the profile's `context/`; "No notes
   attached." when empty.
-- **"Left open · \{date\}"** — the design's first column, with a checkbox per
-  item carried from the last call ("Ticked items join the checklist for this
-  call."). **Not drawn yet**: nothing turns a call's digest into items the
-  renderer can read. The component takes `carried` and draws the column only
-  when it is given; an empty column would claim the last call left nothing
-  open. See `docs/backlog/2026-10-16-threads-history-and-carryover.md`.
+- **"Left open · \{date\}"** — the design's first column, items carried from
+  the thread being continued. **Not drawn**: it needs threads and reviewed
+  thread memory (ADR-0048), which do not exist. The component draws the column
+  only when it is given items; an empty column would claim nothing was left
+  open.
 
 With the quick call selected (and at least one profile existing), a dashed
 note replaces the panel: "No notes, no checklist. Yui listens and answers what

@@ -16,11 +16,12 @@ Two honesty rules apply throughout:
   the code is on `main` and unit-tested; `docs/progress.md` records what the
   owner has and has not checked live.
 - Designed work that has no code is marked **Planned, not built** and linked to
-  its spec. Meeting threads, assistant styles, in-call notes and the
-  profile-to-thread migration (ADR-0042 to ADR-0045, spec
-  `docs/specs/2026-10-16-meeting-threads-design.md`) are all in that state.
-  Today's entity is the **profile**; there is no thread entity, no style entity
-  and no notes pad.
+  its spec. Threads, the profile as reusable help, session notes and the
+  migration of existing profiles (ADR-0048, which revises ADR-0042 to
+  ADR-0045; spec `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`)
+  are all in that state. Today's entity is the **profile**; there is no thread
+  entity and no notes pad. History groups calls by profile, which is a view,
+  not a thread.
 
 ## The surfaces
 
@@ -74,9 +75,9 @@ flowchart TD
   live -->|"Open profile / showBaseApp"| home
   live -->|"End session → confirm"| ending["Ending<br/>flush 3 s, close folder,<br/>digest in background"]
   ending -->|"Session ended card (3 s)"| home
-  ending -.->|"summary appended to profile history.md"| history["History<br/>calls grouped by thread, retry summary"]
+  ending -.->|"summary appended to profile history.md"| history["History<br/>calls grouped by profile, retry summary"]
   home -->|"Sidebar → History"| history
-  history -->|"Continue thread"| home
+  history -->|"Sidebar → Home"| home
 ```
 
 ## Glossary

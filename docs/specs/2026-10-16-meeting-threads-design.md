@@ -1,5 +1,7 @@
 # Meeting threads and assistant styles — design
 
+> **Superseded in part (2026-10-16):** [Profiles, threads, and frictionless session launch](2026-10-16-profiles-threads-and-session-launch.md) and ADR-0048 replace the minimal-style model, launch/default relationship, migration assumptions and ambiguous carried-item semantics. This body is preserved as designed; do not execute its plan unchanged. The replacement is not implemented by this documentation change.
+
 **Status:** design merged in #146; still a design record. Nothing here is
 implemented (checked 2026-10-16; ADR-0042 to ADR-0045 are proposed, the plan is
 `docs/plans/2026-10-16-meeting-threads.md`). Builds on the product flow in

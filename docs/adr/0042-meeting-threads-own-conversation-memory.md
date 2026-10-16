@@ -1,9 +1,13 @@
 # ADR 0042 — A meeting thread owns conversation memory, as a folder of markdown
 
-- **Status:** proposed; design only, not implemented (no code as of 2026-10-16). See
+- **Status:** partially superseded by ADR-0048; retained principles remain design-only, not implemented by this documentation change. See
   `docs/specs/2026-10-16-meeting-threads-design.md` and `docs/plans/2026-10-16-meeting-threads.md`.
 - **Date:** 2026-10-16
 - **Spec:** `docs/specs/2026-10-16-meeting-threads-design.md`. **Builds on:** ADR-0019 (a digest resolves against its own session), ADR-0028 (`userData` is pinned). **Related:** ADR-0043, ADR-0044, ADR-0045.
+
+## Amendment (2026-10-16)
+
+[ADR-0048](0048-profiles-are-reusable-help-threads-own-continuity.md) preserves thread-owned memory, provenance and local file storage, but replaces the ownership and launch assumptions: profiles retain reusable references/checklists, sessions choose a profile independently of their optional thread, and the profile editor is not retired. The original decision below is preserved; the replacement spec governs conflicts. This is an owner-corrected entity definition, not a claim that the original scale/parser/project-memory reopen conditions occurred.
 
 ## Context
 

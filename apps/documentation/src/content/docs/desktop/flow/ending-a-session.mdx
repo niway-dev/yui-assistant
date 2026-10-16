@@ -1,6 +1,6 @@
 ---
 title: Ending a session
-description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History grouped by thread and the retry controls — and how the app returns to Home.
+description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History grouped by profile and the retry controls — and how the app returns to Home.
 ---
 
 Ending is the one rail action that cannot be undone, so it asks first; closing
@@ -121,34 +121,34 @@ available yet.", "The summary could not be generated."
 
 ## History
 
-`features/history/history-page.tsx`, `HistoryPage` (Claude Design "App 1
-Home", History screen). Sidebar → "History". Two panes that fill the window
-and scroll on their own.
+`features/history/history-page.tsx`, `HistoryPage` — the two-pane layout of
+Claude Design "App 1 Home"'s History screen, grouped by **profile**. A profile
+is reusable help, not a story (ADR-0048), so this grouping is a view over the
+`profileSlug` every session records, not a thread: it offers no "Continue
+thread", no assignment and no thread memory, and it isolates nothing — Ask
+still reads the profile's shared `history.md`. Sidebar → "History".
 
-**Left — threads.** Title "History"; when any session awaits a retry, "Retry 1
-failed summary" / "Retry all N failed summaries" → `session:redigest-failed`,
-which queues every `failed` or pending-with-error session (never `refused`)
-and runs them **one after another**; the button reads "Retrying \{n\} of
-\{total\}…" until each reports back. Then:
+**Left.** Title "History"; when any session awaits a retry, "Retry 1 failed
+summary" / "Retry all N failed summaries" → `session:redigest-failed`, which
+queues every `failed` or pending-with-error session (never `refused`) and runs
+them **one after another**; the button reads "Retrying \{n\} of \{total\}…"
+until each reports back. Then:
 
-- **"Threads"** — one row per profile that has calls, most recently active
+- **"By profile"** — one row per profile that has calls, most recently used
   first (`group-sessions.ts`): the profile's name (its slug if the profile was
   deleted), "\{n\} calls · since \{date\}", and "\{n\} to retry" when any of its
-  digests awaits a retry. Today a thread _is_ a profile's run of calls; the
-  thread entity of `docs/specs/2026-10-16-meeting-threads-design.md` is not
-  built.
-- **"Not in a thread"** — quick calls (the reserved `quick-call` profile), one
-  dashed row each: "Quick call · \{date\}" with its digest badge.
+  digests awaits a retry.
+- **"Quick calls"** — calls on the reserved `quick-call` profile, one dashed
+  row each: "Quick call · \{date\}" with its digest badge.
 
 Empty: "No sessions yet — start one from Home, then press Stop to see it
 here."
 
-**Right — the selected thread.** Its name and "\{n\} calls · since \{date\}";
-**"Continue thread"** goes back to Home with that profile selected (absent,
-with "Its profile was deleted, so this thread cannot continue.", for a deleted
-profile). Under "Calls", a timeline newest first, numbered oldest first
-("Call 1" … "Call N"): each card reads "\{date\} · \{minutes\} min" (or "in
-progress" while open) and a digest badge:
+**Right — the selected profile's calls.** Its name and "\{n\} calls · since
+\{date\}" ("This profile was deleted. Its calls are kept." for a deleted one).
+Under "Calls", a timeline newest first; each card is named by when the call
+happened ("\{date\} · \{time\}" — no "Call N", which would suggest one numbered
+story), with "\{minutes\} min" (or "in progress") and a digest badge:
 
 | Badge                           | `digest` state                                                                           |
 | ------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -168,11 +168,10 @@ events through the very same `ThreadView` the live panel uses, read via
 button. A selected quick call shows the same card under the title "Quick
 call".
 
-Not shown in History today, because nothing produces them for the renderer:
-the thread's "Still open" and "Decided" items, each call's one-line summary and
-its ask/capture counts, moving a quick call into a thread, Export and search.
-The digest text lives only in the profile's `history.md`. See
-`docs/backlog/2026-10-16-threads-history-and-carryover.md`.
+Not in History today: threads ("Not in a thread", "Add to thread…", thread
+memory), each call's one-line summary and ask/capture counts, Export and
+search. The digest text lives only in the profile's `history.md`. Planned in
+`docs/specs/2026-10-16-profiles-threads-and-session-launch.md`.
 
 ## Back to Home
 
