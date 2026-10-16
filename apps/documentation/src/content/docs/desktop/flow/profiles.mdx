@@ -1,0 +1,144 @@
+---
+title: Profiles
+description: The Profiles page and editor — list, create, the single-document autosave with revision conflicts, checklist, notes, delete — and the on-disk folder contract a profile is.
+---
+
+A **profile** is a folder of markdown, and the folder is the source of truth
+(`docs/execution-plan.md` D7/D30). The editor is one more writer of files the
+person can still open by hand; that framing is the page's own description:
+"A profile is a folder of markdown — this editor is one more writer of files
+you can still open by hand."
+
+## Purpose and entry points
+
+- Sidebar → "Profiles".
+- Home → "New profile" card or "Create your first profile" (opens with the
+  create form showing and focused).
+- During a session, the rail's "Open profile" arrow brings the base app
+  forward — but the editor is **read-only while a session runs**: every
+  mutating call returns a `locked` error (`profiles:is-locked`,
+  `registerProfilesIpc`'s `isSessionActive`). The UI shows main's message in
+  the save status.
+
+## Layout
+
+`features/profiles/profiles-page.tsx`, `ProfilesPage`; the editor is
+`profile-editor.tsx`, `ProfileEditor` → `ProfileEditorForm`.
+
+**Empty state** (no profiles and not composing): Yui's face, "No profiles yet",
+"A profile is a call you have more than once. Yui keeps its notes, its
+checklist and what was left open.", buttons "Create profile" (reveals the form)
+and "Start a quick call instead" (back to Home).
+
+**List card** "Profiles": one button per profile (name, "Confidential" badge
+when set), the selected one highlighted; below it the create form — a text
+field "New profile name" and a "New profile" button; a creation error shows
+under it ("a profile with slug … already exists" for a colliding name, from
+main). Creating selects the new profile.
+
+**Editor** for the selected profile, remounted fresh per slug so no state leaks
+between profiles:
+
+1. Card **"Profile"** — "Name, model and instructions live in one document —
+   they save together." A save status line ("Saving…", "Saved \{time\}", "Save
+   failed: \{error\}"). Fields: "Name" (text), "Folder (never changes)" (the
+   slug, read-only), "Model override" (text, placeholder "Use the app
+   default"; a value that is neither a known local catalog id nor a
+   `gemini-*`/`gpt-*`/`claude-*` id shows "This doesn't match a local
+   reasoning model id — fine if it names a Gemini model, but check for a typo
+   if you meant local reasoning."), a checkbox "Confidential — never send this
+   profile to the cloud", and "Instructions" (textarea).
+2. Card **"Checklist"** — "One item per line — what you must not forget to say
+   or ask." A textarea, one bullet per line, with its own save status.
+3. Card **"Notes"** — "Your own notes, CV, figures and decisions — read whole by
+   the assistant." One editor per note (`note-editor.tsx`: content textarea,
+   save status, "Delete note" with the confirm "Delete this note?" / "\{filename\}
+   will be removed from this profile. This cannot be undone."), then a form
+   "New note filename (e.g. cv.md)" + "Add note". A name without `.md` gets it
+   appended.
+4. **"Delete profile"** (danger) → confirm "Delete this profile?" / "\{name\} and
+   everything in its folder — notes, checklist, history — will be removed. This
+   cannot be undone."
+
+## Autosave and conflicts
+
+`use-autosave-region.ts`. Each card is one **autosave region**: edits debounce
+into one write, and blur flushes. The whole `profile.md` document (name,
+model, confidential, instructions) is one region so an old debounce can never
+erase a newer field (D30). Every read returns a `revision` fingerprint; every
+write sends `expectedRevision`, and main rejects a mismatch with
+`revision-conflict` and the current on-disk value.
+
+In conflict the fields disable and a banner says "This profile changed outside
+the app. Your unsaved changes are safe — reload to see the current version, or
+copy your draft first." (variants for the checklist and a note), with "Reload
+from disk" and "Copy my draft" (clipboard). Other error kinds: `invalid`
+(empty name, bad filename), `collision` (create), `not-found` (deleted
+elsewhere: "This profile no longer exists."), `locked` (session running).
+
+## Data — the folder contract
+
+`packages/overlay-core/src/profile.ts` is the only reader and writer; the IPC
+layer (`main/ipc/profiles.ipc.ts`) accepts ids (a slug, a note filename), never
+paths, and validates containment under `profiles/`.
+
+```
+userData/profiles/<slug>/
+  profile.md      frontmatter: name, confidential, model?  +  body = instructions
+  checklist.md    one "- item" line per checklist entry
+  history.md      post-session digests, "## <ISO timestamp>" per entry, trimmed to 20
+  context/*.md    the person's notes, read whole into the prompt
+```
+
+Rules a port must keep:
+
+- **Slug immutability.** `deriveProfileSlug(name)` (lowercase, non-alphanumerics
+  collapsed to `-`) is applied once at creation; renaming edits `name` only.
+  Creation rejects an empty or already-taken slug rather than disambiguating.
+- **Atomic creation.** The whole folder is built in a temporary sibling and
+  renamed into place, so a crash never leaves a half profile.
+- **Unknown frontmatter survives.** Hand-written keys the app does not manage
+  are read as `unknownFrontmatterLines` and sent back unchanged on every write.
+- **Note filenames** are one path segment ending in `.md`, no leading dot, no
+  path separators or reserved characters; uppercase, spaces and unicode are
+  allowed.
+- **New profiles are never blank.** The body defaults to
+  `PROFILE_INSTRUCTIONS_SEED` ("Describe here who you are and how you want
+  answers phrased. Examples: …"), and a profile still carrying the old seed
+  verbatim is upgraded on launch (`profile-migration.ts`); edited ones are
+  never touched.
+- **Two default profiles**, `interview` ("Interview") and `meeting`
+  ("Meeting"), are seeded on first launch and left alone afterwards
+  (`bootstrap.ts`).
+- **Deletes are guarded**: the pure layer refuses without `confirmed: true`;
+  the dialog is the UI proof that it ran.
+
+What a profile means at request time:
+
+- `confidential: true` forces `local-llama` for every Ask, recap and digest and
+  refuses them when no local model is available (`confidential-policy.ts`).
+- `model:` overrides the model id: a local catalog id pins local answers (Home
+  disables Cloud for it); a cloud id (`gemini-*`, `gpt-*`, `claude-*`) applies
+  within the chosen cloud mode.
+- Instructions, notes, checklist and history form the **stable prefix** of
+  every context Ask (`packages/overlay-core/src/payload.ts`); the transcript,
+  image and question are the volatile suffix.
+
+## Planned, not built
+
+ADR-0042 to ADR-0045 (spec `docs/specs/2026-10-16-meeting-threads-design.md`)
+would split a profile into a **meeting thread** (memory) and an **assistant
+style** (instructions), add in-call notes and a reviewed memory, and migrate
+existing profiles explicitly. None of it has code; the Profiles page described
+above is what ships.
+
+## Platform notes
+
+Nothing on this page is Electron-specific beyond the file system and the
+clipboard. A port needs: a document store with per-file revision fingerprints
+and atomic replace (`atomic-file.ts` uses write-then-rename and a content
+hash), a folder a person can open and edit by hand (the conflict banner only
+makes sense if they can), and the same validation of slugs and note filenames.
+On iOS the "edit by hand" expectation would map to exposing the folder through
+the Files app; whether that is wanted is a product decision, not a technical
+one.

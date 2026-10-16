@@ -1,5 +1,11 @@
 # Post-release ticket: provisional live captions with stable transcript commits
 
+> **Status (checked 2026-10-16): not built.** No provisional or partial captions exist; the
+> transcript still commits closed segments only. The stable-commit rule here would also need
+> re-checking against the Parakeet/sherpa pipeline (ADR-0025, ADR-0036), since it was written for
+> Whisper-era segmenting. Current pipeline:
+> `apps/documentation/src/content/docs/desktop/transcription-pipeline.mdx`.
+
 > Status: backlog requested by the user, 2026-09-04. Not part of the initial
 > live-transcription release. This is a product and engineering handoff, not
 > approval to implement or a promise of measured latency.

@@ -1,5 +1,10 @@
 # Parakeet v3 migration guide (pre-implementation)
 
+> **Also note (checked 2026-10-16):** ADR-0025 later removed Whisper entirely, so the guide's
+> Whisper comparison, fallback and rollback paths no longer have anything to fall back to. Parakeet
+> v3 is the only engine. Current description:
+> `apps/documentation/src/content/docs/desktop/transcription-engines.mdx`.
+
 > **Status: superseded where it differs from ADR-0022** (filed 2026-09-27). This guide was written
 > before the repository was inspected. The migration it describes was then implemented on
 > `feat/parakeet-v3-multilingual-stt` and recorded in

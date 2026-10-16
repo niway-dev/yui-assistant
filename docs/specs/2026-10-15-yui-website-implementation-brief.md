@@ -1,5 +1,9 @@
 # Yui website — Home and Features implementation brief
 
+> **Implemented (checked 2026-10-16).** Home and Features shipped in `apps/web-hono`
+> (`docs/progress.md`, "Public site: focused Home and a Features page", 2026-10-15), under
+> ADR-0029. The status line below ("not implemented") is stale; read this as the design record.
+
 **Date:** 2026-10-15  
 **Status:** implementation handoff; website changes are not implemented by this document.  
 **Scope:** bounded extension of the existing public website, reusing ADR-0029.  

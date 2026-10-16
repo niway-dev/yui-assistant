@@ -1,91 +1,45 @@
 ---
 title: Invented text
-description: Why a transcription engine writes "Thank you." over a keyboard, what fixed it, and what is still open.
+description: Why a transcription engine writes "Thank you." over a keyboard, what the app does about it today, and what is still open.
 ---
 
-> **Whisper was removed on 2026-09-28 (ADR-0025).** Everything below about it
-> is a measurement of an engine this app no longer runs, kept because it is why
-> the confidence gate exists. The Parakeet halves describe current behaviour.
+An engine can write words that nobody said. In a real stand-up on 2026-09-22,
+**66% of the microphone channel's segments were an invented "Thank you."** (77
+lines out of 116), while the far end, on the system channel, had 3 out of 302.
+The cause was not the far end being clearer. It was the owner typing and tapping
+the desk while listening.
 
-In a real stand-up on 2026-09-22, **66% of the microphone channel's segments
-were an invented "Thank you."** — 77 lines out of 116. The far end, on the
-system channel, had 3 out of 302.
+## How the audio gets wrong first
 
-The cause was not the far end being clearer. It was the owner typing and
-tapping the desk while listening.
+The app's segmenter (`packages/overlay-core/src/vad.ts`) opens a segment after
+**40 ms above an energy threshold**, and a keystroke clears that easily. Energy
+is not speech, so the audio is already wrong before any model sees it.
 
-## Why it happens
+Duration does not separate invented lines from real ones either. The invented
+lines ran from 280 ms to 11.4 s, and in a real interview 34% of _genuine_ segments
+were under a second ("Yes.", "Okay, one second."). A length cutoff was proposed and
+rejected on that evidence. The junk-phrase list also keeps "thanks for watching"
+but deliberately not a bare "thank you", because people say that for real.
 
-Whisper decodes one token at a time with a language-model head, trained on
-subtitles. Handed audio with no phonemes in it, it does what a language model
-does: it produces the most likely subtitle line. "Thank you." and "Thanks for
-watching" are what the internet's subtitles end with.
+## What the app does today: a confidence filter
 
-So the audio has to be wrong before the model is. And it was: the app's
-segmenter opens a segment after **40 ms above an energy threshold**, and a
-keystroke clears that easily.
+The engine is Parakeet, a transducer with no language-model head, so it fails
+milder than Whisper did (a filler word instead of a sentence), but it still
+fails. Its useful property is that it returns a log probability per token, and
+that separates invented text from real speech by an order of magnitude.
 
-Two defences already existed, and neither one could catch it:
+The filter (ADR-0023) is wired in:
 
-- **`no_speech_prob`** (D25) was measured dead: whisper-server reported ~1e-10
-  for silence and for speech alike. It was removed from the filter on
-  2026-10-07, once no engine produced it (ADR-0023, amendment).
-- **The junk-phrase list** has "thanks for watching", deliberately not a bare
-  "thank you" — people say that for real, and deleting it would lose real
-  gratitude to save a keyboard.
+1. `parseSherpaResult` (`apps/desktop/src/main/transcription/sherpa-transcription.ts`)
+   reads `ys_log_probs` and averages it over every token.
+2. `packages/overlay-core/src/transcript-filter.ts` drops a segment whose mean falls
+   below **-0.3**. `DEFAULT_TRANSCRIPT_FILTER_CONFIG.meanTokenLogProbThreshold` is
+   that constant.
+3. A segment that arrives without the field passes through untouched. Absent means
+   "no opinion", never zero.
 
-Duration does not separate them either. The invented lines ran from 280 ms to
-11.4 s, and in a real interview 34% of _genuine_ segments were under a second
-("Yes.", "Okay, one second."). A length cutoff was proposed and rejected on
-that evidence.
-
-## What fixed it: a speech gate
-
-whisper.cpp ships Silero VAD — a small neural model that answers "is this a
-human voice", not "is this loud". The app now starts whisper-server with
-`--vad --vad-model ggml-silero-v5.1.2.bin` whenever that 885 KB file is
-installed (ADR-0016).
-
-Measured on synthetic clips — silence, room noise, typing, knocks:
-
-|                                | No gate | With Silero                              |
-| ------------------------------ | ------- | ---------------------------------------- |
-| Noise clips that produced text | 6 of 8  | **0 of 8**                               |
-| Real phrases lost              | 0       | **0**, including "Okay." at 4% amplitude |
-| Time spent on a noise clip     | ~1.05 s | **~0.53 s**                              |
-
-And then in a real call, with the owner deliberately typing and knocking:
-
-| Channel           | Before          | After            |
-| ----------------- | --------------- | ---------------- |
-| `me` (microphone) | 77 of 116 (66%) | **1 of 47 (2%)** |
-| `them` (system)   | 3 of 302 (1%)   | 0 of 60          |
-
-`v5.1.2` is pinned rather than the newer `v6.2.0`, which dropped a very quiet
-"Okay." that v5 kept.
-
-## The gate is not the model's virtue
-
-A different engine fails differently, not never. Parakeet, a transducer with no
-language-model head, was given the same eight clips with **no VAD at all**:
-
-| Clip             | Whisper, no gate | Parakeet, no gate |
-| ---------------- | ---------------- | ----------------- |
-| 1 s silence      | "Thank you."     | _(empty)_         |
-| Quiet noise      | "Thank you."     | "Uh"              |
-| 0.5 s typing     | "Thank you."     | "Okay."           |
-| Single knock     | "Thank you."     | "Okay."           |
-| 2 s / 6 s typing | "."              | _(empty)_         |
-
-Four of eight still produce something. The failure is milder — a filler word
-instead of a sentence — but "Okay." from a keyboard is a word the reasoning
-model would treat as agreement. **A speech gate stays worth having whatever
-the engine.**
-
-## The signal that is still unused
-
-Parakeet returns a log probability per token, and it separates invented text
-from real speech by an order of magnitude:
+The measurements it rests on (Parakeet v2, twelve clips; illustrative of the gap,
+not a calibration):
 
 | Input              | Text    | Mean log prob |
 | ------------------ | ------- | ------------- |
@@ -97,53 +51,69 @@ from real speech by an order of magnitude:
 | Real "Not yet."    | correct | -0.014        |
 | Real 10 s sentence | correct | -0.047        |
 
-Everything invented sits below -0.45; everything real above -0.10. A threshold
-near -0.3 would drop all four fillers without touching a real answer — the
-confidence rule D25 wanted and could never have. It is twelve samples, so it is
-a lever to measure, not a constant to ship.
+Everything invented sits below -0.45, everything real above -0.10, so -0.3 sits in
+the gap with roughly 3x headroom on each side.
 
-## The signal is now the gate
+This is the speech gate for the Parakeet path, and not by choice of preference:
+the sherpa-onnx offline websocket server has no VAD option at all, and the
+project ships Silero only in file-in/file-out demo binaries. The alternatives
+(a process launch per segment, or a second sidecar) were rejected against a signal
+already in every reply.
 
-That lever is wired up (ADR-0023): `parseSherpaResult` reads `ys_log_probs`,
-averages it over every token, and `transcript-filter.ts` drops a Parakeet
-segment whose mean falls below **-0.3**. Whisper segments arrive with the field
-absent and pass through untouched — absent is "no opinion", never zero.
+The same file also drops bracketed tags such as `[BLANK_AUDIO]` and a list of
+known junk phrases ("thanks for watching", "please subscribe", and similar).
+Every drop is logged as `transcription.segmentDropped` with its reason
+(`low-token-confidence`, `bracketed-tag` or `junk-phrase`), the score, and only the
+character count of the text, never the text itself.
 
-This replaces Silero _for the Parakeet path only_, and not by choice: the
-sherpa-onnx offline websocket server has no VAD option at all, and the project
-ships Silero only in file-in/file-out demo binaries. The alternatives were a
-process launch per segment or a second sidecar, against a signal already in
-every reply.
+### What is verified, and what is not
 
-Verified end-to-end on an Apple M4 Pro, through the app's own port and filter:
+- **Keep side, verified end-to-end** on an Apple M4 Pro through the app's own port
+  and filter, on the v3 checkpoint: English reference speech scored -0.0152,
+  Spanish -0.0720. Both kept.
+- **Drop side is not verified end-to-end.** Synthetic silence, noise and
+  keystrokes produced empty replies rather than fillers, so only unit tests
+  exercise the drop, using the measured numbers above rather than live audio.
+  Reproducing "Okay." from a keyboard needs real recordings.
+- **The margin is language-dependent.** Real Spanish scored -0.0720 against
+  English's -0.0152: still about 4x clear of the threshold, but not 20x. A
+  threshold tuned on English is tighter for Spanish than it looks.
+- **Twelve clips is not a calibration.** The `transcription.segmentDropped` log is
+  how the real one gets built, and `tools/stt-bench/gate-report.ts` measures false
+  drops on Spanish speech corpora. The transcription-reliability spec (D11)
+  forbids moving the threshold until that is measured.
 
-| Clip                                       | Mean log prob | Verdict                        |
-| ------------------------------------------ | ------------- | ------------------------------ |
-| English reference speech                   | -0.0152       | kept                           |
-| Spanish reference speech                   | -0.0720       | kept                           |
-| Silence, quiet noise, synthetic keystrokes | —             | empty reply, nothing to filter |
+A speech gate stays worth having whatever the engine: Parakeet, given the same
+eight synthetic noise clips with no gate at all, still produced something on four
+of them (a filler such as "Okay." or "Uh"). "Okay." from a keyboard is a word the
+reasoning model would treat as agreement.
 
-**The drop half is not verified end-to-end.** Synthetic non-speech produced
-empty replies rather than fillers, so only the unit tests exercise the drop, and
-they use the measured numbers above rather than live audio. Reproducing "Okay."
-from a keyboard needs the real recordings.
+## History
 
-One finding worth carrying into calibration: real Spanish scored **-0.0720
-against English's -0.0152** — still 4× clear of the threshold, but not 20×. If
-that holds, the margin is language-dependent, and a threshold tuned on English
-is tighter for Spanish than it looks.
+Until ADR-0025 the engine was Whisper, a language-model decoder trained on
+subtitles. Handed audio with no phonemes it produces the most likely subtitle
+line, which is why "Thank you." and "Thanks for watching" appeared. Two defences
+existed and neither caught it: `no_speech_prob` (D25) was measured dead, because
+whisper-server reported about 1e-10 for silence and speech alike, and was removed
+on 2026-10-07; and the junk-phrase list.
 
-Every drop is logged as `transcription.segmentDropped` with its reason and
-score, and only the character count of the text. Twelve clips is not a
-calibration; the log is how the real one gets built.
+The fix then was a Silero VAD speech gate inside whisper-server (ADR-0016,
+now retired). On synthetic clips it took noise clips that produced text from 6 of
+8 to 0 of 8 with no real phrase lost, and in a real call it took the microphone
+channel from 77 of 116 invented segments (66%) to 1 of 47 (2%). `v5.1.2` was
+pinned rather than `v6.2.0`, which dropped a very quiet "Okay." that v5 kept. When
+Whisper was removed (ADR-0025) that gate went with it, and the confidence filter
+above took over.
 
 ## Where this is written down
 
-- `docs/adr/0016-silero-vad-gate-in-whisper-server.md` — the decision, what was
-  rejected, and what would reopen it.
-- `docs/learning/2026-09-22-silero-vad-gate.md` — the measurement and its
-  limits.
+- `docs/adr/0023-per-token-confidence-filter.md` — the current gate, why a Silero
+  sidecar was rejected for Parakeet, and what would reopen it.
+- `docs/adr/0025-one-transcription-engine.md` — the removal of Whisper.
+- `docs/adr/0016-silero-vad-gate-in-whisper-server.md` — the retired Whisper-era
+  gate.
+- `docs/learning/2026-09-22-silero-vad-gate.md` — that gate's measurement and limits.
 - `docs/learning/2026-09-21-transcription-quality-baseline.md` — the original
   root-cause measurement, including why a duration cutoff was rejected.
-- `docs/adr/0023-per-token-confidence-filter.md` — the confidence gate, why a
-  Silero sidecar was rejected for Parakeet, and what would reopen it.
+- `docs/learning/2026-09-22-streaming-stt-spike.md` — the per-token confidence
+  numbers.

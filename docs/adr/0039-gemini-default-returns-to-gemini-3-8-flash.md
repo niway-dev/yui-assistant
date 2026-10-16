@@ -1,7 +1,10 @@
 # ADR 0039 — The Gemini default returns to `gemini-3.8-flash`, with Flash-Lite as its only fallback
 
-- **Status:** proposed (2026-10-13). Owner decision, recorded by the spec
-  `docs/specs/2026-10-13-thinking-models-and-timing.md` (D2). Not implemented (spec PR 1).
+- **Status:** accepted (2026-10-13). Owner decision, recorded by the spec
+  `docs/specs/2026-10-13-thinking-models-and-timing.md` (D2). Implemented: `DEFAULT_GEMINI_MODEL_ID =
+"gemini-3.8-flash"` and `GEMINI_FALLBACK_MODEL_IDS = ["gemini-3.5-flash-lite"]` in
+  `packages/overlay-core/src/reasoning-selection.ts` (commit `88667bf`). Live Test of
+  `gemini-3.8-flash` not yet run.
 - **Date:** 2026-10-13
 - **Amends:** ADR-0026, its 2026-09-29 amendment (default `gemini-3.5-flash`) and its 2026-09-30
   and 2026-10-05 amendments (the chain `3.5-flash → 3.5-flash-lite → 3.6-flash`).

@@ -1,6 +1,10 @@
 # Design tokens package (`@invisible-assistant/tokens`) — design
 
-> **Status: in progress** (2026-07-13). One typed TS source of truth for the
+> **Status: PR1 built; PR2 and PR3 not built** (checked 2026-10-16). `packages/tokens`
+> exists (generator, drift and parity tests) and `apps/desktop` consumes it
+> (`apps/desktop/src/renderer/src/assets/base.css`, `theme.css`). `packages/web-ui` does not
+> import it (PR2 not done) and there is no `apps/mobile` (PR3 is moot). Original status line:
+> in progress (2026-07-13). One typed TS source of truth for the
 > design tokens, generating the CSS custom properties that feed web-ui's shadcn
 > theme, and (later) a TS theme object for the React Native mobile app.
 > Adapted from the `@kaipu/tokens` pattern; the template's extra platform is

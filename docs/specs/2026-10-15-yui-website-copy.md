@@ -1,5 +1,11 @@
 # Yui website — page copy and placement
 
+> **Shipped (checked 2026-10-16).** The Home and Features pages built from this copy are live in
+> `apps/web-hono` (`src/routes/en.tsx`, `es.tsx`, `en_.features.tsx`, `es_.features.tsx`,
+> `features.tsx`; `docs/progress.md`, "Public site: focused Home and a Features page"). The status
+> line below ("proposed copy... not published") is stale; the copy in the routes may have drifted
+> from this document since.
+
 **Date:** 2026-10-15  
 **Status:** proposed copy, ready for implementation review; not published.  
 **Companion:** [Implementation brief](2026-10-15-yui-website-implementation-brief.md).

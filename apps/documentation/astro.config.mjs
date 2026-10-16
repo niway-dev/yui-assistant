@@ -18,11 +18,26 @@ export default defineConfig({
         },
         {
           // The overlay product. Everything below this entry is the Hono
-          // pattern this repository was scaffolded from, kept inert by
-          // docs/adr/0003-overlay-stack-and-electron-pin.md.
+          // pattern this repository was scaffolded from. It is unrelated to the
+          // overlay and outside its verify gate; it is no longer kept inert —
+          // ADR-0029 (apps/web-hono serves the landing site) superseded that
+          // clause of docs/adr/0003-overlay-stack-and-electron-pin.md.
           label: "Desktop overlay",
           items: [
             { slug: "desktop" },
+            {
+              label: "App flow",
+              items: [
+                { slug: "desktop/flow" },
+                { slug: "desktop/flow/onboarding" },
+                { slug: "desktop/flow/home" },
+                { slug: "desktop/flow/profiles" },
+                { slug: "desktop/flow/live-session" },
+                { slug: "desktop/flow/panel" },
+                { slug: "desktop/flow/ending-a-session" },
+                { slug: "desktop/flow/settings" },
+              ],
+            },
             { slug: "desktop/setting-up-a-machine" },
             { slug: "desktop/transcription-pipeline" },
             { slug: "desktop/invented-text" },

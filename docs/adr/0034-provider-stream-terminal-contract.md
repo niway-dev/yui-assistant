@@ -1,6 +1,7 @@
 # ADR 0034 — The provider stream says which model answered, and how it ended
 
-- **Status:** proposed (2026-10-13). **Not implemented** on `origin/main` (337c062).
+- **Status:** accepted; implemented (answer-stream reliability PRs, see `docs/progress.md`).
+  Not verified live. The "currently" wording in Context is the pre-change state (337c062).
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-answer-stream-reliability.md` (items D1, D2, D3, D8).
 - **Amends:** `ProviderPort` in `packages/overlay-core/src/provider-port.ts`;

@@ -1,5 +1,12 @@
 # Phase 11 (local models) — research findings
 
+> **Historical (checked 2026-10-16). This research is not a description of the app.** Open
+> decision O1 is closed (ADR-0012), engines ship inside the app (ADR-0024), and Whisper was removed
+> in favour of Parakeet (ADR-0025, ADR-0022). The Whisper findings below no longer apply; the local
+> LLM findings fed ADR-0014 and ADR-0015. Current description:
+> `apps/documentation/src/content/docs/desktop/transcription-engines.mdx` and
+> `transcription-pipeline.mdx`. The "not yet closed" and "nothing implemented" lines below are stale.
+
 > **Status: research, not yet an approved design** (2026-09-04). This document
 > captures verified findings from a brainstorming session on Phase 11 (local
 > Whisper transcription + local LLM reasoning). Open decision O1 (native

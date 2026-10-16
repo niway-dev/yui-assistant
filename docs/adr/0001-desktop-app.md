@@ -1,6 +1,8 @@
 # ADR 0001 — A local-first Electron app in the template
 
-- **Status:** accepted
+- **Status:** accepted; the Electron, local-first and devDependencies decisions are implemented.
+  The Todo, SQLite and template-customizer parts did not survive (see the 2026-10-16 amendment).
+- **Amended by:** ADR-0003 (Phase 1 deleted the Todo example)
 - **Date:** 2026-09-03
 - **Applies to:** `apps/desktop/`, `packages/tokens`, `scripts/customize.ts`
 
@@ -110,3 +112,19 @@ Specifically:
   (which would remove the main caveat in `database.ts`).
 - **The desktop app needing an account**, which turns the `LOCAL_USER_ID` constant
   into a real identity and pulls `infra-auth` back into this pattern.
+
+## Amendment (2026-10-16): what survived of the template-era decisions
+
+Checked against the code on this date. Gone: `ITodoRepository` and its
+`node:sqlite` adapter (`apps/desktop/src/main/infrastructure/` now holds only
+`settings-store.ts`, `pinned-user-data.ts` and `quit-with-dev-parent.ts`; nothing
+in `apps/desktop/src` or its `package.json` mentions SQLite), the Todo renderer
+feature, and the root `scripts/customize.ts` (the repository has no root
+`scripts/` directory). Phase 1 removed the Todo example (ADR-0003).
+
+Still true: Electron scaffolded fresh and pinned exactly (`44.1.1`), workspace
+packages kept as `devDependencies` so they are bundled into `out/` and the
+raw-TypeScript packages are never `require`d at runtime, the
+`electron-builder.yml` shape, and CSS Modules over the token sheet. The decision
+text above stays as the record of the original template-era choice, including its
+SQLite and `ITodoRepository` parts.

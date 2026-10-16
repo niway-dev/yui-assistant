@@ -3,6 +3,7 @@
 - **Status:** accepted by the product owner (2026-09-26, "solo es usar parakeet
   para todos los lenguajes"); implemented on `wip/ci-pipeline-followups`.
 - **Date:** 2026-09-26
+- **Amended by:** ADR-0025 (decision 4, "Whisper stays for now", is overtaken)
 - **Amends:** ADR-0017, which chose the Parakeet engine on the v2 checkpoint.
 
 ## Context
@@ -141,3 +142,10 @@ clips of clear studio speech.
 Still open, and what would move either decision: the owner's own voice,
 Spanglish, and meeting audio with crosstalk. None of it exists as a fixture yet,
 and no free code-switching corpus exists to substitute for it.
+
+## Amendment (2026-10-16): "Whisper stays for now" is gone
+
+Decision 4 deferred removing Whisper. ADR-0025 made that call, so Parakeet v3 is
+the only engine. The v3 decision itself holds (catalog:
+`apps/desktop/src/shared/models/parakeet-catalog.json`). The benchmark table above
+is the historical comparison, not a description of current code.

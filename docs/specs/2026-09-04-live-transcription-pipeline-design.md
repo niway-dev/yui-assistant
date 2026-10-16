@@ -1,5 +1,17 @@
 # Live transcription pipeline — design
 
+> **Superseded in its engine and process model (checked 2026-10-16). Do not read this as the
+> current pipeline.** The Whisper path below (`whisper-server`, `whisper-server-transcription.ts`,
+> `whisper-process.ts`, the Silero gate inside whisper-server) no longer exists in the code:
+> ADR-0025 removed Whisper and retired ADR-0016, ADR-0017's two engines collapsed to Parakeet via
+> sherpa (`apps/desktop/src/main/transcription/sherpa-process.ts`, `sherpa-transcription.ts`),
+> ADR-0024 bundles the engine in the app, ADR-0023 gives it its own confidence gate, and
+> ADR-0035 / ADR-0036 / ADR-0037 now own health, engine supervision inside a session run and lost
+> audio as a transcript gap. The audio-to-`ME`/`THEM` bubble flow and the queue and settle ideas
+> survive in changed form. Current description:
+> `apps/documentation/src/content/docs/desktop/transcription-pipeline.mdx` (and the app-flow pages
+> under `desktop/flow/`).
+
 > **Status: proposed design, review round 1 applied** (2026-09-04). This is
 > the piece neither `2026-09-04-local-models-research.md` (runtime
 > investigation) nor `2026-09-04-guided-transcription-setup-roadmap.md`

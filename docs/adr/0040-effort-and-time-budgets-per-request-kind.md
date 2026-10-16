@@ -1,7 +1,9 @@
 # ADR 0040 — Effort and time budgets are set per request kind, and inner budgets always fit inside outer deadlines
 
-- **Status:** proposed (2026-10-13). Recorded by the spec
-  `docs/specs/2026-10-13-thinking-models-and-timing.md` (D3, D4, D5). Not implemented (spec PR 4).
+- **Status:** proposed; **not implemented** as of 2026-10-16. Recorded by the spec
+  `docs/specs/2026-10-13-thinking-models-and-timing.md` (D3, D4, D5). The code still has
+  Explain at `reasoningEffort: "medium"` in `apps/desktop/src/main/ai/ask-session.ts`, the
+  old constants in `apps/desktop/src/main/ai/ask-deadlines.ts`, and no per-kind table (spec PR 4).
   The numbers are starting values. The spec's live measurement sets the final ones.
 - **Date:** 2026-10-13
 - **Amends:** ADR-0026's 2026-10-01 amendment (Explain at `medium`, recaps and digests at the

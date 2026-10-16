@@ -1,7 +1,8 @@
 # ADR-0013 — Structured local logging, and telemetry that is off until asked for
 
 **Date:** 2026-09-12
-**Status:** accepted (block A implemented; block B pending — see Consequences)
+**Status:** accepted; block A (local logging) implemented, block B (opt-in telemetry)
+**not implemented** as of 2026-10-16
 
 ## Context
 
@@ -110,3 +111,12 @@ and per-event sampling.
   the numbers but not the shape.
 - A support workflow where asking a person to attach a file proves unworkable,
   which would reopen decision 3 — with consent, never without it.
+
+## Amendment (2026-10-16): implementation status of the two blocks
+
+Block A is in the code: `apps/desktop/src/main/observability/` holds `log.ts`,
+`file-sink.ts`, `redact.ts` and `install.ts`, each with tests. Block B is not: a
+search of `apps/desktop/src` and `apps/desktop/package.json` finds no PostHog
+dependency, no `telemetryEnabled` setting, no `deviceId` and no crash-reporting
+integration. Nothing in the app sends telemetry today, so "off until asked for"
+holds only because the feature does not exist yet.

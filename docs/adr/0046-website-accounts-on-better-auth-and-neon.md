@@ -1,6 +1,6 @@
 # ADR 0046 — Website accounts on better-auth and Neon
 
-- **Status:** accepted; implemented in the PR that adds this file (`feat/account-backend`).
+- **Status:** accepted; implemented (`feat/account-backend`).
   Billing is **not** implemented — see Non-goals.
 - **Date:** 2026-10-16
 - **Builds on:** ADR-0029 (`apps/web-hono` is the web product's home, `apps/server-hono` its

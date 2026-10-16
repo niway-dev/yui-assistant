@@ -1,0 +1,185 @@
+---
+title: Settings, shortcuts and permissions
+description: Every Settings control by group — General, Capture, Transcription, Reasoning, Permissions, Shortcuts — the Shortcuts page, the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
+---
+
+Settings is where the **defaults for new calls** live and where credentials,
+model downloads and the two debug toggles are managed. Everything it writes
+goes through main (`settings:update`, `credentials:*`, `shortcuts:update`), and
+the renderer shows what main returned (ADR-0018). See
+[What the app remembers](/desktop/settings-and-memory/) for the ownership
+model.
+
+## Entry points
+
+- Sidebar → "Settings"; sidebar → "Shortcuts" (the same shortcuts section on its
+  own page, `features/shortcuts/shortcuts-page.tsx`).
+- Home → "Change defaults" (Settings), "Add a key" (Settings › Reasoning with
+  that provider's key row focused), "Fix in setup" (the wizard).
+- The rail's health notice "Open settings" / "Download the model" and the
+  protection-off block's "Open Settings" bring the base app forward during a
+  session.
+
+## Layout
+
+`features/settings/settings-page.tsx`, `SettingsPage`: a left group nav
+("Settings sections") and one group at a time. Each row is a label, a hint and a
+control.
+
+### General — "Settings" / "Preferences are stored on this device."
+
+| Row                               | Hint                                                                                                                                                                                                                     | Control                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| "Guided setup"                    | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."       | "Run setup again" → the wizard in replay mode                                                                  |
+| "Language"                        | "Applies to the window and the tray menu."                                                                                                                                                                               | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
+| "Theme"                           | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                            | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
+| "Click-through"                   | "Mouse clicks pass through the window to whatever is behind it. If you turn this on from here, use the Toggle click-through shortcut below to turn it back off — the checkbox itself becomes unclickable while it's on." | Checkbox (live window state, not persisted)                                                                    |
+| "Show overlay in screen captures" | "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app."                               | Checkbox (ADR-0008; applies to every window at once; never persisted)                                          |
+
+### Capture — "Live capture"
+
+| Row               | Hint                                                                                                  | Control                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| "Audio mode"      | "Which channel(s) to capture. This is a preference only — it never implies a permission was granted." | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both") |
+| "Capture display" | "Chosen here, never asked again when a session starts."                                               | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary)  |
+
+The saved microphone (`settings.microphoneDeviceId`) is set only in the wizard's
+Get ready stage; Settings has no row for it.
+
+### Transcription — "Transcription mode" / "How speech becomes text during a session."
+
+| Row             | Hint                                                                           | Control                                                                    |
+| --------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| "Transcription" | "The local model runs on this machine. Gemini Live is planned, not built yet." | Select: "Local model (Parakeet)", "Gemini Live (not built yet)" (disabled) |
+
+Then the **"Transcription engine"** section (`transcription-engine-section.tsx`):
+"Which local engine new sessions start with. Home can override it for one
+session.", "New sessions start with: \{engine\}", the Parakeet row with language
+coverage ("25 languages"), "Not on this machine yet — download the model
+below." when the checkpoint is missing, and the shared download panel
+("Download", "Cancel", "\{received\} of \{total\}", "Needs \{needed\} · \{free\}
+free", "The download did not match its checksum and was discarded.",
+"Downloads pause while a session is running.", "The local engine is missing.
+Run bun run setup:local from the repository root to install it.").
+
+### Reasoning — "Reasoning" / "Which engine answers, plus the credential a cloud call needs."
+
+| Row                                                       | Hint                                                                                                                              | Control                                                                                                                                                                                                                                                          |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Reasoning"                                               | "A confidential profile always reasons locally, regardless of this preference — and refuses to run until a local model is ready." | Select: "Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)", "This Mac" (`settings.reasoningMode`, default `local-llama`)                                                                                                                                    |
+| "Recap engine"                                            | "Manual recaps run on this engine. Local costs no tokens."                                                                        | Same four options (`settings.recapReasoningMode`, default `local-llama`)                                                                                                                                                                                         |
+| "Gemini API key" / "OpenAI API key" / "Anthropic API key" | "Stored encrypted on this device. Sent only to Google/OpenAI/Anthropic when you test the key or ask a question."                  | `ApiKeyRow`: "Paste your API key", "Save", "Remove", "Test" → "Testing…" then "Works · \{model\}" or the provider's friendly error; status "Set" / "Not set"; a fallback-model warning "\{model\} is busy right now. It is only used when the main model fails." |
+
+Then the **"Language model"** section (`language-model-section.tsx`): "Answers
+your questions from what you gave it — runs on this machine, once a model is
+downloaded.", "Next session reasons with: \{model\}", one row per catalog entry
+with tier ("Light — for 8 GB Macs", "Balanced — for 16 GB or more", "Heavy —
+for 24 GB or more; about twice as slow as Balanced"), languages, "On this
+machine" / "Not downloaded" / "Size not verified yet", "Use \{model\} next
+session", the download panel, and "Selection pauses while a session is
+running." Unlike Home, "This Mac" stays selectable here even when no model is
+ready: an Ask then gets an honest refusal rather than a greyed option.
+
+The default local model is `qwen3.5-4b-instruct`
+(`DEFAULT_LLM_MODEL_ID`, `shared/models/llm-catalog.ts`); verified entries are
+Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Keys are tested with one minimal real
+call; the key itself never crosses back to the renderer.
+
+### Permissions — "Permissions" / "The real, current OS status — not just whether it's enabled here."
+
+Two read-only rows, "Microphone" and "Screen & System Audio Recording", each
+"Granted", "Denied", "Not requested yet" or "Not required on this platform",
+read once on mount. Requesting lives in the wizard (Allow / Open System
+Settings) and in the rail's health action.
+
+### Shortcuts — "Shortcuts" / "Global keyboard shortcuts — they work even while another app has focus."
+
+`features/settings/shortcuts-section.tsx`. One row per action: label,
+description, the current accelerator, a **"Record"** button ("Press a key
+combination…" while recording; the global registrations are suspended during
+recording and re-applied after), and "Not active — this combination may already
+be used by another app." when registration failed. Rebinding goes through
+`shortcuts:update`, which persists and re-registers every shortcut.
+
+## The global shortcuts
+
+`apps/desktop/src/shared/types/shortcuts.ts` (`SHORTCUT_DEFINITIONS`),
+resolved per platform in `main/shortcuts/default-shortcuts.ts`, registered in
+`main/shortcuts/global-shortcuts.ts`, handled in `main/index.ts`
+(`shortcutHandlers`).
+
+| Action                          | macOS default           | Windows/Linux default | Label / what it does                                                                                                                        |
+| ------------------------------- | ----------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `moveWidgetUp` / `Down`         | Cmd+Option+Up / Down    | Ctrl+Up / Down        | "Move overlay up/down" — the rail moves by 10 % of the work area; no-op without a session                                                   |
+| `moveWidgetLeft` / `Right`      | Cmd+Option+Left / Right | Ctrl+Left / Right     | "Move overlay left/right" — the rail switches edge                                                                                          |
+| `toggleClickThrough`            | Cmd+M                   | Ctrl+M                | "Toggle click-through" — rail only, no-op without a session                                                                                 |
+| `captureScreenshot`             | Cmd+Return              | Ctrl+Return           | "Capture screenshot" — during a session runs Analyze screen in the panel; otherwise a manual screenshot (which needs a session to be saved) |
+| `previousAnswer` / `nextAnswer` | Cmd+[ / ]               | Ctrl+[ / ]            | "Previous/Next answer" — focus completed answers in the thread                                                                              |
+| `scrollThreadUp` / `Down`       | Cmd+Shift+Up / Down     | Ctrl+Shift+Up / Down  | "Scroll thread up/down"                                                                                                                     |
+| `togglePanel`                   | Cmd+\                   | Ctrl+\                | "Show or hide the panel" — no-op without a session                                                                                          |
+| `showBaseApp`                   | Cmd+Shift+H             | Ctrl+Shift+H          | "Show the base app" — brings the main window forward without ending the session                                                             |
+| `gatherWindows`                 | Option+Shift+G          | Ctrl+Shift+G          | "Bring the windows here" — rail to the cursor's display, panel re-docked                                                                    |
+| `askAboutTheCall`               | Cmd+Shift+A             | Ctrl+Shift+A          | "Assist me" — "Answers what the other person just asked, from the conversation and your profile."; no-op without a session                  |
+
+Rules: every accelerator is persisted in `settings.json`, defaults included; a
+stored value equal to a retired default (the old macOS `Option+Arrow` moves) is
+upgraded to the current one; a corrupt value falls back per action, not for the
+whole set; a registration can fail when another app owns the chord, and the UI
+says so. There is no shortcut for Start or End session, on purpose. Emergency
+erase is not bindable (ADR-0009).
+
+## Permissions, end to end
+
+`main/permissions/permissions.ts`, `permission-status.ts`,
+`system-settings-panes.ts`; renderer hook
+`features/onboarding/use-permission-statuses.ts` (re-reads on window focus).
+
+Two kinds — **microphone** and **screen** (which on macOS is "Screen & System
+Audio Recording" and gates both screenshots and call audio, ADR-0011) — with
+four states: `granted`, `denied`, `not-determined` (macOS only: never asked),
+`unavailable` (reserved). The status is always the OS's re-read answer, never
+an assumed outcome of a request.
+
+Where it shows: the sidebar footer dot ("Mic and screen granted" /
+"Permissions missing"), the wizard's Get ready rows, Settings › Permissions,
+Home's Start gate ("Microphone permission is missing", "Screen & System Audio
+Recording permission is missing"), and the rail's health reason
+"permission-denied" with "Open permissions".
+
+Requesting: "Allow" prompts only when the OS still can (`not-determined`);
+otherwise, and after any prompt that did not end in `granted`, it deep-links
+the System Settings pane. On macOS a Screen Recording grant applies on the next
+launch; the wizard says so.
+
+## Data
+
+| Setting                  | Default                   | Written by                                                    |
+| ------------------------ | ------------------------- | ------------------------------------------------------------- |
+| `locale`                 | the OS locale, normalised | Settings, tray                                                |
+| `theme`                  | `system`                  | Settings                                                      |
+| `shortcuts`              | per-platform table above  | Shortcuts section/page                                        |
+| `audioMode`              | `both`                    | Settings, wizard, Home                                        |
+| `captureDisplayId`       | `null` (primary)          | Settings, Home                                                |
+| `microphoneDeviceId`     | `null` (system default)   | wizard                                                        |
+| `hasCompletedOnboarding` | `false`                   | wizard ("Set up later" or any final action)                   |
+| `setupVersion`           | `0`                       | wizard's final actions only                                   |
+| `transcriptionMode`      | `local-parakeet`          | Settings, wizard, Home (a stored `local-whisper` is migrated) |
+| `reasoningMode`          | `local-llama`             | Settings, wizard, Home                                        |
+| `localReasoningModelId`  | `qwen3.5-4b-instruct`     | Settings, wizard, Home                                        |
+| `recapReasoningMode`     | `local-llama`             | Settings                                                      |
+
+`settings.json` is written atomically (write-then-rename); a corrupt file falls
+back to defaults per field and heals on the next write. Credentials live in
+`credentials.json`, encrypted. The capture-visible override and click-through
+are live window state and are never written anywhere.
+
+## Platform notes
+
+| Behaviour                                          | Mechanism today                                                                                                                                                              | Porting note                                                                                                         |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Global shortcuts and the recorder                  | `globalShortcut.register` with Electron accelerator strings; the recorder uses TanStack hotkeys (ADR-0010) and suspends registrations while listening                        | Windows `RegisterHotKey`; iOS has no global shortcuts, so this whole section would be reduced to in-app key commands |
+| Permission status and prompts                      | `systemPreferences.getMediaAccessStatus` / `askForMediaAccess`; `desktopCapturer.getSources` as the screen prompt; `shell.openExternal` on `x-apple.systempreferences:` URLs | Native permission APIs; the "always re-read, never assume" rule is the product requirement                           |
+| Theme follows the OS chrome only                   | `nativeTheme` driven by `settings.theme`; the overlay surfaces are dark by design                                                                                            | Keep the overlay dark; the Light option is deliberately disabled                                                     |
+| Capture-visible override applies to every window   | `setContentProtection(false)` on all four windows via `registerOverlayIpc`'s `protectedWindows`                                                                              | Windows `WDA_NONE` on every window; iOS has no equivalent to toggle                                                  |
+| Keys encrypted at rest                             | `safeStorage.encryptString` → `credentials.json`                                                                                                                             | Keychain / DPAPI / iOS Keychain                                                                                      |
+| Model downloads with disk-space check and checksum | `main/transcription/parakeet-download.ts`, `main/transcription/model-download.ts`, `main/models/disk-space.ts`                                                               | Any downloader; keep "all files or none", resumable partials, verify before use, never overwrite a model in use      |

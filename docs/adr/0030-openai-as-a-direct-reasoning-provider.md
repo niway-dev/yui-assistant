@@ -3,6 +3,7 @@
 - **Status:** accepted by the product owner (2026-10-05). Implemented on branch
   `feat/openai-provider`; not yet exercised against the live OpenAI API.
 - **Date:** 2026-10-05
+- **Amended by:** the 2026-10-16 amendment below (default model).
 - **Amends:** D14's reasoning axis (`gemini | local-llama` becomes
   `gemini | openai | local-llama`).
 
@@ -75,3 +76,12 @@ openai".
 - The owner's preference for OpenAI's style changes, or another provider's
   conversational quality clearly overtakes it.
 - TanStack AI's OpenAI adapter falls behind OpenAI's API in a way this app needs.
+
+## Amendment (2026-10-16): the default model is `gpt-6.1-sol`
+
+Decision 2 above names `gpt-6-sol`. Since 2026-10-13 (commit `88667bf`, recorded
+in `docs/progress.md` as an owner answer) the code default is `gpt-6.1-sol`,
+with `gpt-6-luna` still the fallback: `DEFAULT_OPENAI_MODEL_ID` and
+`OPENAI_FALLBACK_MODEL_IDS` in `packages/overlay-core/src/reasoning-selection.ts`.
+The rest of the decision is unchanged. A live Test of `gpt-6.1-sol` has not been
+run.

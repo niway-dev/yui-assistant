@@ -1,8 +1,12 @@
 # ADR 0031 — Anthropic is a third cloud reasoning provider, called directly
 
-- **Status:** proposed for the product owner (2026-10-13). Implemented on branch
-  `feat/anthropic-provider` (stacked on `feat/openai-provider`); unit-tested
-  against fakes only, **not yet exercised against the live Anthropic API**.
+- **Status:** accepted; implemented (2026-10-13, branch `feat/anthropic-provider`, now
+  on `main`). Default `claude-sonnet-5-5`, fallback `claude-haiku-5-5`
+  (`packages/overlay-core/src/reasoning-selection.ts`); the adapter marks the
+  stable prefix with `cache_control: { type: "ephemeral" }`
+  (`apps/desktop/src/main/ai/anthropic-provider.ts`). Unit-tested against fakes
+  only, **not yet exercised against the live Anthropic API**, and prompt caching
+  has not been verified live.
 - **Date:** 2026-10-13
 - **Amends:** ADR-0030's non-goal "Any other provider", and D14's reasoning axis
   (`gemini | openai | local-llama` becomes `gemini | openai | anthropic |

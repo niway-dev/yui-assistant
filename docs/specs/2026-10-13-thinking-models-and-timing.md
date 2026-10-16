@@ -1,6 +1,11 @@
 # Thinking models and timing: effort, model chains, time budgets, usage and caching
 
-- **Status:** proposed (design only, no code). Written against `origin/main` at `337c062`.
+- **Status:** partly built. PRs 1, 2, 3, 5 and 6 are built (`docs/progress.md`, "Thinking models,
+  PR 1" to "PR 6": Gemini chain and effort, thought signatures, billed-total usage, key tests,
+  spending caps not retried). **Not built:** PR 4 (the `REQUEST_TIMING` table and per-kind
+  effort and time budgets, ADR-0040, still proposed; `REQUEST_TIMING` is absent from the code) and
+  PR 7 (live tuning). Original status: proposed (design only, no code). Written against
+  `origin/main` at `337c062`.
 - **Date:** 2026-10-13
 - **Sibling specs:** `2026-10-13-answer-stream-reliability.md` owns the stream itself — abort
   propagation, the terminal-event guarantee, empty answers and the recorded/served model. This spec

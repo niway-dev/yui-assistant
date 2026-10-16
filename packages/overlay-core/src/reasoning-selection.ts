@@ -128,7 +128,7 @@ export const DEFAULT_REASONING_MODE: ReasoningMode = "local-llama";
  * `thinkingConfig.thinkingBudget`. See `verify-gemini-key.ts`.
  *
  * Decision record: `docs/adr/0039-gemini-default-returns-to-gemini-3-8-flash.md`
- * (amends ADR-0026; on the specs branch, PR #102).
+ * (amends ADR-0026).
  */
 export const DEFAULT_GEMINI_MODEL_ID = "gemini-3.8-flash";
 

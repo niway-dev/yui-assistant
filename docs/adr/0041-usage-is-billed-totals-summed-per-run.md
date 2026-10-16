@@ -1,7 +1,10 @@
 # ADR 0041 — Recorded token usage means billed totals, summed over the whole run
 
-- **Status:** proposed (2026-10-13). Recorded by the spec
-  `docs/specs/2026-10-13-thinking-models-and-timing.md` (D6, D7). Not implemented (spec PR 3).
+- **Status:** accepted; implemented. Recorded by the spec
+  `docs/specs/2026-10-13-thinking-models-and-timing.md` (D6, D7). `ProviderUsage` now has
+  `cacheWriteTokens`, `reasoningTokens` and `turns` (`packages/overlay-core/src/provider-port.ts`),
+  and Anthropic usage is summed in `apps/desktop/src/main/ai/anthropic-usage.ts`. The
+  per-provider caching check that amends ADR-0007 is still **unverified** live.
 - **Date:** 2026-10-13
 - **Amends:** ADR-0007's verification procedure (now per provider, with current minimums and cache
   writes); ADR-0031 decision 5 ("the adapter reports cache reads as `cachedTokens`, which the app

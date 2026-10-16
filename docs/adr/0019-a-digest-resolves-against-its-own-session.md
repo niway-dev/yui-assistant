@@ -3,6 +3,7 @@
 - **Status:** accepted (2026-09-24, from the owner's report that "el sumarize"
   does not work); implemented on `feat/remembered-session-defaults`.
 - **Date:** 2026-09-24
+- **Amended by:** its own 2026-10-13 section below (a cancelled attempt is given back)
 
 ## Context
 
@@ -147,3 +148,12 @@ for ever. And a provider resolver that throws is recorded as a failed attempt.
   ran — for example a cheap local model for live answers and a stronger cloud
   one for the written summary. That is a real product idea, and it is the case
   where the dedicated setting this ADR rejected becomes the right answer.
+
+## Amendment (2026-10-16): the 2026-10-13 amendment is in the code
+
+Checked in `packages/overlay-core/src/digest.ts`. When an attempt fails with
+`ProviderCancelledError` and no deadline fired (`timedOut === null`),
+`refundCancelledAttempt` restores the pre-attempt mark. The deadline and
+cancellation outcomes are distinct messages (`DIGEST_TIMEOUT_MESSAGE`,
+`DIGEST_CANCELLED_MESSAGE`). The launch-time settlement and the bulk-retry guards
+were not individually re-verified.

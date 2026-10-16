@@ -1,6 +1,7 @@
 # ADR 0009 — Drop the emergency-erase shortcut for now
 
-- **Status:** accepted
+- **Status:** accepted; the dropped-erase decision holds. The "six actions" count and the
+  toggle-visibility shortcut are stale (see the 2026-10-16 amendment).
 - **Date:** 2026-09-03
 - **Applies to:** Phase 3's default shortcut set
 - **Blocks:** nothing — this closes a Phase 3 deliverable ("a decision on the
@@ -91,3 +92,16 @@ meaningfully redesigned:
   9 — if that happens, scope it explicitly as new, reasoned work (most
   likely just the existing toggle-visibility shortcut, which already
   exists), not a resurrection of the old app's unsettled flow.
+
+## Amendment (2026-10-16): the shortcut set grew; toggle visibility is retired
+
+The "six actions" count describes Phase 3 only. `SHORTCUT_ACTIONS` in
+`apps/desktop/src/shared/types/shortcuts.ts` now lists 14: `moveWidgetUp`,
+`moveWidgetDown`, `moveWidgetLeft`, `moveWidgetRight`, `toggleClickThrough`,
+`captureScreenshot`, `previousAnswer`, `nextAnswer`, `scrollThreadUp`,
+`scrollThreadDown`, `togglePanel`, `showBaseApp`, `gatherWindows` and
+`askAboutTheCall`. `toggleVisibility` was retired by the detached-panel work (the
+widget is the session's status light and can no longer be hidden), and
+`moveOverlay*` became `moveWidget*`. Emergency erase is still not bindable, which
+is this ADR's actual decision. The "existing toggle-visibility shortcut" it
+mentions as the nearest panic option therefore no longer exists.

@@ -3,11 +3,6 @@ title: What the app remembers
 description: Which process owns a setting, why the renderer keeps no copy of its own, what a running session freezes, and why the post-session summary used to fail on every session.
 ---
 
-> **Updated 2026-09-28 (ADR-0025).** There is one transcription engine, so
-> Settings no longer has a "Transcription model" section and
-> `transcriptionModelId` is gone from `AppSettings` — a session record written
-> before then still carries one.
-
 Every preference this app stores lives in one file, owned by one process:
 
 ```
@@ -17,21 +12,44 @@ Every preference this app stores lives in one file, owned by one process:
 Nothing is kept in the renderer's `localStorage`, and that is a decision
 rather than an omission (ADR-0018).
 
+## What is stored
+
+The shape is `AppSettings` in `apps/desktop/src/shared/types/settings.ts`; the
+file is read and validated by `main/infrastructure/settings-store.ts`, which falls
+back to a default for any field that is missing or invalid.
+
+| Field                    | Meaning                                                                                                                                                                                                                                                                                                   |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `locale`, `theme`        | Interface language and `system` / `light` / `dark`                                                                                                                                                                                                                                                        |
+| `shortcuts`              | Global shortcuts. Changed only through the `shortcuts:*` IPC, never the generic settings patch                                                                                                                                                                                                            |
+| `audioMode`              | Which channels to capture (default `both`)                                                                                                                                                                                                                                                                |
+| `captureDisplayId`       | The display to capture, or `null` for the primary one                                                                                                                                                                                                                                                     |
+| `microphoneDeviceId`     | A concrete microphone id chosen in the setup wizard, or `null` for the system default. Never a Chromium `default` / `communications` alias. If the device is unplugged at start, capture falls back to the default                                                                                        |
+| `hasCompletedOnboarding` | Whether the first-run flow opens by itself. Re-enterable from Settings regardless                                                                                                                                                                                                                         |
+| `setupVersion`           | The version of the guided setup wizard the person last **saved**; `0` means never. Separate from `hasCompletedOnboarding`, so someone who finished the old permission-only onboarding is not treated as set up. It records saved preferences only, never that a model is downloaded or an engine is ready |
+| `transcriptionMode`      | `local-parakeet` (default). `gemini-live` is a listed value that no engine implements. A stored `local-whisper` is migrated to `local-parakeet` on read (ADR-0025)                                                                                                                                        |
+| `reasoningMode`          | `gemini`, `openai`, `anthropic` or `local-llama` (default `local-llama`). A confidential profile always forces `local-llama`                                                                                                                                                                              |
+| `localReasoningModelId`  | Which `llm-catalog.json` entry local answers use; default is the catalog's first entry, Qwen3.5 4B                                                                                                                                                                                                        |
+| `recapReasoningMode`     | Which mode the manual Recap uses. Defaults to `local-llama`, so a recap never spends cloud tokens unless chosen; a confidential profile is forced local                                                                                                                                                   |
+
+API keys are not in this file; they live in the credentials store
+(`main/ai/credentials-store.ts`).
+
 ## Who owns a setting
 
 The main process does. It is the one that **acts** on these values:
 
-| What it decides           | Who reads it                                 |
-| ------------------------- | -------------------------------------------- |
-| Spawn Whisper or Parakeet | `main/transcription/engines.ts`              |
-| Which provider answers    | `main/ai/reasoning-provider.ts`              |
-| Summarise a past session  | `bootstrap()` — **before any window exists** |
-| Draw the dropdown         | the renderer                                 |
+| What it decides                     | Who reads it                                 |
+| ----------------------------------- | -------------------------------------------- |
+| Which transcription engine to spawn | `main/transcription/engines.ts`              |
+| Which provider answers              | `main/ai/reasoning-provider.ts`              |
+| Summarise a past session            | `bootstrap()` — **before any window exists** |
+| Draw the dropdown                   | the renderer                                 |
 
 Only the last row belongs to the window. A preference kept in the renderer
-would be invisible to every other row — the dropdown would say Parakeet while
-main started Whisper, which is a bug this app has already shipped once and
-fixed.
+would be invisible to every other row — the dropdown would say one engine while
+main started another, which is a bug this app has already shipped once and
+fixed (when there were two engines).
 
 The last-but-one row is the decisive one. `resumePendingDigests()` runs during
 startup, before the first window is created. A process that has to open a
@@ -72,6 +90,18 @@ themselves as what new sessions start with, which stays true.
 
 The profile is the exception — it is chosen per session, every session.
 
+## The Parakeet download panel
+
+The transcription checkpoint is a download, not an install step, and Settings is
+one of two places that manage it (Home is the other). In Settings, the
+Transcription group's engine section lists "Local model (Parakeet)" with its size
+and language coverage. When the four checkpoint files are missing, the option is
+disabled, marked "not installed", and a download panel with progress and cancel appears directly under it. When the engine binary is
+missing, the panel says so rather than offering a download that cannot help. The
+section stays enabled during a session, because a running session has already
+frozen its engine. The download itself runs in main
+(`main/transcription/parakeet-download.ts`), so it keeps going if the window closes.
+
 ## A session still freezes what it runs
 
 Remembering a choice is not the same as letting it change under a running
@@ -86,6 +116,11 @@ session's own record:
   "localReasoningModelId": "qwen3.5-4b-instruct"
 }
 ```
+
+The copy is made by `sessionSettingsFrom` in `main/session/session-manager.ts`,
+alongside `audioMode` and `captureDisplayId`. A new session no longer records a
+`transcriptionModelId` (there is one checkpoint), but records written earlier may
+carry one.
 
 Changing a setting mid-call cannot reach the session already running. That
 guarantee lives in main, so it holds no matter what any window does.

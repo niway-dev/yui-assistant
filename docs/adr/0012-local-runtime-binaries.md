@@ -1,6 +1,8 @@
 # ADR 0012 — Local model runtime binaries: built from pinned upstream sources, distributed later
 
-- **Status:** accepted (2026-09-05, product owner)
+- **Status:** accepted (2026-09-05, product owner); Stage 2 and the Whisper half were
+  overtaken (see the 2026-10-16 amendment).
+- **Amended by:** ADR-0024 (engines ship inside the app); ADR-0025 (Whisper removed)
 - **Date:** 2026-09-05
 - **Closes:** open decision O1 in `docs/execution-plan.md` §8 ("Native binary
   hosting"), which blocks Phase 11.
@@ -85,6 +87,17 @@ ADR only commits that it exists and that Stage 1 must not make it harder
 (hence the versioned layout and the single locator seam).
 
 ## Amendments
+
+- **2026-10-16 — overtaken in two ways.** [ADR-0024](./0024-engines-ship-inside-the-app.md)
+  ships engines inside the signed app (`apps/desktop/electron-builder.yml`
+  `extraResources: engines`, staged by `apps/desktop/scripts/stage-engines.sh`),
+  so "distributed later" is no longer a download.
+  [ADR-0025](./0025-one-transcription-engine.md) removed Whisper entirely: there
+  is no `whisper-server`, and transcription is Parakeet through sherpa. The
+  `scripts/setup-local-runtimes.sh` named below no longer exists; it is replaced
+  by `apps/desktop/scripts/setup-local-llama.sh` and `setup-local-sherpa.sh`,
+  driven by `bun run setup:local` (`apps/desktop/scripts/local-setup.ts`). The
+  llama.cpp half of this ADR still applies.
 
 - **2026-09-27 — Stage 2's shape is decided, and it is not a download.**
   [ADR-0024](./0024-engines-ship-inside-the-app.md) settles what this ADR left

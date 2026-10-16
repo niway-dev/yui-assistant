@@ -1,6 +1,7 @@
 # ADR 0033 — An Ask has exactly one terminal event, sent by main after the record is written
 
-- **Status:** proposed (2026-10-13). **Not implemented** on `origin/main` (337c062).
+- **Status:** accepted; implemented (answer-stream reliability PRs, see `docs/progress.md`).
+  Not verified live. The "On `origin/main`" description in Context is the pre-change state (337c062).
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-answer-stream-reliability.md` (items D5, D6, D7).
 - **Amends:** the order in `ask-session.ts`'s four-step flow (step 2 streams, then
