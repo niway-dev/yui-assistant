@@ -8961,3 +8961,38 @@ Implements §11 of `docs/specs/2026-10-15-meeting-threads-memory-ui-brief.md`
   from the brief: they need their own ADRs first (brief §11.9).
 - A "Change" for the screen-context display inside the wizard: the brief's
   table offers one, the owner's instructions keep it read-only.
+
+## Public site: focused Home and a Features page (2026-10-15)
+
+Implements docs/specs/2026-10-15-yui-website-implementation-brief.md with the
+copy from docs/specs/2026-10-15-yui-website-copy.md, in `apps/web-hono`
+(ADR-0029). Visual reference: the Claude Design files "Yui Website" and
+"Yui Features" (Niway design system, expressive dark layer).
+
+- Home (`/`, `/en`, `/es`) is now: hero with one static illustrative scene,
+  the four-scenario selector (`#use-cases`, WAI-ARIA tabs, interviews by
+  default, only the selected panel mounted), three core capabilities, how it
+  works, the processing/control band, and the closing CTA. The old ten
+  sections, pricing and privacy claims are gone.
+- Features (`/features`, `/en/features`, `/es/features`): six categories with
+  24 capability cards and visible conditions, eight FAQ entries in native
+  `<details>`, closing CTA back to Home's use cases.
+- All six paths are prerendered; `otherLocalePath()` keeps the page (and the
+  current `#section` on click), `landingHead(locale, page)` gives Features its
+  own title, canonical and reciprocal alternates.
+- `DOWNLOAD_URL` is now `null`: no verified public build exists, so every
+  primary CTA reads "See how Yui works" and the closing section says a public
+  download is not available yet. Setting the URL switches all CTAs at once.
+- Styles live in `apps/web-hono/src/styles/landing.css` (`y-` classes, Niway
+  values as `--y-*` properties); the old glow/reveal classes were removed.
+- Copy softened against desktop evidence: C04 (Start lives in the app, pause
+  and resume in the session widget), C18 ("showing the panel": the shortcut
+  toggles it), C19 (answer navigation is shortcut-driven).
+
+### Not proven, to check live
+
+- Lab numbers only (Brave headless, 4x CPU, 150 ms RTT, 1.6 Mbps, local gzip
+  server): Home LCP ≈ 0.63 s and CLS 0.0003, against ≈ 0.66 s and 0.0013
+  before. No field data.
+- Capture protection (FAQ Q7) stays conditional; no capture-tool matrix
+  exists.

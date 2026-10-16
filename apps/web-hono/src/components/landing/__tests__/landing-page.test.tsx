@@ -1,52 +1,100 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { DOWNLOAD_URL } from "@/config";
 import { LandingPage } from "../landing-page";
 
-describe("LandingPage", () => {
-  it("renders exactly one h1 with the English headline, in English", () => {
-    render(<LandingPage locale="en" pathname="/en" />);
+describe("Home", () => {
+  it("renders one h1 in each locale", () => {
+    const { unmount } = render(<LandingPage locale="en" pathname="/en" />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find the words.");
+    unmount();
 
-    const headings = screen.getAllByRole("heading", { level: 1 });
-    expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent("You talk.");
-    expect(headings[0]).toHaveTextContent("Yui keeps up.");
+    render(<LandingPage locale="es" pathname="/es" />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Encuentra qué decir.");
   });
 
-  it("renders every Download button pointing at DOWNLOAD_URL, in English", () => {
+  it("never labels a link as a download while no verified build exists", () => {
     render(<LandingPage locale="en" pathname="/en" />);
 
-    const downloadLinks = screen.getAllByRole("link", { name: /download yui for mac/i });
-    expect(downloadLinks.length).toBeGreaterThanOrEqual(2);
-    for (const link of downloadLinks) {
-      expect(link).toHaveAttribute("href", DOWNLOAD_URL);
+    expect(screen.queryByRole("link", { name: /download/i })).toBeNull();
+    for (const link of screen.getAllByRole("link", { name: "See how Yui works" })) {
+      expect(link).toHaveAttribute("href", "/en#use-cases");
     }
+    // Closing CTA: features first, use cases second, never a self-link.
+    const closing = screen.getByRole("region", { name: "Meet Yui before your next call." });
+    const actions = within(closing).getAllByRole("link");
+    expect(actions.map((a) => a.getAttribute("href"))).toEqual(["/en/features", "/en#use-cases"]);
+    expect(closing).toHaveTextContent("A public download is not available yet.");
   });
 
-  it("renders exactly one h1 with the Spanish headline, in Spanish", () => {
+  it("points Spanish destinations at Spanish pages", () => {
     render(<LandingPage locale="es" pathname="/es" />);
 
-    const headings = screen.getAllByRole("heading", { level: 1 });
-    expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent("Tú hablas.");
-    expect(headings[0]).toHaveTextContent("Yui no se pierde.");
+    expect(screen.getAllByRole("link", { name: "Ver cómo funciona" })[0]).toHaveAttribute(
+      "href",
+      "/es#use-cases",
+    );
+    expect(
+      screen.getAllByRole("link", { name: "Explorar todas las funciones" })[0],
+    ).toHaveAttribute("href", "/es/features");
   });
 
-  it("renders every Download button pointing at DOWNLOAD_URL, in Spanish", () => {
-    render(<LandingPage locale="es" pathname="/es" />);
-
-    const downloadLinks = screen.getAllByRole("link", { name: /descargar yui para mac/i });
-    expect(downloadLinks.length).toBeGreaterThanOrEqual(2);
-    for (const link of downloadLinks) {
-      expect(link).toHaveAttribute("href", DOWNLOAD_URL);
-    }
+  it("switches language to the same page", () => {
+    render(<LandingPage locale="en" pathname="/" />);
+    expect(screen.getByRole("link", { name: "Switch to Spanish" })).toHaveAttribute("href", "/es");
   });
+});
 
-  it("points the nav's locale switch at the other locale's page", () => {
+describe("Use-case selector", () => {
+  const tabs = () => screen.getAllByRole("tab");
+
+  it("names all four scenarios and selects interviews by default", () => {
     render(<LandingPage locale="en" pathname="/en" />);
 
-    const switchLink = screen.getByRole("link", { name: /switch language/i });
-    expect(switchLink).toHaveAttribute("href", "/es");
-    expect(within(switchLink).getByText("ES")).toBeInTheDocument();
+    expect(tabs().map((t) => t.textContent)).toEqual([
+      "Interviews",
+      "Team meetings",
+      "Clients & sales",
+      "Your screen",
+    ]);
+    expect(tabs()[0]).toHaveAttribute("aria-selected", "true");
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveAttribute("aria-labelledby", tabs()[0].id);
+    expect(within(panel).getByText("Illustrative example")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: /Explore answer assistance/ })).toHaveAttribute(
+      "href",
+      "/en/features#answers",
+    );
+  });
+
+  it("changes the panel on click without moving focus into it", () => {
+    render(<LandingPage locale="en" pathname="/en" />);
+
+    fireEvent.click(tabs()[3]);
+    expect(tabs()[3]).toHaveAttribute("aria-selected", "true");
+    expect(tabs()[0]).toHaveAttribute("aria-selected", "false");
+    const panel = screen.getByRole("tabpanel");
+    expect(within(panel).getByRole("table")).toBeInTheDocument();
+    expect(panel).toHaveTextContent("Screen analysis requires an image-capable model.");
+  });
+
+  it("supports arrow keys, Home and End with a roving tab stop", () => {
+    render(<LandingPage locale="en" pathname="/en" />);
+    const list = screen.getByRole("tablist", { name: "Choose a use case" });
+
+    tabs()[0].focus();
+    fireEvent.keyDown(list, { key: "ArrowRight" });
+    expect(tabs()[1]).toHaveAttribute("aria-selected", "true");
+    expect(tabs()[1]).toHaveFocus();
+    expect(tabs().map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
+
+    fireEvent.keyDown(list, { key: "End" });
+    expect(tabs()[3]).toHaveFocus();
+    fireEvent.keyDown(list, { key: "ArrowRight" });
+    expect(tabs()[0]).toHaveFocus();
+    fireEvent.keyDown(list, { key: "ArrowLeft" });
+    expect(tabs()[3]).toHaveFocus();
+    fireEvent.keyDown(list, { key: "Home" });
+    expect(tabs()[0]).toHaveAttribute("aria-selected", "true");
   });
 });

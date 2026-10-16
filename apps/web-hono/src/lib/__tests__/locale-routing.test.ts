@@ -1,38 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { localeFromPathname, otherLocalePath } from "../locale-routing";
+import { localeFromPathname, otherLocalePath, pageFromPathname } from "../locale-routing";
 
 describe("localeFromPathname", () => {
-  it("resolves the English route", () => {
+  it("resolves locale-prefixed routes", () => {
     expect(localeFromPathname("/en")).toBe("en");
+    expect(localeFromPathname("/es/features")).toBe("es");
   });
 
-  it("resolves the Spanish route", () => {
-    expect(localeFromPathname("/es")).toBe("es");
-  });
-
-  it("falls back to the default locale for the root path", () => {
+  it("falls back to the default locale for the unprefixed aliases and other paths", () => {
     expect(localeFromPathname("/")).toBe("en");
+    expect(localeFromPathname("/features")).toBe("en");
+    expect(localeFromPathname("/auth/login")).toBe("en");
   });
+});
 
-  it("falls back to the default locale for an unknown path", () => {
-    expect(localeFromPathname("/privacy")).toBe("en");
-  });
-
-  it("ignores anything after the locale segment", () => {
-    expect(localeFromPathname("/es/some/nested/path")).toBe("es");
+describe("pageFromPathname", () => {
+  it("recognises Features with or without locale and trailing slash", () => {
+    expect(pageFromPathname("/features")).toBe("features");
+    expect(pageFromPathname("/es/features/")).toBe("features");
+    expect(pageFromPathname("/en")).toBe("home");
+    expect(pageFromPathname("/")).toBe("home");
   });
 });
 
 describe("otherLocalePath", () => {
-  it("switches from English to Spanish", () => {
+  it("switches Home between locales, '/' going to Spanish", () => {
     expect(otherLocalePath("/en")).toBe("/es");
-  });
-
-  it("switches from Spanish to English", () => {
     expect(otherLocalePath("/es")).toBe("/en");
+    expect(otherLocalePath("/")).toBe("/es");
   });
 
-  it("switches the root path to Spanish, since '/' renders English", () => {
-    expect(otherLocalePath("/")).toBe("/es");
+  it("keeps the Features page when switching", () => {
+    expect(otherLocalePath("/en/features")).toBe("/es/features");
+    expect(otherLocalePath("/es/features")).toBe("/en/features");
+    expect(otherLocalePath("/features")).toBe("/es/features");
+  });
+
+  it("preserves the section fragment", () => {
+    expect(otherLocalePath("/en/features", "#models-and-data")).toBe(
+      "/es/features#models-and-data",
+    );
+    expect(otherLocalePath("/es", "use-cases")).toBe("/en#use-cases");
+    expect(otherLocalePath("/es", "#")).toBe("/en");
   });
 });
