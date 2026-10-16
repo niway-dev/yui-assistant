@@ -112,7 +112,7 @@ describe("rail controller", () => {
   };
 
   describe("slim <-> expanded swap", () => {
-    const SWAP_MS = RAIL_SWAP.outMs + RAIL_SWAP.inMs + RAIL_SWAP.frameMs * 4;
+    const SWAP_MS = RAIL_SWAP.outMs + RAIL_SWAP.gapMs + RAIL_SWAP.inMs + RAIL_SWAP.frameMs * 4;
     /** Time passes frame by frame, as it does for the swap's own timers. */
     const frames = (ms: number): void => {
       for (let t = 0; t < ms; t += RAIL_SWAP.frameMs) later(RAIL_SWAP.frameMs);
@@ -136,7 +136,9 @@ describe("rail controller", () => {
       frames(SWAP_MS);
 
       expect(rail.opacity).toBe(1);
-      expect(rail.bounds).toEqual({ x: 1160, y: 95, width: 280, height: 620 });
+      // Expanded grows around the slim rail's middle: 220px taller than the
+      // 400px slim rail lifts it 110px, capped by the top of the work area.
+      expect(rail.bounds).toEqual({ x: 1160, y: 25, width: 280, height: 620 });
       expect(panel.bounds.x + panel.bounds.width + 12).toBe(1160);
     });
 
@@ -218,12 +220,40 @@ describe("rail controller", () => {
     });
   });
 
+  describe("expanded rail placement", () => {
+    it("grows around the slim rail's middle instead of only downward", () => {
+      railStore.remember("1", { side: "right", y: 250 });
+      const controller = make();
+      controller.setRailSize({ width: 60, height: 400 });
+      const slim = rail.getBounds();
+
+      controller.setRailSize({ width: 280, height: 600 });
+      for (let t = 0; t < 600; t += RAIL_SWAP.frameMs) later(RAIL_SWAP.frameMs);
+
+      const middle = (bounds: Rect) => bounds.y + bounds.height / 2;
+      expect(rail.bounds.y).toBeLessThan(slim.y);
+      expect(Math.abs(middle(rail.bounds) - middle(slim))).toBeLessThanOrEqual(1);
+    });
+
+    it("keeps clear of the bottom of the work area", () => {
+      railStore.remember("1", { side: "right", y: 700 });
+      const controller = make();
+      controller.setRailSize({ width: 280, height: 600 });
+
+      expect(rail.bounds.y + rail.bounds.height).toBeLessThanOrEqual(
+        MAIN.workArea.y + MAIN.workArea.height - 16,
+      );
+    });
+  });
+
   it("seats the rail flush right on the primary display, 70px down, and docks the panel beside it", () => {
     const controller = make();
     controller.setRailSize({ width: 280, height: 500 });
 
-    expect(rail.bounds).toEqual({ x: 1160, y: 95, width: 280, height: 500 });
-    expect(panel.bounds).toEqual({ x: 1160 - 12 - 580, y: 95, width: 580, height: 620 });
+    // 70px down is the slim rail's top; the expanded one (80px taller than the
+    // 420px slim default) grows around its middle, 40px higher.
+    expect(rail.bounds).toEqual({ x: 1160, y: 55, width: 280, height: 500 });
+    expect(panel.bounds).toEqual({ x: 1160 - 12 - 580, y: 55, width: 580, height: 620 });
   });
 
   it("makes the panel follow the rail when it goes from slim to expanded", () => {
@@ -247,7 +277,8 @@ describe("rail controller", () => {
       later(400);
 
       expect(rail.bounds).toEqual({ x: 0, y: 300, width: 280, height: 500 });
-      expect(railStore.placementFor("1")).toEqual({ side: "left", y: 275 });
+      // Remembered as the slim rail's top: the expanded rail sits 40px above it.
+      expect(railStore.placementFor("1")).toEqual({ side: "left", y: 315 });
       expect(sides.at(-1)).toBe("left");
       expect(controller.side).toBe("left");
     });
@@ -304,7 +335,7 @@ describe("rail controller", () => {
 
       controller.nudge("down");
 
-      expect(rail.bounds.y).toBe(95 + 88);
+      expect(rail.bounds.y).toBe(55 + 88);
       expect(panel.bounds.y).toBe(rail.bounds.y);
     });
 
@@ -401,7 +432,7 @@ describe("rail controller", () => {
       screen.displays = [MAIN];
       controller.apply();
 
-      expect(rail.bounds).toEqual({ x: 0, y: 145, width: 280, height: 500 });
+      expect(rail.bounds).toEqual({ x: 0, y: 105, width: 280, height: 500 });
     });
 
     it("goes home when the display it lives on is plugged back in", () => {

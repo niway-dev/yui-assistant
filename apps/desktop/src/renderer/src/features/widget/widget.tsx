@@ -48,6 +48,7 @@ import {
   type SessionStatusKind,
 } from "./session-status";
 import { useAskWidgetStatus } from "./use-ask-widget-status";
+import { useShownRailState } from "./use-shown-rail-state";
 import { useHeldStatusKind } from "./use-held-status-kind";
 import { useCaptureFlash } from "./use-capture-flash";
 import { useContentHeight } from "./use-content-height";
@@ -348,15 +349,7 @@ function StopControl({
  * call; Esc cancels too. The global end-session shortcut, if any, is
  * deliberate and does not come through here.
  */
-function EndConfirm({
-  processing,
-  onKeepGoing,
-  onEnd,
-}: {
-  processing: number;
-  onKeepGoing(): void;
-  onEnd(): void;
-}) {
+function EndConfirm({ onKeepGoing, onEnd }: { onKeepGoing(): void; onEnd(): void }) {
   const t = useTranslations();
   const keepGoingRef = useRef<HTMLButtonElement>(null);
   const keepGoingHandler = useRef(onKeepGoing);
@@ -385,14 +378,6 @@ function EndConfirm({
       <div className={styles.endConfirmText} id="widget-end-text">
         {t("widget.endConfirmText")}
       </div>
-      {/* What ending would cost, said only when it is being decided: the rail
-          no longer carries a processing notice that grows and shrinks with
-          every phrase. */}
-      {processing > 0 && (
-        <div className={styles.endConfirmText} data-testid="widget-end-pending">
-          {t("widget.stopWarning")}
-        </div>
-      )}
       <div className={styles.endConfirmActions}>
         <RailButton
           ref={keepGoingRef}
@@ -694,9 +679,10 @@ export function Widget(props: WidgetProps) {
   }, [ended]);
   const flash = useCaptureFlash();
 
-  const slim = props.state === "collapsed";
+  const shownState = useShownRailState(props.state);
+  const slim = shownState === "collapsed";
   const captureVisible = props.exposure?.captureVisible === true;
-  const measure = useContentHeight(true, props.onContentHeight ?? (() => {}), props.state);
+  const measure = useContentHeight(true, props.onContentHeight ?? (() => {}), shownState);
 
   // Yui's status (spec "Yui becomes the session's status indicator"): read
   // off the same `ask:chunk` broadcast every window already gets, folded
@@ -735,7 +721,7 @@ export function Widget(props: WidgetProps) {
     ref: measure,
     className: styles.rail,
     "data-testid": "widget",
-    "data-state": props.state,
+    "data-state": shownState,
     "data-side": props.side,
     "data-protection": captureVisible ? "visible" : "hidden",
     // Alternating a/b restarts the CSS animation when a second capture lands
@@ -971,7 +957,6 @@ export function Widget(props: WidgetProps) {
             one violet action; it asks in place, where the button was. */}
         {confirmingEnd ? (
           <EndConfirm
-            processing={props.processing}
             onKeepGoing={() => {
               setConfirmingEnd(false);
               if (expandedForEnd.current) {

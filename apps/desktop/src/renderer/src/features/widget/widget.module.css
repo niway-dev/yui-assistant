@@ -46,12 +46,16 @@
   box-shadow: var(--ov-highlight);
 }
 
+/* Against the docked edge even when the window is briefly the other state's
+   width (the swap's out-of-sight beat): never floating inside the window. */
 .rail[data-side="right"] {
+  align-self: flex-end;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
 .rail[data-side="left"] {
+  align-self: flex-start;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }

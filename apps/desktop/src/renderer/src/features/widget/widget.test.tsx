@@ -14,6 +14,13 @@ import type { TranscriptionHealth } from "@shared/types";
 import { Widget, type WidgetProps } from "./widget";
 import { CAPTURE_FLASH_MS } from "./use-capture-flash";
 
+// These tests are about what each state shows, not the swap's timing
+// (`use-shown-rail-state.test.ts`): the rail draws a new state at once here.
+vi.mock("@shared/rail-swap", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shared/rail-swap")>();
+  return { RAIL_SWAP: { ...actual.RAIL_SWAP, outMs: 0 } };
+});
+
 /** `renderWithProviders` always renders in `en` — read the copy through the same
  * catalog the component does, so a wording change cannot leave a stale test passing. */
 const t = messages.en.widget;
@@ -393,26 +400,16 @@ describe("Widget — pause and stop", () => {
     await renderWidget(widgetProps({ processing: 3 }));
 
     expect(screen.queryByText(/segments? processing/)).not.toBeInTheDocument();
-    expect(screen.queryByText(t.stopWarning)).not.toBeInTheDocument();
   });
 
-  it("says what ending discards inside the confirmation, only while work is pending", async () => {
+  it("says once, in fixed words, that ending drops what is still being transcribed — nothing appears or goes as work comes and goes", async () => {
     const user = userEvent.setup();
     installSessionApi();
     await renderWidget(widgetProps({ processing: 2 }));
 
     await user.click(screen.getByRole("button", { name: "End session (2 processing)" }));
 
-    expect(screen.getByTestId("widget-end-pending")).toHaveTextContent(t.stopWarning);
-  });
-
-  it("says nothing extra in the confirmation when nothing is pending", async () => {
-    const user = userEvent.setup();
-    installSessionApi();
-    await renderWidget(widgetProps());
-
-    await user.click(screen.getByRole("button", { name: t.endSession }));
-
+    expect(screen.getByTestId("widget-end-confirm")).toHaveTextContent(t.endConfirmText);
     expect(screen.queryByTestId("widget-end-pending")).not.toBeInTheDocument();
   });
 });

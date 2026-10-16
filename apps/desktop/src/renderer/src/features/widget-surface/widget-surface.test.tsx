@@ -9,6 +9,13 @@ import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { WidgetSurface } from "./widget-surface";
 
+// These tests are about what each state shows, not the swap's timing
+// (`use-shown-rail-state.test.ts`): the rail draws a new state at once here.
+vi.mock("@shared/rail-swap", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shared/rail-swap")>();
+  return { RAIL_SWAP: { ...actual.RAIL_SWAP, outMs: 0 } };
+});
+
 const t = messages.en.widget;
 
 // The surface mounts `useSessionCapture`, which drives the engine singleton.

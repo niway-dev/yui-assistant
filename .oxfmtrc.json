@@ -12,6 +12,7 @@
     "**/.wrangler/**",
     "**/.source/**",
     "**/convex/_generated/**",
-    "**/.superpowers/**"
+    "**/.superpowers/**",
+    "**/.claude/worktrees/**"
   ]
 }
