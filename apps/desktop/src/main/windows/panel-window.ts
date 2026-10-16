@@ -2,7 +2,7 @@ import { app, BrowserWindow } from "electron";
 import type { RailSide } from "@shared/types";
 import { resolveContentProtection } from "../overlay/capture-visibility";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
-import { glassMaterial } from "../overlay/glass-material";
+import { overlayWindowMaterial } from "../overlay/glass-material";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "../overlay/platform-overlay-actions";
@@ -112,10 +112,8 @@ export function registerPanelWindow(options: RegisterPanelWindowOptions): PanelW
     show: false,
     frame: false,
     // Frameless and never-fullscreenable are still the spec's own properties
-    // (§1). `transparent` and `hasShadow` are no longer literals here: they
-    // are part of what makes the window frosted, and that answer is
-    // per-platform — see `glassMaterial`.
-    ...glassMaterial(process.platform),
+    // (§1). Transparent, its look drawn by CSS — see `overlayWindowMaterial`.
+    ...overlayWindowMaterial(process.platform, { shadow: true }),
     fullscreenable: false,
     resizable: true,
     autoHideMenuBar: true,

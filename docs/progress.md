@@ -9140,7 +9140,7 @@ wizard above, and tones the violet down so the mascot reads.
   stay instant.
 - Flush edge: square on the docked side, rounded on the inner one. macOS's
   material fills the window rect and rounds all four corners or none, so the
-  rail's window on macOS has no material (`railWindowMaterial`: transparent,
+  rail's window on macOS has no material (`overlayWindowMaterial`: transparent,
   `roundedCorners: false`) and the shell is a CSS tint, `--ov-shell-rail` at
   0.82 — the design's tint-only value, since there is no blur behind it now.
   The panel keeps its material. Two earlier tries are dropped: a 16px
@@ -9166,3 +9166,30 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not done
 
 - Nothing on Windows beyond the same swap (it has window opacity too).
+
+## Overlay windows drop the OS glass: the "terminal" shell (2026-10-16)
+
+### What was built
+
+- ADR-0047. The rail, the panel and the rail's menus are transparent windows
+  with no OS material on every platform (`overlayWindowMaterial`), square on
+  macOS. Their shell is CSS: a dark gradient `#1C1E24 -> #121318` at 0.96, a
+  1px `rgba(255,255,255,.12)` border and a 1px top inner highlight
+  (`--ov-shell`, `--ov-border`, `--ov-highlight`); menus a step darker
+  (`--ov-shell-menu`). Panel and menus keep an OS shadow; the docked rail has
+  none.
+- Why: with the material the rail could not be square against the edge and
+  rounded inside; dropping it on the rail alone made it look different from
+  the frosted panel; legibility depended on the backdrop; it costs GPU over a
+  call.
+- The main window keeps its `under-window` material.
+
+### Not proven, to check live
+
+- The panel's and menus' OS shadow on a transparent window, and that it
+  follows a resize.
+- The shell over a white document and over a dark video.
+
+### Not done
+
+- No Glass / Terminal toggle (rejected in the ADR).

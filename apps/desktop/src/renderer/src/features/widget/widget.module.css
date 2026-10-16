@@ -6,10 +6,9 @@
  * which. While content protection is off the whole edge turns red
  * (`data-protection="visible"`), on this window and the panel alike.
  *
- * Both states are glass, and the blur and the shadow belong to the OS
- * material (`glassMaterial`): what stays here is the tint and the 1px white
- * border. Nothing inside carries a filter of its own; children are white-alpha
- * fills, which is what keeps them composing over the material.
+ * Both states are the "terminal" shell (ADR-0047): an almost opaque dark
+ * gradient, the 1px border and a top highlight, all CSS — the window has no
+ * OS material. Children are white-alpha fills over it.
  */
 .rail {
   /* The design's own palette for the rail, named once. */
@@ -39,13 +38,12 @@
 
 /*
  * Docked flush to the display edge: square on that side, rounded on the inner
- * one. The window is square and transparent on macOS (`railWindowMaterial`),
- * so this shape is the whole visible shape, and the shell is its own tint —
- * there is no OS material behind it to blur, so it is denser than the panel's.
+ * one. The window is square and transparent (`overlayWindowMaterial`), so
+ * this shape is the whole visible shape.
  */
 .rail {
   border-radius: var(--radius-window);
-  background: var(--ov-shell-rail);
+  box-shadow: var(--ov-highlight);
 }
 
 .rail[data-side="right"] {
