@@ -64,7 +64,9 @@ describe("ProfilesPage", () => {
     // A typo'd local id — not on the catalog, and does not look like a
     // Gemini id — is flagged, and tied to the field (N2, task-5-rereview.md):
     // a screen-reader user typing the typo must actually be told about it.
-    fireEvent.change(modelInput, { target: { value: "llama-3.1-8b-instrukt" } });
+    fireEvent.change(modelInput, {
+      target: { value: "llama-3.1-8b-instrukt" },
+    });
     const noteEl = await screen.findByText(note);
     expect(noteEl).toBeInTheDocument();
     expect(noteEl.tagName).toBe("P");
@@ -78,7 +80,9 @@ describe("ProfilesPage", () => {
     expect(modelInput.getAttribute("aria-describedby")).toBeNull();
 
     // A real local catalog id is never flagged either.
-    fireEvent.change(modelInput, { target: { value: "llama-3.1-8b-instruct" } });
+    fireEvent.change(modelInput, {
+      target: { value: "llama-3.1-8b-instruct" },
+    });
     await waitFor(() => expect(screen.queryByText(note)).not.toBeInTheDocument());
 
     fireEvent.blur(modelInput);
@@ -95,7 +99,11 @@ describe("ProfilesPage", () => {
 
     // Someone else changes the profile out from under the open editor.
     const record = state.profiles["interview"]!;
-    record.document = { ...record.document, name: "Changed elsewhere", revision: "external-rev" };
+    record.document = {
+      ...record.document,
+      name: "Changed elsewhere",
+      revision: "external-rev",
+    };
 
     fireEvent.change(nameInput, { target: { value: "My local draft" } });
     fireEvent.blur(nameInput);
@@ -159,6 +167,44 @@ describe("ProfilesPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete note" }));
 
     await waitFor(() => expect(screen.queryByLabelText("cv.md")).not.toBeInTheDocument());
+  });
+});
+
+describe("ProfilesPage note failures", () => {
+  it("shows the error instead of an unhandled rejection when adding a note throws", async () => {
+    installFakeApi({ profiles: [{ name: "Interview" }] });
+    const api = window.api.profiles;
+    vi.spyOn(api, "updateNote").mockRejectedValue(
+      new Error("profiles: expected a valid note filename"),
+    );
+    renderWithProviders(<ProfilesPage />);
+
+    fireEvent.click(await screen.findByText("Interview"));
+    await screen.findByDisplayValue("Interview");
+    fireEvent.change(screen.getByPlaceholderText("New note filename (e.g. cv.md)"), {
+      target: { value: "bad" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+
+    expect(await screen.findByText(/expected a valid note filename/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add note" })).not.toBeDisabled();
+  });
+
+  it("adds a note with spaces and capitals and keeps editing it", async () => {
+    installFakeApi({ profiles: [{ name: "Interview" }] });
+    renderWithProviders(<ProfilesPage />);
+
+    fireEvent.click(await screen.findByText("Interview"));
+    await screen.findByDisplayValue("Interview");
+    fireEvent.change(screen.getByPlaceholderText("New note filename (e.g. cv.md)"), {
+      target: { value: "My Notes" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+
+    const textarea = await screen.findByLabelText("My Notes.md");
+    fireEvent.change(textarea, { target: { value: "hello" } });
+    fireEvent.blur(textarea);
+    expect(await screen.findByText(/Saved/)).toBeInTheDocument();
   });
 });
 

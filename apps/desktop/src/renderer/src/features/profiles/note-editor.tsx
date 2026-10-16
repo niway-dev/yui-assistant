@@ -36,15 +36,20 @@ export function NoteEditor({ slug, note, onDeleted }: NoteEditorProps) {
 
   const handleDelete = async (): Promise<void> => {
     setConfirmingDelete(false);
-    const result = await window.api.profiles.deleteNote({
-      slug,
-      filename: note.filename,
-      confirmed: true,
-    });
-    if (result.ok) {
-      onDeleted(note.filename);
-    } else {
-      setDeleteError(result.error.message);
+    setDeleteError(null);
+    try {
+      const result = await window.api.profiles.deleteNote({
+        slug,
+        filename: note.filename,
+        confirmed: true,
+      });
+      if (result.ok) {
+        onDeleted(note.filename);
+      } else {
+        setDeleteError(result.error.message);
+      }
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -96,7 +101,9 @@ export function NoteEditor({ slug, note, onDeleted }: NoteEditorProps) {
       {confirmingDelete && (
         <ConfirmDialog
           title={t("profiles.deleteNoteConfirmTitle")}
-          description={t("profiles.deleteNoteConfirmDescription", { filename: note.filename })}
+          description={t("profiles.deleteNoteConfirmDescription", {
+            filename: note.filename,
+          })}
           confirmLabel={t("profiles.deleteNote")}
           onConfirm={() => void handleDelete()}
           onCancel={() => setConfirmingDelete(false)}

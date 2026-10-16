@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readProfileDocument } from "@invisible-assistant/overlay-core/profile";
@@ -43,7 +43,10 @@ beforeEach(async () => {
   profilesRoot = await mkdtemp(join(tmpdir(), "overlay-desktop-profiles-ipc-"));
   vi.mocked(ipcMain.handle).mockClear();
   isSessionActive = () => false;
-  registerProfilesIpc({ profilesRoot, isSessionActive: () => isSessionActive() });
+  registerProfilesIpc({
+    profilesRoot,
+    isSessionActive: () => isSessionActive(),
+  });
   handlers = getHandlers();
 });
 
@@ -96,6 +99,47 @@ describe("registerProfilesIpc — input validation (path traversal / malformed i
   });
 });
 
+describe("registerProfilesIpc — notes the person named by hand", () => {
+  it("a note listed by profiles:get can be edited and deleted with the filename it was listed under", async () => {
+    await invoke("profiles:create", { name: "Interview" });
+    const dir = join(profilesRoot, "interview", "context");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "Resume Notes.md"), "original");
+
+    const snapshot = await invoke<ProfileEditorSnapshotDto | null>("profiles:get", "interview");
+    const note = snapshot?.notes[0];
+    expect(note?.filename).toBe("Resume Notes.md");
+
+    const updated = await invoke<ProfileOperationResult<{ revision: string }>>(
+      "profiles:update-note",
+      {
+        slug: "interview",
+        filename: note?.filename,
+        content: "edited",
+        expectedRevision: note?.revision,
+      },
+    );
+    expect(updated.ok).toBe(true);
+
+    const created = await invoke<ProfileOperationResult<unknown>>("profiles:update-note", {
+      slug: "interview",
+      filename: "Call Prep.md",
+      content: "",
+      expectedRevision: null,
+    });
+    expect(created.ok).toBe(true);
+
+    for (const filename of ["Resume Notes.md", "Call Prep.md"]) {
+      const deleted = await invoke<ProfileOperationResult<undefined>>("profiles:delete-note", {
+        slug: "interview",
+        filename,
+        confirmed: true,
+      });
+      expect(deleted.ok).toBe(true);
+    }
+  });
+});
+
 describe("registerProfilesIpc — full round trip through the registered handlers", () => {
   it("create -> list -> get -> update-document -> update-checklist -> update-note -> delete-note -> delete", async () => {
     const created = await invoke<ProfileOperationResult<ProfileDocumentDto>>("profiles:create", {
@@ -111,7 +155,10 @@ describe("registerProfilesIpc — full round trip through the registered handler
     const snapshot = await invoke<ProfileEditorSnapshotDto | null>("profiles:get", "interview");
     expect(snapshot?.document.name).toBe("Interview");
     expect(snapshot?.notes).toEqual([]);
-    expect(snapshot?.checklist).toEqual({ text: "", revision: expect.any(String) });
+    expect(snapshot?.checklist).toEqual({
+      text: "",
+      revision: expect.any(String),
+    });
 
     const updatedDoc = await invoke<ProfileOperationResult<ProfileDocumentDto>>(
       "profiles:update-document",
@@ -155,7 +202,10 @@ describe("registerProfilesIpc — full round trip through the registered handler
     );
     expect(createdNote.ok).toBe(true);
     if (!createdNote.ok) throw new Error("unreachable");
-    expect(createdNote.value).toMatchObject({ filename: "cv.md", content: "My CV." });
+    expect(createdNote.value).toMatchObject({
+      filename: "cv.md",
+      content: "My CV.",
+    });
 
     const deletedNote = await invoke<ProfileOperationResult<undefined>>("profiles:delete-note", {
       slug: "interview",

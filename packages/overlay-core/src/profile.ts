@@ -42,16 +42,22 @@ export const HISTORY_FILENAME = "history.md";
 export const CONTEXT_DIRNAME = "context";
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-// One path segment, `.md`-suffixed, no `/` reachable at all — a filename
-// this pattern accepts can never escape the context/ directory it is joined
-// into, regardless of dots elsewhere in the name.
-const NOTE_FILENAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,60}\.md$/;
+// One path segment, `.md`-suffixed. listNotes() shows every `*.md` in
+// context/, so this must accept every name a person can reasonably have there
+// (uppercase, spaces, unicode) or those notes are listed but can never be
+// saved. Traversal safety does not depend on the alphabet: the pattern forbids
+// path separators, a leading dot (so no `.` / `..` / hidden names), and control
+// characters, so an accepted name can never escape the context/ directory.
+/* eslint-disable no-control-regex -- control characters are exactly what is being forbidden */
+const NOTE_FILENAME_PATTERN = /^[^/\\:*?"<>|\u0000-\u001f.][^/\\:*?"<>|\u0000-\u001f]{0,120}\.md$/u;
+/* eslint-enable no-control-regex */
 
 export function isValidProfileSlug(value: string): boolean {
   return SLUG_PATTERN.test(value);
 }
 
 export function isValidNoteFilename(value: string): boolean {
+  // `.md` alone is rejected: the first character class needs one char before it.
   return NOTE_FILENAME_PATTERN.test(value);
 }
 
@@ -192,7 +198,10 @@ export async function readChecklist(
   const filePath = join(profileDir(profilesRoot, slug), CHECKLIST_FILENAME);
   const revisioned = await readRevisioned(filePath);
   if (!revisioned) return { items: [], revision: null };
-  return { items: parseChecklist(revisioned.content), revision: revisioned.revision };
+  return {
+    items: parseChecklist(revisioned.content),
+    revision: revisioned.revision,
+  };
 }
 
 export async function writeChecklist(
@@ -235,7 +244,7 @@ export async function listNotes(profilesRoot: string, slug: string): Promise<Pro
   const dir = join(profileDir(profilesRoot, slug), CONTEXT_DIRNAME);
   let filenames: string[];
   try {
-    filenames = (await readdir(dir)).filter((name) => name.endsWith(".md")).sort();
+    filenames = (await readdir(dir)).filter(isValidNoteFilename).sort();
   } catch (error) {
     if (isEnoent(error)) return [];
     throw error;
@@ -245,7 +254,11 @@ export async function listNotes(profilesRoot: string, slug: string): Promise<Pro
   for (const filename of filenames) {
     const revisioned = await readRevisioned(join(dir, filename));
     if (revisioned)
-      notes.push({ filename, content: revisioned.content, revision: revisioned.revision });
+      notes.push({
+        filename,
+        content: revisioned.content,
+        revision: revisioned.revision,
+      });
   }
   return notes;
 }
@@ -259,7 +272,11 @@ export async function readNote(
   const filePath = join(profileDir(profilesRoot, slug), CONTEXT_DIRNAME, filename);
   const revisioned = await readRevisioned(filePath);
   if (!revisioned) return null;
-  return { filename, content: revisioned.content, revision: revisioned.revision };
+  return {
+    filename,
+    content: revisioned.content,
+    revision: revisioned.revision,
+  };
 }
 
 export async function writeNote(
