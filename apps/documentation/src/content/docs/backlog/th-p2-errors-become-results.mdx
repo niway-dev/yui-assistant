@@ -1,0 +1,113 @@
+---
+title: th-p2 — Thread and session errors become results, never silence
+description: An io error kind through the meeting-threads IPC, a catching preparation editor with maxLength and a visible message, a null-returning session metadata reader, a session-id guard on session:get-events, and the stale ADR/spec lines.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / meeting threads · **Effort:** Bajo
+**Depends on:** — · **Parallel with:** th-p1, th-p3
+Epic: [threads-hardening](/backlog/threads-hardening/)
+
+## Goal
+
+Four silent failures: (1) `meeting-threads:edit` and `assign-session` let store exceptions
+(`ENOSPC`, `EACCES`, `RevisionMismatchError`) reject the IPC promise, and the preparation editor
+awaits without a catch, so the badge stays "Saving…" with no Retry. (2) The `set-preparation`
+guard rejects text over 10 000 chars while the edit rule would truncate it; the textarea has no
+`maxLength` and the error message is never shown; leaving the page flushes and loses the text.
+(3) `readSessionMetadata` does `JSON.parse` with no try/catch, so one corrupt `session.json`
+throws out of `listSessions` (History blank, digests not resumed). (4) `session:get-events`
+accepts any non-empty string as a session id. Plus two doc drifts.
+
+## Consumes / Produces
+
+- Consumes: `apps/desktop/src/main/ipc/meeting-threads.ipc.ts` (~72 `return announce(await store.edit(threadId, edit))`),
+  `apps/desktop/src/shared/types/meeting-threads.ts` (`MeetingThreadResult` error kinds; guard
+  at ~142–143; rule at ~225), `features/threads/thread-detail.tsx` (`save` ~414–423; textarea
+  ~458–465; flush on leave ~404–408), `packages/overlay-core/src/session-store.ts`
+  (`readSessionMetadata` ~195–199; `listSessions` ~325–335), `apps/desktop/src/main/ipc/session.ipc.ts`
+  (`session:get-events` ~187–194), `isChecklistSessionId` (used by `meeting-threads.ipc.ts`),
+  `docs/adr/0050-meeting-thread-storage-and-membership.md` line 3,
+  `docs/specs/2026-10-16-profiles-threads-and-session-launch.md` ~line 85.
+- Produces: error kind `"io"` with a product sentence; IPC handlers wrapped; editor catch +
+  `maxLength` + message; `readSessionMetadata` returns `null` and logs on parse failure;
+  `session:get-events` validates with `isChecklistSessionId`; ADR status line and a spec banner
+  note.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `MeetingThreadResult` is a discriminated union `{ ok: true, ... } | { ok: false, error: { kind, message } }`.
+- `thread-detail.tsx` renders Retry only when `state === "error"` and never displays
+  `result.error.message`.
+- `session-store.test.ts` has no corrupt-`session.json` test.
+
+## Steps
+
+1. `meeting-threads.ts`: add `"io"` to the error kind union. In `meeting-threads.ipc.ts`, wrap each
+   store call:
+
+   ```ts
+   const guarded = async <T>(work: () => Promise<MeetingThreadResult<T>>): Promise<MeetingThreadResult<T>> => {
+     try {
+       return await work();
+     } catch (error) {
+       logError("meetingThreads.io", error);
+       return { ok: false, error: { kind: "io", message: "Could not save the thread. Check disk space and try again." } };
+     }
+   };
+   ```
+
+   Apply to `create`, `edit`, `assign-session`, `set-profile-default`. Keep validation errors as
+   they are.
+
+2. Guard vs rule: make the guard accept any string and let the rule truncate (`slice`) —
+   the renderer caps input anyway — or keep the rejection and show it; pick **truncate** (no
+   data lost) and document it in the type's comment. Textarea: `maxLength={THREAD_PREPARATION_MAX_LENGTH}`
+   and a `n / 10000` counter.
+3. `thread-detail.tsx` `save`: try/catch around the IPC call; on rejection or `!result.ok` set
+   `state = "error"` and `errorMessage = result.error.message` (shown next to Retry). On
+   unmount, flush and ignore the result but log it.
+4. `session-store.ts`:
+
+   ```ts
+   export async function readSessionMetadata(sessionsRoot: string, sessionId: string): Promise<SessionMetadata | null> {
+     const revisioned = await readRevisioned(metadataPath(sessionsRoot, sessionId));
+     if (!revisioned) return null;
+     try {
+       return JSON.parse(revisioned.content) as SessionMetadata;
+     } catch {
+       // A torn or hand-edited file must not take every other session down
+       // with it; it reads as "no session here" and is logged by the caller.
+       return null;
+     }
+   }
+   ```
+
+   Add a test: a folder with `session.json` containing `{` is skipped by `listSessions` and the
+   other sessions are listed. Have `listSessions` log the skipped id (pass a logger or return a
+   `skipped` list the manager logs).
+
+5. `session.ipc.ts`: `if (!isChecklistSessionId(rawSessionId)) throw new Error("session:get-events expects a session id")`.
+6. Docs: ADR-0050 status line → "in force on `feat/home-v2-design` (merged from
+   `feat/meeting-threads`); not on `main` until that branch merges. Not verified live."; spec
+   banner note: "§3 'no casual reassignment' is superseded by ADR-0050 decision 7 (Move… with the
+   has-memory guard)". `desktop/flow/panel.mdx` (History): the preparation editor shows the error
+   and a counter.
+
+## Run
+
+```bash
+bun run test --filter=desktop -- meeting-threads.ipc thread-detail session.ipc
+bun run test --filter=overlay-core -- session-store
+bun run verify
+```
+
+## Commit
+
+`fix(threads): surface thread and session I/O errors, cap the preparation, guard session ids`
+
+## Definition of Done
+
+- [ ] A thrown store error produces `{ ok: false, error: { kind: "io" } }`; editor shows "Not saved" + message + Retry.
+- [ ] A 12 000-char paste is kept (truncated) and the counter shows the cap.
+- [ ] One corrupt `session.json` no longer blanks History; test added.
+- [ ] `session:get-events` rejects `../x`; ADR/spec lines updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

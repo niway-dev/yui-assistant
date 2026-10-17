@@ -1,0 +1,82 @@
+---
+title: th-p3 — Single session start, bound screenshot capture
+description: Refuse a second session:start while one is in flight, and bind the manual screenshot path to the session it started in so it cannot append to the next one.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / sessions · **Effort:** Bajo
+**Depends on:** — (run after memory-and-prompts mp-p7 if it is in flight: both edit `session-manager.ts`) · **Parallel with:** th-p1, th-p2
+Epic: [threads-hardening](/backlog/threads-hardening/)
+
+## Goal
+
+`startSession` checks `this.current`, then awaits `createSession`, then assigns `this.current`;
+the thread path adds more awaits before it. Two overlapping starts both pass the check: two
+session folders, the first stays open forever, `onStarted` runs twice (engine started twice).
+Separately, `thread.ipc.ts` resolves the screenshots root for session A, awaits the capture,
+then appends through the unbound `sessionManager.eventLog`, which re-resolves `this.current` at
+call time: a close-and-start during the capture writes A's image reference into B's log.
+`bindCurrentSession` exists for exactly this and Ask uses it.
+
+## Consumes / Produces
+
+- Consumes: `apps/desktop/src/main/session/session-manager.ts` (`startSession` ~444–465,
+  `eventLog` ~637–650, `bindCurrentSession` ~661), `apps/desktop/src/main/ipc/thread.ipc.ts`
+  (`captureAndAppend` ~95–113, `appendAndBroadcast` ~68).
+- Produces: a synchronous `starting` guard in `startSession`; `captureAndAppend` binds once and
+  uses the bound log and session dir.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `startSession` has the shape described above and throws "a session is already active" when
+  `this.current` is set.
+- `bindCurrentSession()` returns an object with an `eventLog` (and session dir accessor) that
+  refuses once the session changed; read its contract in `session-manager.ts` before using it.
+
+## Steps
+
+1. `session-manager.ts`:
+
+   ```ts
+   private starting = false;
+
+   async startSession(profileSlug: string, settings?: SessionSettings, placement?: ...): Promise<{ sessionId: string }> {
+     if (this.current || this.starting) {
+       throw new Error("session-manager: a session is already active or starting; close it before starting another.");
+     }
+     this.starting = true;
+     try {
+       const handle = await createSession(/* unchanged */);
+       this.current = handle.metadata;
+       return { sessionId: handle.sessionId };
+     } finally {
+       this.starting = false;
+     }
+   }
+   ```
+
+   Test: two concurrent `startSession` calls → exactly one session folder; the second rejects.
+
+2. `thread.ipc.ts` `captureAndAppend`: `const bound = sessionManager.bindCurrentSession(); if (!bound) return null;`
+   then use `bound.sessionDir`'s screenshots folder and `bound.eventLog.append(event)`; if the
+   bound append refuses (session changed), delete the PNG just written and return `null`, logging
+   `thread.captureAfterClose`. Keep `broadcastScreenshotCaptured()` only on success. Pass
+   `sessionManager` (or a `bindCurrentSession` function) through `registerThreadIpc` options.
+   Test: a capture whose append happens after the session changed writes nothing to the new log.
+3. Docs: none observable; note in the commit body.
+
+## Run
+
+```bash
+bun run test --filter=desktop -- session-manager thread.ipc
+bun run verify
+```
+
+## Commit
+
+`fix(desktop): refuse overlapping session starts and bind manual captures to their session`
+
+## Definition of Done
+
+- [ ] Concurrent starts create one session; second rejects with a clear message.
+- [ ] A manual capture never appends to a different session; orphan PNG removed.
+- [ ] Tests green; `bun run verify` green; status updated here and in `backlog/index.mdx`.

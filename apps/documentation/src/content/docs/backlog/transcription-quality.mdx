@@ -1,0 +1,97 @@
+---
+title: Epic — Transcription quality and engine runtime
+description: Measure the real capture chain, then fix segmentation, bleed and diagnostics around Parakeet v3; harden the sherpa-onnx spawn.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / transcription · **Effort:** Alto (11 deliverables, most Bajo–Medio)
+
+## Problem / opportunity
+
+Parakeet v3 is the right engine, but nothing between the browser and the model enhances,
+normalises or pads the audio; segmentation is an absolute RMS gate; speaker-to-mic bleed is
+caught only after decode; low-confidence drops leave no trace; and the benchmark harness starts
+after the browser, so no change to any of this can be measured. The sherpa-onnx child also runs
+with three unsafe defaults (all-interface listener accepting 300 s utterances, `./log.txt` in an
+inherited cwd).
+
+## Source documents
+
+- Audit: `docs/audits/2026-10-17-parakeet-accuracy.md`, `docs/audits/2026-10-17-parakeet-performance.md`
+- Plan: `docs/plans/2026-10-17-release-hardening.md` — **superseded — do not execute from there**
+
+## Architecture
+
+Renderer (`apps/desktop/src/renderer/src/features/capture/`) captures mic and system audio into a
+16 kHz `AudioContext`, cuts segments with `packages/overlay-core/src/vad.ts`, and sends int16 PCM
+over IPC. Main (`apps/desktop/src/main/transcription/`) queues, decodes one segment at a time
+through a per-segment WebSocket to `sherpa-onnx-offline-websocket-server` spawned by
+`sherpa-process.ts`, filters with `packages/overlay-core/src/transcript-filter.ts` and
+`echo-filter.ts`, and appends `speech` events. The benchmark harness is `tools/stt-bench/`.
+
+## Deliverables
+
+| Deliverable                           | Depends on                                   | Doc                                                                      |
+| ------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
+| P1 Spawn hardening                    | —                                            | [tq-p1-spawn-hardening](/backlog/tq-p1-spawn-hardening/)                 |
+| P2 Capture instrumentation            | —                                            | [tq-p2-capture-instrumentation](/backlog/tq-p2-capture-instrumentation/) |
+| P3 Semantic scoring and harness flags | —                                            | [tq-p3-semantic-scoring](/backlog/tq-p3-semantic-scoring/)               |
+| P4 RMS vs Silero benchmark            | P2, P3, owner recordings                     | [tq-p4-vad-benchmark](/backlog/tq-p4-vad-benchmark/)                     |
+| P5 Drop observability                 | —                                            | [tq-p5-drop-observability](/backlog/tq-p5-drop-observability/)           |
+| P6 Level diagnostics                  | —                                            | [tq-p6-level-diagnostics](/backlog/tq-p6-level-diagnostics/)             |
+| P7 Bleed investigation                | P2, P3, owner recordings, owner Q (speakers) | [tq-p7-bleed-investigation](/backlog/tq-p7-bleed-investigation/)         |
+| P8 Engine integrity                   | —                                            | [tq-p8-engine-integrity](/backlog/tq-p8-engine-integrity/)               |
+| P9 Hotwords spike                     | P3, owner recordings                         | [tq-p9-hotwords-spike](/backlog/tq-p9-hotwords-spike/)                   |
+| P10 Cloud STT benchmark               | P3, owner recordings, an OpenAI key          | [tq-p10-cloud-stt-benchmark](/backlog/tq-p10-cloud-stt-benchmark/)       |
+| P11 Thread flags benchmark            | P3, owner recordings                         | [tq-p11-thread-flags-benchmark](/backlog/tq-p11-thread-flags-benchmark/) |
+
+```
+P1 ──┐
+P2 ──┼──► P4 ──► (decision: Silero in production)
+P3 ──┘  └► P7, P9, P10, P11
+P5, P6, P8 — independent
+```
+
+## Parallel-safe lanes (by file collision)
+
+| Lane | Deliverables         | Files touched                                                                                                                                                       | Why it is safe                                                                                                     |
+| ---- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| A    | P1, P8               | `main/transcription/sherpa-process.ts`, `sherpa-process.test.ts`, `main/index.ts`, `engines.ts`, `scripts/*.sh`, `transcription-pipeline.mdx`                       | P1 and P8 both edit `sherpa-process.ts` → **sequential** (P1 then P8), one lane                                    |
+| B    | P2                   | `renderer/.../capture/capture-engine.ts`, `mic-capture.ts`, `main/transcription/transcription-service.ts` (submit path only)                                        | disjoint from A, C, D                                                                                              |
+| C    | P3                   | `tools/stt-bench/*`                                                                                                                                                 | disjoint                                                                                                           |
+| D    | P5, P6               | `transcription-service.ts` (health path), `packages/overlay-core/src/transcription-health.ts`, `renderer/.../capture/level-meter.ts`, `meter.tsx`, `health-copy.ts` | P5 and P2 both touch `transcription-service.ts` → run P5 after P2 merges, or rebase carefully; P6 is renderer-only |
+| E    | P4, P7, P9, P10, P11 | `tools/stt-bench/*`, `docs/learning/*` reports                                                                                                                      | after C; each produces a report, not production code, so they may run in any order after fixtures exist            |
+
+## Rules for every runner
+
+1. Read this epic and your own deliverable doc first; nothing else is required.
+2. Verify the **Preconditions** of your doc. If any fails, STOP and report; do not improvise.
+3. Integration branch: `feat/transcription-quality` (create from `feat/home-v2-design` if absent).
+   Sequential work commits there; parallel work branches `feat/tq-p<N>` from it and merges back.
+4. Commands run from the repo root unless the doc says otherwise; runner is **bun**
+   (`bun run test --filter=desktop`, `bunx tsc --noEmit -p apps/desktop`). `bun run verify` before
+   the final commit (lint, format, package build, types).
+5. The pre-commit hook may reformat staged files (oxfmt); that is normal, re-stage and commit.
+6. Conventional commits in English, ending with
+   `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
+7. Docs track the code (root `CLAUDE.md`): a change a person can observe updates the matching page
+   under `apps/documentation/src/content/docs/desktop/` in the same commit.
+8. When done, set your doc's status to 🟢 Hecho and your row in `backlog/index.mdx`.
+
+## Global constraints
+
+- The renderer never touches Node; anything that writes files goes through main.
+- No change to `DEFAULT_VAD_CONFIG`, `DEFAULT_ECHO_FILTER_CONFIG` or the `-0.3` confidence
+  threshold in this epic: benchmarks first (P4, P7), production constants only after a report.
+- Never drop audio on duration alone; never drop a mic segment on level alone (plan §2).
+- Audio dumps are dev-only, behind an environment variable, never in a packaged build.
+
+## Shared vocabulary
+
+| Name                                                                                                   | Produced by | Consumed by                              |
+| ------------------------------------------------------------------------------------------------------ | ----------- | ---------------------------------------- |
+| `OVERLAY_CAPTURE_DUMP_DIR` (env)                                                                       | P2          | P4, P7, P9, P10, P11 (as fixture source) |
+| `OVERLAY_MIC_PROCESSING` (env: `default` / `on` / `off`)                                               | P2          | owner A/B recordings                     |
+| `capture.trackSettings` (log event)                                                                    | P2          | owner, P7                                |
+| `transcription.segmentDropped` (existing log event) + `droppedByChannel` in `TranscriptionEngineState` | P5          | renderer health copy                     |
+| `score.ts --terms <file>` and semantic error columns                                                   | P3          | P4, P7, P9, P10, P11                     |
+| `engines.sh` `EXTRA_ARGS`                                                                              | P3          | P9, P11                                  |

@@ -1,0 +1,87 @@
+---
+title: tq-p8 — Engine and model integrity
+description: One source of truth for the Parakeet checkpoint, a size check before spawn, and a pinned checksum for the sherpa-onnx runtime archive.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / transcription · **Effort:** Bajo
+**Depends on:** tq-p1 (same file, run after it) · **Parallel with:** tq-p2, tq-p3, tq-p5, tq-p6
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+The checkpoint directory and file names live in three places (`parakeet-catalog.json`,
+`PARAKEET_MODEL_DIR` in `sherpa-process.ts`, the hard-coded names in `sherpaServerArgs` and
+`resolveSherpaRuntime`) with no test tying them; a catalog bump would download to one place and
+spawn against another. The installed model is trusted by file existence, so a truncated encoder
+turns into a 21 s crash loop. The runtime archive is fetched with no checksum.
+
+## Consumes / Produces
+
+- Consumes: `apps/desktop/src/shared/models/parakeet-catalog.json` + `parakeet-catalog.ts`
+  (`PARAKEET_CATALOG` with `directory`, `files[].name`, `files[].bytes`, `files[].sha256`),
+  `sherpa-process.ts` (`PARAKEET_MODEL_DIR`, `sherpaServerArgs`, `resolveSherpaRuntime`),
+  `apps/desktop/scripts/setup-local-sherpa.sh` (lines ~17–19 "KNOWN GAP", ~53 `curl -L`),
+  `apps/desktop/scripts/stage-engines.sh` (writes `engines/manifest.json` hashes).
+- Produces: `PARAKEET_MODEL_DIR` derived from the catalog; model file names resolved from the
+  catalog by role (`tokens`, `encoder`, `decoder`, `joiner`); a `stat().size` check per file
+  before spawn returning a new locate failure kind `model-corrupt` (message names the file and
+  the expected size); `SHERPA_ARCHIVE_SHA256` pinned in `setup-local-sherpa.sh` with a
+  `shasum -a 256 -c` step; `stage-engines.sh` compares the staged files' hashes to pinned
+  values.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- tq-p1 is 🟢 (this doc edits `sherpaServerArgs` too).
+- The catalog JSON lists each file with `name`, `bytes` and `sha256`, and a `directory` field.
+- `resolveSherpaRuntime` returns a discriminated result consumed by
+  `transcription-service.ts` (`resolution.ok` false → `this.fail(run, <kind>)`); find the kind
+  union (`model-missing` exists) and the health copy keyed on it.
+
+## Steps
+
+1. `parakeet-catalog.ts`: export `parakeetModelFile(role)` returning the catalog entry whose name
+   matches `tokens.txt`, `encoder.int8.onnx`, `decoder.int8.onnx`, `joiner.int8.onnx` (keep
+   the role→name mapping in one constant there) and `PARAKEET_MODEL_DIR = PARAKEET_CATALOG.directory`.
+2. `sherpa-process.ts`: import both; delete the local constant and the hard-coded names.
+3. `resolveSherpaRuntime`: for each of the four files, `stat` it; missing → `model-missing`;
+   `size !== entry.bytes` → `model-corrupt` with `{ file, expectedBytes, actualBytes }`.
+   Health copy: EN/ES sentence "The transcription model on disk is damaged (encoder.int8.onnx).
+   Download it again in Settings." with the existing re-download action.
+4. Test: `parakeet-catalog.test.ts` asserts `parakeetModelDirectory("/ud")` ends with
+   `PARAKEET_CATALOG.directory` and that `sherpaServerArgs` names exactly the catalog's four files;
+   `sherpa-process.test.ts` covers the `model-corrupt` branch with a temp dir and a short file.
+5. Scripts: compute the SHA-256 of the pinned sherpa-onnx release archive for macOS arm64
+   (download it twice, from the GitHub release URL already in the script, compare the two
+   hashes, record the value) and add to `setup-local-sherpa.sh`:
+
+   ```bash
+   SHERPA_ARCHIVE_SHA256="<value>"
+   echo "${SHERPA_ARCHIVE_SHA256}  ${archive}" | shasum -a 256 -c - || { echo "checksum mismatch for ${archive}" >&2; exit 1; }
+   ```
+
+   In `stage-engines.sh`, after writing `manifest.json`, compare each staged file's hash to a
+   pinned table in the script (binary, `libonnxruntime.dylib`, `libsherpa-onnx-c-api.dylib` or
+   whichever three it stages) and fail on mismatch. Remove the "KNOWN GAP" comment.
+
+6. Docs: `desktop/transcription-engines.mdx` (integrity check, `model-corrupt` state) and
+   `docs/specs/2026-09-16-runtime-binary-distribution-design.md` status banner note (checksum now
+   pinned).
+
+## Run
+
+```bash
+bun run test --filter=desktop -- parakeet-catalog sherpa-process
+bash apps/desktop/scripts/setup-local-sherpa.sh --runtime-only --user-data /tmp/ud-check   # exits 0 with the pinned hash
+bun run verify
+```
+
+## Commit
+
+`fix(desktop): derive the Parakeet checkpoint from the catalog, size-check it before spawn, pin the sherpa archive hash`
+
+## Definition of Done
+
+- [ ] No hard-coded checkpoint directory or file name outside the catalog module.
+- [ ] `model-corrupt` surfaced with copy and a re-download action; tests for both branches.
+- [ ] Archive checksum pinned and verified by both scripts.
+- [ ] Docs updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

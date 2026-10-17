@@ -1,0 +1,67 @@
+---
+title: mp-p9 — Output ceiling on live Ask; change-only state emits
+description: Pass a max output token count on live Asks, and stop broadcasting capture state and meter snapshots when nothing changed.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / reasoning and capture · **Effort:** Bajo
+**Depends on:** — (coordinate with transcription-quality tq-p2/tq-p5 on `transcription-service.ts`) · **Parallel with:** mp-p1, mp-p2, mp-p3, mp-p4, mp-p7
+Epic: [memory-and-prompts](/backlog/memory-and-prompts/)
+
+## Goal
+
+Live Asks pass no `maxTokens`, so the Anthropic adapter defaults to the model ceiling and a
+rambling answer can run for the full 120 s deadline (~9.6k output tokens). `reportCaptureState`
+calls `emit()` unconditionally every second and the meter publishes a new snapshot at 10 Hz even
+when both levels are zero: ~7 200 broadcasts per window and ~72 000 renders per 2 h with no new
+information.
+
+## Consumes / Produces
+
+- Consumes: `apps/desktop/src/main/ai/chat-provider.ts` (`chat({...})` call ~287–298; `length`
+  finish handling ~57–61), the `@tanstack/ai` chat options for the installed version (read
+  `node_modules/@tanstack/ai` types for the output-token option name per adapter),
+  `transcription-service.ts` `reportCaptureState` (~838–854), `capture-engine.ts` `publish`
+  (~395–398) and the 100 ms meter timer (~1314–1320).
+- Produces: `ProviderRequest.maxOutputTokens?: number` set to 3 072 for `reasoningEffort: "low"`
+  requests (Ask) and left unset for Explain/Recap/Digest; adapters map it to their option;
+  `reportCaptureState` emits only when `speakingChannels`, `running` or a gap changed; the meter
+  publishes only when the quantised level (1/100) of either channel changed.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- The installed `@tanstack/ai` version exposes a per-request output-token option for the three
+  cloud adapters (find the exact option name; if one adapter lacks it, pass the model option
+  through `modelOptions` for that adapter and document it).
+- The `length` finish reason is already handled as a normal end (not an error).
+
+## Steps
+
+1. Add `maxOutputTokens` to `ProviderRequest` (`packages/overlay-core/src/provider-port.ts`),
+   set it in `ask-session.ts` for live Asks, map it in `chat-provider.ts` and the local provider
+   (`max_tokens` in the llama-server request body).
+2. `transcription-service.ts`: compute a small signature before mutating (`speakingChannels`
+   joined, `running`, gap count); `emit()` only when it differs from the previous signature.
+   `reportedAt` still updates (health staleness uses it) — if the staleness check needs the
+   timestamp broadcast, emit at most once every 5 s when unchanged.
+3. `capture-engine.ts`: in the meter timer, compare `Math.round(level * 100)` per channel with
+   the last published values; skip `publish` when equal.
+4. Tests: `chat-provider.test.ts` (option forwarded), `transcription-service.test.ts` (no emit on
+   identical reports; emit on change), `capture-engine.test.ts` (no publish on unchanged levels).
+5. Docs: `desktop/settings-and-memory.mdx` (live answers are capped at ~3k output tokens).
+
+## Run
+
+```bash
+bun run test --filter=desktop -- chat-provider transcription-service capture-engine
+bun run verify
+```
+
+## Commit
+
+`perf(desktop): cap live answer length and emit capture state only on change`
+
+## Definition of Done
+
+- [ ] Live Ask requests carry the output ceiling on every provider; Explain/Recap/Digest unchanged.
+- [ ] No state broadcast or meter publish without a change (except the ≤ 1/5 s liveness beat if needed).
+- [ ] Tests green; docs updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

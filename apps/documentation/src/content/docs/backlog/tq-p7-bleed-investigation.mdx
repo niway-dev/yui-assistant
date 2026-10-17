@@ -1,0 +1,65 @@
+---
+title: tq-p7 — Speaker-to-mic bleed investigation (acoustic correlation)
+description: Spike an acoustic cross-channel test that flags, never drops, mic segments that are a delayed copy of the system audio; measure on speakers and on double-talk.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Tools / stt-bench · **Effort:** Medio
+**Depends on:** tq-p2, tq-p3, owner recordings on speakers, owner answer "speakers or headset" · **Parallel with:** tq-p4, tq-p9, tq-p10, tq-p11
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+On laptop speakers the remote voice reaches the mic 15–25 dB quieter but above the onset, so it
+is transcribed twice: correctly under "them" and garbled under "me". The text-based Dice test
+(≥ 0.85 on ≥ 5 words, 15 s window) rarely fires on two noisy transcripts. The audit proposed
+dropping the quieter mic segment; the plan rejects dropping on level alone (double-talk, channel
+gains). Find an acoustic signal that is strong enough to **flag** a mic segment as likely bleed
+before decode, and measure its false-positive rate when both people talk at once.
+
+## Consumes / Produces
+
+- Consumes: paired mic/system WAVs with a shared clock from the tq-p2 dump (`index.jsonl`
+  carries `startedAt`/`closedAt` per segment), reference texts, `score.ts --them-reference`.
+- Produces: `tools/stt-bench/bleed.ts` (normalised cross-correlation of the mic segment against
+  the system audio over the same window ± 300 ms of delay search, returning best lag and
+  correlation), a report `docs/learning/<date>-bleed-correlation.md` with: distribution of
+  correlation for (a) pure bleed, (b) double-talk, (c) mic-only speech; a proposed threshold and
+  the flag semantics (`likelyBleed`, kept in the thread as a muted row like `echo`, excluded from
+  prompts), and the production file list if adopted.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- tq-p2 and tq-p3 are 🟢; recordings on speakers exist with the loopback "them" file and a
+  double-talk read (the owner answers while the "them" file plays).
+- Owner has answered whether they normally use speakers; if headset, this ticket drops to P2 and
+  may be skipped for the release.
+
+## Steps
+
+1. Implement `bleed.ts` on float32 16 kHz arrays: z-normalise both, correlate over lags
+   -300..+300 ms in 1 ms steps (or FFT-based), return `{ lagMs, corr }`.
+2. Run over every mic segment in the recordings against the concurrent system window; join with
+   the reference to label each segment bleed / double-talk / mic-only.
+3. Report the separability (histogram or percentiles per class) and a threshold with its
+   false-positive rate on double-talk; if not separable, say so and propose the next signal
+   (spectral envelope similarity, or re-using the decoded text with Dice ≥ 0.7 only when
+   `corr` is above a soft threshold).
+4. Recommend; never propose a drop.
+
+## Run
+
+```bash
+bun test tools/stt-bench
+bun tools/stt-bench/bleed.ts --mic <wav> --system <wav> --index <index.jsonl>
+```
+
+## Commit
+
+`chore(stt-bench): acoustic bleed correlation spike and report`
+
+## Definition of Done
+
+- [ ] `bleed.ts` with a unit test (a delayed attenuated copy correlates above 0.8 at the right lag;
+      unrelated noise below 0.2).
+- [ ] Report with class distributions, a threshold or "not separable", and the production plan.
+- [ ] No production change; status updated here and in `backlog/index.mdx`.

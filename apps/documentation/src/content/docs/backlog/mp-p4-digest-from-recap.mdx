@@ -1,0 +1,73 @@
+---
+title: mp-p4 — Digest from the latest recap plus the tail
+description: Build the end-of-call digest from the latest Recap text and the turns after its coverage, chunked with the existing recap machinery, so it fits the local model and costs less on cloud.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / reasoning · **Effort:** Medio
+**Depends on:** — · **Parallel with:** mp-p1, mp-p2, mp-p3, mp-p7, mp-p9
+Epic: [memory-and-prompts](/backlog/memory-and-prompts/)
+
+## Goal
+
+`runSessionDigest` sends the entire transcript in one request under 60 s / 120 s deadlines. The
+default reasoning mode is local with an 8192-token context, so any call over ~30 minutes fails
+three times and the session ends `failed`; on cloud a 2–3 h call is one 25–40k-token request.
+The in-call Recap already knows how to chunk (`chunkTurns`, `RECAP_CHUNK_MAX_CHARS` = 16 000) and
+summarise per chunk.
+
+## Consumes / Produces
+
+- Consumes: `packages/overlay-core/src/digest.ts` (`buildDigestTranscript(events)` ~line 102,
+  the request at ~243–249 with `DIGEST_INSTRUCTIONS`), `packages/overlay-core/src/recap.ts`
+  (`chunkTurns`, `recapUserContent`, the recap event shape with `coverageEnd`),
+  `apps/desktop/src/main/ai/recap-session.ts` (how chunks are summarised and merged, ~146–235),
+  `bounded-transcript.ts`'s checkpoint lookup (how the latest recap event is found).
+- Produces: `buildDigestInput(events): { checkpoint: { text, coverageEndMs } | null; chunks: string[] }`
+  in `digest.ts`; a digest run that (a) summarises each tail chunk into a partial note with the
+  recap instructions, then (b) runs `DIGEST_INSTRUCTIONS` once over `checkpoint text + partial
+notes` (bounded to ≤ 16 000 chars), producing the same output shape as today.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- Recap events are in the session event log with a coverage end (grep `kind: "recap"` in
+  `packages/overlay-core/src/session-context.ts`) and `bounded-transcript.ts` reads them to form
+  the checkpoint.
+- `recap.ts` exports `chunkTurns` and a per-chunk user-content builder; `recap-session.ts` merges
+  chunk summaries (reuse its merge prompt or write a one-line "combine these notes" step).
+- `digest.test.ts` exists with a fake provider port.
+
+## Steps
+
+1. `buildDigestInput`: find the latest recap event (same rule as the Ask checkpoint), take speech
+   and gap lines after `coverageEndMs` (echo excluded), chunk them with `chunkTurns(…, 16_000)`.
+   With no recap, all lines are chunked. Each chunk ≤ 16 000 chars.
+2. In `runSessionDigest`: for every chunk call the provider with the recap chunk instructions
+   (import from `recap.ts`), collect partial notes; if the total of `checkpoint.text + partials`
+   exceeds 16 000 chars, summarise the partials once more into one note; then run the existing
+   `DIGEST_INSTRUCTIONS` over `## Earlier conversation\n<checkpoint>\n\n## Later\n<partials>`.
+   Keep the attempts/pending bookkeeping; the whole sequence is one attempt. Deadlines: apply the
+   existing 60 s / 120 s per provider call, not per digest.
+3. Tests: no recap + short call → one chunk, one digest call (unchanged behaviour); long call →
+   N chunk calls + 1 digest call; recap present → only post-recap lines chunked; a failing chunk
+   fails the attempt.
+4. Log `digest.input` with `{ chunks, checkpoint: boolean, chars }`.
+5. Docs: `desktop/settings-and-memory.mdx` (how the summary is built; it now fits local) and
+   `desktop/flow/ending-a-session.mdx` if it describes the digest.
+
+## Run
+
+```bash
+bun run test --filter=overlay-core -- digest recap
+bun run test --filter=desktop -- session-manager
+bun run verify
+```
+
+## Commit
+
+`feat(reasoning): build the session digest from the latest recap and chunked tail turns`
+
+## Definition of Done
+
+- [ ] A 3-hour synthetic event log digests with every provider call ≤ 16 000 chars of input.
+- [ ] Output shape unchanged; History shows the digest as before.
+- [ ] Tests green; docs updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

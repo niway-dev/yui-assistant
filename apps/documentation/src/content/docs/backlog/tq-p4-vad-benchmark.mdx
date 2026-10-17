@@ -1,0 +1,74 @@
+---
+title: tq-p4 — RMS vs Silero VAD benchmark
+description: Add a Silero-probability segmenter to the harness and compare it with the shipped RMS gate on the owner's recordings; includes the max-seconds sweep that closes the chunk-size question.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Tools / stt-bench · **Effort:** Medio
+**Depends on:** tq-p2 (dump), tq-p3 (metrics), owner recordings · **Parallel with:** tq-p7, tq-p9, tq-p10, tq-p11
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+Decide, with numbers, whether Silero VAD as the segmenter's input beats the RMS gate on real
+recordings: fewer invented words from noise and fewer segments that never close in a noisy room,
+without losing short real answers ("Yes.", "Sí.", "Why?"). Output is a report, not a production
+change. The same run settles the chunk-size question (F5) with a `--max-seconds` sweep.
+
+## Consumes / Produces
+
+- Consumes: `tools/stt-bench/segment.ts` (re-cuts a WAV with the shipped VAD code from
+  `packages/overlay-core/src/vad.ts`; flags `--silence-ms`, `--pre-roll-ms`, `--max-seconds`),
+  the recording matrix under `OVERLAY_CAPTURE_DUMP_DIR` or the owner's long WAVs, `score.ts`
+  from tq-p3.
+- Produces: `segment.ts --vad rms|silero`, a Silero ONNX runner for Node in
+  `tools/stt-bench/silero.ts`, and a report `docs/learning/<date>-rms-vs-silero.md`.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- tq-p2 and tq-p3 are 🟢 in `backlog/index.mdx`.
+- At least these recordings exist locally (ask the owner for the path): headset quiet, speakers
+  quiet, headset with keyboard typing, headset with a fan, one Spanish read, one Spanglish read,
+  the short-answers read. Each with its reference text.
+- A Silero VAD ONNX model is obtainable (sherpa-onnx publishes `silero_vad.onnx`; record the
+  URL and SHA-256 in the report). `onnxruntime-node` or the sherpa-onnx node package can run it
+  under bun; pick one and record the choice.
+
+## Steps
+
+1. `tools/stt-bench/silero.ts`: load the model, run 20 ms (320-sample) frames at 16 kHz, return
+   a speech probability per frame (state carried between frames as the model requires).
+2. `segment.ts --vad silero --onset-p 0.5 --offset-p 0.35`: feed the probability instead of RMS
+   into the same state machine (`onsetConfirmFrames`, `silenceFramesToEndSegment`, pre-roll,
+   max-length cut unchanged). The docs note the swap is "one input and two constants"
+   (`docs/learning/2026-09-22-audio-pipeline-code-answers.md`).
+3. Run the matrix with both segmenters and the shipped Parakeet server (`run-parakeet.ts`),
+   score with tq-p3's metrics. For each recording report: segments, segments ended by
+   `max-length`, insertions, deletions, WER, semantic errors, short-answer false drops (answers
+   under 1 s in the reference that produced no segment or an empty decode), and first-text
+   latency proxy (time from reference speech start to segment close).
+4. Sweep `--max-seconds 8 12 20` with the better segmenter on the monologue recording; report
+   boundary-word errors (errors adjacent to a cut). This is the F5 measurement; do not propose a
+   cap change unless boundary errors are material.
+5. Write the report with a recommendation: adopt Silero (with proposed thresholds), keep RMS, or
+   inconclusive and why. List exactly which production files would change if adopted
+   (`capture-engine.ts` VAD input, a renderer-side ONNX/WASM runner, `vad.ts` constants) so the
+   follow-up ticket is a copy of that list.
+
+## Run
+
+```bash
+bun test tools/stt-bench
+bun tools/stt-bench/segment.ts --vad silero --input <wav> --out <dir>
+bun tools/stt-bench/run-parakeet.ts <dir> && bun tools/stt-bench/score.ts <...>
+```
+
+## Commit
+
+`chore(stt-bench): silero segmenter option and the RMS vs Silero report`
+
+## Definition of Done
+
+- [ ] `segment.ts --vad silero` works on a fixture; unit test on a synthetic voice/noise clip.
+- [ ] Report in `docs/learning/` with the table per recording and the recommendation.
+- [ ] No production constant changed in this ticket.
+- [ ] Status updated here and in `backlog/index.mdx`.

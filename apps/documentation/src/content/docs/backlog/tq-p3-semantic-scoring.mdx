@@ -1,0 +1,75 @@
+---
+title: tq-p3 — Semantic scoring and harness flags
+description: Extend the stt-bench scorer with critical semantic errors (negations, numbers, questions, attribution), a terms file, and an EXTRA_ARGS passthrough for the server.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Tools / stt-bench · **Effort:** Bajo
+**Depends on:** — · **Parallel with:** tq-p1, tq-p2, tq-p5, tq-p6, tq-p8
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+A transcript with lower WER can invert the meaning ("Deploy this…" vs "Don't deploy this…"). The
+harness scores WER, a fixed list of eight first names, negations and tail words. Add the metrics
+the product needs — critical semantic errors and attribution — read the terms from a file, and
+let the server be started with extra flags so later spikes need no script edit.
+
+## Consumes / Produces
+
+- Consumes: `tools/stt-bench/score.ts` (existing WER, names, negations, tail-word scoring),
+  `tools/stt-bench/engines.sh` (hard-coded server flags around lines 54–60),
+  `packages/overlay-core/src/wer.ts`.
+- Produces:
+  - `score.ts --terms <path>`: a newline-separated list of terms/names; output gains
+    `termsMissed` (per term: expected count, found count).
+  - New columns per clip and in the summary: `negationErrors` (reference has a negation token —
+    not, don't, never, no, nunca, no — within a 3-word window where the hypothesis lacks it, or
+    vice versa), `numberErrors` (digit/number-word mismatches after normalisation),
+    `questionErrors` (reference sentence ends with `?` and hypothesis does not, or vice versa),
+    `attributionLeak` (only when a `--them-reference <path>` is given: count of hypothesis words
+    from the mic channel that appear in the them reference and not in the mic reference).
+  - `engines.sh`: `STT_BENCH_EXTRA_ARGS` env appended to the server command line.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `tools/stt-bench/score.ts` exists and already computes `negations` and `tail words`; read how
+  the reference/hypothesis pairs are loaded and keep that interface.
+- `tools/stt-bench/engines.sh` starts `sherpa-onnx-offline-websocket-server` with the flags
+  inline and `STT_BENCH_THREADS` already parameterised.
+- `tools/stt-bench/README.md` exists.
+
+## Steps
+
+1. `engines.sh`: after `--model-type=nemo_transducer \`, add `${STT_BENCH_EXTRA_ARGS:-} \` so an
+   empty value is harmless. Document it in the README with one example
+   (`STT_BENCH_EXTRA_ARGS="--num-threads=4"`).
+2. `score.ts`:
+   - Add `--terms <path>` (replaces the hard-coded NAMES when given; keep NAMES as the default).
+   - Add the four metrics above as pure functions in a new `tools/stt-bench/semantic.ts` with
+     unit tests (`semantic.test.ts`, run with `bun test tools/stt-bench`): each function takes
+     normalised token arrays and returns a count plus the offending spans for the report.
+   - Normalisation reuse: whatever `score.ts` already does for numbers ("fourteen" ↔ "14") must
+     be applied before counting, so `numberErrors` counts real mismatches only.
+   - Print the new columns in the existing table and in the JSON summary.
+3. README: a "What the numbers mean" section listing all metrics with one sentence each, and the
+   rule from the plan: a change is accepted only if WER does not regress **and** semantic errors
+   and short-answer false drops do not increase.
+
+## Run
+
+```bash
+bun test tools/stt-bench
+bun tools/stt-bench/score.ts --help      # shows --terms and --them-reference
+bun run verify
+```
+
+## Commit
+
+`feat(stt-bench): semantic error metrics, terms file and EXTRA_ARGS passthrough`
+
+## Definition of Done
+
+- [ ] `semantic.ts` with tests for negation, number, question and attribution counts.
+- [ ] `score.ts` prints the new columns and accepts `--terms` / `--them-reference`.
+- [ ] `engines.sh` honours `STT_BENCH_EXTRA_ARGS`.
+- [ ] README updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

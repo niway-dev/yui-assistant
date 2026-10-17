@@ -1,0 +1,59 @@
+---
+title: th-p5 — Edit and delete thread memory items
+description: New edit-item and delete-item thread edits on the same serialised queue; deleting an item releases the call it cited. Blocked on the owner's answer.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / meeting threads · **Effort:** Medio
+**Depends on:** owner Q3, th-p2 · **Parallel with:** —
+Epic: [threads-hardening](/backlog/threads-hardening/)
+
+## Goal
+
+Memory items (commitments, decisions, proposals) cannot be edited or deleted; any item that
+cites a call pins that call to the thread permanently (`threadCitesSession` counts every kind
+and status, including resolved commitments); a double Enter adds a permanent duplicate. The only
+recovery is hand-editing `thread.json`.
+
+## Consumes / Produces
+
+- Consumes: `ThreadEdit` union and `applyThreadEdit` in `shared/types/meeting-threads.ts`
+  (~73–81, ~222–266), `threadCitesSession` (~282–286), `meeting-thread-store.ts` `edit` and
+  `assignSession` refusal (~135–146), `thread-detail.tsx` item rows and `ItemAdder` (~330–339).
+- Produces: `{ type: "edit-item", itemId, text }` and `{ type: "delete-item", itemId }` edits
+  (validated by `isThreadEdit`, applied by `applyThreadEdit`, same text normalisation and caps);
+  `ItemAdder` clears its input synchronously on submit; row actions Edit (inline) and Delete
+  (confirm) in the thread detail; `threadCitesSession` unchanged (deleting the item is what
+  releases the call).
+
+## Preconditions (verify; STOP and report if any fails)
+
+- Owner answered plan Q3 "yes" (editable/deletable items release their call). If not, STOP.
+- th-p2 is 🟢.
+
+## Steps
+
+1. Types: extend the union, `isThreadEdit` (item id via `isMeetingThreadId`-style check already
+   used for item ids), `applyThreadEdit` (edit: replace `text` keeping `createdAt` and
+   `sourceSessionId`; delete: remove from whichever list holds it; unknown id → `not-found`).
+2. IPC: validate the two new shapes in `meeting-threads.ipc.ts`.
+3. Renderer: Edit/Delete on each item row; `ItemAdder` `setText("")` before the `await`.
+4. Tests: store edit/delete; assign after delete succeeds; IPC validation; renderer flows.
+5. Docs: `desktop/flow/panel.mdx` (History thread detail actions); ADR-0050 dated amendment
+   (items editable; reopen condition 1 addressed).
+
+## Run
+
+```bash
+bun run test --filter=desktop -- meeting-thread-store meeting-threads.ipc thread-detail
+bun run verify
+```
+
+## Commit
+
+`feat(threads): edit and delete memory items; deleting releases the cited call`
+
+## Definition of Done
+
+- [ ] Items can be edited and deleted; a call cited only by a deleted item can be moved.
+- [ ] Double submit no longer duplicates.
+- [ ] Tests green; docs/ADR updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

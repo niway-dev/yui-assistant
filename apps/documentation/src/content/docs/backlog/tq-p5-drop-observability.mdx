@@ -1,0 +1,70 @@
+---
+title: tq-p5 — Low-confidence drops become visible
+description: Count segments discarded by the confidence gate per channel in the health state and record a gap with reason low-confidence, so heard-but-discarded speech leaves a trace.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / transcription · **Effort:** Bajo
+**Depends on:** — (rebase on tq-p2 if it merged first; both touch `transcription-service.ts`) · **Parallel with:** tq-p1, tq-p3, tq-p6, tq-p8
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+A segment rejected by the `-0.3` mean-log-prob gate is only logged
+(`transcription.segmentDropped`); the thread shows nothing and health stays "live". Quiet,
+accented or noise-suppressed real speech can vanish with no sign. Principle from the plan:
+filters must not silently turn uncertainty into certainty.
+
+## Consumes / Produces
+
+- Consumes: the `onDropped` callback in `transcription-service.ts` (around line 1060) that logs
+  `reason`, `chars`, `meanTokenLogProb`; `TranscriptionEngineState` in
+  `apps/desktop/src/shared/types/transcription.ts`; gap events (`kind: "gap"`, ADR-0037) and
+  their `reason` union in `packages/overlay-core/src/session-context.ts`.
+- Produces:
+  - `TranscriptionEngineState.droppedByChannel: { mic: number; system: number }` (reset per run).
+  - A `gap` event with `reason: "low-confidence"` for each dropped segment (`startMs`/`endMs`
+    from the segment's `startedAt`/`closedAt`), appended and broadcast like other gaps.
+  - Renderer: `features/transcription/health-copy.ts` shows "n unclear segments ignored" as a
+    detail line when the count is > 0 (EN + ES strings in `packages/i18n/messages`).
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `transcription-service.ts` has `onDropped` wired from `speechFromTranscription`'s config and a
+  `recordGap(channel, startMs, endMs, reason)` method used for lost audio.
+- `GapEvent.reason` is a string-literal union; adding `"low-confidence"` compiles everywhere it is
+  switched on (grep `reason ===` / `switch (event.reason)` in renderer and overlay-core; the
+  thread's gap notice must render a sentence for the new reason).
+
+## Steps
+
+1. Extend the `GapEvent.reason` union with `"low-confidence"`; update every exhaustive switch
+   (gap notice copy in `features/thread/gap-notice.tsx`, digest's gap line in
+   `packages/overlay-core/src/digest.ts` `gapSpeaker/gapSeconds` helpers if they switch on it).
+2. In `onDropped`, after the existing log, when `dropped.reason === "low-token-confidence"`:
+   increment `this.droppedByChannel[segment.channel]`, call
+   `this.recordGap(segment.channel, segment.startedAt, segment.closedAt, "low-confidence")`,
+   and `this.emit()`.
+3. Add `droppedByChannel` to the state snapshot `emit()` builds; reset it when a run starts.
+4. Renderer health copy: one detail line; keep the main status unchanged (a drop is not a
+   health failure).
+5. Tests: `transcription-service.test.ts` — a decode whose fake result scores below the
+   threshold produces a gap event with `reason: "low-confidence"` and `droppedByChannel.mic === 1`.
+6. Docs: `desktop/flow/live-session.mdx` (the gap notice now has a "low confidence" variant)
+   and `desktop/invented-text.mdx` ("What is verified": drops are now visible).
+
+## Run
+
+```bash
+bun run test --filter=desktop -- transcription-service gap-notice
+bun run verify
+```
+
+## Commit
+
+`feat(desktop): count low-confidence drops in the health state and record them as gaps`
+
+## Definition of Done
+
+- [ ] Dropped segments produce a `low-confidence` gap and a per-channel count.
+- [ ] Health copy shows the count; EN/ES strings added.
+- [ ] Tests green; docs updated; status updated here and in `backlog/index.mdx`.

@@ -1,0 +1,96 @@
+---
+title: mp-p7 — Close abandoned sessions at startup; keep the machine awake during a call
+description: Sweep sessions left open by a quit or crash (close them at their last event and queue the digest) and hold a powerSaveBlocker while a session runs.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / sessions · **Effort:** Bajo
+**Depends on:** — (run before mp-p5: both touch `session-manager.ts`) · **Parallel with:** mp-p1, mp-p2, mp-p3, mp-p4, mp-p9
+Epic: [memory-and-prompts](/backlog/memory-and-prompts/)
+
+## Goal
+
+`will-quit` aborts Asks, recaps and digests and stops the engines but never closes the session;
+`resumePendingDigests` only resumes sessions whose digest is `pending`, and an open session is
+`not-started` with `endedAt: null`. An app update, crash or force quit at hour two leaves the
+events intact but produces no `endedAt`, no `transcript.md` and no digest. Separately, nothing
+prevents idle sleep during a mic-only meeting.
+
+## Consumes / Produces
+
+- Consumes: `packages/overlay-core/src/session-store.ts` (`listSessions`, `closeSession(sessionsRoot,
+sessionId, endedAt)` which sets `endedAt` and `digest.status = "pending"` and writes
+  `transcript.md`; `readSessionEvents`), `apps/desktop/src/main/session/session-manager.ts`
+  (`resumePendingDigests`, `runDigestDetached`, `this.current`), `main/index.ts` (session
+  `onStarted` / `onClosed` hooks, `will-quit`), Electron `powerSaveBlocker`.
+- Produces: `SessionManager.sweepOpenSessions(): Promise<string[]>` called before
+  `resumePendingDigests` at startup; `powerSaveBlocker.start("prevent-app-suspension")` on
+  session start, `stop` on close and on quit.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `closeSession` throws if `endedAt !== null` and otherwise sets `pending`.
+- `main/index.ts` calls `void sessionManager.resumePendingDigests();` once at startup
+  (~line 438) and has `onStarted` / `onClosed` hooks in `registerSessionIpc`.
+- `grep -rn powerSaveBlocker apps/desktop/src/main` finds nothing.
+
+## Steps
+
+1. `session-manager.ts`:
+
+   ```ts
+   /**
+    * A quit or crash leaves a session with `endedAt: null` and no digest. At the
+    * next launch nothing is current yet, so every open session on disk was
+    * abandoned: close it at its last event (or its start if it has none) and let
+    * the normal pending-digest resume pick it up.
+    */
+   async sweepOpenSessions(): Promise<string[]> {
+     const swept: string[] = [];
+     for (const summary of await listSessions(this.deps.sessionsRoot)) {
+       if (summary.endedAt !== null) continue;
+       if (this.current?.sessionId === summary.sessionId) continue;
+       const events = await readSessionEvents(this.deps.sessionsRoot, summary.sessionId);
+       const last = events.reduce((max, event) => Math.max(max, event.t), summary.startedAt);
+       try {
+         await closeSession(this.deps.sessionsRoot, summary.sessionId, last);
+         swept.push(summary.sessionId);
+         log("info", "session.sweptOpen", { sessionId: summary.sessionId, endedAt: last });
+       } catch (error) {
+         logError("session.sweepOpen", error, { sessionId: summary.sessionId });
+       }
+     }
+     return swept;
+   }
+   ```
+
+   Note `listSessions` throws on a corrupt `session.json` today (threads-hardening th-p2 fixes
+   it); wrap the whole sweep in try/catch so startup never depends on it.
+
+2. `main/index.ts`: `void sessionManager.sweepOpenSessions().finally(() => void sessionManager.resumePendingDigests());`
+   replacing the bare resume call.
+3. `powerSaveBlocker`: in `main/index.ts` keep `let blockerId: number | null`; in `onStarted`
+   `blockerId = powerSaveBlocker.start("prevent-app-suspension")`; in `onClosed` and in
+   `will-quit` `if (blockerId !== null && powerSaveBlocker.isStarted(blockerId)) powerSaveBlocker.stop(blockerId)`.
+   Log `power.blockerStarted` / `power.blockerStopped`.
+4. Tests: `session-manager.test.ts` — an open session with events is closed at the last event
+   and then resumed as pending; a closed one is untouched; the current one is skipped.
+5. Docs: `desktop/flow/ending-a-session.mdx` (abandoned calls are closed at the next launch and
+   summarised) and `desktop/settings-and-memory.mdx` or `flow/live-session.mdx` (the machine
+   does not idle-sleep during a call; battery note).
+
+## Run
+
+```bash
+bun run test --filter=desktop -- session-manager
+bun run verify
+```
+
+## Commit
+
+`fix(desktop): close abandoned sessions at launch and block app suspension during a call`
+
+## Definition of Done
+
+- [ ] Abandoned sessions get `endedAt`, `transcript.md` and a digest at the next launch.
+- [ ] Blocker started/stopped with the session and on quit; logged.
+- [ ] Tests green; docs updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

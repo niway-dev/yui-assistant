@@ -1,0 +1,76 @@
+---
+title: mp-p10 — Profile edge cases
+description: Diacritics in slugs, localized error kinds instead of raw developer messages, the reserved Quick-call slug, delete warnings, and a one-way "turn off" for already-confidential profiles.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / profiles · **Effort:** Bajo
+**Depends on:** mp-p1 (same files) · **Parallel with:** mp-p2, mp-p4, mp-p7, mp-p9
+Epic: [memory-and-prompts](/backlog/memory-and-prompts/)
+
+## Goal
+
+"Reunión semanal" becomes `reuni-n-semanal`; "客户" or "!!!" throws a raw English developer
+message that the page shows verbatim; a profile named "Quick call" silently takes the reserved
+slug and disappears from the list; deleting a profile leaves pending digests failing three
+times and Explain refusing on old answers; the Confidential switch is hidden but profiles already
+saved as confidential cannot be turned back.
+
+## Consumes / Produces
+
+- Consumes: `packages/overlay-core/src/profile.ts` (`deriveProfileSlug` ~65–71, error throws
+  ~373–378, `rm -r` on delete ~429), `apps/desktop/src/main/ipc/profiles.ipc.ts` (error pass-through
+  ~104–107, delete ~250–260), `profiles-page.tsx` (`setCreateError(result.error.message)` ~78),
+  `home-page.tsx` Quick call creation (~337), `QUICK_CALL_SLUG`, `confidential-policy.ts`,
+  `profile-editor.tsx` (switch commented out ~342–359), `packages/overlay-core/src/digest.ts`
+  (~192–197 missing profile), `ask-session.ts` Explain (~654–657).
+- Produces:
+  - `deriveProfileSlug`: NFD-normalise, strip combining marks, then the existing regex; empty
+    result → `profile-<6 hex>`.
+  - Error kinds from the IPC: `{ kind: "collision" | "invalid-name" | "reserved-name" | "io" }`;
+    renderer maps kinds to i18n keys; `message` kept for logs only.
+  - `createProfile` refuses names whose slug is `QUICK_CALL_SLUG` unless called by the Quick call
+    path (an explicit `allowReserved: true` option used only by `home-page.tsx`).
+  - Delete dialog shows "n calls and m threads reference this profile"; digest treats a missing
+    profile as `{ confidential: false, model: default }`; Explain uses the evidence snapshot when
+    the profile is gone.
+  - Confidential: the switch renders only when the saved flag is `true`, as a one-way "turn off"
+    control; refusal wording in `confidential-policy.ts` updated to say local reasoning is used
+    (not "not available in this build").
+
+## Preconditions (verify; STOP and report if any fails)
+
+- mp-p1 is 🟢.
+- Owner answered plan Q7 (Confidential kept or removed). If "removed", skip the Confidential
+  step and add a note; if unanswered, implement the one-way control (it only reduces stranding).
+
+## Steps
+
+1. Slug + tests (`profile.test.ts`: "Reunión" → `reunion`, "Café"/"Cafe" collide as expected,
+   "客户" → `profile-xxxxxx`).
+2. Error kinds + renderer mapping + EN/ES strings; the create dialog shows the localized sentence.
+3. Reserved slug guard + test.
+4. Delete warning: `profiles:delete` returns counts (sessions by `profileSlug`, threads by
+   `defaultProfileSlug`) before confirmation (new `profiles:references` IPC or extend the existing
+   confirm flow); digest and Explain fallbacks with tests.
+5. Confidential one-way control + wording + test.
+6. Docs: `desktop/flow/profiles.mdx`.
+
+## Run
+
+```bash
+bun run test --filter=overlay-core -- profile digest
+bun run test --filter=desktop -- profiles.ipc profiles-page profile-editor ask-session
+bun run verify
+```
+
+## Commit
+
+`fix(profiles): slug diacritics, localized error kinds, reserved slug, delete warnings, one-way confidential`
+
+## Definition of Done
+
+- [ ] Accented names produce readable slugs; invalid names get a localized message.
+- [ ] A user profile cannot take the Quick-call slug.
+- [ ] Deleting warns with counts; digest/Explain survive a missing profile.
+- [ ] Confidential profiles can be turned off (unless the owner removed the feature).
+- [ ] Tests green; docs updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

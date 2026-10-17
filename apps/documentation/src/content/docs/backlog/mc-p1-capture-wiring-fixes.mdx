@@ -1,0 +1,78 @@
+---
+title: mc-p1 — Capture wiring fixes
+description: Unreadable screenshot becomes a product error before the provider call; interrupted and outcome rows keep their imageRef and the retry reuses it; the chord gives feedback while streaming; the rail Capture and the chord hint say what they do.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / Ask and screenshots · **Effort:** Bajo
+**Depends on:** — · **Parallel with:** — (sequential with mc-p2)
+Epic: [multi-capture-continuity](/backlog/multi-capture-continuity/)
+
+## Goal
+
+Four confirmed gaps around screen Asks: (1) if the PNG cannot be read, `ask-session.ts` sends the
+request without the image while the saved row records `imageRef` and the "Screen" badge
+(`runExplain` refuses in the same case); (2) the interrupted row and the error/refused/cancelled
+outcome row carry no `imageRef`, and a retry takes a fresh capture; (3) the capture chord is
+silently ignored while an answer streams; (4) the rail "Capture" files a thread row no Ask reads,
+and the hint says "assist me with a screenshot" for an action that sends no conversation.
+
+## Consumes / Produces
+
+- Consumes: `apps/desktop/src/main/ai/ask-session.ts` (image read ~356–362; `sources.image`
+  ~536; interrupted row ~418–430; Explain's refusal ~669–676 for wording),
+  `apps/desktop/src/main/ipc/ask.ipc.ts` (outcome row ~393–404),
+  `features/ask/ask-panel.tsx` (`analyzeScreen` ~195–220 with the `isAsking` early return at
+  ~196; retry path ~341–348), `packages/i18n/messages/{en,es}.json` (`capture` ~705, the
+  shortcuts hint ~479), `features/widget-surface/widget-surface.tsx` (~127).
+- Produces: a product error `SCREENSHOT_UNAVAILABLE`-style before the provider call when
+  `imageRef` is set and the file is unreadable; `sources.image` derived from `imagePart !== null`;
+  `imageRef` on the interrupted and outcome `ask` rows; renderer keeps `lastImageRef` in state
+  after a failed screen Ask and offers "Retry with the same capture"; while streaming, the chord
+  sets a short notice "Finish the current answer before capturing" (or queues — see mc-p2);
+  copy: rail "Capture" → "Save screen to thread" (tooltip "Saved to the thread; not sent to the
+  assistant"), hint "⌘/Ctrl + Shift + Enter: analyze the screen (no conversation)".
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `ask-session.ts` has `imagePart = dataUrl ? parseDataUrl(dataUrl) : null; if (imagePart) content.push(imagePart);`
+  and `sources.image = imageRef !== null`.
+- `appendInterrupted` and the outcome append omit `imageRef`.
+- `AskEvent` already has an optional `imageRef` field (`packages/overlay-core/src/session-context.ts`).
+
+## Steps
+
+1. `ask-session.ts`: after reading, `if (imageRef && !imagePart) { yield/append an error outcome
+with the same wording family as Explain's refusal; return; }` (follow how other pre-provider
+   refusals are emitted in this function). Set `sources.image = imagePart !== null`. Add
+   `...(imageRef ? { imageRef } : {})` to the interrupted row.
+2. `ask.ipc.ts`: add `imageRef` (from the validated request) to the outcome row.
+3. `ask-panel.tsx`: keep `lastImageRef` when a screen Ask ends in error/refused/cancelled/
+   interrupted; the retry control offers "Retry with the same capture" (sends the same
+   `imageRef`) and "Capture again"; while `isAsking`, the chord sets `captureBusyNotice` for 2 s
+   instead of returning silently. Disable the Analyze control when the resolved model is
+   text-only (read the chain/catalog flag the panel already has, or ask main via the existing
+   settings snapshot).
+4. Copy in EN/ES as above; `widget-surface.tsx` tooltip.
+5. Tests: `ask-session.test.ts` (unreadable image → error outcome, no provider call, row has no
+   "Screen" badge), `ask.ipc.test.ts` (outcome row carries `imageRef`), `ask-panel.test.tsx`
+   (retry with the same capture; busy notice while streaming).
+6. Docs: `desktop/flow/panel.mdx` (Screenshots table rows for the three paths and their
+   meaning; retry options), `flow/live-session.mdx` (rail control copy).
+
+## Run
+
+```bash
+bun run test --filter=desktop -- ask-session ask.ipc ask-panel
+bun run verify
+```
+
+## Commit
+
+`fix(ask): fail honestly on an unreadable screenshot, keep captures across failures, name what Capture does`
+
+## Definition of Done
+
+- [ ] An unreadable screenshot never reaches the provider as a text-only request with a Screen badge.
+- [ ] Interrupted and outcome rows keep `imageRef`; retry can reuse it.
+- [ ] Chord gives feedback while streaming; copy corrected in EN/ES.
+- [ ] Tests green; docs updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

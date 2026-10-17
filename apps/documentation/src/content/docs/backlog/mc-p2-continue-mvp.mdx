@@ -1,0 +1,88 @@
+---
+title: mc-p2 — "Continue" MVP for multi-capture Asks
+description: imageRefs (cap 4) and priorAskId on the request; the parent Ask's evidence and answer replayed as prior turns; a pending capture list fed by the rail and the chord; thread rows render the strip. Blocked on the owner's answers.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / Ask and screenshots · **Effort:** Alto
+**Depends on:** mc-p1, owner Q6 (transcript in screen Asks? rail Capture meaning?) · **Parallel with:** —
+Epic: [multi-capture-continuity](/backlog/multi-capture-continuity/)
+
+## Goal
+
+Let the person capture file 1, file 2, then ask, and later ask again _about the same problem_
+with the previous captures and answer in context — explicitly, never inferred. Option D of the
+audit (explicit Continue reusing the previous evidence) on top of a small working set (Option A),
+built on the multi-turn shape `runExplain` already uses. Capture-to-text (Option B) is a later
+ticket.
+
+## Consumes / Produces
+
+- Consumes: `AskRequest` (`apps/desktop/src/shared/types/ask.ts`, `imageRef: string`),
+  `isValidAskRequest` in `ask.ipc.ts` (~197–204), `ask-session.ts` (`runAsk` message build
+  ~372–379; `runExplain` ~647–720 for the multi-turn shape and `readEvidence`), `evidence-store.ts`
+  (`imageRef` ~27; `readEvidence` ~59), `AskEvent` (`packages/overlay-core/src/session-context.ts`
+  ~65–66), `thread-view.ts` (~141 `attachedScreenshot`), `ask-bubble.tsx` (~134–136),
+  `ask-panel.tsx`, `thread.ipc.ts` (`captureForAsk` ~115–123), `widget-surface.tsx` (~127),
+  `chat-provider.ts` (content arrays already accept several image parts ~224–237).
+- Produces:
+  - `AskRequest.imageRefs?: string[]` (≤ 4, each validated like `imageRef`; `imageRef` kept
+    for compatibility and merged into the list) and `AskRequest.priorAskId?: string`.
+  - `runAsk`: when `priorAskId` names a completed `analyze-screen` Ask of this session, messages
+    are `[parent user turn (its volatile text + its images), parent answer, new user turn (new
+text + new images labelled "Capture N of M")]`; when the parent is missing or not
+    `analyze-screen`, the request is refused with a product sentence. Fails before the provider
+    call if any image is unreadable (mc-p1 rule).
+  - `AskEvent.imageRefs` on every `ask` row (completed, interrupted, outcome); `EvidenceSnapshot.imageRefs`
+    and `priorAskId`; Explain replays the whole chain (depth ≤ 4).
+  - Renderer: a per-session pending capture list fed by the rail "Capture" (when the owner
+    says it should feed the next Ask) and by the chord while streaming; a strip above the composer
+    ("3 captures · New problem"); a "Continue" toggle on after an Analyze screen; Analyze sends
+    `imageRefs` + `priorAskId`; the thread bubble renders a small strip of thumbnails.
+  - Thread copy: badges "Continues the previous answer".
+
+## Preconditions (verify; STOP and report if any fails)
+
+- mc-p1 is 🟢. Owner answered plan Q6 for both questions; this doc's rail behaviour follows the
+  answer (record it in the commit body).
+- `runExplain` builds `[user, assistant, user]` messages from an evidence snapshot and handles a
+  missing screenshot with a refusal — reuse that code path, do not duplicate it.
+
+## Steps
+
+1. Types + validation (`ask.ts`, `ask.ipc.ts`): `imageRefs` array (dedupe, cap 4, same ref
+   validation), `priorAskId` (same id validation as `explain`'s `askId`).
+2. `ask-session.ts`: factor the parent-turn builder out of `runExplain` into
+   `buildParentTurns(snapshot, images)`; use it in `runAsk` when `priorAskId` is set; label
+   images in the text part; store `imageRefs` + `priorAskId` in the evidence and the `ask` row.
+3. Renderer: pending list store (session-scoped, cleared on session end and on "New problem"),
+   strip UI, Continue toggle, rail/chord wiring per the owner's answer, bubble strip.
+4. Tests: validation (cap, dedupe); `runAsk` with `priorAskId` sends three messages with the
+   parent's image(s) first; refusal cases; evidence round-trip; Explain on a continued Ask replays
+   the chain; renderer flows (capture → strip → Analyze → Continue).
+5. Docs, same PR: `desktop/flow/panel.mdx` (Screenshots table, working set, Continue, source
+   policy), `flow/live-session.mdx` (rail Capture meaning), vision roadmap status banner
+   ("one image per Ask" superseded), new ADR "Explicit continuation of screen Asks" (context,
+   decision, alternatives A/B/C/E rejected and why, consequences, non-goals: capture-to-text,
+   implicit history; reopen condition: real usage counts from `ask.finished` showing image token
+   cost dominates).
+6. After merge (owner): read `inputTokens` from `ask.finished` for 1, 2, 3 chained captures per
+   provider and record them in the ADR's amendment.
+
+## Run
+
+```bash
+bun run test --filter=desktop -- ask ask-session ask.ipc ask-panel thread-view ask-bubble
+bun run verify
+```
+
+## Commit
+
+`feat(ask): explicit Continue with a working set of captures replayed from the parent's evidence`
+
+## Definition of Done
+
+- [ ] Continue sends the parent's images and answer plus the new captures; cap 4; refusals are
+      product sentences.
+- [ ] Every `ask` row and evidence carries `imageRefs` (+ `priorAskId`); Explain replays chains.
+- [ ] Strip, toggle and rail/chord wiring per the owner's answer; EN/ES copy.
+- [ ] Docs + roadmap banner + new ADR in the same PR; `bun run verify` green; status updated here and in `backlog/index.mdx`.

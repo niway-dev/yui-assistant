@@ -1,0 +1,151 @@
+---
+title: tq-p1 — Spawn hardening for the sherpa-onnx server
+description: Max utterance length, log file under userData, working directory, orphan reap at app ready, an args snapshot test, and one wrong sentence in the docs.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / transcription · **Effort:** Bajo
+**Depends on:** — · **Parallel with:** tq-p2, tq-p3, tq-p5, tq-p6 (not tq-p8: same file)
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+The server the app spawns accepts 300 s utterances from anyone on the LAN, writes an unbounded
+`./log.txt` into whatever directory it inherits (there is an 830 KB one in `apps/desktop/`
+today; a Finder-launched app's cwd is probably `/`), and a crashed app's engine is reaped only
+at the next session start. Make the spawn safe with three flags, reap at launch, and pin the
+argument list with a test.
+
+## Consumes / Produces
+
+- Consumes: `StartSherpaServerOptions.userData` (already present), `sherpaServerArgs(userData,
+port, threads)` in `apps/desktop/src/main/transcription/sherpa-process.ts`.
+- Produces: new args `--max-utterance-length=15`, `--log-file=<userData>/logs/sherpa-onnx.log`;
+  `spawn(..., { cwd: userData })`; `cleanupOrphanedEngine` called in `main/index.ts` at app ready.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `apps/desktop/src/main/transcription/sherpa-process.ts` exports `sherpaServerArgs` returning
+  exactly `--port`, `--num-work-threads`, `--tokens`, `--encoder`, `--decoder`, `--joiner`,
+  `--model-type=nemo_transducer`.
+- `startSherpaServer` spawns with `stdio: ["ignore", "ignore", "pipe"]` and an `env` carrying
+  `DYLD_LIBRARY_PATH`, and passes no `cwd`.
+- `apps/desktop/src/main/transcription/engines.ts` exposes `cleanupOrphans(userData)` on the
+  sherpa engine (line ~86: `cleanupOrphanedEngine(engineRecordPath(userData, "sherpa-onnx"))`).
+- `apps/documentation/src/content/docs/desktop/transcription-pipeline.mdx` contains the sentence
+  "Nothing is resampled anywhere in the app".
+
+## Steps
+
+1. In `sherpa-process.ts`, change `sherpaServerArgs` to:
+
+   ```ts
+   /** The longest audio the app ever submits is 12 s + 250 ms pre-roll (`DEFAULT_VAD_CONFIG`); main rejects over 13 s. The server's own default is 300 s. */
+   export const SHERPA_MAX_UTTERANCE_SECONDS = 15;
+
+   export function sherpaLogFilePath(userData: string): string {
+     return join(userData, "logs", "sherpa-onnx.log");
+   }
+
+   export function sherpaServerArgs(userData: string, port: number, threads = 4): string[] {
+     const model = parakeetModelDirectory(userData);
+     return [
+       `--port=${port}`,
+       `--num-work-threads=${threads}`,
+       `--tokens=${join(model, "tokens.txt")}`,
+       `--encoder=${join(model, "encoder.int8.onnx")}`,
+       `--decoder=${join(model, "decoder.int8.onnx")}`,
+       `--joiner=${join(model, "joiner.int8.onnx")}`,
+       "--model-type=nemo_transducer",
+       `--max-utterance-length=${SHERPA_MAX_UTTERANCE_SECONDS}`,
+       `--log-file=${sherpaLogFilePath(userData)}`,
+     ];
+   }
+   ```
+
+2. In `startSherpaServer`, before `spawn`, ensure the logs directory exists and set the cwd:
+
+   ```ts
+   await mkdir(join(options.userData, "logs"), { recursive: true });
+   const child = spawn(file, [...(options.command?.argsPrefix ?? []), ...args], {
+     stdio: ["ignore", "ignore", "pipe"],
+     cwd: options.userData,
+     env: { ...process.env, DYLD_LIBRARY_PATH: sherpaLibraryPath(options.userData) },
+   });
+   ```
+
+   Import `mkdir` from `node:fs/promises` if not already imported.
+
+3. Log growth: the app's own file sink prunes `userData/logs` after 7 days
+   (`main/observability/install.ts`, `pruneOldLogs`). Check whether its glob covers
+   `sherpa-onnx.log`; if it only prunes the app's rotated files, add `sherpa-onnx.log` to the
+   prune set or truncate it at each session start (`fs.truncate` before spawn). Either is
+   acceptable; say which in the commit message.
+
+4. In `apps/desktop/src/main/index.ts`, inside `app.whenReady()` after `userData` is known and
+   before the first window is created, add a best-effort orphan reap:
+
+   ```ts
+   // A main-process crash leaves the engine child alive until the next session
+   // start reaps it; do it at launch too so the ~0.6–1.1 GB is freed now.
+   void transcriptionEngineFor("local-parakeet")
+     .cleanupOrphans(userData)
+     .catch((error) => logError("transcription.cleanupOrphansAtLaunch", error));
+   ```
+
+   Use the existing import of `transcriptionEngineFor` from `./transcription/engines` (add it if
+   absent) and the existing `logError` helper from observability.
+
+5. Snapshot test in `sherpa-process.test.ts`:
+
+   ```ts
+   it("passes the hardening flags and the model files", () => {
+     const args = sherpaServerArgs("/ud", 4321, 4);
+     expect(args).toEqual([
+       "--port=4321",
+       "--num-work-threads=4",
+       "/ud/models/parakeet/parakeet-tdt-0.6b-v3-int8/tokens.txt".replace(/^/, "--tokens="),
+       "--encoder=/ud/models/parakeet/parakeet-tdt-0.6b-v3-int8/encoder.int8.onnx",
+       "--decoder=/ud/models/parakeet/parakeet-tdt-0.6b-v3-int8/decoder.int8.onnx",
+       "--joiner=/ud/models/parakeet/parakeet-tdt-0.6b-v3-int8/joiner.int8.onnx",
+       "--model-type=nemo_transducer",
+       "--max-utterance-length=15",
+       "--log-file=/ud/logs/sherpa-onnx.log",
+     ]);
+   });
+   ```
+
+   Adjust the path join for the platform under test (use `join` in the expectation).
+
+6. Docs, same commit:
+   - `apps/documentation/src/content/docs/desktop/transcription-pipeline.mdx`: replace "Nothing is
+     resampled anywhere in the app: the browser opens the context at the rate the engine wants, so
+     the samples that reach the model are the samples that were captured." with "The device track
+     (typically 48 kHz) is resampled by Chromium into the 16 kHz `AudioContext`; the app itself
+     never resamples. The samples that reach the model are the context's samples."
+   - `apps/documentation/src/content/docs/desktop/transcription-engines.mdx`: add the two new
+     flags to the spawn description and note the server log path.
+
+7. Delete the orphan dev file `apps/desktop/log.txt` if present (it is gitignored; `git rm` is
+   not needed).
+
+## Run
+
+```bash
+bun run test --filter=desktop -- sherpa-process     # new snapshot test green
+bunx tsc --noEmit -p apps/desktop
+bun run verify
+```
+
+Expected: tests pass; `verify` exits 0.
+
+## Commit
+
+`fix(desktop): harden the sherpa-onnx spawn (utterance cap, log file, cwd) and reap orphans at launch`
+
+## Definition of Done
+
+- [ ] `sherpaServerArgs` emits the two new flags; snapshot test exists and passes.
+- [ ] `spawn` runs with `cwd: userData`; `userData/logs` exists before spawn.
+- [ ] Orphan reap runs at app ready, errors logged, never thrown.
+- [ ] `transcription-pipeline.mdx` sentence corrected; `transcription-engines.mdx` updated.
+- [ ] `bun run verify` green; status updated in this doc and `backlog/index.mdx`.

@@ -1,0 +1,65 @@
+---
+title: th-p4 — Quarantine unreadable thread files; add a migration step
+description: Log why a thread.json was skipped, keep it as thread.json.corrupt-(timestamp), surface a count to the person, and add an explicit migrate(version) step before the version check.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / meeting threads · **Effort:** Bajo
+**Depends on:** th-p2 (same store file) · **Parallel with:** th-p1, th-p3
+Epic: [threads-hardening](/backlog/threads-hardening/)
+
+## Goal
+
+`MeetingThreadStore.load` returns `null` on a parse error, a wrong `version` or an id mismatch,
+with no log; the thread disappears from Home and History, its calls show as "Not in a thread" and
+offer "Add to thread…", which overwrites their `threadId` and detaches them for good; the next
+edit of a file with some malformed items silently saves the sanitised copy. Bumping
+`FILE_VERSION` would hide every existing thread.
+
+## Consumes / Produces
+
+- Consumes: `apps/desktop/src/main/meeting-threads/meeting-thread-store.ts` (`load` ~237–253,
+  `list` ~215–231, `FILE_VERSION`), `sanitizeMeetingThread` in `shared/types/meeting-threads.ts`
+  (~309–318), `features/threads/thread-calls.ts` (~22–25 unknown thread → ungrouped).
+- Produces: `load` logs `meetingThreads.skipped` with `{ id, reason: "parse" | "version" | "id-mismatch" | "sanitised-items" }`;
+  on `parse`/`version` the file is renamed to `thread.json.corrupt-<ISO>` (once; never rewritten);
+  `list` returns `{ threads, skipped: number }` and the IPC `list` exposes `skipped` so History can
+  show "n threads could not be read" (EN/ES); a `migrateThreadFile(file): ThreadFile | null`
+  step with a `switch (file.version)` that today handles `1` and is the only place a future
+  version is added; sessions naming a skipped thread are shown under "Thread unavailable" and
+  **not** offered "Add to thread…" (their `threadId` is kept).
+
+## Preconditions (verify; STOP and report if any fails)
+
+- th-p2 is 🟢.
+- `meeting-thread-store.test.ts` has tests "skips a corrupt file" and "t-copy" id mismatch; keep
+  them green with the new behaviour (renamed file still counts as skipped).
+
+## Steps
+
+1. Store: implement the logging, the rename (guard with `access` on the target so a second
+   launch does not rename twice), `migrateThreadFile`, and the `skipped` count.
+2. IPC + types: `MeetingThreadListResult` gains `skipped: number`; `use-meeting-threads.ts`
+   exposes it; History shows the notice when > 0.
+3. `thread-calls.ts`: a session whose `threadId` is set but not in the loaded threads goes to a
+   `unavailable` group rendered read-only (no Move/Add).
+4. Tests: rename happens once; `skipped` counted; migration switch covered; unavailable group
+   rendered without actions.
+5. Docs: `desktop/flow/panel.mdx` (History): the notice and the unavailable group; ADR-0050
+   amendment (dated) stating the quarantine behaviour.
+
+## Run
+
+```bash
+bun run test --filter=desktop -- meeting-thread-store meeting-threads.ipc thread-calls history-page
+bun run verify
+```
+
+## Commit
+
+`fix(threads): quarantine unreadable thread files, count them, and add a migration step`
+
+## Definition of Done
+
+- [ ] Unreadable thread files are renamed once, logged, and counted in the UI.
+- [ ] Their calls keep `threadId` and are not re-assignable from History.
+- [ ] Migration step exists with a test; docs/ADR updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

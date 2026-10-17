@@ -1,0 +1,58 @@
+---
+title: tq-p11 — Server thread flags benchmark
+description: Measure --num-threads 2 vs 4 on real two-speaker audio; if confirmed, set the flags explicitly and correct the documented 278→84 ms claim.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / transcription · **Effort:** Bajo
+**Depends on:** tq-p3, owner recordings · **Parallel with:** tq-p4, tq-p7, tq-p9, tq-p10
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+The shipped `--num-work-threads=4` is the server's thread-pool size and does nothing with one
+request in flight; the ONNX intra-op knob `--num-threads` is left at its default of 2. On a
+synthetic 11 s clip, `--num-threads=4` cut decode from ~377 ms to ~240 ms (short clips unchanged).
+The code comment and `transcription-engines.mdx` claim "two work threads 278 ms, four 84 ms",
+which was not reproduced. Settle it on real audio and make the flags explicit.
+
+## Consumes / Produces
+
+- Consumes: `bun scripts/bench-stt.ts realtime` (exists; check its flags) or `tools/stt-bench`
+  with `STT_BENCH_EXTRA_ARGS`; real two-speaker recordings.
+- Produces: a table (median and p95 decode ms by segment length bucket) for
+  `--num-threads` 2 vs 4 × `--num-work-threads` 1 vs 4; if `--num-threads=4` wins, the change in
+  `sherpaServerArgs` to `--num-threads=4 --num-work-threads=1 --max-batch-size=1`, the snapshot
+  test updated, and the comment + doc sentence corrected to the measured numbers.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- tq-p1 is 🟢 (its snapshot test is what this ticket updates).
+- Recordings with many short (1–5 s) and some long (10–12 s) segments exist.
+
+## Steps
+
+1. Run the four configurations on the same segments, 3 passes each, machine otherwise idle;
+   record medians per bucket (≤ 3 s, 3–8 s, > 8 s).
+2. If `--num-threads=4` improves the > 8 s bucket by ≥ 20% and does not hurt the ≤ 3 s bucket,
+   apply the flag change and update `sherpa-process.ts`'s comment and
+   `desktop/transcription-engines.mdx` with the measured numbers and the date. Otherwise only
+   correct the doc claim to "not reproduced on (date); left at the server default".
+3. Note CPU wake-ups are not measured; say so.
+
+## Run
+
+```bash
+STT_BENCH_EXTRA_ARGS="--num-threads=4 --num-work-threads=1 --max-batch-size=1" bun scripts/bench-stt.ts realtime <...>
+bun run test --filter=desktop -- sherpa-process
+```
+
+## Commit
+
+`perf(desktop): set sherpa-onnx thread flags from a real-audio benchmark` (or `docs(desktop): correct the thread-flag latency claim`)
+
+## Definition of Done
+
+- [ ] Table with medians per bucket for the four configurations in the commit body or a
+      `docs/learning/` note.
+- [ ] Flags and docs reflect the measurement; snapshot test green.
+- [ ] Status updated here and in `backlog/index.mdx`.

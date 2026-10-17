@@ -1,0 +1,69 @@
+---
+title: mp-p5 — Retire history.md from every prompt
+description: Stop reading the profile's history.md in Ask and stop appending to it in the digest, together; store each call's summary on the session; show it in History. Blocked on the owner's answer.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / profiles and threads · **Effort:** Medio
+**Depends on:** owner Q1 (ship this release?), mp-p4 (digest pipeline) · **Parallel with:** —
+Epic: [memory-and-prompts](/backlog/memory-and-prompts/)
+
+## Goal
+
+ADR-0048's amendment (2026-10-16): "No prompt reads any profile's `history.md`, and no new summary
+is written to it: a new session's summary is stored with the session. Reads and writes change in
+the same release." Today `ask-session.ts` reads it into the system prompt and `digest.ts`
+appends to it, so two threads on one profile share memory and a wrong digest rides every later
+Ask with no way to see or clear it. The profiles/threads spec calls §10 a release gate.
+
+## Consumes / Produces
+
+- Consumes: `ask-session.ts` (`readHistory` at ~289, the `History` note at ~307–309),
+  `digest.ts` (`appendDigestToHistory` at ~289 and ~415–438), `session-store.ts`
+  (`SessionMetadata`, `updateSessionMetadata`), `features/history/history-page.tsx`.
+- Produces: `SessionMetadata.summary?: { text: string; generatedAt: number; modelId: string }`
+  written by the digest; no `readHistory` in Ask; `history.md` left on disk, read-only, shown in
+  the profile editor as "Earlier history (read-only)" with a Clear action that deletes the file;
+  History page shows the session's summary; ADR-0048 and ADR-0050 status lines updated; the spec
+  banner updated.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- The owner has answered Q1 "yes, this release" in `docs/plans/2026-10-17-release-hardening.md`
+  §5 or in the PR thread. If not, STOP.
+- mp-p4 is 🟢.
+
+## Steps
+
+1. `session-store.ts`: add the optional `summary` field; `digest.ts` writes it through
+   `updateSessionMetadata` instead of appending to `history.md` (keep the `complete` status
+   bookkeeping).
+2. `ask-session.ts`: remove the `readHistory` branch and the `History` note; `promptBudget`
+   (mp-p3) no longer sees history.
+3. History page: render `summary.text` on the call card; threads' "memory" proposals keep their
+   existing manual path (spec step 4, out of scope here).
+4. Profile editor: read-only "Earlier history" section rendering `history.md` with a Clear
+   action (IPC `profiles:clear-history`, confirmed, locked during a session).
+5. Docs/ADRs: ADR-0048 "first implementation" amendment gets a dated note that decision 1's
+   read/write stop is implemented; ADR-0050 status line updated; `desktop/flow/profiles.mdx`,
+   `settings-and-memory.mdx`, `flow/ending-a-session.mdx` describe the new place of the summary;
+   spec `2026-10-16-profiles-threads-and-session-launch.md` banner: §10 shipped.
+6. Tests: digest writes `summary` and never touches `history.md`; Ask prompt contains no
+   `### History`; History page shows the summary; Clear deletes the file.
+
+## Run
+
+```bash
+bun run test --filter=overlay-core -- digest session-store
+bun run test --filter=desktop -- ask-session history-page profile-editor profiles.ipc
+bun run verify
+```
+
+## Commit
+
+`feat(profiles): store each call's summary on the session and stop reading history.md in prompts (ADR-0048)`
+
+## Definition of Done
+
+- [ ] No prompt reads `history.md`; no code appends to it.
+- [ ] Summary visible in History; Clear action for legacy history.
+- [ ] ADR/spec/doc pages updated; tests green; `bun run verify` green; status updated here and in `backlog/index.mdx`.

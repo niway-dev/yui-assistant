@@ -1,0 +1,79 @@
+---
+title: th-p1 — Apply the profile's default thread to the auto-selected profile
+description: Derive the thread shortcut in an effect keyed on the selected profile and the loaded defaults, not only inside the click handler; add the missing test.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / Home · **Effort:** Bajo
+**Depends on:** — · **Parallel with:** th-p2, th-p3
+Epic: [threads-hardening](/backlog/threads-hardening/)
+
+## Goal
+
+Home opens with the first profile auto-selected by `useSessionDraft` (`profiles[0]`, set through
+`setProfileSlugState`, bypassing `selectProfile`). The profile's default thread is applied only
+inside `selectProfile`, so the Thread field shows "Not in a thread" and Start records the call
+outside the thread. The same happens when `profileDefaults` load after the selection or after
+the setup wizard's hand-off. The existing test clicks a profile first and never covers this.
+
+## Consumes / Produces
+
+- Consumes: `apps/desktop/src/renderer/src/features/home/home-page.tsx` (`threadChoice`,
+  `threadExplicit`, `selectProfile` ~399–404, `draft.profileSlug`, `profileDefaults` from
+  `useMeetingThreads()`, `QUICK_SELECTION`, `NO_THREAD`), `features/home/use-session-draft.ts`
+  (~80–83 auto-select), `features/threads/home-threads.test.tsx`.
+- Produces: one effect that keeps `threadChoice` following the selected profile's shortcut
+  until the person chooses a thread explicitly; `selectProfile` keeps only the `threadExplicit`
+  logic it needs.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `home-page.tsx` holds `const [threadChoice, setThreadChoice] = useState<ThreadChoice>(NO_THREAD);`
+  and `const [threadExplicit, setThreadExplicit] = useState(false);` and applies the shortcut
+  only in `selectProfile`.
+- `draft.profileSlug` is the selected profile slug (`""` until profiles load); the quick call is
+  a separate selection (`quickPicked` / `QUICK_SELECTION`).
+
+## Steps
+
+1. Add after the state declarations in `home-page.tsx`:
+
+   ```ts
+   // Until a thread was chosen explicitly, the destination follows the selected
+   // help's shortcut — including the profile Home picked on its own and a
+   // shortcut map that loaded after the selection (spec §2 rule 1).
+   useEffect(() => {
+     if (threadExplicit) return;
+     const slug = quickPicked ? null : draft.profileSlug;
+     const shortcut = slug ? profileDefaults[slug] : undefined;
+     setThreadChoice(shortcut ? { kind: "existing", threadId: shortcut } : NO_THREAD);
+   }, [threadExplicit, quickPicked, draft.profileSlug, profileDefaults]);
+   ```
+
+   Then remove the duplicate block from `selectProfile` (keep `setQuickPicked` / `setProfileSlug`
+   calls). If `profileDefaults` is a new object on every render, memoise it in
+   `use-meeting-threads.ts` or key the effect on `profileDefaults[slug]` instead.
+
+2. Test in `home-threads.test.tsx`: render Home with a fake API whose first profile has a
+   default thread; without clicking anything, the Thread field shows that thread and Start sends
+   `threadId` = that thread. Second test: defaults that resolve after the first render still
+   preselect. Third: after choosing "Not in a thread" explicitly, switching profile does not
+   change it (existing rule).
+3. Docs: `desktop/flow/home.mdx` — the Thread field preselects the selected help's default,
+   including the auto-selected one.
+
+## Run
+
+```bash
+bun run test --filter=desktop -- home-threads home-page
+bun run verify
+```
+
+## Commit
+
+`fix(home): preselect the default thread for the auto-selected profile`
+
+## Definition of Done
+
+- [ ] Opening Home with a profile that has a default thread shows that thread without a click.
+- [ ] Three tests above green; existing Home tests unchanged.
+- [ ] `flow/home.mdx` updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

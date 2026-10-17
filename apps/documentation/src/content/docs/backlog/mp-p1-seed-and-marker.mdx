@@ -1,0 +1,124 @@
+---
+title: mp-p1 — Empty profile body, seed as placeholder, seed marker
+description: Stop sending the placeholder instructions to the model, show them as an editor placeholder instead, and seed the default profiles once instead of on every launch.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / profiles · **Effort:** Bajo
+**Depends on:** — · **Parallel with:** mp-p2, mp-p4, mp-p7, mp-p9
+Epic: [memory-and-prompts](/backlog/memory-and-prompts/)
+
+## Goal
+
+`createProfile` writes `PROFILE_INSTRUCTIONS_SEED` ("Describe here who you are… Explain in
+Spanish…") as the body of every profile created without instructions — the two seeds, every
+"New profile", and the Quick call — and `composeInstructions` sends any non-null body under
+`## Profile instructions`. The model receives example personas as instructions. Separately,
+`bootstrapDefaultProfiles` re-creates `interview` and `meeting` on every launch whenever the
+folder is missing, so deleted seeds come back; the docs say they are "left alone afterwards".
+
+## Consumes / Produces
+
+- Consumes: `packages/overlay-core/src/profile.ts` (`createProfile`, line ~395
+  `body: input.instructions ?? BASE_INSTRUCTIONS`), `base-instructions.ts`
+  (`PROFILE_INSTRUCTIONS_SEED`, `BASE_INSTRUCTIONS` alias), `core-instructions.ts`
+  (`composeInstructions`), `bootstrap.ts` (`bootstrapDefaultProfiles`),
+  `apps/desktop/src/main/index.ts` (the bootstrap call), the instructions textarea in
+  `apps/desktop/src/renderer/src/features/profiles/profile-editor.tsx`,
+  `apps/desktop/src/shared/types/profiles.ts` (Quick call comment, lines ~19–24).
+- Produces: empty body by default; `composeInstructions` omits the block for an empty or
+  seed-equal body; editor placeholder = the seed text; `profiles/.seeded.json`
+  (`{ "version": 1, "seededAt": <ISO> }`) written after the first seeding and checked before
+  any later seeding.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `createProfile` in `profile.ts` has the `?? BASE_INSTRUCTIONS` fallback.
+- `composeInstructions(input)` returns `${core}\n\n## Profile instructions\n${input.profileInstructions.trim()}` when `profileInstructions !== null`.
+- `bootstrapDefaultProfiles(profilesRoot)` loops `DEFAULT_PROFILE_SEEDS` with
+  `if (await profileExists(profilesRoot, seed.slug)) continue;`.
+- `profile-migration.ts` compares `doc.instructions.trim()` against a seed constant (the pattern
+  to reuse).
+
+## Steps
+
+1. `profile.ts`: change the fallback to `body: input.instructions ?? ""`. Keep the
+   `BASE_INSTRUCTIONS` export for now (other code may import it) but mark its doc comment
+   "no longer written to new profiles".
+2. `core-instructions.ts`:
+
+   ```ts
+   import { PROFILE_INSTRUCTIONS_SEED } from "./base-instructions";
+
+   /** A body that is empty or still the untouched seed contributes nothing to the prompt. */
+   export function isEffectiveProfileInstructions(body: string | null): body is string {
+     if (body === null) return false;
+     const trimmed = body.trim();
+     return trimmed.length > 0 && trimmed !== PROFILE_INSTRUCTIONS_SEED.trim();
+   }
+
+   export function composeInstructions(input: ComposeInstructionsInput): string {
+     const core = coreInstructions(input.locale);
+     if (input.profileInstructions === null) return `${core}\n\n${GENERAL_ASK_NOTE}`;
+     if (!isEffectiveProfileInstructions(input.profileInstructions)) return core;
+     return `${core}\n\n## Profile instructions\n${input.profileInstructions.trim()}`;
+   }
+   ```
+
+   Note the distinction: `null` means "general Ask, no profile" (keeps `GENERAL_ASK_NOTE`);
+   an empty/seed body means "a profile with nothing to add" (core only).
+
+3. `bootstrap.ts`:
+
+   ```ts
+   const SEED_MARKER = ".seeded.json";
+
+   export async function bootstrapDefaultProfiles(profilesRoot: string): Promise<BootstrapResult> {
+     const marker = join(profilesRoot, SEED_MARKER);
+     if (await exists(marker)) return { created: [], profiles: [] };
+     const created: string[] = [];
+     const profiles: RevisionedProfileDocument[] = [];
+     for (const seed of DEFAULT_PROFILE_SEEDS) {
+       if (await profileExists(profilesRoot, seed.slug)) continue;
+       const profile = await createProfile(profilesRoot, { name: seed.displayName });
+       created.push(seed.slug);
+       profiles.push(profile);
+     }
+     await mkdir(profilesRoot, { recursive: true });
+     await writeFile(marker, `${JSON.stringify({ version: 1, seededAt: new Date().toISOString() })}\n`, "utf8");
+     return { created, profiles };
+   }
+   ```
+
+   Upgrade path: an install that already has profiles but no marker is seeded once more only for
+   missing slugs (same as today) and then gets the marker — acceptable; say so in the commit.
+   `listProfiles` must ignore the marker file (it already skips non-directories; confirm).
+
+4. `profile-editor.tsx`: the instructions textarea gets `placeholder={t("profiles.instructionsPlaceholder")}`
+   with the seed text in EN and ES (`packages/i18n/messages`), and no longer shows the seed as
+   content. Existing profiles whose body still equals the seed: show as empty in the editor
+   (treat seed-equal as empty on load) so the person sees the placeholder; on save, write what
+   they typed (empty stays empty).
+5. Tests: `core-instructions.test.ts` (empty / seed / real body / null), `bootstrap.test.ts`
+   (second call after deletion creates nothing; marker written; marker ignored by
+   `listProfiles`), `profile.test.ts` (new profile body is `""`).
+6. Docs: `desktop/flow/profiles.mdx` (seeded once; placeholder; empty profile sends core only),
+   `shared/types/profiles.ts` Quick call comment is now true.
+
+## Run
+
+```bash
+bun run test --filter=overlay-core -- core-instructions bootstrap profile
+bun run test --filter=desktop -- profile-editor
+bun run verify
+```
+
+## Commit
+
+`fix(profiles): empty body by default, seed shown as placeholder, seed the defaults once`
+
+## Definition of Done
+
+- [ ] No prompt contains the seed text; empty-body profiles send the core text only.
+- [ ] Deleted default profiles stay deleted across launches; marker present.
+- [ ] Editor placeholder in EN/ES; tests green; docs updated.
+- [ ] `bun run verify` green; status updated here and in `backlog/index.mdx`.

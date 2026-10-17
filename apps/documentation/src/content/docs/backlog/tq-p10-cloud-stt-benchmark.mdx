@@ -1,0 +1,64 @@
+---
+title: tq-p10 — Cloud STT benchmark (Parakeet vs OpenAI, optional Gemini)
+description: Run a cloud transcription model over the same segmented WAVs and score it with the same metrics and a cost per session; report only, no product change.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Tools / stt-bench · **Effort:** Medio
+**Depends on:** tq-p3, owner recordings, an OpenAI API key in the environment · **Parallel with:** tq-p4, tq-p7, tq-p9, tq-p11
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+Decide with numbers whether a cloud engine would transcribe better for this product, and what it
+would cost, before anyone builds a "Yui Cloud" transcription mode. The plan's expectation: after
+capture and segmentation are fixed, local Parakeet stays close; the real cloud advantages are
+vocabulary (`keywords`) and multilingual segments. Claude has no STT API and is out of scope.
+
+## Consumes / Produces
+
+- Consumes: the segmented WAVs the harness produces (`segment.ts` output, same cuts for every
+  engine), references, `score.ts` with semantic metrics and `--terms`.
+- Produces: `tools/stt-bench/run-openai.ts` (model configurable, default the transcription model
+  OpenAI documents for segment/file input; pass `keywords` from `terms.txt` and
+  `languages: ["en", "es"]` when the API accepts them), optionally `run-gemini.ts` for Gemini's
+  transcription model; a report `docs/learning/<date>-cloud-stt-benchmark.md` with the same table
+  as tq-p4 plus `latencyMs` per segment and `costUsd` per hour of audio (billable minutes × the
+  provider's published price, quoted with its source and date; two streams counted separately).
+
+## Preconditions (verify; STOP and report if any fails)
+
+- tq-p3 is 🟢; fixtures exist; `OPENAI_API_KEY` is set in the shell that runs the benchmark (the
+  app's credentials store is not used).
+- The owner confirmed that sending these fixture recordings (their own voice, synthetic "them")
+  to a cloud provider is acceptable. No real meeting audio is sent.
+
+## Steps
+
+1. `run-openai.ts`: iterate the segment folder, POST each WAV, store `{ file, text, latencyMs,
+usage }` in the same JSON shape `run-parakeet.ts` writes so `score.ts` needs no change.
+2. Run on the same cuts: EN technical, ES, Spanglish, one-word answers, names/terms, keyboard
+   noise, quiet voice, negations. Score both engines; add Gemini only if time allows.
+3. Compute cost per 60 billable minutes per stream from the provider's price page on the day;
+   note minimums and that live-streaming models are priced differently.
+4. Report: table per category, semantic errors, latency, cost, and a recommendation among
+   (a) no cloud mode, (b) optional cloud mode later behind a provider interface, (c) cloud for
+   vocabulary only. Also state what a provider interface would need
+   (`TranscriptionEngine` in `main/transcription/engines.ts` already abstracts locate/start; list
+   the gaps).
+
+## Run
+
+```bash
+OPENAI_API_KEY=... bun tools/stt-bench/run-openai.ts <segments-dir> --out <dir>
+bun tools/stt-bench/score.ts --terms tools/stt-bench/fixtures/terms.txt <...>
+```
+
+## Commit
+
+`chore(stt-bench): cloud STT runner and benchmark report`
+
+## Definition of Done
+
+- [ ] Runner writes the harness's JSON shape; one unit test with a stubbed HTTP call.
+- [ ] Report with per-category metrics, latency, cost and a recommendation.
+- [ ] No fixture audio committed; no production change; status updated here and in `backlog/index.mdx`.

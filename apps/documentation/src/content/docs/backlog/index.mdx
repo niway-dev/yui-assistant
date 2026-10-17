@@ -13,10 +13,40 @@ propio doc cuando tiene sustancia).
 
 ## Mapa
 
-| Ítem                                           | Área    | Estado       | Esfuerzo | Detalle |
-| ---------------------------------------------- | ------- | ------------ | -------- | ------- |
-| _Ejemplo: soporte de export a PDF_             | Feature | 🔵 Propuesto | Medio    | —       |
-| _(borra la fila de arriba y agrega las tuyas)_ | —       | —            | —        | —       |
+| Ítem                                           | Área                             | Estado       | Esfuerzo | Detalle                                                                              |
+| ---------------------------------------------- | -------------------------------- | ------------ | -------- | ------------------------------------------------------------------------------------ |
+| Epic: Transcription quality and engine runtime | Desktop / transcription          | 🔵 Propuesto | Alto     | [transcription-quality](/backlog/transcription-quality/)                             |
+| ↳ P1 Spawn hardening                           | Desktop / transcription          | 🔵 Propuesto | Bajo     | [tq-p1-spawn-hardening](/backlog/tq-p1-spawn-hardening/)                             |
+| ↳ P2 Capture instrumentation                   | Desktop / transcription          | 🔵 Propuesto | Medio    | [tq-p2-capture-instrumentation](/backlog/tq-p2-capture-instrumentation/)             |
+| ↳ P3 Semantic scoring and harness flags        | Tools / stt-bench                | 🔵 Propuesto | Bajo     | [tq-p3-semantic-scoring](/backlog/tq-p3-semantic-scoring/)                           |
+| ↳ P4 RMS vs Silero benchmark                   | Tools / stt-bench                | 🔵 Propuesto | Medio    | [tq-p4-vad-benchmark](/backlog/tq-p4-vad-benchmark/)                                 |
+| ↳ P5 Drop observability                        | Desktop / transcription          | 🔵 Propuesto | Bajo     | [tq-p5-drop-observability](/backlog/tq-p5-drop-observability/)                       |
+| ↳ P6 Level diagnostics                         | Desktop / capture UI             | 🔵 Propuesto | Medio    | [tq-p6-level-diagnostics](/backlog/tq-p6-level-diagnostics/)                         |
+| ↳ P7 Bleed investigation                       | Tools / stt-bench                | 🔵 Propuesto | Medio    | [tq-p7-bleed-investigation](/backlog/tq-p7-bleed-investigation/)                     |
+| ↳ P8 Engine integrity                          | Desktop / transcription          | 🔵 Propuesto | Bajo     | [tq-p8-engine-integrity](/backlog/tq-p8-engine-integrity/)                           |
+| ↳ P9 Hotwords spike                            | Tools / stt-bench                | 🔵 Propuesto | Bajo     | [tq-p9-hotwords-spike](/backlog/tq-p9-hotwords-spike/)                               |
+| ↳ P10 Cloud STT benchmark                      | Tools / stt-bench                | 🔵 Propuesto | Medio    | [tq-p10-cloud-stt-benchmark](/backlog/tq-p10-cloud-stt-benchmark/)                   |
+| ↳ P11 Thread flags benchmark                   | Desktop / transcription          | 🔵 Propuesto | Bajo     | [tq-p11-thread-flags-benchmark](/backlog/tq-p11-thread-flags-benchmark/)             |
+| Epic: Memory and prompts                       | Desktop / reasoning and profiles | 🔵 Propuesto | Alto     | [memory-and-prompts](/backlog/memory-and-prompts/)                                   |
+| ↳ P1 Seed and seed marker                      | Desktop / profiles               | 🔵 Propuesto | Bajo     | [mp-p1-seed-and-marker](/backlog/mp-p1-seed-and-marker/)                             |
+| ↳ P2 Transcript window after a checkpoint      | Desktop / reasoning              | 🔵 Propuesto | Bajo     | [mp-p2-transcript-window](/backlog/mp-p2-transcript-window/)                         |
+| ↳ P3 Prefix budget                             | Desktop / reasoning              | 🔵 Propuesto | Medio    | [mp-p3-prefix-budget](/backlog/mp-p3-prefix-budget/)                                 |
+| ↳ P4 Digest from recap                         | Desktop / reasoning              | 🔵 Propuesto | Medio    | [mp-p4-digest-from-recap](/backlog/mp-p4-digest-from-recap/)                         |
+| ↳ P5 Retire history.md from prompts            | Desktop / profiles and threads   | 🔵 Propuesto | Medio    | [mp-p5-retire-history](/backlog/mp-p5-retire-history/)                               |
+| ↳ P6 Prompt section labels                     | Desktop / reasoning              | 🔵 Propuesto | Bajo     | [mp-p6-prompt-section-labels](/backlog/mp-p6-prompt-section-labels/)                 |
+| ↳ P7 Open sessions and sleep                   | Desktop / sessions               | 🔵 Propuesto | Bajo     | [mp-p7-open-sessions-and-sleep](/backlog/mp-p7-open-sessions-and-sleep/)             |
+| ↳ P8 Profile templates                         | Desktop / profiles               | 🔵 Propuesto | Medio    | [mp-p8-profile-templates](/backlog/mp-p8-profile-templates/)                         |
+| ↳ P9 Output cap and change-only emits          | Desktop / reasoning and capture  | 🔵 Propuesto | Bajo     | [mp-p9-output-cap-and-emits](/backlog/mp-p9-output-cap-and-emits/)                   |
+| ↳ P10 Profile edges                            | Desktop / profiles               | 🔵 Propuesto | Bajo     | [mp-p10-profile-edges](/backlog/mp-p10-profile-edges/)                               |
+| Epic: Threads hardening                        | Desktop / meeting threads        | 🔵 Propuesto | Medio    | [threads-hardening](/backlog/threads-hardening/)                                     |
+| ↳ P1 Default thread on auto-selection          | Desktop / Home                   | 🔵 Propuesto | Bajo     | [th-p1-default-thread-autoselect](/backlog/th-p1-default-thread-autoselect/)         |
+| ↳ P2 Errors become results                     | Desktop / meeting threads        | 🔵 Propuesto | Bajo     | [th-p2-errors-become-results](/backlog/th-p2-errors-become-results/)                 |
+| ↳ P3 Start guard and bound capture             | Desktop / sessions               | 🔵 Propuesto | Bajo     | [th-p3-start-guard-and-bound-capture](/backlog/th-p3-start-guard-and-bound-capture/) |
+| ↳ P4 Thread file quarantine                    | Desktop / meeting threads        | 🔵 Propuesto | Bajo     | [th-p4-thread-file-quarantine](/backlog/th-p4-thread-file-quarantine/)               |
+| ↳ P5 Edit and delete memory items              | Desktop / meeting threads        | 🔵 Propuesto | Medio    | [th-p5-memory-item-edit-delete](/backlog/th-p5-memory-item-edit-delete/)             |
+| Epic: Multi-capture continuity                 | Desktop / Ask and screenshots    | 🔵 Propuesto | Medio    | [multi-capture-continuity](/backlog/multi-capture-continuity/)                       |
+| ↳ P1 Capture wiring fixes                      | Desktop / Ask and screenshots    | 🔵 Propuesto | Bajo     | [mc-p1-capture-wiring-fixes](/backlog/mc-p1-capture-wiring-fixes/)                   |
+| ↳ P2 Continue MVP                              | Desktop / Ask and screenshots    | 🔵 Propuesto | Alto     | [mc-p2-continue-mvp](/backlog/mc-p2-continue-mvp/)                                   |
 
 ## Cómo usar esta sección
 

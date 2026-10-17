@@ -1,0 +1,62 @@
+---
+title: tq-p9 — Hotwords spike (modified beam search + vocabulary)
+description: Test whether sherpa-onnx v1.13.8 applies hotwords for Parakeet TDT v3 without regressions, and design the post-ASR glossary fallback if it does not.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Tools / stt-bench · **Effort:** Bajo
+**Depends on:** tq-p3 (EXTRA_ARGS, terms metric), owner recordings · **Parallel with:** tq-p4, tq-p7, tq-p10, tq-p11
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+Names and product terms (Tauri, Neon, Cloudflare Workers, a teammate's name) are the most
+visible errors. The bundled server accepts `--hotwords-file`, `--hotwords-score`,
+`--decoding-method=modified_beam_search`, `--modeling-unit`, `--bpe-vocab`, but hotwords require
+beam search, and a public report on Parakeet TDT v3 with sherpa-onnx v1.12.25 saw empty or
+invented output intermittently under `modified_beam_search`. The app ships v1.13.8. Measure
+before enabling anything; never change the decoder only for vocabulary.
+
+## Consumes / Produces
+
+- Consumes: `STT_BENCH_EXTRA_ARGS` (tq-p3), `score.ts --terms`, the recording matrix, the
+  model's `tokens.txt` (and whether a `bpe.vocab` exists in the checkpoint folder).
+- Produces: `docs/learning/<date>-hotwords-spike.md` with, per configuration (greedy baseline;
+  beam without hotwords; beam + hotwords at scores 1.5, 2.0, 3.0): WER, insertions, **empty
+  decodes count**, terms missed, latency per segment; and a decision.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- tq-p3 is 🟢. Recordings containing the terms list exist (the migration guide's vocabulary
+  sentences, `docs/specs/2026-09-26-parakeet-v3-migration-guide.md` ~line 335, are a start).
+- `--help` of the bundled binary lists the flags above (it did on 2026-10-17).
+
+## Steps
+
+1. Write `tools/stt-bench/fixtures/terms.txt` (one term per line, EN and ES spellings).
+2. Run the matrix through `engines.sh` with each configuration via `STT_BENCH_EXTRA_ARGS`; for
+   hotwords use `--modeling-unit=bpe --bpe-vocab=<path>` if the checkpoint has one, otherwise
+   report that the flag cannot be used and stop that branch.
+3. Count empty results and insertions explicitly; any increase over greedy disqualifies the
+   configuration regardless of terms gained.
+4. If hotwords do not apply or regress: specify the fallback in the report — a deterministic
+   post-ASR pass in main (`packages/overlay-core/src/term-correction.ts`): fuzzy-match tokens
+   against the profile's term list, replace only when edit distance ≤ 1 for terms ≥ 5 chars and
+   the token is not a common word; plus the same list passed to the reasoning prompt as a
+   glossary. Include test cases.
+
+## Run
+
+```bash
+STT_BENCH_EXTRA_ARGS="--decoding-method=modified_beam_search --hotwords-file=tools/stt-bench/fixtures/terms.txt --hotwords-score=2" bash tools/stt-bench/engines.sh start
+bun tools/stt-bench/run-parakeet.ts <dir> && bun tools/stt-bench/score.ts --terms tools/stt-bench/fixtures/terms.txt <...>
+```
+
+## Commit
+
+`chore(stt-bench): hotwords spike report`
+
+## Definition of Done
+
+- [ ] Report with the five configurations, empty-decode counts and a decision.
+- [ ] If fallback: the glossary pass specified with test cases, ready to become a ticket.
+- [ ] No production change; status updated here and in `backlog/index.mdx`.

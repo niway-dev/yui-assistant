@@ -1,0 +1,93 @@
+---
+title: mp-p3 — Prompt budget for the stable prefix
+description: Cap notes and history in the stable prefix by characters, drop history first, mark truncations, log what was dropped, and derive the local budget from the 8192-token context.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / reasoning · **Effort:** Medio
+**Depends on:** — (mp-p6 follows in the same file) · **Parallel with:** mp-p1, mp-p2, mp-p4, mp-p7
+Epic: [memory-and-prompts](/backlog/memory-and-prompts/)
+
+## Goal
+
+`ask-session.ts` reads every `context/*.md`, the whole `history.md` and the checklist with no
+size limit and places them in the system prompt of every Ask. On the default local mode
+(8192-token context) ~800 core tokens + up to ~5k transcript tokens leave ~2–3k for notes,
+history, question and answer: a modest profile overflows from about minute 15, shown as a
+generic server error. On cloud every note is billed on every Ask.
+
+## Consumes / Produces
+
+- Consumes: `PayloadStableInput` (`instructions`, `notes[]`, `checklist[]`) built in
+  `apps/desktop/src/main/ai/ask-session.ts` (~lines 300–312); `assembleStablePrefix` in
+  `packages/overlay-core/src/payload.ts`; `BOUNDED_TRANSCRIPT_DEFAULTS.maxChars` (16 000);
+  the reasoning mode of the request (local vs cloud) known in `ask-session.ts` after provider
+  resolution.
+- Produces: `packages/overlay-core/src/prompt-budget.ts`:
+
+  ```ts
+  export interface PromptBudget {
+    /** Total chars allowed for notes + history together. */
+    materialChars: number;
+    /** Chars allowed for a single note before truncation from the end. */
+    noteChars: number;
+    /** Chars allowed for the History note (last N chars kept — newest entries are at the end). */
+    historyChars: number;
+  }
+  export const CLOUD_PROMPT_BUDGET: PromptBudget = { materialChars: 60_000, noteChars: 20_000, historyChars: 12_000 };
+  /** 8192 tokens − ~800 core − ~4 500 transcript (16k chars Spanish-heavy) − 1 500 answer ≈ 1 400 tokens ≈ 5 600 chars. */
+  export const LOCAL_PROMPT_BUDGET: PromptBudget = { materialChars: 5_600, noteChars: 3_000, historyChars: 2_000 };
+
+  export interface BudgetedStable { stable: PayloadStableInput; dropped: Array<{ title: string; keptChars: number; originalChars: number }> }
+  export function applyPromptBudget(stable: PayloadStableInput, budget: PromptBudget): BudgetedStable;
+  ```
+
+  Rules: history is truncated first (keep the tail, prepend `(earlier history omitted)`), then
+  notes in reverse alphabetical order of title are truncated to `noteChars` with a trailing
+  `(truncated)` marker, then whole notes are dropped from the end of the list until
+  `materialChars` fits; instructions and checklist are never cut. Deterministic, pure, tested.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `ask-session.ts` builds `stable` as `{ instructions, notes: [...notes, History?], checklist }`
+  and calls `assemblePayload(stable, volatile)` afterwards.
+- The request's mode (`local-llama` vs a cloud provider) is available where `stable` is built
+  (the resolver result `result.modelId` and the settings' `reasoningMode`; if only the model id
+  is at hand, treat ids from `llm-catalog.json` as local).
+- `ask.started` is logged with `systemPromptChars` (~line 392).
+
+## Steps
+
+1. Create `prompt-budget.ts` with the interface above and tests: history tail kept; note
+   truncation marker; whole-note drop order; nothing cut when under budget; checklist untouched.
+2. In `ask-session.ts`, after building `stable`: `const { stable: budgeted, dropped } =
+applyPromptBudget(stable, isLocal ? LOCAL_PROMPT_BUDGET : CLOUD_PROMPT_BUDGET);` use
+   `budgeted` for `assemblePayload`; add `promptBudgetDropped: dropped` to the `ask.started` log
+   (titles and counts only, never content).
+3. Make the local transcript budget consistent: when `isLocal`, pass
+   `maxChars: Math.min(BOUNDED_TRANSCRIPT_DEFAULTS.maxChars, 12_000)` to `buildBoundedTranscript`
+   so prefix + transcript + answer fit 8192 with the budget above (document the arithmetic in a
+   comment next to the constants).
+4. Renderer hint (small): in `profile-editor.tsx`, show a character count per note and a muted
+   warning when a note exceeds `LOCAL_PROMPT_BUDGET.noteChars` ("Long notes are shortened for
+   local answers"). EN/ES strings.
+5. Docs: `desktop/settings-and-memory.mdx` (budget table, order of truncation, the local
+   arithmetic) and `desktop/flow/profiles.mdx` (the warning).
+
+## Run
+
+```bash
+bun run test --filter=overlay-core -- prompt-budget
+bun run test --filter=desktop -- ask-session profile-editor
+bun run verify
+```
+
+## Commit
+
+`feat(reasoning): budget the stable prefix (history first) and size the local transcript to fit 8192`
+
+## Definition of Done
+
+- [ ] Pure budget function with tests; applied in `ask-session.ts` with a log of what was dropped.
+- [ ] Local transcript cap adjusted; arithmetic documented.
+- [ ] Editor shows note sizes and the local warning (EN/ES).
+- [ ] `bun run verify` green; status updated here and in `backlog/index.mdx`.

@@ -1,0 +1,80 @@
+---
+title: mp-p2 — No time window after a recap checkpoint
+description: When a Recap checkpoint exists, the bounded transcript fills newest-first from the checkpoint by chars and turns instead of also applying the 15-minute window, which left a hole in the middle.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / reasoning · **Effort:** Bajo
+**Depends on:** — · **Parallel with:** everything in this epic
+Epic: [memory-and-prompts](/backlog/memory-and-prompts/)
+
+## Goal
+
+`buildBoundedTranscript` filters turns after the checkpoint's coverage, then applies the
+15-minute window measured back from the last turn, then `maxTurns`, then `maxChars`. A Recap at
+minute 30 and an Ask at minute 70 therefore sends recap(0–30) + speech 55–70: minutes 30–55 are
+in neither. The checkpoint was meant to carry "recap plus only the speech after it".
+
+## Consumes / Produces
+
+- Consumes: `packages/overlay-core/src/bounded-transcript.ts` (`buildBoundedTranscript`,
+  `BOUNDED_TRANSCRIPT_DEFAULTS` = 15 min / 40 turns / 16 000 chars / 3 focus turns) and its test.
+- Produces: the same function with the window skipped when a checkpoint exists; `omittedTurns`
+  still counts whole turns dropped by `maxTurns`/`maxChars`.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- The function body contains, in this order: `if (checkpoint) turns = turns.filter((turn) => turn.endMs > checkpoint.coverageEndMs);`,
+  then the `windowMs` filter, then `maxTurns`, then the `maxChars` loop.
+- `bounded-transcript.test.ts` exists.
+
+## Steps
+
+1. Replace the window block:
+
+   ```ts
+   const checkpoint = options.checkpoint ?? null;
+   let turns = mergeTurns(events, options.cutoffMs);
+   if (checkpoint) turns = turns.filter((turn) => turn.endMs > checkpoint.coverageEndMs);
+   const total = turns.length;
+
+   // Without a recap the window keeps the request about the recent conversation.
+   // With a recap the checkpoint already bounds the start: applying the window on
+   // top of it would leave a hole between the recap's end and the window's start,
+   // so only the char and turn caps apply, newest first.
+   if (!checkpoint && total > 0) {
+     const lastEnd = turns[total - 1]!.endMs;
+     turns = turns.filter((turn) => turn.endMs >= lastEnd - options.windowMs);
+   }
+   if (turns.length > options.maxTurns) turns = turns.slice(turns.length - options.maxTurns);
+   ```
+
+   Leave the `maxChars` loop and the lone-turn truncation unchanged.
+
+2. Tests to add in `bounded-transcript.test.ts`:
+   - checkpoint at 30 min, turns every minute until 70 min, window 15 min, `maxTurns` 100,
+     `maxChars` large → `includedTurns === 40` (31..70), `omittedTurns === 0`, text starts with
+     the recap section.
+   - same with `maxChars` small → the oldest post-checkpoint turns are dropped and
+     `omittedTurns` counts them (no hole adjacent to the recap? No: the cap drops from the
+     checkpoint side, which is the correct side; assert the first included turn is the newest
+     that fits, and the omitted note names the turn after the checkpoint).
+   - no checkpoint → behaviour identical to before (existing tests stay green).
+3. Docs: `desktop/settings-and-memory.mdx` (what an Ask sends with and without a Recap) and
+   `desktop/flow/live-session.mdx` if it describes the window.
+
+## Run
+
+```bash
+bun run test --filter=overlay-core -- bounded-transcript
+bun run verify
+```
+
+## Commit
+
+`fix(reasoning): fill the transcript from the recap checkpoint without the time window`
+
+## Definition of Done
+
+- [ ] New tests green; existing tests unchanged.
+- [ ] Docs describe the two cases.
+- [ ] `bun run verify` green; status updated here and in `backlog/index.mdx`.

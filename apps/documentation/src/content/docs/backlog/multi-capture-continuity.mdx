@@ -1,0 +1,80 @@
+---
+title: Epic — Multi-capture continuity
+description: Make screen Asks honest about what they send, keep captures across failures, and add an explicit "Continue" that carries the previous Ask's evidence into the next one.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / Ask and screenshots · **Effort:** Medio (2 deliverables; P2 is Alto)
+
+## Problem / opportunity
+
+Every Ask is stateless by design: one user message, one image, no earlier answer or capture, and
+for Analyze screen no transcript. A technical interview whose code spans several files or screens
+cannot be followed: the second capture starts from scratch. Before continuity exists, two things
+already mislead: the rail's "Capture" and the composer's save icon file a thread row no Ask reads,
+and the chord described as "assist me with a screenshot" sends the screen without the
+conversation. Failures lose captures: an unreadable image is dropped silently while the row claims
+it was sent, interrupted/outcome rows carry no `imageRef`, and the chord is ignored while an
+answer streams.
+
+## Source documents
+
+- Audit: `docs/audits/2026-10-17-live-multi-capture.md`
+- Plan: `docs/plans/2026-10-17-release-hardening.md` — **superseded — do not execute from there**
+- Roadmap to amend: `docs/specs/2026-09-10-contextual-vision-ask-roadmap.md`
+
+## Architecture
+
+Capture: `main/capture/screenshot-capture.ts` → PNG in `<session>/screenshots/` via
+`main/thread/screenshot-store.ts`; two IPC paths in `main/ipc/thread.ipc.ts`
+(`capture-screenshot` appends a `screen` event; `capture-screenshot-for-ask` returns
+`{ imageRef }`). Ask: `main/ai/ask-session.ts` builds one user message from
+`payload.ts` and attaches the single `request.imageRef`; `runExplain` is the only multi-turn
+request (parent user turn + answer + question). Evidence per Ask in `main/ai/evidence-store.ts`.
+Renderer composer in `features/ask/ask-panel.tsx`.
+
+## Deliverables
+
+| Deliverable             | Depends on   | Doc                                                                |
+| ----------------------- | ------------ | ------------------------------------------------------------------ |
+| P1 Capture wiring fixes | —            | [mc-p1-capture-wiring-fixes](/backlog/mc-p1-capture-wiring-fixes/) |
+| P2 Continue MVP         | P1, owner Q6 | [mc-p2-continue-mvp](/backlog/mc-p2-continue-mvp/)                 |
+
+```
+P1 ──► P2 (blocked on owner)
+```
+
+## Parallel-safe lanes
+
+One lane: both deliverables edit `ask-session.ts`, `ask.ipc.ts` and `ask-panel.tsx`. Sequential.
+Also collides with memory-and-prompts mp-p3/mp-p6 on `ask-session.ts`: merge order is
+mp-p3 → mp-p6 → mc-p1 → mc-p2, or rebase carefully.
+
+## Rules for every runner
+
+1. Read this epic and your own deliverable doc first; nothing else is required.
+2. Verify the **Preconditions**; if any fails, STOP and report.
+3. Integration branch: `feat/multi-capture` (from `feat/home-v2-design`).
+4. Runner is **bun**: `bun run test --filter=desktop`, `bunx tsc --noEmit -p apps/desktop`;
+   `bun run verify` before the final commit.
+5. Conventional commits in English, ending with
+   `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
+6. Docs track the code: `desktop/flow/panel.mdx` (Screenshots table, source policy),
+   `flow/live-session.mdx` (Capture button), the vision roadmap's status banner; a new ADR for
+   any change to "one image per Ask" (ADR text is never rewritten).
+7. When done, set your doc's status to 🟢 Hecho and your row in `backlog/index.mdx`.
+
+## Global constraints
+
+- Image bytes never enter the event log; only relative `imageRef`s.
+- The local text-only model refuses images; keep that behaviour and disable the Analyze control
+  for profiles whose chosen model is text-only.
+- No implicit attachment: a capture goes into an Ask only when the person's gesture says so
+  (roadmap rule "a screenshot never appears under an unrelated Ask").
+
+## Shared vocabulary
+
+| Name                                                                | Produced by                       | Consumed by                                           |
+| ------------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
+| `AskRequest.imageRefs?: string[]` (cap 4) and `priorAskId?: string` | P2                                | `ask.ipc.ts`, `ask-session.ts`, evidence, thread rows |
+| `AskEvent.imageRefs` on interrupted/outcome rows                    | P1 (single `imageRef`), P2 (list) | thread bubble, History                                |
+| Pending capture list (renderer, per session)                        | P2                                | composer strip, next Analyze                          |

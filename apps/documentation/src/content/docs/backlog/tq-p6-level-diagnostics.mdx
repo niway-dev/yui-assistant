@@ -1,0 +1,71 @@
+---
+title: tq-p6 — Input level diagnostics (too quiet, clipping, dBFS meter)
+description: Measure peak and RMS over the whole meter interval, surface "too quiet while the other side talks" and "clipping", and draw the VAD onset on a dBFS meter.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / capture UI · **Effort:** Medio
+**Depends on:** — · **Parallel with:** tq-p1, tq-p2, tq-p3, tq-p5, tq-p8
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+The meter is `min(1, RMS × 4)` read from a 64 ms analyser window every 100 ms: it saturates at
+-12 dBFS, misses 36% of the audio, shows no clipping and has no marker for the VAD onset
+(0.016 RMS ≈ -36 dBFS). Liveness only detects exact digital silence. A mic at 5% input or a hot
+mic looks healthy while the model gets nothing usable.
+
+## Consumes / Produces
+
+- Consumes: `features/capture/level-meter.ts` (`computeMeterLevel`), the 100 ms `meterTimer` in
+  `capture-engine.ts` (~line 1314), the `pcm-tap` worklet frames, `DEFAULT_VAD_CONFIG` from
+  `packages/overlay-core/src/vad.ts`, `publish()` snapshot fields `micLevel` / `systemLevel`.
+- Produces:
+  - Per channel in the snapshot: `levelDb` (RMS dBFS over the last 100 ms, accumulated from the
+    tap frames, not the analyser), `peakDb`, `clipRatio` (share of samples at |x| ≥ 0.99 in the
+    last 5 s), `belowOnsetMs` (ms since RMS last crossed `onsetRmsThreshold`).
+  - Two derived states exposed through the existing capture state → health path:
+    `too-quiet` (channel below onset for ≥ 10 s while the other channel had speech in that
+    window) and `clipping` (`clipRatio` > 0.001).
+  - Meter UI: dBFS scale with a tick at the VAD onset; a red cap when clipping; a muted-amber
+    hint for too-quiet.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `level-meter.test.ts` exists and tests `computeMeterLevel` on synthetic buffers.
+- The tap callback in `capture-engine.ts` receives every 320-sample frame for both channels
+  (`rig.vad.pushFrame` is called per frame), so RMS/peak can be accumulated there.
+- Health reasons live in `packages/overlay-core/src/transcription-health.ts` with an
+  `input-silent` reason.
+
+## Steps
+
+1. `level-meter.ts`: add `accumulateLevel(acc, frame)` and `finishLevel(acc) → { rmsDb, peakDb, clipRatio }`
+   as pure functions with tests (quiet, nominal, clipped buffers; `toDb(0)` → `-Infinity` clamped
+   to -100).
+2. `capture-engine.ts`: accumulate per rig in the frame path; in `meterTimer` publish the
+   finished values and reset the accumulator; keep the old 0–1 `micLevel` for backwards
+   compatibility, derived from `rmsDb` (`(rmsDb + 60) / 60` clamped).
+3. Derived states: compute `belowOnsetMs` and the other channel's recent speech from the existing
+   `speakingChannels`; include `tooQuiet`/`clipping` booleans per channel in the capture report
+   sent to main (`reportCaptureState`), and map them to health details (not failures).
+4. `meter.tsx` / `level-bars.tsx`: dBFS scale (-60..0), onset tick at -36 dBFS, clipping cap, and
+   the too-quiet hint; EN/ES copy in `packages/i18n/messages`.
+5. Docs: `desktop/flow/live-session.mdx` (meter semantics) and `desktop/transcription-pipeline.mdx`
+   (the meter measures the same frames the VAD sees, over the full interval).
+
+## Run
+
+```bash
+bun run test --filter=desktop -- level-meter capture-engine meter
+bun run verify
+```
+
+## Commit
+
+`feat(desktop): dBFS level meter with VAD onset marker, clipping and too-quiet states`
+
+## Definition of Done
+
+- [ ] Pure level functions tested; meter shows dBFS with the onset tick.
+- [ ] `too-quiet` and `clipping` reach the health details with EN/ES copy.
+- [ ] Docs updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

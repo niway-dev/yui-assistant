@@ -1,0 +1,87 @@
+---
+title: Epic — Threads hardening
+description: Fix the default-thread bug, make thread and session I/O errors visible, close the double-start and unbound-capture windows, and quarantine unreadable thread files.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / meeting threads · **Effort:** Medio (5 deliverables)
+
+## Problem / opportunity
+
+Meeting-thread storage is sound on the happy path (atomic rename, revision check, serialised
+queue, id validation) but errors are silent: a disk error during preparation autosave leaves
+"Saving…" forever; a preparation over 10 000 chars is rejected with no message and lost on
+leaving; one corrupt `session.json` blanks History and every thread's call list; an unloadable
+`thread.json` vanishes and its calls can be detached for good. One normal-flow bug: a profile's
+default thread is applied only when the profile is clicked, not for the one Home auto-selects.
+
+## Source documents
+
+- Audit: `docs/audits/2026-10-17-meeting-threads.md`
+- Plan: `docs/plans/2026-10-17-release-hardening.md` — **superseded — do not execute from there**
+
+## Architecture
+
+Wire types and pure edit rules in `apps/desktop/src/shared/types/meeting-threads.ts`; the store
+(`apps/desktop/src/main/meeting-threads/meeting-thread-store.ts`) owns thread I/O on one promise
+queue over `packages/overlay-core/src/atomic-file.ts`; membership is `threadId` on
+`session.json` (`packages/overlay-core/src/session-store.ts`); IPC in
+`main/ipc/meeting-threads.ipc.ts` and `session.ipc.ts`; renderer in `features/threads/*`,
+`features/home/home-page.tsx`, `features/history/history-page.tsx`.
+
+## Deliverables
+
+| Deliverable                                  | Depends on           | Doc                                                                                  |
+| -------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------ |
+| P1 Default thread on auto-selection          | —                    | [th-p1-default-thread-autoselect](/backlog/th-p1-default-thread-autoselect/)         |
+| P2 Errors become results                     | —                    | [th-p2-errors-become-results](/backlog/th-p2-errors-become-results/)                 |
+| P3 Start guard and bound capture             | —                    | [th-p3-start-guard-and-bound-capture](/backlog/th-p3-start-guard-and-bound-capture/) |
+| P4 Thread file quarantine and migration step | P2 (same store file) | [th-p4-thread-file-quarantine](/backlog/th-p4-thread-file-quarantine/)               |
+| P5 Edit and delete memory items              | owner Q3             | [th-p5-memory-item-edit-delete](/backlog/th-p5-memory-item-edit-delete/)             |
+
+```
+P1 (renderer only)
+P2 ──► P4 ──► P5 (blocked on owner)
+P3 (main only)
+```
+
+## Parallel-safe lanes (by file collision)
+
+| Lane | Deliverables | Files                                                                                                                                                                                       | Why                                                                                                          |
+| ---- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| A    | P1           | `features/home/home-page.tsx`, `features/home/use-session-draft.ts`, `features/threads/home-threads.test.tsx`                                                                               | renderer only                                                                                                |
+| B    | P2 → P4 → P5 | `main/ipc/meeting-threads.ipc.ts`, `meeting-thread-store.ts`, `shared/types/meeting-threads.ts`, `session-store.ts`, `session.ipc.ts`, `features/threads/thread-detail.tsx`, ADR-0050, spec | sequential: shared files                                                                                     |
+| C    | P3           | `main/session/session-manager.ts`, `main/ipc/thread.ipc.ts`                                                                                                                                 | disjoint from A and B — but memory-and-prompts mp-p7 also edits `session-manager.ts`: run after it or rebase |
+
+## Rules for every runner
+
+1. Read this epic and your own deliverable doc first; nothing else is required.
+2. Verify the **Preconditions**; if any fails, STOP and report.
+3. Integration branch: `feat/threads-hardening` (from `feat/home-v2-design`). Sequential work
+   commits there; parallel work branches `feat/th-p<N>` and merges back.
+4. Runner is **bun**: `bun run test --filter=desktop`, `bun run test --filter=overlay-core`,
+   `bunx tsc --noEmit -p apps/desktop`; `bun run verify` before the final commit.
+5. The pre-commit hook may reformat staged files; re-stage and commit.
+6. Conventional commits in English, ending with
+   `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
+7. Docs track the code: `desktop/flow/home.mdx`, `flow/panel.mdx` (History) and ADR-0050's
+   status line are updated in the same commit as the behaviour. ADR decision text is never
+   rewritten.
+8. When done, set your doc's status to 🟢 Hecho and your row in `backlog/index.mdx`.
+
+## Global constraints
+
+- The renderer is untrusted: every IPC input is validated by shape in main.
+- No change to the storage layout (`thread.json`, `profile-default-threads.json`, `session.json`
+  fields) in this epic except the quarantine rename in P4.
+- Spec §10/§13 (Ask reading thread memory, `history.md` retirement) belong to
+  memory-and-prompts mp-p5, not here.
+
+## Shared vocabulary
+
+| Name                                             | Produced by | Consumed by                          |
+| ------------------------------------------------ | ----------- | ------------------------------------ |
+| `MeetingThreadResult` error kind `"io"`          | P2          | renderer error states                |
+| `readSessionMetadata → null` on parse error      | P2          | `listSessions`, History, digests, P4 |
+| `SessionManager.startSession` `starting` guard   | P3          | `session.ipc.ts`                     |
+| `thread.json.corrupt-<ts>`                       | P4          | support / owner                      |
+| `ThreadEdit` variants `edit-item`, `delete-item` | P5          | renderer thread detail               |

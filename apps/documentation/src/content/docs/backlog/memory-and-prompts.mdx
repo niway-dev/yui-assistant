@@ -1,0 +1,100 @@
+---
+title: Epic — Memory and prompts
+description: What the model is told and what the app remembers — profile seeds, the transcript window, a prompt budget, a digest that fits the local model, and sessions that always close.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / reasoning and profiles · **Effort:** Alto (10 deliverables, most Bajo–Medio)
+
+## Problem / opportunity
+
+Every fresh profile sends placeholder text to the model as its instructions and the seeds return
+after deletion. The transcript sent to an Ask loses the middle of a long call once a Recap
+exists. The stable prefix (notes + `history.md`) has no cap while the default local model runs at
+8192 tokens. The end-of-call digest sends the entire transcript and cannot fit the local model
+after ~30 minutes. A quit or crash never closes the session, so the longest calls get no
+summary. Nothing tells the model that notes and past summaries are data, not instructions.
+
+## Source documents
+
+- Audits: `docs/audits/2026-10-17-profiles.md`, `docs/audits/2026-10-17-live-long-calls.md`
+- Plan: `docs/plans/2026-10-17-release-hardening.md` — **superseded — do not execute from there**
+
+## Architecture
+
+Pure logic in `packages/overlay-core/src/` (`profile.ts`, `bootstrap.ts`, `base-instructions.ts`,
+`core-instructions.ts`, `payload.ts`, `bounded-transcript.ts`, `digest.ts`, `recap.ts`,
+`session-store.ts`). Orchestration in `apps/desktop/src/main/ai/ask-session.ts` (Ask),
+`recap-session.ts` (in-call Recap), `apps/desktop/src/main/session/session-manager.ts`
+(sessions, digests). Renderer profile editor in `features/profiles/`.
+
+## Deliverables
+
+| Deliverable                             | Depends on         | Doc                                                                      |
+| --------------------------------------- | ------------------ | ------------------------------------------------------------------------ |
+| P1 Seed and seed marker                 | —                  | [mp-p1-seed-and-marker](/backlog/mp-p1-seed-and-marker/)                 |
+| P2 Transcript window after a checkpoint | —                  | [mp-p2-transcript-window](/backlog/mp-p2-transcript-window/)             |
+| P3 Prefix budget                        | —                  | [mp-p3-prefix-budget](/backlog/mp-p3-prefix-budget/)                     |
+| P4 Digest from recap                    | —                  | [mp-p4-digest-from-recap](/backlog/mp-p4-digest-from-recap/)             |
+| P5 Retire `history.md` from prompts     | owner Q1           | [mp-p5-retire-history](/backlog/mp-p5-retire-history/)                   |
+| P6 Prompt section labels                | P3 (same function) | [mp-p6-prompt-section-labels](/backlog/mp-p6-prompt-section-labels/)     |
+| P7 Open sessions and sleep              | —                  | [mp-p7-open-sessions-and-sleep](/backlog/mp-p7-open-sessions-and-sleep/) |
+| P8 Profile templates                    | P1                 | [mp-p8-profile-templates](/backlog/mp-p8-profile-templates/)             |
+| P9 Output cap and change-only emits     | —                  | [mp-p9-output-cap-and-emits](/backlog/mp-p9-output-cap-and-emits/)       |
+| P10 Profile edges                       | P1                 | [mp-p10-profile-edges](/backlog/mp-p10-profile-edges/)                   |
+
+```
+P1 ──► P8, P10
+P2 (independent)
+P3 ──► P6
+P4 (independent; P5 builds on its chunking)
+P7, P9 (independent)
+```
+
+## Parallel-safe lanes (by file collision)
+
+| Lane | Deliverables  | Files                                                                                                                                                                                                                              | Why                             |
+| ---- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| A    | P1 → P8 → P10 | `overlay-core/src/profile.ts`, `bootstrap.ts`, `base-instructions.ts`, `core-instructions.ts` (P1 only), `features/profiles/*`, `features/home/home-page.tsx`, `main/ipc/profiles.ipc.ts`, `shared/types/profiles.ts`, i18n        | sequential: shared files        |
+| B    | P2            | `overlay-core/src/bounded-transcript.ts` + test                                                                                                                                                                                    | disjoint                        |
+| C    | P3 → P6       | `main/ai/ask-session.ts`, new `overlay-core/src/prompt-budget.ts`, `payload.ts`, `core-instructions.ts` (P6) — **P6 and P1 both touch `core-instructions.ts`: run P6 after P1 merges**                                             | sequential                      |
+| D    | P4 → P5       | `overlay-core/src/digest.ts`, `recap.ts`, `session-store.ts`, `main/session/session-manager.ts` (P5), `features/history/*` (P5)                                                                                                    | sequential; P5 blocked on owner |
+| E    | P7            | `main/index.ts`, `main/session/session-manager.ts` (`resumePendingDigests`) — **collides with P5 on `session-manager.ts`: P7 first**                                                                                               | —                               |
+| F    | P9            | `main/ai/chat-provider.ts`, `main/transcription/transcription-service.ts` (emit), `renderer/.../capture-engine.ts` (publish) — **collides with transcription-quality tq-p2/tq-p5 on `transcription-service.ts`: coordinate order** | —                               |
+
+## Rules for every runner
+
+1. Read this epic and your own deliverable doc first; nothing else is required.
+2. Verify the **Preconditions**; if any fails, STOP and report.
+3. Integration branch: `feat/memory-and-prompts` (from `feat/home-v2-design`). Sequential work
+   commits there; parallel work branches `feat/mp-p<N>` and merges back.
+4. Runner is **bun**: `bun run test --filter=desktop`, `bun run test --filter=overlay-core`,
+   `bunx tsc --noEmit -p apps/desktop`; `bun run verify` before the final commit.
+5. The pre-commit hook may reformat staged files; re-stage and commit.
+6. Conventional commits in English, ending with
+   `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
+7. Docs track the code: update the matching page under
+   `apps/documentation/src/content/docs/desktop/` (`flow/profiles.mdx`, `settings-and-memory.mdx`,
+   `flow/live-session.mdx`) and any ADR status line in the same commit. ADR decision text is never
+   rewritten; add a dated Amendment.
+8. When done, set your doc's status to 🟢 Hecho and your row in `backlog/index.mdx`.
+
+## Global constraints
+
+- Prompt-cache claims are never written down: ADR-0007 has not been run.
+- The renderer never touches Node.
+- Local reasoning context is 8192 tokens (`main/reasoning/local-reasoning.ts`); budgets assume
+  ~4 chars/token (English) and must leave ≥ 1 500 tokens for the answer.
+- `history.md` handling: until the owner answers Q1, P3 budgets it; P5 removes it. Do not do both
+  in one ticket.
+
+## Shared vocabulary
+
+| Name                                                        | Produced by                              | Consumed by                                      |
+| ----------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ |
+| `PROFILE_INSTRUCTIONS_SEED` (existing)                      | `base-instructions.ts`                   | P1 (comparison), editor placeholder              |
+| `profiles/.seeded.json`                                     | P1                                       | bootstrap on every launch                        |
+| `applyPromptBudget(stable, budget) → { stable, dropped[] }` | P3 (`overlay-core/src/prompt-budget.ts`) | `ask-session.ts`; P6 adds labels after it        |
+| `buildBoundedTranscript` checkpoint semantics               | P2                                       | `ask-session.ts` (unchanged call)                |
+| `buildDigestInput(events) → { text, chunks }`               | P4                                       | `digest.ts`; P5 stores the result on the session |
+| `sweepOpenSessions(sessionsRoot, currentId)`                | P7                                       | `main/index.ts` at startup                       |
+| `profile-templates.ts` (`PROFILE_TEMPLATES`)                | P8                                       | create flow, Home empty state                    |

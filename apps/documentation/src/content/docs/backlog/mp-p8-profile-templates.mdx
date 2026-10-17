@@ -1,0 +1,79 @@
+---
+title: mp-p8 — Bundled profile templates
+description: Four templates (Technical interview, Client call, Stand-up, Sales demo) offered as a picker in the create flow and the Home empty state, with an origin marker and EN/ES names and checklists.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / profiles · **Effort:** Medio
+**Depends on:** mp-p1 · **Parallel with:** mp-p2, mp-p4, mp-p7, mp-p9
+Epic: [memory-and-prompts](/backlog/memory-and-prompts/)
+
+## Goal
+
+A fresh install has `Interview` and `Meeting` with no instructions and no checklist. Ship a small
+set of templates the person can start from, without seeding more folders on disk and without
+LLM generation (deferred until a budget and a data-not-instructions rule exist, and an ADR).
+
+## Consumes / Produces
+
+- Consumes: `CreateProfileInput` (`name`, `confidential`, `model`, `instructions`) in
+  `apps/desktop/src/shared/types/profiles.ts` (~94–100); `createProfile` in
+  `packages/overlay-core/src/profile.ts` (writes `checklist.md` and `history.md` empty at
+  ~398–400; frontmatter managed keys in `frontmatter.ts` ~38–45, unknown lines preserved);
+  `profiles.ipc.ts` create validation (~90–102); `profiles-page.tsx` `handleCreate` (~63–80);
+  Home empty state in `home-page.tsx`; `packages/i18n/messages/{en,es}.json`.
+- Produces:
+  - `packages/overlay-core/src/profile-templates.ts`: `PROFILE_TEMPLATES: readonly ProfileTemplate[]`
+    with `{ id: "technical-interview" | "client-call" | "stand-up" | "sales-demo"; version: 1;
+instructions: string; checklistKeys: string[] }`. Instructions are English, 3–8 lines, voice
+    and preferences only (task behaviour stays in `core-instructions.ts`), no facts.
+  - `CreateProfileInput.checklist?: string[]` and `origin?: string` (`template:<id>@<version>`),
+    written by `createProfile` (`checklist.md` as `- item` lines; `origin` as a managed
+    frontmatter key).
+  - A "Start from a template" picker (list of four cards with localized name and the checklist
+    preview) in the create dialog and as the Home empty state's primary action; choosing one
+    pre-fills the name and creates the profile with the template's instructions and the localized
+    checklist items.
+  - Editor shows "Based on: (template name)" when `origin` is set (read-only).
+
+## Preconditions (verify; STOP and report if any fails)
+
+- mp-p1 is 🟢 (empty body by default; this ticket writes real instructions).
+- `frontmatter.ts` can take a new managed key without breaking `unknownFrontmatterLines`
+  round-trips (read its parser; add `origin` to the managed set).
+
+## Steps
+
+1. Write the four templates (English instructions; example for Technical interview: "You help
+   me during technical interviews for senior engineering roles. Keep answers technical and
+   concise; prefer concrete examples and trade-offs; when asked about my experience, draw only
+   on my notes." — the runner writes all four in the same register).
+2. Extend the types, IPC validation (array of ≤ 20 strings ≤ 200 chars; `origin` matches
+   `^template:[a-z-]+@\d+$`), and `createProfile`.
+3. i18n: `profileTemplates.<id>.name` and `profileTemplates.<id>.checklist.<n>` in EN and ES;
+   the renderer resolves them and passes plain strings (same pattern as the Quick call).
+   Instruction bodies are **not** localized (ADR-0004: model-facing content) unless the owner
+   amends it (plan Q3).
+4. UI: picker in `profiles-page.tsx` create dialog and in Home's empty state; the Quick call
+   stays separate.
+5. Tests: `profile-templates.test.ts` (shape, no seed text, ≤ 8 lines), `profile.test.ts`
+   (checklist and origin written), `profiles.ipc.test.ts` (validation), `profiles-page.test.tsx`
+   (picker creates with the template).
+6. Docs: `desktop/flow/profiles.mdx` (templates) and `flow/home.mdx` (empty state).
+
+## Run
+
+```bash
+bun run test --filter=overlay-core -- profile-templates profile
+bun run test --filter=desktop -- profiles.ipc profiles-page home-page
+bun run verify
+```
+
+## Commit
+
+`feat(profiles): bundled templates with an origin marker and localized checklists`
+
+## Definition of Done
+
+- [ ] Four templates selectable from the create flow and the Home empty state.
+- [ ] `origin` and checklist written at create; editor shows the origin.
+- [ ] EN/ES strings; tests green; docs updated; `bun run verify` green; status updated here and in `backlog/index.mdx`.

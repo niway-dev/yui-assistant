@@ -1,0 +1,163 @@
+---
+title: tq-p2 — Capture instrumentation (dump, settings log, A/B switch)
+description: Dev-only WAV dump of every submitted segment, logged getSettings per track, VAD close reasons and drop counters, and an env switch to set the mic processing flags explicitly.
+---
+
+**Status:** 🔵 Propuesto · **Area:** Desktop / transcription · **Effort:** Medio
+**Depends on:** — · **Parallel with:** tq-p1, tq-p3, tq-p6, tq-p8
+Epic: [transcription-quality](/backlog/transcription-quality/)
+
+## Goal
+
+Nothing records what the model actually heard, and nobody knows which of Chromium's processors
+(echo cancellation, noise suppression, auto gain) are active on the mic. Add the instruments that
+every later experiment needs: a dump of each submitted segment as WAV (main side, dev only), the
+effective track settings in the log, VAD close reasons and drop counters, and a switch to set the
+three mic constraints explicitly so the owner can record an A/B.
+
+## Consumes / Produces
+
+- Consumes: `SubmittedSegment` (`channel`, `sequence`, `pcm16`, `sampleRate`, `startedAt`,
+  `closedAt`, `endReason`) arriving in `TranscriptionService.submit`
+  (`apps/desktop/src/main/transcription/transcription-service.ts`); `encodeWav16` already used in
+  `pump`; `MediaStreamTrack.getSettings()` in the renderer.
+- Produces:
+  - env `OVERLAY_CAPTURE_DUMP_DIR=<dir>`: main writes
+    `<dir>/<sessionId>/<channel>-<sequence>.wav` and appends a line to `<dir>/<sessionId>/index.jsonl`
+    with `{ channel, sequence, startedAt, closedAt, endReason, bytes }`.
+  - env `OVERLAY_MIC_PROCESSING=on|off` (anything else = browser default): the mic
+    `getUserMedia` request sets `echoCancellation`, `noiseSuppression`, `autoGainControl` all to
+    that value.
+  - log events `capture.trackSettings` (per rig, once) and `capture.segmentClosed`
+    (per segment: channel, endReason, durationMs, frames) in the renderer; main already logs
+    `transcription.segmentDropped`.
+
+## Preconditions (verify; STOP and report if any fails)
+
+- `transcription-service.ts` has a `submit(segment)` method that validates and queues; `pump`
+  calls `encodeWav16(segment.pcm16, SEGMENT_SAMPLE_RATE)`.
+- `apps/desktop/src/renderer/src/features/capture/mic-capture.ts` exports
+  `acquireMicStream(deviceId)` calling `getUserMedia({ audio: deviceId ? { deviceId: { exact } } : true, video: false })`.
+- The renderer cannot read `process.env`; the preload exposes the platform/env the renderer needs.
+  Find how `OVERLAY_REPLAY_WAV_*` (an existing dev env for replay) reaches the renderer or main
+  (grep `OVERLAY_REPLAY`), and reuse that mechanism for `OVERLAY_MIC_PROCESSING`. If no such
+  mechanism reaches the renderer, add one boolean/string to the existing `platform` bridge in
+  `src/shared/types` + `preload/index.ts` (typed, read from `process.env` in main at startup).
+- `capture-engine.ts` builds one `ChannelRig` per channel with `track.getSettings?.()` already
+  read for `deviceId`.
+
+## Steps
+
+1. **Segment dump (main).** In `transcription-service.ts`, add a small helper module
+   `main/transcription/segment-dump.ts`:
+
+   ```ts
+   import { appendFile, mkdir, writeFile } from "node:fs/promises";
+   import { join } from "node:path";
+   import { encodeWav16 } from "./sherpa-transcription"; // or wherever encodeWav16 lives
+
+   export interface SegmentDumpInput {
+     sessionId: string;
+     channel: string;
+     sequence: number;
+     pcm16: Uint8Array;
+     sampleRate: number;
+     startedAt: number;
+     closedAt: number;
+     endReason: string;
+   }
+
+   /** Dev-only: `OVERLAY_CAPTURE_DUMP_DIR` set → every submitted segment lands on disk as WAV. */
+   export function createSegmentDump(dir: string | undefined) {
+     if (!dir) return null;
+     return async (input: SegmentDumpInput): Promise<void> => {
+       const folder = join(dir, input.sessionId);
+       await mkdir(folder, { recursive: true });
+       const name = `${input.channel}-${String(input.sequence).padStart(5, "0")}.wav`;
+       await writeFile(join(folder, name), encodeWav16(input.pcm16, input.sampleRate));
+       await appendFile(
+         join(folder, "index.jsonl"),
+         `${JSON.stringify({ file: name, channel: input.channel, sequence: input.sequence, startedAt: input.startedAt, closedAt: input.closedAt, endReason: input.endReason, bytes: input.pcm16.byteLength })}\n`,
+       );
+     };
+   }
+   ```
+
+   Wire it as an optional dep of `TranscriptionService` (`deps.segmentDump?`), constructed in
+   `main/index.ts` from `createSegmentDump(process.env.OVERLAY_CAPTURE_DUMP_DIR)` only when
+   `!app.isPackaged`. Call it in `submit` after validation (`void dump(...)`, errors logged as
+   `transcription.dumpFailed`, never thrown).
+
+2. **Mic processing switch (renderer).** In `mic-capture.ts`:
+
+   ```ts
+   export type MicProcessing = "default" | "on" | "off";
+
+   export function micConstraints(deviceId: string | null, processing: MicProcessing): MediaStreamConstraints {
+     const flags =
+       processing === "default"
+         ? {}
+         : { echoCancellation: processing === "on", noiseSuppression: processing === "on", autoGainControl: processing === "on" };
+     return {
+       audio: deviceId ? { deviceId: { exact: deviceId }, ...flags } : Object.keys(flags).length ? flags : true,
+       video: false,
+     };
+   }
+
+   export async function acquireMicStream(deviceId: string | null = null, processing: MicProcessing = "default"): Promise<MediaStream> {
+     return navigator.mediaDevices.getUserMedia(micConstraints(deviceId, processing));
+   }
+   ```
+
+   Read `processing` from the bridge value found in Preconditions. Unit-test `micConstraints`
+   for the three modes.
+
+3. **Settings log.** In `capture-engine.ts`, where the rig is built and `track.getSettings?.()`
+   is read, add once per rig:
+
+   ```ts
+   log("info", "capture.trackSettings", {
+     channel,
+     settings: track.getSettings?.() ?? null,
+     capabilities: typeof track.getCapabilities === "function" ? track.getCapabilities() : null,
+   });
+   ```
+
+   Restrict the logged keys to `deviceId`, `sampleRate`, `channelCount`, `echoCancellation`,
+   `noiseSuppression`, `autoGainControl`, `latency` (no labels, no group ids).
+
+4. **Close reasons.** In `submit` (renderer, `capture-engine.ts` around the `SubmittedSegment`
+   construction) add `log("info", "capture.segmentClosed", { channel, endReason: segment.endReason, durationMs: closedAt - startedAt, frames: segment.frames.length })`.
+   Keep it at `info`; the file sink is already level-gated.
+
+5. **Docs.** `apps/documentation/src/content/docs/desktop/measuring-transcription.mdx`: a new
+   section "Recording what the model heard" with the two env variables, the folder layout, the
+   deletion policy (dev machines only; delete after the experiment; never commit audio), and the
+   owner's recording matrix (headset vs speakers, quiet vs fan, typing vs not, EN / ES /
+   Spanglish, reading `tools/stt-bench/fixtures/monologue-script.md` and `short-answers.md`,
+   with a loopback "them" file played through the call app).
+
+## Run
+
+```bash
+bun run test --filter=desktop -- mic-capture transcription-service
+bunx tsc --noEmit -p apps/desktop
+bun run verify
+```
+
+Manual (owner, not the runner): start the app in dev with
+`OVERLAY_CAPTURE_DUMP_DIR=$HOME/yui-dumps OVERLAY_MIC_PROCESSING=off bun run dev`, speak, and
+check WAVs + `index.jsonl` appear and `capture.trackSettings` is in the log.
+
+## Commit
+
+`feat(desktop): dev-only capture dump, logged track settings and a mic-processing switch for A/B`
+
+## Definition of Done
+
+- [ ] Segment WAVs + `index.jsonl` written when the env is set in dev; nothing written when
+      unset or packaged.
+- [ ] `capture.trackSettings` and `capture.segmentClosed` logged; keys restricted as listed.
+- [ ] `OVERLAY_MIC_PROCESSING` reaches the mic constraints; unit test for the three modes.
+- [ ] `measuring-transcription.mdx` documents the instruments and the recording matrix.
+- [ ] `bun run verify` green; status updated here and in `backlog/index.mdx`.
