@@ -210,18 +210,6 @@ describe("registerThreadIpc", () => {
     expect(dataUrl).toBe(`data:image/png;base64,${png.toString("base64")}`);
   });
 
-  it("navigate() broadcasts the action to every window", () => {
-    const ipc = registerThreadIpc({
-      eventLog,
-      getScreenshotsRoot: () => screenshotsRoot,
-      getCaptureDisplayId: () => null,
-    });
-
-    ipc.navigate("next-answer");
-
-    expect(sentTo).toEqual([{ channel: "thread:navigate", payload: "next-answer" }]);
-  });
-
   it("thread:capture-screenshot returns null and never calls captureScreenshot when no session is active (docs/execution-plan.md Phase 9)", async () => {
     registerThreadIpc({
       eventLog,

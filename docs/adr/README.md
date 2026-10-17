@@ -24,7 +24,7 @@ Last checked against `main`: 2026-10-16.
 | [0006](0006-no-data-import-start-clean.md)                                     | Start clean, no automatic data import                      | Data          | In force                                             |
 | [0007](0007-prompt-caching-verify-dont-assume.md)                              | Verify prompt caching; do not assume it                    | Reasoning     | In force, gap (never run; no OpenAI/Anthropic check) |
 | [0008](0008-debug-capture-visibility-toggle.md)                                | Debug toggle that suspends content protection              | Privacy       | In force                                             |
-| [0009](0009-emergency-erase-dropped-for-now.md)                                | Drop the emergency-erase shortcut                          | UI            | In force                                             |
+| [0009](0009-emergency-erase-dropped-for-now.md)                                | Drop the emergency-erase shortcut                          | UI            | Amended (set cut to three, 0049)                     |
 | [0010](0010-tanstack-hotkeys-for-shortcut-recording.md)                        | TanStack Hotkeys for shortcut recording only               | UI            | In force                                             |
 | [0011](0011-macos-system-audio-under-screen-recording.md)                      | macOS system audio under Screen Recording                  | Capture       | In force                                             |
 | [0012](0012-local-runtime-binaries.md)                                         | Local runtime binaries from pinned sources                 | Engines       | Amended by 0024, 0025                                |
@@ -64,3 +64,4 @@ Last checked against `main`: 2026-10-16.
 | [0046](0046-website-accounts-on-better-auth-and-neon.md)                       | Website accounts on better-auth and Neon                   | Web           | In force (billing out of scope)                      |
 | [0047](0047-overlay-windows-drop-the-os-glass-material.md)                     | Overlay and main windows drop the OS glass material        | UI            | In force                                             |
 | [0048](0048-profiles-are-reusable-help-threads-own-continuity.md)              | Profiles are reusable help; threads own continuity         | Memory        | Accepted direction; not implemented                  |
+| [0049](0049-three-global-shortcuts.md)                                         | Three global shortcuts; the rest removed until needed      | UI            | In force                                             |

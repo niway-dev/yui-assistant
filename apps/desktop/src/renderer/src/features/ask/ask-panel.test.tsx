@@ -312,11 +312,28 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
   /**
    * The composer's own visible hint (`ask.shortcuts`) advertises "⌘/Ctrl +
-   * Enter: analyze screen" — this exercises that exact chord through the
-   * input, not just the global shortcut, and confirms plain Enter still
+   * Enter: assist me" and "⌘/Ctrl + Shift + Enter: assist me with a
+   * screenshot" — these exercise those exact chords through the input, not
+   * just the global shortcuts, and the test below confirms plain Enter still
    * behaves as a context Ask.
    */
-  it("runs Analyze screen on Cmd/Ctrl+Enter in the composer", async () => {
+  it("runs Assist me on Cmd/Ctrl+Enter in the composer", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      askEvents: [],
+    });
+    renderWithProviders(<AskPanel />);
+
+    const input = await waitForComposerReady();
+    await user.type(input, "{Control>}{Enter}{/Control}");
+
+    await waitFor(() => expect(state.askCalls).toHaveLength(1));
+    expect(state.captureScreenshotForAskCalls).toBe(0);
+    expect(state.askCalls[0]).toMatchObject({ action: "assist-me", question: null });
+  });
+
+  it("runs Assist me with a screenshot on Cmd/Ctrl+Shift+Enter in the composer", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },
@@ -326,7 +343,7 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
 
     const input = await waitForComposerReady();
     await user.type(input, "Solve this code problem");
-    await user.type(input, "{Control>}{Enter}{/Control}");
+    await user.type(input, "{Control>}{Shift>}{Enter}{/Shift}{/Control}");
 
     await waitFor(() => expect(state.askCalls).toHaveLength(1));
     expect(state.captureScreenshotForAskCalls).toBe(1);

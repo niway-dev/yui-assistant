@@ -190,33 +190,6 @@ export function popoverBounds(
   };
 }
 
-export type NudgeDirection = "up" | "down" | "left" | "right";
-
-/**
- * The four `moveWidget*` shortcuts, in rail terms: left and right switch
- * edge, up and down move by 10% of the work area's height (the same step the
- * old free-floating move used), staying inside the work area.
- */
-export function nudgePlacement(
-  direction: NudgeDirection,
-  placement: RailPlacement,
-  workArea: Rect,
-  railHeight: number,
-): RailPlacement {
-  const step = Math.round(workArea.height * 0.1);
-  const maxY = Math.max(0, workArea.height - railHeight);
-  switch (direction) {
-    case "left":
-      return { ...placement, side: "left" };
-    case "right":
-      return { ...placement, side: "right" };
-    case "up":
-      return { ...placement, y: clamp(Math.min(placement.y, maxY) - step, 0, maxY) };
-    case "down":
-      return { ...placement, y: clamp(Math.min(placement.y, maxY) + step, 0, maxY) };
-  }
-}
-
 /**
  * What the person has put where, per display: `{ [displayId]: { side, y } }`,
  * plus which display the rail was last put on. Persisted, so it is sanitised

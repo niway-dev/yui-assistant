@@ -25,47 +25,47 @@ describe("ShortcutsSection recording flow", () => {
     fireEvent.keyDown(document, { key: "m", code: "KeyM", altKey: true });
 
     await waitFor(() => expect(state.resumeCalls).toBe(1));
-    expect(state.shortcuts.moveWidgetUp).toBe("Alt+M");
+    expect(state.shortcuts.togglePanel).toBe("Alt+M");
   });
 
   it("resumes on Escape (cancel) without changing the persisted binding", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
     renderWithProviders(<ShortcutsSection />);
-    const original = state.shortcuts.moveWidgetUp;
+    const original = state.shortcuts.togglePanel;
 
     await user.click(screen.getAllByRole("button", { name: "Record" })[0]!);
     fireEvent.keyDown(document, { key: "Escape" });
 
     await waitFor(() => expect(state.resumeCalls).toBe(1));
-    expect(state.shortcuts.moveWidgetUp).toBe(original);
+    expect(state.shortcuts.togglePanel).toBe(original);
   });
 
   it("resumes when the Cancel button is clicked, without changing the persisted binding", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
     renderWithProviders(<ShortcutsSection />);
-    const original = state.shortcuts.moveWidgetUp;
+    const original = state.shortcuts.togglePanel;
 
     await user.click(screen.getAllByRole("button", { name: "Record" })[0]!);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(state.resumeCalls).toBe(1));
-    expect(state.shortcuts.moveWidgetUp).toBe(original);
+    expect(state.shortcuts.togglePanel).toBe(original);
   });
 
   it("still resumes when the captured combo has no modifier — a stuck-suspended state would break every shortcut", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
     renderWithProviders(<ShortcutsSection />);
-    const original = state.shortcuts.moveWidgetUp;
+    const original = state.shortcuts.togglePanel;
 
     await user.click(screen.getAllByRole("button", { name: "Record" })[0]!);
     fireEvent.keyDown(document, { key: "a", code: "KeyA" });
 
     await waitFor(() => expect(state.resumeCalls).toBe(1));
     // recordedHotkeyToAccelerator rejects a bare key, so nothing was persisted.
-    expect(state.shortcuts.moveWidgetUp).toBe(original);
+    expect(state.shortcuts.togglePanel).toBe(original);
   });
 
   it("disables every other row's Record button while one row is recording", async () => {
@@ -84,20 +84,9 @@ describe("ShortcutsSection recording flow", () => {
   it("shows a warning next to a binding whose status reads unregistered", () => {
     installFakeApi({ shortcutStatus: { togglePanel: false } });
     renderWithProviders(<ShortcutsSection />, undefined, false, false, undefined, {
-      moveWidgetUp: true,
-      moveWidgetDown: true,
-      moveWidgetLeft: true,
-      moveWidgetRight: true,
-      toggleClickThrough: true,
-      captureScreenshot: true,
-      previousAnswer: true,
-      nextAnswer: true,
-      scrollThreadUp: true,
-      scrollThreadDown: true,
       togglePanel: false,
-      showBaseApp: true,
-      gatherWindows: true,
       askAboutTheCall: true,
+      captureScreenshot: true,
     });
 
     expect(screen.getByRole("alert")).toBeInTheDocument();

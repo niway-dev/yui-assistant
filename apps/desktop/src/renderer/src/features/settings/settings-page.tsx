@@ -225,11 +225,9 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
               </Select>
             </div>
 
-            {/* docs/execution-plan.md Phase 3: manual, direct toggle alongside the
-              bindable "toggleClickThrough" shortcut in the Shortcuts group —
-              this checkbox is the mouse-driven path, the shortcut is the
-              keyboard-driven (and, while click-through is on, the *only*
-              reachable — see the hint) one. */}
+            {/* Manual click-through toggle. The keyboard shortcut that used to
+              flip it back was removed (docs/adr/0049-three-global-shortcuts.md);
+              the hint says the state is not saved and resets on restart. */}
             <div className={styles.row}>
               <div>
                 <div className={styles.label}>{t("settings.clickThroughTitle")}</div>

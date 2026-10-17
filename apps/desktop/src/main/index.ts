@@ -77,11 +77,7 @@ import { dockPanelBounds, PANEL_DEFAULT_SIZE, registerPanelWindow } from "./wind
 import { createRailController } from "./windows/rail-controller";
 import { createRailPopover } from "./windows/rail-popover-controller";
 import { createPopoverWindow } from "./windows/rail-popover-window";
-import {
-  resolveActiveDisplay,
-  resolveRailBounds,
-  type NudgeDirection,
-} from "./windows/rail-placement";
+import { resolveActiveDisplay, resolveRailBounds } from "./windows/rail-placement";
 import { RailPlacementStore } from "./windows/rail-placement-store";
 import {
   resolveSessionWindowSize,
@@ -803,7 +799,7 @@ async function bootstrap(): Promise<void> {
   // Every window, the selector popover included: the debug/demo capture-visibility
   // override is app-wide, so it must never leave one window exposed while
   // the others stay protected.
-  const overlayIpc = registerOverlayIpc({
+  registerOverlayIpc({
     session: overlay,
     protectedWindows: [mainWindow, overlay, panel, railPopover],
   });
@@ -916,67 +912,26 @@ async function bootstrap(): Promise<void> {
     );
   }
 
-  // docs/execution-plan.md Phase 3: the global shortcut subsystem. The move
-  // and click-through actions belong to the widget and to no other:
-  // `router.widgetTarget()` is `null` unless a session is actually running,
-  // and these are then deliberate no-ops rather than silently moving the base
-  // app around. Toggle-click-through goes through `overlayIpc.setClickThrough`
-  // rather than `overlay.setClickThrough` directly so a shortcut-driven toggle
-  // broadcasts to every window's indicator exactly like an IPC-driven one
-  // does — one call site for "change it and tell the renderer," reused by
-  // both triggers.
-  // Left/right switch the rail's edge; up/down move it by 10% of the work
-  // area. A no-op with no session, rather than moving the rail around while
-  // the base app is the surface.
-  const moveSession = (direction: NudgeDirection): void => {
-    if (router.widgetTarget()) rail.nudge(direction);
-  };
+  // The global shortcut subsystem. Exactly three shortcuts exist
+  // (docs/adr/0049-three-global-shortcuts.md): hide/show the overlay, "Assist
+  // me", and "Assist me" with a screenshot.
   const shortcutHandlers: ShortcutHandlers = {
-    moveWidgetUp: () => moveSession("up"),
-    moveWidgetDown: () => moveSession("down"),
-    moveWidgetLeft: () => moveSession("left"),
-    moveWidgetRight: () => moveSession("right"),
-    toggleClickThrough: () => {
-      if (!router.widgetTarget()) return;
-      overlayIpc.setClickThrough(!overlay.clickThroughEnabled);
+    // The panel is its own window; the router owns its visibility and is
+    // itself a no-op with no session running — there is no panel to show.
+    togglePanel: () => router.togglePanel(),
+    // Cmd/Ctrl+Enter. A no-op with no session running — there is no panel and
+    // nothing to ask about — otherwise it relays to the panel, which already
+    // knows how to run an ask (its state machine, its streaming updates, its
+    // pending-speech decision): main never runs one itself.
+    askAboutTheCall: () => {
+      if (router.isSessionActive()) askIpc.broadcastAskAboutTheCall();
     },
-    // docs/execution-plan.md Phase 7 / `09-reimplementation-reference.md` §8:
-    // Cmd/Ctrl+Enter is documented as dual-purpose — "starts a session from
-    // the home screen, or captures a manual screenshot during a session."
-    // Phase 9 adds a real session-start trigger, but deliberately as an
-    // explicit UI action (today Home's own Start button) rather than by
-    // branching this global shortcut — see docs/progress.md's Phase 9 entry
-    // for the full
-    // reasoning (a keyboard shortcut with no profile picker cannot express
-    // "start a session for which profile"). This action stays scoped to
-    // screenshot-capture only; a future phase wiring a real live pipeline
-    // may still want to revisit this seam then.
+    // Cmd/Ctrl+Shift+Enter. During a session it asks the panel to run "Assist
+    // me" with a screenshot attached; with no session it only captures a
+    // standalone screenshot.
     captureScreenshot: () => {
       if (router.isSessionActive()) askIpc.broadcastAnalyzeScreen();
       else void threadIpc.captureScreenshot();
-    },
-    previousAnswer: () => threadIpc.navigate("previous-answer"),
-    nextAnswer: () => threadIpc.navigate("next-answer"),
-    scrollThreadUp: () => threadIpc.navigate("scroll-up"),
-    scrollThreadDown: () => threadIpc.navigate("scroll-down"),
-    // The panel is its own window now; the router owns its visibility and
-    // is itself a no-op with no session running — there is no panel to show.
-    togglePanel: () => router.togglePanel(),
-    // Keyboard equivalent of the widget's profile chevron: brings the base
-    // app forward without touching the session lifecycle, so it goes
-    // through `router.showBase()` rather than `mainWindow.show()` directly.
-    showBaseApp: () => router.showBase(),
-    // The deliberate, lesser sibling of the display-changed recovery above:
-    // both session windows are merely inconvenient, not lost, so this waits
-    // for the person to ask for it. The rail comes to the display the cursor
-    // is on (and that becomes its home), and the panel docks beside it again.
-    gatherWindows: () => rail.gather(),
-    // Cmd/Ctrl+Shift+A. A no-op with no session running — there is no panel
-    // and nothing to ask about — otherwise it relays to the panel, which
-    // already knows how to run an ask (its state machine, its streaming
-    // updates, its pending-speech decision): main never runs one itself.
-    askAboutTheCall: () => {
-      if (router.isSessionActive()) askIpc.broadcastAskAboutTheCall();
     },
   };
   const shortcuts = registerGlobalShortcuts({

@@ -3,7 +3,6 @@ import {
   DEFAULT_RAIL_PLACEMENT,
   isProgrammaticMove,
   nearestSide,
-  nudgePlacement,
   pickDisplay,
   placementFor,
   POPOVER_GAP,
@@ -136,28 +135,6 @@ describe("resolveActiveDisplay", () => {
 
   it("is the primary on first launch, when nothing has been chosen", () => {
     expect(resolveActiveDisplay(null, [MAIN, RIGHT_OF_MAIN], "1")?.id).toBe("1");
-  });
-});
-
-describe("nudgePlacement", () => {
-  const work = { x: 0, y: 0, width: 1000, height: 1000 };
-
-  it("left and right switch edge", () => {
-    expect(nudgePlacement("left", { side: "right", y: 70 }, work, 400)).toEqual({
-      side: "left",
-      y: 70,
-    });
-    expect(nudgePlacement("right", { side: "left", y: 70 }, work, 400)).toEqual({
-      side: "right",
-      y: 70,
-    });
-  });
-
-  it("up and down move by 10% of the work area, inside it", () => {
-    expect(nudgePlacement("down", { side: "left", y: 70 }, work, 400).y).toBe(170);
-    expect(nudgePlacement("up", { side: "left", y: 170 }, work, 400).y).toBe(70);
-    expect(nudgePlacement("up", { side: "left", y: 30 }, work, 400).y).toBe(0);
-    expect(nudgePlacement("down", { side: "left", y: 550 }, work, 400).y).toBe(600);
   });
 });
 

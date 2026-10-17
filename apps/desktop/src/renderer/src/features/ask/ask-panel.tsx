@@ -416,7 +416,9 @@ export function AskPanel({
             if (event.key !== "Enter") return;
             if (event.metaKey || event.ctrlKey) {
               event.preventDefault();
-              analyzeScreen();
+              // The composer-local twins of the two global shortcuts.
+              if (event.shiftKey) analyzeScreen();
+              else assistMe();
               return;
             }
             event.preventDefault();
@@ -437,7 +439,7 @@ export function AskPanel({
           <ImagePlus size={15} aria-hidden="true" />
         </Button>
         {/* Never disabled for being empty: a greyed-out primary read as
-            broken. Empty, it is "Assist me" (the same ask ⌘⇧A runs); once
+            broken. Empty, it is "Assist me" (the same ask ⌘⏎ runs); once
             the person types, it becomes "Ask" about what they wrote. */}
         <Button
           type="button"

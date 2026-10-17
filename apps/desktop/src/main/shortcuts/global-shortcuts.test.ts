@@ -26,38 +26,16 @@ const mockRegister = vi.mocked(globalShortcut.register);
 const mockUnregisterAll = vi.mocked(globalShortcut.unregisterAll);
 
 const SETTINGS: ShortcutSettings = {
-  moveWidgetUp: "Alt+Up",
-  moveWidgetDown: "Alt+Down",
-  moveWidgetLeft: "Alt+Left",
-  moveWidgetRight: "Alt+Right",
-  toggleClickThrough: "CommandOrControl+M",
-  captureScreenshot: "CommandOrControl+Return",
-  previousAnswer: "CommandOrControl+[",
-  nextAnswer: "CommandOrControl+]",
-  scrollThreadUp: "CommandOrControl+Shift+Up",
-  scrollThreadDown: "CommandOrControl+Shift+Down",
   togglePanel: "CommandOrControl+\\",
-  showBaseApp: "CommandOrControl+Shift+H",
-  gatherWindows: "Alt+Shift+G",
-  askAboutTheCall: "CommandOrControl+Shift+A",
+  askAboutTheCall: "CommandOrControl+Return",
+  captureScreenshot: "CommandOrControl+Shift+Return",
 };
 
 function handlers() {
   return {
-    moveWidgetUp: vi.fn(),
-    moveWidgetDown: vi.fn(),
-    moveWidgetLeft: vi.fn(),
-    moveWidgetRight: vi.fn(),
-    toggleClickThrough: vi.fn(),
-    captureScreenshot: vi.fn(),
-    previousAnswer: vi.fn(),
-    nextAnswer: vi.fn(),
-    scrollThreadUp: vi.fn(),
-    scrollThreadDown: vi.fn(),
     togglePanel: vi.fn(),
-    showBaseApp: vi.fn(),
-    gatherWindows: vi.fn(),
     askAboutTheCall: vi.fn(),
+    captureScreenshot: vi.fn(),
   };
 }
 
@@ -72,13 +50,10 @@ describe("registerGlobalShortcuts", () => {
     const h = handlers();
     registerGlobalShortcuts({ getShortcuts: () => SETTINGS, handlers: h });
 
-    expect(mockRegister).toHaveBeenCalledTimes(14);
-    expect(mockRegister).toHaveBeenCalledWith("Alt+Up", h.moveWidgetUp);
-    expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+M", h.toggleClickThrough);
+    expect(mockRegister).toHaveBeenCalledTimes(3);
     expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+\\", h.togglePanel);
-    expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+Shift+H", h.showBaseApp);
-    expect(mockRegister).toHaveBeenCalledWith("Alt+Shift+G", h.gatherWindows);
-    expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+Shift+A", h.askAboutTheCall);
+    expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+Return", h.askAboutTheCall);
+    expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+Shift+Return", h.captureScreenshot);
   });
 
   it("unregisters everything before re-registering, both on construction and on apply()", () => {
@@ -90,11 +65,11 @@ describe("registerGlobalShortcuts", () => {
 
     shortcuts.apply();
     expect(mockUnregisterAll).toHaveBeenCalledTimes(2);
-    expect(mockRegister).toHaveBeenCalledTimes(28);
+    expect(mockRegister).toHaveBeenCalledTimes(6);
   });
 
   it("captures a false return (owned by another app) in the status map, per action", () => {
-    mockRegister.mockImplementation((accelerator) => accelerator !== "CommandOrControl+M");
+    mockRegister.mockImplementation((accelerator) => accelerator !== "CommandOrControl+Return");
 
     const shortcuts = registerGlobalShortcuts({
       getShortcuts: () => SETTINGS,
@@ -102,14 +77,14 @@ describe("registerGlobalShortcuts", () => {
     });
 
     const status = shortcuts.getStatus();
-    expect(status.toggleClickThrough).toBe(false);
+    expect(status.askAboutTheCall).toBe(false);
     expect(status.togglePanel).toBe(true);
-    expect(status.moveWidgetUp).toBe(true);
+    expect(status.captureScreenshot).toBe(true);
   });
 
   it("captures a thrown error (malformed accelerator) as a false status, without throwing", () => {
     mockRegister.mockImplementation((accelerator) => {
-      if (accelerator === "Alt+Up") throw new Error("bad accelerator");
+      if (accelerator === "CommandOrControl+\\") throw new Error("bad accelerator");
       return true;
     });
 
@@ -118,7 +93,7 @@ describe("registerGlobalShortcuts", () => {
       shortcuts = registerGlobalShortcuts({ getShortcuts: () => SETTINGS, handlers: handlers() });
     }).not.toThrow();
 
-    expect(shortcuts?.getStatus().moveWidgetUp).toBe(false);
+    expect(shortcuts?.getStatus().togglePanel).toBe(false);
   });
 
   it("re-reads getShortcuts() on every apply(), so a rebinding takes effect", () => {
@@ -128,7 +103,7 @@ describe("registerGlobalShortcuts", () => {
       handlers: handlers(),
     });
 
-    current = { ...SETTINGS, toggleClickThrough: "CommandOrControl+K" };
+    current = { ...SETTINGS, togglePanel: "CommandOrControl+K" };
     shortcuts.apply();
 
     expect(mockRegister).toHaveBeenCalledWith("CommandOrControl+K", expect.any(Function));
@@ -155,8 +130,8 @@ describe("registerGlobalShortcuts", () => {
     });
 
     const status = shortcuts.getStatus();
-    status.moveWidgetUp = false;
+    status.togglePanel = false;
 
-    expect(shortcuts.getStatus().moveWidgetUp).toBe(true);
+    expect(shortcuts.getStatus().togglePanel).toBe(true);
   });
 });
