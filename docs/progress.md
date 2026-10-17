@@ -9272,6 +9272,24 @@ spec `docs/specs/2026-10-16-profiles-threads-and-session-launch.md` §10.
   carried items and review — all in the spec above, implementation order in
   its §14.
 
+## Three global shortcuts (2026-10-16)
+
+**Status:** implemented on `chore/trim-shortcuts`; checks below; not verified in the running app.
+
+The owner uses three shortcuts, so only those remain ([ADR-0049](adr/0049-three-global-shortcuts.md)):
+`Cmd/Ctrl+\` hides or shows the panel, `Cmd/Ctrl+Enter` is Assist me (was `Cmd+Shift+A`), and
+`Cmd/Ctrl+Shift+Enter` is Assist me with a screenshot (was `Cmd+Enter`). The keyboard moves, gather,
+click-through toggle, previous/next answer, thread scrolling and show-base-app shortcuts are gone,
+with the `thread:navigate` channel and the rail's `nudge`/`gather`. Docs updated:
+`desktop/flow/settings.mdx`, `panel.mdx`, `live-session.mdx`, `index.mdx`.
+
+### Not proven, to check live
+
+- The three chords register and fire, including on an install whose `settings.json` still stores
+  the old defaults.
+- Click-through has no shortcut to turn it off; whether the Settings checkbox is reachable while on.
+- Home's window-local `Cmd+Enter` is shadowed by the global Assist me.
+
 ## Home, Profiles and History follow "App 1 Home v2" (2026-10-16)
 
 **Status:** unit-tested (`bun run verify` green); not yet seen in a running app.

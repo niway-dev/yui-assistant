@@ -31,20 +31,9 @@ function handlerFor(channel: string): Handler {
 }
 
 const DEFAULT_SHORTCUTS: ShortcutSettings = {
-  moveWidgetUp: "Alt+Up",
-  moveWidgetDown: "Alt+Down",
-  moveWidgetLeft: "Alt+Left",
-  moveWidgetRight: "Alt+Right",
-  toggleClickThrough: "CommandOrControl+M",
-  captureScreenshot: "CommandOrControl+Return",
-  previousAnswer: "CommandOrControl+[",
-  nextAnswer: "CommandOrControl+]",
-  scrollThreadUp: "CommandOrControl+Shift+Up",
-  scrollThreadDown: "CommandOrControl+Shift+Down",
   togglePanel: "CommandOrControl+\\",
-  showBaseApp: "CommandOrControl+Shift+H",
-  gatherWindows: "Alt+Shift+G",
-  askAboutTheCall: "CommandOrControl+Shift+A",
+  askAboutTheCall: "CommandOrControl+Return",
+  captureScreenshot: "CommandOrControl+Shift+Return",
 };
 
 /** Some catalog entry other than the default, so the round-trip test does not hardcode which one — it only needs to differ. */

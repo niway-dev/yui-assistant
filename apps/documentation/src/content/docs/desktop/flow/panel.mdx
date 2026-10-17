@@ -57,9 +57,9 @@ the Thread tab, where the exchange streams.
 | Gap notice       | `gap`                   | "\{seconds\} s of your/their audio not transcribed (\{cause\})" — causes: "transcription fell behind", "a segment failed", "the engine stopped answering", "transcription was down", "the input disconnected", "audio stopped arriving", "the session ended first" |
 
 The thread sticks to the bottom while the person is at the bottom (within
-48 px) and stops following when they scroll up. The shortcuts `previousAnswer`
-/ `nextAnswer` (Cmd/Ctrl+[ / ]) focus and centre completed answers;
-`scrollThreadUp` / `Down` (Cmd/Ctrl+Shift+Up/Down) scroll by 240 px.
+48 px) and stops following when they scroll up. There are no keyboard
+shortcuts for jumping between answers or scrolling the thread (removed,
+ADR-0049).
 
 ### The ask bubble
 
@@ -113,8 +113,9 @@ Controls:
 - The primary button: **"Ask"** when text is typed, otherwise **"Assist me"** —
   never disabled for being empty.
 - **"Ask without call context"**: sends the typed question in `general` mode.
-- Hint: "Enter: ask with call context · ⌘/Ctrl + Enter: analyze screen ·
-  ⌘/Ctrl + Shift + A: assist me".
+- Hint: "Enter: ask with call context · ⌘/Ctrl + Enter: assist me ·
+  ⌘/Ctrl + Shift + Enter: assist me with a screenshot". The two chords also work
+  as global shortcuts (see Settings).
 - Recap status under the composer: "Recapping… (\{chunk\}/\{chunks\})", "Recap
   saved.", "Recap failed: \{message\}", "Cancelled.", or the pending-speech
   notice with "Keep waiting" / "Cancel" only (a recap never proceeds past
@@ -127,13 +128,13 @@ Controls:
 Decided in main from the action alone; no prompt text can widen it
 (`apps/desktop/src/shared/source-policy.ts`, `resolveSourcePolicy`).
 
-| Action                  | Trigger                                             | Profile instructions        | Profile material (notes, checklist, history) | Transcript | Screenshot                     | Waits for the cutoff |
-| ----------------------- | --------------------------------------------------- | --------------------------- | -------------------------------------------- | ---------- | ------------------------------ | -------------------- |
-| `ask` in `context` mode | Enter / "Ask"                                       | yes                         | yes                                          | bounded    | optional                       | yes                  |
-| `ask` in `general` mode | "Ask without call context"                          | no                          | no                                           | none       | optional                       | no                   |
-| `assist-me`             | "Assist me", rail Ask, Cmd/Ctrl+Shift+A             | yes                         | yes                                          | bounded    | forbidden                      | yes                  |
-| `analyze-screen`        | "Analyze screen", Cmd/Ctrl+Enter (during a session) | yes                         | no                                           | none       | required                       | no                   |
-| `explain`               | "Explain solution"                                  | replays the parent's prompt | replays the parent's evidence                | none       | the parent's, if still on disk | no                   |
+| Action                  | Trigger                                                   | Profile instructions        | Profile material (notes, checklist, history) | Transcript | Screenshot                     | Waits for the cutoff |
+| ----------------------- | --------------------------------------------------------- | --------------------------- | -------------------------------------------- | ---------- | ------------------------------ | -------------------- |
+| `ask` in `context` mode | Enter / "Ask"                                             | yes                         | yes                                          | bounded    | optional                       | yes                  |
+| `ask` in `general` mode | "Ask without call context"                                | no                          | no                                           | none       | optional                       | no                   |
+| `assist-me`             | "Assist me", rail Ask, Cmd/Ctrl+Enter                     | yes                         | yes                                          | bounded    | forbidden                      | yes                  |
+| `analyze-screen`        | "Analyze screen", Cmd/Ctrl+Shift+Enter (during a session) | yes                         | no                                           | none       | required                       | no                   |
+| `explain`               | "Explain solution"                                        | replays the parent's prompt | replays the parent's evidence                | none       | the parent's, if still on disk | no                   |
 
 The **bounded transcript** is the last 15 minutes, at most 40 turns and
 16 000 characters, echo-flagged turns excluded, the last 3 turns marked as the
@@ -259,11 +260,11 @@ Three ways a screenshot is taken, all in main (`main/capture/screenshot-capture.
 saved as PNG under `sessions/<id>/screenshots/`, referenced by a relative
 `imageRef` only):
 
-| Trigger                                                                                             | What is recorded                                                                                    |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Rail "Capture", the composer's "Save a screenshot to the thread", or Cmd/Ctrl+Enter with no session | A standalone `screen` event in the thread (with no session: nothing — there is no log)              |
-| "Analyze screen" or Cmd/Ctrl+Enter during a session                                                 | A screenshot for the Ask only; the completed `ask` event carries `imageRef` and the bubble shows it |
-| An Ask with an attached image                                                                       | Same as above                                                                                       |
+| Trigger                                                                                                   | What is recorded                                                                                    |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Rail "Capture", the composer's "Save a screenshot to the thread", or Cmd/Ctrl+Shift+Enter with no session | A standalone `screen` event in the thread (with no session: nothing — there is no log)              |
+| "Analyze screen" or Cmd/Ctrl+Shift+Enter during a session                                                 | A screenshot for the Ask only; the completed `ask` event carries `imageRef` and the bubble shows it |
+| An Ask with an attached image                                                                             | Same as above                                                                                       |
 
 The display comes from the session's pick in the rail, else the stored
 `captureDisplayId`, else the primary. No screen source (permission missing)
@@ -275,8 +276,7 @@ capture-failed message.
 Reads: `thread:get-events` once, then `thread:event-appended`;
 `session:changed`; `transcription:state-changed`; `checklist:get` and
 `checklist:changed`; `panel:get-moved`; `ask:chunk` for its own run;
-`thread:get-screenshot` for thumbnails (a transient data URL, never stored);
-`thread:navigate` for the shortcuts.
+`thread:get-screenshot` for thumbnails (a transient data URL, never stored).
 
 Writes: `ask:ask`, `ask:resolve-pending`, `ask:cancel`, `recap:generate`,
 `recap:resolve-pending`, `thread:capture-screenshot`,
@@ -299,5 +299,5 @@ memory are ADR-0045 — design only. The panel has no notes tab today.
 | Streaming answers from three cloud providers and a local model behind one port                       | Provider adapters in `main/ai/*-provider.ts` over HTTPS; `llama-server` child over localhost (`main/reasoning/`)       | HTTP streaming is portable; the local runtime is the desktop-specific part                                      |
 | Keys never reach the renderer                                                                        | Encrypted with `safeStorage`; main makes every provider call                                                           | Keychain/DPAPI; keep "the UI never holds the key"                                                               |
 | Analyze screen captures other apps                                                                   | `desktopCapturer` in main                                                                                              | iOS cannot capture other apps' screens; this action would be limited to images the person shares. Porting risk. |
-| Shortcuts while another app has focus (Cmd/Ctrl+Shift+A, Cmd/Ctrl+Enter, [ ], Shift+Up/Down)         | `globalShortcut` → broadcast to the panel window                                                                       | Windows `RegisterHotKey`; iOS none                                                                              |
+| Shortcuts while another app has focus (Cmd/Ctrl+Enter, Cmd/Ctrl+Shift+Enter, Cmd/Ctrl+\)             | `globalShortcut` → broadcast to the panel window                                                                       | Windows `RegisterHotKey`; iOS none                                                                              |
 | Timings (500 ms cutoff, 3 s preparation, 20/90/120 s deadlines, 50 ms delta batches, 1 s abort wait) | Constants in `main/ipc/ask-cutoff.ipc.ts`, `main/ai/ask-session.ts`, `main/ai/ask-deadlines.ts`, `main/ipc/ask.ipc.ts` | Product behaviour, not platform; keep them                                                                      |

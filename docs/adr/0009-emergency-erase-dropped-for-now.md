@@ -1,7 +1,8 @@
 # ADR 0009 — Drop the emergency-erase shortcut for now
 
 - **Status:** accepted; the dropped-erase decision holds. The "six actions" count and the
-  toggle-visibility shortcut are stale (see the 2026-10-16 amendment).
+  toggle-visibility shortcut are stale (see the 2026-10-16 amendments). The set is now three
+  actions ([ADR-0049](0049-three-global-shortcuts.md)).
 - **Date:** 2026-09-03
 - **Applies to:** Phase 3's default shortcut set
 - **Blocks:** nothing — this closes a Phase 3 deliverable ("a decision on the
@@ -105,3 +106,9 @@ widget is the session's status light and can no longer be hidden), and
 `moveOverlay*` became `moveWidget*`. Emergency erase is still not bindable, which
 is this ADR's actual decision. The "existing toggle-visibility shortcut" it
 mentions as the nearest panic option therefore no longer exists.
+
+## Amendment (2026-10-16): the set was cut to three
+
+[ADR-0049](0049-three-global-shortcuts.md) removed eleven of the 14 actions listed above.
+`SHORTCUT_ACTIONS` is now `togglePanel`, `askAboutTheCall` and `captureScreenshot`. Emergency erase
+is still not bindable, which remains this ADR's decision.

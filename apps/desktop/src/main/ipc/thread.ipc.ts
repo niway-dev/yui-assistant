@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from "electron";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
-import { IPC_CHANNELS, type ThreadNavigateAction } from "@shared/types";
+import { IPC_CHANNELS } from "@shared/types";
 import { captureScreenshot, type CapturedScreenshot } from "../capture/screenshot-capture";
 import { logError } from "../observability/log";
 import type { SessionEventLog } from "../session/session-manager";
@@ -30,8 +30,6 @@ export interface ThreadIpc {
    * `{ setClickThrough }` for the same reason.
    */
   captureScreenshot: () => Promise<SessionEvent | null>;
-  /** The same broadcast path for the four navigation shortcut handlers — see `bootstrap()`. */
-  navigate: (action: ThreadNavigateAction) => void;
   /**
    * Append one event and broadcast it — the same pair `captureScreenshot`
    * performs internally, exposed for the one other main-process producer of
@@ -64,12 +62,6 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
   const broadcastScreenshotCaptured = (): void => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(IPC_CHANNELS.threadScreenshotCaptured);
-    }
-  };
-
-  const broadcastNavigate = (action: ThreadNavigateAction): void => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send(IPC_CHANNELS.threadNavigate, action);
     }
   };
 
@@ -144,5 +136,5 @@ export function registerThreadIpc(options: RegisterThreadIpcOptions): ThreadIpc 
     return readScreenshotAsDataUrl(screenshotsRoot, imageRef);
   });
 
-  return { captureScreenshot: captureAndAppend, navigate: broadcastNavigate, appendAndBroadcast };
+  return { captureScreenshot: captureAndAppend, appendAndBroadcast };
 }

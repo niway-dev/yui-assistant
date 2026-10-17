@@ -18,20 +18,9 @@ import { SettingsStore } from "./settings-store";
 const OTHER_LLM_MODEL_ID = LLM_CATALOG.models.find((m) => m.id !== DEFAULT_LLM_MODEL_ID)!.id;
 
 const DEFAULT_SHORTCUTS: ShortcutSettings = {
-  moveWidgetUp: "Command+Alt+Up",
-  moveWidgetDown: "Command+Alt+Down",
-  moveWidgetLeft: "Command+Alt+Left",
-  moveWidgetRight: "Command+Alt+Right",
-  toggleClickThrough: "CommandOrControl+M",
-  captureScreenshot: "CommandOrControl+Return",
-  previousAnswer: "CommandOrControl+[",
-  nextAnswer: "CommandOrControl+]",
-  scrollThreadUp: "CommandOrControl+Shift+Up",
-  scrollThreadDown: "CommandOrControl+Shift+Down",
   togglePanel: "CommandOrControl+\\",
-  showBaseApp: "CommandOrControl+Shift+H",
-  gatherWindows: "Alt+Shift+G",
-  askAboutTheCall: "CommandOrControl+Shift+A",
+  askAboutTheCall: "CommandOrControl+Return",
+  captureScreenshot: "CommandOrControl+Shift+Return",
 };
 
 describe("SettingsStore", () => {
@@ -110,10 +99,10 @@ describe("SettingsStore", () => {
     const s = store();
     const settings = s.get();
     settings.theme = "dark";
-    settings.shortcuts.moveWidgetUp = "Control+Up";
+    settings.shortcuts.togglePanel = "Control+K";
 
     expect(s.get().theme).toBe("system");
-    expect(s.get().shortcuts.moveWidgetUp).toBe(DEFAULT_SHORTCUTS.moveWidgetUp);
+    expect(s.get().shortcuts.togglePanel).toBe(DEFAULT_SHORTCUTS.togglePanel);
   });
 
   it("writes valid JSON to disk", () => {
@@ -204,10 +193,10 @@ describe("SettingsStore", () => {
   describe("shortcuts", () => {
     it("persists a rebinding and reloads it in a new instance", () => {
       store().update({
-        shortcuts: { ...DEFAULT_SHORTCUTS, toggleClickThrough: "CommandOrControl+K" },
+        shortcuts: { ...DEFAULT_SHORTCUTS, togglePanel: "CommandOrControl+K" },
       });
 
-      expect(store().get().shortcuts.toggleClickThrough).toBe("CommandOrControl+K");
+      expect(store().get().shortcuts.togglePanel).toBe("CommandOrControl+K");
     });
 
     it("falls back to that action's default when its value is corrupted, leaving every other action untouched", () => {
@@ -216,14 +205,14 @@ describe("SettingsStore", () => {
         JSON.stringify({
           locale: "en",
           theme: "system",
-          shortcuts: { ...DEFAULT_SHORTCUTS, moveWidgetUp: 12345, gatherWindows: "" },
+          shortcuts: { ...DEFAULT_SHORTCUTS, togglePanel: 12345, captureScreenshot: "" },
         }),
       );
 
       expect(store().get().shortcuts).toEqual({
         ...DEFAULT_SHORTCUTS,
-        moveWidgetUp: DEFAULT_SHORTCUTS.moveWidgetUp,
-        gatherWindows: DEFAULT_SHORTCUTS.gatherWindows,
+        togglePanel: DEFAULT_SHORTCUTS.togglePanel,
+        captureScreenshot: DEFAULT_SHORTCUTS.captureScreenshot,
       });
     });
 
@@ -254,17 +243,34 @@ describe("SettingsStore", () => {
           theme: "system",
           shortcuts: {
             ...DEFAULT_SHORTCUTS,
-            moveWidgetLeft: "Alt+Left",
-            moveWidgetRight: "Alt+Right",
-            moveWidgetUp: "Control+Shift+Up",
+            askAboutTheCall: "CommandOrControl+Shift+A",
+            captureScreenshot: "CommandOrControl+Return",
+            togglePanel: "Control+K",
           },
         }),
       );
 
       expect(store().get().shortcuts).toEqual({
         ...DEFAULT_SHORTCUTS,
-        moveWidgetUp: "Control+Shift+Up",
+        togglePanel: "Control+K",
       });
+    });
+
+    it("drops a persisted action that was removed from the set", () => {
+      writeFileSync(
+        filePath,
+        JSON.stringify({
+          locale: "en",
+          theme: "system",
+          shortcuts: {
+            ...DEFAULT_SHORTCUTS,
+            moveWidgetUp: "Command+Alt+Up",
+            gatherWindows: "Alt+Shift+G",
+          },
+        }),
+      );
+
+      expect(store().get().shortcuts).toEqual(DEFAULT_SHORTCUTS);
     });
   });
 

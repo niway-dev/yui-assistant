@@ -104,7 +104,7 @@ describe("SettingsPage", () => {
 
   /**
    * docs/execution-plan.md Phase 3: the click-through checkbox is the direct,
-   * mouse-driven alternative to the bindable toggleClickThrough shortcut —
+   * mouse-driven alternative to the removed toggleClickThrough shortcut —
    * same round-trip contract as the capture-visibility checkbox above.
    */
   it("starts unchecked and toggling click-through calls the overlay bridge", async () => {
@@ -125,17 +125,15 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings(), false, false, {
       ...SHORTCUTS,
-      toggleClickThrough: "CommandOrControl+K",
+      togglePanel: "CommandOrControl+K",
     });
 
     await openGroup(user, "Shortcuts");
 
-    expect(screen.getByText("Move overlay up")).toBeInTheDocument();
-    expect(screen.getByText("Move overlay down")).toBeInTheDocument();
-    expect(screen.getByText("Move overlay left")).toBeInTheDocument();
-    expect(screen.getByText("Move overlay right")).toBeInTheDocument();
-    expect(screen.getByText("Toggle click-through")).toBeInTheDocument();
-    expect(screen.getByText("Bring the windows here")).toBeInTheDocument();
+    expect(screen.getByText("Show or hide the panel")).toBeInTheDocument();
+    expect(screen.getByText("Assist me")).toBeInTheDocument();
+    expect(screen.getByText("Assist me with a screenshot")).toBeInTheDocument();
+    expect(screen.queryByText("Toggle click-through")).not.toBeInTheDocument();
     // The test harness seeds "mac" by default (`renderWithProviders`'s own
     // doc comment) — no separator, and CommandOrControl reads as ⌘ alone.
     expect(screen.getByText("⌘K")).toBeInTheDocument();
@@ -155,20 +153,9 @@ describe("SettingsPage", () => {
       false,
       SHORTCUTS,
       {
-        moveWidgetUp: false,
-        moveWidgetDown: true,
-        moveWidgetLeft: true,
-        moveWidgetRight: true,
-        toggleClickThrough: true,
-        captureScreenshot: true,
-        previousAnswer: true,
-        nextAnswer: true,
-        scrollThreadUp: true,
-        scrollThreadDown: true,
-        togglePanel: true,
-        showBaseApp: true,
-        gatherWindows: true,
+        togglePanel: false,
         askAboutTheCall: true,
+        captureScreenshot: true,
       },
     );
 

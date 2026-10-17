@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { SessionEvent } from "@shared/types";
 import { ThreadTestProviders } from "@renderer/features/thread/test-thread-render";
@@ -92,23 +92,5 @@ describe("ThreadTab", () => {
       expect(screen.getByTestId("engine-status")).toHaveTextContent("2 segments processing"),
     );
     expect(screen.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
-  });
-
-  it("scrolls the thread from a navigation broadcast, since main has no DOM to scroll itself", async () => {
-    const events: SessionEvent[] = Array.from({ length: 10 }, (_, i) => ({
-      t: i,
-      kind: "checklist" as const,
-      itemId: `c${i}`,
-      status: "open",
-    }));
-    const state = installFakeApi();
-    renderThreadTab(events, STARTED_AT);
-
-    const thread = screen.getByTestId("thread-view");
-    thread.scrollTop = 0;
-
-    act(() => state.emitThreadNavigate("scroll-down"));
-
-    await waitFor(() => expect(thread.scrollTop).toBeGreaterThan(0));
   });
 });
