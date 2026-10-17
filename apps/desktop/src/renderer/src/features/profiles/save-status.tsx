@@ -19,14 +19,14 @@ export function SaveStatus({ state, lastSavedAt, errorMessage }: SaveStatusProps
 
   if (state === "saving") {
     return (
-      <span className={styles.saveStatus} role="status">
+      <span className={styles.saveStatus} data-state={state} role="status">
         {t("profiles.saving")}
       </span>
     );
   }
   if (state === "saved" && lastSavedAt !== null) {
     return (
-      <span className={styles.saveStatus} role="status">
+      <span className={styles.saveStatus} data-state={state} role="status">
         {t("profiles.saved", { time: formatTime(lastSavedAt) })}
       </span>
     );

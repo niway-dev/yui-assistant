@@ -26,8 +26,8 @@ export interface BaseAppProps {
  * state it replaces — a router would earn its place once the app has deep
  * links or more than a handful of screens.
  *
- * Home and History lay themselves out to fill the column (Home's header and
- * footer stay put; History is two panes that scroll on their own), so they
+ * Home, Profiles and History lay themselves out to fill the column (each is
+ * two panes that scroll on their own, with footers that stay put), so they
  * are mounted without the centred, scrolling `.content` wrapper the other
  * pages share. Home also
  * links out — "Change defaults" to Settings, and a previous session to
@@ -88,7 +88,9 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
       />
       <main
         className={styles.main}
-        data-layout={page === "home" || page === "history" ? "fill" : undefined}
+        data-layout={
+          page === "home" || page === "history" || page === "profiles" ? "fill" : undefined
+        }
       >
         {page === "home" ? (
           <HomePage
@@ -99,11 +101,11 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
           />
         ) : page === "history" ? (
           <HistoryPage initialSessionId={historySessionId} />
+        ) : page === "profiles" ? (
+          <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
         ) : (
           <div className={styles.content}>
-            {page === "profiles" ? (
-              <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
-            ) : page === "settings" ? (
+            {page === "settings" ? (
               <SettingsPage
                 onReplayOnboarding={onReplayOnboarding}
                 focusSection={settingsSection}

@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { useTranslations } from "@invisible-assistant/i18n";
+import { useEffect, useState, type FormEvent, type JSX } from "react";
+import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
 import {
   llmCatalogEntry,
   type ProfileChecklistDto,
@@ -8,7 +8,6 @@ import {
   type ProfileNoteDto,
 } from "@shared/types";
 import { Button } from "@renderer/ui/button";
-import { Card } from "@renderer/ui/card";
 import { TextField } from "@renderer/ui/text-field";
 import { YuiFace } from "@renderer/ui/yui-face";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -150,160 +149,204 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
     setNotes((current) => current.filter((note) => note.filename !== filename));
   };
 
+  const conflictBanner = (
+    message: MessageKey,
+    reload: () => void,
+    draftText: string,
+  ): JSX.Element => (
+    <div className={styles.conflictBanner} role="alert">
+      <p>{t(message)}</p>
+      <div className={styles.confirmActions}>
+        <Button type="button" variant="secondary" onClick={reload}>
+          {t("profiles.reload")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => void navigator.clipboard?.writeText(draftText)}
+        >
+          {t("profiles.copyDraft")}
+        </Button>
+      </div>
+    </div>
+  );
+
+  const modelNote = looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model);
+
   return (
     <div className={styles.editor}>
-      <Card title={t("profiles.documentTitle")} description={t("profiles.documentDescription")}>
-        <div className={styles.editorHeaderRow}>
+      <div className={styles.editorScroll}>
+        <header className={styles.editorHeader}>
+          <div className={styles.editorTitleBlock}>
+            <h2 className={styles.editorTitle}>{documentRegion.draft.name || slug}</h2>
+            {/* Slug immutability (D30): shown, never editable — "renaming" only ever edits `name`. */}
+            <p className={styles.editorMeta}>
+              {t("profiles.slug")} <span className={styles.slugValue}>{slug}</span>
+            </p>
+          </div>
           <SaveStatus
             state={documentRegion.state}
             lastSavedAt={documentRegion.lastSavedAt}
             errorMessage={documentRegion.errorMessage}
           />
-        </div>
+        </header>
 
-        {documentRegion.state === "conflict" && documentRegion.conflictCurrent && (
-          <div className={styles.conflictBanner} role="alert">
-            <p>{t("profiles.conflictDocument")}</p>
-            <div className={styles.confirmActions}>
-              <Button type="button" variant="secondary" onClick={documentRegion.reloadFromDisk}>
-                {t("profiles.reload")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() =>
-                  void navigator.clipboard?.writeText(documentRegion.draft.instructions)
+        <div className={styles.form}>
+          {documentRegion.state === "conflict" &&
+            documentRegion.conflictCurrent &&
+            conflictBanner(
+              "profiles.conflictDocument",
+              documentRegion.reloadFromDisk,
+              documentRegion.draft.instructions,
+            )}
+
+          <label className={styles.field}>
+            <span className={styles.label}>{t("profiles.name")}</span>
+            <TextField
+              className={styles.input}
+              value={documentRegion.draft.name}
+              disabled={documentRegion.state === "conflict"}
+              onChange={(event) => documentRegion.update({ name: event.target.value })}
+              onBlur={() => void documentRegion.flush()}
+            />
+          </label>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="profile-instructions">
+              {t("profiles.instructions")}
+            </label>
+            <textarea
+              id="profile-instructions"
+              className={styles.instructionsTextarea}
+              value={documentRegion.draft.instructions}
+              disabled={documentRegion.state === "conflict"}
+              aria-describedby="profile-instructions-hint"
+              onChange={(event) => documentRegion.update({ instructions: event.target.value })}
+              onBlur={() => void documentRegion.flush()}
+            />
+            <p id="profile-instructions-hint" className={styles.fieldHint}>
+              {t("profiles.instructionsHint")}
+            </p>
+          </div>
+
+          <section className={styles.field} aria-labelledby="profile-notes-heading">
+            <div className={styles.sectionHead}>
+              <h3 id="profile-notes-heading" className={styles.label}>
+                {t("profiles.notesTitle")}
+              </h3>
+              <span className={styles.sectionHint}>{t("profiles.notesDescription")}</span>
+            </div>
+            <div className={styles.box}>
+              {notes.length === 0 && <p className={styles.boxEmpty}>{t("profiles.noNotes")}</p>}
+              {notes.map((note) => (
+                <NoteEditor
+                  key={note.filename}
+                  slug={slug}
+                  note={note}
+                  onDeleted={handleNoteDeleted}
+                />
+              ))}
+              <form className={styles.addNoteForm} onSubmit={(event) => void handleAddNote(event)}>
+                <TextField
+                  placeholder={t("profiles.newNotePlaceholder")}
+                  aria-label={t("profiles.newNotePlaceholder")}
+                  value={newNoteFilename}
+                  onChange={(event) => setNewNoteFilename(event.target.value)}
+                />
+                <Button type="submit" variant="secondary" disabled={creatingNote}>
+                  {t("profiles.addNote")}
+                </Button>
+              </form>
+            </div>
+            {newNoteError && <p className={styles.saveStatusError}>{newNoteError}</p>}
+          </section>
+
+          <section className={styles.field} aria-labelledby="profile-checklist-heading">
+            <div className={styles.sectionHead}>
+              <h3 id="profile-checklist-heading" className={styles.label}>
+                {t("profiles.checklistTitle")}
+              </h3>
+              <SaveStatus
+                state={checklistRegion.state}
+                lastSavedAt={checklistRegion.lastSavedAt}
+                errorMessage={checklistRegion.errorMessage}
+              />
+            </div>
+            {checklistRegion.state === "conflict" &&
+              checklistRegion.conflictCurrent &&
+              conflictBanner(
+                "profiles.conflictChecklist",
+                checklistRegion.reloadFromDisk,
+                checklistRegion.draft.text,
+              )}
+            <textarea
+              className={styles.checklistTextarea}
+              aria-label={t("profiles.checklistTitle")}
+              aria-describedby="profile-checklist-hint"
+              value={checklistRegion.draft.text}
+              disabled={checklistRegion.state === "conflict"}
+              onChange={(event) => checklistRegion.update({ text: event.target.value })}
+              onBlur={() => void checklistRegion.flush()}
+            />
+            <p id="profile-checklist-hint" className={styles.fieldHint}>
+              {t("profiles.checklistDescription")}
+            </p>
+          </section>
+
+          <div className={styles.answersGrid}>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="profile-model">
+                {t("profiles.model")}
+              </label>
+              <TextField
+                id="profile-model"
+                className={styles.input}
+                value={documentRegion.draft.model ?? ""}
+                placeholder={t("profiles.modelPlaceholder")}
+                disabled={documentRegion.state === "conflict"}
+                onChange={(event) =>
+                  documentRegion.update({ model: event.target.value || undefined })
                 }
-              >
-                {t("profiles.copyDraft")}
-              </Button>
+                onBlur={() => void documentRegion.flush()}
+                aria-describedby={modelNote ? "profile-model-note" : undefined}
+              />
+              {/* Outside the <label>, not inside it: a <label>'s content
+                  model is phrasing content, which a <p> is not, and nesting
+                  it there also made clicking the note activate the label.
+                  Tied to the field with aria-describedby instead (N2,
+                  task-5-rereview.md). */}
+              {modelNote && (
+                <p id="profile-model-note" className={styles.fieldNote}>
+                  {t("profiles.modelUnknownLocalId")}
+                </p>
+              )}
             </div>
+
+            <label className={styles.switchField}>
+              <input
+                type="checkbox"
+                role="switch"
+                className={styles.switch}
+                checked={documentRegion.draft.confidential}
+                disabled={documentRegion.state === "conflict"}
+                onChange={(event) => documentRegion.update({ confidential: event.target.checked })}
+              />
+              <span className={styles.switchText}>
+                <span className={styles.switchLabel}>{t("profiles.confidential")}</span>
+                <span className={styles.fieldHint}>{t("profiles.confidentialHint")}</span>
+              </span>
+            </label>
           </div>
-        )}
-
-        <label className={styles.field}>
-          <span className={styles.label}>{t("profiles.name")}</span>
-          <TextField
-            value={documentRegion.draft.name}
-            disabled={documentRegion.state === "conflict"}
-            onChange={(event) => documentRegion.update({ name: event.target.value })}
-            onBlur={() => void documentRegion.flush()}
-          />
-        </label>
-
-        <div className={styles.field}>
-          <span className={styles.label}>{t("profiles.slug")}</span>
-          {/* Slug immutability (D30): shown, never editable — "renaming" only ever edits `name`. */}
-          <span className={styles.slugValue}>{slug}</span>
         </div>
+      </div>
 
-        <label className={styles.field}>
-          <span className={styles.label}>{t("profiles.model")}</span>
-          <TextField
-            value={documentRegion.draft.model ?? ""}
-            placeholder={t("profiles.modelPlaceholder")}
-            disabled={documentRegion.state === "conflict"}
-            onChange={(event) => documentRegion.update({ model: event.target.value || undefined })}
-            onBlur={() => void documentRegion.flush()}
-            aria-describedby={
-              looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model)
-                ? "profile-model-note"
-                : undefined
-            }
-          />
-        </label>
-        {/* Outside the <label> above, not inside it: a <label>'s content
-            model is phrasing content, which a <p> is not, and nesting it
-            there also made clicking the note activate the label. Tied to
-            the field with aria-describedby instead, which does not care
-            about DOM position — see N2, task-5-rereview.md. `.fieldNote`,
-            not `.hint` (its own doc comment, profiles.module.css) — spaced
-            to read as attached to the input above it rather than the
-            confidential checkbox below (New 2, task-5-rereview-2.md). */}
-        {looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model) && (
-          <p id="profile-model-note" className={styles.fieldNote}>
-            {t("profiles.modelUnknownLocalId")}
-          </p>
-        )}
-
-        <label className={styles.checkboxField}>
-          <input
-            type="checkbox"
-            checked={documentRegion.draft.confidential}
-            disabled={documentRegion.state === "conflict"}
-            onChange={(event) => documentRegion.update({ confidential: event.target.checked })}
-          />
-          <span>{t("profiles.confidential")}</span>
-        </label>
-
-        <label className={styles.field}>
-          <span className={styles.label}>{t("profiles.instructions")}</span>
-          <textarea
-            className={styles.instructionsTextarea}
-            value={documentRegion.draft.instructions}
-            disabled={documentRegion.state === "conflict"}
-            onChange={(event) => documentRegion.update({ instructions: event.target.value })}
-            onBlur={() => void documentRegion.flush()}
-          />
-        </label>
-      </Card>
-
-      <Card title={t("profiles.checklistTitle")} description={t("profiles.checklistDescription")}>
-        <SaveStatus
-          state={checklistRegion.state}
-          lastSavedAt={checklistRegion.lastSavedAt}
-          errorMessage={checklistRegion.errorMessage}
-        />
-        {checklistRegion.state === "conflict" && checklistRegion.conflictCurrent && (
-          <div className={styles.conflictBanner} role="alert">
-            <p>{t("profiles.conflictChecklist")}</p>
-            <div className={styles.confirmActions}>
-              <Button type="button" variant="secondary" onClick={checklistRegion.reloadFromDisk}>
-                {t("profiles.reload")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => void navigator.clipboard?.writeText(checklistRegion.draft.text)}
-              >
-                {t("profiles.copyDraft")}
-              </Button>
-            </div>
-          </div>
-        )}
-        <textarea
-          className={styles.checklistTextarea}
-          aria-label={t("profiles.checklistTitle")}
-          value={checklistRegion.draft.text}
-          disabled={checklistRegion.state === "conflict"}
-          onChange={(event) => checklistRegion.update({ text: event.target.value })}
-          onBlur={() => void checklistRegion.flush()}
-        />
-      </Card>
-
-      <Card title={t("profiles.notesTitle")} description={t("profiles.notesDescription")}>
-        {notes.map((note) => (
-          <NoteEditor key={note.filename} slug={slug} note={note} onDeleted={handleNoteDeleted} />
-        ))}
-        <form className={styles.addNoteForm} onSubmit={(event) => void handleAddNote(event)}>
-          <TextField
-            placeholder={t("profiles.newNotePlaceholder")}
-            value={newNoteFilename}
-            onChange={(event) => setNewNoteFilename(event.target.value)}
-          />
-          <Button type="submit" variant="secondary" disabled={creatingNote}>
-            {t("profiles.addNote")}
-          </Button>
-        </form>
-        {newNoteError && <p className={styles.saveStatusError}>{newNoteError}</p>}
-      </Card>
-
-      <div className={styles.dangerZone}>
+      <footer className={styles.editorFooter}>
+        <p className={styles.footerNote}>{t("profiles.autosaveNote")}</p>
+        {deleteError && <p className={styles.saveStatusError}>{deleteError}</p>}
         <Button type="button" variant="danger" onClick={() => setConfirmingDelete(true)}>
           {t("profiles.deleteProfile")}
         </Button>
-        {deleteError && <p className={styles.saveStatusError}>{deleteError}</p>}
-      </div>
+      </footer>
 
       {confirmingDelete && (
         <ConfirmDialog

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { FileText, X } from "lucide-react";
 import type { ProfileNoteDto, ProfileOperationResult } from "@shared/types";
 import { Button } from "@renderer/ui/button";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -56,6 +57,7 @@ export function NoteEditor({ slug, note, onDeleted }: NoteEditorProps) {
   return (
     <div className={styles.noteEditor}>
       <div className={styles.noteHeader}>
+        <FileText className={styles.noteIcon} aria-hidden="true" />
         <span className={styles.noteFilename}>{note.filename}</span>
         <div className={styles.noteHeaderRight}>
           <SaveStatus
@@ -63,8 +65,16 @@ export function NoteEditor({ slug, note, onDeleted }: NoteEditorProps) {
             lastSavedAt={region.lastSavedAt}
             errorMessage={region.errorMessage}
           />
-          <Button type="button" variant="danger" onClick={() => setConfirmingDelete(true)}>
-            {t("profiles.deleteNote")}
+          <Button
+            type="button"
+            variant="ghost"
+            iconOnly
+            className={styles.noteDelete}
+            aria-label={t("profiles.deleteNote")}
+            title={t("profiles.deleteNote")}
+            onClick={() => setConfirmingDelete(true)}
+          >
+            <X className={styles.noteIcon} aria-hidden="true" />
           </Button>
         </div>
       </div>

@@ -37,6 +37,34 @@ describe("ProfilesPage", () => {
     expect(screen.getByText("interview")).toBeInTheDocument(); // the immutable slug, shown not editable
   });
 
+  it("opens the first profile by itself, and says where each one's answers run", async () => {
+    installFakeApi({
+      profiles: [{ name: "Interview", confidential: true }, { name: "Weekly" }],
+    });
+    renderWithProviders(<ProfilesPage />);
+
+    const list = await screen.findByRole("navigation", { name: "Profiles" });
+    expect(
+      await within(list).findByRole("button", {
+        name: /^Interview.*Confidential · answers on this Mac/,
+      }),
+    ).toHaveAttribute("aria-current", "true");
+    expect(
+      within(list).getByRole("button", { name: /^Weekly.*Uses your defaults/ }),
+    ).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("Interview")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /Confidential/ })).toBeChecked();
+  });
+
+  it("'New' in the list pane opens the create form", async () => {
+    installFakeApi({ profiles: [{ name: "Interview" }] });
+    renderWithProviders(<ProfilesPage />);
+
+    expect(screen.queryByPlaceholderText("New profile name")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    expect(screen.getByPlaceholderText("New profile name")).toHaveFocus();
+  });
+
   it("editing the name field autosaves as one document write (D30: not four independent ones)", async () => {
     const state = installFakeApi({ profiles: [{ name: "Interview" }] });
     renderWithProviders(<ProfilesPage />);
