@@ -122,33 +122,42 @@ available yet.", "The summary could not be generated."
 ## History
 
 `features/history/history-page.tsx`, `HistoryPage` — the two-pane layout of
-Claude Design "App 1 Home"'s History screen, grouped by **profile**. A profile
-is reusable help, not a story (ADR-0048), so this grouping is a view over the
-`profileSlug` every session records, not a thread: it offers no "Continue
-thread", no assignment and no thread memory, and it isolates nothing — Ask
-still reads the profile's shared `history.md`. Sidebar → "History".
+Claude Design "App 1 Home v2"'s History screen, grouped by **profile**. A
+profile is reusable help, not a story (ADR-0048), so this grouping is a view
+over the `profileSlug` every session records, not a thread: it offers no
+"Continue thread", no assignment and no thread memory, and it isolates
+nothing — Ask still reads the profile's shared `history.md`. Sidebar →
+"History".
 
 **Left.** Title "History"; when any session awaits a retry, "Retry 1 failed
 summary" / "Retry all N failed summaries" → `session:redigest-failed`, which
 queues every `failed` or pending-with-error session (never `refused`) and runs
 them **one after another**; the button reads "Retrying \{n\} of \{total\}…"
-until each reports back. Then:
+until each reports back. Then a "Search calls" field, and:
 
 - **"By profile"** — one row per profile that has calls, most recently used
   first (`group-sessions.ts`): the profile's name (its slug if the profile was
-  deleted), "\{n\} calls · since \{date\}", and "\{n\} to retry" when any of its
-  digests awaits a retry.
-- **"Quick calls"** — calls on the reserved `quick-call` profile, one dashed
-  row each: "Quick call · \{date\}" with its digest badge.
+  deleted), "\{n\} calls", and "\{n\} to retry" when any of its digests awaits a
+  retry.
+- **"Quick calls"** — one entry, set apart, for every call on the reserved
+  `quick-call` profile, with their count and "Calls made without a profile."
+
+While the search field has text, the groups give way to "Results · \{n\}": every
+call whose group name or date label contains the text, newest first, each
+naming its group; "No call matches." when none does. Choosing a result opens
+that call and clears the search. Transcripts and answers are not searched.
 
 Empty: "No sessions yet — start one from Home, then press Stop to see it
 here."
 
-**Right — the selected profile's calls.** Its name and "\{n\} calls · since
-\{date\}" ("This profile was deleted. Its calls are kept." for a deleted one).
-Under "Calls", a timeline newest first; each card is named by when the call
-happened ("\{date\} · \{time\}" — no "Call N", which would suggest one numbered
-story), with "\{minutes\} min" (or "in progress") and a digest badge:
+**Right — the selected group's calls.** For a profile: its name and "\{n\} calls
+· since \{date\}" ("This profile was deleted. Its calls are kept." for a deleted
+one), then under "Calls" one row per call, newest first. For the quick calls:
+"Quick calls" and "Calls made without a profile. Each is a complete record of
+its own.", then their rows. A row is named by when the call happened
+("\{date\} · \{time\}", or "Quick call · \{date\}" — no "Call N", which would
+suggest one numbered story), with "\{minutes\} min" (or "in progress"), a digest
+badge and a chevron:
 
 | Badge                           | `digest` state                                                                           |
 | ------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -156,29 +165,35 @@ story), with "\{minutes\} min" (or "in progress") and a digest badge:
 | "Summarizing…"                  | `pending` with no error — genuinely queued or running                                    |
 | "Waiting to retry…"             | `pending` with a recorded `lastError` — a previous attempt failed and nothing is running |
 | "Summarized"                    | `complete`                                                                               |
-| "Confidential — not summarized" | `refused`                                                                                |
-| "Summary failed"                | `failed` (cap reached)                                                                   |
+| "Confidential — not summarized" | `refused` (green pill)                                                                   |
+| "Summary failed"                | `failed` (cap reached; amber pill)                                                       |
 
-A card opens in place (the newest opens by itself): "Last attempt failed:
-\{message\}" when an error is on file; **"Generate summary"** (for `failed` or
-`refused` — a fresh attempt cycle) or **"Retry summary"** (for
-pending-with-error — spends one of the remaining attempts); then the call's
-events through the very same `ThreadView` the live panel uses, read via
-`session:get-events` when the card opens. A genuinely running digest offers no
-button. A selected quick call shows the same card under the title "Quick
-call".
+A row opens the call in the same pane: a back link naming its group ("←
+\{profile\}" or "← Quick calls"), the call's name and "\{date\} · \{minutes\} min ·
+\{group\}". A **"Summary"** card carries the badge and — amber when a retry is
+due — "Last attempt failed: \{message\}" when an error is on file, with
+**"Generate summary"** (for `failed` or `refused` — a fresh attempt cycle) or
+**"Retry summary"** (for pending-with-error — spends one of the remaining
+attempts); a genuinely running digest offers no button. A **"Conversation"**
+card then shows the call's events through the very same `ThreadView` the live
+panel uses, read via `session:get-events` when the call opens. Arriving from
+Home with a call named opens that call directly; otherwise the most recently
+used profile is selected and no call is open.
 
-Not in History today: threads ("Not in a thread", "Add to thread…", thread
-memory), each call's one-line summary and ask/capture counts, Export and
-search. The digest text lives only in the profile's `history.md`. Planned in
-`docs/specs/2026-10-16-profiles-threads-and-session-launch.md`.
+Not in History today: threads ("Not in a thread", "Add to thread…", "Continue
+thread"), thread memory (open commitments, reviewed decisions, pending
+proposals, "Preparation for next call"), an editable call title, each call's
+session notes, checklist and one-line summary text, Export, and a search over
+transcripts. The digest text lives only in the profile's `history.md`. Planned
+in `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`. Not verified
+live: this layout has been checked by unit tests only, not in the running app.
 
 ## Back to Home
 
 The base app returns the moment the session closes (the router shows it
-before the rail's card ends). Home's "Pick up where you left off" lists the two
-most recent finished sessions; the profile picker reorders by recency from the
-same session list. The profile editor unlocks. The next session on the same
+before the rail's card ends). Home's profile chips reorder by recency from the
+session list, and the Help hint shows the profile's new "Last call" date. The
+profile editor unlocks. The next session on the same
 profile loads `history.md` — now one entry longer — into its stable prefix, so
 the digest is how memory carries between calls.
 

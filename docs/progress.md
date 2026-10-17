@@ -9271,3 +9271,48 @@ spec `docs/specs/2026-10-16-profiles-threads-and-session-launch.md` §10.
 - Threads, the General profile, session-level local-only, preparation, notes,
   carried items and review — all in the spec above, implementation order in
   its §14.
+
+## Home, Profiles and History follow "App 1 Home v2" (2026-10-16)
+
+**Status:** unit-tested (`bun run verify` green); not yet seen in a running app.
+
+### What was built
+
+- Home is two panes. Left: "Start a call", a **Quick call** card that starts a
+  quick call at once, and "Start with a profile" chips (most recent first,
+  plus "New profile"). Right, "Before you start": a Help select (quick call or
+  a profile), an Answers card that says where answers run **and why** (a
+  confidential profile, a profile's local model, or the default), "Yui will
+  bring to this call" stacked, amber boxes for missing keys/models and a
+  closed Start gate, and a footer with "Help: … · Answers: …", the capture
+  facts and a full-width Start. The profile picker grid/list and the "How Yui
+  fits together" strip are gone (`profile-picker.tsx` deleted).
+- Profiles fills the window: a 250px list pane ("New" toggles the create
+  form; rows say where each profile's answers run; the first opens by
+  itself) and the editor with a pill save status, "How Yui should help",
+  "Reference material" rows, "Checklist template", the model override beside
+  a Confidential switch, and a fixed footer with "Delete profile". Autosave
+  (D30) is unchanged.
+- History: a "Search calls" field (group name and date label only), "By
+  profile" rows, one "Quick calls" entry that lists them on the right, call
+  rows with status pills, and a call that opens in place with a back link, a
+  "Summary" card (badge, last error, Generate/Retry) and a "Conversation"
+  card holding the same `ThreadView`.
+
+### In the design, not built
+
+Recent threads, the Thread select and "New thread", carried commitments,
+preparation, a per-call "Change" of where answers run, a blocked local-only
+call with "Download model", the profile's "Default thread" and "Answers
+preference", explicit Save/Discard, a row-by-row checklist editor, thread
+memory in History (commitments, decisions, proposals), "Add to thread…", an
+editable call title, and per-call notes/checklist/summary cards — all need the
+thread entity or session-level restrictions of
+`docs/specs/2026-10-16-profiles-threads-and-session-launch.md`, or contradict
+D30's autosave.
+
+### Not proven, to check live
+
+- Home at the 1100×720 minimum: the 380px aside leaves the left pane about
+  480px beside the sidebar; long profile names in chips and in the Help select.
+- The confidential switch and the pill save status against the real shell.

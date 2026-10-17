@@ -3,16 +3,17 @@ title: Profiles
 description: The Profiles page and editor — list, create, the single-document autosave with revision conflicts, checklist, notes, delete — and the on-disk folder contract a profile is.
 ---
 
-A **profile** is a folder of markdown, and the folder is the source of truth
+A **profile** is reusable help for a kind of call (ADR-0048), stored as a
+folder of markdown, and the folder is the source of truth
 (`docs/execution-plan.md` D7/D30). The editor is one more writer of files the
-person can still open by hand; that framing is the page's own description:
-"A profile is a folder of markdown — this editor is one more writer of files
-you can still open by hand."
+person can still open by hand; that framing is the list pane's own
+description: "Reusable help for a kind of call. Each one is a folder of
+Markdown you can still open by hand."
 
 ## Purpose and entry points
 
 - Sidebar → "Profiles".
-- Home → "New profile" card or "Create your first profile" (opens with the
+- Home → the "New profile" chip or "Create your first profile" (opens with the
   create form showing and focused).
 - During a session, the rail's "Open profile" arrow brings the base app
   forward — but the editor is **read-only while a session runs**: every
@@ -23,46 +24,70 @@ you can still open by hand."
 ## Layout
 
 `features/profiles/profiles-page.tsx`, `ProfilesPage`; the editor is
-`profile-editor.tsx`, `ProfileEditor` → `ProfileEditorForm`.
+`profile-editor.tsx`, `ProfileEditor` → `ProfileEditorForm`. Two panes laid
+out as Claude Design "App 1 Home v2"'s Profiles screen, each scrolling on its
+own.
 
 **Empty state** (no profiles and not composing): Yui's face, "No profiles yet",
 "A profile is a call you have more than once. Yui keeps its notes, its
 checklist and what was left open.", buttons "Create profile" (reveals the form)
 and "Start a quick call instead" (back to Home).
 
-**List card** "Profiles": one button per profile (name, "Confidential" badge
-when set), the selected one highlighted; below it the create form — a text
-field "New profile name" and a "New profile" button; a creation error shows
-under it ("a profile with slug … already exists" for a colliding name, from
-main). Creating selects the new profile.
+**List pane** (250px): title "Profiles" with a "New" button that toggles the
+create form — a text field "New profile name" and a "New profile" button; a
+creation error shows under it ("a profile with slug … already exists" for a
+colliding name, from main). Creating closes the form and selects the new
+profile. Then the description, and one row per profile: its name (a lock when
+confidential) and where its answers run — "Confidential · answers on this
+Mac", "\{model\} · on this Mac" (a local catalog model), "Model: \{model\}" (any
+other override) or "Uses your defaults". The selected row is highlighted. The
+first profile opens by itself, and deleting the open profile opens the next.
 
 **Editor** for the selected profile, remounted fresh per slug so no state leaks
 between profiles:
 
-1. Card **"Profile"** — "Name, model and instructions live in one document —
-   they save together." A save status line ("Saving…", "Saved \{time\}", "Save
-   failed: \{error\}"). Fields: "Name" (text), "Folder (never changes)" (the
-   slug, read-only), "Model override" (text, placeholder "Use the app
+1. **Header** — the profile's name, "Folder \{slug\}" (the slug, read-only:
+   slug immutability, D30), and the document's save status as a pill
+   ("Saving…", "Saved \{time\}" in green, "Save failed: \{error\}" in red).
+2. **"Name"** (text) and **"How Yui should help"** (the instructions textarea,
+   "Purpose, priorities, approach, what to avoid."). Name, model, confidential
+   and instructions are one `profile.md` document and save together.
+3. **"Reference material"** — "Markdown files Yui reads whole". A bordered
+   list: one row per note in `context/` (`note-editor.tsx`: a file icon, the
+   file name in mono, its own save status, and an × button "Delete note" with
+   the confirm "Delete this note?" / "\{filename\} will be removed from this
+   profile. This cannot be undone."), the note's content textarea under it,
+   "No reference material yet. Markdown only." when there is none, and a last
+   row "New note filename (e.g. cv.md)" + "Add note". A name without `.md`
+   gets it appended.
+4. **"Checklist template"** — a textarea, one item per line, with its own save
+   status and "One item per line. Each call starts from its own copy; ticking
+   during a call never edits this." (true: a session's checklist is seeded
+   into its own `checklist.json`, `main/checklist/session-checklist-store.ts`).
+5. Side by side: **"Model override"** (text, placeholder "Use the app
    default"; a value that is neither a known local catalog id nor a
    `gemini-*`/`gpt-*`/`claude-*` id shows "This doesn't match a local
    reasoning model id — fine if it names a Gemini model, but check for a typo
-   if you meant local reasoning."), a checkbox "Confidential — never send this
-   profile to the cloud", and "Instructions" (textarea).
-2. Card **"Checklist"** — "One item per line — what you must not forget to say
-   or ask." A textarea, one bullet per line, with its own save status.
-3. Card **"Notes"** — "Your own notes, CV, figures and decisions — read whole by
-   the assistant." One editor per note (`note-editor.tsx`: content textarea,
-   save status, "Delete note" with the confirm "Delete this note?" / "\{filename\}
-   will be removed from this profile. This cannot be undone."), then a form
-   "New note filename (e.g. cv.md)" + "Add note". A name without `.md` gets it
-   appended.
-4. **"Delete profile"** (danger) → confirm "Delete this profile?" / "\{name\} and
+   if you meant local reasoning.") and a switch **"Confidential — never send
+   this profile to the cloud"** ("Answers stay on this Mac, whatever your
+   default says.").
+6. **Footer**, fixed under the editor: "Changes save as you type." and
+   **"Delete profile"** (danger) → confirm "Delete this profile?" / "\{name\} and
    everything in its folder — notes, checklist, history — will be removed. This
    cannot be undone."
 
+The design's explicit Save / Discard buttons and "Unsaved changes" badge are
+not used: the editor autosaves (D30, below), so there is nothing to save or
+discard. Its "Default thread" select, "Answers preference" segmented control
+(Default / This Mac / Cloud), the "Default help for: …" footer line and a
+row-by-row checklist editor are **Planned, not built** (threads and
+per-profile execution preferences, spec
+`docs/specs/2026-10-16-profiles-threads-and-session-launch.md`). Not verified
+live: this layout has been checked by unit tests only, not in the running app.
+
 ## Autosave and conflicts
 
-`use-autosave-region.ts`. Each card is one **autosave region**: edits debounce
+`use-autosave-region.ts`. The document, the checklist and each note are one **autosave region** apiece: edits debounce
 into one write, and blur flushes. The whole `profile.md` document (name,
 model, confidential, instructions) is one region so an old debounce can never
 erase a newer field (D30). Every read returns a `revision` fingerprint; every
@@ -118,7 +143,7 @@ What a profile means at request time:
 - `confidential: true` forces `local-llama` for every Ask, recap and digest and
   refuses them when no local model is available (`confidential-policy.ts`).
 - `model:` overrides the model id: a local catalog id pins local answers (Home
-  disables Cloud for it); a cloud id (`gemini-*`, `gpt-*`, `claude-*`) applies
+  says "Answers on this Mac" and why); a cloud id (`gemini-*`, `gpt-*`, `claude-*`) applies
   within the chosen cloud mode.
 - Instructions, notes, checklist and history form the **stable prefix** of
   every context Ask (`packages/overlay-core/src/payload.ts`); the transcript,
