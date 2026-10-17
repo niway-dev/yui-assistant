@@ -484,6 +484,7 @@ export function HistoryPage({ initialSessionId = null, onContinueThread }: Histo
           />
         ) : selectedThread ? (
           <ThreadDetail
+            key={selectedThread.id}
             thread={selectedThread}
             calls={byThread.get(selectedThread.id) ?? []}
             profiles={profiles}

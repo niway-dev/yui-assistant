@@ -535,6 +535,23 @@ describe("HistoryPage — meeting threads (ADR-0048, ADR-0050)", () => {
     expect(await screen.findByText("Saved")).toBeInTheDocument();
   });
 
+  it("still saves the preparation typed just before leaving the thread", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      sessionHistory: [COMPLETE_SESSION],
+      meetingThreads: [ACME],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    await user.type(
+      await screen.findByRole("textbox", { name: "Preparation for next call" }),
+      "Budget",
+    );
+    const nav = screen.getByRole("navigation", { name: "History" });
+    await user.click(within(nav).getByRole("button", { name: /^Not in a thread/ }));
+    await waitFor(() => expect(state.meetingThreads[0]?.preparation).toBe("Budget"));
+  });
+
   it("creates a thread with only a name, and renames it", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({ sessionHistory: [COMPLETE_SESSION] });

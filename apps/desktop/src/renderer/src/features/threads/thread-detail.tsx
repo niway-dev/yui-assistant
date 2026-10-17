@@ -388,6 +388,8 @@ function PreparationEditor({ thread }: { thread: MeetingThread }) {
   const [state, setState] = useState<SaveState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirty = useRef(false);
+  /** Text typed but not yet sent, so leaving the thread mid-pause still saves it. */
+  const pending = useRef<string | null>(null);
 
   // The draft can change elsewhere — it moves into a call at Start. Follow
   // it unless this editor holds unsaved typing.
@@ -395,14 +397,22 @@ function PreparationEditor({ thread }: { thread: MeetingThread }) {
     if (!dirty.current) setDraft(thread.preparation);
   }, [thread.preparation]);
 
+  const threadId = thread.id;
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
+      if (pending.current !== null) {
+        void window.api.meetingThreads.edit(threadId, {
+          type: "set-preparation",
+          text: pending.current,
+        });
+      }
     },
-    [],
+    [threadId],
   );
 
   const save = async (text: string): Promise<void> => {
+    pending.current = null;
     setState("saving");
     const result = await window.api.meetingThreads.edit(thread.id, {
       type: "set-preparation",
@@ -416,6 +426,7 @@ function PreparationEditor({ thread }: { thread: MeetingThread }) {
     setDraft(text);
     dirty.current = true;
     setState("saving");
+    pending.current = text;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void save(text), PREPARATION_SAVE_DELAY_MS);
   };
