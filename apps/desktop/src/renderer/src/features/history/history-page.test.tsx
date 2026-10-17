@@ -47,6 +47,15 @@ const PENDING_SESSION: SessionSummary = {
   digest: { status: "pending", attempts: 1 },
 };
 
+/** Selects a profile's group in the left pane, then opens its newest call. */
+async function openCall(user: ReturnType<typeof userEvent.setup>, profile: string): Promise<void> {
+  const nav = await screen.findByRole("navigation", { name: "History" });
+  await user.click(within(nav).getByRole("button", { name: new RegExp(`^${profile}`) }));
+  const detail = screen.getByRole("region", { name: "Calls" });
+  const [newest] = await within(detail).findAllByRole("button", { name: /min|in progress/ });
+  await user.click(newest!);
+}
+
 describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the live view)", () => {
   it("shows an empty state with no stored sessions", async () => {
     installFakeApi({ sessionHistory: [] });
@@ -78,16 +87,26 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     expect(screen.getByText("Summarized")).toBeInTheDocument();
   });
 
-  it("puts quick calls under 'Quick calls', apart from every profile", async () => {
+  it("puts quick calls in one 'Quick calls' entry, apart from every profile, listing them on the right", async () => {
+    const user = userEvent.setup();
     installFakeApi({
-      sessionHistory: [COMPLETE_SESSION, { ...FAILED_SESSION, profileSlug: "quick-call" }],
+      sessionHistory: [
+        COMPLETE_SESSION,
+        { ...FAILED_SESSION, profileSlug: "quick-call" },
+        { ...PENDING_SESSION, profileSlug: "quick-call" },
+      ],
     });
     renderWithProviders(<HistoryPage />);
 
     const threads = await screen.findByRole("navigation", { name: "History" });
-    expect(within(threads).getByRole("heading", { name: "Quick calls" })).toBeInTheDocument();
-    expect(within(threads).getAllByRole("button", { name: /^Quick call/ })).toHaveLength(1);
+    const quick = within(threads).getByRole("button", { name: /^Quick calls\s*2/ });
     expect(within(threads).queryByRole("button", { name: /^quick-call/ })).not.toBeInTheDocument();
+
+    await user.click(quick);
+    expect(quick).toHaveAttribute("aria-pressed", "true");
+    const detail = screen.getByRole("region", { name: "Calls" });
+    expect(within(detail).getByRole("heading", { name: "Quick calls" })).toBeInTheDocument();
+    expect(within(detail).getAllByRole("button", { name: /^Quick call · / })).toHaveLength(2);
   });
 
   it("lists a profile's calls newest first, named by when they happened", async () => {
@@ -103,9 +122,45 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     expect(calls).toHaveLength(2);
     // No "Call N": a profile's calls are not one numbered story (ADR-0048).
     expect(screen.queryByText(/^Call \d/)).not.toBeInTheDocument();
-    // The newest opens by itself; a call still running says so instead of a length.
-    expect(calls[0]).toHaveAttribute("aria-expanded", "true");
+    // Newest first; a call still running says so instead of a length.
     expect(calls[0]).toHaveTextContent("in progress");
+    expect(calls[1]).toHaveTextContent("2 min");
+  });
+
+  it("opens a call in place, and goes back to its group", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByRole("button", { name: /min/ }));
+    expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Summary" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "interview" }));
+    expect(screen.queryByTestId("thread-view")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Calls" })).toBeInTheDocument();
+  });
+
+  it("opens the call Home named, straight away", async () => {
+    installFakeApi({ sessionHistory: [COMPLETE_SESSION, FAILED_SESSION] });
+    renderWithProviders(<HistoryPage initialSessionId="s1" />);
+
+    expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "interview" })).toBeInTheDocument();
+  });
+
+  it("searches calls by profile name and opens a result", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ sessionHistory: [COMPLETE_SESSION, FAILED_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    await user.type(await screen.findByRole("searchbox", { name: "Search calls" }), "interv");
+    const nav = screen.getByRole("navigation", { name: "History" });
+    expect(within(nav).getByRole("heading", { name: "Results · 1" })).toBeInTheDocument();
+    await user.click(within(nav).getByRole("button", { name: /interview$/ }));
+
+    expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
+    expect(within(nav).getByRole("heading", { name: "By profile" })).toBeInTheDocument();
   });
 
   it("offers no thread actions, and keeps a deleted profile's calls", async () => {
@@ -126,7 +181,7 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     });
     renderWithProviders(<HistoryPage />);
 
-    await user.click(await screen.findByText("interview", { exact: false }));
+    await openCall(user, "interview");
 
     expect(await screen.findByTestId("thread-view")).toHaveTextContent(
       "the stored transcript line",
@@ -138,10 +193,10 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     const state = installFakeApi({ sessionHistory: [COMPLETE_SESSION, FAILED_SESSION] });
     renderWithProviders(<HistoryPage />);
 
-    await user.click(await screen.findByText("interview", { exact: false }));
+    await openCall(user, "interview");
     expect(screen.queryByRole("button", { name: "Generate summary" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByText("meeting", { exact: false }));
+    await openCall(user, "meeting");
     const generateButton = await screen.findByRole("button", { name: "Generate summary" });
     await user.click(generateButton);
 
@@ -170,12 +225,12 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     installFakeApi({ sessionHistory: [FAILED_SESSION, PENDING_WITH_ERROR_SESSION] });
     renderWithProviders(<HistoryPage />);
 
-    await user.click(await screen.findByText("standup", { exact: false }));
+    await openCall(user, "standup");
     expect(
       await screen.findByText(/No Gemini API key is configured yet/, { exact: false }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByText("meeting", { exact: false }));
+    await openCall(user, "meeting");
     expect(await screen.findByText(/boom/, { exact: false })).toBeInTheDocument();
   });
 
@@ -189,7 +244,7 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     const state = installFakeApi({ sessionHistory: [PENDING_WITH_ERROR_SESSION] });
     renderWithProviders(<HistoryPage />);
 
-    await user.click(await screen.findByText("standup", { exact: false }));
+    await openCall(user, "standup");
     await user.click(await screen.findByRole("button", { name: "Retry summary" }));
 
     await waitFor(() => expect(state.generateDigestCalls).toEqual(["s3"]));
@@ -201,7 +256,7 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     installFakeApi({ sessionHistory: [PENDING_SESSION] });
     renderWithProviders(<HistoryPage />);
 
-    await user.click(await screen.findByText("1:1", { exact: false }));
+    await openCall(user, "1:1");
     expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /retry summary/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /generate summary/i })).not.toBeInTheDocument();
@@ -269,7 +324,7 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     const user = userEvent.setup();
     renderWithProviders(<HistoryPage />);
 
-    await user.click(await screen.findByText("interview", { exact: false }));
+    await openCall(user, "interview");
     expect(screen.queryByText(/last attempt failed/i)).not.toBeInTheDocument();
   });
 });
