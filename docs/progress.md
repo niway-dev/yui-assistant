@@ -9227,3 +9227,47 @@ wizard above, and tones the violet down so the mascot reads.
 ### Not done
 
 - Nothing else on the rail changes.
+
+## Home and History follow "App 1 Home", grouped by profile (2026-10-16)
+
+**Status:** unit-tested (`bun run verify` green); not yet seen in a running app.
+
+### What was built
+
+- Home asks one question, "Who are you meeting?", and holds Start in a footer
+  that states the defaults the call runs with (audio, display, where answers
+  run, capture protection) and links to Settings. The capture and engine
+  controls left Home: since ADR-0018 they wrote the stored defaults anyway.
+  Start readiness, missing-key / local-model warnings and the confidential
+  override stay, as footer lines. ⌘⏎ starts the call.
+- A "How Yui fits together" strip (Profile → Call → History), open by default
+  only with no profile.
+- "Yui will bring to this call": the selected profile's checklist lines and
+  note names. Its "Left open" column exists in the component but is not drawn:
+  it needs threads and reviewed thread memory.
+- History groups calls **by profile**, with quick calls apart, and a timeline
+  of calls that open in place to the same `ThreadView`. Calls are named by
+  date and time, not "Call N".
+- Cards and popovers drop the violet cast (`theme.css`); violet stays the
+  primary fill only.
+
+### Honesty, not isolation
+
+A first cut of this branch called the per-profile groups "threads" and offered
+"Continue thread". ADR-0048 rules that a profile is reusable help and a thread
+is a separate subject, so the UI now says "By profile" and offers no thread
+action. Renaming isolates nothing: Ask still reads the profile's shared
+`history.md`. That transition (legacy history read-only, new unthreaded
+summaries stored per session) must ship before the new model is released —
+spec `docs/specs/2026-10-16-profiles-threads-and-session-launch.md` §10.
+
+### Not proven, to check live
+
+- Home at the 1100×720 minimum with a long checklist (the body scrolls, the
+  footer must stay put).
+
+### Not done
+
+- Threads, the General profile, session-level local-only, preparation, notes,
+  carried items and review — all in the spec above, implementation order in
+  its §14.

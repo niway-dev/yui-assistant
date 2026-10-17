@@ -1,6 +1,6 @@
 ---
 title: Ending a session
-description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History and the retry controls — and how the app returns to Home.
+description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History grouped by profile and the retry controls — and how the app returns to Home.
 ---
 
 Ending is the one rail action that cannot be undone, so it asks first; closing
@@ -121,14 +121,34 @@ available yet.", "The summary could not be generated."
 
 ## History
 
-`features/history/history-page.tsx`, `HistoryPage`. Sidebar → "History", or
-Home's "All" / a "Pick up where you left off" card (which preselects that
-session).
+`features/history/history-page.tsx`, `HistoryPage` — the two-pane layout of
+Claude Design "App 1 Home"'s History screen, grouped by **profile**. A profile
+is reusable help, not a story (ADR-0048), so this grouping is a view over the
+`profileSlug` every session records, not a thread: it offers no "Continue
+thread", no assignment and no thread memory, and it isolates nothing — Ask
+still reads the profile's shared `history.md`. Sidebar → "History".
 
-**List card** "History" — "Every stored session, and what the assistant
-remembers from each.": every session newest first as "**\{profileSlug\}** —
-\{start date and time\}" (the raw slug, so quick calls read `quick-call`) with a
-digest badge:
+**Left.** Title "History"; when any session awaits a retry, "Retry 1 failed
+summary" / "Retry all N failed summaries" → `session:redigest-failed`, which
+queues every `failed` or pending-with-error session (never `refused`) and runs
+them **one after another**; the button reads "Retrying \{n\} of \{total\}…"
+until each reports back. Then:
+
+- **"By profile"** — one row per profile that has calls, most recently used
+  first (`group-sessions.ts`): the profile's name (its slug if the profile was
+  deleted), "\{n\} calls · since \{date\}", and "\{n\} to retry" when any of its
+  digests awaits a retry.
+- **"Quick calls"** — calls on the reserved `quick-call` profile, one dashed
+  row each: "Quick call · \{date\}" with its digest badge.
+
+Empty: "No sessions yet — start one from Home, then press Stop to see it
+here."
+
+**Right — the selected profile's calls.** Its name and "\{n\} calls · since
+\{date\}" ("This profile was deleted. Its calls are kept." for a deleted one).
+Under "Calls", a timeline newest first; each card is named by when the call
+happened ("\{date\} · \{time\}" — no "Call N", which would suggest one numbered
+story), with "\{minutes\} min" (or "in progress") and a digest badge:
 
 | Badge                           | `digest` state                                                                           |
 | ------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -139,23 +159,19 @@ digest badge:
 | "Confidential — not summarized" | `refused`                                                                                |
 | "Summary failed"                | `failed` (cap reached)                                                                   |
 
-Above the list, when any session awaits a retry: "Retry 1 failed summary" /
-"Retry all N failed summaries" → `session:redigest-failed`, which queues every
-`failed` or pending-with-error session (never `refused`) and runs them **one
-after another**; the button reads "Retrying \{n\} of \{total\}…" until each reports
-back. Empty: "No sessions yet — start one from Home, then press Stop to see it
-here."
+A card opens in place (the newest opens by itself): "Last attempt failed:
+\{message\}" when an error is on file; **"Generate summary"** (for `failed` or
+`refused` — a fresh attempt cycle) or **"Retry summary"** (for
+pending-with-error — spends one of the remaining attempts); then the call's
+events through the very same `ThreadView` the live panel uses, read via
+`session:get-events` when the card opens. A genuinely running digest offers no
+button. A selected quick call shows the same card under the title "Quick
+call".
 
-**Detail card** "\{profileSlug\} session" with the start time: "Last attempt
-failed: \{message\}" when an error is on file; a button **"Generate summary"**
-(for `failed` or `refused` — resets to a fresh attempt cycle) or **"Retry
-summary"** (for pending-with-error — spends one of the remaining attempts); then
-the session's events through the very same `ThreadView` the live panel uses,
-read once via `session:get-events`. A genuinely running digest offers no button.
-
-Not shown in History today: the session's checklist, the transcript file, the
-digest text itself (it lives in the profile's `history.md`, which the profile
-editor does not display either).
+Not in History today: threads ("Not in a thread", "Add to thread…", thread
+memory), each call's one-line summary and ask/capture counts, Export and
+search. The digest text lives only in the profile's `history.md`. Planned in
+`docs/specs/2026-10-16-profiles-threads-and-session-launch.md`.
 
 ## Back to Home
 

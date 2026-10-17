@@ -1,5 +1,7 @@
 # Meeting threads and memory — interactive UI brief
 
+> **Revised direction (2026-10-16):** use [the profiles/threads launch specification](2026-10-16-profiles-threads-and-session-launch.md) and [interactive UI prompt](2026-10-16-profiles-threads-ui-prompt.md) for the next prototype. They replace minimal styles with reusable profiles and define ungrouped calls, assignment, notes and explicit resolution. This earlier brief remains a historical design record.
+
 > **Status (checked 2026-10-16): the thread, style and memory parts are not built.** The design
 > that follows from this brief is `2026-10-16-meeting-threads-design.md` (ADR-0042 to ADR-0045,
 > proposed; plan in `docs/plans/2026-10-16-meeting-threads.md`). Only the three-stage onboarding

@@ -26,9 +26,10 @@ export interface BaseAppProps {
  * state it replaces — a router would earn its place once the app has deep
  * links or more than a handful of screens.
  *
- * Home is the one page that lays itself out to fill the column (its header
- * stays put and only its body scrolls), so it is mounted without the
- * centred, scrolling `.content` wrapper the other pages share. Home also
+ * Home and History lay themselves out to fill the column (Home's header and
+ * footer stay put; History is two panes that scroll on their own), so they
+ * are mounted without the centred, scrolling `.content` wrapper the other
+ * pages share. Home also
  * links out — "Change defaults" to Settings, and a previous session to
  * History with that session open — through the two callbacks it takes,
  * rather than by knowing about `BasePage` at all.
@@ -85,7 +86,10 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
         onNavigate={navigate}
         counts={{ profiles: profiles.length, history: sessions.length }}
       />
-      <main className={styles.main} data-layout={page === "home" ? "fill" : undefined}>
+      <main
+        className={styles.main}
+        data-layout={page === "home" || page === "history" ? "fill" : undefined}
+      >
         {page === "home" ? (
           <HomePage
             onOpenSettings={openSettings}
@@ -93,12 +97,12 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
             onOpenProfiles={openProfiles}
             onOpenSetup={onReplayOnboarding}
           />
+        ) : page === "history" ? (
+          <HistoryPage initialSessionId={historySessionId} />
         ) : (
           <div className={styles.content}>
             {page === "profiles" ? (
               <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
-            ) : page === "history" ? (
-              <HistoryPage initialSessionId={historySessionId} />
             ) : page === "settings" ? (
               <SettingsPage
                 onReplayOnboarding={onReplayOnboarding}

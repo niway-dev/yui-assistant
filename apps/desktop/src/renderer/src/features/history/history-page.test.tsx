@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { SessionSummary } from "@shared/types";
@@ -55,14 +55,65 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     expect(await screen.findByText(/no sessions yet/i)).toBeInTheDocument();
   });
 
-  it("lists every stored session with its digest status badge", async () => {
+  it("groups calls by profile, opens the most recent, and badges each call's digest", async () => {
+    const user = userEvent.setup();
     installFakeApi({ sessionHistory: [COMPLETE_SESSION, FAILED_SESSION] });
     renderWithProviders(<HistoryPage />);
 
-    expect(await screen.findByText("interview", { exact: false })).toBeInTheDocument();
-    expect(screen.getByText("meeting", { exact: false })).toBeInTheDocument();
-    expect(screen.getByText("Summarized")).toBeInTheDocument();
+    const threads = await screen.findByRole("navigation", { name: "History" });
+    expect(within(threads).getByRole("heading", { name: "By profile" })).toBeInTheDocument();
+    expect(within(threads).getByRole("button", { name: /^interview/ })).toBeInTheDocument();
+    // The failed call's group says it has one to retry, before it is opened.
+    await waitFor(() =>
+      expect(within(threads).getByRole("button", { name: /^meeting.*1 to retry/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    expect(screen.getByRole("heading", { name: "meeting" })).toBeInTheDocument();
     expect(screen.getByText("Summary failed")).toBeInTheDocument();
+
+    await user.click(within(threads).getByRole("button", { name: /^interview/ }));
+    expect(screen.getByRole("heading", { name: "interview" })).toBeInTheDocument();
+    expect(screen.getByText("Summarized")).toBeInTheDocument();
+  });
+
+  it("puts quick calls under 'Quick calls', apart from every profile", async () => {
+    installFakeApi({
+      sessionHistory: [COMPLETE_SESSION, { ...FAILED_SESSION, profileSlug: "quick-call" }],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    const threads = await screen.findByRole("navigation", { name: "History" });
+    expect(within(threads).getByRole("heading", { name: "Quick calls" })).toBeInTheDocument();
+    expect(within(threads).getAllByRole("button", { name: /^Quick call/ })).toHaveLength(1);
+    expect(within(threads).queryByRole("button", { name: /^quick-call/ })).not.toBeInTheDocument();
+  });
+
+  it("lists a profile's calls newest first, named by when they happened", async () => {
+    installFakeApi({
+      sessionHistory: [
+        { ...COMPLETE_SESSION, sessionId: "a" },
+        { ...COMPLETE_SESSION, sessionId: "b", startedAt: 1_700_100_000_000, endedAt: null },
+      ],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    const calls = await screen.findAllByRole("button", { name: /min|in progress/ });
+    expect(calls).toHaveLength(2);
+    // No "Call N": a profile's calls are not one numbered story (ADR-0048).
+    expect(screen.queryByText(/^Call \d/)).not.toBeInTheDocument();
+    // The newest opens by itself; a call still running says so instead of a length.
+    expect(calls[0]).toHaveAttribute("aria-expanded", "true");
+    expect(calls[0]).toHaveTextContent("in progress");
+  });
+
+  it("offers no thread actions, and keeps a deleted profile's calls", async () => {
+    installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    expect(await screen.findByText(/This profile was deleted/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /thread/i })).not.toBeInTheDocument();
   });
 
   it("selecting a session renders its real events through the SAME ThreadView/projection the live view uses", async () => {
@@ -102,7 +153,10 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
   // here) badged identically to a digest genuinely in flight, claiming work
   // was in progress when nothing was running.
   it("badges a pending digest with a recorded error differently from one genuinely in progress", async () => {
-    installFakeApi({ sessionHistory: [PENDING_SESSION, PENDING_WITH_ERROR_SESSION] });
+    // One thread, so both calls are on screen at once.
+    installFakeApi({
+      sessionHistory: [PENDING_SESSION, { ...PENDING_WITH_ERROR_SESSION, profileSlug: "1:1" }],
+    });
     renderWithProviders(<HistoryPage />);
 
     expect(await screen.findByText("Summarizing…")).toBeInTheDocument();
@@ -206,7 +260,7 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     installFakeApi({ sessionHistory: [COMPLETE_SESSION, PENDING_SESSION] });
     renderWithProviders(<HistoryPage />);
 
-    expect(await screen.findByText("Summarized")).toBeInTheDocument();
+    expect(await screen.findByText("Summarizing…")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /failed summar/i })).not.toBeInTheDocument();
   });
 

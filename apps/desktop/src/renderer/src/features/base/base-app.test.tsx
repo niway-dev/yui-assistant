@@ -95,28 +95,26 @@ describe("BaseApp", () => {
     expect(await screen.findByText("Permissions missing")).toBeInTheDocument();
   });
 
-  it("Home's 'Change defaults' opens Settings, the one place stored values are edited", async () => {
+  it("Home's 'Change in Settings' opens Settings, the one place stored values are edited", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: PROFILES });
     renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
 
-    await user.click(await screen.findByRole("button", { name: "Change defaults" }));
+    await user.click(await screen.findByRole("button", { name: "Change in Settings" }));
 
     expect(navItemFor("Settings")).toHaveAttribute("aria-current", "page");
     expect(navItemFor("Home")).not.toHaveAttribute("aria-current");
   });
 
-  it("a previous session on Home opens History with that session already selected", async () => {
+  it("History lists calls by profile, and offers no way back as a thread", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: PROFILES, sessionHistory: SESSIONS });
     renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
 
-    // The newest session belongs to Bob (s3); its card is named by the profile.
-    const cards = await screen.findAllByRole("button", { name: /^Bob.*min/ });
-    await user.click(cards[0]!);
-
-    expect(navItemFor("History")).toHaveAttribute("aria-current", "page");
-    expect(await screen.findByRole("heading", { name: "bob session" })).toBeInTheDocument();
+    await user.click(navItemFor("History"));
+    const groups = await screen.findByRole("navigation", { name: "History" });
+    expect(within(groups).getByRole("button", { name: /^Alice/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue thread" })).not.toBeInTheDocument();
   });
 
   it("Home's 'Add a key' opens Settings on the Gemini key row, input focused", async () => {

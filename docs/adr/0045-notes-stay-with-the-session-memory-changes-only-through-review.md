@@ -1,9 +1,13 @@
 # ADR 0045 — Notes stay with the session; memory changes only through review
 
-- **Status:** proposed; design only, not implemented (no code as of 2026-10-16). See
+- **Status:** partially superseded by ADR-0048 for carried-item action semantics; retained notes/review principles remain design-only. See
   `docs/specs/2026-10-16-meeting-threads-design.md` and `docs/plans/2026-10-16-meeting-threads.md`.
 - **Date:** 2026-10-16
 - **Spec:** `docs/specs/2026-10-16-meeting-threads-design.md` §5–§6. **Depends on:** ADR-0042. **Respects:** ADR-0019 (a digest resolves against its own session), N8 (nothing in the stable prefix depends on the clock or the conversation), D24 (digest attempts).
+
+## Amendment (2026-10-16)
+
+[ADR-0048](0048-profiles-are-reusable-help-threads-own-continuity.md) clarifies that marking a carried row addressed changes the session and queues a suggestion, not a direct memory write. An explicitly labeled Resolve action is a human memory edit with provenance and undo. Session-owned notes and review of generated suggestions remain. This resolves ambiguous writer wording; no extraction or automation reopen condition is asserted. Original decision text is preserved below.
 
 ## Context
 

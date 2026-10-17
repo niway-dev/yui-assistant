@@ -1,9 +1,13 @@
 # ADR 0044 — Profiles become threads and styles through an explicit, previewed, journaled migration
 
-- **Status:** proposed; design only, not implemented (no code as of 2026-10-16). See
+- **Status:** superseded by ADR-0048; replacement migration design and implementation pending. See
   `docs/specs/2026-10-16-meeting-threads-design.md` and `docs/plans/2026-10-16-meeting-threads.md`.
 - **Date:** 2026-10-16
 - **Spec:** `docs/specs/2026-10-16-meeting-threads-design.md` §7. **Depends on:** ADR-0042, ADR-0043. **Respects:** ADR-0006 (no automatic import), ADR-0028 (`userData` is pinned; data identity on disk does not move).
+
+## Amendment (2026-10-16)
+
+[ADR-0048](0048-profiles-are-reusable-help-threads-own-continuity.md) invalidates the profile-to-one-thread mapping and default-checked session assumption. A reusable helper may have served unrelated conversations. Explicit preview, confirmation, idempotence and crash recovery remain requirements, but this migration must not execute unchanged. The trigger is the corrected entity definition, not either original sync/transition-duration reopen condition. Original decision text is preserved below.
 
 ## Context
 
