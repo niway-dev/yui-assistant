@@ -4,6 +4,7 @@ import { Command, History, House, Settings, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PermissionStatus, Platform } from "@shared/types";
 import { usePlatform } from "@renderer/app/platform-context";
+import { useSettings } from "@renderer/app/settings-store";
 import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./base.module.css";
 import type { BasePage } from "./base-app";
@@ -62,6 +63,7 @@ const PLATFORM_LABEL_KEY: Record<Platform, MessageKey> = {
 export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
   const t = useTranslations();
   const platform = usePlatform();
+  const { settings } = useSettings();
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus | null>(null);
   const [version, setVersion] = useState<string | null>(null);
 
@@ -70,13 +72,19 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
     void window.api.app.getVersion().then(setVersion);
   }, []);
 
+  // The two defaults a new call starts from, read from the saved settings so
+  // the block only ever states what is true (a profile can still override
+  // where answers run; Home says so per call).
+  const transcriptLocal = settings.transcriptionMode !== "gemini-live";
+  const answersLocal = settings.reasoningMode === "local-llama";
+
   const permissionsGranted =
     permissionStatus?.microphone === "granted" && permissionStatus?.screen === "granted";
 
   return (
     <nav className={styles.sidebar} aria-label={t("common.appName")}>
       <div className={styles.brand}>
-        <YuiFace size={20} state="idle" />
+        <YuiFace size={22} state="idle" />
         <span className={styles.brandText}>
           <span className={styles.brandName}>{t("common.appName")}</span>
           <span className={styles.brandTagline}>{t("common.appTagline")}</span>
@@ -111,6 +119,26 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
         })}
       </ul>
       <div className={styles.footer}>
+        <h2 className={styles.footerKicker}>{t("base.defaults")}</h2>
+        <p className={styles.footerLine}>
+          <span
+            className={[styles.permissionDot, transcriptLocal && styles.permissionDotGranted]
+              .filter(Boolean)
+              .join(" ")}
+            aria-hidden="true"
+          />
+          <span>{t(transcriptLocal ? "base.transcriptLocal" : "base.transcriptCloud")}</span>
+        </p>
+        <p className={styles.footerLine}>
+          <span
+            className={[styles.permissionDot, answersLocal && styles.permissionDotGranted]
+              .filter(Boolean)
+              .join(" ")}
+            aria-hidden="true"
+          />
+          <span>{t(answersLocal ? "base.answersLocal" : "base.answersCloud")}</span>
+        </p>
+        <p className={styles.footerNote}>{t("base.storedLocally")}</p>
         {permissionStatus && (
           <p className={styles.footerLine}>
             <span

@@ -14,7 +14,7 @@
  */
 .grid {
   display: grid;
-  grid-template-columns: 236px 1fr;
+  grid-template-columns: 216px 1fr;
   flex: 1;
   min-height: 0;
 }
@@ -33,7 +33,7 @@
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding: 3.25rem 0.75rem 1rem;
+  padding: 3.25rem 0 0;
   border-right: 1px solid var(--ov-line);
   /* A step darker than the page, the way the overlays' menus sit under the
      panel (ADR-0047). */
@@ -53,7 +53,8 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0 0.5rem 1.25rem;
+  gap: 0.625rem;
+  margin: 0 1.125rem 1.25rem;
 }
 
 /* Name + tagline stack next to the Yui avatar, instead of one flat label. */
@@ -64,15 +65,15 @@
 }
 
 .brandName {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .brandTagline {
-  font-size: 0.6875rem;
+  font-size: 0.71875rem;
   font-weight: 400;
-  color: var(--muted-foreground);
+  color: var(--text-tertiary);
 }
 
 .navList {
@@ -82,19 +83,21 @@
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
+  padding: 0 0.625rem;
 }
 
 .navItem {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  padding: 0.5rem 0.6875rem;
+  gap: 0.6875rem;
+  height: 36px;
+  padding: 0 0.75rem;
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: 9px;
   background: transparent;
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
+  font-size: 0.84375rem;
   font-weight: 500;
   text-align: left;
   cursor: default;
@@ -109,26 +112,14 @@
 }
 
 /*
- * The active destination reads as a Chicha "Brand as text" pill: a violet
- * quiet tint, pill-radius corners, and a small violet dot ahead of the icon
- * (the same dot language the live indicator elsewhere in the app uses for
- * "this one, right now"). Brand as FILL never appears here — a fully-lit
- * violet nav row would compete with Start for "the one thing to press".
+ * The active destination is a quiet white lift (the design's .08 plane), the
+ * same step the Profiles and History lists use for their selected row. No
+ * brand colour: a lit violet nav row would compete with Start for "the one
+ * thing to press".
  */
 .navItemActive {
-  background: var(--ov-accent-quiet);
-  border-color: transparent;
-  border-radius: var(--radius-pill);
+  background: var(--ov-card-raised);
   color: var(--foreground);
-}
-
-.navItemActive::before {
-  content: "";
-  flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--primary);
 }
 
 .navIcon {
@@ -142,33 +133,47 @@
   flex: 1 1 auto;
 }
 
-/* A count, so it is mono — the rule is every number, not just the big ones.
-   Brand as text: a checklist count is the one number on this page that
-   names a source (Profiles, History) rather than a plain measurement, so it
-   takes the accent ink instead of t3. */
+/* A count, so it is mono — the rule is every number. */
 .badge {
   flex: 0 0 auto;
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
-  color: var(--ring);
+  color: var(--text-tertiary);
 }
 
 .footer {
   margin-top: auto;
-  padding: 0.875rem 0.6875rem 0;
+  padding: 0.875rem 1rem 1rem;
   border-top: 1px solid var(--ov-line);
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: 0.4375rem;
+}
+
+/* The design's uppercase micro label. */
+.footerKicker {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.footerNote {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.71875rem;
+  line-height: 1.4;
 }
 
 .footerLine {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4375rem;
   margin: 0;
-  color: var(--text-tertiary);
+  color: var(--muted-foreground);
   font-size: 0.75rem;
 }
 
@@ -178,15 +183,15 @@
  * it states the answer in colour before they read the words.
  */
 .permissionDot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   flex: 0 0 auto;
   border-radius: var(--radius-pill);
   background: var(--status-warn);
 }
 
 .permissionDotGranted {
-  background: var(--status-live);
+  background: var(--status-success);
 }
 
 /* The build line is a set of values, not prose. */

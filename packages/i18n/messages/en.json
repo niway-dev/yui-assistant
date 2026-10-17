@@ -23,6 +23,12 @@
     "shortcuts": "Shortcuts"
   },
   "base": {
+    "defaults": "Defaults",
+    "transcriptLocal": "Transcript on this Mac",
+    "transcriptCloud": "Transcript in cloud",
+    "answersLocal": "Answers on this Mac",
+    "answersCloud": "Answers in cloud",
+    "storedLocally": "History and notes are stored on this Mac.",
     "permissionsGranted": "Mic and screen granted",
     "permissionsMissing": "Permissions missing",
     "versionLine": "{version} · {platform}",
@@ -345,6 +351,14 @@
     "systemError": "System audio: {error}"
   },
   "profiles": {
+    "unsaved": "Unsaved changes",
+    "checklistItem": "Checklist item {n}",
+    "checklistMoveUp": "Move up",
+    "checklistMoveDown": "Move down",
+    "checklistRemove": "Remove item",
+    "checklistAddPlaceholder": "Add item and press Enter",
+    "savedIdle": "Saved",
+    "addNoteLink": "Add Markdown file",
     "title": "Profiles",
     "description": "Reusable help for a kind of call. Each one is a folder of Markdown you can still open by hand.",
     "loading": "Loading…",

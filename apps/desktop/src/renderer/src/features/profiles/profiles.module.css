@@ -278,7 +278,6 @@
 
 .textarea,
 .instructionsTextarea,
-.checklistTextarea,
 .noteTextarea {
   width: 100%;
   box-sizing: border-box;
@@ -297,10 +296,6 @@
   min-height: 104px;
 }
 
-.checklistTextarea {
-  min-height: 6rem;
-}
-
 .noteTextarea {
   min-height: 4.5rem;
   border-color: var(--ov-line);
@@ -311,6 +306,71 @@
 .box {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
+}
+
+/* The quiet text link at the right of a section head ("Add Markdown file"). */
+.sectionLink {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.78125rem;
+  cursor: default;
+  transition: color var(--dur-hover) var(--ease);
+}
+
+.sectionLink:hover {
+  color: var(--foreground);
+}
+
+/* Checklist template: one row per item, hairline between rows. */
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4375rem 0.625rem 0.4375rem 0.875rem;
+  border-bottom: 1px solid var(--ov-line);
+}
+
+.checkRow:last-child {
+  border-bottom: 0;
+}
+
+.checkInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.25rem 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.84375rem;
+}
+
+.checkInput::placeholder {
+  color: var(--text-tertiary);
+}
+
+.checkInput:focus-visible {
+  outline: 2px solid var(--ov-accent-quiet);
+  outline-offset: 2px;
+}
+
+.checkAction {
+  flex: 0 0 auto;
+  min-height: 24px;
+  min-width: 24px;
+  width: 24px;
+  padding: 0;
+  color: var(--text-tertiary);
+}
+
+.checkActionIcon {
+  width: 14px;
+  height: 14px;
 }
 
 .boxEmpty {
@@ -473,6 +533,11 @@
 .saveStatus[data-state="saved"] {
   background: var(--status-success-quiet);
   color: var(--status-success);
+}
+
+.saveStatus[data-state="dirty"] {
+  background: var(--status-warn-quiet);
+  color: var(--status-warn);
 }
 
 .saveStatus.saveStatusError {

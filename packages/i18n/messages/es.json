@@ -23,6 +23,12 @@
     "shortcuts": "Atajos"
   },
   "base": {
+    "defaults": "Valores por defecto",
+    "transcriptLocal": "Transcripción en este Mac",
+    "transcriptCloud": "Transcripción en la nube",
+    "answersLocal": "Respuestas en este Mac",
+    "answersCloud": "Respuestas en la nube",
+    "storedLocally": "El historial y las notas se guardan en este Mac.",
     "permissionsGranted": "Micrófono y pantalla concedidos",
     "permissionsMissing": "Faltan permisos",
     "versionLine": "{version} · {platform}",
@@ -345,6 +351,14 @@
     "systemError": "Audio del sistema: {error}"
   },
   "profiles": {
+    "unsaved": "Cambios sin guardar",
+    "checklistItem": "Ítem {n} de la lista",
+    "checklistMoveUp": "Subir",
+    "checklistMoveDown": "Bajar",
+    "checklistRemove": "Quitar ítem",
+    "checklistAddPlaceholder": "Añade un ítem y pulsa Enter",
+    "savedIdle": "Guardado",
+    "addNoteLink": "Añadir archivo Markdown",
     "title": "Perfiles",
     "description": "Ayuda reutilizable para un tipo de llamada. Cada uno es una carpeta de Markdown que puedes seguir abriendo a mano.",
     "loading": "Cargando…",

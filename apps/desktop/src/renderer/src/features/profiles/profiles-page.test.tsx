@@ -44,11 +44,12 @@ describe("ProfilesPage", () => {
     renderWithProviders(<ProfilesPage />);
 
     const list = await screen.findByRole("navigation", { name: "Profiles" });
-    expect(
-      await within(list).findByRole("button", {
-        name: /^Interview.*Confidential · answers on this Mac/,
-      }),
-    ).toHaveAttribute("aria-current", "true");
+    const interview = await within(list).findByRole("button", {
+      name: /^Interview.*Confidential · answers on this Mac/,
+    });
+    // The row renders as soon as the list loads; the selection lands one
+    // effect later, which under load is a separate tick.
+    await waitFor(() => expect(interview).toHaveAttribute("aria-current", "true"));
     expect(
       within(list).getByRole("button", { name: /^Weekly.*Uses your defaults/ }),
     ).toBeInTheDocument();
@@ -182,6 +183,7 @@ describe("ProfilesPage", () => {
     fireEvent.click(await screen.findByText("Interview"));
     await screen.findByDisplayValue("Interview");
 
+    fireEvent.click(screen.getByRole("button", { name: "Add Markdown file" }));
     fireEvent.change(screen.getByPlaceholderText("New note filename (e.g. cv.md)"), {
       target: { value: "cv" },
     });
@@ -198,6 +200,36 @@ describe("ProfilesPage", () => {
   });
 });
 
+describe("ProfilesPage checklist template", () => {
+  it("edits the checklist as rows: add with Enter, reorder, remove — one text underneath", async () => {
+    const state = installFakeApi({
+      profiles: [{ name: "Interview", checklistText: "- First\n- Second" }],
+    });
+    renderWithProviders(<ProfilesPage />);
+
+    fireEvent.click(await screen.findByText("Interview"));
+    const first = await screen.findByLabelText("Checklist item 1");
+    expect(first).toHaveValue("First");
+    expect(screen.getByLabelText("Checklist item 2")).toHaveValue("Second");
+
+    const add = screen.getByLabelText("Add item and press Enter");
+    fireEvent.change(add, { target: { value: "Third" } });
+    fireEvent.keyDown(add, { key: "Enter" });
+    expect(await screen.findByLabelText("Checklist item 3")).toHaveValue("Third");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Move up" })[1]!);
+    expect(screen.getByLabelText("Checklist item 1")).toHaveValue("Second");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove item" })[0]!);
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Checklist item 3")).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(state.profiles["interview"]?.checklistText).toBe("- First\n- Third"),
+    );
+  });
+});
+
 describe("ProfilesPage note failures", () => {
   it("shows the error instead of an unhandled rejection when adding a note throws", async () => {
     installFakeApi({ profiles: [{ name: "Interview" }] });
@@ -209,6 +241,7 @@ describe("ProfilesPage note failures", () => {
 
     fireEvent.click(await screen.findByText("Interview"));
     await screen.findByDisplayValue("Interview");
+    fireEvent.click(screen.getByRole("button", { name: "Add Markdown file" }));
     fireEvent.change(screen.getByPlaceholderText("New note filename (e.g. cv.md)"), {
       target: { value: "bad" },
     });
@@ -224,6 +257,7 @@ describe("ProfilesPage note failures", () => {
 
     fireEvent.click(await screen.findByText("Interview"));
     await screen.findByDisplayValue("Interview");
+    fireEvent.click(screen.getByRole("button", { name: "Add Markdown file" }));
     fireEvent.change(screen.getByPlaceholderText("New note filename (e.g. cv.md)"), {
       target: { value: "My Notes" },
     });
@@ -232,7 +266,7 @@ describe("ProfilesPage note failures", () => {
     const textarea = await screen.findByLabelText("My Notes.md");
     fireEvent.change(textarea, { target: { value: "hello" } });
     fireEvent.blur(textarea);
-    expect(await screen.findByText(/Saved/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Saved \d/)).toBeInTheDocument();
   });
 });
 

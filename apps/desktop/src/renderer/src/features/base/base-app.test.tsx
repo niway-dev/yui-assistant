@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { SessionSummary } from "@shared/types";
 import { describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
-import { renderWithProviders } from "@renderer/test/render";
+import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { BaseApp } from "./base-app";
 
 const PROFILES = [{ name: "Alice" }, { name: "Bob" }];
@@ -86,6 +86,21 @@ describe("BaseApp", () => {
 
     expect(await screen.findByText("Mic and screen granted")).toBeInTheDocument();
     expect(screen.getByText(/1\.2\.3/)).toBeInTheDocument();
+  });
+
+  it("the Defaults block states where the transcript and answers run, from the saved settings", async () => {
+    installFakeApi({});
+    renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />, {
+      ...DEFAULT_SETTINGS,
+      transcriptionMode: "gemini-live",
+      reasoningMode: "local-llama",
+    });
+
+    const nav = screen.getByRole("navigation", { name: "Yui" });
+    expect(within(nav).getByText("Defaults")).toBeInTheDocument();
+    expect(within(nav).getByText("Transcript in cloud")).toBeInTheDocument();
+    expect(within(nav).getByText("Answers on this Mac")).toBeInTheDocument();
+    expect(within(nav).getByText("History and notes are stored on this Mac.")).toBeInTheDocument();
   });
 
   it("the footer reports missing permissions when any kind is not granted", async () => {

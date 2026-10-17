@@ -10,6 +10,7 @@ import {
 import { Button } from "@renderer/ui/button";
 import { TextField } from "@renderer/ui/text-field";
 import { YuiFace } from "@renderer/ui/yui-face";
+import { ChecklistEditor } from "./checklist-editor";
 import { ConfirmDialog } from "./confirm-dialog";
 import { NoteEditor } from "./note-editor";
 import { SaveStatus } from "./save-status";
@@ -79,6 +80,7 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
   const [newNoteFilename, setNewNoteFilename] = useState("");
   const [newNoteError, setNewNoteError] = useState<string | null>(null);
   const [creatingNote, setCreatingNote] = useState(false);
+  const [addingNote, setAddingNote] = useState(false);
 
   // The visible name/model/confidential/instructions fields all live in one
   // profile.md document, so they share exactly one autosave region — every
@@ -134,6 +136,7 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
       if (result.ok) {
         setNotes((current) => [...current, result.value]);
         setNewNoteFilename("");
+        setAddingNote(false);
       } else {
         setNewNoteError(result.error.message);
       }
@@ -188,6 +191,7 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
             state={documentRegion.state}
             lastSavedAt={documentRegion.lastSavedAt}
             errorMessage={documentRegion.errorMessage}
+            showIdle
           />
         </header>
 
@@ -234,7 +238,14 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
               <h3 id="profile-notes-heading" className={styles.label}>
                 {t("profiles.notesTitle")}
               </h3>
-              <span className={styles.sectionHint}>{t("profiles.notesDescription")}</span>
+              <button
+                type="button"
+                className={styles.sectionLink}
+                aria-expanded={addingNote}
+                onClick={() => setAddingNote((open) => !open)}
+              >
+                {t("profiles.addNoteLink")}
+              </button>
             </div>
             <div className={styles.box}>
               {notes.length === 0 && <p className={styles.boxEmpty}>{t("profiles.noNotes")}</p>}
@@ -246,17 +257,23 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
                   onDeleted={handleNoteDeleted}
                 />
               ))}
-              <form className={styles.addNoteForm} onSubmit={(event) => void handleAddNote(event)}>
-                <TextField
-                  placeholder={t("profiles.newNotePlaceholder")}
-                  aria-label={t("profiles.newNotePlaceholder")}
-                  value={newNoteFilename}
-                  onChange={(event) => setNewNoteFilename(event.target.value)}
-                />
-                <Button type="submit" variant="secondary" disabled={creatingNote}>
-                  {t("profiles.addNote")}
-                </Button>
-              </form>
+              {addingNote && (
+                <form
+                  className={styles.addNoteForm}
+                  onSubmit={(event) => void handleAddNote(event)}
+                >
+                  <TextField
+                    autoFocus
+                    placeholder={t("profiles.newNotePlaceholder")}
+                    aria-label={t("profiles.newNotePlaceholder")}
+                    value={newNoteFilename}
+                    onChange={(event) => setNewNoteFilename(event.target.value)}
+                  />
+                  <Button type="submit" variant="secondary" disabled={creatingNote}>
+                    {t("profiles.addNote")}
+                  </Button>
+                </form>
+              )}
             </div>
             {newNoteError && <p className={styles.saveStatusError}>{newNoteError}</p>}
           </section>
@@ -279,20 +296,18 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
                 checklistRegion.reloadFromDisk,
                 checklistRegion.draft.text,
               )}
-            <textarea
-              className={styles.checklistTextarea}
-              aria-label={t("profiles.checklistTitle")}
-              aria-describedby="profile-checklist-hint"
-              value={checklistRegion.draft.text}
+            <ChecklistEditor
+              text={checklistRegion.draft.text}
               disabled={checklistRegion.state === "conflict"}
-              onChange={(event) => checklistRegion.update({ text: event.target.value })}
-              onBlur={() => void checklistRegion.flush()}
+              onChange={(text, options) => checklistRegion.update({ text }, options)}
+              onCommit={() => void checklistRegion.flush()}
             />
             <p id="profile-checklist-hint" className={styles.fieldHint}>
               {t("profiles.checklistDescription")}
             </p>
           </section>
 
+          {/* Slot: the profile's "Default thread" field (threads work) sits here, above the answers row. */}
           <div className={styles.answersGrid}>
             <div className={styles.field}>
               <label className={styles.label} htmlFor="profile-model">

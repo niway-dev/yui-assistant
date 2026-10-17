@@ -12,13 +12,19 @@ visible whenever no session runs and hides when one starts
 
 **Sidebar** (`features/base/sidebar.tsx`, `Sidebar`):
 
-- Brand: Yui's face, "Yui", tagline "Call assistant".
-- Five destinations, in order: "Home", "Profiles" (badge: profile count,
-  excluding the hidden quick-call profile), "History" (badge: stored session
-  count), "Settings", "Shortcuts".
-- Footer: a permission dot and "Mic and screen granted" or "Permissions
-  missing" (read once on mount from `permissions.check()`), then
-  "\{version\} · macOS/Windows/Linux".
+- 216px wide. Brand: Yui's face, "Yui", tagline "Call assistant".
+- Five destinations, in order, each with an icon: "Home", "Profiles" (badge:
+  profile count, excluding the hidden quick-call profile), "History" (badge:
+  stored session count), "Settings", "Shortcuts". The selected one is a quiet
+  white lift; counts are mono, tertiary ink.
+- Footer, "DEFAULTS": a dot and "Transcript on this Mac" (or "Transcript in
+  cloud" when the transcription mode is Gemini Live), a dot and "Answers on
+  this Mac" (or "Answers in cloud"; green dot when local, amber when cloud),
+  both read from the saved settings, then "History and notes are stored on
+  this Mac." Below it, the permission dot and "Mic and screen granted" or
+  "Permissions missing" (read once on mount from `permissions.check()`), then
+  "\{version\} · macOS/Windows/Linux". A profile can still override where one
+  call's answers run; Home says so per call.
 
 Navigation is local state (`page`); there are no deep links. Three cross-page
 hand-offs exist: Home → Settings on a named row ("Add a key" opens the

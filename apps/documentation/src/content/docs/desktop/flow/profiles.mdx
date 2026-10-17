@@ -47,21 +47,26 @@ first profile opens by itself, and deleting the open profile opens the next.
 between profiles:
 
 1. **Header** — the profile's name, "Folder \{slug\}" (the slug, read-only:
-   slug immutability, D30), and the document's save status as a pill
-   ("Saving…", "Saved \{time\}" in green, "Save failed: \{error\}" in red).
+   slug immutability, D30), and the document's save status as a pill:
+   "Saved" (green, nothing pending), "Unsaved changes" (amber, an edit waiting
+   out the 800ms debounce), "Saving…", "Saved \{time\}" (green) or "Save
+   failed: \{error\}" (red).
 2. **"Name"** (text) and **"How Yui should help"** (the instructions textarea,
    "Purpose, priorities, approach, what to avoid."). Name, model, confidential
    and instructions are one `profile.md` document and save together.
-3. **"Reference material"** — "Markdown files Yui reads whole". A bordered
-   list: one row per note in `context/` (`note-editor.tsx`: a file icon, the
+3. **"Reference material"** — a text link "Add Markdown file" at the right of
+   the heading. A bordered list: one row per note in `context/` (`note-editor.tsx`: a file icon, the
    file name in mono, its own save status, and an × button "Delete note" with
    the confirm "Delete this note?" / "\{filename\} will be removed from this
    profile. This cannot be undone."), the note's content textarea under it,
-   "No reference material yet. Markdown only." when there is none, and a last
-   row "New note filename (e.g. cv.md)" + "Add note". A name without `.md`
-   gets it appended.
-4. **"Checklist template"** — a textarea, one item per line, with its own save
-   status and "One item per line. Each call starts from its own copy; ticking
+   and "No reference material yet. Markdown only." when there is none. "Add
+   Markdown file" opens a last row "New note filename (e.g. cv.md)" + "Add
+   note". A name without `.md` gets it appended.
+4. **"Checklist template"** — a bordered list with one editable row per item
+   (up, down and × buttons; reorder and remove save at once) and a last row
+   "Add item and press Enter". It edits `checklist.md` line by line, so a line
+   it does not understand (a heading, a note) is kept and shows as a row; a
+   new item is written as `- item`. Under it: "One item per line. Each call starts from its own copy; ticking
    during a call never edits this." (true: a session's checklist is seeded
    into its own `checklist.json`, `main/checklist/session-checklist-store.ts`).
 5. Side by side: **"Model override"** (text, placeholder "Use the app
@@ -76,11 +81,12 @@ between profiles:
    everything in its folder — notes, checklist, history — will be removed. This
    cannot be undone."
 
-The design's explicit Save / Discard buttons and "Unsaved changes" badge are
-not used: the editor autosaves (D30, below), so there is nothing to save or
-discard. Its "Default thread" select, "Answers preference" segmented control
-(Default / This Mac / Cloud), the "Default help for: …" footer line and a
-row-by-row checklist editor are **Planned, not built** (threads and
+The design's explicit Save / Discard buttons are not used: the editor
+autosaves (D30, below), so there is nothing to save or discard; its "Unsaved
+changes" badge is the header pill while an edit is pending. Its "Default
+thread" select (a slot is reserved above the model row), "Answers preference"
+segmented control (Default / This Mac / Cloud) and the "Default help for: …"
+footer line are **Planned, not built** (threads and
 per-profile execution preferences, spec
 `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`). Not verified
 live: this layout has been checked by unit tests only, not in the running app.

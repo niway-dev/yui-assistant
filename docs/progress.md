@@ -9334,3 +9334,29 @@ D30's autosave.
 - Home at the 1100×720 minimum: the 380px aside leaves the left pane about
   480px beside the sidebar; long profile names in chips and in the Help select.
 - The confidential switch and the pill save status against the real shell.
+
+## Visual parity pass: sidebar, Profiles editor (2026-10-16)
+
+**Status:** unit-tested (`bun run verify`); not verified live (the Electron app
+was not launched).
+
+- Sidebar follows "App 1 Home v2": 216px, 36px nav rows with a quiet selected
+  lift (no dot, no pill), tertiary mono counts, and a "DEFAULTS" footer
+  ("Transcript on/in ...", "Answers on/in ...", read from the saved settings,
+  plus "History and notes are stored on this Mac."). The permission line and
+  version stay below it.
+- Profiles: the header pill is always present ("Saved", "Unsaved changes" while
+  an edit waits out the debounce, "Saving...", "Saved HH:MM", failure); the
+  autosave hook gained a `dirty` state and `update(..., { immediate })`.
+  "Reference material" gets the "Add Markdown file" link (the add row opens on
+  demand). "Checklist template" is a row editor (up/down/remove, add with
+  Enter) over the same `checklist.md` text. A slot for "Default thread" is
+  left above the model row for the threads work.
+- Home: compared to the design, the existing port already matches the
+  spacing/typography/cards through the theme tokens; only a slot comment for
+  "Recent threads" was added.
+- Fixed the flaky `profiles-page.test.tsx` "opens the first profile by itself"
+  (asserted `aria-current` before the selection effect ran; now `waitFor`).
+
+Not built: Default thread, Answers preference, "Default help for" footer line
+(threads work / per-profile execution preferences).

@@ -29,7 +29,7 @@ describe("useAutosaveRegion", () => {
 
     act(() => result.current.update({ name: "Interview (edited)" }));
     expect(save).not.toHaveBeenCalled();
-    expect(result.current.state).toBe("idle");
+    expect(result.current.state).toBe("dirty");
   });
 
   it("saves once, with the merged draft, after the debounce elapses", async () => {

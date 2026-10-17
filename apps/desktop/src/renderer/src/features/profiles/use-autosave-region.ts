@@ -31,12 +31,18 @@ import type { ProfileOperationResult } from "@shared/types";
  * impossible rather than merely unlikely.
  */
 
-export type AutosaveState = "idle" | "saving" | "saved" | "error" | "conflict";
+/** `idle` is untouched since load; `dirty` is an edit waiting out the debounce. */
+export type AutosaveState = "idle" | "dirty" | "saving" | "saved" | "error" | "conflict";
 
 export interface AutosaveRegion<T> {
   draft: T;
-  /** Merges `patch` into the draft and (re)schedules a debounced save. No-op while `state === "conflict"`. */
-  update: (patch: Partial<T>) => void;
+  /**
+   * Merges `patch` into the draft and (re)schedules a debounced save. No-op while `state === "conflict"`.
+   * `immediate` saves on the next tick instead of after the debounce — for a discrete action (remove,
+   * reorder) that has no blur to flush it. It cannot use `flush()`, which would read the draft before
+   * this update has rendered.
+   */
+  update: (patch: Partial<T>, options?: { immediate?: boolean }) => void;
   state: AutosaveState;
   lastSavedAt: number | null;
   errorMessage: string | null;
@@ -104,12 +110,12 @@ export function useAutosaveRegion<T>(params: UseAutosaveRegionParams<T>): Autosa
   };
 
   const update = useCallback(
-    (patch: Partial<T>) => {
+    (patch: Partial<T>, options?: { immediate?: boolean }) => {
       if (frozenRef.current) return;
       setDraft((current) => ({ ...current, ...patch }));
-      setState("idle");
+      setState("dirty");
       clearTimer();
-      timerRef.current = setTimeout(() => void performSave(), debounceMs);
+      timerRef.current = setTimeout(() => void performSave(), options?.immediate ? 0 : debounceMs);
     },
     [debounceMs, performSave],
   );

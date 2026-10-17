@@ -11,10 +11,12 @@ export interface SaveStatusProps {
   state: AutosaveState;
   lastSavedAt: number | null;
   errorMessage: string | null;
+  /** Show a plain "Saved" pill while nothing is pending (the editor header: the design's pill is always there). */
+  showIdle?: boolean;
 }
 
 /** "Saving… / Saved HH:MM / Save failed" — the visible autosave state every region carries (D30). */
-export function SaveStatus({ state, lastSavedAt, errorMessage }: SaveStatusProps) {
+export function SaveStatus({ state, lastSavedAt, errorMessage, showIdle }: SaveStatusProps) {
   const t = useTranslations();
 
   if (state === "saving") {
@@ -35,6 +37,20 @@ export function SaveStatus({ state, lastSavedAt, errorMessage }: SaveStatusProps
     return (
       <span className={`${styles.saveStatus} ${styles.saveStatusError}`} role="status">
         {t("profiles.saveFailed", { error: errorMessage ?? "" })}
+      </span>
+    );
+  }
+  if (showIdle && state === "dirty") {
+    return (
+      <span className={styles.saveStatus} data-state="dirty" role="status">
+        {t("profiles.unsaved")}
+      </span>
+    );
+  }
+  if (showIdle && state === "idle") {
+    return (
+      <span className={styles.saveStatus} data-state="saved" role="status">
+        {t("profiles.savedIdle")}
       </span>
     );
   }

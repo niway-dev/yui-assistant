@@ -351,6 +351,7 @@ export function HomePage({
           <span className={styles.quickAction}>{t("home.quickCallStartNow")}</span>
         </button>
 
+        {/* Slot: "Recent threads" (threads work) sits here, between the quick call and the profile chips, as in the design. */}
         <section className={styles.section} aria-labelledby="home-profiles-heading">
           <h2 id="home-profiles-heading" className={styles.kicker}>
             {t("home.startWithProfile")}
