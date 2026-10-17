@@ -1,6 +1,7 @@
 # ADR 0048 — Profiles are reusable help; threads own continuity
 
-- **Status:** accepted product direction; implementation pending. No runtime behavior is introduced by this record.
+- **Status:** accepted product direction; partly implemented on `feat/meeting-threads` (threads, session membership, hand-kept thread memory, launch with a thread — see [ADR-0050](0050-meeting-thread-storage-and-membership.md) and the 2026-10-16 amendment below). Not verified live.
+- **Amended by:** [ADR-0050](0050-meeting-thread-storage-and-membership.md) (storage and membership schema).
 - **Date:** 2026-10-16
 - **Supersedes:** ADR-0043's minimal-style model and ADR-0044's migration mapping. Partially supersedes ADR-0042's ownership/launch model and ADR-0045's ambiguous carried-item writer definition; their compatible memory, provenance and notes principles remain.
 - **Spec:** [Profiles, threads, and frictionless session launch](../specs/2026-10-16-profiles-threads-and-session-launch.md).
@@ -56,3 +57,9 @@ The owner settled two points the decision left implicit. Spec §10–§11.
 
 1. **Legacy profile history.** An existing profile's `history.md` is kept read-only and shown as the profile's earlier history; it is never deleted, rewritten, copied into a thread, or used to assign calls. No prompt reads any profile's `history.md`, and no new summary is written to it: a new session's summary is stored with the session. Reads and writes change in the same release. **Rejected:** keep Ask reading it until calls are organised into threads — it keeps mixing unrelated subjects into every call with that profile, which is what decision 1 exists to stop.
 2. **Calls without a thread.** Every new session records a profile, General by default; there is no "No profile" profile, and the reserved `quick-call` folder is a migration concern only. A session without a thread uses its profile's instructions and references but no memory, materials or summaries of any subject, and feeds none. **Rejected:** a per-profile fallback memory for unthreaded calls — it is the one-thread-per-profile alternative under another name.
+
+## Amendment (2026-10-16): first implementation
+
+The open schema question is answered by [ADR-0050](0050-meeting-thread-storage-and-membership.md): membership is `threadId` on each session's `session.json`; each thread is one JSON file under `meeting-threads/`; existing sessions read as "Not in a thread" with no rewrite. What exists on `feat/meeting-threads`: create and rename threads, assign / move / remove calls by hand, Continue thread, the Thread field on Home, a profile's default thread, a thread's open commitments (Resolve with Undo), decisions and proposals (Accept / Dismiss) written by a person, and the preparation draft moving into the next session at Start.
+
+Not yet implemented, so decisions 3–7 are only partly in effect: the profile's legacy `history.md` is still appended to and still read by Ask (the amendment above requires both to stop together); Ask does not read thread memory; no proposals are generated from summaries; carrying a commitment into a session ("Bring to this call", "Addressed in this call") is not built; session notes do not exist, so the preparation lands on the session record rather than in notes; local-only restrictions on threads or sessions are not built. Moving a call that a thread's memory cites as a source is refused, per the reopen condition above.

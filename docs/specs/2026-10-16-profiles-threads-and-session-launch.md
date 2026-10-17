@@ -1,6 +1,6 @@
 # Profiles, threads, and frictionless session launch
 
-**Status:** owner-approved product direction, recorded 2026-10-16; not implemented or verified live by this documentation change. Supersedes the conflicting product model in [the earlier design](2026-10-16-meeting-threads-design.md). The earlier implementation plan requires revision before execution. Backlog: #144. UI execution brief: [interactive prototype prompt](2026-10-16-profiles-threads-ui-prompt.md).
+**Status:** owner-approved product direction, recorded 2026-10-16. **Partly implemented on `feat/meeting-threads` (2026-10-16), not verified live:** threads, session membership with "Not in a thread", Add to thread / Move, Continue thread, Home's Thread field and Recent threads, the profile's default thread, hand-kept thread memory (commitments with Resolve, decisions, proposals with Accept/Dismiss) and the preparation hand-over at Start — schema in [ADR-0050](../adr/0050-meeting-thread-storage-and-membership.md). Not built: §10 legacy-history transition, §13 Ask order, summary-generated suggestions (§14 step 4), carried commitments, session notes, local-only restrictions (§6). Supersedes the conflicting product model in [the earlier design](2026-10-16-meeting-threads-design.md). The earlier implementation plan requires revision before execution. Backlog: #144. UI execution brief: [interactive prototype prompt](2026-10-16-profiles-threads-ui-prompt.md).
 
 ## Summary (one minute)
 

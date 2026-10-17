@@ -9334,3 +9334,69 @@ D30's autosave.
 - Home at the 1100×720 minimum: the 380px aside leaves the left pane about
   480px beside the sidebar; long profile names in chips and in the Help select.
 - The confidential switch and the pill save status against the real shell.
+
+---
+
+## Meeting threads: storage, History by thread, launch with a thread (2026-10-16)
+
+**Status:** unit-tested on `feat/meeting-threads`; not seen in a running app.
+ADR-0050; implements part of ADR-0048 and the
+[profiles, threads and launch spec](specs/2026-10-16-profiles-threads-and-session-launch.md).
+
+### What was built
+
+- **Storage.** `session.json` gains optional `threadId` and `preparation`
+  (`session-store.ts`, `setSessionThread`). Each thread is
+  `userData/meeting-threads/<id>/thread.json` (atomic, revisioned, one queue —
+  `main/meeting-threads/meeting-thread-store.ts`); profile shortcuts are
+  `meeting-threads/profile-default-threads.json`. Existing sessions have no
+  `threadId` and read as "Not in a thread"; nothing is rewritten.
+- **IPC.** `meeting-threads:list | create | edit | assign-session |
+get-profile-defaults | set-profile-default`, a `meeting-threads:changed`
+  broadcast, `window.api.meetingThreads`. `session:start` takes an optional
+  `{ threadId }`: the thread's preparation is written into the new session's
+  first write, then cleared from the thread only if unchanged.
+  `CurrentSession.threadId`.
+- **History** by thread: threads (with "N open") and "Not in a thread", "+"
+  to create a thread by name, search over calls and threads, thread detail
+  (rename, default help, Continue thread, open commitments with Resolve/Undo,
+  decisions, proposals with Accept/Dismiss, manual add with a source call,
+  preparation autosave with Saving/Saved/Not saved), and a call's "Add to
+  thread…" / "Move…" dialog with New thread. Moving a call cited by its
+  thread's memory, or the running call, is refused with main's message. The
+  by-profile grouping (`group-sessions.ts`) is deleted.
+- **Home:** Recent threads (up to 4) with Continue, a Thread field (Not in a
+  thread / threads / New thread with a name), the "usually uses" hint, the
+  preparation preview, the profile's default thread preselected until a thread
+  is chosen explicitly, and "Help · Thread · Answers" in the footer. The Quick
+  call card always starts with no thread.
+- **Profiles:** "Default thread — optional", saved on change.
+- i18n: a `threads` namespace in `en.json` and `es.json`.
+
+### Tests
+
+Store (create/rename/edit rules, corrupt files, serialised edits, membership,
+legacy sessions read as no thread without a rewrite, has-memory and running-call
+refusals, preparation clear-if-unchanged, profile defaults), session-store
+membership, `session.ipc` launch (move, keep on failed clear, unknown thread,
+malformed launch), `meeting-threads.ipc` validation, SessionManager placement,
+and renderer flows for History, Home and the Default thread field.
+
+### Not proven, to check live
+
+- The whole flow in the running app: create a thread, add an old call, Continue
+  thread, Start, and see the preparation on the new call and gone from the thread.
+- Layout of the thread detail's two-column memory cards at the 1100×720 minimum.
+
+### Not done
+
+- Spec §10: the profile's `history.md` is still appended to by the digest and
+  read by Ask — threads do not yet isolate what Ask sees.
+- Ask does not read thread memory (spec §13).
+- No proposals from summaries: the digest yields free text appended to
+  `history.md`, not structured items; building that needs a new digest output
+  (plan step 4). Proposals are added by hand for now, with an honest empty state.
+- Carried commitments ("Bring to this call", "Addressed in this call"), session
+  notes (the preparation lands on the session record and shows in History, not
+  in a notes pad or the live panel), local-only thread/session restrictions,
+  thread deletion, editable call titles.

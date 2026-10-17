@@ -1,6 +1,6 @@
 ---
 title: Ending a session
-description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History grouped by profile and the retry controls — and how the app returns to Home.
+description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History by thread with Add to thread, and the retry controls — and how the app returns to Home.
 ---
 
 Ending is the one rail action that cannot be undone, so it asks first; closing
@@ -67,12 +67,22 @@ the summary can still be refused or fail.
 
 ```
 userData/sessions/<id>/
-  session.json     sessionId, profileSlug, startedAt, endedAt, settings (frozen), digest { status, attempts, lastError?, completedAt? }
+  session.json     sessionId, profileSlug, startedAt, endedAt, settings (frozen), digest { status, attempts, lastError?, completedAt? },
+                   threadId? (the meeting thread, absent = Not in a thread), preparation? (moved in at Start)
   events.jsonl     every event, append-only: speech, screen, ask, explanation, recap, checklist, gap
   transcript.md    derived on close (and on demand); never a source of truth
   checklist.json   the session's checklist with ticks and reminders
   screenshots/     PNGs referenced by relative imageRef
   evidence/        <askId>.json snapshots for Explain
+```
+
+Meeting threads live beside the sessions (ADR-0050):
+
+```
+userData/meeting-threads/
+  <threadId>/thread.json            { version: 1, thread: { id, name, defaultProfileSlug, preparation,
+                                      commitments[], decisions[], proposals[], createdAt, updatedAt } }
+  profile-default-threads.json      { version: 1, defaults: { <profileSlug>: <threadId> } }
 ```
 
 Audio is never stored. What was transcribed is in `events.jsonl`; what was
@@ -122,42 +132,69 @@ available yet.", "The summary could not be generated."
 ## History
 
 `features/history/history-page.tsx`, `HistoryPage` — the two-pane layout of
-Claude Design "App 1 Home v2"'s History screen, grouped by **profile**. A
-profile is reusable help, not a story (ADR-0048), so this grouping is a view
-over the `profileSlug` every session records, not a thread: it offers no
-"Continue thread", no assignment and no thread memory, and it isolates
-nothing — Ask still reads the profile's shared `history.md`. Sidebar →
+Claude Design "App 1 Home v2"'s History screen, **by thread** (ADR-0048,
+ADR-0050). A call belongs to the thread its `session.json` names in
+`threadId`, or to none; nothing is grouped by profile and nothing is matched
+automatically. Every call stored before threads existed has no `threadId` and
+is listed under "Not in a thread" — no file is rewritten for that. Sidebar →
 "History".
 
 **Left.** Title "History"; when any session awaits a retry, "Retry 1 failed
 summary" / "Retry all N failed summaries" → `session:redigest-failed`, which
 queues every `failed` or pending-with-error session (never `refused`) and runs
 them **one after another**; the button reads "Retrying \{n\} of \{total\}…"
-until each reports back. Then a "Search calls" field, and:
+until each reports back. Then a "Search calls and threads" field, and:
 
-- **"By profile"** — one row per profile that has calls, most recently used
-  first (`group-sessions.ts`): the profile's name (its slug if the profile was
-  deleted), "\{n\} calls", and "\{n\} to retry" when any of its digests awaits a
-  retry.
-- **"Quick calls"** — one entry, set apart, for every call on the reserved
-  `quick-call` profile, with their count and "Calls made without a profile."
+- **"Threads"**, with a **+** that opens a one-line "New thread name" field
+  (Enter creates the thread — only a name is needed — and selects it). One row
+  per thread, most recent activity first (its newest call, else when it was
+  created): the name, "\{n\} open" (amber) when it has open commitments, and
+  "\{n\} calls". "No threads yet. Create one, or add a call to a thread from
+  its record." when there are none.
+- **"Not in a thread"** — an ordinary row, not a warning, with the count and
+  "Calls kept as they are. Assign later if you want."
 
-While the search field has text, the groups give way to "Results · \{n\}": every
-call whose group name or date label contains the text, newest first, each
-naming its group; "No call matches." when none does. Choosing a result opens
-that call and clears the search. Transcripts and answers are not searched.
+While the search field has text, the list gives way to "Results · \{n\}":
+threads whose name contains the text (meta "Thread"), then calls whose title,
+profile name or thread name contains it, newest first, each naming its profile
+and thread; "No call or thread matches." when nothing does. Choosing a result
+opens it and clears the search. Transcripts and answers are not searched.
 
-Empty: "No sessions yet — start one from Home, then press Stop to see it
-here."
+**Right — a thread.** Its name with a pencil ("Rename thread": an inline field,
+Enter saves, Esc cancels), "\{n\} calls · default help \{profile\} · \{n\} open",
+and **"Continue thread"** (primary), which opens Home with this thread and its
+default help preselected. A "Default help" select changes the profile Continue
+preselects (the quick call's help when none). Then the thread's memory, every
+item written by a person — Yui does not yet turn summaries into proposals:
 
-**Right — the selected group's calls.** For a profile: its name and "\{n\} calls
-· since \{date\}" ("This profile was deleted. Its calls are kept." for a deleted
-one), then under "Calls" one row per call, newest first. For the quick calls:
-"Quick calls" and "Calls made without a profile. Each is a complete record of
-its own.", then their rows. A row is named by when the call happened
-("\{date\} · \{time\}", or "Quick call · \{date\}" — no "Call N", which would
-suggest one numbered story), with "\{minutes\} min" (or "in progress"), a digest
-badge and a chevron:
+- **"Open commitments"** (amber card): each open commitment with a link to its
+  source call, and **"Resolve"** — an explicit edit that marks it resolved with
+  a timestamp; the line "Resolved “\{text\}”. Recorded as a manual edit." offers
+  **"Undo"**, which reopens it. Resolved items leave the list. "Nothing open."
+  when empty.
+- **"Decisions · reviewed"**: confirmed outcomes, each with its source link.
+  "No reviewed decisions yet."
+- **"Proposals · pending review"**: discussed, not decided — never shown as a
+  decision. **"Accept"** moves one into the decisions; **"Dismiss"** removes
+  only that proposal. "Nothing pending. Yui does not suggest proposals from
+  summaries yet; add one yourself."
+
+Each card ends with an add line ("Add a commitment" / "Add a decision" / "Add a
+proposal"), a "From call" select (the thread's calls, or "No source call") and
+**"Add"**. Below, **"Preparation for next call"**: a text area ("What to bring
+up next time. Moves into the next call in this thread at Start.") autosaved
+600 ms after typing stops, with a badge "Empty" / "Saving…" / "Saved" / "Not
+saved" (with "Retry"); "Saved" appears only after main confirmed the write.
+Then **"Calls"**, newest first ("No calls yet.").
+
+**Right — Not in a thread.** "Not in a thread", "These calls are complete
+records. Open one to read it or add it to a thread.", then the rows ("Every call
+is in a thread." when none is left; the empty-History text when there are no
+calls at all).
+
+A call row is named by when the call happened ("\{date\} · \{time\}", or "Quick
+call · \{date\}" — no "Call N"), with "\{profile\} · \{minutes\} min" (or "in
+progress"), a digest badge and a chevron:
 
 | Badge                           | `digest` state                                                                           |
 | ------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -168,24 +205,42 @@ badge and a chevron:
 | "Confidential — not summarized" | `refused` (green pill)                                                                   |
 | "Summary failed"                | `failed` (cap reached; amber pill)                                                       |
 
-A row opens the call in the same pane: a back link naming its group ("←
-\{profile\}" or "← Quick calls"), the call's name and "\{date\} · \{minutes\} min ·
-\{group\}". A **"Summary"** card carries the badge and — amber when a retry is
-due — "Last attempt failed: \{message\}" when an error is on file, with
-**"Generate summary"** (for `failed` or `refused` — a fresh attempt cycle) or
-**"Retry summary"** (for pending-with-error — spends one of the remaining
-attempts); a genuinely running digest offers no button. A **"Conversation"**
-card then shows the call's events through the very same `ThreadView` the live
-panel uses, read via `session:get-events` when the call opens. Arriving from
-Home with a call named opens that call directly; otherwise the most recently
-used profile is selected and no call is open.
+**A call.** A row (or a source link) opens the call in the same pane: a back
+link naming where it is listed (the thread, or "Not in a thread"), the call's
+name and "\{date\} · \{minutes\} min · \{profile\} · \{thread or Not in a thread\}",
+and — once the call has ended — **"Add to thread…"** (in no thread) or
+**"Move…"** (in a thread). When the call took a thread's preparation at Start, a
+dashed **"Preparation brought to this call"** card shows it. A **"Summary"**
+card carries the badge and — amber when a retry is due — "Last attempt failed:
+\{message\}" when an error is on file, with **"Generate summary"** (for `failed`
+or `refused` — a fresh attempt cycle) or **"Retry summary"** (for
+pending-with-error — spends one of the remaining attempts); a genuinely running
+digest offers no button. A **"Conversation"** card then shows the call's events
+through the very same `ThreadView` the live panel uses, read via
+`session:get-events` when the call opens. Arriving from Home with a call named
+opens that call directly; otherwise the most recently active thread is
+selected (Not in a thread when there is none) and no call is open.
 
-Not in History today: threads ("Not in a thread", "Add to thread…", "Continue
-thread"), thread memory (open commitments, reviewed decisions, pending
-proposals, "Preparation for next call"), an editable call title, each call's
-session notes, checklist and one-line summary text, Export, and a search over
-transcripts. The digest text lives only in the profile's `history.md`. Planned
-in `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`. Not verified
+**Add to thread.** `features/threads/assign-dialog.tsx`. A dialog: "Add to
+thread" (or "Move to another thread"), "The call keeps its date, profile and
+processing record. Thread memory does not change until you add or accept
+something.", a radio list of the other threads with their call counts, **"New
+thread"** (with a "New thread name" field; the new thread takes the call's
+profile as its default help) and, for a call already in a thread, **"Not in a
+thread"**. **"Cancel"** / **"Add to \{thread\}"** (or "Remove from thread").
+Main writes the call's `threadId` and nothing else (`meeting-threads:assign-session`);
+the pane moves to the destination and says "Call added. Thread memory has not
+changed." (or "Call moved to Not in a thread."). Main refuses — and the dialog
+shows its words — to move or remove a call while its current thread's
+memory names it as a source (spec §3 defers that lifecycle), and to move the
+call that is still running.
+
+Not in History today: an editable call title, each call's session notes,
+checklist and one-line summary text, summary-generated proposals, a thread's
+own references and context, a "Local only" thread restriction, Export, and a
+search over transcripts. The digest text still lives only in the profile's
+`history.md`, and Ask does not read thread memory yet. Planned in
+`docs/specs/2026-10-16-profiles-threads-and-session-launch.md`. Not verified
 live: this layout has been checked by unit tests only, not in the running app.
 
 ## Back to Home
