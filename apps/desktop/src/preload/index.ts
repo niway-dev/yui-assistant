@@ -41,7 +41,6 @@ import {
   type ShortcutAction,
   type ShortcutSettings,
   type SubmittedSegment,
-  type ThreadNavigateAction,
   type TranscriptionEngineState,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
@@ -150,11 +149,6 @@ const api: DesktopApi = {
     },
     getScreenshot: (imageRef: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.threadGetScreenshot, imageRef),
-    onNavigate: (listener: (action: ThreadNavigateAction) => void) => {
-      const handler = (_event: unknown, action: ThreadNavigateAction): void => listener(action);
-      ipcRenderer.on(IPC_CHANNELS.threadNavigate, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.threadNavigate, handler);
-    },
   },
   ask: {
     ask: (request: AskRequest) => ipcRenderer.invoke(IPC_CHANNELS.askAsk, request),

@@ -49,7 +49,7 @@ import type {
 } from "./rail-popover";
 import type { PanelTab, RailSide, SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
-import type { SessionEvent, ThreadNavigateAction } from "./thread";
+import type { SessionEvent } from "./thread";
 import type {
   CaptureCutoff,
   CaptureStateReport,
@@ -195,8 +195,6 @@ export interface DesktopApi {
      * only — the event log itself never stores this.
      */
     getScreenshot(imageRef: string): Promise<string | null>;
-    /** Fired when a thread-navigation global shortcut (previous/next answer, scroll up/down) is pressed. */
-    onNavigate(listener: (action: ThreadNavigateAction) => void): () => void;
   };
   /**
    * The Ask feature (`docs/execution-plan.md` Phase 8; D15). `ask()` returns
@@ -235,7 +233,7 @@ export interface DesktopApi {
     provideCutoff(reply: AskCutoffReply): Promise<void>;
     /**
      * Fired when the `askAboutTheCall` global shortcut
-     * (`CommandOrControl+Shift+A`) is pressed. The subscriber calls `ask()`
+     * (`CommandOrControl+Return`) is pressed. The subscriber calls `ask()`
      * with `question: null` — main supplies the instruction. No subscriber
      * exists yet; wiring one up is a later task.
      */

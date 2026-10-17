@@ -1,9 +1,8 @@
-import { useEffect, useRef } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import type { PendingAsk } from "@renderer/features/ask/ask-panel";
 import { EngineStatusLine } from "@renderer/features/thread/engine-status-line";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
-import { ThreadView, type ThreadViewHandle } from "@renderer/features/thread/thread-view";
+import { ThreadView } from "@renderer/features/thread/thread-view";
 import type { AskPendingDecision } from "@shared/types/ask";
 import type { SessionEvent } from "@shared/types";
 import styles from "./panel.module.css";
@@ -68,29 +67,6 @@ export function ThreadTab({
 }) {
   const t = useTranslations();
   const locale = useLocale();
-  const threadRef = useRef<ThreadViewHandle>(null);
-
-  useEffect(
-    () =>
-      window.api.thread.onNavigate((action) => {
-        switch (action) {
-          case "previous-answer":
-            threadRef.current?.focusPreviousAnswer();
-            break;
-          case "next-answer":
-            threadRef.current?.focusNextAnswer();
-            break;
-          case "scroll-up":
-            threadRef.current?.scrollBy("up");
-            break;
-          case "scroll-down":
-            threadRef.current?.scrollBy("down");
-            break;
-        }
-      }),
-    [],
-  );
-
   return (
     <div className={styles.threadTab}>
       <EngineStatusLine />
@@ -100,7 +76,6 @@ export function ThreadTab({
         </p>
       )}
       <ThreadView
-        ref={threadRef}
         events={
           pendingAsk && pendingAsk.action !== "explain"
             ? [

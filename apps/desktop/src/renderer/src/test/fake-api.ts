@@ -80,7 +80,6 @@ import {
   type ShortcutSettings,
   type SubmittedSegment,
   type SystemAudioStrategy,
-  type ThreadNavigateAction,
   type TranscriptionEngineState,
   type TranscriptionModelState,
   pickAllowedSettingsFields,
@@ -319,8 +318,6 @@ export function installFakeApi(
   emitThreadEvent: (event: SessionEvent) => void;
   /** Publishes "a screenshot was taken" to every `onScreenshotCaptured` subscriber. */
   emitScreenshotCaptured: () => void;
-  /** Publishes a navigation action to every `onNavigate` subscriber. */
-  emitThreadNavigate: (action: ThreadNavigateAction) => void;
   /** Every request `ask.ask()` received, in order — pins what the renderer actually sent. */
   askCalls: AskRequest[];
   /** Every request `recap.generate()` received, in order — pins what the renderer actually sent. */
@@ -585,9 +582,6 @@ export function installFakeApi(
     emitScreenshotCaptured: (): void => {
       for (const listener of screenshotCapturedListeners) listener();
     },
-    emitThreadNavigate: (action: ThreadNavigateAction): void => {
-      for (const listener of threadNavigateListeners) listener(action);
-    },
     emitAskChunk: (askId: string, event: AskStreamEvent): void => {
       for (const listener of askChunkListeners) listener({ askId, event });
     },
@@ -694,7 +688,6 @@ export function installFakeApi(
   const shortcutsListeners = new Set<(shortcuts: ShortcutSettings) => void>();
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
   const screenshotCapturedListeners = new Set<() => void>();
-  const threadNavigateListeners = new Set<(action: ThreadNavigateAction) => void>();
   const askChunkListeners = new Set<(payload: { askId: string; event: AskStreamEvent }) => void>();
   const recapEventListeners = new Set<
     (payload: { recapId: string; event: RecapStreamEvent }) => void
@@ -994,10 +987,6 @@ export function installFakeApi(
       // same imageRef agree (see thread-view.equivalence.test.tsx).
       getScreenshot: async (imageRef: string) =>
         `data:image/png;base64,${btoa(imageRef).slice(0, 24)}`,
-      onNavigate: (listener) => {
-        threadNavigateListeners.add(listener);
-        return () => threadNavigateListeners.delete(listener);
-      },
     },
     ask: {
       ask: async (request: AskRequest) => {

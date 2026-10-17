@@ -18,8 +18,7 @@ the windows; the panel's content is on [its own page](/desktop/flow/panel/).
   [Ending a session](/desktop/flow/ending-a-session/)). The rail then shows a
   "Session ended" card for 3 s.
 - **Back to the base app without ending:** the rail's "Open profile" arrow,
-  the protection-off block's "Open Settings", the `showBaseApp` shortcut
-  (Cmd/Ctrl+Shift+H), the tray's "Show window", a Dock click, or a second
+  the protection-off block's "Open Settings", the tray's "Show window", a Dock click, or a second
   launch. All go through `router.showBase()`; the session keeps running and the
   app stays unlisted from the switcher.
 
@@ -238,10 +237,8 @@ decisions in `rail-placement.ts` and `panel-window.ts`'s `dockPanelBounds`.
   primary at that display's remembered placement; plugging it back returns it.
   A work-area change (Dock hiding, resolution change) re-seats it. A
   hand-placed panel stranded off every display is rehomed to the primary.
-- **Shortcuts:** `moveWidgetLeft`/`Right` switch edge; `moveWidgetUp`/`Down`
-  move by 10 % of the work-area height; `gatherWindows` brings the rail to the
-  display under the cursor (which becomes its home) and re-docks the panel. All
-  are no-ops with no session.
+- **Moving the rail:** by dragging only. There are no keyboard shortcuts to
+  move it or to gather the windows on one display (removed, ADR-0049).
 - **The panel** docks beside the rail toward the display interior, 12 px away,
   top-aligned, at its preferred size (580×620 by default, the person's last
   size afterwards), narrowed down to 360 px so it never covers the rail,

@@ -6,13 +6,11 @@ import { dockPanelBounds } from "./panel-window";
 import { SESSION_WINDOW_SIZES } from "./session-window-layout";
 import {
   isProgrammaticMove,
-  nudgePlacement,
   RAIL_BOTTOM_MARGIN,
   resolveActiveDisplay,
   resolveRailBounds,
   snapRail,
   type DisplayInfo,
-  type NudgeDirection,
   type RailSize,
 } from "./rail-placement";
 import type { RailPlacementStore } from "./rail-placement-store";
@@ -65,10 +63,6 @@ export interface RailController {
    * a panel the person placed by hand comes home if no display shows it.
    */
   apply(): void;
-  /** The four `moveWidget*` shortcuts: left/right switch edge, up/down move y by 10%. */
-  nudge(direction: NudgeDirection): void;
-  /** `gatherWindows`: the rail comes to the display the cursor is on and the panel re-docks beside it. */
-  gather(): void;
   /** The panel's own "Return beside rail": clear `moved` and dock it again. */
   returnPanelToRail(): void;
   readonly side: RailSide;
@@ -352,25 +346,6 @@ export function createRailController(options: RailControllerOptions): RailContro
     apply: () => {
       seat();
       rescueStrandedPanel();
-    },
-    nudge: (direction) => {
-      const display = activeDisplay();
-      if (!display) return;
-      const next = nudgePlacement(
-        direction,
-        railStore.placementFor(display.id),
-        display.workArea,
-        rail.getBounds().height,
-      );
-      railStore.remember(display.id, next);
-      seat();
-    },
-    gather: () => {
-      const target = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-      const id = String(target.id);
-      railStore.remember(id, railStore.placementFor(id));
-      setPanelMoved(false);
-      seat();
     },
     returnPanelToRail: () => {
       setPanelMoved(false);

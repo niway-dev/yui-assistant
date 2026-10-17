@@ -111,6 +111,15 @@ describe("rail controller", () => {
     vi.advanceTimersByTime(ms);
   };
 
+  /** Changes the remembered placement of the main display and re-seats from it, as a settled drag would. */
+  const place = (
+    controller: ReturnType<typeof createRailController>,
+    change: Partial<{ side: "left" | "right"; y: number }>,
+  ): void => {
+    railStore.remember("1", { ...railStore.placementFor("1"), ...change });
+    controller.apply();
+  };
+
   describe("slim <-> expanded swap", () => {
     const SWAP_MS = RAIL_SWAP.outMs + RAIL_SWAP.gapMs + RAIL_SWAP.inMs + RAIL_SWAP.frameMs * 4;
     /** Time passes frame by frame, as it does for the swap's own timers. */
@@ -322,7 +331,7 @@ describe("rail controller", () => {
       controller.setRailSize({ width: 280, height: 500 });
       later();
 
-      controller.nudge("left");
+      place(controller, { side: "left" });
 
       expect(rail.bounds.x).toBe(0);
       expect(panel.bounds.x).toBe(280 + 12);
@@ -333,7 +342,7 @@ describe("rail controller", () => {
       controller.setRailSize({ width: 280, height: 500 });
       later();
 
-      controller.nudge("down");
+      place(controller, { y: railStore.placementFor("1").y + 88 });
 
       expect(rail.bounds.y).toBe(55 + 88);
       expect(panel.bounds.y).toBe(rail.bounds.y);
@@ -358,8 +367,8 @@ describe("rail controller", () => {
       panel.drag(40, 130);
       const before = { ...panel.bounds };
 
-      controller.nudge("left");
-      controller.nudge("down");
+      place(controller, { side: "left" });
+      place(controller, { y: railStore.placementFor("1").y + 88 });
       controller.setRailSize({ width: 60, height: 400 });
 
       expect(panel.bounds).toEqual(before);
@@ -379,7 +388,7 @@ describe("rail controller", () => {
       expect(panel.bounds.x + panel.bounds.width + 12).toBe(rail.bounds.x);
 
       later();
-      controller.nudge("left");
+      place(controller, { side: "left" });
       expect(panel.bounds.x).toBe(280 + 12);
     });
 
@@ -414,7 +423,7 @@ describe("rail controller", () => {
       const before = { ...rail.bounds };
 
       // Capture display selection is a renderer/capture concern; the controller's
-      // only inputs are layout, drags, nudges, gathers and display events.
+      // only inputs are layout, drags and display events.
       controller.apply();
 
       expect(rail.bounds).toEqual(before);
@@ -463,20 +472,5 @@ describe("rail controller", () => {
       expect(panel.bounds.x).toBeLessThan(1440);
       expect(controller.panelMoved).toBe(true);
     });
-  });
-
-  it("gather brings the rail to the cursor's display, docks the panel and clears moved", () => {
-    const controller = make();
-    controller.setRailSize({ width: 280, height: 500 });
-    later();
-    panel.drag(40, 130);
-    screen.cursor.x = 2000;
-
-    controller.gather();
-
-    expect(railStore.get().active).toBe("2");
-    expect(rail.bounds.x).toBe(1440 + 1920 - 280);
-    expect(controller.panelMoved).toBe(false);
-    expect(panel.bounds.x + panel.bounds.width + 12).toBe(rail.bounds.x);
   });
 });

@@ -101,8 +101,6 @@ export const IPC_CHANNELS = {
    * only ever stores the relative path (`docs/progress.md`'s Phase 7 entry).
    */
   threadGetScreenshot: "thread:get-screenshot",
-  /** main -> renderer, broadcast when a thread-navigation shortcut fires — see `ThreadNavigateAction`. */
-  threadNavigate: "thread:navigate",
   /**
    * The Ask feature (`docs/execution-plan.md` Phase 8; D15's own "single
    * entry point for asking"). `ask:ask` returns an `{askId}` immediately —
@@ -129,7 +127,7 @@ export const IPC_CHANNELS = {
   askCutoffReply: "ask:cutoff-reply",
   /**
    * main -> renderer, broadcast when the `askAboutTheCall` global shortcut
-   * fires (`CommandOrControl+Shift+A` — `shortcuts.ts`). Carries no payload:
+   * fires (`CommandOrControl+Return` — `shortcuts.ts`). Carries no payload:
    * the composer window that subscribes calls `ask()` with `question: null`
    * itself, the same call an empty-composer submit would make once one
    * exists. Registering the accelerator and this broadcast channel is this

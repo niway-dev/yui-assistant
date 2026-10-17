@@ -52,7 +52,7 @@ export interface WindowRouter {
   isPanelVisible(): boolean;
   /** Dock/tray "bring it forward": the window for the current state, always shown. */
   activate(): void;
-  /** Which window keyboard moves and click-through act on — the widget, or `null` with no session. */
+  /** Which window click-through acts on — the widget, or `null` with no session. */
   widgetTarget(): RoutedWindow | null;
 }
 

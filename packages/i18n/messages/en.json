@@ -58,7 +58,7 @@
     "debugVisibilityTitle": "Show overlay in screen captures",
     "debugVisibilityHint": "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app.",
     "clickThroughTitle": "Click-through",
-    "clickThroughHint": "Mouse clicks pass through the window to whatever is behind it. If you turn this on from here, use the Toggle click-through shortcut below to turn it back off — the checkbox itself becomes unclickable while it's on.",
+    "clickThroughHint": "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts.",
     "audioMode": "Audio mode",
     "audioModeHint": "Which channel(s) to capture. This is a preference only — it never implies a permission was granted.",
     "audioModeSystem": "System audio only",
@@ -169,57 +169,13 @@
     "record": "Record",
     "recording": "Press a key combination…",
     "notRegistered": "Not active — this combination may already be used by another app.",
-    "moveWidgetUp": {
-      "label": "Move overlay up",
-      "description": "Moves the overlay window up by 10% of the screen's work area."
-    },
-    "moveWidgetDown": {
-      "label": "Move overlay down",
-      "description": "Moves the overlay window down by 10% of the screen's work area."
-    },
-    "moveWidgetLeft": {
-      "label": "Move overlay left",
-      "description": "Moves the overlay window left by 10% of the screen's work area."
-    },
-    "moveWidgetRight": {
-      "label": "Move overlay right",
-      "description": "Moves the overlay window right by 10% of the screen's work area."
-    },
-    "toggleClickThrough": {
-      "label": "Toggle click-through",
-      "description": "Lets mouse clicks pass through the overlay to the app behind it."
-    },
     "captureScreenshot": {
-      "label": "Capture screenshot",
-      "description": "Captures a screenshot of the selected display and adds it to the thread."
-    },
-    "previousAnswer": {
-      "label": "Previous answer",
-      "description": "Jumps to the previous completed answer in the thread."
-    },
-    "nextAnswer": {
-      "label": "Next answer",
-      "description": "Jumps to the next completed answer in the thread."
-    },
-    "scrollThreadUp": {
-      "label": "Scroll thread up",
-      "description": "Scrolls the meeting thread up."
-    },
-    "scrollThreadDown": {
-      "label": "Scroll thread down",
-      "description": "Scrolls the meeting thread down."
+      "label": "Assist me with a screenshot",
+      "description": "Takes a screenshot of the selected display and answers about what is on screen, together with the conversation and your profile."
     },
     "togglePanel": {
       "label": "Show or hide the panel",
-      "description": "During a session, toggles the panel under the widget."
-    },
-    "showBaseApp": {
-      "label": "Show the base app",
-      "description": "Brings the main window forward without ending the session."
-    },
-    "gatherWindows": {
-      "label": "Bring the windows here",
-      "description": "Moves the widget and the panel to the screen your cursor is on."
+      "description": "During a session, shows or hides the panel under the widget."
     },
     "askAboutTheCall": {
       "label": "Assist me",
@@ -495,7 +451,7 @@
     "submit": "Ask",
     "modeLabel": "Ask mode",
     "generalMode": "Ask without call context",
-    "shortcuts": "Enter: ask with call context · ⌘/Ctrl + Enter: analyze screen · ⌘/Ctrl + Shift + A: assist me",
+    "shortcuts": "Enter: ask with call context · ⌘/Ctrl + Enter: assist me · ⌘/Ctrl + Shift + Enter: assist me with a screenshot",
     "actionsLabel": "Quick actions",
     "assistMe": "Assist me",
     "assistMeTitle": "Answer what the other person just asked, from the conversation and your profile. No screenshot is taken.",

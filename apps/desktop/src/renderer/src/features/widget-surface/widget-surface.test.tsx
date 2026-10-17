@@ -215,7 +215,7 @@ describe("WidgetSurface", () => {
 
     await user.click(widgetButton(t.expand));
 
-    expect(widgetButton(t.askAboutTheCall)).toHaveTextContent("⌘⇧A");
+    expect(widgetButton(t.askAboutTheCall)).toHaveTextContent("⌘↩");
   });
 
   it("runs the ask-about-the-call path from Ask, in both states", async () => {

@@ -58,7 +58,7 @@
     "debugVisibilityTitle": "Mostrar overlay en capturas de pantalla",
     "debugVisibilityHint": "Solo para demos y reportes de errores. Mientras esto está activo, el overlay NO está protegido: cualquiera que grabe o comparta tu pantalla lo verá. Se apaga solo la próxima vez que abras la app.",
     "clickThroughTitle": "Clic a través",
-    "clickThroughHint": "Los clics del mouse pasan a través de la ventana hacia lo que está detrás. Si lo activas desde aquí, usa el atajo «Alternar clic a través» de abajo para desactivarlo de nuevo: la casilla misma deja de responder a los clics mientras está activo.",
+    "clickThroughHint": "Los clics del mouse pasan a través de la ventana hacia lo que está detrás. Mientras está activo, la casilla misma deja de responder a los clics; el ajuste no se guarda, así que se restablece al reiniciar la app.",
     "audioMode": "Modo de audio",
     "audioModeHint": "Qué canal(es) capturar. Es solo una preferencia — nunca implica que un permiso haya sido otorgado.",
     "audioModeSystem": "Solo audio del sistema",
@@ -169,57 +169,13 @@
     "record": "Grabar",
     "recording": "Presiona una combinación de teclas…",
     "notRegistered": "No activo: es posible que otra app ya use esta combinación.",
-    "moveWidgetUp": {
-      "label": "Mover overlay hacia arriba",
-      "description": "Mueve la ventana del overlay hacia arriba un 10% del área de trabajo de la pantalla."
-    },
-    "moveWidgetDown": {
-      "label": "Mover overlay hacia abajo",
-      "description": "Mueve la ventana del overlay hacia abajo un 10% del área de trabajo de la pantalla."
-    },
-    "moveWidgetLeft": {
-      "label": "Mover overlay a la izquierda",
-      "description": "Mueve la ventana del overlay a la izquierda un 10% del área de trabajo de la pantalla."
-    },
-    "moveWidgetRight": {
-      "label": "Mover overlay a la derecha",
-      "description": "Mueve la ventana del overlay a la derecha un 10% del área de trabajo de la pantalla."
-    },
-    "toggleClickThrough": {
-      "label": "Alternar clic a través",
-      "description": "Deja que los clics del mouse pasen a través del overlay hacia la app de detrás."
-    },
     "captureScreenshot": {
-      "label": "Capturar pantalla",
-      "description": "Captura una imagen de la pantalla seleccionada y la agrega al hilo."
-    },
-    "previousAnswer": {
-      "label": "Respuesta anterior",
-      "description": "Salta a la respuesta completada anterior en el hilo."
-    },
-    "nextAnswer": {
-      "label": "Siguiente respuesta",
-      "description": "Salta a la siguiente respuesta completada en el hilo."
-    },
-    "scrollThreadUp": {
-      "label": "Desplazar hilo hacia arriba",
-      "description": "Desplaza el hilo de la reunión hacia arriba."
-    },
-    "scrollThreadDown": {
-      "label": "Desplazar hilo hacia abajo",
-      "description": "Desplaza el hilo de la reunión hacia abajo."
+      "label": "Ayúdame con una captura",
+      "description": "Captura la pantalla seleccionada y responde sobre lo que se ve, junto con la conversación y tu perfil."
     },
     "togglePanel": {
       "label": "Mostrar u ocultar el panel",
       "description": "Durante una sesión, muestra u oculta el panel bajo el widget."
-    },
-    "showBaseApp": {
-      "label": "Mostrar la app base",
-      "description": "Trae la ventana principal al frente sin terminar la sesión."
-    },
-    "gatherWindows": {
-      "label": "Trae las ventanas aquí",
-      "description": "Mueve el widget y el panel a la pantalla donde está el cursor."
     },
     "askAboutTheCall": {
       "label": "Ayúdame",
@@ -495,7 +451,7 @@
     "submit": "Preguntar",
     "modeLabel": "Modo de pregunta",
     "generalMode": "Preguntar sin contexto de la llamada",
-    "shortcuts": "Enter: preguntar con contexto de la llamada · ⌘/Ctrl + Enter: analizar pantalla · ⌘/Ctrl + Shift + A: ayúdame",
+    "shortcuts": "Enter: preguntar con contexto de la llamada · ⌘/Ctrl + Enter: ayúdame · ⌘/Ctrl + Shift + Enter: ayúdame con una captura",
     "actionsLabel": "Acciones rápidas",
     "assistMe": "Ayúdame",
     "assistMeTitle": "Responde lo que acaban de preguntarte, con la conversación y tu perfil. No captura la pantalla.",

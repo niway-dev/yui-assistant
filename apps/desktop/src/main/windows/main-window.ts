@@ -57,7 +57,7 @@ export interface RegisterMainWindowOptions {
 /**
  * The base app's window (spec "Two windows, both protected"). Plain on purpose:
  * standard chrome, resizable, normal window level — everything the overlay
- * machinery adds (always-on-top, click-through, keyboard moves) belongs to the
+ * machinery adds (always-on-top, click-through) belongs to the
  * session window and nowhere else. The one thing it shares with that window is
  * the load-bearing call right after construction: every window of this app is
  * invisible to screen capture, through the same gate.

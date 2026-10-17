@@ -28,13 +28,13 @@ control.
 
 ### General — "Settings" / "Preferences are stored on this device."
 
-| Row                               | Hint                                                                                                                                                                                                                     | Control                                                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| "Guided setup"                    | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."       | "Run setup again" → the wizard in replay mode                                                                  |
-| "Language"                        | "Applies to the window and the tray menu."                                                                                                                                                                               | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
-| "Theme"                           | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                            | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
-| "Click-through"                   | "Mouse clicks pass through the window to whatever is behind it. If you turn this on from here, use the Toggle click-through shortcut below to turn it back off — the checkbox itself becomes unclickable while it's on." | Checkbox (live window state, not persisted)                                                                    |
-| "Show overlay in screen captures" | "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app."                               | Checkbox (ADR-0008; applies to every window at once; never persisted)                                          |
+| Row                               | Hint                                                                                                                                                                                                               | Control                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| "Guided setup"                    | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save." | "Run setup again" → the wizard in replay mode                                                                  |
+| "Language"                        | "Applies to the window and the tray menu."                                                                                                                                                                         | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
+| "Theme"                           | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                      | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
+| "Click-through"                   | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                     | Checkbox (live window state, not persisted)                                                                    |
+| "Show overlay in screen captures" | "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app."                         | Checkbox (ADR-0008; applies to every window at once; never persisted)                                          |
 
 ### Capture — "Live capture"
 
@@ -103,30 +103,32 @@ be used by another app." when registration failed. Rebinding goes through
 
 ## The global shortcuts
 
+Exactly three exist (ADR-0049). Everything else that used to be bindable (moving
+the rail, click-through, previous/next answer, thread scrolling, show the base
+app, gather windows) was removed "until there is a need".
+
 `apps/desktop/src/shared/types/shortcuts.ts` (`SHORTCUT_DEFINITIONS`),
 resolved per platform in `main/shortcuts/default-shortcuts.ts`, registered in
 `main/shortcuts/global-shortcuts.ts`, handled in `main/index.ts`
 (`shortcutHandlers`).
 
-| Action                          | macOS default           | Windows/Linux default | Label / what it does                                                                                                                        |
-| ------------------------------- | ----------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `moveWidgetUp` / `Down`         | Cmd+Option+Up / Down    | Ctrl+Up / Down        | "Move overlay up/down" — the rail moves by 10 % of the work area; no-op without a session                                                   |
-| `moveWidgetLeft` / `Right`      | Cmd+Option+Left / Right | Ctrl+Left / Right     | "Move overlay left/right" — the rail switches edge                                                                                          |
-| `toggleClickThrough`            | Cmd+M                   | Ctrl+M                | "Toggle click-through" — rail only, no-op without a session                                                                                 |
-| `captureScreenshot`             | Cmd+Return              | Ctrl+Return           | "Capture screenshot" — during a session runs Analyze screen in the panel; otherwise a manual screenshot (which needs a session to be saved) |
-| `previousAnswer` / `nextAnswer` | Cmd+[ / ]               | Ctrl+[ / ]            | "Previous/Next answer" — focus completed answers in the thread                                                                              |
-| `scrollThreadUp` / `Down`       | Cmd+Shift+Up / Down     | Ctrl+Shift+Up / Down  | "Scroll thread up/down"                                                                                                                     |
-| `togglePanel`                   | Cmd+\                   | Ctrl+\                | "Show or hide the panel" — no-op without a session                                                                                          |
-| `showBaseApp`                   | Cmd+Shift+H             | Ctrl+Shift+H          | "Show the base app" — brings the main window forward without ending the session                                                             |
-| `gatherWindows`                 | Option+Shift+G          | Ctrl+Shift+G          | "Bring the windows here" — rail to the cursor's display, panel re-docked                                                                    |
-| `askAboutTheCall`               | Cmd+Shift+A             | Ctrl+Shift+A          | "Assist me" — "Answers what the other person just asked, from the conversation and your profile."; no-op without a session                  |
+| Action              | macOS default    | Windows/Linux default | Label / what it does                                                                                                                                                         |
+| ------------------- | ---------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `togglePanel`       | Cmd+\            | Ctrl+\                | "Show or hide the panel" — no-op without a session                                                                                                                           |
+| `askAboutTheCall`   | Cmd+Return       | Ctrl+Return           | "Assist me" — "Answers what the other person just asked, from the conversation and your profile."; no-op without a session                                                   |
+| `captureScreenshot` | Cmd+Shift+Return | Ctrl+Shift+Return     | "Assist me with a screenshot" — during a session runs Analyze screen in the panel; with no session it only takes a standalone screenshot (which needs a session to be saved) |
 
 Rules: every accelerator is persisted in `settings.json`, defaults included; a
-stored value equal to a retired default (the old macOS `Option+Arrow` moves) is
-upgraded to the current one; a corrupt value falls back per action, not for the
-whole set; a registration can fail when another app owns the chord, and the UI
-says so. There is no shortcut for Start or End session, on purpose. Emergency
-erase is not bindable (ADR-0009).
+stored value equal to a retired default (the old `Cmd+Shift+A` for Assist me and
+the old `Cmd+Return` for the screenshot action) is upgraded to the current one;
+a persisted entry for a removed action is dropped on load; a corrupt value falls
+back per action, not for the whole set; a registration can fail when another app
+owns the chord, and the UI says so. There is no shortcut for Start or End
+session, on purpose. Emergency erase is not bindable (ADR-0009).
+
+Click-through (the Settings checkbox above) no longer has a shortcut to turn it
+off. Its state is not saved, so it resets when the app restarts. Not verified in
+the running app.
 
 ## Permissions, end to end
 
