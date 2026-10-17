@@ -15,6 +15,7 @@ import {
   regenerateTranscript,
   resetSessionDigestForRetry,
   sessionDir,
+  setSessionThread,
   updateSessionMetadata,
 } from "./session-store";
 import type { SessionEvent } from "./session-context";
@@ -262,5 +263,46 @@ describe("session settings (two-surface flow)", () => {
     });
     const without = await createSession(sessionsRoot, { profileSlug: "p" });
     expect((await readSessionMetadata(sessionsRoot, without.sessionId))?.settings).toBeUndefined();
+  });
+});
+
+describe("meeting thread membership (ADR-0050)", () => {
+  it("reads a session written before threads existed as not in a thread, without rewriting it", async () => {
+    const { sessionId } = await createSession(sessionsRoot, { profileSlug: "p" });
+    const path = join(sessionDir(sessionsRoot, sessionId), "session.json");
+    const before = await readFile(path, "utf8");
+    const listed = await listSessions(sessionsRoot);
+    expect(listed[0]?.threadId ?? null).toBeNull();
+    expect(await readFile(path, "utf8")).toBe(before);
+  });
+
+  it("records the thread and the moved preparation in the initial write", async () => {
+    const { sessionId } = await createSession(sessionsRoot, {
+      profileSlug: "p",
+      threadId: "t-1",
+      preparation: "Ask about the budget",
+    });
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.threadId).toBe("t-1");
+    expect(metadata?.preparation).toBe("Ask about the budget");
+  });
+
+  it("moves a session in and out of a thread, keeping its date, profile, settings and digest", async () => {
+    const { sessionId, metadata } = await createSession(sessionsRoot, {
+      profileSlug: "sales",
+      startedAt: 1000,
+      settings: { audioMode: "both" },
+    });
+    const assigned = await setSessionThread(sessionsRoot, sessionId, "t-1");
+    expect(assigned).toEqual({ ...metadata, threadId: "t-1" });
+    const removed = await setSessionThread(sessionsRoot, sessionId, null);
+    expect(removed).toEqual(metadata);
+    expect("threadId" in removed).toBe(false);
+  });
+
+  it("keeps the thread when the session closes", async () => {
+    const { sessionId } = await createSession(sessionsRoot, { profileSlug: "p", threadId: "t-1" });
+    const { metadata } = await closeSession(sessionsRoot, sessionId, 5000);
+    expect(metadata.threadId).toBe("t-1");
   });
 });

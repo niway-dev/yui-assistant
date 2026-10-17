@@ -107,6 +107,7 @@ describe("registerRecapIpc", () => {
         sessionId: "s1",
         profileSlug: profile.slug,
         startedAt: 0,
+        threadId: null,
         settings: { captureDisplayId: null, reasoningMode: "gemini" } as never,
       }),
     });
@@ -152,6 +153,7 @@ describe("registerRecapIpc", () => {
         sessionId: "s1",
         profileSlug: profile.slug,
         startedAt: 0,
+        threadId: null,
         settings: { captureDisplayId: null, reasoningMode: "gemini" } as never,
       }),
     });
@@ -222,6 +224,7 @@ describe("registerRecapIpc", () => {
         sessionId: "s1",
         profileSlug: profile.slug,
         startedAt: 0,
+        threadId: null,
         settings: { captureDisplayId: null, reasoningMode: "gemini" } as never,
       }),
     });
@@ -316,6 +319,7 @@ describe("registerRecapIpc", () => {
         sessionId: "s1",
         profileSlug: profile.slug,
         startedAt: 0,
+        threadId: null,
         settings: { captureDisplayId: null, reasoningMode: "gemini" } as never,
       }),
     });

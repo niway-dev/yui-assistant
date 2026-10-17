@@ -83,6 +83,15 @@ import {
   type TranscriptionEngineState,
   type TranscriptionModelState,
   pickAllowedSettingsFields,
+  applyThreadEdit,
+  newMeetingThread,
+  threadCitesSession,
+  type CreateMeetingThreadInput,
+  type MeetingThread,
+  type MeetingThreadResult,
+  type ProfileDefaultThreads,
+  type SessionLaunch,
+  type ThreadEdit,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
   type UpdateProfileNoteInput,
@@ -250,6 +259,10 @@ export function installFakeApi(
     currentSession?: Partial<CurrentSession> & { sessionId: string; profileSlug: string };
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
+    /** Seeds `meetingThreads.list()`. Defaults to none. */
+    meetingThreads?: MeetingThread[];
+    /** Seeds `meetingThreads.getProfileDefaults()`. Defaults to none. */
+    profileDefaultThreads?: ProfileDefaultThreads;
     /** Seeds `session.getEvents(sessionId)` per session id — the History detail view's own events. */
     sessionEventsBySessionId?: Record<string, SessionEvent[]>;
     /** What `session.close()` auto-delivers via `onDigestStarted`/`onDigestFinished`, matching real "detached, reports back later" timing. Defaults to a `complete` outcome. */
@@ -345,8 +358,13 @@ export function installFakeApi(
   defaultSessionSettings: SessionSettings;
   /** Every profile slug `session.start()` was called with, in order. */
   sessionStartCalls: string[];
-  /** Every `(profileSlug, settings)` pair `session.start()` was called with, in order — `settings` is `undefined` for a call that omitted it. */
-  sessionStarts: Array<{ profileSlug: string; settings?: SessionSettings }>;
+  /** Every `(profileSlug, settings, launch)` triple `session.start()` was called with, in order — `settings`/`launch` are `undefined` for a call that omitted them. */
+  sessionStarts: Array<{ profileSlug: string; settings?: SessionSettings; launch?: SessionLaunch }>;
+  /** Every thread, as `meetingThreads.*` sees it — the fake applies the same pure edit rules main does. */
+  meetingThreads: MeetingThread[];
+  profileDefaultThreads: ProfileDefaultThreads;
+  /** Publishes `meeting-threads:changed` to every subscriber. */
+  emitMeetingThreadsChanged: () => void;
   sessionCloseCalls: number;
   /** Every session id `session.generateDigest()` was called with, in order. */
   generateDigestCalls: string[];
@@ -511,10 +529,20 @@ export function installFakeApi(
           startedAt: DEFAULT_SESSION_STARTED_AT,
           settings: DEFAULT_SESSION_SETTINGS,
           ...initial.currentSession,
+          threadId: initial.currentSession.threadId ?? null,
         } satisfies CurrentSession)
       : null,
     sessionStartCalls: [] as string[],
-    sessionStarts: [] as Array<{ profileSlug: string; settings?: SessionSettings }>,
+    sessionStarts: [] as Array<{
+      profileSlug: string;
+      settings?: SessionSettings;
+      launch?: SessionLaunch;
+    }>,
+    meetingThreads: [...(initial.meetingThreads ?? [])],
+    profileDefaultThreads: { ...initial.profileDefaultThreads } as ProfileDefaultThreads,
+    emitMeetingThreadsChanged: () => {
+      for (const listener of meetingThreadsListeners) listener();
+    },
     sessionCloseCalls: 0,
     layouts: [] as SessionWindowLayout[],
     panelCollapseCalls: 0,
@@ -698,6 +726,16 @@ export function installFakeApi(
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
+  const meetingThreadsListeners = new Set<() => void>();
+  let fakeThreadIds = 0;
+  const notFoundThread = (): { ok: false; error: { kind: "not-found"; message: string } } => ({
+    ok: false,
+    error: { kind: "not-found", message: "That thread no longer exists." },
+  });
+  const announceThreads = <T>(result: MeetingThreadResult<T>): MeetingThreadResult<T> => {
+    if (result.ok) state.emitMeetingThreadsChanged();
+    return result;
+  };
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
   const powerEventListeners = new Set<(event: PowerEvent) => void>();
@@ -1180,15 +1218,29 @@ export function installFakeApi(
     },
     session: {
       getCurrent: async () => state.currentSession,
-      start: async (profileSlug: string, settings?: SessionSettings) => {
+      start: async (profileSlug: string, settings?: SessionSettings, launch?: SessionLaunch) => {
+        const threadId = launch?.threadId ?? null;
+        // Main refuses a thread that does not exist before starting anything.
+        if (threadId !== null && !state.meetingThreads.some((thread) => thread.id === threadId)) {
+          throw new Error("session:start refused: that thread no longer exists");
+        }
         state.sessionStartCalls = [...state.sessionStartCalls, profileSlug];
-        state.sessionStarts = [...state.sessionStarts, { profileSlug, settings }];
+        state.sessionStarts = [...state.sessionStarts, { profileSlug, settings, launch }];
         const sessionId = `fake-session-${state.sessionStartCalls.length}`;
+        // The preparation draft moves into the session, then leaves the thread.
+        if (threadId !== null) {
+          state.meetingThreads = state.meetingThreads.map((thread) =>
+            thread.id === threadId && thread.preparation !== ""
+              ? { ...thread, preparation: "" }
+              : thread,
+          );
+        }
         const session: CurrentSession = {
           sessionId,
           profileSlug,
           startedAt: DEFAULT_SESSION_STARTED_AT,
           settings: settings ?? state.defaultSessionSettings,
+          threadId,
         };
         state.currentSession = session;
         for (const listener of sessionChangedListeners) listener(session);
@@ -1317,6 +1369,67 @@ export function installFakeApi(
       },
       openSoundSettings: async () => {
         state.soundSettingsCalls += 1;
+      },
+    },
+    meetingThreads: {
+      list: async () => state.meetingThreads,
+      create: async (input: CreateMeetingThreadInput) => {
+        const created = newMeetingThread(`t-fake-${(fakeThreadIds += 1)}`, input, Date.now());
+        if (created.ok) state.meetingThreads = [created.value, ...state.meetingThreads];
+        return announceThreads(created);
+      },
+      edit: async (threadId: string, edit: ThreadEdit) => {
+        const thread = state.meetingThreads.find((candidate) => candidate.id === threadId);
+        if (!thread) return notFoundThread();
+        const next = applyThreadEdit(
+          thread,
+          edit,
+          Date.now(),
+          () => `i-fake-${(fakeThreadIds += 1)}`,
+        );
+        if (next.ok) {
+          state.meetingThreads = state.meetingThreads.map((candidate) =>
+            candidate.id === threadId ? next.value : candidate,
+          );
+        }
+        return announceThreads(next);
+      },
+      assignSession: async (sessionId: string, threadId: string | null) => {
+        const session = state.sessionHistory.find((candidate) => candidate.sessionId === sessionId);
+        if (!session) {
+          return {
+            ok: false,
+            error: { kind: "not-found", message: "That call no longer exists." },
+          };
+        }
+        if (threadId !== null && !state.meetingThreads.some((thread) => thread.id === threadId)) {
+          return notFoundThread();
+        }
+        const current = state.meetingThreads.find((thread) => thread.id === session.threadId);
+        if (current && current.id !== threadId && threadCitesSession(current, sessionId)) {
+          return {
+            ok: false,
+            error: { kind: "has-memory", message: "This call is a source in its thread." },
+          };
+        }
+        const { threadId: _previous, ...rest } = session;
+        const next: SessionSummary = threadId === null ? rest : { ...rest, threadId };
+        state.sessionHistory = state.sessionHistory.map((candidate) =>
+          candidate.sessionId === sessionId ? next : candidate,
+        );
+        return announceThreads({ ok: true, value: next });
+      },
+      getProfileDefaults: async () => state.profileDefaultThreads,
+      setProfileDefault: async (profileSlug: string, threadId: string | null) => {
+        const next = { ...state.profileDefaultThreads };
+        if (threadId === null) delete next[profileSlug];
+        else next[profileSlug] = threadId;
+        state.profileDefaultThreads = next;
+        return announceThreads({ ok: true, value: next });
+      },
+      onChanged: (listener: () => void) => {
+        meetingThreadsListeners.add(listener);
+        return () => meetingThreadsListeners.delete(listener);
       },
     },
     checklist: {

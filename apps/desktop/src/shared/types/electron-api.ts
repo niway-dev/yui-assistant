@@ -1,5 +1,12 @@
 import type { SessionChecklistSnapshot } from "./checklist";
 import type {
+  CreateMeetingThreadInput,
+  MeetingThread,
+  MeetingThreadResult,
+  ProfileDefaultThreads,
+  ThreadEdit,
+} from "./meeting-threads";
+import type {
   AskCutoffReply,
   AskCutoffRequest,
   AskPendingDecision,
@@ -37,6 +44,7 @@ import type {
   CurrentSession,
   RedigestFailedResult,
   SessionDigestFinishedPayload,
+  SessionLaunch,
   SessionSettings,
   SessionSummary,
 } from "./session";
@@ -315,8 +323,16 @@ export interface DesktopApi {
   session: {
     /** `null` when no session is currently active. */
     getCurrent(): Promise<CurrentSession | null>;
-    /** `settings` omitted → main uses the global defaults (older callers and tests). */
-    start(profileSlug: string, settings?: SessionSettings): Promise<{ sessionId: string }>;
+    /**
+     * `settings` omitted → main uses the global defaults (older callers and
+     * tests). `launch.threadId` names the meeting thread the session records;
+     * its preparation draft moves into the session (ADR-0050).
+     */
+    start(
+      profileSlug: string,
+      settings?: SessionSettings,
+      launch?: SessionLaunch,
+    ): Promise<{ sessionId: string }>;
     /** `null` when no session was active to close. */
     close(): Promise<{ sessionId: string } | null>;
     onDigestStarted(listener: (sessionId: string) => void): () => void;
@@ -408,6 +424,28 @@ export interface DesktopApi {
    * `onChanged` carries the whole list to every window after any change.
    * `get` is `null` for a session that does not exist.
    */
+  /**
+   * Meeting threads (ADR-0048, ADR-0050): create and edit threads, their
+   * reviewed memory and preparation draft, assign stored sessions, and the
+   * profile → default thread launch shortcuts. Membership itself rides on
+   * each `SessionSummary.threadId` from `session.listHistory()`.
+   */
+  meetingThreads: {
+    list(): Promise<MeetingThread[]>;
+    create(input: CreateMeetingThreadInput): Promise<MeetingThreadResult<MeetingThread>>;
+    edit(threadId: string, edit: ThreadEdit): Promise<MeetingThreadResult<MeetingThread>>;
+    /** `threadId: null` takes the session out of every thread. */
+    assignSession(
+      sessionId: string,
+      threadId: string | null,
+    ): Promise<MeetingThreadResult<SessionSummary>>;
+    getProfileDefaults(): Promise<ProfileDefaultThreads>;
+    setProfileDefault(
+      profileSlug: string,
+      threadId: string | null,
+    ): Promise<MeetingThreadResult<ProfileDefaultThreads>>;
+    onChanged(listener: () => void): () => void;
+  };
   checklist: {
     get(sessionId: string): Promise<SessionChecklistSnapshot | null>;
     toggle(sessionId: string, itemId: string): Promise<SessionChecklistSnapshot | null>;

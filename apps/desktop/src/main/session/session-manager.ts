@@ -426,6 +426,7 @@ export class SessionManager {
       profileSlug: this.current.profileSlug,
       startedAt: this.current.startedAt,
       settings: readSessionSettings(this.current.settings) ?? this.deps.defaultSettings(),
+      threadId: this.current.threadId ?? null,
     };
   }
 
@@ -433,9 +434,15 @@ export class SessionManager {
     return this.current !== null;
   }
 
+  /**
+   * `placement` is where the session goes: the meeting thread it records and
+   * the thread preparation moved into it, both written in the session's
+   * first metadata write (ADR-0050). Omitted: not in a thread.
+   */
   async startSession(
     profileSlug: string,
     settings?: SessionSettings,
+    placement?: { threadId: string | null; preparation?: string },
   ): Promise<{ sessionId: string }> {
     if (this.current) {
       throw new Error(
@@ -449,6 +456,8 @@ export class SessionManager {
       // on `SessionSettings`) — spreading into a fresh literal here is what
       // makes this assignable without an unsafe cast.
       ...(settings ? { settings: { ...settings } } : {}),
+      ...(placement?.threadId ? { threadId: placement.threadId } : {}),
+      ...(placement?.preparation ? { preparation: placement.preparation } : {}),
     });
     this.current = handle.metadata;
     return { sessionId: handle.sessionId };

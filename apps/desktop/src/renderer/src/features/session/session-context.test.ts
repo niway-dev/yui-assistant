@@ -58,6 +58,7 @@ describe("useSession", () => {
         sessionId: "s2",
         profileSlug: "p",
         startedAt: 1,
+        threadId: null,
         settings: state.defaultSessionSettings,
       }),
     );
