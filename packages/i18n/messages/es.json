@@ -536,7 +536,9 @@
     "profileMeta": "{count, plural, one {# llamada} other {# llamadas}} · desde {date}",
     "profileDeleted": "Este perfil se eliminó. Sus llamadas se conservan.",
     "callLabel": "{date} · {time}",
-    "callMinutes": "{minutes} min"
+    "callMinutes": "{minutes} min",
+    "copyTranscript": "Copiar transcripción",
+    "copied": "Copiado"
   },
   "home": {
     "title": "Inicia una sesión",

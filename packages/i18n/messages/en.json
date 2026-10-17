@@ -536,7 +536,9 @@
     "profileMeta": "{count, plural, one {# call} other {# calls}} · since {date}",
     "profileDeleted": "This profile was deleted. Its calls are kept.",
     "callLabel": "{date} · {time}",
-    "callMinutes": "{minutes} min"
+    "callMinutes": "{minutes} min",
+    "copyTranscript": "Copy transcript",
+    "copied": "Copied"
   },
   "home": {
     "title": "Start a session",

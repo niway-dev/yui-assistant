@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SessionSummary } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -131,6 +131,31 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     expect(await screen.findByTestId("thread-view")).toHaveTextContent(
       "the stored transcript line",
     );
+  });
+
+  it("copies the open call's whole thread as plain text", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    installFakeApi({
+      sessionHistory: [COMPLETE_SESSION],
+      sessionEventsBySessionId: {
+        s1: [
+          { t: 1, kind: "speech", speaker: "them", text: "the stored transcript line" },
+          { t: 2, kind: "ask", askId: "a1", question: "What now?", answer: "Say yes." },
+        ],
+      },
+    });
+    renderWithProviders(<HistoryPage />);
+
+    await screen.findByText("the stored transcript line");
+    await user.click(screen.getByRole("button", { name: "Copy transcript" }));
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const text = writeText.mock.calls[0]![0];
+    expect(text).toContain("Them: the stored transcript line");
+    expect(text).toContain("Me: What now?\nAssistant: Say yes.");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
   it("shows a 'Generate summary' button only for a failed/refused session, and calls session.generateDigest", async () => {

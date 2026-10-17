@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy } from "lucide-react";
 import { digestAwaitsRetry, type SessionDigestState, type SessionSummary } from "@shared/types";
 import { formatSessionDate, sessionMinutes } from "@renderer/features/home/session-meta";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
+import { threadToText } from "@renderer/features/thread/thread-transcript";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
@@ -422,7 +423,31 @@ function CallRecord({
   onGenerateDigest: () => void;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const { events, loading } = useSessionEvents(call.sessionId);
+  const [copied, setCopied] = useState(false);
+
+  // Resets the "Copied" mark after a moment, and drops the timer if the card
+  // closes first.
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const handleCopy = async (): Promise<void> => {
+    const text = threadToText(events, locale, {
+      me: t("thread.speakerMe"),
+      them: t("thread.speakerThem"),
+      assistant: t("thread.speakerAssistant"),
+      aboutTheCall: t("panel.aboutTheCall"),
+      screenshot: t("thread.screenshotLabel"),
+      recap: t("ask.recap"),
+    });
+    await navigator.clipboard?.writeText(text);
+    setCopied(true);
+  };
+
   return (
     <div className={styles.callBody}>
       {/* The recorded `lastError` is shown whenever one is on file — failed,
@@ -433,13 +458,28 @@ function CallRecord({
           {t("history.digestLastError", { message: call.digest.lastError })}
         </p>
       )}
-      {actionKey && (
-        <div className={styles.detailActions}>
+      <div className={styles.detailActions}>
+        {actionKey && (
           <Button type="button" variant="secondary" disabled={busy} onClick={onGenerateDigest}>
             {t(actionKey)}
           </Button>
-        </div>
-      )}
+        )}
+        {/* The whole call as plain text — the renderer's chrome is not
+            selectable (`base.css`), so this is how the words leave the app. */}
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={loading || events.length === 0}
+          onClick={() => void handleCopy()}
+        >
+          {copied ? (
+            <Check className={styles.chevron} aria-hidden="true" />
+          ) : (
+            <Copy className={styles.chevron} aria-hidden="true" />
+          )}
+          {copied ? t("history.copied") : t("history.copyTranscript")}
+        </Button>
+      </div>
       {loading ? (
         <p className={styles.loadingHint}>
           <YuiFace state="looking" size={28} />
