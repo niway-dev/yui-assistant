@@ -69,14 +69,18 @@ function renderHome(
 afterEach(() => vi.restoreAllMocks());
 
 describe("HomePage", () => {
-  it("asks who the call is with, with New and Start, and no capture or engine controls", async () => {
+  it("offers a quick call, profile chips and Start, and no capture or engine controls", async () => {
     installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
     renderHome();
 
-    expect(screen.getByRole("heading", { name: "Who are you meeting?" })).toBeInTheDocument();
-    expect(screen.getByText(t.descriptionMany)).toBeInTheDocument();
-    await screen.findByRole("button", { name: /^Acme — renewal call/ });
-    expect(screen.getByRole("button", { name: t.new })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: t.startTitle })).toBeInTheDocument();
+    expect(screen.getByText(t.startDescription)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Quick call/ })).toBeInTheDocument();
+    const chips = await screen.findByRole("group", { name: t.startWithProfile });
+    expect(
+      await within(chips).findByRole("button", { name: "Acme — renewal call" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(within(chips).getByRole("button", { name: t.newProfileCard })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start session" })).toHaveAttribute(
       "aria-keyshortcuts",
       "Meta+Enter",
@@ -84,32 +88,55 @@ describe("HomePage", () => {
     // The defaults live in Settings now (ADR-0018 already wrote them there).
     expect(screen.queryByRole("button", { name: "This Mac" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(t.transcriptModel)).not.toBeInTheDocument();
+    // No thread controls: the thread entity is not built (ADR-0048).
+    expect(screen.queryByText(/thread/i)).not.toBeInTheDocument();
   });
 
-  it("'New' opens Profiles on its create form", async () => {
+  it("'New profile' opens Profiles on its create form", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
     const { onOpenProfiles } = renderHome();
 
-    await user.click(screen.getByRole("button", { name: t.new }));
+    await user.click(await screen.findByRole("button", { name: t.newProfileCard }));
     expect(onOpenProfiles).toHaveBeenCalledWith({ create: true });
   });
 
-  it("explains profile, call and history on demand, and opens it by itself when there is no profile", async () => {
+  it("with no profile yet, says so and offers the first one", async () => {
     const user = userEvent.setup();
-    installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
-    renderHome();
+    installFakeApi();
+    const { onOpenProfiles } = renderHome();
 
-    await screen.findByRole("button", { name: /^Acme — renewal call/ });
-    expect(screen.queryByText(t.howHistoryBody)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: t.howTitle }));
-    expect(screen.getByText(t.howHistoryBody)).toBeInTheDocument();
+    expect(await screen.findByText(t.noProfilesYet)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: t.createFirstProfile }));
+    expect(onOpenProfiles).toHaveBeenCalledWith({ create: true });
   });
 
-  it("opens the explanation for someone with no profile yet", async () => {
-    installFakeApi();
+  it("the Help select and the chips choose the same profile", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ profiles: [{ name: "Acme — renewal call" }, { name: "Weekly with Tom" }] });
     renderHome();
-    expect(await screen.findByText(t.howHistoryBody)).toBeInTheDocument();
+
+    const chips = await screen.findByRole("group", { name: t.startWithProfile });
+    await user.click(await within(chips).findByRole("button", { name: "Weekly with Tom" }));
+    expect(screen.getByLabelText(t.help)).toHaveValue("weekly-with-tom");
+
+    await user.selectOptions(screen.getByLabelText(t.help), "acme-renewal-call");
+    expect(within(chips).getByRole("button", { name: "Acme — renewal call" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByText("Help: Acme — renewal call · Answers: Cloud")).toBeInTheDocument();
+  });
+
+  it("the Quick call card starts a quick call at once, whatever profile is selected", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+    renderHome();
+
+    const card = screen.getByRole("button", { name: /^Quick call/ });
+    await waitFor(() => expect(card).toBeEnabled());
+    await user.click(card);
+    await waitFor(() => expect(state.sessionStarts.at(-1)?.profileSlug).toBe("quick-call"));
   });
 
   it("starts the call with ⌘⏎", async () => {
@@ -179,7 +206,7 @@ describe("HomePage", () => {
       renderHome();
 
       await screen.findByRole("region", { name: t.bringTitle });
-      await user.click(screen.getByRole("button", { name: /^Quick call/ }));
+      await user.selectOptions(screen.getByLabelText(t.help), t.quickCall);
       expect(screen.getByText(t.quickCallNote)).toBeInTheDocument();
       expect(screen.queryByRole("region", { name: t.bringTitle })).not.toBeInTheDocument();
     });
@@ -205,6 +232,9 @@ describe("HomePage", () => {
 
       expect(await screen.findByText(t.profileAnswersLocal)).toBeInTheDocument();
       expect(screen.getByText(/^Answers on this Mac/)).toBeInTheDocument();
+      // The card says why, not only where.
+      expect(screen.getByText(t.answersWhyConfidential)).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(t.helpConfidentialHint))).toBeInTheDocument();
     });
 
     it("points a missing OpenAI key at its own Settings row", async () => {
@@ -271,10 +301,15 @@ describe("HomePage", () => {
       });
       const { onOpenSetup } = renderHome();
 
-      const blocked = await screen.findByTestId("home-start-blocked");
-      await waitFor(() => expect(blocked).toHaveTextContent(t.startBlockedMicrophone));
+      // "Checking…" first, as a quiet line; the reason replaces it as a warning.
+      await waitFor(() =>
+        expect(screen.getByTestId("home-start-blocked")).toHaveTextContent(
+          t.startBlockedMicrophone,
+        ),
+      );
       expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
 
+      const blocked = screen.getByTestId("home-start-blocked");
       await user.click(within(blocked).getByRole("button", { name: t.fixInSetup }));
       expect(onOpenSetup).toHaveBeenCalledTimes(1);
     });

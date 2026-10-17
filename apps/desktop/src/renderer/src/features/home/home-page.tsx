@@ -2,14 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type MessageKey, useLocale, useTranslations } from "@invisible-assistant/i18n";
 import {
   AudioLines,
-  CircleHelp,
-  FolderOpen,
-  History,
+  Lock,
   Monitor,
   Plus,
   ShieldCheck,
   ShieldOff,
-  Sparkles,
+  TriangleAlert,
+  Zap,
 } from "lucide-react";
 import {
   DEFAULT_LLM_MODEL_ID,
@@ -31,12 +30,12 @@ import { usePermissionStatuses } from "@renderer/features/onboarding/use-permiss
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
+import { Select } from "@renderer/ui/select";
 import { YuiFace } from "@renderer/ui/yui-face";
 import { BringPanel, type BringSnapshot } from "./bring-panel";
 import { checklistLines } from "./checklist-lines";
 import styles from "./home.module.css";
 import { lastUsedByProfile, orderByRecent } from "./profile-order";
-import { ProfilePicker, QUICK_SELECTION } from "./profile-picker";
 import { formatSessionDate } from "./session-meta";
 import { useSessionDraft } from "./use-session-draft";
 
@@ -45,11 +44,14 @@ export interface HomePageProps {
   onOpenSettings: (section?: "geminiKey" | "openaiKey" | "anthropicKey") => void;
   /** History, with that session already open when one is named. */
   onOpenHistory: (sessionId?: string) => void;
-  /** "New", "Edit profile" and "Create your first profile": the Profiles page, with its create form already open when `create` is set. */
+  /** "New profile", "Edit profile" and "Create your first profile": the Profiles page, with its create form already open when `create` is set. */
   onOpenProfiles: (options?: { create?: boolean }) => void;
   /** "Fix in setup", beside a Start that is not ready: the setup wizard, opened as a replay (Settings' "Run setup again"). */
   onOpenSetup: () => void;
 }
+
+/** The Help select's value for the quick call: not a profile slug. */
+const QUICK_SELECTION = "quick";
 
 const AUDIO_SUMMARY_KEYS = {
   microphone: "home.audioSummaryMicrophone",
@@ -63,27 +65,21 @@ const CLOUD_PROVIDER_KEYS = {
   anthropic: "home.answerAnthropic",
 } as const satisfies Record<Exclude<ReasoningMode, "local-llama">, MessageKey>;
 
-/** The three ideas Home rests on, in the order a person meets them. */
-const HOW_STEPS = [
-  { icon: FolderOpen, title: "home.howProfileTitle", body: "home.howProfileBody" },
-  { icon: AudioLines, title: "home.howCallTitle", body: "home.howCallBody" },
-  { icon: History, title: "home.howHistoryTitle", body: "home.howHistoryBody" },
-] as const satisfies readonly { icon: unknown; title: MessageKey; body: MessageKey }[];
-
 /**
- * Home — "Who are you meeting?" (Claude Design "App 1 Home", 2026-10-16).
+ * Home — "Start a call" (Claude Design "App 1 Home v2", 2026-10-16).
  *
- * One question and one button. The capture and engine choices that used to
- * fill this screen were never per-call overrides — since ADR-0018 they wrote
- * straight through to the stored defaults — so they now live only in
- * Settings, and the footer states what the call will run with and links
- * there. What stays on Home is what changes from one call to the next: the
- * profile, and what Yui will bring into the call (its checklist and notes).
+ * Two panes. The left one chooses: a quick call that starts at once, or a
+ * profile chip that selects the help for the call. The right one, "Before
+ * you start", states what the call will run with — the help, where answers
+ * run and why, what the profile brings — and holds Start in a footer that
+ * never scrolls away.
  *
- * Nothing here mentions threads: a profile is reusable help, not a story
- * (ADR-0048), and the thread entity of
- * `docs/specs/2026-10-16-profiles-threads-and-session-launch.md` is not
- * built. The "Left open" column of the bring panel waits for it.
+ * The design's thread controls (recent threads, the Thread select, carried
+ * commitments, preparation) are not drawn: a thread entity does not exist
+ * yet (ADR-0048, `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`).
+ * Neither is its per-call "Change" of where answers run: since ADR-0018 every
+ * capture and engine choice writes the stored defaults, so the only honest
+ * place to change one is Settings.
  */
 export function HomePage({
   onOpenSettings,
@@ -108,9 +104,6 @@ export function HomePage({
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   const [bring, setBring] = useState<BringSnapshot | null>(null);
   const [starting, setStarting] = useState(false);
-  // "How Yui fits together": open by default only for someone who has no
-  // profile yet, because that is the person who has not met the idea.
-  const [showHow, setShowHow] = useState<boolean | null>(null);
   // The quick call is a choice beside the profiles, not a profile: with none
   // to pick it is the only choice, so it is selected without being clicked.
   const [quickPicked, setQuickPicked] = useState(false);
@@ -172,13 +165,6 @@ export function HomePage({
 
   const lastUsed = useMemo(() => lastUsedByProfile(sessions), [sessions]);
   const orderedProfiles = useMemo(() => orderByRecent(profiles, lastUsed), [profiles, lastUsed]);
-  const lastUsedText = useMemo(() => {
-    const text = new Map<string, string>();
-    for (const [slug, at] of lastUsed) {
-      text.set(slug, t("home.lastUsed", { date: formatSessionDate(locale, at) }));
-    }
-    return text;
-  }, [lastUsed, locale, t]);
 
   const selectedProfile = isQuick
     ? undefined
@@ -191,7 +177,8 @@ export function HomePage({
 
   // Where answers will really run for this call. A confidential profile, or
   // one that names a local model, keeps answers on this Mac whatever the
-  // default says (D13, ADR-0015 "Model precedence") — the footer says so.
+  // default says (D13, ADR-0015 "Model precedence") — the Answers card says
+  // so, and why.
   const profileLocalModel = selectedProfile?.model ? llmCatalogEntry(selectedProfile.model) : null;
   const profileForcesLocal = !!selectedProfile?.confidential || profileLocalModel !== null;
   const answersLocal = draft.settings.reasoningMode === "local-llama" || profileForcesLocal;
@@ -204,6 +191,23 @@ export function HomePage({
           CLOUD_PROVIDER_KEYS[draft.settings.reasoningMode as keyof typeof CLOUD_PROVIDER_KEYS],
         ),
       });
+  const answersWhyKey: MessageKey = selectedProfile?.confidential
+    ? "home.answersWhyConfidential"
+    : profileLocalModel !== null
+      ? "home.answersWhyProfileModel"
+      : "home.answersWhyDefault";
+
+  const helpHint: string = (() => {
+    if (!selectedProfile) return t("home.helpQuickHint");
+    const kind = selectedProfile.confidential
+      ? t("home.helpConfidentialHint")
+      : profileLocalModel
+        ? t("home.helpLocalModelHint", { model: profileLocalModel.id })
+        : t("home.helpDefaultHint");
+    return lastCallAt
+      ? `${kind} · ${t("home.lastUsed", { date: formatSessionDate(locale, lastCallAt) })}`
+      : kind;
+  })();
 
   // A missing key or a local model that is not on disk does not stop a call
   // (it still transcribes), but every Ask would fail — say it before Start.
@@ -244,48 +248,56 @@ export function HomePage({
     return null;
   })();
 
-  const canStart =
-    !profilesLoading && (isQuick || !!draft.profileSlug) && !starting && startBlockedKey === null;
+  const ready = !profilesLoading && !starting && startBlockedKey === null;
+  const canStart = ready && (isQuick || !!draft.profileSlug);
 
-  const handleStart = useCallback(async (): Promise<void> => {
-    if (!canStart) return;
-    // A mode no engine implements (`gemini-live`) never starts a session —
-    // main refuses it too; this says why before the round trip.
-    if (!isImplementedTranscriptionMode(draft.settings.transcriptionMode)) {
-      setRefusal(t("home.transcriptNotBuiltRefusal"));
-      return;
-    }
-    setRefusal(null);
-    setStarting(true);
-    try {
-      let slug = draft.profileSlug;
-      if (isQuick) {
-        // The reserved empty profile a quick call runs on (`QUICK_CALL_SLUG`):
-        // created on first use, and an already-existing one is exactly what we want.
-        const created = await createProfile({ name: QUICK_CALL_NAME });
-        if (!created.ok && created.error.kind !== "collision") {
-          setRefusal(t("home.quickCallFailed", { message: created.error.message }));
-          return;
-        }
-        slug = QUICK_CALL_SLUG;
+  /**
+   * Starts the call with the current selection, or — `asQuick` — as a quick
+   * call whatever is selected: the "Quick call" card starts at once.
+   */
+  const handleStart = useCallback(
+    async (asQuick = false): Promise<void> => {
+      const quick = asQuick || isQuick;
+      if (!ready || (!quick && !draft.profileSlug)) return;
+      // A mode no engine implements (`gemini-live`) never starts a session —
+      // main refuses it too; this says why before the round trip.
+      if (!isImplementedTranscriptionMode(draft.settings.transcriptionMode)) {
+        setRefusal(t("home.transcriptNotBuiltRefusal"));
+        return;
       }
-      await start(slug, {
-        ...draft.settings,
-        captureDisplayId: effectiveDisplayId || null,
-      });
-    } finally {
-      setStarting(false);
-    }
-  }, [
-    canStart,
-    createProfile,
-    draft.profileSlug,
-    draft.settings,
-    effectiveDisplayId,
-    isQuick,
-    start,
-    t,
-  ]);
+      setRefusal(null);
+      setStarting(true);
+      try {
+        let slug = draft.profileSlug;
+        if (quick) {
+          // The reserved empty profile a quick call runs on (`QUICK_CALL_SLUG`):
+          // created on first use, and an already-existing one is exactly what we want.
+          const created = await createProfile({ name: QUICK_CALL_NAME });
+          if (!created.ok && created.error.kind !== "collision") {
+            setRefusal(t("home.quickCallFailed", { message: created.error.message }));
+            return;
+          }
+          slug = QUICK_CALL_SLUG;
+        }
+        await start(slug, {
+          ...draft.settings,
+          captureDisplayId: effectiveDisplayId || null,
+        });
+      } finally {
+        setStarting(false);
+      }
+    },
+    [
+      ready,
+      createProfile,
+      draft.profileSlug,
+      draft.settings,
+      effectiveDisplayId,
+      isQuick,
+      start,
+      t,
+    ],
+  );
 
   // ⌘⏎ (Ctrl+Enter elsewhere) starts the call from anywhere on Home — the
   // chord printed on the button. Window-local, not a global shortcut.
@@ -299,88 +311,181 @@ export function HomePage({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleStart]);
 
-  const howOpen = showHow ?? noProfiles;
+  const selectProfile = (next: string): void => {
+    if (next === QUICK_SELECTION) {
+      setQuickPicked(true);
+      return;
+    }
+    setQuickPicked(false);
+    draft.setProfileSlug(next);
+  };
+
+  const blockedIsWarning =
+    startBlockedKey !== null && startBlockedKey !== "home.startBlockedChecking";
+  const helpName = selectedProfile?.name ?? t("home.quickCall");
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <div className={styles.titleBlock}>
-          <h1 className={styles.title}>
-            {noProfiles ? t("home.titleFirst") : t("home.titleMany")}
-          </h1>
-          <p className={styles.description}>
-            {noProfiles ? t("home.descriptionFirst") : t("home.descriptionMany")}
-          </p>
-        </div>
-        <Button type="button" variant="secondary" onClick={() => onOpenProfiles({ create: true })}>
-          <Plus className={styles.icon} aria-hidden="true" />
-          {t("home.new")}
-        </Button>
-        <Button
+      <div className={styles.choose}>
+        <header className={styles.header}>
+          <h1 className={styles.title}>{t("home.startTitle")}</h1>
+          <p className={styles.description}>{t("home.startDescription")}</p>
+        </header>
+
+        <button
           type="button"
-          variant="secondary"
-          className={styles.helpButton}
-          aria-expanded={howOpen}
-          aria-label={t("home.howTitle")}
-          title={t("home.howTitle")}
-          onClick={() => setShowHow(!howOpen)}
+          className={styles.quickCard}
+          disabled={!ready}
+          onClick={() => {
+            setQuickPicked(true);
+            void handleStart(true);
+          }}
         >
-          <CircleHelp className={styles.icon} aria-hidden="true" />
-        </Button>
-      </header>
+          <span className={styles.quickIcon} aria-hidden="true">
+            <Zap />
+          </span>
+          <span className={styles.quickText}>
+            <span className={styles.quickName}>{t("home.quickCall")}</span>
+            <span className={styles.quickMeta}>{t("home.quickCallMeta")}</span>
+          </span>
+          <span className={styles.quickAction}>{t("home.quickCallStartNow")}</span>
+        </button>
 
-      {howOpen && (
-        <ol className={styles.how} aria-label={t("home.howTitle")}>
-          {HOW_STEPS.map((step, index) => (
-            <li key={step.title} className={styles.howStep}>
-              <div className={styles.howHead}>
-                <span className={styles.howNumber}>{index + 1}</span>
-                <span className={styles.howTitle}>{t(step.title)}</span>
-                <step.icon className={styles.howIcon} aria-hidden="true" />
-              </div>
-              <p className={styles.howBody}>{t(step.body)}</p>
-            </li>
-          ))}
-        </ol>
-      )}
+        <section className={styles.section} aria-labelledby="home-profiles-heading">
+          <h2 id="home-profiles-heading" className={styles.kicker}>
+            {t("home.startWithProfile")}
+          </h2>
+          {noProfiles && <p className={styles.sectionHint}>{t("home.noProfilesYet")}</p>}
+          {!profilesLoading && (
+            <div className={styles.chips} role="group" aria-label={t("home.startWithProfile")}>
+              {orderedProfiles.map((profile) => (
+                <button
+                  key={profile.slug}
+                  type="button"
+                  className={styles.chip}
+                  aria-pressed={selection === profile.slug}
+                  onClick={() => selectProfile(profile.slug)}
+                >
+                  {profile.confidential && (
+                    <Lock
+                      className={styles.chipIcon}
+                      aria-label={t("profiles.confidentialBadge")}
+                    />
+                  )}
+                  {profile.name}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`${styles.chip} ${styles.chipNew}`}
+                onClick={() => onOpenProfiles({ create: true })}
+              >
+                <Plus className={styles.chipIcon} aria-hidden="true" />
+                {noProfiles ? t("home.createFirstProfile") : t("home.newProfileCard")}
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
 
-      <div className={styles.body}>
-        {!profilesLoading && (
-          <ProfilePicker
-            profiles={orderedProfiles}
-            lastUsedText={lastUsedText}
-            selected={selection}
-            onSelect={(next) => {
-              if (next === QUICK_SELECTION) {
-                setQuickPicked(true);
-                return;
-              }
-              setQuickPicked(false);
-              draft.setProfileSlug(next);
-            }}
-            onCreateProfile={() => onOpenProfiles({ create: true })}
-          />
-        )}
+      <aside className={styles.aside} aria-label={t("home.beforeYouStart")}>
+        <div className={styles.asideBody}>
+          <h2 className={styles.kicker}>{t("home.beforeYouStart")}</h2>
 
-        {/* With no profile at all, the picker itself is the quick call's card
-            and offers the first profile, so there is nothing to add here. */}
-        {isQuick
-          ? !noProfiles && (
-              <div className={styles.quickNote}>
-                <p>{t("home.quickCallNote")}</p>
-              </div>
-            )
-          : bring && (
+          <div className={styles.field}>
+            <label className={styles.fieldLabel} htmlFor="home-help">
+              {t("home.help")}
+            </label>
+            <Select
+              id="home-help"
+              className={styles.select}
+              value={selection}
+              disabled={profilesLoading}
+              onChange={(event) => selectProfile(event.target.value)}
+            >
+              <option value={QUICK_SELECTION}>{t("home.quickCall")}</option>
+              {orderedProfiles.map((profile) => (
+                <option key={profile.slug} value={profile.slug}>
+                  {profile.name}
+                </option>
+              ))}
+            </Select>
+            <p className={styles.fieldHint}>{helpHint}</p>
+          </div>
+
+          <div className={styles.answers}>
+            <div className={styles.answersHead}>
+              <span
+                className={styles.answersDot}
+                data-where={answersLocal ? "local" : "cloud"}
+                aria-hidden="true"
+              />
+              <span className={styles.answersLabel}>{answersSummary}</span>
+              <button type="button" className={styles.link} onClick={() => onOpenSettings()}>
+                {t("home.changeInSettings")}
+              </button>
+            </div>
+            <p className={styles.answersWhy}>{t(answersWhyKey)}</p>
+            {profileForcesLocal && draft.settings.reasoningMode !== "local-llama" && (
+              <span className={styles.overrideChip}>{t("home.profileAnswersLocal")}</span>
+            )}
+          </div>
+
+          {isQuick ? (
+            <div className={styles.quickNote}>
+              <p>{t("home.quickCallNote")}</p>
+            </div>
+          ) : (
+            bring && (
               <BringPanel
                 snapshot={bring}
                 lastCallText={lastCallAt ? formatSessionDate(locale, lastCallAt) : null}
                 onEditProfile={() => onOpenProfiles()}
               />
-            )}
-      </div>
+            )
+          )}
 
-      <footer className={styles.footer}>
-        <div className={styles.footerSummary}>
+          {answerWarning && (
+            <div className={styles.alert} role="note" data-testid="home-answer-warning">
+              <TriangleAlert className={styles.alertIcon} aria-hidden="true" />
+              <div className={styles.alertBody}>
+                <p className={styles.alertText}>{t(answerWarning.key)}</p>
+                <button
+                  type="button"
+                  className={styles.alertAction}
+                  onClick={() => onOpenSettings(answerWarning.section)}
+                >
+                  {answerWarning.section ? t("home.answerAddKey") : t("home.openSettings")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {blockedIsWarning && (
+            <div
+              className={styles.alert}
+              role="note"
+              id="home-start-blocked"
+              data-testid="home-start-blocked"
+            >
+              <TriangleAlert className={styles.alertIcon} aria-hidden="true" />
+              <div className={styles.alertBody}>
+                <p className={styles.alertText}>{t(startBlockedKey)}</p>
+                <button type="button" className={styles.alertAction} onClick={onOpenSetup}>
+                  {t("home.fixInSetup")}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <footer className={styles.footer}>
+          <p className={styles.destination}>
+            {t("home.destination", {
+              help: helpName,
+              answers: answersLocal ? t("home.answersShortLocal") : t("home.answersShortCloud"),
+            })}
+          </p>
           <div className={styles.facts}>
             <span className={styles.fact}>
               <AudioLines className={styles.icon} aria-hidden="true" />
@@ -390,13 +495,6 @@ export function HomePage({
               <Monitor className={styles.icon} aria-hidden="true" />
               {effectiveDisplay?.label ?? t("home.primaryDisplay")}
             </span>
-            <span className={styles.fact}>
-              <Sparkles className={styles.icon} aria-hidden="true" />
-              {answersSummary}
-            </span>
-            {profileForcesLocal && draft.settings.reasoningMode !== "local-llama" && (
-              <span className={styles.overrideChip}>{t("home.profileAnswersLocal")}</span>
-            )}
             <span className={styles.fact} data-exposed={captureVisible || undefined}>
               {captureVisible ? (
                 <ShieldOff className={styles.icon} aria-hidden="true" />
@@ -406,35 +504,14 @@ export function HomePage({
               {t(captureVisible ? "home.visibleToCapture" : "home.hiddenFromCapture")}
             </span>
           </div>
-          <p className={styles.footerNote}>
-            {t("home.fromDefaults")}{" "}
-            <button type="button" className={styles.link} onClick={() => onOpenSettings()}>
-              {t("home.changeInSettings")}
-            </button>
-          </p>
-          {answerWarning && (
-            <p className={styles.warning} data-testid="home-answer-warning">
-              {t(answerWarning.key)}{" "}
-              <button
-                type="button"
-                className={styles.link}
-                onClick={() => onOpenSettings(answerWarning.section)}
-              >
-                {answerWarning.section ? t("home.answerAddKey") : t("home.changeInSettings")}
-              </button>
-            </p>
-          )}
-          {startBlockedKey !== null && (
-            <p className={styles.warning} id="home-start-blocked" data-testid="home-start-blocked">
+          <p className={styles.footerNote}>{t("home.fromDefaults")}</p>
+          {startBlockedKey === "home.startBlockedChecking" && (
+            <p
+              className={styles.footerNote}
+              id="home-start-blocked"
+              data-testid="home-start-blocked"
+            >
               {t(startBlockedKey)}
-              {startBlockedKey !== "home.startBlockedChecking" && (
-                <>
-                  {" · "}
-                  <button type="button" className={styles.link} onClick={onOpenSetup}>
-                    {t("home.fixInSetup")}
-                  </button>
-                </>
-              )}
             </p>
           )}
           {/* `useSession().start` swallows a failed `session:start` into
@@ -442,25 +519,25 @@ export function HomePage({
               re-enable and say nothing. The text is whatever main reported. */}
           {error && <p className={styles.error}>{error}</p>}
           {refusal && <p className={styles.error}>{refusal}</p>}
-        </div>
-        {/* The one primary action on the screen, and the only place on this
-            page the brand fill appears. */}
-        <Button
-          type="button"
-          variant="primary"
-          className={styles.startButton}
-          disabled={!canStart}
-          aria-describedby={startBlockedKey !== null ? "home-start-blocked" : undefined}
-          aria-keyshortcuts="Meta+Enter"
-          onClick={() => void handleStart()}
-        >
-          <YuiFace className={styles.startFace} size={18} state="idle" />
-          {starting ? t("home.starting") : isQuick ? t("home.quickCallStart") : t("home.start")}
-          <kbd className={styles.startKeys} aria-hidden="true">
-            ⌘⏎
-          </kbd>
-        </Button>
-      </footer>
+          {/* The one primary action on the screen, and the only place on this
+              page the brand fill appears. */}
+          <Button
+            type="button"
+            variant="primary"
+            className={styles.startButton}
+            disabled={!canStart}
+            aria-describedby={startBlockedKey !== null ? "home-start-blocked" : undefined}
+            aria-keyshortcuts="Meta+Enter"
+            onClick={() => void handleStart()}
+          >
+            <YuiFace className={styles.startFace} size={18} state="idle" />
+            {starting ? t("home.starting") : isQuick ? t("home.quickCallStart") : t("home.start")}
+            <kbd className={styles.startKeys} aria-hidden="true">
+              ⌘⏎
+            </kbd>
+          </Button>
+        </footer>
+      </aside>
     </div>
   );
 }

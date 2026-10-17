@@ -1,19 +1,21 @@
 /*
- * "Yui will bring to this call": a header row, then two or three columns
+ * "Yui will bring to this call": a header row, then its sections stacked and
  * split by hairlines — left open (when there is a source for it), the
- * checklist, the notes.
+ * checklist, the reference material. Stacked, not side by side, because it
+ * lives in Home's narrow "Before you start" pane (Claude Design "App 1 Home
+ * v2").
  */
 .panel {
-  border: 1px solid var(--border);
-  background: var(--card);
-  border-radius: 14px;
+  border: 1px solid var(--ov-line);
+  background: var(--ov-plane);
+  border-radius: 10px;
 }
 
 .header {
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  padding: 0.875rem 1.125rem;
+  padding: 0.625rem 0.875rem;
   border-bottom: 1px solid var(--ov-line);
 }
 
@@ -24,8 +26,8 @@
 .title {
   flex: 1 1 auto;
   margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
+  font-size: 0.78125rem;
+  font-weight: 500;
 }
 
 .link {
@@ -34,7 +36,7 @@
   background: none;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   cursor: pointer;
 }
 
@@ -43,21 +45,17 @@
 }
 
 .columns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-.columns[data-carried] {
-  grid-template-columns: 1.25fr 1fr 1fr;
+  display: flex;
+  flex-direction: column;
 }
 
 .column {
   min-width: 0;
-  padding: 0.875rem 1.125rem 1rem;
+  padding: 0.75rem 0.875rem 0.875rem;
 }
 
 .column + .column {
-  border-left: 1px solid var(--ov-line);
+  border-top: 1px solid var(--ov-line);
 }
 
 .kicker {
@@ -78,7 +76,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  margin: 0.6875rem 0 0;
+  margin: 0.5rem 0 0;
   padding: 0;
   list-style: none;
 }
@@ -124,8 +122,9 @@
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-  font-size: 0.8125rem;
-  color: var(--ring);
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: var(--muted-foreground);
   overflow-wrap: anywhere;
 }
 
@@ -137,7 +136,7 @@
 
 .empty,
 .hint {
-  margin: 0.6875rem 0 0;
+  margin: 0.5rem 0 0;
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--muted-foreground);

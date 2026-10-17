@@ -48,7 +48,7 @@ export function BringPanel({
   return (
     <section className={styles.panel} aria-label={t("home.bringTitle")}>
       <header className={styles.header}>
-        <YuiFace className={styles.face} size={20} state="idle" />
+        <YuiFace className={styles.face} size={16} state="idle" />
         <h2 className={styles.title}>{t("home.bringTitle")}</h2>
         <button type="button" className={styles.link} onClick={onEditProfile}>
           {t("home.editProfile")}

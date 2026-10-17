@@ -1,43 +1,39 @@
 /*
- * Home — "Who are you meeting?" (Claude Design "App 1 Home"). Three rows:
+ * Home — "Start a call" (Claude Design "App 1 Home v2"). Two panes:
  *
- *   header   flex: none   title block · New · how-it-fits toggle
- *   body     flex: 1      profile picker · what Yui will bring (scrolls)
- *   footer   flex: none   what the call runs with · Start
+ *   choose   flex: 1      title · quick call card · profile chips (scrolls)
+ *   aside    fixed width  "Before you start" (scrolls) · footer with Start
  *
- * Start sits in the footer, always visible: the body is the only thing that
- * scrolls. Every fill is a white alpha over the window's ground; the brand
- * violet appears once, as Start's fill.
+ * Start sits in the aside's footer, always visible. Every fill is a white
+ * alpha over the window's ground; the brand violet appears once, as Start's
+ * fill. The design's literals map onto the theme tokens: its .03/.04 white
+ * planes are --ov-plane/--card, its .10 hairlines --ov-line, its .16 edges
+ * --border, its t2/t3 --muted-foreground/--text-tertiary.
  */
 .page {
   display: flex;
-  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
 }
 
-.header {
+.choose {
   display: flex;
-  align-items: flex-end;
-  gap: 0.75rem;
-  flex: 0 0 auto;
-  padding: 1.75rem 2rem 1rem;
-  /* The header doubles as the window's drag strip; its buttons opt out. */
-  -webkit-app-region: drag;
-}
-
-.header button {
-  -webkit-app-region: no-drag;
-}
-
-.titleBlock {
+  flex-direction: column;
+  gap: 1.375rem;
   flex: 1 1 auto;
   min-width: 0;
+  overflow: auto;
+  padding: 1.625rem 1.75rem 1.5rem;
+}
+
+/* The header doubles as the window's drag strip. */
+.header {
+  -webkit-app-region: drag;
 }
 
 .title {
   margin: 0;
-  font-size: 1.625rem;
+  font-size: 1.5rem;
   line-height: 1.16;
   font-weight: 600;
   letter-spacing: -0.018em;
@@ -45,15 +41,10 @@
 
 /* A sentence the user has to read: t2, never t3. */
 .description {
-  margin: 0.375rem 0 0;
+  margin: 0.3125rem 0 0;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: 0.84375rem;
   line-height: 1.5;
-}
-
-.helpButton {
-  padding-inline: 0;
-  width: 36px;
 }
 
 .icon {
@@ -62,122 +53,335 @@
   height: 14px;
 }
 
-/* "How Yui fits together": three steps in one hairline-split strip. */
-.how {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  flex: 0 0 auto;
-  margin: 0 2rem 0.875rem;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--ov-plane);
-  overflow: hidden;
-}
-
-.howStep {
+/* "Quick call": one card that starts the call at once. */
+.quickCard {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
   padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  transition: background-color var(--dur-hover) var(--ease);
 }
 
-.howStep + .howStep {
+.quickCard:hover:not(:disabled) {
+  background: var(--ov-card-raised);
+}
+
+.quickCard:disabled {
+  opacity: 0.45;
+}
+
+.quickIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--ov-card-raised);
+}
+
+.quickIcon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.quickText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.quickName {
+  font-size: 0.90625rem;
+  font-weight: 600;
+}
+
+.quickMeta {
+  color: var(--muted-foreground);
+  font-size: 0.78125rem;
+}
+
+.quickAction {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* The design's uppercase micro label: t3 is right, it is a label not a sentence. */
+.kicker {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sectionHint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+/* A selected chip inverts: the design's white pill with dark text. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 32px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: default;
+  transition:
+    background-color var(--dur-hover) var(--ease),
+    border-color var(--dur-hover) var(--ease);
+}
+
+.chip:hover {
+  background: var(--ov-quiet);
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--surface-inverse);
+  background: var(--surface-inverse);
+  color: var(--text-inverse);
+}
+
+.chipNew {
+  border-style: dashed;
+  color: var(--muted-foreground);
+}
+
+.chipIcon {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+}
+
+/* "Before you start". */
+.aside {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 380px;
+  min-height: 0;
   border-left: 1px solid var(--ov-line);
+  background: var(--ov-plane);
 }
 
-.howHead {
+.asideBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 1.5rem 1.375rem 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+}
+
+.fieldLabel {
+  margin-bottom: 0.375rem;
+  font-size: 0.78125rem;
+  font-weight: 500;
+}
+
+.select {
+  width: 100%;
+  min-height: 40px;
+}
+
+.fieldHint {
+  margin: 0.3125rem 0 0;
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+/* Where answers run, and why — the design's "Answers: …" card. */
+.answers {
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--ov-line);
+  border-radius: 10px;
+  background: var(--ov-plane);
+}
+
+.answersHead {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.howNumber {
-  display: grid;
-  place-items: center;
+.answersDot {
   flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--ov-quiet);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 600;
+  background: var(--status-warn);
 }
 
-.howTitle {
+.answersDot[data-where="local"] {
+  background: var(--status-success);
+}
+
+.answersLabel {
   flex: 1 1 auto;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  min-width: 0;
+  font-size: 0.84375rem;
+  font-weight: 500;
 }
 
-.howIcon {
-  width: 14px;
-  height: 14px;
-  color: var(--text-tertiary);
-}
-
-.howBody {
-  margin: 0.375rem 0 0;
-  font-size: 0.78125rem;
-  line-height: 1.5;
+.answersWhy {
+  margin: 0.3125rem 0 0;
   color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.45;
 }
 
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: 1.125rem;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  padding: 0 2rem 1.25rem;
+/* A profile that keeps answers on this Mac against a cloud default. */
+.overrideChip {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--status-success-quiet);
+  color: var(--status-success);
+  font-size: 0.6875rem;
+  font-weight: 500;
 }
 
 /* A quick call brings nothing; the dashed edge says "nothing attached". */
 .quickNote {
-  display: flex;
-  align-items: center;
-  gap: 1.125rem;
-  padding: 1.375rem 1.25rem;
-  border: 1px dashed var(--border-strong);
-  border-radius: 14px;
+  padding: 0.625rem 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--card);
 }
 
 .quickNote p {
-  flex: 1 1 auto;
   margin: 0;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
-  line-height: 1.5;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/* A warning before Start: the design's amber alert. */
+.alert {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--status-warn) 35%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--status-warn) 8%, transparent);
+}
+
+.alertIcon {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  color: var(--status-warn);
+}
+
+.alertBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.alertText {
+  margin: 0;
+  color: var(--status-warn);
+  font-size: 0.78125rem;
+  line-height: 1.45;
+}
+
+.alertAction {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  margin-top: 0.5625rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 7px;
+  background: var(--ov-quiet);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: default;
+}
+
+.alertAction:hover {
+  background: var(--ov-hover);
 }
 
 .footer {
   display: flex;
-  align-items: center;
-  gap: 1rem;
+  flex-direction: column;
   flex: 0 0 auto;
-  padding: 0.875rem 1.25rem 0.875rem 2rem;
+  padding: 0.875rem 1.375rem 1.125rem;
   border-top: 1px solid var(--ov-line);
-  background: var(--ov-plane);
 }
 
-.footerSummary {
-  flex: 1 1 auto;
-  min-width: 0;
+.destination {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.45;
 }
 
 .facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.375rem 0.875rem;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.375rem;
+  color: var(--text-tertiary);
+  font-size: 0.71875rem;
 }
 
 .fact {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.3125rem;
+}
+
+.fact .icon {
+  width: 12px;
+  height: 12px;
 }
 
 /* The one fact that is a warning: Yui is visible to screen captures. */
@@ -185,30 +389,15 @@
   color: var(--status-warn);
 }
 
-/* A profile that keeps answers on this Mac against a cloud default. */
-.overrideChip {
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--status-success-quiet);
-  color: var(--status-success);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
 .footerNote,
-.warning,
 .error {
   margin: 0.25rem 0 0;
-  font-size: 0.75rem;
+  font-size: 0.71875rem;
   line-height: 1.4;
 }
 
 .footerNote {
   color: var(--text-tertiary);
-}
-
-.warning {
-  color: var(--status-warn);
 }
 
 /* A failed start — a fault, not guidance. */
@@ -217,11 +406,13 @@
 }
 
 .link {
+  flex: 0 0 auto;
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--ring);
+  color: var(--muted-foreground);
   font: inherit;
+  font-size: 0.75rem;
   cursor: default;
   transition: color var(--dur-hover) var(--ease);
 }
@@ -231,13 +422,17 @@
 }
 
 .startButton {
-  flex: 0 0 auto;
   gap: 0.625rem;
+  width: 100%;
   min-height: 44px;
-  padding: 0 1.125rem 0 0.875rem;
-  border-radius: 12px;
+  margin-top: 0.625rem;
+  border-radius: 11px;
   font-size: 0.9375rem;
   font-weight: 600;
+}
+
+.startButton:not(:disabled) {
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--primary) 80%, transparent);
 }
 
 .startFace {
