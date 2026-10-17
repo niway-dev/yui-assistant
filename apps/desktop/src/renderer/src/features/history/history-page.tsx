@@ -1,18 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
-import { ArrowLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight, FolderInput, Plus, Search } from "lucide-react";
 import {
   digestAwaitsRetry,
+  openCommitmentCount,
   QUICK_CALL_SLUG,
+  type MeetingThread,
   type SessionDigestState,
   type SessionSummary,
 } from "@shared/types";
 import { formatSessionDate, sessionMinutes } from "@renderer/features/home/session-meta";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { ThreadView } from "@renderer/features/thread/thread-view";
+import { AssignDialog } from "@renderer/features/threads/assign-dialog";
+import {
+  orderThreadsByActivity,
+  splitCallsByThread,
+} from "@renderer/features/threads/thread-calls";
+import { ThreadDetail } from "@renderer/features/threads/thread-detail";
+import { useMeetingThreads } from "@renderer/features/threads/use-meeting-threads";
 import { Button } from "@renderer/ui/button";
+import { TextField } from "@renderer/ui/text-field";
 import { YuiFace } from "@renderer/ui/yui-face";
-import { groupSessionsByProfile, type ProfileCalls } from "./group-sessions";
 import styles from "./history.module.css";
 import { useSessionEvents, useSessionHistory } from "./use-session-history";
 
@@ -69,39 +78,51 @@ function digestActionKey(
   return null;
 }
 
-/** What the right pane lists: one profile's calls, or every quick call. */
-type Selection = { kind: "profile"; slug: string } | { kind: "quick" };
+/** What the right pane lists: one thread, or every call in no thread. */
+type Selection = { kind: "thread"; id: string } | { kind: "ungrouped" };
 
 export interface HistoryPageProps {
-  /** A call to open on arrival, with its group. Read once, at mount. */
+  /** A call to open on arrival, with its thread. Read once, at mount. */
   initialSessionId?: string | null;
+  /** "Continue thread": Home, with this thread and its default help preselected. */
+  onContinueThread?: (threadId: string) => void;
 }
 
 /**
- * History, grouped by profile — the layout of Claude Design "App 1 Home v2"'s
- * History screen, with honest names.
+ * History by thread — Claude Design "App 1 Home v2"'s History screen
+ * (ADR-0048, ADR-0050).
  *
- * Left: a search over the calls, each profile that has calls, and one entry
- * for every quick call. Right: the selected group's calls, newest first; a
- * call opens in the same pane to its full record — its summary state and its
+ * Left: a search over calls and threads, every thread with its open
+ * commitments, and "Not in a thread" — an ordinary entry, not an inbox to
+ * clear. Right: a thread's detail (memory, preparation, calls), the calls in
+ * no thread, or one call's full record — its summary state and its
  * conversation, rendered by the same `<ThreadView>` and projection the live
- * view uses, not a second rendering path — with a way back to its group.
+ * view uses — with "Add to thread…".
  *
- * A profile is reusable help, not a story (ADR-0048), so this grouping is
- * not a thread and offers no "Continue thread", no assignment and no thread
- * memory (open commitments, decisions, proposals, preparation). Those wait
- * for the thread entity of
- * `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`.
+ * Membership is only what each session records (`threadId`): nothing is
+ * grouped by profile or matched automatically.
  */
-export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) {
+export function HistoryPage({ initialSessionId = null, onContinueThread }: HistoryPageProps = {}) {
   const t = useTranslations();
   const locale = useLocale();
   const { sessions, loading, refresh } = useSessionHistory();
   const { profiles } = useProfiles();
-  const grouped = useMemo(() => groupSessionsByProfile(sessions, profiles), [sessions, profiles]);
+  const { threads, loading: threadsLoading } = useMeetingThreads();
+  const { byThread, ungrouped } = useMemo(
+    () => splitCallsByThread(sessions, threads),
+    [sessions, threads],
+  );
+  const orderedThreads = useMemo(
+    () => orderThreadsByActivity(threads, byThread),
+    [threads, byThread],
+  );
 
   const [selection, setSelection] = useState<Selection | null>(null);
   const [openCallId, setOpenCallId] = useState<string | null>(initialSessionId);
+  const [assigning, setAssigning] = useState<SessionSummary | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
   const [query, setQuery] = useState("");
   const [generating, setGenerating] = useState(false);
   // The ids a bulk re-digest queued and that have not reported back yet —
@@ -125,31 +146,33 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
     [],
   );
 
-  /** The group a call is listed under. */
-  const groupOf = useCallback(
-    (sessionId: string): Selection => {
-      const group = grouped.profiles.find((candidate) =>
-        candidate.calls.some((call) => call.sessionId === sessionId),
-      );
-      return group ? { kind: "profile", slug: group.slug } : { kind: "quick" };
-    },
-    [grouped],
+  // A thread change can move a call (assignment from this or another
+  // window): re-read the sessions, whose `threadId` is the membership.
+  useEffect(() => window.api.meetingThreads.onChanged(() => void refresh()), [refresh]);
+
+  /** Where a call is listed. */
+  const placeOf = useCallback(
+    (call: SessionSummary): Selection =>
+      call.threadId && byThread.has(call.threadId)
+        ? { kind: "thread", id: call.threadId }
+        : { kind: "ungrouped" },
+    [byThread],
   );
 
-  // First selection, once the sessions are in: the group holding the named
-  // call (opened), else the most recently used profile, else the quick calls.
+  // First selection, once the sessions are in: the place of the named call
+  // (opened), else the most recently active thread, else Not in a thread.
   useEffect(() => {
-    if (selection !== null || sessions.length === 0) return;
+    if (selection !== null || loading || threadsLoading) return;
     const named = initialSessionId
       ? sessions.find((session) => session.sessionId === initialSessionId)
       : undefined;
     if (named) {
-      setSelection(groupOf(named.sessionId));
+      setSelection(placeOf(named));
       return;
     }
-    const first = grouped.profiles[0];
-    setSelection(first ? { kind: "profile", slug: first.slug } : { kind: "quick" });
-  }, [selection, sessions, grouped, initialSessionId, groupOf]);
+    const first = orderedThreads[0];
+    setSelection(first ? { kind: "thread", id: first.id } : { kind: "ungrouped" });
+  }, [selection, loading, threadsLoading, sessions, orderedThreads, initialSessionId, placeOf]);
 
   const awaitingRetryCount = sessions.filter((session) => digestAwaitsRetry(session.digest)).length;
   const bulkRunning = bulkQueue.length > 0;
@@ -172,49 +195,86 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
     void refresh();
   };
 
+  const createThread = async (): Promise<void> => {
+    if (newName.trim() === "") return;
+    const created = await window.api.meetingThreads.create({
+      name: newName,
+      defaultProfileSlug: null,
+    });
+    if (!created.ok) {
+      setNotice(created.error.message);
+      return;
+    }
+    setCreating(false);
+    setNewName("");
+    setNotice(null);
+    setSelection({ kind: "thread", id: created.value.id });
+    setOpenCallId(null);
+  };
+
   const profileName = (slug: string): string =>
-    grouped.profiles.find((group) => group.slug === slug)?.name ?? slug;
-  const callTitle = (call: SessionSummary): string =>
-    call.profileSlug === QUICK_CALL_SLUG
-      ? t("history.quickCallOn", { date: formatSessionDate(locale, call.startedAt) })
-      : t("history.callLabel", {
-          date: formatSessionDate(locale, call.startedAt),
-          time: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(
-            new Date(call.startedAt),
-          ),
-        });
+    slug === QUICK_CALL_SLUG
+      ? t("history.quickCall")
+      : (profiles.find((profile) => profile.slug === slug)?.name ?? slug);
+  const threadName = (threadId: string | null | undefined): string =>
+    (threadId ? threads.find((thread) => thread.id === threadId)?.name : undefined) ??
+    t("threads.notInThread");
+  const callTitle = useCallback(
+    (call: SessionSummary): string =>
+      call.profileSlug === QUICK_CALL_SLUG
+        ? t("history.quickCallOn", { date: formatSessionDate(locale, call.startedAt) })
+        : t("history.callLabel", {
+            date: formatSessionDate(locale, call.startedAt),
+            time: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(
+              new Date(call.startedAt),
+            ),
+          }),
+    [locale, t],
+  );
   const callLength = (call: SessionSummary): string =>
     call.endedAt === null
       ? t("history.callOngoing")
       : t("history.callMinutes", { minutes: sessionMinutes(call.startedAt, call.endedAt) });
-  const groupName = (call: SessionSummary): string =>
-    call.profileSlug === QUICK_CALL_SLUG ? t("history.quickCalls") : profileName(call.profileSlug);
 
-  // A search over what a call is known by today: its group's name and its
-  // date. Transcripts and answers are not searched — they are loaded per call.
+  // A search over what a call and a thread are known by today: thread
+  // names, and a call's title, profile and thread. Transcripts and answers
+  // are not searched — they are loaded per call.
   const needle = query.trim().toLowerCase();
-  const results =
+  const threadResults =
+    needle === ""
+      ? []
+      : orderedThreads.filter((thread) => thread.name.toLowerCase().includes(needle));
+  const callResults =
     needle === ""
       ? []
       : [...sessions]
           .sort((a, b) => b.startedAt - a.startedAt)
-          .filter((call) => `${groupName(call)} ${callTitle(call)}`.toLowerCase().includes(needle));
+          .filter((call) =>
+            `${callTitle(call)} ${profileName(call.profileSlug)} ${call.threadId ? threadName(call.threadId) : ""}`
+              .toLowerCase()
+              .includes(needle),
+          );
 
-  const selectedGroup =
-    selection?.kind === "profile"
-      ? grouped.profiles.find((group) => group.slug === selection.slug)
-      : undefined;
-  const quickSelected = selection?.kind === "quick";
+  const selectedThread =
+    selection?.kind === "thread" ? threads.find((thread) => thread.id === selection.id) : undefined;
+  const ungroupedSelected = selection?.kind === "ungrouped";
   const openCall = openCallId
     ? sessions.find((session) => session.sessionId === openCallId)
     : undefined;
 
   const openFromList = (call: SessionSummary): void => {
-    setSelection(groupOf(call.sessionId));
+    setSelection(placeOf(call));
     setOpenCallId(call.sessionId);
+    setNotice(null);
   };
 
-  if (loading && sessions.length === 0) {
+  const selectThread = (threadId: string): void => {
+    setSelection({ kind: "thread", id: threadId });
+    setOpenCallId(null);
+    setNotice(null);
+  };
+
+  if (loading && sessions.length === 0 && threads.length === 0) {
     return (
       <div className={styles.page}>
         <p className={styles.loadingHint}>
@@ -225,13 +285,13 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
     );
   }
 
-  const callRow = (call: SessionSummary, showGroup: boolean) => (
+  const callRow = (call: SessionSummary) => (
     <li key={call.sessionId}>
       <button type="button" className={styles.callRow} onClick={() => openFromList(call)}>
         <span className={styles.callText}>
           <span className={styles.callTitle}>{callTitle(call)}</span>
           <span className={styles.callMeta}>
-            {showGroup ? `${groupName(call)} · ${callLength(call)}` : callLength(call)}
+            {`${profileName(call.profileSlug)} · ${callLength(call)}`}
           </span>
         </span>
         <span className={styles.badge} data-status={call.digest.status}>
@@ -241,6 +301,8 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
       </button>
     </li>
   );
+
+  const callCounts = new Map([...byThread].map(([id, calls]) => [id, calls.length]));
 
   return (
     <div className={styles.page}>
@@ -263,30 +325,45 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
                 : t("history.redigestFailedButton", { count: awaitingRetryCount })}
             </Button>
           )}
-          {sessions.length > 0 && (
+          {(sessions.length > 0 || threads.length > 0) && (
             <label className={styles.search}>
               <Search className={styles.searchIcon} aria-hidden="true" />
               <input
                 type="search"
                 value={query}
-                placeholder={t("history.searchPlaceholder")}
-                aria-label={t("history.searchPlaceholder")}
+                placeholder={t("threads.searchPlaceholder")}
+                aria-label={t("threads.searchPlaceholder")}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
           )}
         </div>
 
-        {sessions.length === 0 ? (
-          <p className={styles.hint}>{t("history.empty")}</p>
-        ) : needle !== "" ? (
+        {needle !== "" ? (
           <div className={styles.groupList}>
-            <h2 className={styles.kicker}>{t("history.results", { count: results.length })}</h2>
-            {results.length === 0 ? (
-              <p className={styles.hint}>{t("history.noResults")}</p>
+            <h2 className={styles.kicker}>
+              {t("history.results", { count: threadResults.length + callResults.length })}
+            </h2>
+            {threadResults.length + callResults.length === 0 ? (
+              <p className={styles.hint}>{t("threads.noResults")}</p>
             ) : (
               <ul className={styles.rows}>
-                {results.map((call) => (
+                {threadResults.map((thread) => (
+                  <li key={thread.id}>
+                    <button
+                      type="button"
+                      className={styles.row}
+                      onClick={() => {
+                        selectThread(thread.id);
+                        setQuery("");
+                      }}
+                    >
+                      <span className={styles.rowName}>{thread.name}</span>
+                      <span className={styles.rowMeta}>{t("threads.threadResult")}</span>
+                    </button>
+                  </li>
+                ))}
+                {callResults.map((call) => (
                   <li key={call.sessionId}>
                     <button
                       type="button"
@@ -297,7 +374,9 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
                       }}
                     >
                       <span className={styles.rowName}>{callTitle(call)}</span>
-                      <span className={styles.rowMeta}>{groupName(call)}</span>
+                      <span className={styles.rowMeta}>
+                        {`${profileName(call.profileSlug)} · ${threadName(call.threadId)}`}
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -306,117 +385,175 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
           </div>
         ) : (
           <div className={styles.groupList}>
-            {grouped.profiles.length > 0 && (
-              <>
-                <h2 className={styles.kicker}>{t("history.byProfile")}</h2>
-                <ul className={styles.rows}>
-                  {grouped.profiles.map((group) => (
-                    <li key={group.slug}>
-                      <ProfileRow
-                        group={group}
-                        selected={selectedGroup?.slug === group.slug}
-                        onSelect={() => {
-                          setSelection({ kind: "profile", slug: group.slug });
-                          setOpenCallId(null);
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {grouped.quickCalls.length > 0 && (
+            <div className={styles.kickerRow}>
+              <h2 className={styles.kicker}>{t("threads.threads")}</h2>
               <button
                 type="button"
-                className={`${styles.row} ${styles.quickRow}`}
-                aria-pressed={quickSelected}
-                onClick={() => {
-                  setSelection({ kind: "quick" });
-                  setOpenCallId(null);
-                }}
+                className={styles.kickerAction}
+                aria-label={t("threads.newThread")}
+                onClick={() => setCreating(true)}
               >
-                <span className={styles.rowHead}>
-                  <span className={styles.rowName}>{t("history.quickCalls")}</span>
-                  <span className={styles.count}>{grouped.quickCalls.length}</span>
-                </span>
-                <span className={styles.rowMeta}>{t("history.quickCallNote")}</span>
+                <Plus aria-hidden="true" />
               </button>
+            </div>
+            {creating && (
+              <div className={styles.newThread}>
+                <TextField
+                  aria-label={t("threads.newThreadName")}
+                  placeholder={t("threads.newThreadName")}
+                  value={newName}
+                  autoFocus
+                  onChange={(event) => setNewName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void createThread();
+                    if (event.key === "Escape") {
+                      setCreating(false);
+                      setNewName("");
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={newName.trim() === ""}
+                  onClick={() => void createThread()}
+                >
+                  {t("threads.create")}
+                </Button>
+              </div>
             )}
+            {orderedThreads.length === 0 && !creating && (
+              <p className={styles.hint}>{t("threads.noThreadsYet")}</p>
+            )}
+            <ul className={styles.rows}>
+              {orderedThreads.map((thread) => (
+                <li key={thread.id}>
+                  <ThreadRow
+                    thread={thread}
+                    callCount={callCounts.get(thread.id) ?? 0}
+                    selected={selectedThread?.id === thread.id}
+                    onSelect={() => selectThread(thread.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className={`${styles.row} ${styles.quickRow}`}
+              aria-pressed={ungroupedSelected}
+              onClick={() => {
+                setSelection({ kind: "ungrouped" });
+                setOpenCallId(null);
+                setNotice(null);
+              }}
+            >
+              <span className={styles.rowHead}>
+                <span className={styles.rowName}>{t("threads.notInThread")}</span>
+                <span className={styles.count}>{ungrouped.length}</span>
+              </span>
+              <span className={styles.rowMeta}>{t("threads.notInThreadNote")}</span>
+            </button>
           </div>
         )}
       </nav>
 
       <section className={styles.detail} aria-label={t("history.calls")}>
+        {notice && (
+          <p className={styles.notice} role="status">
+            {notice}
+          </p>
+        )}
         {openCall ? (
           <CallDetail
             call={openCall}
             title={callTitle(openCall)}
-            meta={`${formatSessionDate(locale, openCall.startedAt)} · ${callLength(openCall)} · ${groupName(openCall)}`}
-            backLabel={groupName(openCall)}
+            meta={`${formatSessionDate(locale, openCall.startedAt)} · ${callLength(openCall)} · ${profileName(openCall.profileSlug)} · ${threadName(openCall.threadId)}`}
+            backLabel={
+              placeOf(openCall).kind === "thread"
+                ? threadName(openCall.threadId)
+                : t("threads.notInThread")
+            }
             onBack={() => {
-              setSelection(groupOf(openCall.sessionId));
+              setSelection(placeOf(openCall));
               setOpenCallId(null);
+              setNotice(null);
             }}
             busy={generating || bulkQueue.includes(openCall.sessionId)}
             onGenerateDigest={() => void handleGenerateDigest(openCall.sessionId)}
+            onAssign={() => setAssigning(openCall)}
           />
-        ) : selectedGroup ? (
+        ) : selectedThread ? (
+          <ThreadDetail
+            key={selectedThread.id}
+            thread={selectedThread}
+            calls={byThread.get(selectedThread.id) ?? []}
+            profiles={profiles}
+            quickHelpName={t("history.quickCall")}
+            callTitle={callTitle}
+            renderCall={callRow}
+            onOpenCall={(sessionId) => {
+              setOpenCallId(sessionId);
+              setNotice(null);
+            }}
+            onContinue={() => onContinueThread?.(selectedThread.id)}
+          />
+        ) : ungroupedSelected ? (
           <>
             <header className={styles.detailHeader}>
-              <h2 className={styles.detailTitle}>{selectedGroup.name}</h2>
-              <p className={styles.detailMeta}>
-                {t("history.profileMeta", {
-                  count: selectedGroup.calls.length,
-                  date: formatSessionDate(locale, selectedGroup.since),
-                })}
+              <h2 className={styles.detailTitle}>{t("threads.notInThread")}</h2>
+              <p className={styles.detailDescription}>{t("threads.notInThreadDescription")}</p>
+            </header>
+            {ungrouped.length === 0 ? (
+              <p className={styles.hint}>
+                {sessions.length === 0 ? t("history.empty") : t("threads.everyCallInThread")}
               </p>
-              {!selectedGroup.exists && (
-                <p className={styles.hint}>{t("history.profileDeleted")}</p>
-              )}
-            </header>
-            <h3 className={styles.detailKicker}>{t("history.calls")}</h3>
-            <ul className={styles.callList}>
-              {selectedGroup.calls.map((call) => callRow(call, false))}
-            </ul>
-          </>
-        ) : quickSelected && grouped.quickCalls.length > 0 ? (
-          <>
-            <header className={styles.detailHeader}>
-              <h2 className={styles.detailTitle}>{t("history.quickCalls")}</h2>
-              <p className={styles.detailDescription}>{t("history.quickCallsDescription")}</p>
-            </header>
-            <ul className={styles.callList}>
-              {grouped.quickCalls.map((call) => callRow(call, false))}
-            </ul>
+            ) : (
+              <ul className={styles.callList}>{ungrouped.map((call) => callRow(call))}</ul>
+            )}
           </>
         ) : null}
       </section>
+
+      {assigning && (
+        <AssignDialog
+          call={assigning}
+          threads={orderedThreads}
+          callCounts={callCounts}
+          onClose={() => setAssigning(null)}
+          onAssigned={(threadId) => {
+            setAssigning(null);
+            setSelection(threadId ? { kind: "thread", id: threadId } : { kind: "ungrouped" });
+            setNotice(threadId ? t("threads.callAdded") : t("threads.callRemoved"));
+            void refresh();
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function ProfileRow({
-  group,
+function ThreadRow({
+  thread,
+  callCount,
   selected,
   onSelect,
 }: {
-  group: ProfileCalls;
+  thread: MeetingThread;
+  callCount: number;
   selected: boolean;
   onSelect: () => void;
 }) {
   const t = useTranslations();
-  const toRetry = group.calls.filter((call) => digestAwaitsRetry(call.digest)).length;
+  const open = openCommitmentCount(thread);
   return (
     <button type="button" className={styles.row} aria-pressed={selected} onClick={onSelect}>
       <span className={styles.rowHead}>
-        <span className={styles.rowName}>{group.name}</span>
-        {toRetry > 0 && (
-          <span className={styles.attention}>{t("history.toRetry", { count: toRetry })}</span>
+        <span className={styles.rowName}>{thread.name}</span>
+        {open > 0 && (
+          <span className={styles.attention}>{t("threads.openCount", { count: open })}</span>
         )}
       </span>
-      <span className={styles.rowMeta}>
-        {t("history.callCount", { count: group.calls.length })}
-      </span>
+      <span className={styles.rowMeta}>{t("threads.callCount", { count: callCount })}</span>
     </button>
   );
 }
@@ -430,6 +567,7 @@ function CallDetail({
   onBack,
   busy,
   onGenerateDigest,
+  onAssign,
 }: {
   call: SessionSummary;
   title: string;
@@ -438,6 +576,7 @@ function CallDetail({
   onBack: () => void;
   busy: boolean;
   onGenerateDigest: () => void;
+  onAssign: () => void;
 }) {
   const t = useTranslations();
   const { events, loading } = useSessionEvents(call.sessionId);
@@ -449,10 +588,25 @@ function CallDetail({
         <ArrowLeft className={styles.backIcon} aria-hidden="true" />
         {backLabel}
       </button>
-      <header className={styles.detailHeader}>
-        <h2 className={styles.detailTitle}>{title}</h2>
-        <p className={styles.detailMeta}>{meta}</p>
+      <header className={`${styles.detailHeader} ${styles.callHeader}`}>
+        <div>
+          <h2 className={styles.detailTitle}>{title}</h2>
+          <p className={styles.detailMeta}>{meta}</p>
+        </div>
+        {call.endedAt !== null && (
+          <Button type="button" variant="secondary" onClick={onAssign}>
+            <FolderInput className={styles.buttonIcon} aria-hidden="true" />
+            {call.threadId ? t("threads.moveCall") : t("threads.addToThread")}
+          </Button>
+        )}
       </header>
+
+      {call.preparation && (
+        <div className={styles.preparationCard}>
+          <h3 className={styles.cardKicker}>{t("threads.preparationMoved")}</h3>
+          <p className={styles.preparationText}>{call.preparation}</p>
+        </div>
+      )}
 
       <div className={styles.summaryCard} data-failed={failed || undefined}>
         <div className={styles.summaryHead}>

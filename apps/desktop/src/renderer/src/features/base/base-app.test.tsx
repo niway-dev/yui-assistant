@@ -121,15 +121,47 @@ describe("BaseApp", () => {
     expect(navItemFor("Home")).not.toHaveAttribute("aria-current");
   });
 
-  it("History lists calls by profile, and offers no way back as a thread", async () => {
+  it("History puts calls stored before threads under Not in a thread, never grouped by profile", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: PROFILES, sessionHistory: SESSIONS });
     renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
 
     await user.click(navItemFor("History"));
     const groups = await screen.findByRole("navigation", { name: "History" });
-    expect(within(groups).getByRole("button", { name: /^Alice/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Continue thread" })).not.toBeInTheDocument();
+    expect(
+      within(groups).getByRole("button", {
+        name: new RegExp(`^Not in a thread\\s*${SESSIONS.length}`),
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(within(groups).queryByRole("button", { name: /^Alice/ })).not.toBeInTheDocument();
+  });
+
+  it("Continue thread in History opens Home with that thread and its default help", async () => {
+    const user = userEvent.setup();
+    installFakeApi({
+      profiles: PROFILES,
+      sessionHistory: SESSIONS,
+      meetingThreads: [
+        {
+          id: "t-acme",
+          name: "Acme renewal",
+          defaultProfileSlug: "alice",
+          preparation: "",
+          commitments: [],
+          decisions: [],
+          proposals: [],
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+    });
+    renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
+
+    await user.click(navItemFor("History"));
+    await user.click(await screen.findByRole("button", { name: "Continue thread" }));
+
+    expect(navItemFor("Home")).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(screen.getByLabelText("Thread")).toHaveValue("t-acme"));
   });
 
   it("Home's 'Add a key' opens Settings on the Gemini key row, input focused", async () => {

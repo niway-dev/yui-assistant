@@ -83,11 +83,20 @@ between profiles:
 
 The design's explicit Save / Discard buttons are not used: the editor
 autosaves (D30, below), so there is nothing to save or discard; its "Unsaved
-changes" badge is the header pill while an edit is pending. Its "Default
-thread" select (a slot is reserved above the model row), "Answers preference"
-segmented control (Default / This Mac / Cloud) and the "Default help for: …"
-footer line are **Planned, not built** (threads and
-per-profile execution preferences, spec
+changes" badge is the header pill while an edit is pending.
+
+**"Default thread — optional"** (`features/threads/default-thread-field.tsx`),
+above the model row: a select with "Not in a thread" and every thread, and
+"Preselected when starting from this profile. You can change it before
+starting." It is a launch shortcut, never membership: it moves no call, Quick
+call ignores it, and an explicitly continued thread wins over it (spec §2). It
+saves the moment it changes, through `meeting-threads:set-profile-default`,
+into `meeting-threads/profile-default-threads.json` — not the profile's own
+folder (ADR-0050). A shortcut whose thread no longer exists reads as none.
+
+The design's "Answers preference" segmented control (Default / This Mac /
+Cloud) and the "Default help for: …" footer line are **Planned, not built**
+(per-profile execution preferences, spec
 `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`). Not verified
 live: this layout has been checked by unit tests only, not in the running app.
 
@@ -157,11 +166,12 @@ What a profile means at request time:
 
 ## Planned, not built
 
-ADR-0042 to ADR-0045 (spec `docs/specs/2026-10-16-meeting-threads-design.md`)
-would split a profile into a **meeting thread** (memory) and an **assistant
-style** (instructions), add in-call notes and a reviewed memory, and migrate
-existing profiles explicitly. None of it has code; the Profiles page described
-above is what ships.
+ADR-0048 (spec `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`)
+keeps a profile as reusable help and gives continuity to **threads**. Threads,
+session membership and their hand-kept memory ship (ADR-0050; History, see
+"Ending a session"). Still planned: the profile's legacy `history.md` becoming
+read-only and leaving every prompt (spec §10) — today the digest still appends
+to it and Ask still reads it — and Ask reading a thread's memory instead.
 
 ## Platform notes
 

@@ -1,6 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { CurrentSession, SessionDigestFinishedPayload, SessionSettings } from "@shared/types";
+import type {
+  CurrentSession,
+  SessionDigestFinishedPayload,
+  SessionLaunch,
+  SessionSettings,
+} from "@shared/types";
 
 export interface DigestStatusEvent {
   sessionId: string;
@@ -14,8 +19,8 @@ export interface UseSessionResult {
   loading: boolean;
   /** The most recent digest status seen this window's lifetime, if any — a lightweight, honest "what just happened" indicator, not a durable history (the History view is that). */
   lastDigestStatus: DigestStatusEvent | null;
-  /** `settings` omitted → main uses the global defaults (spec "Per-session settings versus defaults"). */
-  start: (profileSlug: string, settings?: SessionSettings) => Promise<void>;
+  /** `settings` omitted → main uses the global defaults (spec "Per-session settings versus defaults"). `launch` names the meeting thread, if any (ADR-0050). */
+  start: (profileSlug: string, settings?: SessionSettings, launch?: SessionLaunch) => Promise<void>;
   /** Resolves the instant the close IPC round-trips (real, not simulated) — the digest itself continues in the background; `lastDigestStatus` reports its progress. */
   close: () => Promise<void>;
   error: string | null;
@@ -79,7 +84,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const start = useCallback(
-    async (profileSlug: string, settings?: SessionSettings): Promise<void> => {
+    async (
+      profileSlug: string,
+      settings?: SessionSettings,
+      launch?: SessionLaunch,
+    ): Promise<void> => {
       setError(null);
       try {
         // No re-read here: `start()` only returns the new `sessionId`, and
@@ -89,7 +98,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // before this IPC call resolves, and the subscription above sets
         // `currentSession`. A second re-fetch here would just be a race with
         // that broadcast for no benefit.
-        await window.api.session.start(profileSlug, settings);
+        await (launch
+          ? window.api.session.start(profileSlug, settings, launch)
+          : window.api.session.start(profileSlug, settings));
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : String(caught));
       }

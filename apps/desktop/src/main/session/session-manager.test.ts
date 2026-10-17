@@ -100,6 +100,7 @@ describe("resolveEffectiveReasoningMode (I2, task-5-review.md)", () => {
   function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
     return {
       sessionId: "s1",
+      threadId: null,
       profileSlug: "acme",
       startedAt: 0,
       settings: { ...DEFAULTS, reasoningMode },
@@ -173,6 +174,7 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
   function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
     return {
       sessionId: "session-b",
+      threadId: null,
       profileSlug: "session-b-profile",
       startedAt: 0,
       settings: { ...DEFAULTS, reasoningMode },
@@ -537,6 +539,23 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     });
     await manager.startSession("p");
     expect(manager.getCurrentSession()?.settings).toEqual(DEFAULTS);
+    expect(manager.getCurrentSession()?.threadId).toBeNull();
+  });
+
+  it("records the thread and the moved preparation in the session's first write (ADR-0050)", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+    });
+    const { sessionId } = await manager.startSession("p", undefined, {
+      threadId: "t-acme",
+      preparation: "Ask about the budget",
+    });
+    expect(manager.getCurrentSession()?.threadId).toBe("t-acme");
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata).toMatchObject({ threadId: "t-acme", preparation: "Ask about the budget" });
   });
 });
 

@@ -9,6 +9,7 @@ import {
   type AskRequest,
   type AskStreamEvent,
   type CaptureStateReport,
+  type CreateMeetingThreadInput,
   type CreateProfileInput,
   type CurrentSession,
   type DeleteProfileInput,
@@ -36,11 +37,13 @@ import {
   type SessionChecklistSnapshot,
   type SessionDigestFinishedPayload,
   type SessionEvent,
+  type SessionLaunch,
   type SessionSettings,
   type SessionWindowLayout,
   type ShortcutAction,
   type ShortcutSettings,
   type SubmittedSegment,
+  type ThreadEdit,
   type TranscriptionEngineState,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
@@ -254,8 +257,8 @@ const api: DesktopApi = {
   },
   session: {
     getCurrent: () => ipcRenderer.invoke(IPC_CHANNELS.sessionGetCurrent),
-    start: (profileSlug: string, settings?: SessionSettings) =>
-      ipcRenderer.invoke(IPC_CHANNELS.sessionStart, profileSlug, settings),
+    start: (profileSlug: string, settings?: SessionSettings, launch?: SessionLaunch) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionStart, profileSlug, settings, launch),
     close: () => ipcRenderer.invoke(IPC_CHANNELS.sessionClose),
     onDigestStarted: (listener: (sessionId: string) => void) => {
       const handler = (_event: unknown, sessionId: string): void => listener(sessionId);
@@ -347,6 +350,23 @@ const api: DesktopApi = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.railPopoverClosed, handler);
     },
     openSoundSettings: () => ipcRenderer.invoke(IPC_CHANNELS.railPopoverOpenSoundSettings),
+  },
+  meetingThreads: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.meetingThreadsList),
+    create: (input: CreateMeetingThreadInput) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingThreadsCreate, input),
+    edit: (threadId: string, edit: ThreadEdit) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingThreadsEdit, threadId, edit),
+    assignSession: (sessionId: string, threadId: string | null) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingThreadsAssignSession, sessionId, threadId),
+    getProfileDefaults: () => ipcRenderer.invoke(IPC_CHANNELS.meetingThreadsGetProfileDefaults),
+    setProfileDefault: (profileSlug: string, threadId: string | null) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingThreadsSetProfileDefault, profileSlug, threadId),
+    onChanged: (listener: () => void) => {
+      const handler = (): void => listener();
+      ipcRenderer.on(IPC_CHANNELS.meetingThreadsChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.meetingThreadsChanged, handler);
+    },
   },
   checklist: {
     get: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.checklistGet, sessionId),

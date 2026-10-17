@@ -36,8 +36,10 @@ import { createSessionDisplay, effectiveCaptureDisplayId } from "./capture/sessi
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerLlmModelsIpc } from "./ipc/llm-models.ipc";
 import { registerLogIpc } from "./ipc/log.ipc";
+import { registerMeetingThreadsIpc } from "./ipc/meeting-threads.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { SessionChecklistStore } from "./checklist/session-checklist-store";
+import { MeetingThreadStore } from "./meeting-threads/meeting-thread-store";
 import { registerChecklistIpc } from "./ipc/checklist.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
 import { registerRailPopoverIpc } from "./ipc/rail-popover.ipc";
@@ -446,6 +448,15 @@ async function bootstrap(): Promise<void> {
     store: new SessionChecklistStore({ sessionsRoot, profilesRoot }),
     broadcast: broadcastToAllWindows,
   });
+
+  // Meeting threads (ADR-0048, ADR-0050): one JSON file per thread under
+  // `meeting-threads/`, membership on each session's own `session.json`.
+  const meetingThreads = new MeetingThreadStore({
+    threadsRoot: join(userData, "meeting-threads"),
+    sessionsRoot,
+    currentSessionId: () => sessionManager.getCurrentSessionId(),
+  });
+  registerMeetingThreadsIpc({ store: meetingThreads, broadcast: broadcastToAllWindows });
 
   // The language-model counterpart (Phase 11 Task 5, extended by roadmap §1
   // with in-app downloads) — `llm-models.ipc.ts`'s own doc comment explains
@@ -870,6 +881,11 @@ async function bootstrap(): Promise<void> {
   registerSessionIpc({
     sessionsRoot,
     sessionManager,
+    threads: {
+      readPreparation: (threadId) => meetingThreads.readPreparation(threadId),
+      clearPreparation: (threadId, moved) => meetingThreads.clearPreparation(threadId, moved),
+      onChanged: () => broadcastToAllWindows(IPC_CHANNELS.meetingThreadsChanged, undefined),
+    },
     onStarted: (sessionId) => {
       // Seat the rail and dock the panel before either is shown, so neither
       // appears at a position left over from a previous layout.

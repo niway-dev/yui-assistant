@@ -16,6 +16,7 @@ import { NoteEditor } from "./note-editor";
 import { SaveStatus } from "./save-status";
 import { useAutosaveRegion } from "./use-autosave-region";
 import styles from "./profiles.module.css";
+import { DefaultThreadField } from "@renderer/features/threads/default-thread-field";
 
 export interface ProfileEditorProps {
   slug: string;
@@ -307,7 +308,8 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
             </p>
           </section>
 
-          {/* Slot: the profile's "Default thread" field (threads work) sits here, above the answers row. */}
+          <DefaultThreadField slug={slug} />
+
           <div className={styles.answersGrid}>
             <div className={styles.field}>
               <label className={styles.label} htmlFor="profile-model">

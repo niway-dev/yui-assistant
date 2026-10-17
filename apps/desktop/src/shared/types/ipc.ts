@@ -305,6 +305,21 @@ export const IPC_CHANNELS = {
   checklistAdd: "checklist:add",
   /** main -> all windows, broadcast with the whole list after any change, whoever made it. */
   checklistChanged: "checklist:changed",
+  /**
+   * Meeting threads (ADR-0050). Named `meeting-threads:*` because `thread:*`
+   * is the live session's event log. Every mutation answers a
+   * `MeetingThreadResult` instead of throwing, and is followed by a
+   * `meeting-threads:changed` broadcast so Home and History stay in step.
+   */
+  meetingThreadsList: "meeting-threads:list",
+  meetingThreadsCreate: "meeting-threads:create",
+  meetingThreadsEdit: "meeting-threads:edit",
+  /** renderer -> main: put a stored session in a thread, move it, or take it out (`null`). */
+  meetingThreadsAssignSession: "meeting-threads:assign-session",
+  meetingThreadsGetProfileDefaults: "meeting-threads:get-profile-defaults",
+  meetingThreadsSetProfileDefault: "meeting-threads:set-profile-default",
+  /** main -> all windows: a thread, a profile shortcut or a session's membership changed. No payload; listeners re-read. */
+  meetingThreadsChanged: "meeting-threads:changed",
   /** renderer -> main: bring the base app forward without ending the session. */
   appShowBase: "app:show-base",
   /**

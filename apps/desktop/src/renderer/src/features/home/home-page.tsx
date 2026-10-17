@@ -29,6 +29,17 @@ import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { usePermissionStatuses } from "@renderer/features/onboarding/use-permission-statuses";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { useSession } from "@renderer/features/session/session-context";
+import { RecentThreads } from "@renderer/features/threads/recent-threads";
+import {
+  orderThreadsByActivity,
+  splitCallsByThread,
+} from "@renderer/features/threads/thread-calls";
+import {
+  NO_THREAD,
+  ThreadLaunchField,
+  type ThreadChoice,
+} from "@renderer/features/threads/thread-launch-field";
+import { useMeetingThreads } from "@renderer/features/threads/use-meeting-threads";
 import { Button } from "@renderer/ui/button";
 import { Select } from "@renderer/ui/select";
 import { YuiFace } from "@renderer/ui/yui-face";
@@ -48,6 +59,8 @@ export interface HomePageProps {
   onOpenProfiles: (options?: { create?: boolean }) => void;
   /** "Fix in setup", beside a Start that is not ready: the setup wizard, opened as a replay (Settings' "Run setup again"). */
   onOpenSetup: () => void;
+  /** History's "Continue thread": preselect this thread and its default help. Applied once per `nonce`. */
+  launchRequest?: { threadId: string; nonce: number } | null;
 }
 
 /** The Help select's value for the quick call: not a profile slug. */
@@ -83,9 +96,10 @@ const CLOUD_PROVIDER_KEYS = {
  */
 export function HomePage({
   onOpenSettings,
-  onOpenHistory: _onOpenHistory,
+  onOpenHistory,
   onOpenProfiles,
   onOpenSetup,
+  launchRequest = null,
 }: HomePageProps) {
   const t = useTranslations();
   const locale = useLocale();
@@ -100,6 +114,14 @@ export function HomePage({
   const { captureVisible } = useCaptureVisibility();
   const [refusal, setRefusal] = useState<string | null>(null);
   const draft = useSessionDraft();
+  // Meeting threads (ADR-0050): the Thread field, Recent threads, and the
+  // profile shortcuts. `threadExplicit` is set once the person chose a thread
+  // (the select, Continue): from then on picking another help keeps the
+  // destination (spec §2 rule 1); until then a profile's default thread
+  // follows the profile.
+  const { threads, profileDefaults } = useMeetingThreads();
+  const [threadChoice, setThreadChoice] = useState<ThreadChoice>(NO_THREAD);
+  const [threadExplicit, setThreadExplicit] = useState(false);
 
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   const [bring, setBring] = useState<BringSnapshot | null>(null);
@@ -165,6 +187,43 @@ export function HomePage({
 
   const lastUsed = useMemo(() => lastUsedByProfile(sessions), [sessions]);
   const orderedProfiles = useMemo(() => orderByRecent(profiles, lastUsed), [profiles, lastUsed]);
+  const { byThread } = useMemo(() => splitCallsByThread(sessions, threads), [sessions, threads]);
+  const recentThreads = useMemo(
+    () => orderThreadsByActivity(threads, byThread),
+    [threads, byThread],
+  );
+  const profileNameOf = useCallback(
+    (slug: string | null): string =>
+      profiles.find((profile) => profile.slug === slug)?.name ?? t("home.quickCall"),
+    [profiles, t],
+  );
+
+  /** Continue thread: the thread as destination, its default help preselected. */
+  const continueThread = useCallback(
+    (threadId: string): void => {
+      const thread = threads.find((candidate) => candidate.id === threadId);
+      if (!thread) return;
+      const help = thread.defaultProfileSlug;
+      if (help && profiles.some((profile) => profile.slug === help)) {
+        setQuickPicked(false);
+        setProfileSlug(help);
+      } else {
+        setQuickPicked(true);
+      }
+      setThreadChoice({ kind: "existing", threadId });
+      setThreadExplicit(true);
+    },
+    [threads, profiles, setProfileSlug],
+  );
+
+  // History's Continue thread lands here once the threads are loaded.
+  const [appliedLaunch, setAppliedLaunch] = useState<number | null>(null);
+  useEffect(() => {
+    if (!launchRequest || appliedLaunch === launchRequest.nonce) return;
+    if (!threads.some((thread) => thread.id === launchRequest.threadId)) return;
+    continueThread(launchRequest.threadId);
+    setAppliedLaunch(launchRequest.nonce);
+  }, [launchRequest, appliedLaunch, threads, continueThread]);
 
   const selectedProfile = isQuick
     ? undefined
@@ -249,7 +308,10 @@ export function HomePage({
   })();
 
   const ready = !profilesLoading && !starting && startBlockedKey === null;
-  const canStart = ready && (isQuick || !!draft.profileSlug);
+  const canStart =
+    ready &&
+    (isQuick || !!draft.profileSlug) &&
+    !(threadChoice.kind === "new" && threadChoice.name.trim() === "");
 
   /**
    * Starts the call with the current selection, or — `asQuick` — as a quick
@@ -279,10 +341,31 @@ export function HomePage({
           }
           slug = QUICK_CALL_SLUG;
         }
-        await start(slug, {
-          ...draft.settings,
-          captureDisplayId: effectiveDisplayId || null,
-        });
+        // The quick call card is General help and no thread, whatever is
+        // selected (spec §2). Otherwise the Thread field decides; a new
+        // thread is created now, remembering this help as its default.
+        let threadId: string | null = null;
+        if (!asQuick && threadChoice.kind === "existing") threadId = threadChoice.threadId;
+        if (!asQuick && threadChoice.kind === "new") {
+          const created = await window.api.meetingThreads.create({
+            name: threadChoice.name,
+            defaultProfileSlug: quick ? null : slug,
+          });
+          if (!created.ok) {
+            setRefusal(created.error.message);
+            return;
+          }
+          threadId = created.value.id;
+          setThreadChoice({ kind: "existing", threadId });
+        }
+        await start(
+          slug,
+          {
+            ...draft.settings,
+            captureDisplayId: effectiveDisplayId || null,
+          },
+          threadId ? { threadId } : undefined,
+        );
       } finally {
         setStarting(false);
       }
@@ -296,6 +379,7 @@ export function HomePage({
       isQuick,
       start,
       t,
+      threadChoice,
     ],
   );
 
@@ -312,6 +396,12 @@ export function HomePage({
   }, [handleStart]);
 
   const selectProfile = (next: string): void => {
+    // Until a thread was chosen, the profile's default thread (a shortcut)
+    // follows the help; after, the destination stays put (spec §2 rule 1).
+    if (!threadExplicit) {
+      const shortcut = next === QUICK_SELECTION ? undefined : profileDefaults[next];
+      setThreadChoice(shortcut ? { kind: "existing", threadId: shortcut } : NO_THREAD);
+    }
     if (next === QUICK_SELECTION) {
       setQuickPicked(true);
       return;
@@ -351,7 +441,14 @@ export function HomePage({
           <span className={styles.quickAction}>{t("home.quickCallStartNow")}</span>
         </button>
 
-        {/* Slot: "Recent threads" (threads work) sits here, between the quick call and the profile chips, as in the design. */}
+        <RecentThreads
+          threads={recentThreads}
+          callCount={(threadId) => byThread.get(threadId)?.length ?? 0}
+          profileName={profileNameOf}
+          onContinue={(thread) => continueThread(thread.id)}
+          onOpenHistory={() => onOpenHistory()}
+        />
+
         <section className={styles.section} aria-labelledby="home-profiles-heading">
           <h2 id="home-profiles-heading" className={styles.kicker}>
             {t("home.startWithProfile")}
@@ -413,6 +510,18 @@ export function HomePage({
             </Select>
             <p className={styles.fieldHint}>{helpHint}</p>
           </div>
+
+          <ThreadLaunchField
+            threads={recentThreads}
+            value={threadChoice}
+            helpSlug={isQuick ? null : draft.profileSlug}
+            profileName={profileNameOf}
+            disabled={profilesLoading}
+            onChange={(next) => {
+              setThreadChoice(next);
+              setThreadExplicit(next.kind !== "none");
+            }}
+          />
 
           <div className={styles.answers}>
             <div className={styles.answersHead}>
@@ -482,8 +591,15 @@ export function HomePage({
 
         <footer className={styles.footer}>
           <p className={styles.destination}>
-            {t("home.destination", {
+            {t("threads.destination", {
               help: helpName,
+              thread:
+                threadChoice.kind === "existing"
+                  ? (threads.find((thread) => thread.id === threadChoice.threadId)?.name ??
+                    t("threads.notInThread"))
+                  : threadChoice.kind === "new"
+                    ? threadChoice.name.trim() || t("threads.newThread")
+                    : t("threads.notInThread"),
               answers: answersLocal ? t("home.answersShortLocal") : t("home.answersShortCloud"),
             })}
           </p>

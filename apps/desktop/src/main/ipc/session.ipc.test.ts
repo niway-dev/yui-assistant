@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   createSession,
+  readSessionMetadata,
   updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
 import { BrowserWindow, ipcMain } from "electron";
@@ -385,5 +386,77 @@ describe("registerSessionIpc", () => {
       localReasoningModelId: "qwen3.5-4b-instruct",
     });
     expect(result.sessionId).toBeTypeOf("string");
+  });
+});
+
+describe("registerSessionIpc — starting in a meeting thread (ADR-0050)", () => {
+  function fakeThreads(drafts: Record<string, string>, options: { clearFails?: boolean } = {}) {
+    const changed: number[] = [];
+    return {
+      changed,
+      drafts,
+      threads: {
+        readPreparation: async (threadId: string) => drafts[threadId] ?? null,
+        clearPreparation: async (threadId: string, moved: string) => {
+          if (options.clearFails) throw new Error("disk full");
+          if (drafts[threadId] !== moved) return false;
+          drafts[threadId] = "";
+          return true;
+        },
+        onChanged: () => changed.push(1),
+      },
+    };
+  }
+
+  it("records the thread, moves the preparation into the session, then clears the draft", async () => {
+    const sessionManager = makeManager();
+    const fake = fakeThreads({ "t-acme": "Ask about the budget" });
+    registerSessionIpc({ sessionsRoot, sessionManager, threads: fake.threads });
+
+    const { sessionId } = await invoke<{ sessionId: string }>(
+      IPC_CHANNELS.sessionStart,
+      "sales",
+      DEFAULTS,
+      { threadId: "t-acme" },
+    );
+
+    expect(sessionManager.getCurrentSession()?.threadId).toBe("t-acme");
+    expect(await readSessionMetadata(sessionsRoot, sessionId)).toMatchObject({
+      threadId: "t-acme",
+      preparation: "Ask about the budget",
+    });
+    expect(fake.drafts["t-acme"]).toBe("");
+    expect(fake.changed).toHaveLength(1);
+  });
+
+  it("keeps the draft when clearing it fails — the session still holds its copy", async () => {
+    const sessionManager = makeManager();
+    const fake = fakeThreads({ "t-acme": "Budget" }, { clearFails: true });
+    registerSessionIpc({ sessionsRoot, sessionManager, threads: fake.threads });
+    await invoke(IPC_CHANNELS.sessionStart, "sales", DEFAULTS, { threadId: "t-acme" });
+    expect(fake.drafts["t-acme"]).toBe("Budget");
+  });
+
+  it("refuses a thread that does not exist, and starts no session", async () => {
+    const sessionManager = makeManager();
+    registerSessionIpc({ sessionsRoot, sessionManager, threads: fakeThreads({}).threads });
+    await expect(
+      invoke(IPC_CHANNELS.sessionStart, "sales", DEFAULTS, { threadId: "t-gone" }),
+    ).rejects.toThrow(/no longer exists/);
+    expect(sessionManager.isSessionActive()).toBe(false);
+  });
+
+  it("starts a session in no thread when the launch says null", async () => {
+    const sessionManager = makeManager();
+    registerSessionIpc({ sessionsRoot, sessionManager, threads: fakeThreads({}).threads });
+    await invoke(IPC_CHANNELS.sessionStart, "sales", DEFAULTS, { threadId: null });
+    expect(sessionManager.getCurrentSession()?.threadId).toBeNull();
+  });
+
+  it("rejects a malformed launch", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await expect(
+      invoke(IPC_CHANNELS.sessionStart, "sales", DEFAULTS, { threadId: 42 }),
+    ).rejects.toThrow(/SessionLaunch/);
   });
 });

@@ -46,6 +46,8 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
   /** Set when Home sent the person to Profiles to create one; cleared by any other navigation. */
   const [profilesCreate, setProfilesCreate] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  /** History's "Continue thread": the thread Home preselects. A new nonce per request. */
+  const [homeLaunch, setHomeLaunch] = useState<{ threadId: string; nonce: number } | null>(null);
   const { profiles, refresh: refreshProfiles } = useProfiles();
   const { sessions } = useSessionHistory();
   // The setup wizard finished with a destination: Home, with its new profile
@@ -78,6 +80,11 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
     setHistorySessionId(sessionId ?? null);
     setPage("history");
   }, []);
+  const continueThread = useCallback((threadId: string) => {
+    setHomeLaunch((previous) => ({ threadId, nonce: (previous?.nonce ?? 0) + 1 }));
+    setHistorySessionId(null);
+    setPage("home");
+  }, []);
 
   return (
     <div className={styles.grid}>
@@ -98,9 +105,10 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
             onOpenHistory={openHistory}
             onOpenProfiles={openProfiles}
             onOpenSetup={onReplayOnboarding}
+            launchRequest={homeLaunch}
           />
         ) : page === "history" ? (
-          <HistoryPage initialSessionId={historySessionId} />
+          <HistoryPage initialSessionId={historySessionId} onContinueThread={continueThread} />
         ) : page === "profiles" ? (
           <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
         ) : (

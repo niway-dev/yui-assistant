@@ -3,6 +3,8 @@ import type { SessionEvent } from "@invisible-assistant/overlay-core/session-con
 import { BrowserWindow, ipcMain } from "electron";
 import {
   IPC_CHANNELS,
+  isMeetingThreadId,
+  isSessionLaunch,
   isSessionSettings,
   llmCatalogEntry,
   type CurrentSession,
@@ -29,6 +31,18 @@ export interface RegisterSessionIpcOptions {
   transcriptionModeAvailable?: (mode: TranscriptionMode) => boolean;
   /** The mode a session started without settings inherits — checked the same way. */
   defaultTranscriptionMode?: () => TranscriptionMode;
+  /**
+   * The meeting-thread store's preparation hand-over (ADR-0050). A start
+   * with a thread reads the draft (`null`: no such thread, refused), writes
+   * it into the new session, and only then clears it — so a failed start
+   * never loses it. Absent: a launch with a thread is refused.
+   */
+  threads?: {
+    readPreparation: (threadId: string) => Promise<string | null>;
+    clearPreparation: (threadId: string, moved: string) => Promise<boolean>;
+    /** Fired after a draft moved, so every window re-reads its threads. */
+    onChanged: () => void;
+  };
 }
 
 /**
@@ -78,6 +92,7 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       _event,
       rawProfileSlug: unknown,
       rawSettings: unknown,
+      rawLaunch: unknown,
     ): Promise<{ sessionId: string }> => {
       if (typeof rawProfileSlug !== "string" || rawProfileSlug.length === 0) {
         throw new Error("session:start expects a non-empty profile slug");
@@ -114,7 +129,35 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       // ADR-0025 removed the only engine that offered a choice of checkpoint,
       // so there is no catalog to check against. `SessionSettings` still
       // carries the field because sessions recorded before then have one.
-      const result = await sessionManager.startSession(rawProfileSlug, rawSettings);
+      if (rawLaunch !== undefined && !isSessionLaunch(rawLaunch)) {
+        throw new Error("session:start expects a SessionLaunch object or nothing");
+      }
+      const threadId = rawLaunch?.threadId ?? null;
+      let preparation = "";
+      if (threadId !== null) {
+        if (!isMeetingThreadId(threadId) || !options.threads) {
+          throw new Error("session:start refused: unknown thread");
+        }
+        const draft = await options.threads.readPreparation(threadId);
+        if (draft === null) throw new Error("session:start refused: that thread no longer exists");
+        preparation = draft;
+      }
+      const result = await sessionManager.startSession(rawProfileSlug, rawSettings, {
+        threadId,
+        ...(preparation.trim() !== "" ? { preparation } : {}),
+      });
+      // The session (and its copy of the draft) is on disk: only now may the
+      // thread's draft go. A failure here leaves the draft in both places,
+      // which loses nothing.
+      if (threadId !== null && preparation.trim() !== "" && options.threads) {
+        try {
+          if (await options.threads.clearPreparation(threadId, preparation)) {
+            options.threads.onChanged();
+          }
+        } catch {
+          // Kept in the thread; the session already holds its copy.
+        }
+      }
       options.onStarted?.(result.sessionId);
       broadcast(IPC_CHANNELS.sessionChanged, sessionManager.getCurrentSession());
       return result;

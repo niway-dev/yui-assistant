@@ -69,6 +69,18 @@ export interface SessionMetadata {
   /** Opaque per-session settings; the app validates them on read. Absent on sessions written before this field existed. */
   settings?: Record<string, unknown>;
   digest: SessionDigestState;
+  /**
+   * The meeting thread this session belongs to (ADR-0048, ADR-0050): zero or
+   * one, by construction — a single field cannot name two. Absent or `null`
+   * means "Not in a thread", which is what every session written before
+   * threads existed reads as, with no migration rewrite.
+   */
+  threadId?: string | null;
+  /**
+   * The thread's preparation draft, moved into this session once at Start
+   * (spec §5, §12). Absent when there was none.
+   */
+  preparation?: string;
 }
 
 export type SessionSummary = SessionMetadata;
@@ -123,6 +135,10 @@ export interface CreateSessionInput {
   sessionId?: string;
   /** Opaque per-session settings; the app validates them on read. Absent on sessions written before this field existed. */
   settings?: Record<string, unknown>;
+  /** The meeting thread the session starts in; omitted or `null` for none. */
+  threadId?: string | null;
+  /** The thread preparation moved into this session at Start, written in the same initial write as the rest of the metadata. */
+  preparation?: string;
 }
 
 export interface SessionHandle {
@@ -144,6 +160,8 @@ export async function createSession(
     endedAt: null,
     ...(input.settings ? { settings: input.settings } : {}),
     digest: initialDigestState(),
+    ...(input.threadId ? { threadId: input.threadId } : {}),
+    ...(input.preparation ? { preparation: input.preparation } : {}),
   };
 
   await mkdir(sessionDir(sessionsRoot, sessionId), { recursive: true });
@@ -317,6 +335,22 @@ export async function listSessions(sessionsRoot: string): Promise<SessionSummary
 
   summaries.sort((a, b) => b.startedAt - a.startedAt);
   return summaries;
+}
+
+/**
+ * Moves a session into a meeting thread, or out of every thread with `null`
+ * (ADR-0050). One atomic write of `session.json`; nothing else of the
+ * session — date, profile, settings, digest — changes.
+ */
+export async function setSessionThread(
+  sessionsRoot: string,
+  sessionId: string,
+  threadId: string | null,
+): Promise<SessionMetadata> {
+  return updateSessionMetadata(sessionsRoot, sessionId, (current) => {
+    const { threadId: _previous, ...rest } = current;
+    return threadId === null ? rest : { ...rest, threadId };
+  });
 }
 
 /** Regenerates `transcript.md` on demand from the real event log — exposed directly so a caller (e.g. a "re-render transcript" action) never has to duplicate `closeSession`'s own derivation logic. Safe to call on an open or closed session alike. */

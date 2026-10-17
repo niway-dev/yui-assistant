@@ -19,6 +19,7 @@ describe("useSession", () => {
         transcriptionMode: "local-parakeet",
         reasoningMode: "gemini",
       },
+      threadId: null,
     });
   });
 
@@ -58,6 +59,7 @@ describe("useSession", () => {
         sessionId: "s2",
         profileSlug: "p",
         startedAt: 1,
+        threadId: null,
         settings: state.defaultSessionSettings,
       }),
     );

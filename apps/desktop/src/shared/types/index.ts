@@ -127,7 +127,12 @@ export type {
   AskStreamEvent,
   ProviderStreamEvent,
 } from "./ask";
-export { digestAwaitsRetry, isSessionSettings, readSessionSettings } from "./session";
+export {
+  digestAwaitsRetry,
+  isSessionLaunch,
+  isSessionSettings,
+  readSessionSettings,
+} from "./session";
 export type {
   CurrentSession,
   DigestRunOutcome,
@@ -135,6 +140,7 @@ export type {
   RedigestFailedResult,
   SessionDigestFinishedPayload,
   SessionDigestState,
+  SessionLaunch,
   SessionSettings,
   SessionSummary,
 } from "./session";
@@ -206,3 +212,33 @@ export type {
 } from "./transcription";
 export type { AskPendingDecision } from "./ask";
 export type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from "./recap";
+export {
+  MEETING_THREAD_ERROR_KINDS,
+  THREAD_ITEM_KINDS,
+  THREAD_ITEM_TEXT_MAX_LENGTH,
+  THREAD_MAX_ITEMS,
+  THREAD_NAME_MAX_LENGTH,
+  THREAD_PREPARATION_MAX_LENGTH,
+  applyThreadEdit,
+  isCreateMeetingThreadInput,
+  isMeetingThreadId,
+  isThreadEdit,
+  newMeetingThread,
+  normalizeThreadText,
+  openCommitmentCount,
+  sanitizeMeetingThread,
+  threadCitesSession,
+} from "./meeting-threads";
+export type {
+  CreateMeetingThreadInput,
+  MeetingThread,
+  MeetingThreadError,
+  MeetingThreadErrorKind,
+  MeetingThreadResult,
+  ProfileDefaultThreads,
+  ThreadCommitment,
+  ThreadDecision,
+  ThreadEdit,
+  ThreadItemKind,
+  ThreadProposal,
+} from "./meeting-threads";

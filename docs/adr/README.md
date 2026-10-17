@@ -63,5 +63,6 @@ Last checked against `main`: 2026-10-16.
 | [0045](0045-notes-stay-with-the-session-memory-changes-only-through-review.md) | Notes stay with the session; memory changes through review | Memory        | Proposed; clarified by 0048                          |
 | [0046](0046-website-accounts-on-better-auth-and-neon.md)                       | Website accounts on better-auth and Neon                   | Web           | In force (billing out of scope)                      |
 | [0047](0047-overlay-windows-drop-the-os-glass-material.md)                     | Overlay and main windows drop the OS glass material        | UI            | In force                                             |
-| [0048](0048-profiles-are-reusable-help-threads-own-continuity.md)              | Profiles are reusable help; threads own continuity         | Memory        | Accepted direction; not implemented                  |
+| [0048](0048-profiles-are-reusable-help-threads-own-continuity.md)              | Profiles are reusable help; threads own continuity         | Memory        | Accepted; threads partly implemented (0050)          |
 | [0049](0049-three-global-shortcuts.md)                                         | Three global shortcuts; the rest removed until needed      | UI            | In force                                             |
+| [0050](0050-meeting-thread-storage-and-membership.md)                          | Meeting thread storage and session membership              | Memory        | In force on `feat/meeting-threads`                   |

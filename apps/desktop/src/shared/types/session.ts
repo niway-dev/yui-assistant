@@ -82,6 +82,23 @@ export interface CurrentSession {
   /** Epoch ms; the widget's timer counts from here. */
   startedAt: number;
   settings: SessionSettings;
+  /** The meeting thread this session records (ADR-0050); `null` for "Not in a thread". */
+  threadId: string | null;
+}
+
+/**
+ * Where a new session goes, beside its profile and settings (spec §2): the
+ * thread it continues, or `null`. Omitted by older callers, which is the same
+ * as `null`.
+ */
+export interface SessionLaunch {
+  threadId: string | null;
+}
+
+export function isSessionLaunch(value: unknown): value is SessionLaunch {
+  if (typeof value !== "object" || value === null) return false;
+  const threadId = (value as Record<string, unknown>).threadId;
+  return threadId === null || typeof threadId === "string";
 }
 
 /**

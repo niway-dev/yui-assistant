@@ -69,6 +69,11 @@ pane scrolls on its own; Start's footer stays put.
   dark text). A dashed "New profile" chip opens Profiles with the create form.
   With no profiles the section says "No profiles yet. A profile is help you
   reuse for a kind of call." and the chip reads "Create your first profile".
+- **"Recent threads"** (`features/threads/recent-threads.tsx`), between the
+  quick call and the chips, only when a thread exists: up to four, most recent
+  activity first, each with its name, "\{n\} calls · \{n\} open · default help
+  \{profile\}" and **"Continue"**, which selects the thread in the Thread field
+  and its default help in Help. "All history" opens History.
 
 The initial selection is the first profile in the loaded list until the person
 picks one (`use-session-draft.ts`, `touchedRef`); a later list refresh never
@@ -84,6 +89,18 @@ named profile or the quick call.
   stay on this Mac", "Answers with \{model\} on this Mac" (the profile names a
   local catalog model) or "Uses your defaults", followed by " · Last call
   \{date\}" once the profile has a call.
+- **"Thread"** (`features/threads/thread-launch-field.tsx`) — a select with
+  "Not in a thread" (the default), every thread, and "New thread", which shows a
+  "Thread name" field ("Only a name is needed. More can come later."); Start
+  stays disabled until it has a name. When the chosen help is not the thread's
+  usual one: "This thread usually uses \{profile\}. Destination stays
+  \{thread\}." A preparation draft waiting in the thread is shown in a dashed
+  box, "Moves into this call at Start, and leaves the thread." Choosing a
+  profile (chip or Help) preselects that profile's **default thread** (set in
+  Profiles), or Not in a thread — until a thread was chosen explicitly (this
+  select, Continue, or History's "Continue thread"); from then on changing
+  Help keeps the thread (spec §2 rule 1). Picking "Quick call" in Help never
+  applies a shortcut.
 - **Answers card** — a dot (green for this Mac, amber for the cloud), "Answers
   on this Mac · \{model\}" or "Answers in cloud · \{provider\}", and a "Change in
   Settings" link that opens Settings. Under it, why: "This profile is
@@ -102,8 +119,9 @@ named profile or the quick call.
   - **"Reference material"** — the file names in the profile's `context/`;
     "No reference material." when empty.
   - **"Left open · \{date\}"** — items carried from the thread being continued.
-    **Not drawn**: it needs threads and reviewed thread memory (ADR-0048),
-    which do not exist. The component draws the section only when it is given
+    **Not drawn**: threads and their commitments exist (ADR-0050), but carrying
+    one into a session's checklist ("Bring to this call", "Addressed in this
+    call") is not built. The component draws the section only when it is given
     items; an empty one would claim nothing was left open.
 - With the quick call selected, a dashed note replaces the panel: "No profile:
   no instructions, reference material or checklist. Yui listens and answers
@@ -120,7 +138,8 @@ named profile or the quick call.
 
 ### Footer — what the call runs with, and Start
 
-- "Help: \{profile or Quick call\} · Answers: On this Mac / Cloud".
+- "Help: \{profile or Quick call\} · Thread: \{thread, the new name, or Not in a
+  thread\} · Answers: On this Mac / Cloud".
 - Facts, read from the stored settings: audio ("Mic + call audio", "Mic only",
   "Call audio only"), the display the session opens on (or "Primary display"),
   and "Hidden from screen captures" — or "Visible to screen captures" with a
@@ -136,13 +155,13 @@ named profile or the quick call.
   "⌘⏎". ⌘⏎ (Ctrl+Enter) anywhere on Home presses it; it is window-local, not a
   global shortcut.
 
-**Planned, not built.** The design's "Recent threads" list, the "Thread"
-select with "New thread", carried commitments under "Bring to this call",
-"Preparation for next call", a per-call "Change" of where answers run, and a
-blocked local-only call with "Download model" all need the thread entity and
-session-level restrictions of spec
-`docs/specs/2026-10-16-profiles-threads-and-session-launch.md` (ADR-0048). Not verified live: this layout has been checked by unit tests only,
-not in the running app.
+**Planned, not built.** Carried commitments under "Bring to this call", a
+per-call "Change" of where answers run, a "Local only" thread restriction, and
+a blocked local-only call with "Download model" need the reviewed-memory
+carry-over and session-level restrictions of spec
+`docs/specs/2026-10-16-profiles-threads-and-session-launch.md` (ADR-0048). Not
+verified live: this layout, Recent threads and the Thread field have been
+checked by unit tests only, not in the running app.
 
 ## Starting a session
 
@@ -154,9 +173,18 @@ session-context.tsx`) → `session:start` (`main/ipc/session.ipc.ts`).
    engine present. Unknown reads as "Checking…", never as ready. Main refuses
    `gemini-live` too, and an unknown `localReasoningModelId`.
 2. Quick call: `profiles.create({ name: "Quick call" })`; an existing one
-   (`collision`) is exactly what is wanted.
-3. Main creates `sessions/<id>/` with `session.json` holding `profileSlug`,
-   `startedAt` and the frozen `settings` (`SessionManager.startSession`).
+   (`collision`) is exactly what is wanted. The **Quick call card** always
+   starts with no thread, whatever the Thread field holds. Otherwise "New
+   thread" is created first (`meeting-threads:create`, with the chosen help as
+   its default; a quick-call help gives none), and the thread's id goes to
+   `session.start(slug, settings, { threadId })`.
+3. With a thread, main reads its preparation draft (a thread that no longer
+   exists refuses the start). Main creates `sessions/<id>/` with `session.json`
+   holding `profileSlug`, `startedAt`, the frozen `settings`, `threadId` and the
+   moved `preparation` in that one first write (`SessionManager.startSession`).
+   Only after the session is on disk is the draft cleared from the thread — and
+   only if it is still exactly the text that moved; a failed clear leaves it in
+   both places rather than losing it (ADR-0050).
    The id is the ISO start time with `:`/`.` replaced by `-` plus a random
    token.
 4. `onStarted`: the rail is seated and the panel docked before either shows,
@@ -174,7 +202,8 @@ Home is hidden then, so this is a guard, not a path.
 | Reads                                                                                                                                                 | Writes                                                  |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `profiles.list()`, `profiles.get(slug)` for the bring panel                                                                                           | `profiles.create` for the quick call's reserved profile |
-| `session.listHistory()` for recency and each profile's last call                                                                                      | `session.start(slug, settings)`                         |
+| `session.listHistory()` for recency, each profile's last call and each thread's calls                                                                 | `session.start(slug, settings, launch?)`                |
+| `meetingThreads.list()`, `meetingThreads.getProfileDefaults()`                                                                                        | `meetingThreads.create` for "New thread"                |
 | `settings` (stored defaults), `permissions.check()`, `transcription.engines()`, `llmModels.list()`, `credentials.*HasKey()`, `capture.listDisplays()` |                                                         |
 
 ## States
