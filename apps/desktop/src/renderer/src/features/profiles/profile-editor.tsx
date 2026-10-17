@@ -339,6 +339,9 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
               )}
             </div>
 
+            {/* Hidden until confidential profiles are a supported product promise:
+                the owner dropped that work for now. The field still round-trips
+                through the document region, so restoring the switch is enough.
             <label className={styles.switchField}>
               <input
                 type="checkbox"
@@ -353,6 +356,7 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
                 <span className={styles.fieldHint}>{t("profiles.confidentialHint")}</span>
               </span>
             </label>
+            */}
           </div>
         </div>
       </div>

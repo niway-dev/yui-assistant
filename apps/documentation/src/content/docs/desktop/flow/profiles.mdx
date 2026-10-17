@@ -69,13 +69,14 @@ between profiles:
    new item is written as `- item`. Under it: "One item per line. Each call starts from its own copy; ticking
    during a call never edits this." (true: a session's checklist is seeded
    into its own `checklist.json`, `main/checklist/session-checklist-store.ts`).
-5. Side by side: **"Model override"** (text, placeholder "Use the app
+5. **"Model override"** (text, placeholder "Use the app
    default"; a value that is neither a known local catalog id nor a
    `gemini-*`/`gpt-*`/`claude-*` id shows "This doesn't match a local
    reasoning model id — fine if it names a Gemini model, but check for a typo
-   if you meant local reasoning.") and a switch **"Confidential — never send
-   this profile to the cloud"** ("Answers stay on this Mac, whatever your
-   default says.").
+   if you meant local reasoning."). The **"Confidential"** switch is hidden
+   from the editor for now (confidential profiles are not a supported promise
+   yet); a profile whose `profile.md` already says `confidential: true` keeps
+   that behaviour, but it can no longer be turned on or off here.
 6. **Footer**, fixed under the editor: "Changes save as you type." and
    **"Delete profile"** (danger) → confirm "Delete this profile?" / "\{name\} and
    everything in its folder — notes, checklist, history — will be removed. This

@@ -54,7 +54,6 @@ describe("ProfilesPage", () => {
       within(list).getByRole("button", { name: /^Weekly.*Uses your defaults/ }),
     ).toBeInTheDocument();
     expect(await screen.findByDisplayValue("Interview")).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: /Confidential/ })).toBeChecked();
   });
 
   it("'New' in the list pane opens the create form", async () => {
