@@ -19,6 +19,7 @@ describe("useSession", () => {
         transcriptionMode: "local-parakeet",
         reasoningMode: "gemini",
       },
+      threadId: null,
     });
   });
 

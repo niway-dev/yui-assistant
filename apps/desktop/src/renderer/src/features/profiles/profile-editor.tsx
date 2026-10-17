@@ -15,6 +15,7 @@ import { NoteEditor } from "./note-editor";
 import { SaveStatus } from "./save-status";
 import { useAutosaveRegion } from "./use-autosave-region";
 import styles from "./profiles.module.css";
+import { DefaultThreadField } from "@renderer/features/threads/default-thread-field";
 
 export interface ProfileEditorProps {
   slug: string;
@@ -292,6 +293,8 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
               {t("profiles.checklistDescription")}
             </p>
           </section>
+
+          <DefaultThreadField slug={slug} />
 
           <div className={styles.answersGrid}>
             <div className={styles.field}>

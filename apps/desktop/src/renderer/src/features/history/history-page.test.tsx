@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { SessionSummary } from "@shared/types";
+import type { MeetingThread, SessionSummary } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { HistoryPage } from "./history-page";
@@ -47,13 +47,29 @@ const PENDING_SESSION: SessionSummary = {
   digest: { status: "pending", attempts: 1 },
 };
 
-/** Selects a profile's group in the left pane, then opens its newest call. */
+/** Selects "Not in a thread" in the left pane, then opens the newest call made with `profile`. */
 async function openCall(user: ReturnType<typeof userEvent.setup>, profile: string): Promise<void> {
   const nav = await screen.findByRole("navigation", { name: "History" });
-  await user.click(within(nav).getByRole("button", { name: new RegExp(`^${profile}`) }));
+  await user.click(within(nav).getByRole("button", { name: /^Not in a thread/ }));
   const detail = screen.getByRole("region", { name: "Calls" });
-  const [newest] = await within(detail).findAllByRole("button", { name: /min|in progress/ });
+  const escaped = profile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const [newest] = await within(detail).findAllByRole("button", {
+    name: new RegExp(`${escaped} · (\\d+ min|in progress)`),
+  });
   await user.click(newest!);
+}
+
+function thread(overrides: Partial<MeetingThread> & { id: string; name: string }): MeetingThread {
+  return {
+    defaultProfileSlug: null,
+    preparation: "",
+    commitments: [],
+    decisions: [],
+    proposals: [],
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides,
+  };
 }
 
 describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the live view)", () => {
@@ -64,31 +80,24 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     expect(await screen.findByText(/no sessions yet/i)).toBeInTheDocument();
   });
 
-  it("groups calls by profile, opens the most recent, and badges each call's digest", async () => {
-    const user = userEvent.setup();
+  it("puts every call stored before threads under Not in a thread, never grouped by profile, and badges each digest", async () => {
     installFakeApi({ sessionHistory: [COMPLETE_SESSION, FAILED_SESSION] });
     renderWithProviders(<HistoryPage />);
 
-    const threads = await screen.findByRole("navigation", { name: "History" });
-    expect(within(threads).getByRole("heading", { name: "By profile" })).toBeInTheDocument();
-    expect(within(threads).getByRole("button", { name: /^interview/ })).toBeInTheDocument();
-    // The failed call's group says it has one to retry, before it is opened.
+    const nav = await screen.findByRole("navigation", { name: "History" });
     await waitFor(() =>
-      expect(within(threads).getByRole("button", { name: /^meeting.*1 to retry/ })).toHaveAttribute(
+      expect(within(nav).getByRole("button", { name: /^Not in a thread\s*2/ })).toHaveAttribute(
         "aria-pressed",
         "true",
       ),
     );
-    expect(screen.getByRole("heading", { name: "meeting" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("button", { name: /^interview/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Not in a thread" })).toBeInTheDocument();
     expect(screen.getByText("Summary failed")).toBeInTheDocument();
-
-    await user.click(within(threads).getByRole("button", { name: /^interview/ }));
-    expect(screen.getByRole("heading", { name: "interview" })).toBeInTheDocument();
     expect(screen.getByText("Summarized")).toBeInTheDocument();
   });
 
-  it("puts quick calls in one 'Quick calls' entry, apart from every profile, listing them on the right", async () => {
-    const user = userEvent.setup();
+  it("lists quick calls with the other calls in no thread, titled as quick calls", async () => {
     installFakeApi({
       sessionHistory: [
         COMPLETE_SESSION,
@@ -98,15 +107,10 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     });
     renderWithProviders(<HistoryPage />);
 
-    const threads = await screen.findByRole("navigation", { name: "History" });
-    const quick = within(threads).getByRole("button", { name: /^Quick calls\s*2/ });
-    expect(within(threads).queryByRole("button", { name: /^quick-call/ })).not.toBeInTheDocument();
-
-    await user.click(quick);
-    expect(quick).toHaveAttribute("aria-pressed", "true");
-    const detail = screen.getByRole("region", { name: "Calls" });
-    expect(within(detail).getByRole("heading", { name: "Quick calls" })).toBeInTheDocument();
-    expect(within(detail).getAllByRole("button", { name: /^Quick call · / })).toHaveLength(2);
+    const detail = await screen.findByRole("region", { name: "Calls" });
+    expect(await within(detail).findAllByRole("button", { name: /^Quick call · / })).toHaveLength(
+      2,
+    );
   });
 
   it("lists a profile's calls newest first, named by when they happened", async () => {
@@ -127,7 +131,7 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     expect(calls[1]).toHaveTextContent("2 min");
   });
 
-  it("opens a call in place, and goes back to its group", async () => {
+  it("opens a call in place, and goes back to where it is listed", async () => {
     const user = userEvent.setup();
     installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
     renderWithProviders(<HistoryPage />);
@@ -136,9 +140,10 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Summary" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "interview" }));
+    const detail = screen.getByRole("region", { name: "Calls" });
+    await user.click(within(detail).getByRole("button", { name: "Not in a thread" }));
     expect(screen.queryByTestId("thread-view")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Calls" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Not in a thread" })).toBeInTheDocument();
   });
 
   it("opens the call Home named, straight away", async () => {
@@ -146,29 +151,27 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     renderWithProviders(<HistoryPage initialSessionId="s1" />);
 
     expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "interview" })).toBeInTheDocument();
   });
 
-  it("searches calls by profile name and opens a result", async () => {
+  it("searches calls and threads, and opens a result", async () => {
     const user = userEvent.setup();
-    installFakeApi({ sessionHistory: [COMPLETE_SESSION, FAILED_SESSION] });
+    installFakeApi({
+      sessionHistory: [COMPLETE_SESSION, { ...FAILED_SESSION, threadId: "t-acme" }],
+      meetingThreads: [thread({ id: "t-acme", name: "Acme renewal" })],
+    });
     renderWithProviders(<HistoryPage />);
 
-    await user.type(await screen.findByRole("searchbox", { name: "Search calls" }), "interv");
+    const search = await screen.findByRole("searchbox", { name: "Search calls and threads" });
+    await user.type(search, "acme");
     const nav = screen.getByRole("navigation", { name: "History" });
+    // The thread itself, and the call that is in it.
+    expect(within(nav).getByRole("heading", { name: "Results · 2" })).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, "interv");
     expect(within(nav).getByRole("heading", { name: "Results · 1" })).toBeInTheDocument();
-    await user.click(within(nav).getByRole("button", { name: /interview$/ }));
-
+    await user.click(within(nav).getByRole("button", { name: /interview/ }));
     expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
-    expect(within(nav).getByRole("heading", { name: "By profile" })).toBeInTheDocument();
-  });
-
-  it("offers no thread actions, and keeps a deleted profile's calls", async () => {
-    installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
-    renderWithProviders(<HistoryPage />);
-
-    expect(await screen.findByText(/This profile was deleted/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /thread/i })).not.toBeInTheDocument();
   });
 
   it("selecting a session renders its real events through the SAME ThreadView/projection the live view uses", async () => {
@@ -326,5 +329,226 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
 
     await openCall(user, "interview");
     expect(screen.queryByText(/last attempt failed/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("HistoryPage — meeting threads (ADR-0048, ADR-0050)", () => {
+  const ACME = thread({
+    id: "t-acme",
+    name: "Acme renewal",
+    defaultProfileSlug: "interview",
+    commitments: [
+      {
+        id: "c1",
+        text: "Send the proposal",
+        sourceSessionId: "s1",
+        createdAt: 1,
+        status: "open",
+      },
+    ],
+    decisions: [
+      { id: "d1", text: "Pilot extended", sourceSessionId: null, createdAt: 1, origin: "manual" },
+    ],
+    proposals: [
+      { id: "p1", text: "A two-year term is on the table", sourceSessionId: null, createdAt: 1 },
+    ],
+  });
+
+  it("lists threads with their open commitments, beside Not in a thread, and opens the most recent", async () => {
+    installFakeApi({
+      sessionHistory: [{ ...COMPLETE_SESSION, threadId: "t-acme" }, FAILED_SESSION],
+      meetingThreads: [ACME],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    const nav = await screen.findByRole("navigation", { name: "History" });
+    await waitFor(() =>
+      expect(
+        within(nav).getByRole("button", { name: /^Acme renewal\s*1 open\s*1 call/ }),
+      ).toHaveAttribute("aria-pressed", "true"),
+    );
+    expect(within(nav).getByRole("button", { name: /^Not in a thread\s*1/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Acme renewal/ })).toBeInTheDocument();
+    expect(screen.getByText("1 call · default help interview · 1 open")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Open commitments" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Decisions · reviewed" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Proposals · pending review" })).toBeInTheDocument();
+    // A proposal is never shown as a decision.
+    const decisions = screen.getByRole("region", { name: "Decisions · reviewed" });
+    expect(within(decisions).queryByText(/two-year term/)).not.toBeInTheDocument();
+  });
+
+  it("Continue thread hands the thread to Home", async () => {
+    const user = userEvent.setup();
+    const continued: string[] = [];
+    installFakeApi({ sessionHistory: [], meetingThreads: [ACME] });
+    renderWithProviders(<HistoryPage onContinueThread={(id) => continued.push(id)} />);
+
+    await user.click(await screen.findByRole("button", { name: "Continue thread" }));
+    expect(continued).toEqual(["t-acme"]);
+  });
+
+  it("adds a call in no thread to a thread, keeping its record, without touching thread memory", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ sessionHistory: [COMPLETE_SESSION], meetingThreads: [ACME] });
+    renderWithProviders(<HistoryPage />);
+
+    await openCall(user, "interview");
+    await user.click(await screen.findByRole("button", { name: "Add to thread…" }));
+    const dialog = screen.getByRole("dialog", { name: "Add to thread" });
+    await user.click(within(dialog).getByRole("radio", { name: /Acme renewal/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Add to Acme renewal" }));
+
+    await waitFor(() =>
+      expect(state.sessionHistory[0]).toEqual({ ...COMPLETE_SESSION, threadId: "t-acme" }),
+    );
+    expect(
+      await screen.findByText("Call added. Thread memory has not changed."),
+    ).toBeInTheDocument();
+    expect(state.meetingThreads[0]).toEqual(ACME);
+  });
+
+  it("creates a new thread from Add to thread, remembering the call's help as its default", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    await openCall(user, "interview");
+    await user.click(await screen.findByRole("button", { name: "Add to thread…" }));
+    const dialog = screen.getByRole("dialog", { name: "Add to thread" });
+    await user.type(within(dialog).getByRole("textbox", { name: "New thread name" }), "Beacon");
+    await user.click(within(dialog).getByRole("button", { name: "Add to thread" }));
+
+    await waitFor(() => expect(state.meetingThreads).toHaveLength(1));
+    expect(state.meetingThreads[0]).toMatchObject({
+      name: "Beacon",
+      defaultProfileSlug: "interview",
+    });
+    expect(state.sessionHistory[0]?.threadId).toBe(state.meetingThreads[0]?.id);
+  });
+
+  it("keeps a call in its thread while that thread's memory cites it, and says why", async () => {
+    const user = userEvent.setup();
+    installFakeApi({
+      sessionHistory: [{ ...COMPLETE_SESSION, threadId: "t-acme" }],
+      meetingThreads: [ACME],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByRole("button", { name: /min/ }));
+    await user.click(await screen.findByRole("button", { name: "Move…" }));
+    const dialog = screen.getByRole("dialog", { name: "Move to another thread" });
+    await user.click(within(dialog).getByRole("radio", { name: "Not in a thread" }));
+    await user.click(within(dialog).getByRole("button", { name: "Remove from thread" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/source/);
+  });
+
+  it("Resolve closes a commitment as a manual edit, and Undo reopens it", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ sessionHistory: [], meetingThreads: [ACME] });
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Resolve" }));
+    expect(await screen.findByText(/Resolved “Send the proposal”/)).toBeInTheDocument();
+    expect(screen.getByText("Nothing open.")).toBeInTheDocument();
+    expect(state.meetingThreads[0]?.commitments[0]).toMatchObject({ status: "resolved" });
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(state.meetingThreads[0]?.commitments[0]?.status).toBe("open"));
+    expect(await screen.findByText("Send the proposal")).toBeInTheDocument();
+  });
+
+  it("accepting a proposal makes it a decision; dismissing removes only the proposal", async () => {
+    const user = userEvent.setup();
+    const second = { id: "p2", text: "Pilot until March", sourceSessionId: null, createdAt: 1 };
+    const state = installFakeApi({
+      sessionHistory: [],
+      meetingThreads: [{ ...ACME, proposals: [...ACME.proposals, second] }],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Accept “A two-year term is on the table” as a decision",
+      }),
+    );
+    const decisions = screen.getByRole("region", { name: "Decisions · reviewed" });
+    expect(
+      await within(decisions).findByText("A two-year term is on the table"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Dismiss “Pilot until March”" }));
+    await waitFor(() => expect(state.meetingThreads[0]?.proposals).toEqual([]));
+    expect(state.meetingThreads[0]?.decisions.map((item) => item.text)).toEqual([
+      "Pilot extended",
+      "A two-year term is on the table",
+    ]);
+  });
+
+  it("adds a commitment by hand, linked to the call it came from", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      sessionHistory: [{ ...COMPLETE_SESSION, threadId: "t-acme" }],
+      meetingThreads: [{ ...ACME, commitments: [] }],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    const commitments = await screen.findByRole("region", { name: "Open commitments" });
+    await user.type(
+      within(commitments).getByRole("textbox", { name: "Add a commitment" }),
+      "Find the security owner",
+    );
+    await user.selectOptions(
+      within(commitments).getByRole("combobox", { name: "From call" }),
+      "s1",
+    );
+    await user.click(within(commitments).getByRole("button", { name: "Add" }));
+
+    await waitFor(() =>
+      expect(state.meetingThreads[0]?.commitments).toEqual([
+        expect.objectContaining({
+          text: "Find the security owner",
+          sourceSessionId: "s1",
+          status: "open",
+        }),
+      ]),
+    );
+    // The source link opens that call.
+    await user.click(await within(commitments).findByRole("button", { name: /min|·/ }));
+    expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
+  });
+
+  it("saves the preparation draft after typing stops, and says Saved only then", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ sessionHistory: [], meetingThreads: [ACME] });
+    renderWithProviders(<HistoryPage />);
+
+    await user.type(
+      await screen.findByRole("textbox", { name: "Preparation for next call" }),
+      "Budget",
+    );
+    expect(screen.getByText("Saving…")).toBeInTheDocument();
+    await waitFor(() => expect(state.meetingThreads[0]?.preparation).toBe("Budget"), {
+      timeout: 2000,
+    });
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+  });
+
+  it("creates a thread with only a name, and renames it", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    const nav = await screen.findByRole("navigation", { name: "History" });
+    await user.click(within(nav).getByRole("button", { name: "New thread" }));
+    await user.type(within(nav).getByRole("textbox", { name: "New thread name" }), "Weekly{Enter}");
+    expect(await screen.findByRole("heading", { name: /Weekly/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Rename thread" }));
+    const input = screen.getByRole("textbox", { name: "Thread name" });
+    await user.clear(input);
+    await user.type(input, "Weekly with Tom{Enter}");
+    await waitFor(() => expect(state.meetingThreads[0]?.name).toBe("Weekly with Tom"));
   });
 });

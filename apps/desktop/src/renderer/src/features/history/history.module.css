@@ -400,3 +400,86 @@
 .conversation .loadingHint {
   margin: 0;
 }
+
+/* "Threads" kicker with its "+" (new thread) beside it. */
+.kickerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 0.25rem;
+}
+
+.kickerAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.kickerAction:hover {
+  background: var(--ov-quiet);
+  color: var(--foreground);
+}
+
+.kickerAction svg {
+  width: 14px;
+  height: 14px;
+}
+
+.newThread {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0 0.25rem 0.5rem;
+}
+
+.newThread input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A one-line outcome after an assignment ("Call added. …"). */
+.notice {
+  margin: 0 0 0.875rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ov-line);
+  border-radius: 9px;
+  background: var(--ov-plane);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.callHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.buttonIcon {
+  width: 14px;
+  height: 14px;
+  margin-right: 0.375rem;
+}
+
+/* The thread preparation this call took with it at Start. */
+.preparationCard {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  background: var(--ov-plane);
+}
+
+.preparationText {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}

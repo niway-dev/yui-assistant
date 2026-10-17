@@ -88,8 +88,10 @@ describe("HomePage", () => {
     // The defaults live in Settings now (ADR-0018 already wrote them there).
     expect(screen.queryByRole("button", { name: "This Mac" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(t.transcriptModel)).not.toBeInTheDocument();
-    // No thread controls: the thread entity is not built (ADR-0048).
-    expect(screen.queryByText(/thread/i)).not.toBeInTheDocument();
+    // The Thread field defaults to Not in a thread; with no threads there is
+    // no Recent threads list (ADR-0050).
+    expect(screen.getByLabelText("Thread")).toHaveValue("");
+    expect(screen.queryByRole("heading", { name: "Recent threads" })).not.toBeInTheDocument();
   });
 
   it("'New profile' opens Profiles on its create form", async () => {
@@ -125,7 +127,9 @@ describe("HomePage", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByText("Help: Acme — renewal call · Answers: Cloud")).toBeInTheDocument();
+    expect(
+      screen.getByText("Help: Acme — renewal call · Thread: Not in a thread · Answers: Cloud"),
+    ).toBeInTheDocument();
   });
 
   it("the Quick call card starts a quick call at once, whatever profile is selected", async () => {
