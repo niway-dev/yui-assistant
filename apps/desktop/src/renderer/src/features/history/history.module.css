@@ -214,10 +214,6 @@
   background: var(--ov-plane);
 }
 
-.callCard[data-open] {
-  background: var(--ov-card);
-}
-
 .callHead {
   display: flex;
   align-items: center;
@@ -494,4 +490,76 @@
 
 .pickerRow:hover {
   background: var(--ov-quiet);
+}
+
+/* A call on its own page (Claude Design "App 1 Home v2", session view). */
+.callPage {
+  display: flex;
+  flex-direction: column;
+}
+
+.backLink {
+  align-self: flex-start;
+  margin: 0 0 0.75rem -0.25rem;
+  padding: 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: default;
+}
+
+.backLink:hover {
+  color: var(--foreground);
+}
+
+.callPageMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.callGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.callGridWide {
+  grid-column: 1 / -1;
+}
+
+/* A card that scrolls inside itself, so a long call never stretches the page. */
+.scrollCard {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.answerList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answerItem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.answerQuestion {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.callGrid .section + .section {
+  margin-top: 0;
 }

@@ -7,6 +7,7 @@ import { YuiFace } from "@renderer/ui/yui-face";
 import { groupSessionsByMeeting } from "./group-sessions";
 import styles from "./history.module.css";
 import { NewThreadForm } from "./thread-dialogs";
+import { CallPage } from "./call-page";
 import { ThreadDetail } from "./thread-detail";
 import { UnassignedView } from "./unassigned-view";
 import { useMeetings } from "./use-meetings";
@@ -25,8 +26,9 @@ export interface HistoryPageProps {
  *
  * Left: the threads and "Not in a thread". Right: the selected group. A
  * thread is a grouping only: it has a name and its calls, and gives Yui no
- * memory. Calls open in place to the same `<ThreadView>` projection the live
- * view uses — not a second rendering path.
+ * memory. A call opens on its own page in the right pane (back link returns
+ * to the list); its transcript uses the same `<ThreadView>` projection the
+ * live view uses — not a second rendering path.
  */
 export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) {
   const t = useTranslations();
@@ -131,9 +133,7 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
   const showingUnassigned = selection !== null && !selectedThread;
 
   const callProps = {
-    openCallId,
-    onToggle: (sessionId: string) =>
-      setOpenCallId((current) => (current === sessionId ? null : sessionId)),
+    onOpen: (sessionId: string) => setOpenCallId(sessionId),
     busy: (sessionId: string) => generating || bulkQueue.includes(sessionId),
     onGenerateDigest: (sessionId: string) => void handleGenerateDigest(sessionId),
     onResummarize: (sessionIds: string[]) => void handleResummarize(sessionIds),
@@ -141,6 +141,10 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
       ? { current: bulkTotal - bulkQueue.length + 1, total: bulkTotal }
       : null,
   };
+
+  // The call page being shown, if its call still exists (a deleted one falls
+  // back to the list).
+  const openCall = openCallId ? sessions.find((s) => s.sessionId === openCallId) : undefined;
 
   if (!ready && sessions.length === 0) {
     return (
@@ -244,7 +248,20 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
       </nav>
 
       <section className={styles.detail} aria-label={t("history.calls")}>
-        {selectedThread && (
+        {openCall && (
+          <CallPage
+            // A fresh editing state per call.
+            key={openCall.sessionId}
+            call={openCall}
+            backLabel={selectedThread ? selectedThread.name : t("history.unassignedName")}
+            thread={meetings.find((meeting) => meeting.slug === openCall.meetingSlug)}
+            threads={meetings}
+            profiles={profiles}
+            callProps={callProps}
+            onBack={() => setOpenCallId(null)}
+          />
+        )}
+        {!openCall && selectedThread && (
           <ThreadDetail
             // A fresh editing state per thread.
             key={selectedThread.slug}
@@ -254,7 +271,7 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
             onDeleted={() => setSelection({ kind: "unassigned" })}
           />
         )}
-        {showingUnassigned && (
+        {!openCall && showingUnassigned && (
           <UnassignedView
             calls={grouped.unassigned}
             hasAnySession={sessions.length > 0}

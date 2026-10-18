@@ -101,21 +101,32 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     expect(within(nav).queryByText("By profile")).not.toBeInTheDocument();
   });
 
-  it("opens the thread holding the named call, and the first thread when nothing is unassigned", async () => {
+  it("opens the named call's page directly, in its thread, with the thread's name as the back link", async () => {
     installFakeApi({
       meetings: [WEEKLY],
       sessionHistory: [{ ...COMPLETE_SESSION, meetingSlug: "weekly" }],
     });
     renderWithProviders(<HistoryPage initialSessionId="s1" />);
 
-    expect(await screen.findByRole("textbox", { name: "Thread name" })).toHaveValue("Weekly sync");
+    expect(await screen.findByRole("button", { name: "← Weekly sync" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Thread name" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Weekly sync/ })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
   });
 
-  it("lists unassigned calls newest first with date, length, profile and digest badge, none open", async () => {
+  it("opens the first thread when nothing is unassigned", async () => {
+    installFakeApi({
+      meetings: [WEEKLY],
+      sessionHistory: [{ ...COMPLETE_SESSION, meetingSlug: "weekly" }],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    expect(await screen.findByRole("textbox", { name: "Thread name" })).toHaveValue("Weekly sync");
+  });
+
+  it("lists unassigned calls newest first with date, length, profile and digest badge, none expanded", async () => {
     installFakeApi({
       sessionHistory: [
         call("old", 0, 10),
@@ -124,8 +135,9 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     });
     renderWithProviders(<HistoryPage />);
 
-    const heads = await screen.findAllByRole("button", { expanded: false });
+    const heads = await screen.findAllByRole("button", { name: /min · |in progress · / });
     expect(heads).toHaveLength(2);
+    expect(heads[0]).not.toHaveAttribute("aria-expanded");
     // No "Call N": a thread's calls are not a numbered story.
     expect(screen.queryByText(/^Call \d/)).not.toBeInTheDocument();
     expect(heads[0]).toHaveTextContent("in progress · standup");
@@ -219,7 +231,7 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
         { ...call("b", 20 * MIN, 10), meetingSlug: "weekly" },
       ],
     });
-    renderWithProviders(<HistoryPage initialSessionId="a" />);
+    renderWithProviders(<HistoryPage />);
 
     const buttons = await screen.findAllByRole("button", { name: "Remove from thread" });
     await user.click(buttons[0]!);
@@ -333,7 +345,7 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     const inThread = (id: string, at: number, extra: Partial<SessionSummary> = {}) =>
       call(id, at, 10, { meetingSlug: "weekly", ...extra });
 
-    it("lists its calls oldest first, each with its summary shown without expanding", async () => {
+    it("lists its calls oldest first, each with its summary shown on the card", async () => {
       installFakeApi({
         meetings: [WEEKLY],
         sessionHistory: [inThread("late", 200 * MIN), inThread("early", 0)],
@@ -342,19 +354,19 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
           early: [{ t: 1, kind: "speech", speaker: "them", text: "early transcript line" }],
         },
       });
-      renderWithProviders(<HistoryPage initialSessionId="early" />);
+      renderWithProviders(<HistoryPage />);
 
       const early = await screen.findByText("Early summary text.");
       const late = await screen.findByText("Late summary text.");
       expect(early.compareDocumentPosition(late) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByText("2 calls", { selector: "p" })).toBeInTheDocument();
-      // Summary is inline; the transcript waits for the expand (only the named call is open).
+      // Summary is inline; the transcript lives on the call's own page.
       expect(screen.getAllByRole("region", { name: "Summary" })).toHaveLength(2);
-      expect(screen.getAllByRole("region", { name: "Transcript" })).toHaveLength(1);
-      expect(await screen.findByText("early transcript line")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Transcript" })).not.toBeInTheDocument();
+      expect(screen.queryByText("early transcript line")).not.toBeInTheDocument();
     });
 
-    it("expands a card to its transcript, with Copy transcript working", async () => {
+    it("opens a call's page from its card, with Copy transcript working", async () => {
       const user = userEvent.setup();
       const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
       Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -365,8 +377,9 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
           a: [{ t: 1, kind: "speech", speaker: "them", text: "the stored transcript line" }],
         },
       });
-      renderWithProviders(<HistoryPage initialSessionId="a" />);
+      renderWithProviders(<HistoryPage />);
 
+      await user.click(await screen.findByRole("button", { name: /min · interview/ }));
       await screen.findByText("the stored transcript line");
       await user.click(screen.getByRole("button", { name: "Copy transcript" }));
       expect(writeText.mock.calls[0]![0]).toContain("Them: the stored transcript line");
@@ -375,7 +388,7 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     it("renames in place on blur", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({ meetings: [WEEKLY], sessionHistory: [inThread("a", 0)] });
-      renderWithProviders(<HistoryPage initialSessionId="a" />);
+      renderWithProviders(<HistoryPage />);
 
       const name = await screen.findByRole("textbox", { name: "Thread name" });
       await user.clear(name);
@@ -391,7 +404,7 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     it("deletes the thread only after confirming, and its calls land in 'Not in a thread'", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({ meetings: [WEEKLY], sessionHistory: [inThread("a", 0)] });
-      renderWithProviders(<HistoryPage initialSessionId="a" />);
+      renderWithProviders(<HistoryPage />);
 
       await user.click(await screen.findByRole("button", { name: "Delete thread…" }));
       const dialog = screen.getByRole("alertdialog");
@@ -420,8 +433,9 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
       meetings: [WEEKLY],
       sessionHistory: [{ ...COMPLETE_SESSION, meetingSlug: "weekly" }, FAILED_SESSION],
     });
-    const { container } = renderWithProviders(<HistoryPage initialSessionId="s1" />);
+    const { container } = renderWithProviders(<HistoryPage />);
 
+    await user.click(await screen.findByRole("button", { name: /^Weekly sync/ }));
     const footer = await screen.findByText(
       "Threads group calls. Yui does not use them as memory yet.",
     );
@@ -523,7 +537,8 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     await user.click(await screen.findByText("interview", { exact: false }));
     expect(screen.queryByRole("button", { name: "Generate summary" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByText("meeting", { exact: false }));
+    await user.click(screen.getByRole("button", { name: "← Not in a thread" }));
+    await user.click(await screen.findByText("meeting", { exact: false }));
     await user.click(await screen.findByRole("button", { name: "Generate summary" }));
 
     await waitFor(() => expect(state.generateDigestCalls).toEqual(["s2"]));
@@ -551,7 +566,8 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
       await screen.findByText(/No Gemini API key is configured yet/, { exact: false }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByText("meeting", { exact: false }));
+    await user.click(screen.getByRole("button", { name: "← Not in a thread" }));
+    await user.click(await screen.findByText("meeting", { exact: false }));
     expect(await screen.findByText(/boom/, { exact: false })).toBeInTheDocument();
   });
 
@@ -667,8 +683,9 @@ describe("HistoryPage — copy a thread and summarize older calls", () => {
         loose: "SECRET from no thread.",
       },
     });
-    renderWithProviders(<HistoryPage initialSessionId="early" />);
+    renderWithProviders(<HistoryPage />);
 
+    await user.click(await screen.findByRole("button", { name: /^Weekly sync/ }));
     await user.click(await screen.findByRole("button", { name: "Copy summaries" }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
@@ -697,7 +714,7 @@ describe("HistoryPage — copy a thread and summarize older calls", () => {
         a: [{ t: 1, kind: "speech", speaker: "them", text: "words from A" }],
       },
     });
-    renderWithProviders(<HistoryPage initialSessionId="a" />);
+    renderWithProviders(<HistoryPage />);
 
     await user.click(await screen.findByRole("button", { name: "Copy with transcripts" }));
 
@@ -717,7 +734,7 @@ describe("HistoryPage — copy a thread and summarize older calls", () => {
       sessionHistory: [inWeekly("old", 0), inWeekly("kept", 3_600_000)],
       sessionDigestBySessionId: { kept: "A kept summary." },
     });
-    renderWithProviders(<HistoryPage initialSessionId="old" />);
+    renderWithProviders(<HistoryPage />);
 
     await screen.findByText("A kept summary.");
     const again = await screen.findAllByRole("button", { name: "Summarize again" });
@@ -741,8 +758,9 @@ describe("HistoryPage — copy a thread and summarize older calls", () => {
       ],
       sessionDigestBySessionId: { kept: "A kept summary." },
     });
-    renderWithProviders(<HistoryPage initialSessionId="old" />);
+    renderWithProviders(<HistoryPage />);
 
+    await user.click(await screen.findByRole("button", { name: /^Weekly sync/ }));
     const button = await screen.findByRole("button", { name: "Summarize missing (2)" });
     await user.click(button);
 
@@ -756,9 +774,127 @@ describe("HistoryPage — copy a thread and summarize older calls", () => {
       sessionHistory: [inWeekly("kept", 0)],
       sessionDigestBySessionId: { kept: "A kept summary." },
     });
-    renderWithProviders(<HistoryPage initialSessionId="kept" />);
+    renderWithProviders(<HistoryPage />);
 
     await screen.findByText("A kept summary.");
     expect(screen.queryByRole("button", { name: /summarize missing/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("HistoryPage — a call on its own page", () => {
+  const SPEECH = { t: 1, kind: "speech", speaker: "them", text: "the stored transcript line" };
+  const ASK = {
+    t: 2,
+    kind: "ask",
+    askId: "a1",
+    question: "What now?",
+    answer: "Say yes.",
+  };
+  const withEvents = {
+    s1: [SPEECH, ASK] as never,
+  };
+
+  it("opens a call as a page with its title and a back link; the list is gone until you go back", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ sessionHistory: [COMPLETE_SESSION, FAILED_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    await user.click(await screen.findByRole("button", { name: /10 min · interview/ }));
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: /.+ · \d{2}:\d{2}/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/10 min · interview · Not in a thread/)).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox", { name: /^Select call/ })).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "← Not in a thread" }));
+    expect(await screen.findAllByRole("checkbox", { name: /^Select call/ })).toHaveLength(2);
+    expect(screen.queryByRole("region", { name: "Answers" })).not.toBeInTheDocument();
+  });
+
+  it("lists the call's asks under Answers, keeps them out of the Transcript, and still copies everything", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    installFakeApi({
+      sessionHistory: [COMPLETE_SESSION],
+      sessionEventsBySessionId: withEvents,
+    });
+    renderWithProviders(<HistoryPage initialSessionId="s1" />);
+
+    const answers = await screen.findByRole("region", { name: "Answers" });
+    expect(await within(answers).findByText("What now?")).toBeInTheDocument();
+    expect(within(answers).getByText("Say yes.")).toBeInTheDocument();
+
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    expect(await within(transcript).findByText("the stored transcript line")).toBeInTheDocument();
+    expect(transcript).not.toHaveTextContent("What now?");
+    expect(transcript).not.toHaveTextContent("Say yes.");
+
+    await user.click(screen.getByRole("button", { name: "Copy transcript" }));
+    const text = writeText.mock.calls[0]![0];
+    expect(text).toContain("Them: the stored transcript line");
+    expect(text).toContain("Me: What now?\nAssistant: Say yes.");
+  });
+
+  it("says nothing was asked when the call has no asks", async () => {
+    installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
+    renderWithProviders(<HistoryPage initialSessionId="s1" />);
+
+    expect(await screen.findByText("Nothing was asked.")).toBeInTheDocument();
+  });
+
+  it("from a thread, goes back to that thread by name, and 'Remove from thread' unassigns just this call", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      meetings: [WEEKLY],
+      sessionHistory: [
+        { ...call("a", 0, 10), meetingSlug: "weekly" },
+        { ...call("b", 20 * MIN, 10), meetingSlug: "weekly" },
+      ],
+    });
+    renderWithProviders(<HistoryPage initialSessionId="a" />);
+
+    expect(await screen.findByText(/10 min · interview · Weekly sync/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove from thread" }));
+
+    await waitFor(() =>
+      expect(state.assignMeetingCalls).toEqual([{ sessionIds: ["a"], meetingSlug: null }]),
+    );
+    expect(await screen.findByRole("textbox", { name: "Thread name" })).toHaveValue("Weekly sync");
+  });
+
+  it("'Add to thread…' assigns just this call", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ meetings: [WEEKLY], sessionHistory: [call("a", 0, 10)] });
+    renderWithProviders(<HistoryPage initialSessionId="a" />);
+
+    await user.click(await screen.findByRole("button", { name: "Add to thread…" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Weekly sync" }),
+    );
+
+    await waitFor(() =>
+      expect(state.assignMeetingCalls).toEqual([{ sessionIds: ["a"], meetingSlug: "weekly" }]),
+    );
+  });
+
+  it("deletes only after confirming, then returns to the list", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ sessionHistory: [call("a", 0, 10), call("b", 20 * MIN, 10)] });
+    renderWithProviders(<HistoryPage initialSessionId="a" />);
+
+    await user.click(await screen.findByRole("button", { name: "Delete…" }));
+    const dialog = screen.getByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(state.deleteSessionCalls).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Delete…" }));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+    );
+
+    await waitFor(() => expect(state.deleteSessionCalls).toEqual([["a"]]));
+    expect(await screen.findAllByRole("checkbox", { name: /^Select call/ })).toHaveLength(1);
   });
 });

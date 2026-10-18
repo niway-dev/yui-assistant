@@ -143,8 +143,9 @@ session (never `refused`) and runs them **one after another**; the button reads
   Assign later if you want." Every call starts here (no migration, no mapping
   by profile). A call whose thread no longer exists counts here too.
 
-The first selection is the group of the call History was opened on, else "Not
-in a thread" when it has calls, else the first thread. The lists refresh on
+The first selection is the group of the call History was opened on (and that
+call's page opens directly, in the right pane), else "Not in a thread" when it
+has calls, else the first thread. The lists refresh on
 `session:history-changed` and `meetings:changed`. With no sessions the right
 pane says "No sessions yet — start one from Home, then press Stop to see it
 here."
@@ -152,8 +153,8 @@ here."
 **Right — "Not in a thread".** Calls newest first (`group-sessions.ts`). Each
 row has a checkbox, "\{date\} · \{time\}", "\{minutes\} min · \{profile\}" (or "in
 progress"; the profile's name, its slug if deleted, "Quick call" for a quick
-call) and a digest badge. Clicking the row, not the checkbox, opens the call in
-place (see below).
+call) and a digest badge. Clicking the row, not the checkbox, opens the call's
+own page (see below).
 
 - **Hide calls under 2 minutes** — on by default. Whenever it hides anything the
   toolbar shows "\{n\} hidden", so nothing disappears silently. A call still open
@@ -177,8 +178,8 @@ thread…"**, which confirms ("Delete this thread? The calls stay, in Not in a
 thread.") and then calls `meetings:delete`: only the thread folder goes, every
 call is kept and returns to "Not in a thread". Calls are **oldest first**, so
 the thread reads in order. The header also has the thread's export and
-summary actions, described just below. Each card shows its **Summary inline, without
-expanding**; expanding it shows the **Transcript**. Each card has **"Remove from
+summary actions, described just below. Each card shows its **Summary inline**; clicking the
+card opens the call's own page. Each card has **"Remove from
 thread"** (`session:assign-meeting` with `null` for that call). An empty thread
 says "No calls in this thread yet. Add calls from Not in a thread." The footer,
 small and muted, reads "Threads group calls. Yui does not use them as memory
@@ -229,9 +230,24 @@ would suggest one numbered story), with a digest badge:
 | "Confidential — not summarized" | `refused`                                                                                |
 | "Summary failed"                | `failed` (cap reached)                                                                   |
 
-An open call has two sections (the session view of Claude Design "App 1 Home
-v2"), rendered by `call-record.tsx`; in a thread they are shown apart (summary
-always, transcript on expand), in "Not in a thread" together:
+**A call's page** (`call-page.tsx`, the session view of Claude Design "App 1
+Home v2") replaces the right pane's content; the left column stays. There is no
+inline dropdown any more, so a long call cannot push the list around.
+
+- **Back link** at the top: "← Not in a thread" or "← \{thread name\}". It returns
+  to the group's list; the list's filter toggle and checked items start over.
+- **Title** "\{date\} · \{time\}", then a meta line "\{minutes\} min · \{profile\} ·
+  \{thread name or Not in a thread\}" and the digest badge.
+- **Actions**, top right: **"Add to thread…"** (the same picker; assigns just
+  this call) when the call is in no thread, **"Remove from thread"** when it is
+  in one, and **"Delete…"** (the same in-app confirmation). After any of them
+  succeeds the page returns to the list; a failure is shown under the header.
+- **Sections** are cards in a grid: **Summary** across the full width, then
+  **Answers** and **Transcript** side by side, stacking to one column when the
+  pane is narrow (`repeat(auto-fit, minmax(320px, 1fr))`). Answers and
+  Transcript scroll inside their own card (up to 60% of the window height).
+
+The sections, rendered by `call-page.tsx` and `call-record.tsx`:
 
 - **Summary** — the call's own digest, read through `session:get-digest` from
   `sessions/<id>/digest.md` and rendered as Markdown. The title reads "Summary
@@ -246,14 +262,20 @@ always, transcript on expand), in "Not in a thread" together:
   per-call summaries were kept, "…Its summary is in the profile's history." It
   refetches when the digest status changes, so a retry that lands shows its
   text without reopening the card.
+- **Answers** — every ask of the call (the `ask` rows of `projectThread`):
+  the question, or "Assist me" / "Analyze screen" when it had none, the answer
+  as Markdown, and its explanation when there is one. A failed attempt is not
+  listed; an interrupted answer is, marked "Interrupted". With none: "Nothing
+  was asked."
 - **Transcript** — the call's events through the very same `ThreadView` the
-  live panel uses, read via `session:get-events` when the card opens, and
-  **"Copy transcript"** (ghost, copy icon — disabled while the events load or
-  when there are none), which puts the whole call on the clipboard as plain
-  text and reads "Copied" for two seconds.
+  live panel uses, read via `session:get-events` when the page opens, **without
+  the asks and their explanations** (they are in Answers, so they are not shown
+  twice). **"Copy transcript"** (ghost, copy icon — disabled while the events
+  load or when there are none) still puts the **whole** call on the clipboard
+  as plain text, answers included, and reads "Copied" for two seconds.
 
 The copied text (`features/thread/thread-transcript.ts`, `threadToText`) is
-built from the same `projectThread` rows the card shows, one block per row
+built from the same `projectThread` rows the live view shows, one block per row
 separated by a blank line: `[HH:MM] Me: …` / `[HH:MM] Them: …` for speech,
 `[HH:MM] Me: <question>` (or "Assist me" for an ask with no text) followed by
 `Assistant: <answer>` and the explanation when there is one, `[HH:MM] Recap:

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
-import { Check, ChevronDown, ChevronUp, Copy } from "lucide-react";
+import { Check, ChevronRight, Copy } from "lucide-react";
 import { digestAwaitsRetry, type ProfileSummaryDto } from "@shared/types";
 import { threadToText } from "@renderer/features/thread/thread-transcript";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { Button } from "@renderer/ui/button";
-import { SummarySection, TranscriptSection, digestActionKey, digestStatusKey } from "./call-record";
+import { SummarySection, digestActionKey, digestStatusKey } from "./call-record";
 import type { CallProps } from "./call-props";
 import { useCallText } from "./call-text";
 import type { ThreadCalls } from "./group-sessions";
@@ -50,7 +50,7 @@ function useCallsMissingSummary(calls: readonly ThreadCalls["calls"][number][]):
 
 /**
  * One thread: its name (edited in place), its calls oldest first so it reads
- * in order, and each call's summary inline. A thread is a grouping only; the
+ * in order, and each call's summary inline; a call opens on its own page. A thread is a grouping only; the
  * footer says so, and nothing here suggests Yui remembers it.
  */
 export function ThreadDetail({
@@ -224,26 +224,20 @@ export function ThreadDetail({
       ) : (
         <ol className={styles.timeline}>
           {thread.calls.map((call) => {
-            const open = callProps.openCallId === call.sessionId;
             const { label, meta } = callText(call);
             return (
               <li key={call.sessionId} className={styles.timelineItem}>
-                <div className={styles.callCard} data-open={open || undefined}>
+                <div className={styles.callCard}>
                   <button
                     type="button"
                     className={styles.callHead}
-                    aria-expanded={open}
-                    onClick={() => callProps.onToggle(call.sessionId)}
+                    onClick={() => callProps.onOpen(call.sessionId)}
                   >
                     <span className={styles.callLabel}>{label}</span>
                     <span className={styles.mono}>{meta}</span>
                     <span className={styles.spacer} />
                     <span className={styles.badge}>{t(digestStatusKey(call.digest))}</span>
-                    {open ? (
-                      <ChevronUp className={styles.chevron} aria-hidden="true" />
-                    ) : (
-                      <ChevronDown className={styles.chevron} aria-hidden="true" />
-                    )}
+                    <ChevronRight className={styles.chevron} aria-hidden="true" />
                   </button>
                   <div className={styles.callBody}>
                     <SummarySection
@@ -253,7 +247,6 @@ export function ThreadDetail({
                       onGenerateDigest={() => callProps.onGenerateDigest(call.sessionId)}
                       onSummarizeAgain={() => callProps.onResummarize([call.sessionId])}
                     />
-                    {open && <TranscriptSection call={call} />}
                     <div className={styles.cardActions}>
                       <Button
                         type="button"

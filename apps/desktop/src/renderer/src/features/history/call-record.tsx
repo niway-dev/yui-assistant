@@ -1,14 +1,19 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { Check, Copy } from "lucide-react";
-import { digestAwaitsRetry, type SessionDigestState, type SessionSummary } from "@shared/types";
+import {
+  digestAwaitsRetry,
+  type SessionDigestState,
+  type SessionEvent,
+  type SessionSummary,
+} from "@shared/types";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
 import { threadToText } from "@renderer/features/thread/thread-transcript";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./history.module.css";
-import { useSessionDigest, useSessionEvents } from "./use-session-history";
+import { useSessionDigest } from "./use-session-history";
 
 export type DigestStatusMessageKey =
   | "history.digestNotStarted"
@@ -64,44 +69,22 @@ export function digestActionKey(
 }
 
 /**
- * An open call in "Not in a thread": its **Summary** (the digest, read from
- * the call's own `digest.md`) and its **Transcript**. A summary is Yui's
- * reading of the call; the transcript is what was said, kept so it can be
- * reviewed against that reading. Inside a thread the two are rendered
- * apart: the summary always, the transcript on expand.
+ * What was said on the call, through the live view's `ThreadView`, with a
+ * copy button. The copy is the whole call (`events`, answers included);
+ * only the display is narrowed to `shown`, so the answers can live in their
+ * own section without being lost from the copied text.
  */
-export function CallRecord({
-  call,
-  actionKey,
-  busy,
-  onGenerateDigest,
-  onSummarizeAgain,
+export function TranscriptSection({
+  events,
+  shown,
+  loading,
 }: {
-  call: SessionSummary;
-  actionKey: ReturnType<typeof digestActionKey>;
-  busy: boolean;
-  onGenerateDigest: () => void;
-  onSummarizeAgain: () => void;
+  events: readonly SessionEvent[];
+  shown: readonly SessionEvent[];
+  loading: boolean;
 }) {
-  return (
-    <div className={styles.callBody}>
-      <SummarySection
-        call={call}
-        actionKey={actionKey}
-        busy={busy}
-        onGenerateDigest={onGenerateDigest}
-        onSummarizeAgain={onSummarizeAgain}
-      />
-      <TranscriptSection call={call} />
-    </div>
-  );
-}
-
-/** The call's full record through the live view's `ThreadView`, with a copy button. */
-export function TranscriptSection({ call }: { call: SessionSummary }) {
   const t = useTranslations();
   const locale = useLocale();
-  const { events, loading } = useSessionEvents(call.sessionId);
   const [copied, setCopied] = useState(false);
   // Resets the "Copied" mark after a moment, and drops the timer if the card
   // closes first.
@@ -125,7 +108,10 @@ export function TranscriptSection({ call }: { call: SessionSummary }) {
   };
 
   return (
-    <section className={styles.section} aria-label={t("history.transcriptTitle")}>
+    <section
+      className={`${styles.section} ${styles.scrollCard}`}
+      aria-label={t("history.transcriptTitle")}
+    >
       <div className={styles.sectionHead}>
         <h4 className={styles.sectionTitle}>{t("history.transcriptTitle")}</h4>
         <span className={styles.spacer} />
@@ -151,7 +137,7 @@ export function TranscriptSection({ call }: { call: SessionSummary }) {
           {t("history.loading")}
         </p>
       ) : (
-        <ThreadView events={events} />
+        <ThreadView events={shown} />
       )}
     </section>
   );

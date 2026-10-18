@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { MeetingDto, ProfileSummaryDto, SessionSummary } from "@shared/types";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { Button } from "@renderer/ui/button";
-import { CallRecord, digestActionKey, digestStatusKey } from "./call-record";
+import { digestStatusKey } from "./call-record";
 import type { CallProps } from "./call-props";
 import { useCallText } from "./call-text";
 import { isShortCall } from "./group-sessions";
@@ -140,11 +140,10 @@ export function UnassignedView({
       ) : (
         <ul className={styles.callList}>
           {visible.map((call) => {
-            const open = callProps.openCallId === call.sessionId;
             const { label, meta } = callText(call);
             return (
               <li key={call.sessionId}>
-                <div className={styles.callCard} data-open={open || undefined}>
+                <div className={styles.callCard}>
                   <div className={styles.callHeadRow}>
                     <input
                       type="checkbox"
@@ -156,29 +155,15 @@ export function UnassignedView({
                     <button
                       type="button"
                       className={styles.callHead}
-                      aria-expanded={open}
-                      onClick={() => callProps.onToggle(call.sessionId)}
+                      onClick={() => callProps.onOpen(call.sessionId)}
                     >
                       <span className={styles.callLabel}>{label}</span>
                       <span className={styles.mono}>{meta}</span>
                       <span className={styles.spacer} />
                       <span className={styles.badge}>{t(digestStatusKey(call.digest))}</span>
-                      {open ? (
-                        <ChevronUp className={styles.chevron} aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className={styles.chevron} aria-hidden="true" />
-                      )}
+                      <ChevronRight className={styles.chevron} aria-hidden="true" />
                     </button>
                   </div>
-                  {open && (
-                    <CallRecord
-                      call={call}
-                      actionKey={digestActionKey(call.digest)}
-                      busy={callProps.busy(call.sessionId)}
-                      onGenerateDigest={() => callProps.onGenerateDigest(call.sessionId)}
-                      onSummarizeAgain={() => callProps.onResummarize([call.sessionId])}
-                    />
-                  )}
                 </div>
               </li>
             );

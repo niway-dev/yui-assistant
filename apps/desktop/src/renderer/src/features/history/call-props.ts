@@ -1,7 +1,7 @@
-/** What every call card needs from the page: which one is open and the digest actions. */
+/** What every call card needs from the page: how to open one and the digest actions. */
 export interface CallProps {
-  openCallId: string | null;
-  onToggle: (sessionId: string) => void;
+  /** Opens the call's own page in the right pane. */
+  onOpen: (sessionId: string) => void;
   busy: (sessionId: string) => boolean;
   onGenerateDigest: (sessionId: string) => void;
   /** Queues these calls for a fresh summary, one after another (`session.resummarize`). */
