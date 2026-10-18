@@ -39,7 +39,7 @@ describe("AccountSettings", () => {
     expect(await screen.findByText(/An account is only needed for Cloud/)).toBeInTheDocument();
     expect(screen.getByText(/Simulated — no account is contacted yet/)).toBeInTheDocument();
 
-    await userEvent.setup().click(screen.getByRole("button", { name: "Sign in on yui.app" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Sign in on askyui.app" }));
     expect(state.accountCalls).toEqual(["startSignIn"]);
   });
 
@@ -65,14 +65,14 @@ describe("AccountSettings", () => {
         state: {
           status: "device-code",
           code: "WDJB-MJHT",
-          verificationUrl: "yui.app/activate",
+          verificationUrl: "askyui.app/activate",
           expiresAt: Date.now() + 600_000,
         },
       },
     });
     renderWithProviders(<AccountSettings />);
     expect(await screen.findByTestId("device-code")).toHaveTextContent("WDJB-MJHT");
-    expect(screen.getByText("Go to yui.app/activate")).toBeInTheDocument();
+    expect(screen.getByText("Go to askyui.app/activate")).toBeInTheDocument();
     expect(screen.getByText(/Expires in 10:00|Expires in 9:5\d/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy code" })).toBeInTheDocument();
   });
@@ -80,7 +80,7 @@ describe("AccountSettings", () => {
   it.each([
     ["no-response", "We didn’t hear back from your browser.", "Try again"],
     ["code-expired", "Code expired", "Get a new code"],
-    ["cancelled", "Sign-in was cancelled on the web. Nothing was saved.", "Sign in on yui.app"],
+    ["cancelled", "Sign-in was cancelled on the web. Nothing was saved.", "Sign in on askyui.app"],
     ["offline", "You’re offline.", "Try again"],
   ] as const)("signed out after %s explains it", async (lastFailure, text, action) => {
     installFakeApi({
@@ -104,16 +104,16 @@ describe("AccountSettings", () => {
       "22",
     );
     expect(
-      screen.getByText("Invoices, card and cancellation live on yui.app."),
+      screen.getByText("Invoices, card and cancellation live on askyui.app."),
     ).toBeInTheDocument();
   });
 
-  it("signed in: the buttons open the matching yui.app page", async () => {
+  it("signed in: the buttons open the matching askyui.app page", async () => {
     const state = installFakeApi({ account: signedIn(22) });
     renderWithProviders(<AccountSettings />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Get 200 more · $5" }));
-    await user.click(screen.getByRole("button", { name: "Manage on yui.app" }));
+    await user.click(screen.getByRole("button", { name: "Manage on askyui.app" }));
     expect(state.accountCalls).toEqual(["openWeb:top-up", "openWeb:manage"]);
   });
 
@@ -148,7 +148,7 @@ describe("AccountSettings", () => {
   it("follows account:changed", async () => {
     const state = installFakeApi({ account: SIGNED_OUT });
     renderWithProviders(<AccountSettings />);
-    await screen.findByRole("button", { name: "Sign in on yui.app" });
+    await screen.findByRole("button", { name: "Sign in on askyui.app" });
     act(() => state.emitAccountChanged(signedIn(5)));
     expect(await screen.findByText("5 of 30 free questions left")).toBeInTheDocument();
   });

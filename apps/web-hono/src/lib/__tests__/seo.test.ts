@@ -22,7 +22,7 @@ describe("landingHead", () => {
     const features = landingHead("en", "features");
 
     expect(linkHref(home, "canonical")).toBe(`${SITE_URL}/en`);
-    expect(home.meta[0]).toEqual({ title: "Yui — AI help for calls and your screen" });
+    expect(home.meta[0]).toEqual({ title: "Ask Yui — AI help in the moment" });
     expect(features.meta[0]).toEqual({
       title: "Yui features — Calls, answers, screen and context",
     });

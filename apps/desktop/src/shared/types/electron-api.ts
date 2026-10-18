@@ -363,7 +363,7 @@ export interface DesktopApi {
     onChanged(listener: () => void): () => void;
   };
   /**
-   * The Yui account. Sign-in and every payment happen on yui.app in the
+   * The Yui account. Sign-in and every payment happen on askyui.app in the
    * browser; the app only shows state. `snapshot.simulated` is `true` until the
    * server side ships.
    */

@@ -208,13 +208,13 @@ export const IPC_CHANNELS = {
   meetingsChanged: "meetings:changed",
   /** The Yui account (business/desktop-sign-in-and-entitlements). Current snapshot. */
   accountGet: "account:get",
-  /** Opens yui.app in the browser and waits for `yui://auth/callback`. */
+  /** Opens askyui.app in the browser and waits for `yui://auth/callback`. */
   accountStartSignIn: "account:start-sign-in",
   /** Switches the pending sign-in to the device-code fallback. */
   accountUseCode: "account:use-code",
   accountCancelSignIn: "account:cancel-sign-in",
   accountSignOut: "account:sign-out",
-  /** Opens a yui.app page (upgrade, top-up, manage). Never a card field in the app. */
+  /** Opens a askyui.app page (upgrade, top-up, manage). Never a card field in the app. */
   accountOpenWeb: "account:open-web",
   /** Simulated adapter only: produce one of the design's demo outcomes. Rejects otherwise. */
   accountDemo: "account:demo",

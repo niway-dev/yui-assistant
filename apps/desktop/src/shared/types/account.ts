@@ -1,7 +1,7 @@
 /**
  * The Yui account as the desktop sees it (business docs:
  * `business/desktop-sign-in-and-entitlements.mdx`). Sign-in always happens
- * in the browser on yui.app; the desktop never shows a password or a card
+ * in the browser on askyui.app; the desktop never shows a password or a card
  * field. One account covers the Cloud trial, the Cloud subscription and the
  * Pro licence. Local and own-key modes never need an account.
  *
@@ -17,7 +17,7 @@ export type AccountSignInFailure =
   | "code-expired"
   /** The browser never came back before the wait ran out. */
   | "no-response"
-  /** yui.app could not be reached. */
+  /** askyui.app could not be reached. */
   | "offline";
 
 export interface AccountUser {
@@ -50,7 +50,7 @@ export interface AccountEntitlements {
 
 export type AccountState =
   | { status: "signed-out"; lastFailure: AccountSignInFailure | null }
-  /** The browser was opened on yui.app; main waits for the deep link. Epoch ms. */
+  /** The browser was opened on askyui.app; main waits for the deep link. Epoch ms. */
   | { status: "waiting-browser"; expiresAt: number }
   /** Fallback when the deep link fails: the person types `code` at `verificationUrl`. Epoch ms. */
   | { status: "device-code"; code: string; verificationUrl: string; expiresAt: number }
@@ -62,7 +62,7 @@ export interface AccountSnapshot {
   simulated: boolean;
 }
 
-/** Pages on yui.app the desktop can open; money only ever moves there. */
+/** Pages on askyui.app the desktop can open; money only ever moves there. */
 export type AccountWebTarget = "upgrade-cloud" | "upgrade-pro" | "top-up" | "manage";
 
 /** Outcomes the simulated adapter can be told to produce (the design's "Demo:" buttons). */

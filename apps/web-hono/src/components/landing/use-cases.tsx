@@ -1,36 +1,54 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowRight, Briefcase, Check, Handshake, Info, Scan, Users } from "lucide-react";
+import { ArrowRight, Briefcase, Handshake, Info, Scan, Users } from "lucide-react";
 import { useLanding } from "./copy";
 import { SECTION, featuresHref } from "./site-links";
-import { SCENARIO_KEYS, ScenarioScene, type ScenarioKey } from "./scenes";
+import { YuiMascot } from "./yui-mascot";
 
-const TAB_ICON = { interviews: Briefcase, meetings: Users, clients: Handshake, screen: Scan };
+export type ScenarioKey = "meetings" | "interviews" | "clients" | "screen";
 
-/** Which Features category each scenario's detail link opens (copy document). */
+/**
+ * Meetings comes first and is the default: Yui is positioned as a meeting
+ * and productivity assistant, and the default scenario is the first thing a
+ * payment provider's reviewer sees (pricing spec, "Polar eligibility").
+ */
+export const SCENARIO_KEYS: readonly ScenarioKey[] = [
+  "meetings",
+  "interviews",
+  "clients",
+  "screen",
+];
+
+const TAB_ICON = { meetings: Users, interviews: Briefcase, clients: Handshake, screen: Scan };
+const TAB_TONE: Record<ScenarioKey, string> = {
+  meetings: "call",
+  interviews: "thinking",
+  clients: "violet",
+  screen: "screen",
+};
+
+/** Which Features category each scenario's detail link opens. */
 const DETAIL_SECTION: Record<ScenarioKey, string> = {
-  interviews: SECTION.answers,
   meetings: SECTION.conversation,
+  interviews: SECTION.answers,
   clients: SECTION.preparation,
   screen: SECTION.screen,
 };
 
 /**
- * H2 — the use-case selector (brief, "Scenario selector contract").
- *
- * WAI-ARIA tabs with automatic activation: arrow keys move focus and
- * selection together, Home/End jump to the ends, focus stays on the tab.
- * Only the selected scenario's panel is mounted; all four tab labels are in
- * the server-rendered markup and the default (`interviews`) panel is
- * complete without JavaScript. Changing tabs only swaps static example
- * content — no request, timer or animation starts.
+ * The use-case selector: WAI-ARIA tabs with automatic activation. Arrow
+ * keys move focus and selection together, Home/End jump to the ends, focus
+ * stays on the tab. Only the selected scenario's panel is mounted; all four
+ * tab labels are in the server-rendered markup and the default panel is
+ * complete without JavaScript. Every scene is an illustrative example, not
+ * a recording or observed model output.
  */
 export function UseCases() {
   const { locale, copy } = useLanding();
   const uc = copy.useCases;
-  const [selected, setSelected] = useState<ScenarioKey>("interviews");
+  const [selected, setSelected] = useState<ScenarioKey>("meetings");
   const tabRefs = useRef<Record<ScenarioKey, HTMLButtonElement | null>>({
-    interviews: null,
     meetings: null,
+    interviews: null,
     clients: null,
     screen: null,
   });
@@ -58,11 +76,11 @@ export function UseCases() {
   };
 
   const s = uc[selected];
+  const Icon = TAB_ICON[selected];
 
   return (
     <section id={SECTION.useCases} className="y-section y-uses" aria-labelledby={`${baseId}-title`}>
       <div className="y-copy--wide">
-        <p className="y-eyebrow y-tone-found">{uc.eyebrow}</p>
         <h2 id={`${baseId}-title`} className="y-h2">
           {uc.headline}
         </h2>
@@ -71,7 +89,7 @@ export function UseCases() {
 
       <div role="tablist" aria-label={uc.selectorLabel} className="y-tabs" onKeyDown={onKeyDown}>
         {SCENARIO_KEYS.map((key) => {
-          const Icon = TAB_ICON[key];
+          const TabIcon = TAB_ICON[key];
           const isSelected = key === selected;
           return (
             <button
@@ -89,7 +107,7 @@ export function UseCases() {
               tabIndex={isSelected ? 0 : -1}
               onClick={() => select(key, false)}
             >
-              <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+              <TabIcon size={16} strokeWidth={1.75} aria-hidden="true" />
               {uc[key].tab}
             </button>
           );
@@ -106,36 +124,45 @@ export function UseCases() {
         <div className="y-uses-head">
           <h3>{s.headline}</h3>
           <p className="y-body">{s.body}</p>
+          <p className="y-tagline">{s.tagline}</p>
+          <a className="y-text-link" href={featuresHref(locale, DETAIL_SECTION[selected])}>
+            {s.detail}
+            <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
+          </a>
         </div>
 
-        <div className="y-uses-scene">
-          <ScenarioScene scenario={selected} />
+        <figure className="y-scene">
+          <div className="y-scene-head">
+            <span className={`y-icon-tile y-tone-${TAB_TONE[selected]}`} aria-hidden="true">
+              <Icon size={13} strokeWidth={1.75} />
+            </span>
+            <span className="y-scene-title">{s.tab}</span>
+            <span className="y-ill-badge">{copy.illustrative}</span>
+          </div>
+          <div className="y-scene-body">
+            <div className={`y-scene-block y-tone-${TAB_TONE[selected]}`}>
+              <p className="y-scene-label">{s.inputLabel}</p>
+              <p className="y-scene-quote">{s.input}</p>
+            </div>
+            <div className="y-scene-ask">
+              <p className="y-scene-label">{uc.requestLabel}</p>
+              <p className="y-scene-request">{s.request}</p>
+            </div>
+            <div className="y-scene-answer">
+              <p className="y-scene-label y-scene-label--yui">
+                <YuiMascot size={16} />
+                {uc.responseLabel}
+              </p>
+              <p className="y-scene-text">{s.response}</p>
+            </div>
+          </div>
           {selected === "screen" ? (
             <p className="y-condition">
               <Info size={15} strokeWidth={1.75} aria-hidden="true" />
               {uc.screen.condition}
             </p>
           ) : null}
-        </div>
-
-        <ul className="y-benefits">
-          {[s.benefit1, s.benefit2, s.benefit3].map((benefit) => (
-            <li key={benefit}>
-              <span className="y-check" aria-hidden="true">
-                <Check size={16} strokeWidth={1.75} />
-              </span>
-              {benefit}
-            </li>
-          ))}
-        </ul>
-
-        <a
-          className="y-text-link y-uses-link"
-          href={featuresHref(locale, DETAIL_SECTION[selected])}
-        >
-          {s.detail}
-          <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
-        </a>
+        </figure>
       </div>
     </section>
   );

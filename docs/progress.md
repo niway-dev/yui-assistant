@@ -9289,3 +9289,32 @@ with the `thread:navigate` channel and the rail's `nudge`/`gather`. Docs updated
   the old defaults.
 - Click-through has no shortcut to turn it off; whether the Settings checkbox is reachable while on.
 - Home's window-local `Cmd+Enter` is shadowed by the global Assist me.
+
+## Public site: Home v2, pricing and the askyui.app domain (2026-10-18)
+
+**Status:** implemented on `feat/landing-v2-pricing`; checks below; layout not
+checked in a browser.
+
+Home (`/`, `/en`, `/es`) follows the Claude Design file "Web 1 Home v2" and the "Ask Yui" identity:
+hero with an illustrative Ask Yui panel (listening → thinking → answered, played once after
+hydration and on Replay; the prerendered markup and reduced motion show the answer), the use-case
+selector with **Meetings first and selected by default** (pricing spec, Polar eligibility), "Three
+things. One context." (`#product`), "Prepare. Listen. Ask.", "Your AI. Your choice." (`#privacy`),
+pricing (`#pricing`) and the closing CTA. Nav: Product, Use cases, Features, Pricing, Privacy.
+
+- Pricing shows ADR-0053: Local and bring-your-own AI free, Yui Cloud USD 15/month or USD 144/year
+  with 500 questions and a 30-question trial without a card. A note says Cloud is not on sale yet
+  and the allowance may change. Every plan links to `/account`; no checkout exists.
+- Yui Cloud carries "Coming soon" in "Your AI. Your choice.": no gateway or Cloud plan exists.
+- Left out of the design: the "See Yui in action" video section (a placeholder until a recording
+  exists) and every "Download" label (`DOWNLOAD_URL` is still `null`).
+- `SITE_URL` is `https://askyui.app` (owner-supplied). Every `yui.app` reference in the desktop
+  app, the i18n catalog and the documentation site now reads `askyui.app`; the `yui://` scheme is
+  unchanged. ADRs and specs keep their text; ADR-0051 and ADR-0054 carry an amendment.
+- Features keeps its copy; it only gains the new nav, footer and brand.
+
+### Not proven, to check live
+
+- Layout at desktop and phone widths: the browser was unavailable, so only the server-rendered
+  HTML was checked (`/es` returns 200 with the new sections and `askyui.app` canonical links).
+- Whether the deployed Worker is served on askyui.app.

@@ -97,3 +97,10 @@ the other way.
 - **Plan constants:** ADR-0053 (proposed) sets Cloud at USD 15/month or USD 144/year with 500
   questions, and defers Pro. The desktop copy still shows USD 10/month and Pro USD 39 until billing
   is built.
+
+## Amendment (2026-10-18, domain)
+
+- **Website domain:** the website is `askyui.app`, not `yui.app`. Every web address in this ADR
+  (`yui.app/activate`, the browser sign-in pages) reads `askyui.app`; the desktop copy, the
+  simulated adapter and the documentation site already use it. The `yui://` deep-link scheme is
+  unchanged.

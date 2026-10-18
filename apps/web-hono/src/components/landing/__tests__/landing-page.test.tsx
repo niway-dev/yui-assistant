@@ -1,16 +1,16 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LandingPage } from "../landing-page";
 
 describe("Home", () => {
   it("renders one h1 in each locale", () => {
     const { unmount } = render(<LandingPage locale="en" pathname="/en" />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find the words.");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("In the moment?");
     unmount();
 
     render(<LandingPage locale="es" pathname="/es" />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Encuentra qué decir.");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("¿En el momento?");
   });
 
   it("never labels a link as a download while no verified build exists", () => {
@@ -20,10 +20,9 @@ describe("Home", () => {
     for (const link of screen.getAllByRole("link", { name: "See how Yui works" })) {
       expect(link).toHaveAttribute("href", "/en#use-cases");
     }
-    // Closing CTA: features first, use cases second, never a self-link.
-    const closing = screen.getByRole("region", { name: "Meet Yui before your next call." });
+    const closing = screen.getByRole("region", { name: "Ready when you are." });
     const actions = within(closing).getAllByRole("link");
-    expect(actions.map((a) => a.getAttribute("href"))).toEqual(["/en/features", "/en#use-cases"]);
+    expect(actions.map((a) => a.getAttribute("href"))).toEqual(["/account", "/en#how-it-works"]);
     expect(closing).toHaveTextContent("A public download is not available yet.");
   });
 
@@ -53,9 +52,10 @@ describe("Home", () => {
       "href",
       "/es#use-cases",
     );
-    expect(
-      screen.getAllByRole("link", { name: "Explorar todas las funciones" })[0],
-    ).toHaveAttribute("href", "/es/features");
+    expect(screen.getAllByRole("link", { name: "Precios" })[0]).toHaveAttribute(
+      "href",
+      "/es#pricing",
+    );
   });
 
   it("switches language to the same page", () => {
@@ -64,15 +64,54 @@ describe("Home", () => {
   });
 });
 
+describe("Pricing", () => {
+  it("shows Local and bring-your-own AI free and Cloud at $15 a month, not on sale yet", () => {
+    render(<LandingPage locale="en" pathname="/en" />);
+    const pricing = screen.getByRole("region", { name: "Simple pricing." });
+    const plans = within(pricing).getAllByRole("heading", { level: 3 });
+
+    expect(plans.map((h) => h.textContent)).toEqual(["Local", "Yui Cloud", "Bring your own AI"]);
+    expect(pricing).toHaveTextContent("$15/ month");
+    expect(pricing).toHaveTextContent("or $144 a year");
+    expect(pricing).toHaveTextContent("500 questions a month");
+    expect(pricing).toHaveTextContent("Yui Cloud is not on sale yet");
+    // No checkout exists: every plan leads to account creation.
+    for (const link of within(pricing).getAllByRole("link")) {
+      expect(link).toHaveAttribute("href", "/account");
+    }
+  });
+});
+
+describe("Hero example", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("plays listening → thinking → answered once, and replays on request", () => {
+    vi.useFakeTimers();
+    render(<LandingPage locale="en" pathname="/en" />);
+    const demo = screen.getByRole("figure", { name: /Illustrative example/ });
+
+    expect(demo).toHaveTextContent("Listening");
+    expect(demo).not.toHaveTextContent("Keep $34 per seat");
+    act(() => vi.advanceTimersByTime(1400));
+    expect(demo).toHaveTextContent("Thinking");
+    act(() => vi.advanceTimersByTime(1800));
+    expect(demo).toHaveTextContent("Found in pricing.md");
+    expect(demo).toHaveTextContent("Keep $34 per seat");
+
+    fireEvent.click(within(demo).getByRole("button", { name: "Replay the example" }));
+    expect(demo).toHaveTextContent("Listening");
+  });
+});
+
 describe("Use-case selector", () => {
   const tabs = () => screen.getAllByRole("tab");
 
-  it("names all four scenarios and selects interviews by default", () => {
+  it("names all four scenarios and selects meetings by default", () => {
     render(<LandingPage locale="en" pathname="/en" />);
 
     expect(tabs().map((t) => t.textContent)).toEqual([
-      "Interviews",
       "Team meetings",
+      "Interviews",
       "Clients & sales",
       "Your screen",
     ]);
@@ -80,9 +119,9 @@ describe("Use-case selector", () => {
     const panel = screen.getByRole("tabpanel");
     expect(panel).toHaveAttribute("aria-labelledby", tabs()[0].id);
     expect(within(panel).getByText("Illustrative example")).toBeInTheDocument();
-    expect(within(panel).getByRole("link", { name: /Explore answer assistance/ })).toHaveAttribute(
+    expect(within(panel).getByRole("link", { name: /Explore conversation tools/ })).toHaveAttribute(
       "href",
-      "/en/features#answers",
+      "/en/features#conversation",
     );
   });
 
@@ -93,7 +132,6 @@ describe("Use-case selector", () => {
     expect(tabs()[3]).toHaveAttribute("aria-selected", "true");
     expect(tabs()[0]).toHaveAttribute("aria-selected", "false");
     const panel = screen.getByRole("tabpanel");
-    expect(within(panel).getByRole("table")).toBeInTheDocument();
     expect(panel).toHaveTextContent("Screen analysis requires an image-capable model.");
   });
 

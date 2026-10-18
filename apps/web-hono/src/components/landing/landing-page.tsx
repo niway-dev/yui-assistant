@@ -1,27 +1,40 @@
 import type { Locale } from "@invisible-assistant/i18n";
-import { ArrowRight, Download } from "lucide-react";
+import {
+  ArrowRight,
+  AudioLines,
+  Check,
+  Cpu,
+  Download,
+  FileText,
+  KeyRound,
+  Scan,
+  ShieldCheck,
+  type LucideIcon,
+} from "lucide-react";
 import { ClosingCta } from "./closing-cta";
 import { useLanding } from "./copy";
-import { MeetingsScene } from "./scenes";
+import { HeroDemo } from "./hero-demo";
+import { Pricing } from "./pricing";
 import { SiteShell } from "./site-shell";
-import { SECTION, featuresHref, primaryAction } from "./site-links";
+import { SECTION, featuresHref, homeHref, primaryAction } from "./site-links";
 import { UseCases } from "./use-cases";
-import { YuiMascot } from "./yui-mascot";
 
 /**
- * Home (`/`, `/en`, `/es`): G0 → H1 hero → H2 use-case selector → H3 core
- * capabilities → H4 how it works → H5 processing and control → H6 closing
- * CTA → G1, per docs/specs/2026-10-15-yui-website-copy.md. The full
- * capability catalog lives on the Features page, which Home only links to.
+ * Home (`/`, `/en`, `/es`): hero → use-case selector → product (three
+ * things, one context) → how it works → your AI, your choice → pricing →
+ * closing CTA, per the Claude Design file "Web 1 Home v2". Pricing follows
+ * docs/specs/2026-10-18-yui-pricing-design.md (ADR-0053). The full
+ * capability catalog lives on the Features page, which Home links to.
  */
 export function LandingPage({ locale, pathname }: { locale: Locale; pathname: string }) {
   return (
     <SiteShell locale={locale} page="home" pathname={pathname}>
       <Hero />
       <UseCases />
-      <CoreFeatures />
+      <Product />
       <HowItWorks />
-      <YourData />
+      <Privacy />
+      <Pricing />
       <ClosingCta page="home" />
     </SiteShell>
   );
@@ -35,10 +48,7 @@ function Hero() {
   return (
     <section className="y-hero" aria-labelledby="hero-title">
       <div className="y-hero-copy">
-        <p className="y-badge">
-          <span className="y-dot-live" aria-hidden="true" />
-          {h.eyebrow}
-        </p>
+        <p className="y-eyebrow y-tone-violet">{h.eyebrow}</p>
         <h1 id="hero-title" className="y-h1">
           {h.headlineLead}
           <span className="y-accent">{h.headlineAccent}</span>
@@ -51,7 +61,7 @@ function Hero() {
             ) : null}
             {action.label}
           </a>
-          <a className="y-btn y-btn--outline y-btn--lg" href={featuresHref(locale)}>
+          <a className="y-btn y-btn--outline y-btn--lg" href={homeHref(locale, SECTION.pricing)}>
             {h.secondary}
           </a>
         </div>
@@ -59,96 +69,54 @@ function Hero() {
       </div>
 
       <div className="y-hero-stage">
-        {/* Decorative call window behind the scene: no text, no data. */}
-        <div className="y-hero-window y-window" aria-hidden="true">
-          <div className="y-window-bar">
-            <i />
-            <i />
-            <i />
-          </div>
-          <div className="y-hero-tiles">
-            <div className="y-tile y-tile--main">
-              <span className="y-avatar y-avatar--them" />
-            </div>
-            <div className="y-tile">
-              <span className="y-avatar y-avatar--you" />
-            </div>
-          </div>
-        </div>
-        <div className="y-hero-yui" aria-hidden="true">
-          <YuiMascot size={46} glow />
-        </div>
-        <div className="y-hero-scene">
-          <MeetingsScene compact label={h.sceneLabel} />
-        </div>
+        <HeroDemo />
       </div>
     </section>
   );
 }
 
-function CoreFeatures() {
+/** An icon on a rounded tile in one channel colour (`y-tone-*`). */
+function IconTile({ icon: Icon, tone, size }: { icon: LucideIcon; tone: string; size: number }) {
+  return (
+    <span className={`y-icon-tile y-tone-${tone}`} style={{ width: size, height: size }}>
+      <Icon size={Math.round(size * 0.45)} strokeWidth={1.75} aria-hidden="true" />
+    </span>
+  );
+}
+
+function Product() {
   const { locale, copy } = useLanding();
-  const c = copy.core;
+  const p = copy.product;
   const cards = [
-    { title: c.card1Title, body: c.card1Body, visual: <BarsVisual /> },
-    { title: c.card2Title, body: c.card2Body, visual: <NotesVisual /> },
-    { title: c.card3Title, body: c.card3Body, visual: <ChartVisual /> },
+    { title: p.card1Title, body: p.card1Body, icon: AudioLines, tone: "call" },
+    { title: p.card2Title, body: p.card2Body, icon: FileText, tone: "violet" },
+    { title: p.card3Title, body: p.card3Body, icon: Scan, tone: "screen" },
   ];
 
   return (
-    <section id={SECTION.coreFeatures} className="y-section" aria-labelledby="core-title">
-      <p className="y-eyebrow y-tone-violet">{c.eyebrow}</p>
-      <h2 id="core-title" className="y-h2 y-h2--narrow">
-        {c.headline}
+    <section id={SECTION.product} className="y-section" aria-labelledby="product-title">
+      <h2 id="product-title" className="y-h2 y-h2--narrow">
+        {p.headlineLead} <span className="y-accent y-accent--inline">{p.headlineAccent}</span>
       </h2>
-      <ul className="y-core-grid">
-        {cards.map((card) => (
-          <li key={card.title} className="y-piece">
-            <div className="y-piece-visual" aria-hidden="true">
-              {card.visual}
+      <ul className="y-card-grid">
+        {cards.map((card, i) => (
+          <li key={card.title} className="y-card">
+            <div className="y-card-head">
+              <IconTile icon={card.icon} tone={card.tone} size={40} />
+              <span className="y-card-number" aria-hidden="true">
+                {String(i + 1).padStart(2, "0")}
+              </span>
             </div>
-            <h3 className="y-piece-title">{card.title}</h3>
-            <p className="y-piece-body">{card.body}</p>
+            <h3 className="y-card-title">{card.title}</h3>
+            <p className="y-card-body">{card.body}</p>
           </li>
         ))}
       </ul>
-      <a className="y-text-link y-core-link" href={featuresHref(locale)}>
-        {c.link}
+      <a className="y-text-link y-section-link" href={featuresHref(locale)}>
+        {p.link}
         <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
       </a>
     </section>
-  );
-}
-
-/* Small schematics for the three core cards (decorative, aria-hidden). */
-const BAR_HEIGHTS = [8, 18, 12, 24, 10, 20, 28, 14, 22, 9, 17, 26, 12, 19];
-
-function BarsVisual() {
-  return (
-    <span className="y-bars">
-      {BAR_HEIGHTS.map((height, i) => (
-        <span key={i} className="y-bar" style={{ height }} />
-      ))}
-    </span>
-  );
-}
-
-function NotesVisual() {
-  return (
-    <>
-      <span className="y-file-chip y-file-chip--active">client-notes.md</span>
-      <span className="y-file-chip">checklist.md</span>
-    </>
-  );
-}
-
-function ChartVisual() {
-  return (
-    <span className="y-mini-chart">
-      <span style={{ height: "40%" }} />
-      <span data-hot="true" style={{ height: "100%" }} />
-      <span style={{ height: "55%" }} />
-    </span>
   );
 }
 
@@ -181,21 +149,74 @@ function HowItWorks() {
   );
 }
 
-function YourData() {
+function Privacy() {
   const { locale, copy } = useLanding();
-  const d = copy.data;
+  const p = copy.privacy;
+  const cards = [
+    {
+      name: p.localName,
+      title: p.localTitle,
+      body: p.localBody,
+      key: p.localKey,
+      icon: Cpu,
+      tone: "found",
+      soon: false,
+    },
+    {
+      name: p.cloudName,
+      title: p.cloudTitle,
+      body: p.cloudBody,
+      key: p.cloudKey,
+      icon: ShieldCheck,
+      tone: "violet",
+      soon: true,
+    },
+    {
+      name: p.byoName,
+      title: p.byoTitle,
+      body: p.byoBody,
+      key: p.byoKey,
+      icon: KeyRound,
+      tone: "call",
+      soon: false,
+    },
+  ];
+
   return (
-    <section id={SECTION.yourData} className="y-band" aria-labelledby="data-title">
-      <h2 id="data-title" className="y-band-title">
-        {d.headline}
-      </h2>
-      <div>
-        <p className="y-band-body">{d.body}</p>
-        <a className="y-text-link" href={featuresHref(locale, SECTION.modelsAndData)}>
-          {d.link}
-          <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
-        </a>
+    <section id={SECTION.privacy} className="y-section" aria-labelledby="privacy-title">
+      <div className="y-copy--wide">
+        <h2 id="privacy-title" className="y-h2">
+          {p.headlineLead} <span className="y-accent y-accent--inline">{p.headlineAccent}</span>
+        </h2>
+        <p className="y-body">{p.body}</p>
       </div>
+      <ul className="y-card-grid">
+        {cards.map((card) => (
+          <li key={card.name} className="y-card y-card--choice">
+            <div className="y-card-head">
+              <IconTile icon={card.icon} tone={card.tone} size={30} />
+              <span className="y-card-name">{card.name}</span>
+              {card.soon ? <span className="y-soon">{p.comingSoon}</span> : null}
+            </div>
+            <h3 className="y-card-title y-card-title--lg">{card.title}</h3>
+            <p className="y-card-body">{card.body}</p>
+            <p className="y-card-key">
+              <Check size={13} strokeWidth={2} aria-hidden="true" />
+              {card.key}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="y-note">
+        <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" />
+        <span>
+          {p.note}{" "}
+          <a className="y-text-link" href={featuresHref(locale, SECTION.modelsAndData)}>
+            {p.link}
+            <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
+          </a>
+        </span>
+      </p>
     </section>
   );
 }

@@ -63,13 +63,13 @@ describe("CloudSignInPanel", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("signed out: offers sign-in on yui.app and says what it costs", async () => {
+  it("signed out: offers sign-in on askyui.app and says what it costs", async () => {
     const user = userEvent.setup();
     const fake = renderPanel({ status: "signed-out", lastFailure: null });
 
     expect(screen.getByText("30 free questions · no card")).toBeVisible();
     expect(screen.getByText(/Google, GitHub or an email link\. No card/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Sign in on yui.app" }));
+    await user.click(screen.getByRole("button", { name: "Sign in on askyui.app" }));
 
     expect(fake.accountCalls).toEqual(["startSignIn"]);
   });
@@ -108,12 +108,12 @@ describe("CloudSignInPanel", () => {
     const fake = renderPanel({
       status: "device-code",
       code: "HKQ4-7T2M",
-      verificationUrl: "yui.app/device",
+      verificationUrl: "askyui.app/device",
       expiresAt: Date.now() + 600_000,
     });
 
     expect(screen.getByTestId("cloud-device-code")).toHaveTextContent("HKQ4-7T2M");
-    expect(screen.getByText("Go to yui.app/device and enter this code")).toBeVisible();
+    expect(screen.getByText("Go to askyui.app/device and enter this code")).toBeVisible();
     expect(screen.getByText("Expires in 10:00")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Copy" }));
     expect(writeText).toHaveBeenCalledWith("HKQ4-7T2M");
@@ -158,7 +158,7 @@ describe("CloudSignInPanel", () => {
     renderPanel({ status: "signed-out", lastFailure: "cancelled" });
 
     expect(screen.getByText("Sign-in was cancelled on the web. Nothing was saved.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Sign in on yui.app" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sign in on askyui.app" })).toBeVisible();
   });
 
   it("signed in: initials, email, the trial counter and the privacy line", () => {
@@ -198,7 +198,7 @@ describe("CloudSignInPanel", () => {
     renderPanel({ status: "signed-out", lastFailure: null });
     vi.spyOn(window.api.account, "startSignIn").mockRejectedValue(new Error("no handler"));
 
-    await user.click(screen.getByRole("button", { name: "Sign in on yui.app" }));
+    await user.click(screen.getByRole("button", { name: "Sign in on askyui.app" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "That didn’t go through. Try again.",
@@ -216,7 +216,7 @@ describe("CloudSignInPanel", () => {
       const fake = installFakeApi();
       renderWithProviders(<Harness />);
 
-      await user.click(await screen.findByRole("button", { name: "Sign in on yui.app" }));
+      await user.click(await screen.findByRole("button", { name: "Sign in on askyui.app" }));
       expect(await screen.findByText("Waiting for your browser…")).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Use a code instead" }));
       expect(await screen.findByTestId("cloud-device-code")).toHaveTextContent("HKQ4-7T2M");
@@ -229,7 +229,7 @@ describe("CloudSignInPanel", () => {
     it("follows a broadcast made elsewhere, such as an offline failure", async () => {
       const fake = installFakeApi();
       renderWithProviders(<Harness />);
-      await screen.findByRole("button", { name: "Sign in on yui.app" });
+      await screen.findByRole("button", { name: "Sign in on askyui.app" });
 
       act(() =>
         fake.emitAccountChanged(snapshot({ status: "signed-out", lastFailure: "offline" })),

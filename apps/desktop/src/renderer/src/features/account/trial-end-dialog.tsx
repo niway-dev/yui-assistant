@@ -23,7 +23,7 @@ export interface TrialEndDialogProps {
 /**
  * The 30 free questions are used up and no subscription is active
  * (business/local-cloud-byoc-and-free-trial). Three exits, none of them
- * blocking: keep Cloud on yui.app, switch to a local model, or use an own key.
+ * blocking: keep Cloud on askyui.app, switch to a local model, or use an own key.
  *
  * Never shown while a call is live: the call keeps running on Cloud until the
  * person ends it, and this modal waits for that. Transcription never depends on

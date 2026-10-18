@@ -1,5 +1,10 @@
 # Yui website — page copy and placement
 
+> **Home superseded (2026-10-18).** Home's copy and section order now follow the Claude Design file
+> "Web 1 Home v2" and the pricing spec ([2026-10-18-yui-pricing-design.md](2026-10-18-yui-pricing-design.md));
+> see `docs/progress.md`, "Public site: Home v2, pricing and the askyui.app domain". The Features
+> page copy below still applies.
+
 > **Shipped (checked 2026-10-16).** The Home and Features pages built from this copy are live in
 > `apps/web-hono` (`src/routes/en.tsx`, `es.tsx`, `en_.features.tsx`, `es_.features.tsx`,
 > `features.tsx`; `docs/progress.md`, "Public site: focused Home and a Features page"). The status

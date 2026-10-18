@@ -15,7 +15,7 @@ import type { AccountStore, PersistedAccount } from "./account-store";
 export const WAIT_BROWSER_MS = 3 * 60 * 1000;
 /** How long a device code stays valid. */
 export const DEVICE_CODE_MS = 10 * 60 * 1000;
-export const VERIFICATION_URL = "yui.app/activate";
+export const VERIFICATION_URL = "askyui.app/activate";
 export const TRIAL_QUESTIONS = 30;
 export const DEMO_USER: AccountUser = { email: "diego@nw.pe", name: "Diego Paz" };
 
@@ -51,8 +51,8 @@ export interface SimulatedAccountOptions {
 /**
  * The account as a pure state machine, with no network and no browser.
  *
- * `startSignIn` and `openWeb` only write a log line: yui.app is not ours to
- * open yet. The person walks the flow with the demo outcomes (the design's
+ * `startSignIn` and `openWeb` only write a log line: askyui.app has no sign-in
+ * or billing pages yet. The person walks the flow with the demo outcomes (the design's
  * "Demo:" buttons). Only a signed-in account is persisted, so a relaunch keeps
  * it; a half-finished sign-in never survives a restart.
  */
@@ -120,7 +120,7 @@ export class SimulatedAccountAdapter implements AccountService {
   }
 
   openWeb(target: AccountWebTarget): void {
-    // Simulated: yui.app is not ours to open yet.
+    // Simulated: askyui.app has no account pages to open yet.
     log("info", "account.open-web", { simulated: true, target, openedBrowser: false });
   }
 

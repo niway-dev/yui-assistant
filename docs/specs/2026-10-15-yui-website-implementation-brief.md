@@ -1,5 +1,9 @@
 # Yui website — Home and Features implementation brief
 
+> **Home superseded in part (2026-10-18).** Home was rebuilt to "Web 1 Home v2" with pricing, and
+> `SITE_URL` is now `https://askyui.app` (`docs/progress.md`, "Public site: Home v2, pricing and the
+> askyui.app domain"). The no-verified-download CTA rules, the selector contract and Features stand.
+
 > **Implemented (checked 2026-10-16).** Home and Features shipped in `apps/web-hono`
 > (`docs/progress.md`, "Public site: focused Home and a Features page", 2026-10-15), under
 > ADR-0029. The status line below ("not implemented") is stale; read this as the design record.

@@ -42,7 +42,7 @@ function initials(user: AccountUser): string {
  * only draws the account snapshot main broadcasts and forwards presses to
  * `window.api.account`; sign-in itself happens in the browser. While the
  * snapshot says `simulated`, it is tagged as such and offers the design's
- * "Demo: confirm" button — there is no real yui.app behind it yet.
+ * "Demo: confirm" button — there is no real askyui.app behind it yet.
  */
 export function CloudSignInPanel({ snapshot, onUseLocal, onUseOwnKey }: CloudSignInPanelProps) {
   const t = useTranslations();

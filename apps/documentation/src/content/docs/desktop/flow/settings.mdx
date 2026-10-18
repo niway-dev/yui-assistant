@@ -46,10 +46,10 @@ web, No response, Offline, Ask one question, Use up the trial) walks the states 
 disappear once a real adapter reports `simulated: false`.
 
 - **Signed out:** "Not signed in" / "An account is only needed for Cloud and to activate a Pro
-  licence. Local and your own key work without one." and **"Sign in on yui.app"**. After pressing it
+  licence. Local and your own key work without one." and **"Sign in on askyui.app"**. After pressing it
   the section shows "Waiting for your browser…" with a countdown (the wait gives up after 3
   minutes), **"Use a code instead"** and **"Cancel"**. The code view shows a code such as
-  `WDJB-MJHT`, "Go to yui.app/activate", "Copy code", "Expires in m:ss" (10 minutes), "Back to
+  `WDJB-MJHT`, "Go to askyui.app/activate", "Copy code", "Expires in m:ss" (10 minutes), "Back to
   browser sign-in" and "Cancel". Failures keep the person here with their reason: "We didn’t hear
   back from your browser." (Try again / Use a code instead), "Code expired" (Get a new code),
   "Sign-in was cancelled on the web. Nothing was saved." and "You’re offline.". Nothing is ever saved on
@@ -57,9 +57,9 @@ disappear once a real adapter reports `simulated: false`.
 - **Signed in:** initials avatar, name, email and a plan label ("Cloud trial", "Cloud trial used",
   "Cloud"), then "N of 30 free questions left" with a bar. On the trial, **"Get 200 more · $5"**;
   once the trial is used up, **"Continue with Cloud — $10/month"**; both next to **"Manage on
-  yui.app"**. These call `account:open-web` with a fixed target (`top-up`, `upgrade-cloud`,
+  askyui.app"**. These call `account:open-web` with a fixed target (`top-up`, `upgrade-cloud`,
   `manage`); the simulated adapter only logs. A note says invoices, card and cancellation live on
-  yui.app. **"Sign out"** asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History
+  askyui.app. **"Sign out"** asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History
   and notes stay on this Mac." and then signs out.
 
 Only a signed-in simulated account is kept across a relaunch, in `userData/account.json`. The real

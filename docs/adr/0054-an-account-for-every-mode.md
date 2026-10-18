@@ -57,3 +57,8 @@ The owner chose a single entry: sign in first, then choose where answers run.
 
 - Sign-in drop-off for Local/BYOC is large enough to outweigh the trial's protection.
 - A privacy requirement forbids an account for local-only use.
+
+## Amendment (2026-10-18)
+
+- **Website domain:** `yui.app/auth/desktop` reads `askyui.app/auth/desktop`; the website domain is
+  `askyui.app`. The `yui://auth/callback` deep link is unchanged.

@@ -1493,7 +1493,7 @@ export function installFakeApi(
           state: {
             status: "device-code",
             code: "HKQ4-7T2M",
-            verificationUrl: "yui.app/device",
+            verificationUrl: "askyui.app/device",
             expiresAt: Date.now() + 10 * 60_000,
           },
         });
