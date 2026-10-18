@@ -1,6 +1,8 @@
 # ADR 0029 — `apps/web-hono` serves Yui's landing site; `apps/web` is retired
 
 - **Status:** accepted. Supersedes, in part, ADR-0003's "`apps/web-hono` stays inert" clause.
+  **Superseded in part by [ADR-0052](0052-landing-and-dashboard-on-separate-hosts.md)** (the landing
+  moves to its own host; accepted, not yet implemented, so this ADR still describes `main`).
 - **Date:** 2026-10-01
 - **Supersedes (in part):** `docs/adr/0003-overlay-stack-and-electron-pin.md`'s decision to
   keep `apps/web-hono`/`apps/server-hono` inert alongside the desktop overlay build.

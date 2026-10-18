@@ -44,7 +44,7 @@ Last checked against `main`: 2026-10-16.
 | [0026](0026-gemini-default-model-follows-provider-retirement.md)               | Gemini default model and thinking knob                     | Reasoning     | Amended by 0039                                      |
 | [0027](0027-provider-errors-logged-raw-shown-friendly.md)                      | Provider errors logged raw, shown friendly                 | Reasoning     | In force                                             |
 | [0028](0028-yui-display-name-keeps-data-identity.md)                           | The assistant is called Yui; on-disk identity stays        | Product       | In force                                             |
-| [0029](0029-web-hono-serves-the-landing.md)                                    | `apps/web-hono` serves the landing site                    | Web           | In force                                             |
+| [0029](0029-web-hono-serves-the-landing.md)                                    | `apps/web-hono` serves the landing site                    | Web           | In force; to be superseded in part by 0052           |
 | [0030](0030-openai-as-a-direct-reasoning-provider.md)                          | OpenAI as a direct reasoning provider                      | Reasoning     | Amended (default is now `gpt-6.1-sol`)               |
 | [0031](0031-anthropic-as-a-third-reasoning-provider.md)                        | Anthropic as a third reasoning provider                    | Reasoning     | In force (not exercised live)                        |
 | [0032](0032-interrupted-answers-are-kept.md)                                   | An interrupted answer is kept                              | Ask           | In force                                             |
@@ -67,3 +67,4 @@ Last checked against `main`: 2026-10-16.
 | [0049](0049-three-global-shortcuts.md)                                         | Three global shortcuts; the rest removed until needed      | UI            | In force                                             |
 | [0050](0050-history-threads-v0-group-calls-without-memory.md)                  | History threads v0: group calls, no memory                 | Storage       | In force (storage, IPC and History UI)               |
 | [0051](0051-desktop-account-via-browser-sign-in.md)                            | Desktop account signs in through the browser               | Web           | Accepted; UI and simulated adapter only              |
+| [0052](0052-landing-and-dashboard-on-separate-hosts.md)                        | Landing and account dashboard on separate hosts            | Web           | Accepted; not implemented                            |
