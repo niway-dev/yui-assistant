@@ -59,3 +59,10 @@ about USD 14–20/month.
 - Calibration shows p95 cost per question above USD 0.022, or the allowance rule fails.
 - Fewer than a handful of activated trial users try to buy at USD 15, or most buyers exhaust 500.
 - The Cloud model or its price changes enough to move the cost per question.
+
+## Amendment (2026-10-18)
+
+- **Published prices:** the public Home (`apps/web-hono`, `#pricing`) now shows Local and BYOC free
+  and Cloud at USD 15/month or USD 144/year with 500 questions and a 30-question trial, with a note
+  that Cloud is not on sale yet and the allowance may change. Nothing is charged; the decision stays
+  proposed until billing is built.

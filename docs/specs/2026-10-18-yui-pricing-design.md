@@ -1,5 +1,10 @@
 # Yui pricing and Polar billing — design
 
+> **Partly shipped (2026-10-18).** The public Home shows these prices (marked "not on sale yet") and
+> opens the use cases on Meetings (decision 12; Polar eligibility action 1). The website domain is
+> now askyui.app, so `yui.app` below reads `askyui.app`. Billing, the gateway and sign-in methods are
+> still not built.
+
 **Status:** design, not implemented (2026-10-18). No product exists in Polar, no checkout, no
 gateway and no real account adapter on `main`. Backlog: csdev19/invisible-assistant#183.
 Supersedes the pricing sections of the business pages `local-cloud-byoc-and-free-trial.mdx`,
