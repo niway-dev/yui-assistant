@@ -42,6 +42,7 @@ import type {
   SessionSummary,
 } from "./session";
 import type { MeetingDto } from "./meetings";
+import type { AccountDemoOutcome, AccountSnapshot, AccountWebTarget } from "./account";
 import type {
   RailPopoverCloseReason,
   RailPopoverContent,
@@ -360,6 +361,22 @@ export interface DesktopApi {
     delete(slug: string): Promise<void>;
     /** main -> all windows: a thread was created, renamed or deleted — re-read `list()`. */
     onChanged(listener: () => void): () => void;
+  };
+  /**
+   * The Yui account. Sign-in and every payment happen on yui.app in the
+   * browser; the app only shows state. `snapshot.simulated` is `true` until the
+   * server side ships.
+   */
+  account: {
+    get(): Promise<AccountSnapshot>;
+    startSignIn(): Promise<AccountSnapshot>;
+    useCode(): Promise<AccountSnapshot>;
+    cancelSignIn(): Promise<AccountSnapshot>;
+    signOut(): Promise<AccountSnapshot>;
+    openWeb(target: AccountWebTarget): Promise<void>;
+    /** Simulated adapter only; rejects when talking to the real server. */
+    demo(outcome: AccountDemoOutcome): Promise<AccountSnapshot>;
+    onChanged(listener: (snapshot: AccountSnapshot) => void): () => void;
   };
   /**
    * The widget window's own layout state (spec "Position, size and

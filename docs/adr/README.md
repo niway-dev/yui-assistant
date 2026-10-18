@@ -66,3 +66,4 @@ Last checked against `main`: 2026-10-16.
 | [0048](0048-profiles-are-reusable-help-threads-own-continuity.md)              | Profiles are reusable help; threads own continuity         | Memory        | Accepted direction; not implemented                  |
 | [0049](0049-three-global-shortcuts.md)                                         | Three global shortcuts; the rest removed until needed      | UI            | In force                                             |
 | [0050](0050-history-threads-v0-group-calls-without-memory.md)                  | History threads v0: group calls, no memory                 | Storage       | In force (storage, IPC and History UI)               |
+| [0051](0051-desktop-account-via-browser-sign-in.md)                            | Desktop account signs in through the browser               | Web           | Accepted; UI and simulated adapter only              |

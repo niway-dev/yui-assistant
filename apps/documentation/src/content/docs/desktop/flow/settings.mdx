@@ -1,6 +1,6 @@
 ---
 title: Settings, shortcuts and permissions
-description: Every Settings control by group — General, Capture, Transcription, Reasoning, Permissions, Shortcuts — the Shortcuts page, the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
+description: Every Settings control by group — General, Account, Capture, Transcription, Reasoning, Permissions, Shortcuts — the Shortcuts page, the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
 ---
 
 Settings is where the **defaults for new calls** live and where credentials,
@@ -35,6 +35,36 @@ control.
 | "Theme"                           | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                      | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
 | "Click-through"                   | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                     | Checkbox (live window state, not persisted)                                                                    |
 | "Show overlay in screen captures" | "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app."                         | Checkbox (ADR-0008; applies to every window at once; never persisted)                                          |
+
+### Account — "Account"
+
+`features/account/account-settings.tsx`. **Simulated today**
+(`docs/adr/0051-desktop-account-via-browser-sign-in.md`): no account is contacted, no
+browser is opened and no `yui://` link is registered. The section always says "Simulated — no
+account is contacted yet", and a "Demo outcomes" row (Authorize, Authorize (trial used), Cancel on
+web, No response, Offline, Ask one question, Use up the trial) walks the states by hand. Both
+disappear once a real adapter reports `simulated: false`.
+
+- **Signed out:** "Not signed in" / "An account is only needed for Cloud and to activate a Pro
+  licence. Local and your own key work without one." and **"Sign in on yui.app"**. After pressing it
+  the section shows "Waiting for your browser…" with a countdown (the wait gives up after 3
+  minutes), **"Use a code instead"** and **"Cancel"**. The code view shows a code such as
+  `WDJB-MJHT`, "Go to yui.app/activate", "Copy code", "Expires in m:ss" (10 minutes), "Back to
+  browser sign-in" and "Cancel". Failures keep the person here with their reason: "We didn’t hear
+  back from your browser." (Try again / Use a code instead), "Code expired" (Get a new code),
+  "Sign-in was cancelled on the web. Nothing was saved." and "You’re offline.". Nothing is ever saved on
+  a failure.
+- **Signed in:** initials avatar, name, email and a plan label ("Cloud trial", "Cloud trial used",
+  "Cloud"), then "N of 30 free questions left" with a bar. On the trial, **"Get 200 more · $5"**;
+  once the trial is used up, **"Continue with Cloud — $10/month"**; both next to **"Manage on
+  yui.app"**. These call `account:open-web` with a fixed target (`top-up`, `upgrade-cloud`,
+  `manage`); the simulated adapter only logs. A note says invoices, card and cancellation live on
+  yui.app. **"Sign out"** asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History
+  and notes stay on this Mac." and then signs out.
+
+Only a signed-in simulated account is kept across a relaunch, in `userData/account.json`. The real
+adapter will keep its session in the macOS Keychain (`safeStorage`) instead. Not verified in the
+running app.
 
 ### Capture — "Live capture"
 
@@ -172,7 +202,8 @@ launch; the wizard says so.
 
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in
-`credentials.json`, encrypted. The capture-visible override and click-through
+`credentials.json`, encrypted. The simulated account lives in `account.json`
+(signed-in state only, not a setting). The capture-visible override and click-through
 are live window state and are never written anywhere.
 
 ## Platform notes

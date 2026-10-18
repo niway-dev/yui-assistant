@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
-import { Button } from "@renderer/ui/button";
+import type { MeetingDto } from "@shared/types";
 import { TextField } from "@renderer/ui/text-field";
 import styles from "./setup-wizard.module.css";
 
@@ -31,11 +31,7 @@ const EXAMPLE_NAMES: Record<UseCase, readonly MessageKey[]> = {
   ],
 };
 
-/**
- * Fixed, illustrative templates (brief §11.6: deterministic, no model call).
- * "Use this" copies one into the profile's instructions, where it stays
- * editable; nothing here becomes a shared style entity.
- */
+/** Fixed, illustrative templates (deterministic, no model call). Nothing here is stored or becomes a style entity. */
 const TEMPLATES: Record<UseCase, { name: MessageKey; body: MessageKey }> = {
   team: { name: "onboarding.styleDeveloperName", body: "onboarding.styleDeveloperBody" },
   client: { name: "onboarding.styleClientName", body: "onboarding.styleClientBody" },
@@ -46,28 +42,38 @@ const TEMPLATES: Record<UseCase, { name: MessageKey; body: MessageKey }> = {
 export interface ConversationStageProps {
   useCase: UseCase | null;
   name: string;
-  instructions: string;
+  /** The "How should Yui help in this thread?" text. Kept only while setup is open: no thread field stores it yet. */
+  help: string;
+  /** The thread `meetings.create` made, once it did. */
+  created: MeetingDto | null;
+  creating: boolean;
+  /** Why the last `meetings.create` failed, if it did. */
+  createError: string | null;
   onUseCase: (useCase: UseCase) => void;
   onName: (name: string) => void;
-  onInstructions: (instructions: string) => void;
+  onHelp: (help: string) => void;
 }
 
 /**
- * Stage 3, First conversation (brief §11.6), all optional. The named
- * conversation becomes the first *profile* — the entity the app has today;
- * there is no thread entity yet. Skipping creates nothing: no profile, no
- * sample history.
+ * Stage 3, First conversation, all optional (design "Onboarding v2"). The
+ * named conversation becomes a real thread through `meetings.create`; the
+ * wizard owns that call. Everything else here is illustrative: the style card
+ * comes from a fixed template (no model call) and the thread instruction has
+ * no field to be stored in yet. Skipping creates nothing.
  */
 export function ConversationStage({
   useCase,
   name,
-  instructions,
+  help,
+  created,
+  creating,
+  createError,
   onUseCase,
   onName,
-  onInstructions,
+  onHelp,
 }: ConversationStageProps) {
   const t = useTranslations();
-  const [helpOpen, setHelpOpen] = useState(instructions.trim().length > 0);
+  const [helpOpen, setHelpOpen] = useState(help.trim().length > 0);
   const effective = useCase ?? "general";
   const template = TEMPLATES[effective];
 
@@ -96,11 +102,11 @@ export function ConversationStage({
           <span className={styles.fieldLabel}>{t("onboarding.conversationNameLabel")}</span>
           <TextField
             value={name}
+            disabled={created !== null || creating}
             placeholder={t("onboarding.conversationNamePlaceholder")}
             onChange={(event) => onName(event.target.value)}
           />
         </label>
-        <p className={styles.note}>{t("onboarding.conversationNameNote")}</p>
         <div className={styles.chips} aria-label={t("onboarding.examplesLabel")} role="group">
           {EXAMPLE_NAMES[effective].map((key) => (
             <button
@@ -108,12 +114,25 @@ export function ConversationStage({
               type="button"
               className={styles.chip}
               data-size="small"
+              disabled={created !== null || creating}
               onClick={() => onName(t(key))}
             >
               {t(key)}
             </button>
           ))}
         </div>
+        <p className={styles.note}>{t("onboarding.conversationNameNote")}</p>
+        {created && (
+          <p className={styles.created} role="status" data-testid="setup-thread-created">
+            <Check size={14} aria-hidden="true" />
+            {t("onboarding.threadCreated", { name: created.name })}
+          </p>
+        )}
+        {createError && (
+          <p className={styles.warn} role="alert">
+            {createError}
+          </p>
+        )}
 
         <button
           type="button"
@@ -128,11 +147,11 @@ export function ConversationStage({
         {helpOpen && (
           <textarea
             className={styles.textarea}
-            rows={4}
+            rows={3}
             aria-label={t("onboarding.helpLabel")}
-            value={instructions}
+            value={help}
             placeholder={t("onboarding.helpPlaceholder")}
-            onChange={(event) => onInstructions(event.target.value)}
+            onChange={(event) => onHelp(event.target.value)}
           />
         )}
         {helpOpen && <p className={styles.note}>{t("onboarding.helpNote")}</p>}
@@ -144,18 +163,8 @@ export function ConversationStage({
           <span className={styles.illustrative}>{t("onboarding.styleIllustrative")}</span>
         </div>
         <div className={styles.itemTitle}>{t(template.name)}</div>
-        <p className={styles.itemNote}>{t(template.body)}</p>
+        <p className={styles.styleBody}>{t(template.body)}</p>
         <p className={styles.note}>{t("onboarding.styleNote")}</p>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            onInstructions(t(template.body));
-            setHelpOpen(true);
-          }}
-        >
-          {t("onboarding.styleUse")}
-        </Button>
       </aside>
     </div>
   );

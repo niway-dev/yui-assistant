@@ -1,9 +1,11 @@
+import { Cpu, KeyRound, Lock, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import {
   DEFAULT_ANTHROPIC_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_OPENAI_MODEL_ID,
   isRunnable,
+  type AccountSnapshot,
   type ReasoningMode,
 } from "@shared/types";
 import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
@@ -16,6 +18,7 @@ import {
 } from "@renderer/features/settings/api-key-apis";
 import { formatModelSize } from "@renderer/features/settings/model-size";
 import { Select } from "@renderer/ui/select";
+import { CloudSignInPanel } from "./cloud-sign-in-panel";
 import styles from "./setup-wizard.module.css";
 
 export type CloudMode = Exclude<ReasoningMode, "local-llama">;
@@ -82,36 +85,39 @@ const TIER_LABEL = {
   high: "languageModel.tierHigh",
 } as const;
 
-/** Where answers run, or `null` on a first run before the person has picked one. */
-export type AnswersWhere = "local" | "cloud";
+/** Where answers run, or `null` when none is chosen (a replay never starts there). */
+export type AnswersWhere = "cloud" | "local" | "own-key";
 
 /**
- * Stage 1, Access: connect a provider key (then the provider and its key) or
- * keep answers on this Mac (then the local model). The prototype's first card,
- * "Let Yui handle AI setup", is left out on purpose: it is a managed service
- * with a plan that does not exist yet (brief §11.4), so its "Use my own
- * setup" level is shown directly.
+ * Stage 1, Answers (design "Onboarding v2"): three cards, Cloud first and
+ * preselected on a first run. Cloud draws the sign-in panel; Local and Own key
+ * keep the real flows they always had (the local model download, the
+ * provider key stored in the credentials API). There is no Yui Cloud provider
+ * in the app yet, so Cloud answers are simulated; the wizard says so in its
+ * footer and in the readiness list.
  */
 export function AnswersStep({
   where,
-  cloudMode,
+  ownProvider,
   localModelId,
+  account,
   onWhere,
-  onCloudMode,
+  onOwnProvider,
   onLocalModel,
   onKeyChange,
 }: {
   where: AnswersWhere | null;
-  cloudMode: CloudMode;
+  ownProvider: CloudMode;
   localModelId: string;
+  account: AccountSnapshot | null;
   onWhere: (where: AnswersWhere) => void;
-  onCloudMode: (mode: CloudMode) => void;
+  onOwnProvider: (mode: CloudMode) => void;
   onLocalModel: (modelId: string) => void;
   /** Told after the key row saves or removes a key, so the wizard re-reads it. */
   onKeyChange: (hasKey: boolean) => void;
 }) {
   const t = useTranslations();
-  const provider = cloudProvider(cloudMode);
+  const provider = cloudProvider(ownProvider);
 
   return (
     <>
@@ -120,60 +126,90 @@ export function AnswersStep({
           name="setup-answers"
           value="cloud"
           checked={where === "cloud"}
+          icon={ShieldCheck}
           title={t("onboarding.answersCloudTitle")}
           body={t("onboarding.answersCloudBody")}
+          foot={t("onboarding.answersCloudFoot")}
           tag={t("onboarding.answersCloudTag")}
-          tone="cloud"
+          tone="recommended"
           onSelect={() => onWhere("cloud")}
         />
         <WhereCard
           name="setup-answers"
           value="local"
           checked={where === "local"}
+          icon={Cpu}
           title={t("onboarding.answersLocalTitle")}
           body={t("onboarding.answersLocalBody")}
+          foot={t("onboarding.answersLocalFoot")}
           tag={t("onboarding.answersLocalTag")}
           tone="private"
           onSelect={() => onWhere("local")}
         />
+        <WhereCard
+          name="setup-answers"
+          value="own-key"
+          checked={where === "own-key"}
+          icon={KeyRound}
+          title={t("onboarding.answersOwnKeyTitle")}
+          body={t("onboarding.answersOwnKeyBody")}
+          foot={t("onboarding.answersOwnKeyFoot")}
+          tag={t("onboarding.answersOwnKeyTag")}
+          tone="private"
+          onSelect={() => onWhere("own-key")}
+        />
       </div>
 
+      {where === "cloud" && (
+        <CloudSignInPanel
+          snapshot={account}
+          onUseLocal={() => onWhere("local")}
+          onUseOwnKey={() => onWhere("own-key")}
+        />
+      )}
       {where === "local" && (
         <>
-          <p className={styles.note}>{t("onboarding.answersLocalNote")}</p>
           <LocalModelPicker localModelId={localModelId} onLocalModel={onLocalModel} />
+          <p className={styles.note}>{t("onboarding.answersLocalNote")}</p>
         </>
       )}
-      {where === "cloud" && (
-        <div className={styles.cloudBlock}>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>{t("onboarding.answersProviderLabel")}</span>
-            <Select
-              aria-label={t("onboarding.answersProviderLabel")}
-              value={cloudMode}
-              onChange={(event) => onCloudMode(event.target.value as CloudMode)}
-            >
-              {CLOUD_PROVIDERS.map((candidate) => (
-                <option key={candidate.mode} value={candidate.mode}>
-                  {`${candidate.model} · ${candidate.company}`}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {/* One row per provider: remounting on a switch resets the draft and the test verdict. */}
-          <ApiKeyRow
-            key={provider.mode}
-            id={provider.keyRowId}
-            api={provider.keyApi}
-            titleKey={provider.keyTitle}
-            hintKey={provider.keyHint}
-            onKeyChange={onKeyChange}
-          />
+      {where === "own-key" && (
+        <>
+          <div className={styles.cloudBlock}>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>{t("onboarding.answersProviderLabel")}</span>
+              <Select
+                aria-label={t("onboarding.answersProviderLabel")}
+                value={ownProvider}
+                onChange={(event) => onOwnProvider(event.target.value as CloudMode)}
+              >
+                {CLOUD_PROVIDERS.map((candidate) => (
+                  <option key={candidate.mode} value={candidate.mode}>
+                    {`${candidate.model} · ${candidate.company}`}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            {/* One row per provider: remounting on a switch resets the draft and the test verdict. */}
+            <ApiKeyRow
+              key={provider.mode}
+              id={provider.keyRowId}
+              api={provider.keyApi}
+              titleKey={provider.keyTitle}
+              hintKey={provider.keyHint}
+              onKeyChange={onKeyChange}
+            />
+          </div>
           <p className={styles.note}>
             {t("onboarding.answersKeyNote", { provider: provider.company })}
           </p>
-        </div>
+        </>
       )}
+
+      <p className={styles.lockNote}>
+        <Lock size={12} aria-hidden="true" />
+        <span>{t("onboarding.answersTranscriptionLocal")}</span>
+      </p>
       <p className={styles.note}>{t("onboarding.answersConfidential")}</p>
     </>
   );
@@ -183,8 +219,10 @@ function WhereCard({
   name,
   value,
   checked,
+  icon: Icon,
   title,
   body,
+  foot,
   tag,
   tone,
   onSelect,
@@ -192,22 +230,26 @@ function WhereCard({
   name: string;
   value: string;
   checked: boolean;
+  icon: LucideIcon;
   title: string;
   body: string;
+  foot: string;
   tag: string;
-  tone: "private" | "cloud";
+  tone: "private" | "recommended";
   onSelect: () => void;
 }) {
   return (
     <label className={styles.whereCard} data-checked={checked}>
       <span className={styles.whereHead}>
         <input type="radio" name={name} value={value} checked={checked} onChange={onSelect} />
+        <Icon size={16} aria-hidden="true" />
         <span className={styles.whereTitle}>{title}</span>
       </span>
-      <span className={styles.itemNote}>{body}</span>
       <span className={styles.tag} data-tone={tone}>
         {tag}
       </span>
+      <span className={styles.itemNote}>{body}</span>
+      <span className={styles.footNote}>{foot}</span>
     </label>
   );
 }
@@ -230,7 +272,7 @@ function LocalModelPicker({
   }
 
   return (
-    <div className={styles.cloudBlock}>
+    <div className={styles.cloudBlock} data-testid="setup-local-model">
       <label className={styles.field}>
         <span className={styles.fieldLabel}>{t("onboarding.answersModelLabel")}</span>
         <Select

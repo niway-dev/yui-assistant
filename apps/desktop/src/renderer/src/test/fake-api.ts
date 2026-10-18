@@ -3,6 +3,11 @@ import {
   type TranscriptionHealth,
 } from "@invisible-assistant/overlay-core/transcription-health";
 
+const SIGNED_OUT_ACCOUNT: AccountSnapshot = {
+  state: { status: "signed-out", lastFailure: null },
+  simulated: true,
+};
+
 /**
  * The health main would derive for a bare engine status, so a test that only
  * says `status: "ready"` reads as a live session — what it always meant.
@@ -37,6 +42,7 @@ import {
   type MainWindowMode,
   type AskCutoffReply,
   type AskCutoffRequest,
+  type AccountSnapshot,
   type MeetingDto,
   type AskPendingDecision,
   type AskRequest,
@@ -264,6 +270,8 @@ export function installFakeApi(
       sessionId: string;
       profileSlug: string;
     };
+    /** Seeds `account.get()`. Defaults to signed out and simulated. */
+    account?: AccountSnapshot;
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
     /** Seeds `meetings.list()` — the threads History groups calls into. */
@@ -383,6 +391,12 @@ export function installFakeApi(
   deleteSessionCalls: string[][];
   /** Every name `meetings.create()` received, in order. */
   createMeetingCalls: string[];
+  /** The account snapshot `account.get()` answers; every account call below moves it like the simulated adapter does. */
+  account: AccountSnapshot;
+  /** Every `account.*` call, in order: `"startSignIn"`, `"useCode"`, `"cancelSignIn"`, `"signOut"`, `"openWeb:<target>"`, `"demo:<outcome>"`. */
+  accountCalls: string[];
+  /** Publishes an `account:changed`-shaped event and stores the snapshot — drive any account state from a test. */
+  emitAccountChanged: (snapshot: AccountSnapshot) => void;
   /** Every `{ slug, name }` `meetings.rename()` received, in order. */
   renameMeetingCalls: { slug: string; name: string }[];
   /** Every slug `meetings.delete()` received, in order. */
@@ -600,6 +614,8 @@ export function installFakeApi(
     }[],
     deleteSessionCalls: [] as string[][],
     createMeetingCalls: [] as string[],
+    account: initial.account ?? SIGNED_OUT_ACCOUNT,
+    accountCalls: [] as string[],
     renameMeetingCalls: [] as { slug: string; name: string }[],
     deleteMeetingCalls: [] as string[],
     submittedSegments: [] as SubmittedSegment[],
@@ -670,6 +686,10 @@ export function installFakeApi(
     },
     emitHistoryChanged: (): void => {
       for (const listener of historyChangedListeners) listener();
+    },
+    emitAccountChanged: (snapshot: AccountSnapshot): void => {
+      state.account = snapshot;
+      for (const listener of accountChangedListeners) listener(snapshot);
     },
     emitMeetingsChanged: (): void => {
       for (const listener of meetingsChangedListeners) listener();
@@ -776,6 +796,7 @@ export function installFakeApi(
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const historyChangedListeners = new Set<() => void>();
   const meetingsChangedListeners = new Set<() => void>();
+  const accountChangedListeners = new Set<(snapshot: AccountSnapshot) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
@@ -1453,6 +1474,103 @@ export function installFakeApi(
       onChanged: (listener) => {
         meetingsChangedListeners.add(listener);
         return () => meetingsChangedListeners.delete(listener);
+      },
+    },
+    account: {
+      get: async () => state.account,
+      startSignIn: async () => {
+        state.accountCalls = [...state.accountCalls, "startSignIn"];
+        state.emitAccountChanged({
+          ...state.account,
+          state: { status: "waiting-browser", expiresAt: Date.now() + 5 * 60_000 },
+        });
+        return state.account;
+      },
+      useCode: async () => {
+        state.accountCalls = [...state.accountCalls, "useCode"];
+        state.emitAccountChanged({
+          ...state.account,
+          state: {
+            status: "device-code",
+            code: "HKQ4-7T2M",
+            verificationUrl: "yui.app/device",
+            expiresAt: Date.now() + 10 * 60_000,
+          },
+        });
+        return state.account;
+      },
+      cancelSignIn: async () => {
+        state.accountCalls = [...state.accountCalls, "cancelSignIn"];
+        state.emitAccountChanged({
+          ...state.account,
+          state: { status: "signed-out", lastFailure: null },
+        });
+        return state.account;
+      },
+      signOut: async () => {
+        state.accountCalls = [...state.accountCalls, "signOut"];
+        state.emitAccountChanged({
+          ...state.account,
+          state: { status: "signed-out", lastFailure: null },
+        });
+        return state.account;
+      },
+      openWeb: async (target) => {
+        state.accountCalls = [...state.accountCalls, `openWeb:${target}`];
+      },
+      demo: async (outcome) => {
+        state.accountCalls = [...state.accountCalls, `demo:${outcome}`];
+        const current = state.account.state;
+        const user = { email: "diego@nw.pe", name: "Diego P" };
+        if (outcome === "authorize" || outcome === "authorize-trial-used") {
+          const used = outcome === "authorize-trial-used";
+          state.emitAccountChanged({
+            ...state.account,
+            state: {
+              status: "signed-in",
+              user,
+              entitlements: {
+                cloud: {
+                  status: used ? "trial-used" : "trial",
+                  questionsLeft: used ? 0 : 30,
+                  questionsIncluded: 30,
+                  renewsAt: null,
+                },
+                pro: false,
+              },
+            },
+          });
+        } else if (outcome === "use-one-question" && current.status === "signed-in") {
+          const cloud = current.entitlements.cloud;
+          state.emitAccountChanged({
+            ...state.account,
+            state: {
+              ...current,
+              entitlements: {
+                ...current.entitlements,
+                cloud: { ...cloud, questionsLeft: Math.max(0, cloud.questionsLeft - 1) },
+              },
+            },
+          });
+        } else if (outcome === "offline" || outcome === "no-response") {
+          state.emitAccountChanged({
+            ...state.account,
+            state: {
+              status: "signed-out",
+              lastFailure: outcome === "offline" ? "offline" : "no-response",
+            },
+          });
+        } else if (outcome === "cancel-on-web") {
+          state.emitAccountChanged({
+            ...state.account,
+            state: { status: "signed-out", lastFailure: "cancelled" },
+          });
+        }
+        return state.account;
+      },
+      onChanged: (listener) => {
+        accountChangedListeners.add(listener);
+        return () => accountChangedListeners.delete(listener);
       },
     },
     sessionWindow: {
