@@ -206,6 +206,20 @@ export const IPC_CHANNELS = {
   meetingsDelete: "meetings:delete",
   /** main -> renderer, broadcast after a thread was created, renamed or deleted. */
   meetingsChanged: "meetings:changed",
+  /** The Yui account (business/desktop-sign-in-and-entitlements). Current snapshot. */
+  accountGet: "account:get",
+  /** Opens yui.app in the browser and waits for `yui://auth/callback`. */
+  accountStartSignIn: "account:start-sign-in",
+  /** Switches the pending sign-in to the device-code fallback. */
+  accountUseCode: "account:use-code",
+  accountCancelSignIn: "account:cancel-sign-in",
+  accountSignOut: "account:sign-out",
+  /** Opens a yui.app page (upgrade, top-up, manage). Never a card field in the app. */
+  accountOpenWeb: "account:open-web",
+  /** Simulated adapter only: produce one of the design's demo outcomes. Rejects otherwise. */
+  accountDemo: "account:demo",
+  /** main -> all windows, broadcast on every account snapshot change. */
+  accountChanged: "account:changed",
   /** Live transcription (docs/specs/2026-09-04-live-transcription-pipeline-design.md §2). */
   transcriptionSubmitSegment: "transcription:submit-segment",
   transcriptionGetState: "transcription:get-state",

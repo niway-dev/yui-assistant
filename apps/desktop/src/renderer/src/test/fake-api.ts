@@ -3,6 +3,11 @@ import {
   type TranscriptionHealth,
 } from "@invisible-assistant/overlay-core/transcription-health";
 
+const SIGNED_OUT_ACCOUNT: AccountSnapshot = {
+  state: { status: "signed-out", lastFailure: null },
+  simulated: true,
+};
+
 /**
  * The health main would derive for a bare engine status, so a test that only
  * says `status: "ready"` reads as a live session — what it always meant.
@@ -37,6 +42,7 @@ import {
   type MainWindowMode,
   type AskCutoffReply,
   type AskCutoffRequest,
+  type AccountSnapshot,
   type MeetingDto,
   type AskPendingDecision,
   type AskRequest,
@@ -1454,6 +1460,16 @@ export function installFakeApi(
         meetingsChangedListeners.add(listener);
         return () => meetingsChangedListeners.delete(listener);
       },
+    },
+    account: {
+      get: async () => SIGNED_OUT_ACCOUNT,
+      startSignIn: async () => SIGNED_OUT_ACCOUNT,
+      useCode: async () => SIGNED_OUT_ACCOUNT,
+      cancelSignIn: async () => SIGNED_OUT_ACCOUNT,
+      signOut: async () => SIGNED_OUT_ACCOUNT,
+      openWeb: async () => {},
+      demo: async () => SIGNED_OUT_ACCOUNT,
+      onChanged: () => () => {},
     },
     sessionWindow: {
       setLayout: async (layout: SessionWindowLayout) => {
