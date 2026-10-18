@@ -537,7 +537,7 @@ export function installFakeApi(
     reportedTabs: [] as PanelTab[],
     askRunAboutTheCallCalls: 0,
     showBaseCalls: 0,
-    mainWindowModes: [],
+    mainWindowModes: [] as MainWindowMode[],
     generateDigestCalls: [] as string[],
     redigestFailedCalls: 0,
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
