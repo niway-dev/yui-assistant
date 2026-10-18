@@ -1,6 +1,6 @@
 ---
 title: Ending a session
-description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History grouped by profile and the retry controls — and how the app returns to Home.
+description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History by thread, deleting calls and the retry controls — and how the app returns to Home.
 ---
 
 Ending is the one rail action that cannot be undone, so it asks first; closing
@@ -67,7 +67,7 @@ the summary can still be refused or fail.
 
 ```
 userData/sessions/<id>/
-  session.json     sessionId, profileSlug, startedAt, endedAt, settings (frozen), digest { status, attempts, lastError?, completedAt? }
+  session.json     sessionId, profileSlug, startedAt, endedAt, meetingSlug? (the thread; absent or null = "Not in a thread"), settings (frozen), digest { status, attempts, lastError?, completedAt? }
   events.jsonl     every event, append-only: speech, screen, ask, explanation, recap, checklist, gap
   transcript.md    derived on close (and on demand); never a source of truth
   digest.md        the call's whole summary, written when its digest completes; absent otherwise
@@ -124,34 +124,67 @@ available yet.", "The summary could not be generated."
 
 ## History
 
-`features/history/history-page.tsx`, `HistoryPage` — the two-pane layout of
-Claude Design "App 1 Home"'s History screen, grouped by **profile**. A profile
-is reusable help, not a story (ADR-0048), so this grouping is a view over the
-`profileSlug` every session records, not a thread: it offers no "Continue
-thread", no assignment and no thread memory, and it isolates nothing — Ask
-still reads the profile's shared `history.md`. Sidebar → "History".
+`features/history/history-page.tsx`, `HistoryPage` — two panes, **by thread**
+(ADR-0050). A thread is a **grouping only**: a name and the calls assigned to
+it. It gives Yui no memory — Ask still reads the profile's shared `history.md`,
+and the digest still appends to it — and nothing in History says otherwise.
+Sidebar → "History".
 
-**Left.** Title "History"; when any session awaits a retry, "Retry 1 failed
-summary" / "Retry all N failed summaries" → `session:redigest-failed`, which
-queues every `failed` or pending-with-error session (never `refused`) and runs
-them **one after another**; the button reads "Retrying \{n\} of \{total\}…"
-until each reports back. Then:
+**Left.** Title "History"; **"New thread"** (a name field with Create / Cancel;
+`meetings:create`, then the new thread is selected); when any session awaits a
+retry, "Retry 1 failed summary" / "Retry all N failed summaries" →
+`session:redigest-failed`, which queues every `failed` or pending-with-error
+session (never `refused`) and runs them **one after another**; the button reads
+"Retrying \{n\} of \{total\}…" until each reports back. Then:
 
-- **"By profile"** — one row per profile that has calls, most recently used
-  first (`group-sessions.ts`): the profile's name (its slug if the profile was
-  deleted), "\{n\} calls · since \{date\}", and "\{n\} to retry" when any of its
-  digests awaits a retry.
-- **"Quick calls"** — calls on the reserved `quick-call` profile, one dashed
-  row each: "Quick call · \{date\}" with its digest badge.
+- **"Threads"** — one row per thread, newest created first: its name and
+  "\{n\} calls". With none: "No threads yet. Create one and add calls to it."
+- **"Not in a thread"** — one row with its count and "Calls kept as they are.
+  Assign later if you want." Every call starts here (no migration, no mapping
+  by profile). A call whose thread no longer exists counts here too.
 
-Empty: "No sessions yet — start one from Home, then press Stop to see it
+The first selection is the group of the call History was opened on, else "Not
+in a thread" when it has calls, else the first thread. The lists refresh on
+`session:history-changed` and `meetings:changed`. With no sessions the right
+pane says "No sessions yet — start one from Home, then press Stop to see it
 here."
 
-**Right — the selected profile's calls.** Its name and "\{n\} calls · since
-\{date\}" ("This profile was deleted. Its calls are kept." for a deleted one).
-Under "Calls", a timeline newest first; each card is named by when the call
-happened ("\{date\} · \{time\}" — no "Call N", which would suggest one numbered
-story), with "\{minutes\} min" (or "in progress") and a digest badge:
+**Right — "Not in a thread".** Calls newest first (`group-sessions.ts`). Each
+row has a checkbox, "\{date\} · \{time\}", "\{minutes\} min · \{profile\}" (or "in
+progress"; the profile's name, its slug if deleted, "Quick call" for a quick
+call) and a digest badge. Clicking the row, not the checkbox, opens the call in
+place (see below).
+
+- **Hide calls under 2 minutes** — on by default. Whenever it hides anything the
+  toolbar shows "\{n\} hidden", so nothing disappears silently. A call still open
+  is never hidden. Only calls on screen can be selected or deleted.
+- **Selection** — "Select all shown (\{n\})" / "Clear selection". With at least one
+  call checked a toolbar shows "\{n\} selected", **"Add to thread…"** and
+  **"Delete…"**.
+- **Add to thread…** opens an in-app picker: the existing threads, and "New
+  thread…" (a name and Create). It sends exactly the checked ids to
+  `session:assign-meeting` with the chosen slug; the calls leave "Not in a
+  thread" and appear in the thread. A call is in one thread or none.
+- **Delete…** opens an in-app confirmation (never a native dialog): "Delete \{n\}
+  calls?" — "Their transcript, summary and screenshots are removed from this
+  Mac. This cannot be undone." Cancel deletes nothing; Delete sends the checked
+  ids to `session:delete`. If main refuses (for example the active session) the
+  error is shown under the toolbar.
+
+**Right — a thread.** Its name is edited in place (blur or Enter saves through
+`meetings:rename`; Escape reverts) with "\{n\} calls" under it, and **"Delete
+thread…"**, which confirms ("Delete this thread? The calls stay, in Not in a
+thread.") and then calls `meetings:delete`: only the thread folder goes, every
+call is kept and returns to "Not in a thread". Calls are **oldest first**, so
+the thread reads in order. Each card shows its **Summary inline, without
+expanding**; expanding it shows the **Transcript**. Each card has **"Remove from
+thread"** (`session:assign-meeting` with `null` for that call). An empty thread
+says "No calls in this thread yet. Add calls from Not in a thread." The footer,
+small and muted, reads "Threads group calls. Yui does not use them as memory
+yet."
+
+Calls are named by when they happened ("\{date\} · \{time\}" — no "Call N", which
+would suggest one numbered story), with a digest badge:
 
 | Badge                           | `digest` state                                                                           |
 | ------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -162,8 +195,9 @@ story), with "\{minutes\} min" (or "in progress") and a digest badge:
 | "Confidential — not summarized" | `refused`                                                                                |
 | "Summary failed"                | `failed` (cap reached)                                                                   |
 
-A card opens in place (the newest opens by itself) into two sections (the
-session view of Claude Design "App 1 Home v2"):
+An open call has two sections (the session view of Claude Design "App 1 Home
+v2"), rendered by `call-record.tsx`; in a thread they are shown apart (summary
+always, transcript on expand), in "Not in a thread" together:
 
 - **Summary** — the call's own digest, read through `session:get-digest` from
   `sessions/<id>/digest.md` and rendered as Markdown. The title reads "Summary
@@ -184,8 +218,6 @@ session view of Claude Design "App 1 Home v2"):
   when there are none), which puts the whole call on the clipboard as plain
   text and reads "Copied" for two seconds.
 
-A selected quick call shows the same card under the title "Quick call".
-
 The copied text (`features/thread/thread-transcript.ts`, `threadToText`) is
 built from the same `projectThread` rows the card shows, one block per row
 separated by a blank line: `[HH:MM] Me: …` / `[HH:MM] Them: …` for speech,
@@ -196,10 +228,12 @@ out. The clock reading is the machine's own zone, as in the thread itself.
 This exists because the app's chrome is not text-selectable (`base.css`): the
 button is how a call's words leave the app.
 
-Not in History today: threads ("Not in a thread", "Add to thread…", thread
-memory, open commitments, decisions, proposals, preparation for the next
-call), session notes, a separate Answers column, each call's one-line summary
-and ask/capture counts, a file export and search. Planned in
+Not in History today: thread memory (Yui does not read or write anything from
+a thread), session notes, starting a call inside a thread, open commitments,
+decisions, proposals, preparation for the next call, call rename, search and a
+file export. **Copy thread** and **Summarize missing** (re-summarizing calls
+that predate per-call summaries) are planned in the next PR of the same plan
+and are not built yet. Threads in v0 are ADR-0050; the full design is in
 `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`.
 
 ## Back to Home

@@ -1,9 +1,9 @@
 /*
- * History, grouped by profile: two panes that fill the window's content
- * column and scroll on their own.
+ * History, by thread: two panes that fill the window's content column and
+ * scroll on their own.
  *
- *   groups (300px)    title · bulk retry · By profile · Quick calls
- *   detail  (rest)    profile header · Calls timeline (a call opens in place)
+ *   groups (300px)    title · New thread · bulk retry · Threads · Not in a thread
+ *   detail  (rest)    a thread (calls oldest first) or the calls in no thread
  */
 .page {
   display: flex;
@@ -321,4 +321,170 @@
   margin: 0 0 0.5rem;
   color: var(--destructive);
   font-size: 0.8125rem;
+}
+
+/* "Not in a thread" is a place, not a group of its own kind: a dashed edge, as quick calls had. */
+.unassignedRow {
+  border: 1px dashed var(--border-strong);
+}
+
+.rowHint {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.newThread {
+  padding: 0 0.625rem 0.625rem;
+}
+
+.nameForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* Select, add and delete sit above the list, not inside it. */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.selectedCount {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.callList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.callHeadRow {
+  display: flex;
+  align-items: center;
+  padding-left: 0.875rem;
+}
+
+.callCheck {
+  flex: 0 0 auto;
+}
+
+.callHeadRow .callHead {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cardActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+/* The thread's name is edited where it is read: an input that looks like the title. */
+.titleInput {
+  width: 100%;
+  margin: 0 0 0.25rem;
+  padding: 0.125rem 0.375rem;
+  margin-left: -0.375rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+}
+
+.titleInput:hover {
+  border-color: var(--border);
+}
+
+.titleInput:focus-visible {
+  border-color: var(--ov-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ov-accent-quiet);
+}
+
+.footerNote {
+  margin: 1.5rem 0 0;
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+}
+
+.dialogOverlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 62%);
+  z-index: 100;
+}
+
+/* Opaque, like the confirmation dialog: read against whatever it covers. */
+.dialog {
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 4rem);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  padding: var(--space-card);
+  box-shadow: var(--ov-shadow);
+}
+
+.dialogTitle {
+  margin: 0 0 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.pickerList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.pickerRow {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: default;
+}
+
+.pickerRow:hover {
+  background: var(--ov-quiet);
 }

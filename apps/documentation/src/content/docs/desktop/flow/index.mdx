@@ -16,12 +16,13 @@ Two honesty rules apply throughout:
   the code is on `main` and unit-tested; `docs/progress.md` records what the
   owner has and has not checked live.
 - Designed work that has no code is marked **Planned, not built** and linked to
-  its spec. Threads, the profile as reusable help, session notes and the
+  its spec. Thread memory, the profile as reusable help, session notes and the
   migration of existing profiles (ADR-0048, which revises ADR-0042 to
   ADR-0045; spec `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`)
-  are all in that state. Today's entity is the **profile**; there is no thread
-  entity and no notes pad. History groups calls by profile, which is a view,
-  not a thread.
+  are all in that state. What exists is the **profile** (which still carries
+  memory between calls) and, in History only, a **thread** that groups calls
+  and nothing else (ADR-0050): it has a name and its calls, gives Yui no
+  memory, and there is no notes pad.
 
 ## The surfaces
 
@@ -74,7 +75,7 @@ flowchart TD
   live -->|"Open profile / showBaseApp"| home
   live -->|"End session → confirm"| ending["Ending<br/>flush 3 s, close folder,<br/>digest in background"]
   ending -->|"Session ended card (3 s)"| home
-  ending -.->|"summary appended to profile history.md"| history["History<br/>calls grouped by profile, retry summary"]
+  ending -.->|"summary appended to profile history.md"| history["History<br/>calls by thread, select · assign · delete, retry summary"]
   home -->|"Sidebar → History"| history
   history -->|"Sidebar → Home"| home
 ```
@@ -86,7 +87,8 @@ flowchart TD
 | **Profile**              | A folder of markdown that says how Yui should answer (`profile.md`: name, `confidential`, optional `model`, instructions) and carries memory between calls (`checklist.md`, `history.md`, `context/*.md` notes). The unit Home starts a session on.                | `userData/profiles/<slug>/`, `packages/overlay-core/src/profile.ts`                                                         |
 | **Quick call**           | A session with no profile material. Implemented as a reserved, empty profile `quick-call` named "Quick call", created on first use and hidden from every list.                                                                                                     | `apps/desktop/src/shared/types/profiles.ts` (`QUICK_CALL_SLUG`)                                                             |
 | **Session**              | One call: a folder with `session.json` (metadata, digest state, frozen settings), `events.jsonl` (the thread), `transcript.md` (derived), `digest.md` (its summary, once written), `checklist.json`, `screenshots/`, `evidence/`. Exactly one is active at a time. | `userData/sessions/<id>/`, `packages/overlay-core/src/session-store.ts`, `apps/desktop/src/main/session/session-manager.ts` |
-| **Thread**               | The projection of a session's events into rows: speech turns (`Me`/`Them`), screenshots, asks and answers, checklist notices, recaps, gaps. Shown live in the panel's Thread tab and again in History through the same renderer.                                   | `packages/overlay-core/src/thread-view.ts`, `features/thread/thread-view.tsx`                                               |
+| **Thread**               | In History, a **grouping only** (code name `meeting`, ADR-0050): a name and the calls assigned to it, one thread or none per call. It gives Yui no memory in v0. Not the same as the call's event thread below.                                                    | `packages/overlay-core/src/meetings.ts`, `features/history/`                                                                |
+| **Call thread**          | The projection of a session's events into rows: speech turns (`Me`/`Them`), screenshots, asks and answers, checklist notices, recaps, gaps. Shown live in the panel's Thread tab and again in History through the same renderer.                                   | `packages/overlay-core/src/thread-view.ts`, `features/thread/thread-view.tsx`                                               |
 | **Ask**                  | A typed question to the model, with the call and profile as context (`context` mode) or without them (`general` mode). The panel's composer is the single entry point.                                                                                             | `features/ask/ask-panel.tsx`, `main/ai/ask-session.ts`                                                                      |
 | **Assist me**            | A question-less Ask: "answer what the other person just asked", from the recent conversation and the profile. The rail's Ask button and the `askAboutTheCall` shortcut run it.                                                                                     | `shared/source-policy.ts` (`assist-me`)                                                                                     |
 | **Analyze screen**       | An Ask that captures the screen first and sends the image plus the profile instructions, without the transcript or notes.                                                                                                                                          | `shared/source-policy.ts` (`analyze-screen`)                                                                                |
@@ -107,16 +109,17 @@ fixed path regardless of the display name (ADR-0028,
 `main/infrastructure/pinned-user-data.ts`). On macOS this resolves under
 `~/Library/Application Support/`.
 
-| File or folder                                                 | Owner                     | Content                                                                                                                      |
-| -------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `settings.json`                                                | main (`SettingsStore`)    | Every preference; the renderer keeps a mirror, never a copy (ADR-0018)                                                       |
-| `credentials.json`                                             | main (`CredentialsStore`) | Provider API keys, encrypted with the OS keychain-backed `safeStorage`                                                       |
-| `profiles/<slug>/`                                             | main (`profile.ts`)       | `profile.md`, `checklist.md`, `history.md`, `context/*.md`                                                                   |
-| `sessions/<id>/`                                               | main (`session-store.ts`) | `session.json`, `events.jsonl`, `transcript.md`, `digest.md`, `checklist.json`, `screenshots/*.png`, `evidence/<askId>.json` |
-| `main-window.json`, `overlay-window.json`, `panel-window.json` | main                      | Window bounds (the rail persists position only)                                                                              |
-| `rail-placement.json`                                          | main                      | Per-display rail side and y, and which display the rail lives on                                                             |
-| `models/`                                                      | main                      | Downloaded weights (Parakeet checkpoint, local language models)                                                              |
-| `logs/`                                                        | main                      | The JSONL observability log (ADR-0013)                                                                                       |
+| File or folder                                                 | Owner                     | Content                                                                                                                                                     |
+| -------------------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings.json`                                                | main (`SettingsStore`)    | Every preference; the renderer keeps a mirror, never a copy (ADR-0018)                                                                                      |
+| `credentials.json`                                             | main (`CredentialsStore`) | Provider API keys, encrypted with the OS keychain-backed `safeStorage`                                                                                      |
+| `profiles/<slug>/`                                             | main (`profile.ts`)       | `profile.md`, `checklist.md`, `history.md`, `context/*.md`                                                                                                  |
+| `meetings/<slug>/`                                             | main (`meetings.ts`)      | `meeting.md` (frontmatter `name`, `createdAt`): a History thread. Membership is `meetingSlug` in each `session.json`                                        |
+| `sessions/<id>/`                                               | main (`session-store.ts`) | `session.json` (incl. optional `meetingSlug`), `events.jsonl`, `transcript.md`, `digest.md`, `checklist.json`, `screenshots/*.png`, `evidence/<askId>.json` |
+| `main-window.json`, `overlay-window.json`, `panel-window.json` | main                      | Window bounds (the rail persists position only)                                                                                                             |
+| `rail-placement.json`                                          | main                      | Per-display rail side and y, and which display the rail lives on                                                                                            |
+| `models/`                                                      | main                      | Downloaded weights (Parakeet checkpoint, local language models)                                                                                             |
+| `logs/`                                                        | main                      | The JSONL observability log (ADR-0013)                                                                                                                      |
 
 Invariants a port must keep:
 

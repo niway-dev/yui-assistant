@@ -1,8 +1,8 @@
 # ADR 0050 — History threads v0: group calls, without memory
 
-- **Status:** accepted; core storage implemented in `feat/threads-v0-core` (`packages/overlay-core`
-  `meetings.ts`, `session-store.ts`). IPC and History UI land in later PRs of the same plan. Not
-  verified in the running app.
+- **Status:** accepted; core storage (`packages/overlay-core` `meetings.ts`, `session-store.ts`), IPC
+  and the History UI (threads, Not in a thread, selection, assign, delete) implemented. Copy thread and
+  Summarize missing land in the last PR of the same plan. Not verified in the running app.
 - **Date:** 2026-10-17
 - **Plan:** [History threads v0](../plans/2026-10-17-history-threads-v0.md) (deleted by the
   shipping PR; git keeps it).

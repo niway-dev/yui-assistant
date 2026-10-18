@@ -32,6 +32,8 @@ export function useSessionHistory(): UseSessionHistoryResult {
   // polling.
   useEffect(() => window.api.session.onDigestStarted(() => void refresh()), [refresh]);
   useEffect(() => window.api.session.onDigestFinished(() => void refresh()), [refresh]);
+  // Assigning calls to a thread, or deleting them, changes the list itself.
+  useEffect(() => window.api.session.onHistoryChanged(() => void refresh()), [refresh]);
 
   return { sessions, loading, refresh };
 }

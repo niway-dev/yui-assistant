@@ -1,70 +1,63 @@
-import { QUICK_CALL_SLUG, type ProfileSummaryDto, type SessionSummary } from "@shared/types";
+import type { MeetingDto, SessionSummary } from "@shared/types";
 
-/** One profile's calls in History, newest first. */
-export interface ProfileCalls {
-  /** The profile slug the calls were made under. */
+/** One thread and the calls in it, oldest first so the thread reads in order. */
+export interface ThreadCalls {
   slug: string;
-  /** The profile's name, or its slug when the profile no longer exists. */
   name: string;
-  /** `false` when the profile was deleted: its calls stay. */
-  exists: boolean;
-  /** Newest first. */
+  /** Oldest first. */
   calls: SessionSummary[];
-  /** The first call's start, in ms. */
-  since: number;
-  /** The newest call's start, in ms. */
-  last: number;
 }
 
 export interface GroupedHistory {
-  /** Most recently used profile first. */
-  profiles: ProfileCalls[];
-  /** Calls on the reserved quick-call profile. Newest first. */
-  quickCalls: SessionSummary[];
+  /** Newest-created thread first. Empty threads are kept. */
+  threads: ThreadCalls[];
+  /**
+   * Calls in no thread, newest first. A call whose `meetingSlug` names a
+   * thread that no longer exists is here too: the call is never lost.
+   */
+  unassigned: SessionSummary[];
 }
 
 /**
- * Groups stored sessions by the profile they used, for History.
+ * Groups stored sessions by the thread they were assigned to, for History.
  *
- * This is a view over the one field every session already records
- * (`profileSlug`), not a thread: a profile is reusable help and can serve
- * unrelated subjects (ADR-0048), so its calls are not one story and must not
- * be presented as one. Threads need their own entity
- * (`docs/specs/2026-10-16-profiles-threads-and-session-launch.md`). Nothing
- * here writes, and grouping isolates nothing: Ask still reads the profile's
- * shared `history.md`.
+ * A thread is a grouping only (ADR-0050): membership is the one
+ * `meetingSlug` field on each session, so a call is in at most one thread by
+ * construction. Nothing here writes.
  */
-export function groupSessionsByProfile(
+export function groupSessionsByMeeting(
   sessions: readonly SessionSummary[],
-  profiles: readonly ProfileSummaryDto[],
+  meetings: readonly MeetingDto[],
 ): GroupedHistory {
-  const names = new Map(profiles.map((profile) => [profile.slug, profile.name]));
-  const bySlug = new Map<string, SessionSummary[]>();
-  const quickCalls: SessionSummary[] = [];
+  const byThread = new Map<string, SessionSummary[]>(meetings.map((meeting) => [meeting.slug, []]));
+  const unassigned: SessionSummary[] = [];
 
   for (const session of sessions) {
-    if (session.profileSlug === QUICK_CALL_SLUG) {
-      quickCalls.push(session);
-      continue;
-    }
-    const calls = bySlug.get(session.profileSlug) ?? [];
-    calls.push(session);
-    bySlug.set(session.profileSlug, calls);
+    const calls = session.meetingSlug ? byThread.get(session.meetingSlug) : undefined;
+    if (calls) calls.push(session);
+    else unassigned.push(session);
   }
 
-  const newestFirst = (a: SessionSummary, b: SessionSummary) => b.startedAt - a.startedAt;
-  const grouped = [...bySlug].map(([slug, calls]): ProfileCalls => {
-    calls.sort(newestFirst);
-    return {
-      slug,
-      name: names.get(slug) ?? slug,
-      exists: names.has(slug),
-      calls,
-      since: calls[calls.length - 1]!.startedAt,
-      last: calls[0]!.startedAt,
-    };
-  });
-  grouped.sort((a, b) => b.last - a.last);
-  quickCalls.sort(newestFirst);
-  return { profiles: grouped, quickCalls };
+  const threads = [...meetings]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map(
+      (meeting): ThreadCalls => ({
+        slug: meeting.slug,
+        name: meeting.name,
+        calls: byThread.get(meeting.slug)!.sort((a, b) => a.startedAt - b.startedAt),
+      }),
+    );
+  unassigned.sort((a, b) => b.startedAt - a.startedAt);
+  return { threads, unassigned };
+}
+
+/** Calls shorter than this are hidden by default in "Not in a thread". */
+export const SHORT_CALL_MS = 2 * 60_000;
+
+/**
+ * A finished call under two minutes. A call still open (`endedAt === null`)
+ * is never short: it has no length yet, and hiding a live call would be a lie.
+ */
+export function isShortCall(call: SessionSummary): boolean {
+  return call.endedAt !== null && call.endedAt - call.startedAt < SHORT_CALL_MS;
 }
