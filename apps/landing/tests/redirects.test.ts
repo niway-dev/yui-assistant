@@ -15,6 +15,7 @@ describe("public/_redirects (ADR-0052, decision 4)", () => {
       ["/login", "https://dashboard.askyui.app/login", "301"],
       ["/account", "https://dashboard.askyui.app/login", "301"],
       ["/dashboard", "https://dashboard.askyui.app/plan", "301"],
+      ["/features", "/en/features", "301"],
     ]);
   });
 

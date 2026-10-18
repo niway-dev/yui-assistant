@@ -4,3 +4,5 @@
 /login https://dashboard.askyui.app/login 301
 /account https://dashboard.askyui.app/login 301
 /dashboard https://dashboard.askyui.app/plan 301
+# The old web-hono alias for the English features page.
+/features /en/features 301
