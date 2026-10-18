@@ -482,6 +482,8 @@ describe("SetupWizard", () => {
       const state = installFakeApi({
         settings: { hasCompletedOnboarding: false, setupVersion: 0 },
         transcriptionEngines: [{ mode: "local-parakeet", installed: false }],
+        // The automatic download on open fails, leaving the manual one.
+        transcriptionModelDownloadOutcome: { status: "failed", message: "offline" },
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await reach(user, "ready");
@@ -495,9 +497,9 @@ describe("SetupWizard", () => {
       expect(row).toHaveTextContent("parakeet-tdt-0.6b-v3");
       expect(row).toHaveTextContent("Parakeet");
 
-      await user.click(within(row).getByRole("button", { name: "Download" }));
+      await user.click(within(row).getByRole("button", { name: "Retry" }));
 
-      await waitFor(() => expect(state.transcriptionModelDownloadCalls).toHaveLength(1));
+      await waitFor(() => expect(state.transcriptionModelDownloadCalls).toHaveLength(2));
       expect(state.settings.setupVersion).toBe(0);
       expect(state.settings.hasCompletedOnboarding).toBe(false);
     });
@@ -903,6 +905,7 @@ describe("SetupWizard", () => {
         settings: { hasCompletedOnboarding: false, setupVersion: 0 },
         permissionStatus: { microphone: "granted", screen: "granted" },
         transcriptionEngines: [{ mode: "local-parakeet", installed: false }],
+        transcriptionModelDownloadOutcome: { status: "failed", message: "offline" },
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await reach(user, "conversation");

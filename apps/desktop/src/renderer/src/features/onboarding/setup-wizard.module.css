@@ -169,6 +169,15 @@
   font-weight: 400;
 }
 
+.railDownload {
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--ov-line);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
 .railNote {
   margin: 0;
   padding: 0.875rem 1.25rem;

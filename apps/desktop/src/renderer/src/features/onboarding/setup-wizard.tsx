@@ -10,6 +10,8 @@ import { YuiFace } from "@renderer/ui/yui-face";
 import { AnswersStep, cloudHasKey, type AnswersWhere, type CloudMode } from "./answers-step";
 import { ConversationStage, type UseCase } from "./conversation-stage";
 import { LOCAL_TRANSCRIPTION, ReadinessStage } from "./readiness-stage";
+import { useParakeetAutoDownload } from "./use-parakeet-auto-download";
+import { formatModelSize } from "@renderer/features/settings/model-size";
 import { useSetupHandoff } from "./setup-handoff";
 import { requiredPermissionsGranted, usePermissionStatuses } from "./use-permission-statuses";
 import styles from "./setup-wizard.module.css";
@@ -137,6 +139,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const permissions = usePermissionStatuses();
   const engines = useTranscriptionEngines();
   const stage = SETUP_STAGES[stageIndex] ?? "access";
+  useParakeetAutoDownload(engines);
 
   // Setup has its own window size; the previous bounds come back on close.
   useEffect(() => {
@@ -145,6 +148,21 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
       void window.api.mainWindow.setMode("app");
     };
   }, []);
+
+  const transcriptModel = engines.modelFor(LOCAL_TRANSCRIPTION.mode);
+  const transcriptLine: string | null =
+    transcriptModel === null
+      ? null
+      : transcriptModel.onDisk && transcriptModel.engineReady
+        ? t("onboarding.railTranscriptReady")
+        : transcriptModel.progress || engines.pending
+          ? t("onboarding.railTranscriptDownloading", {
+              received: formatModelSize(transcriptModel.progress?.receivedBytes ?? 0),
+              total: formatModelSize(transcriptModel.progress?.totalBytes ?? transcriptModel.bytes),
+            })
+          : engines.error
+            ? t("onboarding.railTranscriptFailed")
+            : null;
 
   // The selected provider's key, read when Cloud is chosen or the provider
   // changes, and forgotten when the choice leaves Cloud. Saves and removals in
@@ -383,9 +401,16 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
             })}
           </ol>
         </div>
-        <p className={styles.railNote}>
-          {t(rerun ? "onboarding.railRerun" : "onboarding.railFirst")}
-        </p>
+        <div>
+          {transcriptLine && (
+            <p className={styles.railDownload} role="status" data-testid="setup-rail-transcription">
+              {transcriptLine}
+            </p>
+          )}
+          <p className={styles.railNote}>
+            {t(rerun ? "onboarding.railRerun" : "onboarding.railFirst")}
+          </p>
+        </div>
       </nav>
 
       <div className={styles.main}>
