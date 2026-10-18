@@ -1,0 +1,88 @@
+---
+title: Billing — Polar and the question balance
+description: Why Yui charges through Polar rather than Autumn on Stripe, and how the Yui Gateway owns the question balance by reserving and confirming each question behind a BillingProvider port.
+---
+
+## One-minute context
+
+**Recorded: 2026-10-18. Status: proposal. No billing exists on `main`.**
+
+| Proposal                                       | Why                                                                               |
+| ---------------------------------------------- | --------------------------------------------------------------------------------- |
+| Charge through **Polar** as merchant of record | Lets the founder charge from Peru today, as with Niway, without a foreign company |
+| Do not use Autumn now                          | It runs on the seller's own Stripe account, which needs a US company (e.g. Atlas) |
+| The **Yui Gateway owns the question balance**  | It must sit in front of the model anyway; reserve before the call, confirm after  |
+| A `BillingProvider` port with a Polar adapter  | Swap to Autumn + Stripe later without touching the rest                           |
+
+Polar handles checkout, the Cloud subscription and the Pro purchase. The gateway handles
+"does this account have questions left?".
+
+**Conflicts to resolve.** ADR-0046 names Paddle as the planned merchant of record, and the
+monetization notebook's candidate list was Lemon Squeezy, Paddle and PayPal — Polar is new
+to the docs. Choosing Polar is a decision for an ADR.
+
+## Polar versus Autumn
+
+**Autumn** is a billing layer on top of Stripe: it tracks plans, credits and feature access
+and answers real-time balance checks, but subscriptions and charges go through the seller's
+own Stripe account (connected by OAuth or secret key in production). Its docs describe it as
+not replacing Stripe Billing. Stripe does not offer accounts to businesses in Peru, so this
+needs a US company, for example through Stripe Atlas. Teams based in the US can use it
+directly; that is why it fits them and not Yui today.
+
+**Polar** is a merchant of record: the customer pays Polar (US), and Polar pays the seller out
+through Stripe Connect Express cross-border payouts. Polar's
+[supported countries](https://polar.sh/docs/merchant-of-record/supported-countries) list
+includes **Peru for payouts** (checked 2026-10-18). Caveats on that page: individuals receive
+payouts only if Stripe Connect Express supports the individual business type in the country,
+and Stripe may show an invite-only warning that does not affect sales. The founder already
+sells Niway through Polar, which is the strongest evidence it works for them.
+
+What Autumn would add — the real-time balance check — Yui needs anyway, and it belongs in the
+gateway.
+
+## The question balance lives in the Yui Gateway
+
+The gateway is the server that holds the provider keys for Yui Cloud and calls the model. It
+does not exist yet; it would build on `apps/server-hono`.
+
+For each question:
+
+1. **Reserve.** Before calling the model, atomically reserve one question from the account's
+   balance. No balance → refuse with a typed error the app turns into the trial-end modal.
+2. **Call** the model (possibly several internal calls; the user is charged one question).
+3. **Confirm** the reservation when the answer completes, recording internal cost (tokens,
+   images, requests).
+4. **Release** it if the call fails before producing an answer. Decide what an interrupted
+   answer costs — the app keeps interrupted answers
+   ([ADR-0032](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0032-interrupted-answers-are-kept.md)).
+
+Reservations need an expiry, so a crashed request does not hold a question forever.
+
+Balance sources: the 30-question trial grant, and the monthly allowance while the Polar
+subscription is active. Polar webhooks update the account (subscription active/canceled, Pro
+purchased); the gateway never asks Polar per question.
+
+## Hexagonal shape
+
+Following the repo's dependency rule (`domain <- application <- infra-*`):
+
+- **Domain:** account entitlements, the balance and its rules (grant, reserve, confirm,
+  release, expire).
+- **Application:** use cases such as `askCloudQuestion`, `applyBillingEvent`; they depend on a
+  `BillingProvider` port (create checkout, verify and parse webhooks, read subscription
+  state).
+- **Infra:** `infra-billing-polar` implements the port. A future `infra-billing-autumn` (with
+  Stripe) replaces it if the founder ever incorporates in the US.
+
+The balance and ledger stay in Yui's own database either way, so changing provider does not
+move the source of truth for questions.
+
+## Open questions
+
+- Polar's fees and payout currency for Peru in writing, for the net-proceeds comparison in the
+  monetization notebook.
+- Is Pro a one-time order or a subscription in Polar?
+- What an interrupted answer costs, and whether retries after a provider error are free.
+- Where the gateway runs (Workers with `apps/server-hono`) and how it stores the ledger
+  atomically on Neon.

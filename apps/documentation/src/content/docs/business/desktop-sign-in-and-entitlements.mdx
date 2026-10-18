@@ -1,0 +1,74 @@
+---
+title: Accounts — desktop sign-in and entitlements
+description: Proposed sign-in from the Yui desktop app through the browser, with PKCE and a device-code fallback, and the one-account rule that ties the Cloud trial, Cloud subscription and Pro license together.
+---
+
+## One-minute context
+
+**Recorded: 2026-10-18. Status: proposal. The desktop app has no sign-in on `main`.**
+
+Website accounts exist on `main` (better-auth on `apps/server-hono`, magic link and
+Google/Apple, [ADR-0046](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0046-website-accounts-on-better-auth-and-neon.md)).
+That ADR lists the Mac activation flow as a non-goal. This page proposes it.
+
+| Proposal                                                       | Why                                                                              |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Sign in through the browser, not inside the app                | Standard pattern (Raycast, Linear, Cursor); reuses the website session           |
+| Authorization code with PKCE, returned on a `yui://` deep link | No password or secret in the app; the code is useless without the verifier       |
+| Device-code fallback (`ABCD-1234`)                             | Works when deep links fail: unusual browsers, corporate policies                 |
+| Token stored in the macOS Keychain                             | Not in settings files or renderer storage                                        |
+| **One account for everything**                                 | Trial, Cloud subscription and Pro license attach to the account; no license keys |
+| Free Local and BYOC need no account                            | No friction for the free product                                                 |
+
+**Reopens ADR-0046.** Its reopen condition includes "when the Mac activation API is designed".
+A successor ADR should record the flow, the token's lifetime and how it relates to the
+`device` table and seats.
+
+## The flow
+
+1. The user taps **"Sign in on yui.app"**. The app generates a PKCE verifier and challenge
+   plus a `state` value, and opens the browser at `yui.app/auth/desktop?state=…&code_challenge=…`.
+2. The user signs in on the website with better-auth. The conversation proposed Google,
+   GitHub or email magic link; ADR-0046 implements Google, Apple and magic link — GitHub
+   would be an addition. If already signed in, they only confirm **"Authorize Yui"**.
+3. The website redirects to `yui://auth/callback?code=…&state=…`.
+4. The app checks `state`, exchanges the code plus the verifier for a token, and stores the
+   token in the Keychain.
+
+Electron specifics: register the scheme with `app.setAsDefaultProtocolClient('yui')` and, on
+macOS, handle the `open-url` event in main. Per the repo's rules the renderer never sees the
+token; main makes authenticated calls and exposes only typed results over the IPC contract.
+
+### Fallback: device code
+
+If the deep link does not return, the app shows a short code such as `ABCD-1234` and the
+user confirms it on the website. better-auth has a device authorization plugin implementing
+the OAuth 2.0 Device Authorization Grant (RFC 8628) —
+[docs](https://better-auth.com/docs/plugins/device-authorization). Checked 2026-10-18: it can
+issue better-auth session tokens on its own. It may cover both paths; evaluate it before
+building a custom code exchange.
+
+**Security note:** CVE-2026-45337 affected the plugin in better-auth 1.6.0 up to (not
+including) 1.6.11 — any authenticated session could approve or deny a pending device code.
+Require 1.6.11 or later.
+
+## Entitlements
+
+The account, not a key, carries what the user may use:
+
+- **Cloud trial:** 30 questions, granted on first sign-in.
+- **Cloud subscription:** active while Polar reports the subscription active.
+- **Pro:** set when the Pro purchase completes.
+
+The app reads entitlements from the API after sign-in and on a periodic refresh; buying Pro
+on the website is picked up on the next refresh without restarting. The question balance
+itself is enforced on the server by the Yui Gateway, not in the app — see
+[Billing](/business/billing-polar-and-question-balance/).
+
+## Open questions
+
+- Token lifetime and refresh: reuse the 30-day website session, or a separate desktop token
+  that can be revoked per Mac?
+- Do the two-seat and 14-day offline-grace rules from ADR-0046 still apply to Pro?
+- What does a Pro user see offline when the refresh fails?
+- GitHub sign-in: add it, or keep ADR-0046's Apple instead?
