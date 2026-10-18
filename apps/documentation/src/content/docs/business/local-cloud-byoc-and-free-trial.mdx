@@ -13,17 +13,27 @@ whether a free offer is enough to win early users. It complements
 [Monetization, customer value, and getting paid in Peru](/business/monetization-and-peru-payments/),
 which remains the notebook for payments, cost evidence and sales.
 
+**Updated later on 2026-10-18 — owner decisions:** Yui Cloud is **30 free questions,
+no card, then USD 10/month**; a one-account **Pro license at USD 39** sits alongside
+it; **cloud transcription is dropped from the MVP** (transcription always runs on the
+Mac). These replace the USD 6/12 plans and the 15-minute STT trial below, which stay
+recorded as the earlier proposal. Related pages, one per domain:
+
+- [Onboarding — from the website to the first answer](/business/onboarding-first-answer/)
+- [Accounts — desktop sign-in and entitlements](/business/desktop-sign-in-and-entitlements/)
+- [Billing — Polar and the question balance](/business/billing-polar-and-question-balance/)
+
 The founder is charging for a product for the first time. The goal is traction and
 learning, not a perfect pricing system.
 
-| Proposal                                                          | Why                                                                     | Still unproven                                                  |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Three modes: Local, Yui Cloud, BYOC                               | Simple choice by what the user values: privacy, zero setup, own credits | Whether non-technical users understand and want the distinction |
-| The user never picks a model or reasoning effort                  | Model choice is infrastructure; "Ask Yui" is the product                | That one managed model is good enough across real questions     |
-| Local mode free forever                                           | Costs Yui no inference                                                  | That small local vision models answer screen questions usefully |
-| Cloud trial: 30 questions (+ optional 15 min cloud transcription) | Cost scales with requests, not minutes; enough to show value            | Whether 30 is the right number; abuse control                   |
-| Experimental prices: USD 6/month (300 q), USD 12/month (1,000 q)  | Low barrier to test willingness to pay                                  | Real cost per question; see the price conflict below            |
-| Benchmark before Stripe or a router                               | Decides the local default and the real cloud cost                       | Benchmark not built                                             |
+| Proposal                                               | Why                                                                     | Still unproven                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Three modes: Local, Yui Cloud, BYOC                    | Simple choice by what the user values: privacy, zero setup, own credits | Whether non-technical users understand and want the distinction |
+| The user never picks a model or reasoning effort       | Model choice is infrastructure; "Ask Yui" is the product                | That one managed model is good enough across real questions     |
+| Local mode free forever                                | Costs Yui no inference                                                  | That small local vision models answer screen questions usefully |
+| Cloud trial: 30 questions, no card (cloud STT dropped) | Cost scales with requests, not minutes; enough to show value            | Whether 30 is the right number; abuse control                   |
+| Decided: Cloud USD 10/month; Pro license USD 39        | One price for the first cohort; Pro sells Yui features to Local/BYOC    | Monthly question allowance; Pro feature list; real cost         |
+| Benchmark before Stripe or a router                    | Decides the local default and the real cloud cost                       | Benchmark not built                                             |
 
 **Out of scope here:** payment provider choice, the managed backend design, and any
 change to the local runtime. Each needs its own spec or ADR.
@@ -101,21 +111,22 @@ usage-capped trial, not an unlimited free plan. Recheck the official pricing pag
 
 ## The three modes
 
-| Feature                    | Local     | Yui Cloud                | BYOC                |
-| -------------------------- | --------- | ------------------------ | ------------------- |
-| Local transcription        | Yes       | Yes (cloud STT optional) | Yes                 |
-| Screen image understanding | Yes       | Yes                      | Yes                 |
-| Reasoning runs on          | The Mac   | Provider, via Yui        | The user's provider |
-| Works offline              | Yes       | No                       | No                  |
-| Model download             | Yes       | No                       | No                  |
-| Who pays tokens            | Nobody    | Included in the plan     | The user            |
-| Processing privacy         | Local     | Depends on the provider  | Depends on provider |
-| Setup                      | Automatic | None                     | API key             |
+| Feature                    | Local     | Yui Cloud               | BYOC                |
+| -------------------------- | --------- | ----------------------- | ------------------- |
+| Local transcription        | Yes       | Yes                     | Yes                 |
+| Screen image understanding | Yes       | Yes                     | Yes                 |
+| Reasoning runs on          | The Mac   | Provider, via Yui       | The user's provider |
+| Works offline              | Yes       | No                      | No                  |
+| Model download             | Yes       | No                      | No                  |
+| Who pays tokens            | Nobody    | Included in the plan    | The user            |
+| Processing privacy         | Local     | Depends on the provider | Depends on provider |
+| Setup                      | Automatic | None                    | API key             |
 
 Transcription and reasoning are separate choices. A user can keep private local
 transcription (Parakeet) and still use cloud reasoning:
 
-- **Transcription engine:** local Parakeet, or a cloud STT service.
+- **Transcription engine:** local Parakeet. A cloud STT option was proposed and then
+  dropped from the MVP on 2026-10-18.
 - **Reasoning engine:** local vision-language model, Yui Cloud, or BYOC.
 
 **BYOC** (Bring Your Own Credentials) is the existing BYOK direction under another
@@ -174,7 +185,26 @@ A managed Yui Cloud must still respect
 (the chosen provider is the only provider): routing happens inside the Yui Cloud
 choice, never as a silent fallback from the user's selected mode to another one.
 
-## Pricing hypothesis
+## Pricing
+
+### Decided (2026-10-18)
+
+| Plan  | Price                                | Includes                                           |
+| ----- | ------------------------------------ | -------------------------------------------------- |
+| Free  | Free, no account                     | Local mode or BYOC; transcription on the Mac       |
+| Cloud | 30 free questions, then USD 10/month | Managed reasoning, no setup; allowance not yet set |
+| Pro   | USD 39                               | Pro features for any mode, activated by signing in |
+
+Not yet stated: whether Pro is one-time or recurring and what its update period is,
+which features are Pro, and how many questions USD 10 includes. The earlier notebook's
+version-license questions apply to Pro.
+
+**Conflict with ADR-0046.** The account backend on `main` still encodes License USD 8/month,
+Cloud USD 24/month, a 14-day trial starting at first Mac activation, two seats, and Paddle
+as the planned merchant of record. Those constants and that ADR need a successor decision
+before checkout is built; see [Billing](/business/billing-polar-and-question-balance/).
+
+### Earlier proposal (superseded the same day)
 
 | Plan            | Price          | Includes                  |
 | --------------- | -------------- | ------------------------- |
@@ -219,11 +249,13 @@ DeepSeek Flash peak prices as stated above. Illustrative, not measured.
 | 1,000 trial users  | USD 81     |
 | 10,000 trial users | USD 810    |
 
-Doubling consumption puts 1,000 trials at about USD 162. Adding 15 minutes of cloud
+Doubling consumption puts 1,000 trials at about USD 162. The earlier proposal added 15 minutes of cloud
 transcription per user (`gpt-4o-mini-transcribe` at a published estimate of USD
 0.003/min, two audio streams ≈ USD 0.09) brings the nominal total near USD 0.17 per
 user, about USD 171 for a 1,000-user beta. Excludes retries, infrastructure, storage
-and variance. Measure real image token counts before committing.
+and variance. Cloud STT is now dropped from the MVP (another provider, cost and thing to
+maintain), so the trial's nominal cost is the reasoning figure alone. Measure real image
+token counts before committing.
 
 Abuse control: per-account limits, reasonable multi-account checks, and a global trial
 budget.
@@ -293,10 +325,8 @@ actually try to buy. Asking whether people would pay is not evidence.
 
 ## Open questions
 
-- USD 6 versus the earlier ~USD 20 hypothesis: which one does the first cohort see?
-- Questions or call hours as the user-facing unit?
+- How many questions does Cloud's USD 10/month include, and is Pro one-time or recurring?
 - Which runtime serves a local VLM, and does it replace or extend the Qwen3.5 tiers?
-- Is cloud STT worth adding for the trial, or is a Parakeet download acceptable?
 - Do the trial's questions start counting at install or at the first real session?
 
 This page records proposals. Managed cloud, entitlements, a local VLM runtime and cloud

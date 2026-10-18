@@ -52,6 +52,9 @@ export default defineConfig({
             { slug: "business/live-session-workspace" },
             { slug: "business/monetization-and-peru-payments" },
             { slug: "business/local-cloud-byoc-and-free-trial" },
+            { slug: "business/onboarding-first-answer" },
+            { slug: "business/desktop-sign-in-and-entitlements" },
+            { slug: "business/billing-polar-and-question-balance" },
           ],
         },
         {

@@ -1,0 +1,113 @@
+---
+title: Onboarding — from the website to the first answer
+description: Proposed onboarding for Yui from the landing page to the first useful answer in under three minutes, plus review notes on the Local, BYOC and Cloud setup mockups.
+---
+
+## One-minute context
+
+**Recorded: 2026-10-18. Status: proposal and design review. Not implemented.**
+
+The goal is **a first useful answer in under three minutes**. The biggest change from the
+current setup design: **preselect Cloud and never block on a download**. Today the user
+must make a technical choice before seeing any value; with Cloud as the default, they see
+Yui work first and decide later.
+
+What exists on `main`: a three-stage setup wizard in
+`apps/desktop/src/renderer/src/features/onboarding/` (answers step, readiness, conversation
+stage). The Local / BYOC / Cloud screens reviewed below are **design mockups**; their copy
+is not in the code as of 2026-10-18.
+
+| Proposal                                             | Why                                                      |
+| ---------------------------------------------------- | -------------------------------------------------------- |
+| Cloud preselected, "Recommended · 30 free questions" | Value first, decision later                              |
+| Parakeet download starts at first launch, background | Every mode needs it; it should not wait for a choice     |
+| No step blocks on a model download                   | A download gate is where users abandon                   |
+| Practice call as the end of onboarding               | The "it works" moment without waiting for a real meeting |
+| Trial end offers three exits, none blocking          | Yui keeps working; never cut off mid-call                |
+
+Pricing and plans: [Local, Cloud and BYOC](/business/local-cloud-byoc-and-free-trial/).
+Sign-in: [Accounts](/business/desktop-sign-in-and-entitlements/). Checkout:
+[Billing](/business/billing-polar-and-question-balance/).
+
+## On the website (yui.app)
+
+- **Landing:** a short video of Yui answering in a real call and one button, "Download
+  for Mac". No account to download.
+- **Pricing page:** three columns — Free · Pro USD 39 · Cloud USD 10/month.
+
+The landing already lives in `apps/web-hono`
+([ADR-0029](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0029-web-hono-serves-the-landing.md));
+the video and pricing columns are proposals. The domain `yui.app` is the name used in the
+conversation; ownership was not checked.
+
+## In the app
+
+1. **First launch.** The Parakeet download (about 640 MB) starts immediately in the
+   background, before any decision, because every mode needs it.
+2. **Step 1 — where do answers run?** Cloud is preselected, labelled "Recommended · 30
+   free questions". One click opens the browser; if the user is already signed in on the
+   website, they only tap "Authorize Yui" and come back. Local and BYOC stay on the same
+   screen as alternatives.
+3. **Step 2 — permissions.** Microphone, screen recording and system audio, with the
+   Parakeet progress bar visible. On macOS, granting screen recording usually requires
+   restarting the app: design for it — the app relaunches itself and resumes at the next
+   step, so the user never has to guess.
+4. **Step 3 — personalization (optional, skippable).** "What will you use Yui for?"
+   Interviews (paste the job description), meetings or classes. This feeds the context.
+5. **Practice call.** Instead of waiting for a real call, Yui plays a short clip of an
+   "interviewer" asking a technical question, and the user watches the answer appear in
+   the overlay. This is the "ah, this works" moment, and the first trial question.
+
+Open: should the practice question count against the 30? Counting it is honest about cost;
+not counting it avoids the user feeling charged for a demo.
+
+## When the trial ends
+
+A modal with three exits, none blocking:
+
+- **Continue with Cloud — USD 10/month:** Polar checkout on the website.
+- **Switch to Local:** downloads the recommended model for this Mac.
+- **Use my own key:** BYOC.
+
+Never interrupt an answer or a session mid-call; show the modal after the session ends or
+when the user next asks outside a call.
+
+**Buying Pro:** from Settings, or from the notice when touching a Pro feature, open Polar
+checkout on the website. After payment the account is marked Pro and the app picks it up on
+its next refresh. No license keys.
+
+## Review of the setup mockups
+
+### Local screen
+
+- **Inconsistent data:** "Qwen3-VL 8B · recommended for 16 GB" with a 1.9 GB download.
+  1.9 GB is the 2B's size; the 8B is about 6 GB, and the plan recommends the 4B for 16 GB.
+- **Show only models that fit.** "Larger · 32B" should not appear on a 16 GB Mac.
+- **Keep the model name provisional.** The app ships Qwen3.5 on llama.cpp
+  ([ADR-0015](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0015-qwen-tiered-local-reasoning-models.md));
+  the multimodal benchmark decides which model stays.
+- **"Continue unlocks when the model is on this Mac" blocks the user.** Run the download in
+  the background and let them continue to permissions.
+
+### BYOC screen
+
+- It offers Gemini, OpenAI and Anthropic, but the planned cloud engine is DeepSeek. Proposed:
+  add **DeepSeek** and **OpenRouter** (one key, many models; popular with developers). Each new
+  provider is its own decision, like
+  [ADR-0030](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0030-openai-as-a-direct-reasoning-provider.md)
+  and [ADR-0031](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0031-anthropic-as-a-third-reasoning-provider.md).
+- **The privacy copy is incomplete.** It mentions only "transcript text", but screenshots are
+  sent too. It must say so explicitly.
+
+### Cloud screen
+
+- "Price and allowance are not decided" is outdated: 30 free questions, no card, then
+  USD 10/month. The monthly allowance is still open.
+- "Transcription always on this Mac" is correct: cloud STT is dropped from the MVP, so the
+  plan changes, not the UI.
+
+### Missing: the Pro license
+
+Sign-in appears only in the Cloud path. A Local or BYOC user who buys Pro also needs to
+sign in to activate it. Add a sign-in entry in Settings (and in the Pro notice), not only in
+the Cloud step.
