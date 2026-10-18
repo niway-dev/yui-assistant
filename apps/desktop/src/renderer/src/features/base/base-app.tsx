@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { TrialEndDialog } from "@renderer/features/account/trial-end-dialog";
 import { HistoryPage } from "@renderer/features/history/history-page";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
 import { HomePage } from "@renderer/features/home/home-page";
@@ -114,6 +115,10 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
           </div>
         )}
       </main>
+      <TrialEndDialog
+        onSwitchLocal={() => openSettings("localModel")}
+        onUseOwnKey={() => openSettings("geminiKey")}
+      />
     </div>
   );
 }

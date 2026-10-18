@@ -27,6 +27,9 @@ import {
 import { resolvePinnedUserDataPath } from "./infrastructure/pinned-user-data";
 import { quitWithDevParent } from "./infrastructure/quit-with-dev-parent";
 import { SettingsStore } from "./infrastructure/settings-store";
+import { AccountFileStore } from "./account/account-store";
+import { SimulatedAccountAdapter } from "./account/simulated-account-adapter";
+import { registerAccountIpc } from "./ipc/account.ipc";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerRecapIpc } from "./ipc/recap.ipc";
@@ -453,6 +456,16 @@ async function bootstrap(): Promise<void> {
   registerProfilesIpc({
     profilesRoot,
     isSessionActive: () => sessionManager.isSessionActive(),
+  });
+
+  // The Yui account. Simulated until the server's device-auth and entitlement
+  // endpoints exist (ADR-0051): no network call, no browser, and the only thing
+  // persisted is the signed-in demo account in <userData>/account.json. Deep
+  // links (yui://auth/callback) are deliberately not registered yet.
+  registerAccountIpc({
+    service: new SimulatedAccountAdapter({
+      store: new AccountFileStore(join(userData, "account.json")),
+    }),
   });
 
   // Threads (meetings) and the History actions on stored calls: assign to a

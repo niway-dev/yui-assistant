@@ -270,10 +270,10 @@ export function installFakeApi(
       sessionId: string;
       profileSlug: string;
     };
+    /** Seeds `account.get()`. Defaults to signed out and simulated. */
+    account?: AccountSnapshot;
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
-    /** Seeds `account.get()`. Defaults to a signed-out, simulated account. */
-    account?: AccountSnapshot;
     /** Seeds `meetings.list()` — the threads History groups calls into. */
     meetings?: MeetingDto[];
     /** Seeds `session.getEvents(sessionId)` per session id — the History detail view's own events. */
