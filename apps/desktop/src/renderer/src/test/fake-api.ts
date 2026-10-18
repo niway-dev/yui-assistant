@@ -270,6 +270,8 @@ export function installFakeApi(
       sessionId: string;
       profileSlug: string;
     };
+    /** Seeds `account.get()`. Defaults to signed out and simulated. */
+    account?: AccountSnapshot;
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
     /** Seeds `meetings.list()` — the threads History groups calls into. */
@@ -397,6 +399,12 @@ export function installFakeApi(
   emitHistoryChanged: () => void;
   /** Publishes a `meetings:changed`-shaped event. */
   emitMeetingsChanged: () => void;
+  /** The snapshot `account.get()` answers. `emitAccountChanged` replaces it. */
+  account: AccountSnapshot;
+  /** Every `account.*` call received, in order: `"startSignIn"`, `"openWeb:top-up"`, `"demo:authorize"`... */
+  accountCalls: string[];
+  /** Publishes an `account:changed`-shaped event and makes it the current snapshot. */
+  emitAccountChanged: (snapshot: AccountSnapshot) => void;
   /** Publishes a `session:digest-started`-shaped event to every subscriber — the fake's manual-control counterpart to `session.close()`'s auto-delivered default. */
   emitDigestStarted: (sessionId: string) => void;
   /** Publishes a `session:digest-finished`-shaped event to every subscriber. */
@@ -680,6 +688,12 @@ export function installFakeApi(
     emitMeetingsChanged: (): void => {
       for (const listener of meetingsChangedListeners) listener();
     },
+    account: initial.account ?? SIGNED_OUT_ACCOUNT,
+    accountCalls: [] as string[],
+    emitAccountChanged: (snapshot: AccountSnapshot): void => {
+      state.account = snapshot;
+      for (const listener of accountChangedListeners) listener(snapshot);
+    },
     emitSessionChanged: (session: CurrentSession | null): void => {
       state.currentSession = session;
       for (const listener of sessionChangedListeners) listener(session);
@@ -782,6 +796,7 @@ export function installFakeApi(
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const historyChangedListeners = new Set<() => void>();
   const meetingsChangedListeners = new Set<() => void>();
+  const accountChangedListeners = new Set<(snapshot: AccountSnapshot) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
@@ -1462,14 +1477,34 @@ export function installFakeApi(
       },
     },
     account: {
-      get: async () => SIGNED_OUT_ACCOUNT,
-      startSignIn: async () => SIGNED_OUT_ACCOUNT,
-      useCode: async () => SIGNED_OUT_ACCOUNT,
-      cancelSignIn: async () => SIGNED_OUT_ACCOUNT,
-      signOut: async () => SIGNED_OUT_ACCOUNT,
-      openWeb: async () => {},
-      demo: async () => SIGNED_OUT_ACCOUNT,
-      onChanged: () => () => {},
+      get: async () => state.account,
+      startSignIn: async () => {
+        state.accountCalls.push("startSignIn");
+        return state.account;
+      },
+      useCode: async () => {
+        state.accountCalls.push("useCode");
+        return state.account;
+      },
+      cancelSignIn: async () => {
+        state.accountCalls.push("cancelSignIn");
+        return state.account;
+      },
+      signOut: async () => {
+        state.accountCalls.push("signOut");
+        return state.account;
+      },
+      openWeb: async (target) => {
+        state.accountCalls.push(`openWeb:${target}`);
+      },
+      demo: async (outcome) => {
+        state.accountCalls.push(`demo:${outcome}`);
+        return state.account;
+      },
+      onChanged: (listener) => {
+        accountChangedListeners.add(listener);
+        return () => accountChangedListeners.delete(listener);
+      },
     },
     sessionWindow: {
       setLayout: async (layout: SessionWindowLayout) => {

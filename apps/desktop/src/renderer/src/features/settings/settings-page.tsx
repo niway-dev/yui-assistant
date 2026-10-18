@@ -21,6 +21,7 @@ import {
   type PermissionStatus,
   type TranscriptionMode,
 } from "@shared/types";
+import { AccountSettings } from "@renderer/features/account/account-settings";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useClickThrough } from "@renderer/app/click-through-context";
 import { useSettings } from "@renderer/app/settings-store";
@@ -72,6 +73,7 @@ const PRIMARY_DISPLAY_VALUE = "";
  */
 const SETTINGS_GROUPS = [
   "general",
+  "account",
   "capture",
   "transcription",
   "reasoning",
@@ -83,6 +85,7 @@ type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
 /** Nav label per group — `Record` so a new group fails to compile until it gets one. */
 const GROUP_LABEL_KEY: Record<SettingsGroup, MessageKey> = {
   general: "settings.groupGeneral",
+  account: "settings.groupAccount",
   capture: "settings.groupCapture",
   transcription: "settings.groupTranscription",
   reasoning: "settings.groupReasoning",
@@ -91,13 +94,14 @@ const GROUP_LABEL_KEY: Record<SettingsGroup, MessageKey> = {
 };
 
 /** A row another screen can send a person straight to — Home's "Add a key" names the Gemini key row. */
-export type SettingsSection = "geminiKey" | "openaiKey" | "anthropicKey";
+export type SettingsSection = "geminiKey" | "openaiKey" | "anthropicKey" | "localModel";
 
 /** The group each linkable row lives in — the link must open it before it can scroll to it. */
 const SECTION_GROUP: Record<SettingsSection, SettingsGroup> = {
   geminiKey: "reasoning",
   openaiKey: "reasoning",
   anthropicKey: "reasoning",
+  localModel: "reasoning",
 };
 
 export interface SettingsPageProps {
@@ -454,6 +458,8 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
             ))}
           </Card>
         )}
+
+        {group === "account" && <AccountSettings />}
 
         {group === "shortcuts" && <ShortcutsSection />}
       </div>
