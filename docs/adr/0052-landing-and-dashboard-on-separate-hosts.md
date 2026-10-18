@@ -1,6 +1,7 @@
 # ADR 0052 — The landing and the account dashboard live on separate hosts
 
-- **Status:** accepted; not implemented. Plan: `docs/plans/2026-10-18-dashboard-subdomain.md`.
+- **Status:** accepted; landing implemented in `apps/landing` (phase 2); dashboard host pending
+  (phase 1; whichever phase merges second sets this to "implemented"). Plan: `docs/plans/2026-10-18-dashboard-subdomain.md`.
 - **Date:** 2026-10-18
 - **Supersedes (in part):** [ADR-0029](0029-web-hono-serves-the-landing.md), its decision that
   `apps/web-hono` serves the landing, and its rejection of "the landing on its own
