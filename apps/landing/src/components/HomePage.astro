@@ -1,0 +1,28 @@
+---
+import { LocalizedClosingCta } from "@/components/landing/closing-cta";
+import { CoreFeatures, Hero, HowItWorks, YourData } from "@/components/landing/landing-page";
+import { SiteShell } from "@/components/landing/site-shell";
+import { UseCases } from "@/components/landing/use-cases";
+import type { Locale } from "@/lib/i18n";
+import Base from "@/layouts/Base.astro";
+
+interface Props {
+  locale: Locale;
+  /** The URL path being rendered: "/" (English alias), "/en" or "/es". */
+  pathname: string;
+}
+
+const { locale, pathname } = Astro.props;
+---
+
+<Base locale={locale} page="home">
+  <SiteShell locale={locale} page="home" pathname={pathname}>
+    <Hero locale={locale} />
+    {/* The one island: scenario tabs need state. Hydrates when scrolled into view. */}
+    <UseCases locale={locale} client:visible />
+    <CoreFeatures locale={locale} />
+    <HowItWorks locale={locale} />
+    <YourData locale={locale} />
+    <LocalizedClosingCta locale={locale} page="home" />
+  </SiteShell>
+</Base>

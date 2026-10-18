@@ -1,0 +1,16 @@
+---
+import { FeaturesPage } from "@/components/landing/features-page";
+import type { Locale } from "@/lib/i18n";
+import Base from "@/layouts/Base.astro";
+
+interface Props {
+  locale: Locale;
+  pathname: string;
+}
+
+const { locale, pathname } = Astro.props;
+---
+
+<Base locale={locale} page="features">
+  <FeaturesPage locale={locale} pathname={pathname} />
+</Base>

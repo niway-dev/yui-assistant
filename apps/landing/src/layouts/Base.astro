@@ -1,0 +1,49 @@
+---
+import { landingHead } from "@/lib/seo";
+import type { Locale } from "@/lib/i18n";
+import type { SitePage } from "@/lib/locale-routing";
+import "../styles/global.css";
+
+interface Props {
+  locale: Locale;
+  page: SitePage;
+}
+
+const { locale, page } = Astro.props;
+const head = landingHead(locale, page);
+const title = head.meta.find((m) => "title" in m)?.title;
+---
+
+<!doctype html>
+<html lang={locale} class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    {
+      head.meta.map((m) =>
+        "name" in m ? (
+          <meta name={m.name} content={m.content} />
+        ) : "property" in m ? (
+          <meta property={m.property} content={m.content} />
+        ) : null,
+      )
+    }
+    {
+      head.links.map((l) =>
+        "hreflang" in l ? (
+          <link rel={l.rel} hreflang={l.hreflang} href={l.href} />
+        ) : (
+          <link rel={l.rel} href={l.href} />
+        ),
+      )
+    }
+    <link rel="icon" href="/favicon.ico" />
+  </head>
+  <body>
+    <slot />
+    <script>
+      import "../scripts/site-nav";
+    </script>
+  </body>
+</html>

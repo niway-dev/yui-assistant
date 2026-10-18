@@ -1,0 +1,64 @@
+/*
+ * Yui landing: the Llimp'i Chicha palette as Tailwind v4 theme tokens.
+ *
+ * Carried over from apps/web-hono/src/index.css, minus the parts that only
+ * served web-hono's auth and dashboard pages. The landing's own layer is
+ * ./landing.css (`y-` classes); Tailwind contributes its preflight (base
+ * reset) and the theme variables that layer reads (`--font-sans`, ...).
+ * There is no shadcn/web-ui layer here: the landing uses none of its
+ * components, and web-ui needs a built `dist/` that a static site should
+ * not depend on.
+ *
+ * Palette (same source as apps/desktop/src/renderer/src/assets/theme.css):
+ *   Background #0D0B10, brand #7A00FF (fill only), brand as text #C3A6FF,
+ *   capture #FF1E8C, call #00E5FF, thinking #FFE600, success #00FF85.
+ */
+
+@import "tailwindcss";
+
+/* Normal weights; Instrument Serif ships only 400 (and 400 italic) by design
+   — it is used exclusively for the accent phrase, always italic. */
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+@import "./landing.css";
+
+:root {
+  /* Dark-only by design: there is no light mode. */
+  --background: #0d0b10;
+  --foreground: #f2f2f4;
+  --border: rgba(255, 255, 255, 0.17);
+  --ring: #c3a6ff;
+}
+
+@theme inline {
+  --color-brand-text: #c3a6ff;
+  --color-call: #00e5ff;
+  --color-screen: #ff1e8c;
+  --color-thinking: #ffe600;
+  --color-success: #00ff85;
+  --color-warning: #ffc400;
+  --color-error: #ff1744;
+  --color-eyebrow-grey: rgba(255, 255, 255, 0.5);
+
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  --color-glow-magenta: #ff1e8c;
+  --color-glow-violet: #7a00ff;
+  --color-glow-amber: #ffc400;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html,
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "landing",
+  "compatibility_date": "2026-07-11",
+  // Static assets only: no `main`, no Worker code, no `vars` (root CLAUDE.md,
+  // Wrangler rule). `public/_redirects` is copied into dist by Astro and
+  // read by Workers static assets.
+  //
+  // Domain: the owner attaches the `askyui.app` custom domain to this Worker
+  // in Cloudflare when deploying. Nothing here owns DNS.
+  "assets": {
+    "directory": "dist",
+  },
+}
