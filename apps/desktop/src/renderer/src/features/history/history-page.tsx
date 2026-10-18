@@ -1,71 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocale, useTranslations } from "@invisible-assistant/i18n";
-import { ChevronDown, ChevronUp } from "lucide-react";
-import { digestAwaitsRetry, type SessionDigestState, type SessionSummary } from "@shared/types";
-import { formatSessionDate, sessionMinutes } from "@renderer/features/home/session-meta";
+import { useTranslations } from "@invisible-assistant/i18n";
+import { digestAwaitsRetry } from "@shared/types";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
-import { ThreadView } from "@renderer/features/thread/thread-view";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
-import { groupSessionsByProfile, type ProfileCalls } from "./group-sessions";
+import { groupSessionsByMeeting } from "./group-sessions";
 import styles from "./history.module.css";
-import { useSessionEvents, useSessionHistory } from "./use-session-history";
+import { NewThreadForm } from "./thread-dialogs";
+import { CallPage } from "./call-page";
+import { ThreadDetail } from "./thread-detail";
+import { UnassignedView } from "./unassigned-view";
+import { useMeetings } from "./use-meetings";
+import { useSessionHistory } from "./use-session-history";
 
-type DigestStatusMessageKey =
-  | "history.digestNotStarted"
-  | "history.digestPending"
-  | "history.digestPendingError"
-  | "history.digestComplete"
-  | "history.digestRefused"
-  | "history.digestFailed";
-
-/**
- * `pending` alone means the digest is genuinely queued right now — fired by
- * `closeSession`'s detached digest, `resumePendingDigests` at launch, or an
- * in-flight manual retry. `pending` *with* a recorded `lastError` means a
- * previous attempt already failed and left the mark `pending` for another
- * try (D24's own attempt-cap retry — `digest.ts`'s `recordAttemptFailure`
- * only goes terminal `failed` once the cap is reached) — nothing is running
- * until that retry actually fires. Badging both cases the same
- * "Summarizing…" text claims work is in progress that may not be; this is
- * the one place that tells them apart.
- */
-function digestStatusKey(digest: SessionDigestState): DigestStatusMessageKey {
-  switch (digest.status) {
-    case "not-started":
-      return "history.digestNotStarted";
-    case "pending":
-      return digest.lastError ? "history.digestPendingError" : "history.digestPending";
-    case "complete":
-      return "history.digestComplete";
-    case "refused":
-      return "history.digestRefused";
-    case "failed":
-      return "history.digestFailed";
-  }
-}
-
-/**
- * Which manual digest action a call offers, if any — mirrors
- * `SessionManager.generateDigest`'s own branches. A terminal
- * `failed`/`refused` digest gets D24's "Generate summary" (a fresh attempt
- * cycle); a `pending` digest *with* a recorded error gets "Retry summary",
- * which spends one of the attempts D24 already allows it rather than
- * resetting the count. A `pending` digest with no error is genuinely in
- * flight and offers nothing.
- */
-function digestActionKey(
-  digest: SessionDigestState,
-): "history.generateDigestButton" | "history.retryDigestButton" | null {
-  if (digest.status === "failed" || digest.status === "refused") {
-    return "history.generateDigestButton";
-  }
-  if (digest.status === "pending" && digest.lastError) return "history.retryDigestButton";
-  return null;
-}
-
-/** What the right pane shows: one profile's calls, or one quick call. */
-type Selection = { kind: "profile"; slug: string } | { kind: "quick"; sessionId: string };
+/** What the right pane shows: one thread, or the calls in no thread. */
+type Selection = { kind: "thread"; slug: string } | { kind: "unassigned" };
 
 export interface HistoryPageProps {
   /** A call to open on arrival, with its group. Read once, at mount. */
@@ -73,28 +22,25 @@ export interface HistoryPageProps {
 }
 
 /**
- * History, grouped by profile — the layout of Claude Design "App 1 Home"'s
- * History screen, with honest names.
+ * History, by thread (ADR-0050).
  *
- * Left: each profile that has calls, and the quick calls. Right: the
- * selected profile's calls as a timeline, newest first; a call opens in
- * place to its full record, rendered by the same `<ThreadView>` and
- * projection the live view uses — not a second rendering path.
- *
- * A profile is reusable help, not a story (ADR-0048), so this grouping is
- * not a thread and offers no "Continue thread", no assignment and no
- * thread memory. Those wait for the thread entity of
- * `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`.
+ * Left: the threads and "Not in a thread". Right: the selected group. A
+ * thread is a grouping only: it has a name and its calls, and gives Yui no
+ * memory. A call opens on its own page in the right pane (back link returns
+ * to the list); its transcript uses the same `<ThreadView>` projection the
+ * live view uses — not a second rendering path.
  */
 export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) {
   const t = useTranslations();
-  const locale = useLocale();
   const { sessions, loading, refresh } = useSessionHistory();
+  const { meetings, loaded: meetingsLoaded } = useMeetings();
   const { profiles } = useProfiles();
-  const grouped = useMemo(() => groupSessionsByProfile(sessions, profiles), [sessions, profiles]);
+  const grouped = useMemo(() => groupSessionsByMeeting(sessions, meetings), [sessions, meetings]);
 
   const [selection, setSelection] = useState<Selection | null>(null);
   const [openCallId, setOpenCallId] = useState<string | null>(initialSessionId);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   // The ids a bulk re-digest queued and that have not reported back yet —
   // `session.redigestFailed()` resolves instantly (D24: never wait on a
@@ -117,26 +63,24 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
     [],
   );
 
-  // First selection, once the sessions are in: the group holding the named
-  // call, else the most recently used profile (its newest call open), else
-  // the newest quick call.
+  // First selection, once both lists are in: the group holding the named
+  // call, else "Not in a thread" if it has calls, else the first thread.
+  const ready = meetingsLoaded && !loading;
   useEffect(() => {
-    if (selection !== null || sessions.length === 0) return;
+    if (selection !== null || !ready) return;
     const named = initialSessionId
       ? sessions.find((session) => session.sessionId === initialSessionId)
       : undefined;
-    const target = named ?? grouped.profiles[0]?.calls[0] ?? grouped.quickCalls[0];
-    if (!target) return;
-    const group = grouped.profiles.find((candidate) =>
-      candidate.calls.some((call) => call.sessionId === target.sessionId),
-    );
-    setSelection(
-      group
-        ? { kind: "profile", slug: group.slug }
-        : { kind: "quick", sessionId: target.sessionId },
-    );
-    setOpenCallId(target.sessionId);
-  }, [selection, sessions, grouped, initialSessionId]);
+    const home = named
+      ? grouped.threads.find((thread) =>
+          thread.calls.some((call) => call.sessionId === named.sessionId),
+        )
+      : undefined;
+    if (home) setSelection({ kind: "thread", slug: home.slug });
+    else if (named || grouped.unassigned.length > 0 || grouped.threads.length === 0)
+      setSelection({ kind: "unassigned" });
+    else setSelection({ kind: "thread", slug: grouped.threads[0]!.slug });
+  }, [selection, ready, sessions, grouped, initialSessionId]);
 
   const awaitingRetryCount = sessions.filter((session) => digestAwaitsRetry(session.digest)).length;
   const bulkRunning = bulkQueue.length > 0;
@@ -151,32 +95,58 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
     }
   };
 
-  const handleRedigestFailed = async (): Promise<void> => {
+  // One queue for both bulk paths ("Retry all" and "Summarize missing"):
+  // main runs them on the same sequential runner, one model call at a time.
+  const trackQueue = async (request: () => Promise<{ sessionIds: string[] }>): Promise<void> => {
     finishedDuringRequest.current = new Set();
-    const { sessionIds } = await window.api.session.redigestFailed();
+    const { sessionIds } = await request();
     setBulkQueue(sessionIds.filter((id) => !finishedDuringRequest.current.has(id)));
     setBulkTotal(sessionIds.length);
     void refresh();
   };
 
-  const selectedGroup =
-    selection?.kind === "profile"
-      ? grouped.profiles.find((group) => group.slug === selection.slug)
-      : undefined;
-  const selectedQuick =
-    selection?.kind === "quick"
-      ? grouped.quickCalls.find((session) => session.sessionId === selection.sessionId)
-      : undefined;
+  const handleRedigestFailed = (): Promise<void> =>
+    trackQueue(() => window.api.session.redigestFailed());
 
-  const callProps = {
-    openCallId,
-    onToggle: (sessionId: string) =>
-      setOpenCallId((current) => (current === sessionId ? null : sessionId)),
-    busy: (sessionId: string) => generating || bulkQueue.includes(sessionId),
-    onGenerateDigest: (sessionId: string) => void handleGenerateDigest(sessionId),
+  const handleResummarize = (sessionIds: string[]): Promise<void> =>
+    trackQueue(() => window.api.session.resummarize(sessionIds));
+
+  const handleCreateThread = async (name: string): Promise<void> => {
+    setCreateError(null);
+    try {
+      const meeting = await window.api.meetings.create(name);
+      setCreating(false);
+      setSelection({ kind: "thread", slug: meeting.slug });
+      setOpenCallId(null);
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : String(failure);
+      setCreateError(t("history.actionFailed", { message }));
+    }
   };
 
-  if (loading && sessions.length === 0) {
+  // A selected thread that no longer exists (deleted here or elsewhere) falls
+  // back to "Not in a thread", where its calls now are.
+  const selectedThread =
+    selection?.kind === "thread"
+      ? grouped.threads.find((thread) => thread.slug === selection.slug)
+      : undefined;
+  const showingUnassigned = selection !== null && !selectedThread;
+
+  const callProps = {
+    onOpen: (sessionId: string) => setOpenCallId(sessionId),
+    busy: (sessionId: string) => generating || bulkQueue.includes(sessionId),
+    onGenerateDigest: (sessionId: string) => void handleGenerateDigest(sessionId),
+    onResummarize: (sessionIds: string[]) => void handleResummarize(sessionIds),
+    bulkProgress: bulkRunning
+      ? { current: bulkTotal - bulkQueue.length + 1, total: bulkTotal }
+      : null,
+  };
+
+  // The call page being shown, if its call still exists (a deleted one falls
+  // back to the list).
+  const openCall = openCallId ? sessions.find((s) => s.sessionId === openCallId) : undefined;
+
+  if (!ready && sessions.length === 0) {
     return (
       <div className={styles.page}>
         <p className={styles.loadingHint}>
@@ -192,6 +162,9 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
       <nav className={styles.groups} aria-label={t("history.title")}>
         <div className={styles.groupsHeader}>
           <h1 className={styles.title}>{t("history.title")}</h1>
+          <Button type="button" variant="secondary" onClick={() => setCreating(true)}>
+            {t("history.newThread")}
+          </Button>
           {(awaitingRetryCount > 0 || bulkRunning) && (
             <Button
               type="button"
@@ -210,244 +183,105 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
           )}
         </div>
 
-        {sessions.length === 0 ? (
-          <p className={styles.hint}>{t("history.empty")}</p>
-        ) : (
-          <div className={styles.groupList}>
-            {grouped.profiles.length > 0 && (
-              <>
-                <h2 className={styles.kicker}>{t("history.byProfile")}</h2>
-                <ul className={styles.rows}>
-                  {grouped.profiles.map((group) => (
-                    <li key={group.slug}>
-                      <ProfileRow
-                        group={group}
-                        locale={locale}
-                        selected={selectedGroup?.slug === group.slug}
-                        onSelect={() => {
-                          setSelection({ kind: "profile", slug: group.slug });
-                          setOpenCallId(group.calls[0]?.sessionId ?? null);
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {grouped.quickCalls.length > 0 && (
-              <>
-                <h2 className={styles.kicker}>{t("history.quickCalls")}</h2>
-                <ul className={styles.rows}>
-                  {grouped.quickCalls.map((session) => (
-                    <li key={session.sessionId}>
-                      <button
-                        type="button"
-                        className={`${styles.row} ${styles.quickRow}`}
-                        aria-pressed={selectedQuick?.sessionId === session.sessionId}
-                        onClick={() => {
-                          setSelection({ kind: "quick", sessionId: session.sessionId });
-                          setOpenCallId(session.sessionId);
-                        }}
-                      >
-                        <span className={styles.rowName}>
-                          {t("history.quickCallOn", {
-                            date: formatSessionDate(locale, session.startedAt),
-                          })}
-                        </span>
-                        <span className={styles.badge}>{t(digestStatusKey(session.digest))}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        )}
+        <div className={styles.groupList}>
+          {creating && (
+            <div className={styles.newThread}>
+              <NewThreadForm
+                onCreate={(name) => void handleCreateThread(name)}
+                onCancel={() => {
+                  setCreating(false);
+                  setCreateError(null);
+                }}
+              />
+              {createError && (
+                <p className={styles.digestError} role="alert">
+                  {createError}
+                </p>
+              )}
+            </div>
+          )}
+          <h2 className={styles.kicker}>{t("history.threadsKicker")}</h2>
+          {grouped.threads.length === 0 ? (
+            <p className={styles.hint}>{t("history.noThreads")}</p>
+          ) : (
+            <ul className={styles.rows}>
+              {grouped.threads.map((thread) => (
+                <li key={thread.slug}>
+                  <button
+                    type="button"
+                    className={styles.row}
+                    aria-pressed={selectedThread?.slug === thread.slug}
+                    onClick={() => {
+                      setSelection({ kind: "thread", slug: thread.slug });
+                      setOpenCallId(null);
+                    }}
+                  >
+                    <span className={styles.rowName}>{thread.name}</span>
+                    <span className={styles.mono}>
+                      {t("history.callCount", { count: thread.calls.length })}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ul className={styles.rows}>
+            <li>
+              <button
+                type="button"
+                className={`${styles.row} ${styles.unassignedRow}`}
+                aria-pressed={showingUnassigned}
+                onClick={() => {
+                  setSelection({ kind: "unassigned" });
+                  setOpenCallId(null);
+                }}
+              >
+                <span className={styles.rowName}>{t("history.unassignedName")}</span>
+                <span className={styles.mono}>
+                  {t("history.callCount", { count: grouped.unassigned.length })}
+                </span>
+                <span className={styles.rowHint}>{t("history.unassignedHint")}</span>
+              </button>
+            </li>
+          </ul>
+        </div>
       </nav>
 
       <section className={styles.detail} aria-label={t("history.calls")}>
-        {selectedGroup && (
-          <>
-            <header className={styles.detailHeader}>
-              <div className={styles.detailTitleBlock}>
-                <h2 className={styles.detailTitle}>{selectedGroup.name}</h2>
-                <p className={styles.mono}>
-                  {t("history.profileMeta", {
-                    count: selectedGroup.calls.length,
-                    date: formatSessionDate(locale, selectedGroup.since),
-                  })}
-                </p>
-                {!selectedGroup.exists && (
-                  <p className={styles.hint}>{t("history.profileDeleted")}</p>
-                )}
-              </div>
-            </header>
-            <h3 className={styles.kicker}>{t("history.calls")}</h3>
-            <ol className={styles.timeline}>
-              {selectedGroup.calls.map((call, index) => (
-                <CallCard
-                  key={call.sessionId}
-                  call={call}
-                  latest={index === 0}
-                  locale={locale}
-                  {...callProps}
-                />
-              ))}
-            </ol>
-          </>
-        )}
-        {selectedQuick && (
-          <>
-            <header className={styles.detailHeader}>
-              <div className={styles.detailTitleBlock}>
-                <h2 className={styles.detailTitle}>{t("history.quickCall")}</h2>
-                <p className={styles.hint}>{t("history.quickCallNote")}</p>
-              </div>
-            </header>
-            <ol className={styles.timeline}>
-              <CallCard call={selectedQuick} latest locale={locale} {...callProps} />
-            </ol>
-          </>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function ProfileRow({
-  group,
-  locale,
-  selected,
-  onSelect,
-}: {
-  group: ProfileCalls;
-  locale: string;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const t = useTranslations();
-  const toRetry = group.calls.filter((call) => digestAwaitsRetry(call.digest)).length;
-  return (
-    <button type="button" className={styles.row} aria-pressed={selected} onClick={onSelect}>
-      <span className={styles.rowHead}>
-        <span className={styles.rowName}>{group.name}</span>
-        {toRetry > 0 && (
-          <span className={styles.attention}>{t("history.toRetry", { count: toRetry })}</span>
-        )}
-      </span>
-      <span className={styles.mono}>
-        {t("history.profileMeta", {
-          count: group.calls.length,
-          date: formatSessionDate(locale, group.since),
-        })}
-      </span>
-    </button>
-  );
-}
-
-function CallCard({
-  call,
-  latest,
-  locale,
-  openCallId,
-  onToggle,
-  busy,
-  onGenerateDigest,
-}: {
-  call: SessionSummary;
-  latest: boolean;
-  locale: string;
-  openCallId: string | null;
-  onToggle: (sessionId: string) => void;
-  busy: (sessionId: string) => boolean;
-  onGenerateDigest: (sessionId: string) => void;
-}) {
-  const t = useTranslations();
-  const open = openCallId === call.sessionId;
-  const actionKey = digestActionKey(call.digest);
-  // Named by when it happened: a call has no title of its own yet, and a
-  // number would read as "call N of a story" that a profile is not.
-  const label = t("history.callLabel", {
-    date: formatSessionDate(locale, call.startedAt),
-    time: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(
-      new Date(call.startedAt),
-    ),
-  });
-  const meta =
-    call.endedAt === null
-      ? t("history.callOngoing")
-      : t("history.callMinutes", { minutes: sessionMinutes(call.startedAt, call.endedAt) });
-  return (
-    <li className={styles.timelineItem} data-latest={latest || undefined}>
-      <div className={styles.callCard} data-open={open || undefined}>
-        <button
-          type="button"
-          className={styles.callHead}
-          aria-expanded={open}
-          onClick={() => onToggle(call.sessionId)}
-        >
-          <span className={styles.callLabel}>{label}</span>
-          <span className={styles.mono}>{meta}</span>
-          <span className={styles.spacer} />
-          <span className={styles.badge}>{t(digestStatusKey(call.digest))}</span>
-          {open ? (
-            <ChevronUp className={styles.chevron} aria-hidden="true" />
-          ) : (
-            <ChevronDown className={styles.chevron} aria-hidden="true" />
-          )}
-        </button>
-        {open && (
-          <CallRecord
-            call={call}
-            actionKey={actionKey}
-            busy={busy(call.sessionId)}
-            onGenerateDigest={() => onGenerateDigest(call.sessionId)}
+        {openCall && (
+          <CallPage
+            // A fresh editing state per call.
+            key={openCall.sessionId}
+            call={openCall}
+            backLabel={selectedThread ? selectedThread.name : t("history.unassignedName")}
+            thread={meetings.find((meeting) => meeting.slug === openCall.meetingSlug)}
+            threads={meetings}
+            profiles={profiles}
+            callProps={callProps}
+            onBack={() => setOpenCallId(null)}
           />
         )}
-      </div>
-    </li>
-  );
-}
-
-/** An open call: its digest's state and the full record, loaded on open. */
-function CallRecord({
-  call,
-  actionKey,
-  busy,
-  onGenerateDigest,
-}: {
-  call: SessionSummary;
-  actionKey: ReturnType<typeof digestActionKey>;
-  busy: boolean;
-  onGenerateDigest: () => void;
-}) {
-  const t = useTranslations();
-  const { events, loading } = useSessionEvents(call.sessionId);
-  return (
-    <div className={styles.callBody}>
-      {/* The recorded `lastError` is shown whenever one is on file — failed,
-          refused and pending-with-error alike; a `pending` digest with no
-          error is genuinely queued and has nothing to report. */}
-      {call.digest.lastError && (
-        <p className={styles.digestError}>
-          {t("history.digestLastError", { message: call.digest.lastError })}
-        </p>
-      )}
-      {actionKey && (
-        <div className={styles.detailActions}>
-          <Button type="button" variant="secondary" disabled={busy} onClick={onGenerateDigest}>
-            {t(actionKey)}
-          </Button>
-        </div>
-      )}
-      {loading ? (
-        <p className={styles.loadingHint}>
-          <YuiFace state="looking" size={28} />
-          {t("history.loading")}
-        </p>
-      ) : (
-        <ThreadView events={events} />
-      )}
+        {!openCall && selectedThread && (
+          <ThreadDetail
+            // A fresh editing state per thread.
+            key={selectedThread.slug}
+            thread={selectedThread}
+            profiles={profiles}
+            callProps={callProps}
+            onDeleted={() => setSelection({ kind: "unassigned" })}
+          />
+        )}
+        {!openCall && showingUnassigned && (
+          <UnassignedView
+            calls={grouped.unassigned}
+            hasAnySession={sessions.length > 0}
+            threads={meetings}
+            profiles={profiles}
+            keepVisibleId={initialSessionId}
+            callProps={callProps}
+          />
+        )}
+      </section>
     </div>
   );
 }

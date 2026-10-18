@@ -13,7 +13,9 @@ import {
   appendSessionEvent,
   closeSession as closeSessionOnDisk,
   createSession,
+  isValidSessionId,
   listSessions,
+  readSessionDigest,
   readSessionEvents,
   readSessionMetadata,
   resetSessionDigestForRetry,
@@ -620,8 +622,42 @@ export class SessionManager {
       }
       if (this.inFlightDigests.has(sessionId)) continue;
       await this.resetIfNotRunnable(metadata.digest.status, metadata.digest.attempts, sessionId);
+      // A `complete` digest with no `digest.md` (summarized before per-call
+      // summaries were kept) is reset to a fresh cycle so it runs again.
+      // One that has its file is never touched.
+      if (metadata.digest.status === "complete") {
+        if ((await readSessionDigest(this.deps.sessionsRoot, sessionId)) !== null) continue;
+        if (this.inFlightDigests.has(sessionId)) continue;
+        await resetSessionDigestForRetry(this.deps.sessionsRoot, sessionId);
+      }
       await this.runDigestDetached(sessionId);
     }
+  }
+
+  /**
+   * "Summarize again" / "Summarize missing": re-summarizes the named calls
+   * that need it — a digest awaiting a retry (`digestAwaitsRetry`) or
+   * `complete` with no `digest.md` — on the same sequential runner as
+   * `redigestFailedSessions`, so there is never more than one model call in
+   * flight. Ids that are invalid, unknown, already running, or fine as they
+   * are (including a complete digest that has its file) are dropped. Returns
+   * the queued ids instantly; outcomes arrive via `onDigestFinished`.
+   */
+  async resummarize(sessionIds: readonly string[]): Promise<string[]> {
+    const wanted = new Set(sessionIds.filter((id) => isValidSessionId(id)));
+    const sessions = await listSessions(this.deps.sessionsRoot);
+    const queued: string[] = [];
+    for (const summary of sessions) {
+      if (!wanted.has(summary.sessionId)) continue;
+      if (this.inFlightDigests.has(summary.sessionId)) continue;
+      const needsRetry = digestAwaitsRetry(summary.digest);
+      const missingFile =
+        summary.digest.status === "complete" &&
+        (await readSessionDigest(this.deps.sessionsRoot, summary.sessionId)) === null;
+      if (needsRetry || missingFile) queued.push(summary.sessionId);
+    }
+    void this.runQueuedDigestsSequentially(queued);
+    return queued;
   }
 
   /** The live event log for whatever session is current right now — a stable object reference `thread.ipc.ts`/`ask-session.ts` hold onto unchanged; each method re-resolves `this.current` at call time. */

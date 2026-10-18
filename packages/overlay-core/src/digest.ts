@@ -58,6 +58,7 @@ import {
   readSessionEvents,
   readSessionMetadata,
   updateSessionMetadata,
+  writeSessionDigest,
 } from "./session-store";
 
 /**
@@ -285,6 +286,11 @@ export async function runSessionDigest(
     deps.signal?.removeEventListener("abort", onCallerAbort);
     run.abort();
   }
+
+  // The call's own copy first: `history.md` is trimmed to the last few
+  // entries for the prompt, so it cannot be where History reads one call's
+  // summary back from.
+  await writeSessionDigest(deps.sessionsRoot, sessionId, summary);
 
   await appendDigestToHistory(
     deps.profilesRoot,

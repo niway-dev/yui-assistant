@@ -8,14 +8,22 @@ import {
  * says `status: "ready"` reads as a live session — what it always meant.
  */
 function healthForStatus(status: TranscriptionEngineState["status"]): TranscriptionHealth {
-  const live = { ...STOPPED_HEALTH, channels: { mic: "live", system: "live" } } as const;
+  const live = {
+    ...STOPPED_HEALTH,
+    channels: { mic: "live", system: "live" },
+  } as const;
   switch (status) {
     case "preparing":
       return { ...live, state: "starting" };
     case "ready":
       return { ...live, state: "live" };
     case "error":
-      return { ...live, state: "down", reason: "engine-crashed", action: "retry-engine" };
+      return {
+        ...live,
+        state: "down",
+        reason: "engine-crashed",
+        action: "retry-engine",
+      };
     default:
       return STOPPED_HEALTH;
   }
@@ -28,6 +36,7 @@ import {
   type AppSettings,
   type AskCutoffReply,
   type AskCutoffRequest,
+  type MeetingDto,
   type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
@@ -104,7 +113,10 @@ const DEFAULT_STATUS: Record<ShortcutAction, boolean> = Object.fromEntries(
  * The renderer's only dependency is `window.api`, so faking that one object is
  * enough to test every screen without Electron or IPC.
  */
-const DEFAULT_PERMISSION_STATUS: PermissionStatus = { microphone: "granted", screen: "granted" };
+const DEFAULT_PERMISSION_STATUS: PermissionStatus = {
+  microphone: "granted",
+  screen: "granted",
+};
 
 const DEFAULT_DISPLAYS: CaptureDisplayOption[] = [
   {
@@ -247,11 +259,18 @@ export function installFakeApi(
      * care about `sessionId`/`profileSlug`, so any field left out is
      * completed with `DEFAULT_SESSION_STARTED_AT`/`DEFAULT_SESSION_SETTINGS`.
      */
-    currentSession?: Partial<CurrentSession> & { sessionId: string; profileSlug: string };
+    currentSession?: Partial<CurrentSession> & {
+      sessionId: string;
+      profileSlug: string;
+    };
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
+    /** Seeds `meetings.list()` — the threads History groups calls into. */
+    meetings?: MeetingDto[];
     /** Seeds `session.getEvents(sessionId)` per session id — the History detail view's own events. */
     sessionEventsBySessionId?: Record<string, SessionEvent[]>;
+    /** Seeds `session.getDigest(sessionId)` per session id — a call's own summary text. */
+    sessionDigestBySessionId?: Record<string, string>;
     /** What `session.close()` auto-delivers via `onDigestStarted`/`onDigestFinished`, matching real "detached, reports back later" timing. Defaults to a `complete` outcome. */
     digestOutcome?: DigestRunOutcome;
     /** Seeds `transcription.getState()`/`onStateChanged`, merged over the default idle state. */
@@ -352,7 +371,25 @@ export function installFakeApi(
   generateDigestCalls: string[];
   /** How many times `session.redigestFailed()` was called. The fake answers with the ids `digestAwaitsRetry` selects from `sessionHistory`, exactly as main does, and runs nothing. */
   redigestFailedCalls: number;
+  /** Every `session.resummarize(ids)` call's ids, in order. The fake answers with the ids it was given and runs nothing. */
+  resummarizeCalls: string[][];
   sessionHistory: SessionSummary[];
+  /** The fake's threads, oldest first. */
+  meetings: MeetingDto[];
+  /** Every `session.assignMeeting()` call, in order. */
+  assignMeetingCalls: { sessionIds: string[]; meetingSlug: string | null }[];
+  /** Every id list `session.delete()` received, in order. */
+  deleteSessionCalls: string[][];
+  /** Every name `meetings.create()` received, in order. */
+  createMeetingCalls: string[];
+  /** Every `{ slug, name }` `meetings.rename()` received, in order. */
+  renameMeetingCalls: { slug: string; name: string }[];
+  /** Every slug `meetings.delete()` received, in order. */
+  deleteMeetingCalls: string[];
+  /** Publishes a `session:history-changed`-shaped event. */
+  emitHistoryChanged: () => void;
+  /** Publishes a `meetings:changed`-shaped event. */
+  emitMeetingsChanged: () => void;
   /** Publishes a `session:digest-started`-shaped event to every subscriber — the fake's manual-control counterpart to `session.close()`'s auto-delivered default. */
   emitDigestStarted: (sessionId: string) => void;
   /** Publishes a `session:digest-finished`-shaped event to every subscriber. */
@@ -454,7 +491,12 @@ export function installFakeApi(
   /** Publishes a `transcription:model-progress-changed`-shaped event to every subscriber. */
   emitTranscriptionModelProgress: (progress: DownloadProgress) => void;
   /** Every record `log.record()` was called with, in order — the renderer log bridge's own call log. */
-  logRecords: { level: LogLevel; event: string; fields?: LogFields; err?: LogRecord["err"] }[];
+  logRecords: {
+    level: LogLevel;
+    event: string;
+    fields?: LogFields;
+    err?: LogRecord["err"];
+  }[];
 } {
   const state = {
     settings: {
@@ -482,7 +524,10 @@ export function installFakeApi(
     shortcutStatus: { ...DEFAULT_STATUS, ...initial.shortcutStatus },
     suspendCalls: 0,
     resumeCalls: 0,
-    permissionStatus: { ...DEFAULT_PERMISSION_STATUS, ...initial.permissionStatus },
+    permissionStatus: {
+      ...DEFAULT_PERMISSION_STATUS,
+      ...initial.permissionStatus,
+    },
     requestCalls: { microphone: 0, screen: 0 } as Record<string, number>,
     openSettingsCalls: { microphone: 0, screen: 0 } as Record<string, number>,
     profiles: {} as Record<string, FakeProfileRecord>,
@@ -499,7 +544,10 @@ export function installFakeApi(
     captureScreenshotForAskCalls: 0,
     askCalls: [] as AskRequest[],
     recapCalls: [] as RecapGenerateRequest[],
-    recapResolvePendingCalls: [] as { recapId: string; decision: AskPendingDecision }[],
+    recapResolvePendingCalls: [] as {
+      recapId: string;
+      decision: AskPendingDecision;
+    }[],
     cancelCalls: [] as string[],
     cutoffReplies: [] as AskCutoffReply[],
     geminiHasKey: initial.geminiHasKey ?? false,
@@ -514,7 +562,10 @@ export function installFakeApi(
         } satisfies CurrentSession)
       : null,
     sessionStartCalls: [] as string[],
-    sessionStarts: [] as Array<{ profileSlug: string; settings?: SessionSettings }>,
+    sessionStarts: [] as Array<{
+      profileSlug: string;
+      settings?: SessionSettings;
+    }>,
     sessionCloseCalls: 0,
     layouts: [] as SessionWindowLayout[],
     panelCollapseCalls: 0,
@@ -536,12 +587,25 @@ export function installFakeApi(
     showBaseCalls: 0,
     generateDigestCalls: [] as string[],
     redigestFailedCalls: 0,
+    resummarizeCalls: [] as string[][],
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
+    meetings: [...(initial.meetings ?? [])] as MeetingDto[],
+    assignMeetingCalls: [] as {
+      sessionIds: string[];
+      meetingSlug: string | null;
+    }[],
+    deleteSessionCalls: [] as string[][],
+    createMeetingCalls: [] as string[],
+    renameMeetingCalls: [] as { slug: string; name: string }[],
+    deleteMeetingCalls: [] as string[],
     submittedSegments: [] as SubmittedSegment[],
     flushCompletes: [] as FlushComplete[],
     captureStateReports: [] as CaptureStateReport[],
     transcriptionRetryCalls: 0,
-    resolvePendingCalls: [] as { askId: string; decision: AskPendingDecision }[],
+    resolvePendingCalls: [] as {
+      askId: string;
+      decision: AskPendingDecision;
+    }[],
     transcriptionState: {
       status: "stopped",
       engineRunId: null,
@@ -599,6 +663,12 @@ export function installFakeApi(
     },
     emitDigestFinished: (payload: SessionDigestFinishedPayload): void => {
       for (const listener of digestFinishedListeners) listener(payload);
+    },
+    emitHistoryChanged: (): void => {
+      for (const listener of historyChangedListeners) listener();
+    },
+    emitMeetingsChanged: (): void => {
+      for (const listener of meetingsChangedListeners) listener();
     },
     emitSessionChanged: (session: CurrentSession | null): void => {
       state.currentSession = session;
@@ -677,7 +747,10 @@ export function installFakeApi(
         unknownFrontmatterLines: [],
         revision: nextRevision(),
       },
-      notes: (seed.notes ?? []).map((note) => ({ ...note, revision: nextRevision() })),
+      notes: (seed.notes ?? []).map((note) => ({
+        ...note,
+        revision: nextRevision(),
+      })),
       checklistText: seed.checklistText ?? "",
       checklistRevision: seed.checklistText !== undefined ? nextRevision() : null,
     };
@@ -697,6 +770,8 @@ export function installFakeApi(
   const analyzeScreenListeners = new Set<() => void>();
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
+  const historyChangedListeners = new Set<() => void>();
+  const meetingsChangedListeners = new Set<() => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
@@ -729,7 +804,10 @@ export function installFakeApi(
         // `@shared/types`), instead of merging it blindly. A blind merge
         // here previously accepted a field the real handler silently
         // dropped — see task-5-review.md C1/C2.
-        state.settings = { ...state.settings, ...pickAllowedSettingsFields(patch) };
+        state.settings = {
+          ...state.settings,
+          ...pickAllowedSettingsFields(patch),
+        };
         for (const listener of listeners) listener(state.settings);
         return state.settings;
       },
@@ -822,7 +900,10 @@ export function installFakeApi(
         return {
           document: record.document,
           notes: record.notes,
-          checklist: { text: record.checklistText, revision: record.checklistRevision },
+          checklist: {
+            text: record.checklistText,
+            revision: record.checklistRevision,
+          },
         };
       },
 
@@ -832,7 +913,10 @@ export function installFakeApi(
         if (initial.profilesLocked) return lockedResult();
         const slug = deriveProfileSlug(input.name);
         if (state.profiles[slug]) {
-          return { ok: false, error: { kind: "collision", message: `"${slug}" already exists` } };
+          return {
+            ok: false,
+            error: { kind: "collision", message: `"${slug}" already exists` },
+          };
         }
         const document: ProfileDocumentDto = {
           slug,
@@ -857,11 +941,18 @@ export function installFakeApi(
       ): Promise<ProfileOperationResult<ProfileDocumentDto>> => {
         if (initial.profilesLocked) return lockedResult();
         const record = state.profiles[input.slug];
-        if (!record) return { ok: false, error: { kind: "not-found", message: "no such profile" } };
+        if (!record)
+          return {
+            ok: false,
+            error: { kind: "not-found", message: "no such profile" },
+          };
         if (record.document.revision !== input.expectedRevision) {
           return {
             ok: false,
-            error: { kind: "revision-conflict", message: "changed outside the app" },
+            error: {
+              kind: "revision-conflict",
+              message: "changed outside the app",
+            },
             current: record.document,
           };
         }
@@ -882,19 +973,31 @@ export function installFakeApi(
         if (initial.profilesLocked) return lockedResult();
         const record = state.profiles[input.slug];
         if (!record)
-          return { ok: false, error: { kind: "not-found" as const, message: "no such profile" } };
+          return {
+            ok: false,
+            error: { kind: "not-found" as const, message: "no such profile" },
+          };
         if (record.checklistRevision !== input.expectedRevision) {
           return {
             ok: false,
-            error: { kind: "revision-conflict" as const, message: "changed outside the app" },
-            current: { text: record.checklistText, revision: record.checklistRevision },
+            error: {
+              kind: "revision-conflict" as const,
+              message: "changed outside the app",
+            },
+            current: {
+              text: record.checklistText,
+              revision: record.checklistRevision,
+            },
           };
         }
         record.checklistText = input.text;
         record.checklistRevision = nextRevision();
         return {
           ok: true,
-          value: { text: record.checklistText, revision: record.checklistRevision },
+          value: {
+            text: record.checklistText,
+            revision: record.checklistRevision,
+          },
         };
       },
 
@@ -903,12 +1006,19 @@ export function installFakeApi(
       ): Promise<ProfileOperationResult<ProfileNoteDto>> => {
         if (initial.profilesLocked) return lockedResult();
         const record = state.profiles[input.slug];
-        if (!record) return { ok: false, error: { kind: "not-found", message: "no such profile" } };
+        if (!record)
+          return {
+            ok: false,
+            error: { kind: "not-found", message: "no such profile" },
+          };
         const existing = record.notes.find((note) => note.filename === input.filename);
         if ((existing?.revision ?? null) !== input.expectedRevision) {
           return {
             ok: false,
-            error: { kind: "revision-conflict", message: "changed outside the app" },
+            error: {
+              kind: "revision-conflict",
+              message: "changed outside the app",
+            },
             current: existing,
           };
         }
@@ -929,10 +1039,17 @@ export function installFakeApi(
       ): Promise<ProfileOperationResult<undefined>> => {
         if (initial.profilesLocked) return lockedResult();
         if (!input.confirmed) {
-          return { ok: false, error: { kind: "invalid", message: "confirmation required" } };
+          return {
+            ok: false,
+            error: { kind: "invalid", message: "confirmation required" },
+          };
         }
         const record = state.profiles[input.slug];
-        if (!record) return { ok: false, error: { kind: "not-found", message: "no such profile" } };
+        if (!record)
+          return {
+            ok: false,
+            error: { kind: "not-found", message: "no such profile" },
+          };
         record.notes = record.notes.filter((note) => note.filename !== input.filename);
         return { ok: true, value: undefined };
       },
@@ -940,10 +1057,16 @@ export function installFakeApi(
       delete: async (input: DeleteProfileInput): Promise<ProfileOperationResult<undefined>> => {
         if (initial.profilesLocked) return lockedResult();
         if (!input.confirmed) {
-          return { ok: false, error: { kind: "invalid", message: "confirmation required" } };
+          return {
+            ok: false,
+            error: { kind: "invalid", message: "confirmation required" },
+          };
         }
         if (!state.profiles[input.slug]) {
-          return { ok: false, error: { kind: "not-found", message: "no such profile" } };
+          return {
+            ok: false,
+            error: { kind: "not-found", message: "no such profile" },
+          };
         }
         delete state.profiles[input.slug];
         return { ok: true, value: undefined };
@@ -1069,7 +1192,10 @@ export function installFakeApi(
           }
           if (initial.recapResult) state.emitThreadEvent(initial.recapResult);
         }, 0);
-        return { recapId, alreadyRunning: initial.recapAlreadyRunning ?? false };
+        return {
+          recapId,
+          alreadyRunning: initial.recapAlreadyRunning ?? false,
+        };
       },
       onEvent: (listener) => {
         recapEventListeners.add(listener);
@@ -1111,7 +1237,10 @@ export function installFakeApi(
       // Installed unless a test says otherwise, so every test that does not
       // care about runtimes gets the ordinary case.
       engines: async () =>
-        state.transcriptionEngines.map((engine) => ({ ...engine, model: { ...engine.model } })),
+        state.transcriptionEngines.map((engine) => ({
+          ...engine,
+          model: { ...engine.model },
+        })),
       downloadModel: async (modelId: string): Promise<DownloadOutcome> => {
         state.transcriptionModelDownloadCalls = [...state.transcriptionModelDownloadCalls, modelId];
         const outcome = initial.transcriptionModelDownloadOutcome ?? {
@@ -1153,7 +1282,10 @@ export function installFakeApi(
       },
       geminiVerifyKey: async () =>
         state.geminiHasKey
-          ? (initial.geminiVerifyResult ?? { ok: true, model: "gemini-3.8-flash" })
+          ? (initial.geminiVerifyResult ?? {
+              ok: true,
+              model: "gemini-3.8-flash",
+            })
           : { ok: false, message: "No Gemini API key is stored on this Mac." },
       openaiHasKey: async () => state.openaiHasKey,
       openaiSetKey: async () => {
@@ -1165,7 +1297,10 @@ export function installFakeApi(
       openaiVerifyKey: async () =>
         state.openaiHasKey
           ? { ok: true as const, model: "gpt-6.1-sol" }
-          : { ok: false as const, message: "No OpenAI API key is stored on this Mac." },
+          : {
+              ok: false as const,
+              message: "No OpenAI API key is stored on this Mac.",
+            },
       anthropicHasKey: async () => state.anthropicHasKey,
       anthropicSetKey: async () => {
         state.anthropicHasKey = true;
@@ -1176,7 +1311,10 @@ export function installFakeApi(
       anthropicVerifyKey: async () =>
         state.anthropicHasKey
           ? { ok: true as const, model: "claude-sonnet-5-5" }
-          : { ok: false as const, message: "No Anthropic API key is stored on this Mac." },
+          : {
+              ok: false as const,
+              message: "No Anthropic API key is stored on this Mac.",
+            },
     },
     session: {
       getCurrent: async () => state.currentSession,
@@ -1226,6 +1364,7 @@ export function installFakeApi(
       },
       listHistory: async () => state.sessionHistory,
       getEvents: async (sessionId: string) => initial.sessionEventsBySessionId?.[sessionId] ?? [],
+      getDigest: async (sessionId: string) => initial.sessionDigestBySessionId?.[sessionId] ?? null,
       generateDigest: async (sessionId: string) => {
         state.generateDigestCalls = [...state.generateDigestCalls, sessionId];
       },
@@ -1237,9 +1376,74 @@ export function installFakeApi(
             .map((session) => session.sessionId),
         };
       },
+      resummarize: async (sessionIds: string[]) => {
+        state.resummarizeCalls = [...state.resummarizeCalls, sessionIds];
+        return { sessionIds };
+      },
       onChanged: (listener) => {
         sessionChangedListeners.add(listener);
         return () => sessionChangedListeners.delete(listener);
+      },
+      assignMeeting: async (sessionIds: string[], meetingSlug: string | null) => {
+        state.assignMeetingCalls = [...state.assignMeetingCalls, { sessionIds, meetingSlug }];
+        state.sessionHistory = state.sessionHistory.map((session) =>
+          sessionIds.includes(session.sessionId) ? { ...session, meetingSlug } : session,
+        );
+        state.emitHistoryChanged();
+      },
+      delete: async (sessionIds: string[]) => {
+        state.deleteSessionCalls = [...state.deleteSessionCalls, sessionIds];
+        state.sessionHistory = state.sessionHistory.filter(
+          (session) => !sessionIds.includes(session.sessionId),
+        );
+        state.emitHistoryChanged();
+      },
+      onHistoryChanged: (listener) => {
+        historyChangedListeners.add(listener);
+        return () => historyChangedListeners.delete(listener);
+      },
+    },
+    meetings: {
+      list: async () => state.meetings,
+      create: async (name: string) => {
+        state.createMeetingCalls = [...state.createMeetingCalls, name];
+        const base = deriveProfileSlug(name) || "thread";
+        let slug = base;
+        for (let n = 2; state.meetings.some((meeting) => meeting.slug === slug); n += 1) {
+          slug = `${base}-${n}`;
+        }
+        const meeting: MeetingDto = {
+          slug,
+          name: name.trim(),
+          createdAt: state.meetings.length + 1,
+        };
+        state.meetings = [...state.meetings, meeting];
+        state.emitMeetingsChanged();
+        return meeting;
+      },
+      rename: async (slug: string, name: string) => {
+        state.renameMeetingCalls = [...state.renameMeetingCalls, { slug, name }];
+        const existing = state.meetings.find((meeting) => meeting.slug === slug);
+        if (!existing) throw new Error(`no thread ${slug}`);
+        const renamed = { ...existing, name: name.trim() };
+        state.meetings = state.meetings.map((meeting) =>
+          meeting.slug === slug ? renamed : meeting,
+        );
+        state.emitMeetingsChanged();
+        return renamed;
+      },
+      delete: async (slug: string) => {
+        state.deleteMeetingCalls = [...state.deleteMeetingCalls, slug];
+        state.meetings = state.meetings.filter((meeting) => meeting.slug !== slug);
+        state.sessionHistory = state.sessionHistory.map((session) =>
+          session.meetingSlug === slug ? { ...session, meetingSlug: null } : session,
+        );
+        state.emitMeetingsChanged();
+        state.emitHistoryChanged();
+      },
+      onChanged: (listener) => {
+        meetingsChangedListeners.add(listener);
+        return () => meetingsChangedListeners.delete(listener);
       },
     },
     sessionWindow: {
@@ -1335,7 +1539,10 @@ export function installFakeApi(
               source: "profile" as const,
             }));
         }
-        return { sessionId, items: state.checklists[sessionId]!.map((item) => ({ ...item })) };
+        return {
+          sessionId,
+          items: state.checklists[sessionId]!.map((item) => ({ ...item })),
+        };
       },
       toggle: async (sessionId: string, itemId: string) => {
         const current = (await api.checklist.get(sessionId))!.items;
@@ -1351,7 +1558,12 @@ export function installFakeApi(
         if (trimmed.length === 0) return { sessionId, items: current };
         const items = [
           ...current,
-          { id: `s-${current.length + 1}`, text: trimmed, done: false, source: "session" as const },
+          {
+            id: `s-${current.length + 1}`,
+            text: trimmed,
+            done: false,
+            source: "session" as const,
+          },
         ];
         state.emitChecklistChanged({ sessionId, items });
         return { sessionId, items };
@@ -1372,7 +1584,11 @@ export function installFakeApi(
         };
         state.llmModels = state.llmModels.map((model) =>
           model.entry.id === modelId
-            ? { ...model, onDisk: outcome.status === "done" ? true : model.onDisk, progress: null }
+            ? {
+                ...model,
+                onDisk: outcome.status === "done" ? true : model.onDisk,
+                progress: null,
+              }
             : model,
         );
         return outcome;
@@ -1395,8 +1611,14 @@ export function installFakeApi(
     },
   };
 
-  function lockedResult(): { ok: false; error: { kind: "locked"; message: string } } {
-    return { ok: false, error: { kind: "locked", message: "locked while a session is running" } };
+  function lockedResult(): {
+    ok: false;
+    error: { kind: "locked"; message: string };
+  } {
+    return {
+      ok: false,
+      error: { kind: "locked", message: "locked while a session is running" },
+    };
   }
 
   window.api = api;

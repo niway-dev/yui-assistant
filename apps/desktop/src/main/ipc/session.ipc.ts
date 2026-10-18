@@ -1,4 +1,9 @@
-import { listSessions, readSessionEvents } from "@invisible-assistant/overlay-core/session-store";
+import {
+  isValidSessionId,
+  listSessions,
+  readSessionDigest,
+  readSessionEvents,
+} from "@invisible-assistant/overlay-core/session-store";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { BrowserWindow, ipcMain } from "electron";
 import {
@@ -151,6 +156,16 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
   );
 
   ipcMain.handle(
+    IPC_CHANNELS.sessionGetDigest,
+    (_event, rawSessionId: unknown): Promise<string | null> => {
+      if (typeof rawSessionId !== "string" || rawSessionId.length === 0) {
+        throw new Error("session:get-digest expects a non-empty sessionId");
+      }
+      return readSessionDigest(sessionsRoot, rawSessionId);
+    },
+  );
+
+  ipcMain.handle(
     IPC_CHANNELS.sessionGenerateDigest,
     async (_event, rawSessionId: unknown): Promise<void> => {
       if (typeof rawSessionId !== "string" || rawSessionId.length === 0) {
@@ -165,5 +180,18 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
     async (): Promise<RedigestFailedResult> => ({
       sessionIds: await sessionManager.redigestFailedSessions(),
     }),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.sessionResummarize,
+    async (_event, rawSessionIds: unknown): Promise<RedigestFailedResult> => {
+      if (!Array.isArray(rawSessionIds) || rawSessionIds.length === 0) {
+        throw new Error("session:resummarize expects a non-empty array of session ids");
+      }
+      if (!rawSessionIds.every((id) => isValidSessionId(id))) {
+        throw new Error("session:resummarize expects valid session ids");
+      }
+      return { sessionIds: await sessionManager.resummarize(rawSessionIds as string[]) };
+    },
   );
 }

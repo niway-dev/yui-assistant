@@ -10,6 +10,7 @@ import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/r
 import {
   readSessionMetadata,
   updateSessionMetadata,
+  writeSessionDigest,
   type SessionDigestState,
 } from "@invisible-assistant/overlay-core/session-store";
 import { createSession } from "@invisible-assistant/overlay-core/session-store";
@@ -1083,6 +1084,83 @@ describe("SessionManager — redigestFailedSessions (the bulk way back for the b
 
     await expect(manager.redigestFailedSessions()).resolves.toEqual([]);
     expect(runDigest).not.toHaveBeenCalled();
+  });
+});
+
+describe("SessionManager — resummarize (Summarize again / Summarize missing)", () => {
+  async function stored(startedAt: number, digest: SessionDigestState): Promise<string> {
+    const handle = await createSession(sessionsRoot, { profileSlug: "a", startedAt });
+    await updateSessionMetadata(sessionsRoot, handle.sessionId, (current) => ({
+      ...current,
+      endedAt: startedAt + 1,
+      digest,
+    }));
+    return handle.sessionId;
+  }
+
+  it("F7: three calls to summarize never have more than one digest in flight at once", async () => {
+    const complete: SessionDigestState = { status: "complete", attempts: 1, completedAt: 1 };
+    const ids = [
+      await stored(3000, complete),
+      await stored(2000, { status: "failed", attempts: 3, lastError: "x" }),
+      await stored(1000, complete),
+    ];
+    let concurrent = 0;
+    let maxConcurrent = 0;
+    const ran: { sessionId: string; attempts: number }[] = [];
+    const finished: string[] = [];
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async (sessionId) => {
+        concurrent += 1;
+        maxConcurrent = Math.max(maxConcurrent, concurrent);
+        ran.push({
+          sessionId,
+          attempts: (await readSessionMetadata(sessionsRoot, sessionId))!.digest.attempts,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        concurrent -= 1;
+        return { kind: "complete", summary: "again" };
+      },
+      onDigestFinished: (sessionId) => finished.push(sessionId),
+    });
+
+    await expect(manager.resummarize(ids)).resolves.toEqual(ids);
+    await vi.waitFor(() => expect(finished).toHaveLength(3));
+
+    expect(maxConcurrent).toBe(1);
+    // Each one was reset to a fresh cycle right before its own run.
+    expect(ran).toEqual(ids.map((sessionId) => ({ sessionId, attempts: 0 })));
+  });
+
+  it("F7: a complete digest that already has its digest.md is not reset or re-run", async () => {
+    const kept = await stored(2000, { status: "complete", attempts: 1, completedAt: 2 });
+    await writeSessionDigest(sessionsRoot, kept, "Kept summary.");
+    const missing = await stored(1000, { status: "complete", attempts: 1, completedAt: 1 });
+    const runDigest = vi.fn(
+      async (_id: string) => ({ kind: "complete", summary: "x" }) as DigestRunOutcome,
+    );
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest,
+    });
+
+    await expect(manager.resummarize([kept, missing, "../escape", "nope"])).resolves.toEqual([
+      missing,
+    ]);
+    await vi.waitFor(() => expect(runDigest).toHaveBeenCalledTimes(1));
+    expect(runDigest.mock.calls[0]![0]).toBe(missing);
+    expect((await readSessionMetadata(sessionsRoot, kept))?.digest).toEqual({
+      status: "complete",
+      attempts: 1,
+      completedAt: 2,
+    });
   });
 });
 

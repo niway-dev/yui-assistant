@@ -106,14 +106,16 @@ describe("BaseApp", () => {
     expect(navItemFor("Home")).not.toHaveAttribute("aria-current");
   });
 
-  it("History lists calls by profile, and offers no way back as a thread", async () => {
+  it("History lists unassigned calls with their profile, and offers no way back as a thread", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: PROFILES, sessionHistory: SESSIONS });
     renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
 
     await user.click(navItemFor("History"));
     const groups = await screen.findByRole("navigation", { name: "History" });
-    expect(within(groups).getByRole("button", { name: /^Alice/ })).toBeInTheDocument();
+    expect(within(groups).getByRole("button", { name: /^Not in a thread/ })).toBeInTheDocument();
+    // Both fixture calls last 1 ms: the short-call filter hides them, and says so.
+    expect(await screen.findByText(/\d+ hidden/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continue thread" })).not.toBeInTheDocument();
   });
 

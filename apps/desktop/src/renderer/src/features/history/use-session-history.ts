@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { SessionEvent, SessionSummary } from "@shared/types";
+import type { SessionDigestState, SessionEvent, SessionSummary } from "@shared/types";
 
 export interface UseSessionHistoryResult {
   sessions: SessionSummary[];
@@ -32,6 +32,8 @@ export function useSessionHistory(): UseSessionHistoryResult {
   // polling.
   useEffect(() => window.api.session.onDigestStarted(() => void refresh()), [refresh]);
   useEffect(() => window.api.session.onDigestFinished(() => void refresh()), [refresh]);
+  // Assigning calls to a thread, or deleting them, changes the list itself.
+  useEffect(() => window.api.session.onHistoryChanged(() => void refresh()), [refresh]);
 
   return { sessions, loading, refresh };
 }
@@ -68,4 +70,33 @@ export function useSessionEvents(sessionId: string | null): {
   }, [sessionId]);
 
   return { events, loading };
+}
+
+/**
+ * One stored call's own summary text (`sessions/<id>/digest.md`), refetched
+ * whenever its digest status moves — a retry that lands flips the status to
+ * `complete`, and the text appears without reopening the card.
+ */
+export function useSessionDigest(
+  sessionId: string,
+  status: SessionDigestState["status"],
+): { text: string | null; loading: boolean } {
+  const [text, setText] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    void window.api.session.getDigest(sessionId).then((fetched) => {
+      if (!cancelled) {
+        setText(fetched);
+        setLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, status]);
+
+  return { text, loading };
 }

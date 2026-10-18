@@ -57,6 +57,7 @@ export type {
   SystemAudioStrategy,
 } from "./capture";
 export type { DesktopApi } from "./electron-api";
+export type { MeetingDto } from "./meetings";
 export { PROFILE_OPERATION_ERROR_KINDS, QUICK_CALL_NAME, QUICK_CALL_SLUG } from "./profiles";
 export type {
   CreateProfileInput,

@@ -40,6 +40,7 @@ import type {
   SessionSettings,
   SessionSummary,
 } from "./session";
+import type { MeetingDto } from "./meetings";
 import type {
   RailPopoverCloseReason,
   RailPopoverContent,
@@ -329,12 +330,31 @@ export interface DesktopApi {
      * — this phase's own "same projection as the live view" requirement.
      */
     getEvents(sessionId: string): Promise<SessionEvent[]>;
+    /** One stored call's own summary text, or `null` when it has none (not summarized yet, failed, refused, or summarized before per-call summaries were kept). */
+    getDigest(sessionId: string): Promise<string | null>;
     /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. Also History's "Retry summary" for a `pending`-with-error digest, which spends one of the remaining attempts rather than resetting the count. */
     generateDigest(sessionId: string): Promise<void>;
     /** Re-digests every session `digestAwaitsRetry` selects, one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */
     redigestFailed(): Promise<RedigestFailedResult>;
+    /** "Summarize again" / "Summarize missing": re-summarizes the named calls that need it (awaiting retry, or complete with no summary file), one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */
+    resummarize(sessionIds: string[]): Promise<RedigestFailedResult>;
     /** main -> all windows: the current session changed (started or closed) — the session window's provider follows it without a remount. */
     onChanged(listener: (session: CurrentSession | null) => void): () => void;
+    /** Puts the calls in a thread, or in none when `meetingSlug` is `null`. Rejects an unknown call or thread; nothing is changed then. */
+    assignMeeting(sessionIds: string[], meetingSlug: string | null): Promise<void>;
+    /** Deletes the calls permanently. Rejects the whole batch (deleting nothing) if one is the active session or an id is malformed. Ask the person first. */
+    delete(sessionIds: string[]): Promise<void>;
+    /** main -> all windows: calls were assigned, unassigned or deleted — re-read `listHistory()`. */
+    onHistoryChanged(listener: () => void): () => void;
+  };
+  /** Threads that group calls in History. Deleting one never deletes a call. */
+  meetings: {
+    list(): Promise<MeetingDto[]>;
+    create(name: string): Promise<MeetingDto>;
+    rename(slug: string, name: string): Promise<MeetingDto>;
+    delete(slug: string): Promise<void>;
+    /** main -> all windows: a thread was created, renamed or deleted — re-read `list()`. */
+    onChanged(listener: () => void): () => void;
   };
   /**
    * The widget window's own layout state (spec "Position, size and
