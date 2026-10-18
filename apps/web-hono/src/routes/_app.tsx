@@ -12,10 +12,9 @@ import { getAuthSession } from "@/lib/auth/get-auth-session";
  * the template `Header`, the session fetch that drives it, and the
  * dev-only tooling, all scoped to this subtree.
  *
- * The landing routes (`/`, `/en`, `/es`) are siblings of this route, not
- * children — they render directly under `__root.tsx`'s `<Outlet />` with no
- * Header, no devtools, and no session fetch, so the landing still renders
- * with server-hono NOT running.
+ * The account routes (`/login`, and the `_signed-in` layout's pages) are
+ * siblings of this route, not children — they render with their own chrome
+ * and none of this Header or these devtools.
  */
 export const Route = createFileRoute("/_app")({
   component: AppLayout,

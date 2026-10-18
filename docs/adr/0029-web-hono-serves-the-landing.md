@@ -2,7 +2,8 @@
 
 - **Status:** accepted. Supersedes, in part, ADR-0003's "`apps/web-hono` stays inert" clause.
   **Superseded in part by [ADR-0052](0052-landing-and-dashboard-on-separate-hosts.md)** (the landing
-  moves to its own host; accepted, not yet implemented, so this ADR still describes `main`).
+  moves to `apps/landing` on its own host; implemented 2026-10-18). The decision text below is the
+  historical record.
 - **Date:** 2026-10-01
 - **Supersedes (in part):** `docs/adr/0003-overlay-stack-and-electron-pin.md`'s decision to
   keep `apps/web-hono`/`apps/server-hono` inert alongside the desktop overlay build.
