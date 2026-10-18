@@ -2,7 +2,9 @@
 
 - **Status:** accepted; desktop UI (Settings › Account, trial-end dialog) and the simulated adapter
   implemented. Server side, deep links and the real adapter not built. Not verified in the running
-  app.
+  app. Superseded in part (proposed, not built) by [ADR-0054](0054-an-account-for-every-mode.md)
+  (every mode requires an account); plan-constants conflict resolved by
+  [ADR-0053](0053-launch-pricing-and-question-allowance.md).
 - **Date:** 2026-10-18
 - **Relates to:** [ADR-0046](0046-website-accounts-on-better-auth-and-neon.md) (website accounts; see
   the open conflict below), `apps/documentation/src/content/docs/business/desktop-sign-in-and-entitlements.mdx`,
@@ -87,3 +89,11 @@ the other way.
   status.
 - Browsers or macOS policy break custom-protocol return on a large share of sign-ins, which would
   promote the device code from fallback to default.
+
+## Amendment (2026-10-18)
+
+- **Who needs an account:** ADR-0054 (proposed) requires sign-in for Local and BYOC too, before the
+  Answers step. The flow in this ADR (browser, PKCE, device code, Keychain) is unchanged.
+- **Plan constants:** ADR-0053 (proposed) sets Cloud at USD 15/month or USD 144/year with 500
+  questions, and defers Pro. The desktop copy still shows USD 10/month and Pro USD 39 until billing
+  is built.

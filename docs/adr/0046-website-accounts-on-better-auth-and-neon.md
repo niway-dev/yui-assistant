@@ -1,7 +1,10 @@
 # ADR 0046 — Website accounts on better-auth and Neon
 
 - **Status:** accepted; implemented (`feat/account-backend`).
-  Billing is **not** implemented — see Non-goals.
+  Billing is **not** implemented — see Non-goals. Superseded in part (proposed, not built) by
+  [ADR-0052](0052-polar-billing-behind-a-port.md) (Polar, not Paddle),
+  [ADR-0053](0053-launch-pricing-and-question-allowance.md) (plan prices and trial) and
+  [ADR-0054](0054-an-account-for-every-mode.md) (sign-in methods).
 - **Date:** 2026-10-16
 - **Builds on:** ADR-0029 (`apps/web-hono` is the web product's home, `apps/server-hono` its
   API). **Business context:** `apps/documentation/src/content/docs/business/monetization-and-peru-payments.mdx`
@@ -110,3 +113,15 @@ Reopen when billing is added (Paddle's subscription state should become the sour
 `status`), when the Mac activation API is designed (device identity, check cadence and seat
 enforcement may change the `device` table), or if better-auth cannot support a required sign-in
 method on Cloudflare Workers.
+
+## Amendment (2026-10-18)
+
+Three proposed ADRs replace parts of this decision; none is implemented, so the code still does
+what this ADR describes.
+
+- **Merchant of record:** Polar, not Paddle (ADR-0052). Billing's source of truth will be Polar's
+  webhooks, applied by the Yui Gateway.
+- **Plans:** the License USD 8/month and Cloud USD 24/month constants, and the 14-day trial from the
+  first Mac activation, are replaced by one Cloud plan at USD 15/month or USD 144/year and a
+  30-question trial (ADR-0053). The constants stay in `packages/domain` until billing is built.
+- **Sign-in methods for Yui:** Google, GitHub and a 6-digit email code; no magic link (ADR-0054).
