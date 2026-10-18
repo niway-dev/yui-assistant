@@ -538,7 +538,15 @@
     "callLabel": "{date} · {time}",
     "callMinutes": "{minutes} min",
     "copyTranscript": "Copy transcript",
-    "copied": "Copied"
+    "copied": "Copied",
+    "summaryTitle": "Summary",
+    "summaryFailedTitle": "Summary failed",
+    "summaryPending": "Yui is writing the summary. It appears here when it is ready.",
+    "summaryFailedNote": "The transcript is saved. No summary was written for this call.",
+    "summaryRefused": "This profile is confidential, so the call was not sent to be summarized. The transcript is saved.",
+    "summaryNotStarted": "The call is still open. The summary is written after it ends.",
+    "summaryNotKept": "This call was summarized before summaries were kept with each call. Its summary is in the profile's history.",
+    "transcriptTitle": "Transcript"
   },
   "home": {
     "title": "Start a session",

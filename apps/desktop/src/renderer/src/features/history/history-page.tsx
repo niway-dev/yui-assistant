@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { Check, ChevronDown, ChevronUp, Copy } from "lucide-react";
 import { digestAwaitsRetry, type SessionDigestState, type SessionSummary } from "@shared/types";
 import { formatSessionDate, sessionMinutes } from "@renderer/features/home/session-meta";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
+import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
 import { threadToText } from "@renderer/features/thread/thread-transcript";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import { groupSessionsByProfile, type ProfileCalls } from "./group-sessions";
 import styles from "./history.module.css";
-import { useSessionEvents, useSessionHistory } from "./use-session-history";
+import { useSessionDigest, useSessionEvents, useSessionHistory } from "./use-session-history";
 
 type DigestStatusMessageKey =
   | "history.digestNotStarted"
@@ -410,7 +411,13 @@ function CallCard({
   );
 }
 
-/** An open call: its digest's state and the full record, loaded on open. */
+/**
+ * An open call, in two sections: its **Summary** (the digest, read from the
+ * call's own `digest.md`) and its **Transcript** (the full record through the
+ * same `ThreadView` the live panel uses, with a copy button). A summary is
+ * Yui's reading of the call; the transcript is what was said, kept so it can
+ * be reviewed against that reading.
+ */
 function CallRecord({
   call,
   actionKey,
@@ -450,44 +457,109 @@ function CallRecord({
 
   return (
     <div className={styles.callBody}>
-      {/* The recorded `lastError` is shown whenever one is on file — failed,
-          refused and pending-with-error alike; a `pending` digest with no
-          error is genuinely queued and has nothing to report. */}
-      {call.digest.lastError && (
-        <p className={styles.digestError}>
-          {t("history.digestLastError", { message: call.digest.lastError })}
-        </p>
-      )}
-      <div className={styles.detailActions}>
+      <SummarySection
+        call={call}
+        actionKey={actionKey}
+        busy={busy}
+        onGenerateDigest={onGenerateDigest}
+      />
+
+      <section className={styles.section} aria-label={t("history.transcriptTitle")}>
+        <div className={styles.sectionHead}>
+          <h4 className={styles.sectionTitle}>{t("history.transcriptTitle")}</h4>
+          <span className={styles.spacer} />
+          {/* The whole call as plain text — the renderer's chrome is not
+              selectable (`base.css`), so this is how the words leave the app. */}
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={loading || events.length === 0}
+            onClick={() => void handleCopy()}
+          >
+            {copied ? (
+              <Check className={styles.chevron} aria-hidden="true" />
+            ) : (
+              <Copy className={styles.chevron} aria-hidden="true" />
+            )}
+            {copied ? t("history.copied") : t("history.copyTranscript")}
+          </Button>
+        </div>
+        {loading ? (
+          <p className={styles.loadingHint}>
+            <YuiFace state="looking" size={28} />
+            {t("history.loading")}
+          </p>
+        ) : (
+          <ThreadView events={events} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+/**
+ * The call's summary, by digest state. Text only when the call's own
+ * `digest.md` exists; every other state says plainly why there is none and,
+ * when a retry is possible, offers it here (the action belongs to the
+ * summary, not to the transcript).
+ */
+function SummarySection({
+  call,
+  actionKey,
+  busy,
+  onGenerateDigest,
+}: {
+  call: SessionSummary;
+  actionKey: ReturnType<typeof digestActionKey>;
+  busy: boolean;
+  onGenerateDigest: () => void;
+}) {
+  const t = useTranslations();
+  const { text, loading } = useSessionDigest(call.sessionId, call.digest.status);
+  const failed = digestAwaitsRetry(call.digest) || call.digest.status === "failed";
+  const title = failed ? t("history.summaryFailedTitle") : t("history.summaryTitle");
+
+  let body: ReactNode;
+  if (call.digest.status === "complete") {
+    body = loading ? null : text ? (
+      <AnswerMarkdown text={text} />
+    ) : (
+      <p className={styles.sectionHint}>{t("history.summaryNotKept")}</p>
+    );
+  } else if (call.digest.status === "refused") {
+    body = <p className={styles.sectionHint}>{t("history.summaryRefused")}</p>;
+  } else if (call.digest.status === "not-started") {
+    body = <p className={styles.sectionHint}>{t("history.summaryNotStarted")}</p>;
+  } else if (call.digest.status === "pending" && !call.digest.lastError) {
+    body = <p className={styles.sectionHint}>{t("history.summaryPending")}</p>;
+  } else {
+    body = <p className={styles.sectionHint}>{t("history.summaryFailedNote")}</p>;
+  }
+
+  return (
+    <section
+      className={styles.section}
+      data-tone={failed ? "warning" : undefined}
+      aria-label={title}
+    >
+      <div className={styles.sectionHead}>
+        <h4 className={styles.sectionTitle}>{title}</h4>
+        <span className={styles.spacer} />
         {actionKey && (
           <Button type="button" variant="secondary" disabled={busy} onClick={onGenerateDigest}>
             {t(actionKey)}
           </Button>
         )}
-        {/* The whole call as plain text — the renderer's chrome is not
-            selectable (`base.css`), so this is how the words leave the app. */}
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={loading || events.length === 0}
-          onClick={() => void handleCopy()}
-        >
-          {copied ? (
-            <Check className={styles.chevron} aria-hidden="true" />
-          ) : (
-            <Copy className={styles.chevron} aria-hidden="true" />
-          )}
-          {copied ? t("history.copied") : t("history.copyTranscript")}
-        </Button>
       </div>
-      {loading ? (
-        <p className={styles.loadingHint}>
-          <YuiFace state="looking" size={28} />
-          {t("history.loading")}
+      {/* The recorded `lastError` is shown whenever one is on file — failed,
+          refused and pending-with-error alike; a `pending` digest with no
+          error is genuinely queued and has nothing to report. */}
+      {call.digest.lastError && call.digest.status !== "refused" && (
+        <p className={styles.digestError}>
+          {t("history.digestLastError", { message: call.digest.lastError })}
         </p>
-      ) : (
-        <ThreadView events={events} />
       )}
-    </div>
+      {body}
+    </section>
   );
 }

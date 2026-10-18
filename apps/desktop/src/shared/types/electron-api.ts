@@ -329,6 +329,8 @@ export interface DesktopApi {
      * — this phase's own "same projection as the live view" requirement.
      */
     getEvents(sessionId: string): Promise<SessionEvent[]>;
+    /** One stored call's own summary text, or `null` when it has none (not summarized yet, failed, refused, or summarized before per-call summaries were kept). */
+    getDigest(sessionId: string): Promise<string | null>;
     /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. Also History's "Retry summary" for a `pending`-with-error digest, which spends one of the remaining attempts rather than resetting the count. */
     generateDigest(sessionId: string): Promise<void>;
     /** Re-digests every session `digestAwaitsRetry` selects, one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */

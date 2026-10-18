@@ -270,6 +270,7 @@ const api: DesktopApi = {
     },
     listHistory: () => ipcRenderer.invoke(IPC_CHANNELS.sessionListHistory),
     getEvents: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionGetEvents, sessionId),
+    getDigest: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionGetDigest, sessionId),
     generateDigest: (sessionId: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionGenerateDigest, sessionId),
     redigestFailed: () => ipcRenderer.invoke(IPC_CHANNELS.sessionRedigestFailed),

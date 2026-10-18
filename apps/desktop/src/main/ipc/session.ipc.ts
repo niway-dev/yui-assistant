@@ -1,4 +1,8 @@
-import { listSessions, readSessionEvents } from "@invisible-assistant/overlay-core/session-store";
+import {
+  listSessions,
+  readSessionDigest,
+  readSessionEvents,
+} from "@invisible-assistant/overlay-core/session-store";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { BrowserWindow, ipcMain } from "electron";
 import {
@@ -147,6 +151,16 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
         throw new Error("session:get-events expects a non-empty sessionId");
       }
       return readSessionEvents(sessionsRoot, rawSessionId);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.sessionGetDigest,
+    (_event, rawSessionId: unknown): Promise<string | null> => {
+      if (typeof rawSessionId !== "string" || rawSessionId.length === 0) {
+        throw new Error("session:get-digest expects a non-empty sessionId");
+      }
+      return readSessionDigest(sessionsRoot, rawSessionId);
     },
   );
 

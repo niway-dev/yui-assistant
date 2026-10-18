@@ -538,7 +538,15 @@
     "callLabel": "{date} · {time}",
     "callMinutes": "{minutes} min",
     "copyTranscript": "Copiar transcripción",
-    "copied": "Copiado"
+    "copied": "Copiado",
+    "summaryTitle": "Resumen",
+    "summaryFailedTitle": "El resumen falló",
+    "summaryPending": "Yui está escribiendo el resumen. Aparece aquí cuando esté listo.",
+    "summaryFailedNote": "La transcripción está guardada. No se escribió un resumen de esta llamada.",
+    "summaryRefused": "Este perfil es confidencial, así que la llamada no se envió a resumir. La transcripción está guardada.",
+    "summaryNotStarted": "La llamada sigue abierta. El resumen se escribe cuando termina.",
+    "summaryNotKept": "Esta llamada se resumió antes de que los resúmenes se guardaran con cada llamada. Su resumen está en el historial del perfil.",
+    "transcriptTitle": "Transcripción"
   },
   "home": {
     "title": "Inicia una sesión",

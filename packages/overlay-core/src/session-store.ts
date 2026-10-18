@@ -31,6 +31,8 @@ import { renderTranscriptMarkdown } from "./transcript-md";
 export const SESSION_METADATA_FILENAME = "session.json";
 export const SESSION_EVENTS_FILENAME = "events.jsonl";
 export const SESSION_TRANSCRIPT_FILENAME = "transcript.md";
+/** The call's own summary, kept whole beside its events (the profile's `history.md` is trimmed for the prompt; this copy is the call's record). Named as in `docs/specs/2026-10-16-meeting-threads-design.md` §5. */
+export const SESSION_DIGEST_FILENAME = "digest.md";
 
 /**
  * `not-started`: the session is still open (never closed) — never eligible
@@ -87,6 +89,10 @@ function metadataPath(sessionsRoot: string, sessionId: string): string {
 
 function eventsPath(sessionsRoot: string, sessionId: string): string {
   return join(sessionDir(sessionsRoot, sessionId), SESSION_EVENTS_FILENAME);
+}
+
+function digestPath(sessionsRoot: string, sessionId: string): string {
+  return join(sessionDir(sessionsRoot, sessionId), SESSION_DIGEST_FILENAME);
 }
 
 function transcriptPath(sessionsRoot: string, sessionId: string): string {
@@ -341,6 +347,32 @@ export async function readTranscript(
 ): Promise<string | null> {
   try {
     return await readFile(transcriptPath(sessionsRoot, sessionId), "utf8");
+  } catch (error) {
+    if (isEnoent(error)) return null;
+    throw error;
+  }
+}
+
+/** Writes the call's summary to its own folder, write-then-rename like every durable write here. */
+export async function writeSessionDigest(
+  sessionsRoot: string,
+  sessionId: string,
+  text: string,
+): Promise<void> {
+  const filePath = digestPath(sessionsRoot, sessionId);
+  await mkdir(dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.tmp-${randomBytes(6).toString("hex")}`;
+  await writeFile(tmpPath, text, "utf8");
+  await rename(tmpPath, filePath);
+}
+
+/** The call's own summary, or `null` when none was written (no digest yet, a failed or refused one, or a call summarized before this file existed). */
+export async function readSessionDigest(
+  sessionsRoot: string,
+  sessionId: string,
+): Promise<string | null> {
+  try {
+    return await readFile(digestPath(sessionsRoot, sessionId), "utf8");
   } catch (error) {
     if (isEnoent(error)) return null;
     throw error;

@@ -252,6 +252,8 @@ export function installFakeApi(
     sessionHistory?: SessionSummary[];
     /** Seeds `session.getEvents(sessionId)` per session id — the History detail view's own events. */
     sessionEventsBySessionId?: Record<string, SessionEvent[]>;
+    /** Seeds `session.getDigest(sessionId)` per session id — a call's own summary text. */
+    sessionDigestBySessionId?: Record<string, string>;
     /** What `session.close()` auto-delivers via `onDigestStarted`/`onDigestFinished`, matching real "detached, reports back later" timing. Defaults to a `complete` outcome. */
     digestOutcome?: DigestRunOutcome;
     /** Seeds `transcription.getState()`/`onStateChanged`, merged over the default idle state. */
@@ -1226,6 +1228,7 @@ export function installFakeApi(
       },
       listHistory: async () => state.sessionHistory,
       getEvents: async (sessionId: string) => initial.sessionEventsBySessionId?.[sessionId] ?? [],
+      getDigest: async (sessionId: string) => initial.sessionDigestBySessionId?.[sessionId] ?? null,
       generateDigest: async (sessionId: string) => {
         state.generateDigestCalls = [...state.generateDigestCalls, sessionId];
       },

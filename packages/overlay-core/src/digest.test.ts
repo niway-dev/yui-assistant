@@ -21,6 +21,7 @@ import {
   appendSessionEvent,
   closeSession,
   createSession,
+  readSessionDigest,
   readSessionMetadata,
   updateSessionMetadata,
   type SessionDigestState,
@@ -214,6 +215,12 @@ describe("runSessionDigest", () => {
 
     const history = await readHistory(profilesRoot, profile.slug);
     expect(history.content).toContain("Alice will send the deck by Friday.");
+
+    // The call keeps its own whole copy: history.md is trimmed for the
+    // prompt, so History reads one call's summary from here instead.
+    expect(await readSessionDigest(sessionsRoot, sessionId)).toBe(
+      "Scripted digest: Alice will send the deck by Friday.",
+    );
   });
 
   it("skips (without a new call) a session whose digest is already complete — never double-charges", async () => {
@@ -262,6 +269,7 @@ describe("runSessionDigest", () => {
       const metadata = await readSessionMetadata(sessionsRoot, sessionId);
       expect(metadata?.digest.attempts).toBe(i);
       expect(metadata?.digest.status).toBe(i < DIGEST_MAX_ATTEMPTS ? "pending" : "failed");
+      expect(await readSessionDigest(sessionsRoot, sessionId)).toBeNull();
     }
 
     // A 4th call is skipped outright — the cap genuinely stops retrying.

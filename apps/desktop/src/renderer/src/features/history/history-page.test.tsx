@@ -71,7 +71,9 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
       ),
     );
     expect(screen.getByRole("heading", { name: "meeting" })).toBeInTheDocument();
-    expect(screen.getByText("Summary failed")).toBeInTheDocument();
+    // The card's badge, and the open card's summary section titled the same.
+    expect(screen.getByRole("button", { expanded: true })).toHaveTextContent("Summary failed");
+    expect(screen.getByRole("heading", { name: "Summary failed" })).toBeInTheDocument();
 
     await user.click(within(threads).getByRole("button", { name: /^interview/ }));
     expect(screen.getByRole("heading", { name: "interview" })).toBeInTheDocument();
@@ -131,6 +133,47 @@ describe("HistoryPage (docs/execution-plan.md Phase 9 — same projection as the
     expect(await screen.findByTestId("thread-view")).toHaveTextContent(
       "the stored transcript line",
     );
+  });
+
+  it("shows a call's own summary apart from its transcript", async () => {
+    installFakeApi({
+      sessionHistory: [COMPLETE_SESSION],
+      sessionEventsBySessionId: {
+        s1: [{ t: 1, kind: "speech", speaker: "them", text: "the stored transcript line" }],
+      },
+      sessionDigestBySessionId: { s1: "Alice will send the deck by Friday." },
+    });
+    renderWithProviders(<HistoryPage />);
+
+    const summary = await screen.findByRole("region", { name: "Summary" });
+    expect(
+      await within(summary).findByText("Alice will send the deck by Friday."),
+    ).toBeInTheDocument();
+    expect(summary).not.toHaveTextContent("the stored transcript line");
+
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    expect(await within(transcript).findByText("the stored transcript line")).toBeInTheDocument();
+    expect(transcript).not.toHaveTextContent("Alice will send the deck");
+  });
+
+  it("says why a summarized call has no summary text instead of showing an empty box", async () => {
+    installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    const summary = await screen.findByRole("region", { name: "Summary" });
+    expect(
+      await within(summary).findByText(/summarized before summaries were kept with each call/),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the retry inside the summary section of a failed call", async () => {
+    installFakeApi({ sessionHistory: [FAILED_SESSION] });
+    renderWithProviders(<HistoryPage />);
+
+    const summary = await screen.findByRole("region", { name: "Summary failed" });
+    expect(within(summary).getByRole("button", { name: "Generate summary" })).toBeInTheDocument();
+    expect(within(summary).getByText("Last attempt failed: boom")).toBeInTheDocument();
+    expect(within(summary).getByText(/transcript is saved/)).toBeInTheDocument();
   });
 
   it("copies the open call's whole thread as plain text", async () => {

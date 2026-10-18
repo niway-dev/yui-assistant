@@ -272,11 +272,47 @@
   margin: 0;
 }
 
-.detailActions {
+/* One section of an open call — Summary, then Transcript (Claude Design
+   "App 1 Home v2", session view). */
+.section {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
   gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  padding: 0.75rem 0.875rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--ov-plane);
+}
+
+.section + .section {
+  margin-top: 0.75rem;
+}
+
+.section[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--destructive) 40%, transparent);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.sectionHint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 /* The digest's own recorded lastError — a status colour, since this line

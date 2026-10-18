@@ -184,6 +184,8 @@ export const IPC_CHANNELS = {
   sessionListHistory: "session:list-history",
   /** One stored session's raw events — fed through the exact same `<ThreadView>`/`projectThread` the live view uses (this phase's own "same projection" requirement), never a second rendering path. */
   sessionGetEvents: "session:get-events",
+  /** One stored call's own summary text (`sessions/<id>/digest.md`), or `null` when it has none. */
+  sessionGetDigest: "session:get-digest",
   /** D24's own "Generate summary" manual retry — any stored session, terminal or not. A `pending`-with-error digest below the cap keeps its attempt count (the retry spends one of the remaining attempts); a terminal or at-cap one is reset first. */
   sessionGenerateDigest: "session:generate-digest",
   /** The bulk counterpart: every session whose digest awaits a retry (`digestAwaitsRetry`) is re-digested one after another. Returns instantly with the ids queued; each outcome arrives via `session:digest-finished`. */
