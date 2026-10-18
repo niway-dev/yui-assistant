@@ -1,14 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import {
-  HeadContent,
-  Outlet,
-  Scripts,
-  createRootRouteWithContext,
-  useRouterState,
-} from "@tanstack/react-router";
+import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
 
-import { localeFromPathname } from "@/lib/locale-routing";
 import appCss from "../index.css?url";
 import type { AuthSession } from "@/lib/auth/types";
 
@@ -30,6 +23,12 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       },
       {
         title: "Yui",
+      },
+      // Every page of this app needs a session (ADR-0052); none belongs in a
+      // search index. The public landing lives on its own host.
+      {
+        name: "robots",
+        content: "noindex",
       },
     ],
     links: [
@@ -59,16 +58,8 @@ const criticalStyles = `
 `;
 
 function RootDocument() {
-  // The landing routes ("/", "/en", "/es") are prerendered with a fixed
-  // locale and have no client-side locale switch to react to; every other
-  // route (auth, todos) has no locale segment at all and falls back to the
-  // default "en" — see `localeFromPathname`'s own doc comment. Reading the
-  // current path once per render is enough either way.
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const locale = localeFromPathname(pathname);
-
   return (
-    <html lang={locale} className="dark" suppressHydrationWarning>
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <style dangerouslySetInnerHTML={{ __html: criticalStyles }} />
         <HeadContent />

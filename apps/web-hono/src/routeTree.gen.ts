@@ -9,15 +9,17 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as FeaturesRouteImport } from './routes/features'
-import { Route as EsRouteImport } from './routes/es'
-import { Route as EnRouteImport } from './routes/en'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as SignedInRouteImport } from './routes/_signed-in'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as EsFeaturesRouteImport } from './routes/es_.features'
-import { Route as EnFeaturesRouteImport } from './routes/en_.features'
+import { Route as SignedInSettingsRouteImport } from './routes/_signed-in/settings'
+import { Route as SignedInPlanRouteImport } from './routes/_signed-in/plan'
+import { Route as SignedInMacsRouteImport } from './routes/_signed-in/macs'
+import { Route as SignedInHowRouteImport } from './routes/_signed-in/how'
+import { Route as SignedInBillingRouteImport } from './routes/_signed-in/billing'
 import { Route as AppAuthenticatedRouteImport } from './routes/_app/_authenticated'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -25,19 +27,9 @@ import { Route as AppAuthSignupRouteImport } from './routes/_app/auth/signup'
 import { Route as AppAuthLoginRouteImport } from './routes/_app/auth/login'
 import { Route as AppAuthenticatedTodosIndexRouteImport } from './routes/_app/_authenticated/todos/index'
 
-const FeaturesRoute = FeaturesRouteImport.update({
-  id: '/features',
-  path: '/features',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EsRoute = EsRouteImport.update({
-  id: '/es',
-  path: '/es',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EnRoute = EnRouteImport.update({
-  id: '/en',
-  path: '/en',
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -50,6 +42,10 @@ const AccountRoute = AccountRouteImport.update({
   path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignedInRoute = SignedInRouteImport.update({
+  id: '/_signed-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
@@ -59,15 +55,30 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const EsFeaturesRoute = EsFeaturesRouteImport.update({
-  id: '/es_/features',
-  path: '/es/features',
-  getParentRoute: () => rootRouteImport,
+const SignedInSettingsRoute = SignedInSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => SignedInRoute,
 } as any)
-const EnFeaturesRoute = EnFeaturesRouteImport.update({
-  id: '/en_/features',
-  path: '/en/features',
-  getParentRoute: () => rootRouteImport,
+const SignedInPlanRoute = SignedInPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInMacsRoute = SignedInMacsRouteImport.update({
+  id: '/macs',
+  path: '/macs',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInHowRoute = SignedInHowRouteImport.update({
+  id: '/how',
+  path: '/how',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInBillingRoute = SignedInBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => SignedInRoute,
 } as any)
 const AppAuthenticatedRoute = AppAuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -104,11 +115,12 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/dashboard': typeof DashboardRoute
-  '/en': typeof EnRoute
-  '/es': typeof EsRoute
-  '/features': typeof FeaturesRoute
-  '/en/features': typeof EnFeaturesRoute
-  '/es/features': typeof EsFeaturesRoute
+  '/login': typeof LoginRoute
+  '/billing': typeof SignedInBillingRoute
+  '/how': typeof SignedInHowRoute
+  '/macs': typeof SignedInMacsRoute
+  '/plan': typeof SignedInPlanRoute
+  '/settings': typeof SignedInSettingsRoute
   '/auth/login': typeof AppAuthLoginRoute
   '/auth/signup': typeof AppAuthSignupRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -119,11 +131,12 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/dashboard': typeof DashboardRoute
-  '/en': typeof EnRoute
-  '/es': typeof EsRoute
-  '/features': typeof FeaturesRoute
-  '/en/features': typeof EnFeaturesRoute
-  '/es/features': typeof EsFeaturesRoute
+  '/login': typeof LoginRoute
+  '/billing': typeof SignedInBillingRoute
+  '/how': typeof SignedInHowRoute
+  '/macs': typeof SignedInMacsRoute
+  '/plan': typeof SignedInPlanRoute
+  '/settings': typeof SignedInSettingsRoute
   '/auth/login': typeof AppAuthLoginRoute
   '/auth/signup': typeof AppAuthSignupRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -134,14 +147,16 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/_signed-in': typeof SignedInRouteWithChildren
   '/account': typeof AccountRoute
   '/dashboard': typeof DashboardRoute
-  '/en': typeof EnRoute
-  '/es': typeof EsRoute
-  '/features': typeof FeaturesRoute
+  '/login': typeof LoginRoute
   '/_app/_authenticated': typeof AppAuthenticatedRouteWithChildren
-  '/en_/features': typeof EnFeaturesRoute
-  '/es_/features': typeof EsFeaturesRoute
+  '/_signed-in/billing': typeof SignedInBillingRoute
+  '/_signed-in/how': typeof SignedInHowRoute
+  '/_signed-in/macs': typeof SignedInMacsRoute
+  '/_signed-in/plan': typeof SignedInPlanRoute
+  '/_signed-in/settings': typeof SignedInSettingsRoute
   '/_app/auth/login': typeof AppAuthLoginRoute
   '/_app/auth/signup': typeof AppAuthSignupRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -154,11 +169,12 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/dashboard'
-    | '/en'
-    | '/es'
-    | '/features'
-    | '/en/features'
-    | '/es/features'
+    | '/login'
+    | '/billing'
+    | '/how'
+    | '/macs'
+    | '/plan'
+    | '/settings'
     | '/auth/login'
     | '/auth/signup'
     | '/api/auth/$'
@@ -169,11 +185,12 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/dashboard'
-    | '/en'
-    | '/es'
-    | '/features'
-    | '/en/features'
-    | '/es/features'
+    | '/login'
+    | '/billing'
+    | '/how'
+    | '/macs'
+    | '/plan'
+    | '/settings'
     | '/auth/login'
     | '/auth/signup'
     | '/api/auth/$'
@@ -183,14 +200,16 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_app'
+    | '/_signed-in'
     | '/account'
     | '/dashboard'
-    | '/en'
-    | '/es'
-    | '/features'
+    | '/login'
     | '/_app/_authenticated'
-    | '/en_/features'
-    | '/es_/features'
+    | '/_signed-in/billing'
+    | '/_signed-in/how'
+    | '/_signed-in/macs'
+    | '/_signed-in/plan'
+    | '/_signed-in/settings'
     | '/_app/auth/login'
     | '/_app/auth/signup'
     | '/api/auth/$'
@@ -201,38 +220,21 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  SignedInRoute: typeof SignedInRouteWithChildren
   AccountRoute: typeof AccountRoute
   DashboardRoute: typeof DashboardRoute
-  EnRoute: typeof EnRoute
-  EsRoute: typeof EsRoute
-  FeaturesRoute: typeof FeaturesRoute
-  EnFeaturesRoute: typeof EnFeaturesRoute
-  EsFeaturesRoute: typeof EsFeaturesRoute
+  LoginRoute: typeof LoginRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/features': {
-      id: '/features'
-      path: '/features'
-      fullPath: '/features'
-      preLoaderRoute: typeof FeaturesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/es': {
-      id: '/es'
-      path: '/es'
-      fullPath: '/es'
-      preLoaderRoute: typeof EsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/en': {
-      id: '/en'
-      path: '/en'
-      fullPath: '/en'
-      preLoaderRoute: typeof EnRouteImport
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -249,6 +251,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_signed-in': {
+      id: '/_signed-in'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof SignedInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app': {
       id: '/_app'
       path: ''
@@ -263,19 +272,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/es_/features': {
-      id: '/es_/features'
-      path: '/es/features'
-      fullPath: '/es/features'
-      preLoaderRoute: typeof EsFeaturesRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_signed-in/settings': {
+      id: '/_signed-in/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SignedInSettingsRouteImport
+      parentRoute: typeof SignedInRoute
     }
-    '/en_/features': {
-      id: '/en_/features'
-      path: '/en/features'
-      fullPath: '/en/features'
-      preLoaderRoute: typeof EnFeaturesRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_signed-in/plan': {
+      id: '/_signed-in/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof SignedInPlanRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/macs': {
+      id: '/_signed-in/macs'
+      path: '/macs'
+      fullPath: '/macs'
+      preLoaderRoute: typeof SignedInMacsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/how': {
+      id: '/_signed-in/how'
+      path: '/how'
+      fullPath: '/how'
+      preLoaderRoute: typeof SignedInHowRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/billing': {
+      id: '/_signed-in/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof SignedInBillingRouteImport
+      parentRoute: typeof SignedInRoute
     }
     '/_app/_authenticated': {
       id: '/_app/_authenticated'
@@ -347,16 +377,33 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface SignedInRouteChildren {
+  SignedInBillingRoute: typeof SignedInBillingRoute
+  SignedInHowRoute: typeof SignedInHowRoute
+  SignedInMacsRoute: typeof SignedInMacsRoute
+  SignedInPlanRoute: typeof SignedInPlanRoute
+  SignedInSettingsRoute: typeof SignedInSettingsRoute
+}
+
+const SignedInRouteChildren: SignedInRouteChildren = {
+  SignedInBillingRoute: SignedInBillingRoute,
+  SignedInHowRoute: SignedInHowRoute,
+  SignedInMacsRoute: SignedInMacsRoute,
+  SignedInPlanRoute: SignedInPlanRoute,
+  SignedInSettingsRoute: SignedInSettingsRoute,
+}
+
+const SignedInRouteWithChildren = SignedInRoute._addFileChildren(
+  SignedInRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  SignedInRoute: SignedInRouteWithChildren,
   AccountRoute: AccountRoute,
   DashboardRoute: DashboardRoute,
-  EnRoute: EnRoute,
-  EsRoute: EsRoute,
-  FeaturesRoute: FeaturesRoute,
-  EnFeaturesRoute: EnFeaturesRoute,
-  EsFeaturesRoute: EsFeaturesRoute,
+  LoginRoute: LoginRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
 }

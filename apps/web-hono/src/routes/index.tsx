@@ -1,13 +1,13 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { LandingPage } from "@/components/landing/landing-page";
-import { landingHead } from "@/lib/seo";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { getAuthSession } from "@/lib/auth/get-auth-session";
 
 /**
- * "/" renders the English Home rather than redirecting, so the prerendered
- * page is complete without client-side navigation. Its canonical URL is
- * "/en" (see `landingHead`), so this alias carries no separate SEO weight.
+ * `/` has no page of its own: a signed-in visitor goes to the plan, anyone
+ * else to the sign-in page (ADR-0052).
  */
 export const Route = createFileRoute("/")({
-  head: () => landingHead("en", "home"),
-  component: () => <LandingPage locale="en" pathname="/" />,
+  beforeLoad: async () => {
+    const session = await getAuthSession();
+    throw redirect({ to: session ? "/plan" : "/login" });
+  },
 });
