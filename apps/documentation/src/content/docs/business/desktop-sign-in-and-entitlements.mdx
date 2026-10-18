@@ -28,8 +28,8 @@ A successor ADR should record the flow, the token's lifetime and how it relates 
 
 ## The flow
 
-1. The user taps **"Sign in on yui.app"**. The app generates a PKCE verifier and challenge
-   plus a `state` value, and opens the browser at `yui.app/auth/desktop?state=…&code_challenge=…`.
+1. The user taps **"Sign in on askyui.app"**. The app generates a PKCE verifier and challenge
+   plus a `state` value, and opens the browser at `askyui.app/auth/desktop?state=…&code_challenge=…`.
 2. The user signs in on the website with better-auth. The conversation proposed Google,
    GitHub or email magic link; ADR-0046 implements Google, Apple and magic link — GitHub
    would be an addition. If already signed in, they only confirm **"Authorize Yui"**.

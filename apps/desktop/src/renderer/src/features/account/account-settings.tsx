@@ -42,7 +42,7 @@ export function initialsOf(user: AccountUser): string {
 
 /**
  * Settings › Account (business/desktop-sign-in-and-entitlements). Sign-in and
- * every payment happen on yui.app: this page never shows a password or a card
+ * every payment happen on askyui.app: this page never shows a password or a card
  * field. Everything here is driven by main's snapshot; while that snapshot is
  * `simulated`, the page says so and offers the demo outcomes.
  */

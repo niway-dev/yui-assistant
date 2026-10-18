@@ -14,13 +14,13 @@ export interface AccountService {
   /** `true` when no account is really contacted; mirrored into every snapshot. */
   readonly simulated: boolean;
   get(): AccountSnapshot;
-  /** Opens the browser on yui.app and waits for the result. */
+  /** Opens the browser on askyui.app and waits for the result. */
   startSignIn(): AccountSnapshot;
   /** Switches to (or refreshes) the device-code fallback. */
   useCode(): AccountSnapshot;
   cancelSignIn(): AccountSnapshot;
   signOut(): AccountSnapshot;
-  /** Opens a yui.app page; money only ever moves there. */
+  /** Opens a askyui.app page; money only ever moves there. */
   openWeb(target: AccountWebTarget): void;
   /** Forces an outcome. Only a simulated service offers it. */
   demo?(outcome: AccountDemoOutcome): AccountSnapshot;

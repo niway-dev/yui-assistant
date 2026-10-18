@@ -84,7 +84,7 @@ describe("sign-in state machine", () => {
     expect(adapter.get().state).toEqual({
       status: "device-code",
       code: "WDJB-MJHT",
-      verificationUrl: "yui.app/activate",
+      verificationUrl: "askyui.app/activate",
       expiresAt: 1_000_000 + DEVICE_CODE_MS,
     });
     // The 3-minute browser wait was replaced, it must not fire any more.

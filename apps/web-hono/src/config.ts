@@ -19,8 +19,8 @@ export const DOWNLOAD_URL: string | null = null;
 
 /**
  * The site's own public URL, used only for absolute values that SEO requires
- * to be absolute (canonical, hreflang alternates, OG URL). This site has not
- * shipped to a real domain yet (see docs/progress.md), so this is a
- * placeholder; replace it only with an owner-supplied or verified domain.
+ * to be absolute (canonical, hreflang alternates, OG URL). The domain is
+ * owner-supplied (2026-10-18); whether the deployed Worker is already served
+ * there has not been verified from this repository.
  */
-export const SITE_URL = "https://yui.example.com";
+export const SITE_URL = "https://askyui.app";

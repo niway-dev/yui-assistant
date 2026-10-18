@@ -95,7 +95,7 @@ describe("TrialEndDialog", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("Keep Cloud opens yui.app, Switch to Local and Use my own key navigate in the app", async () => {
+  it("Keep Cloud opens askyui.app, Switch to Local and Use my own key navigate in the app", async () => {
     const user = userEvent.setup();
 
     let state = installFakeApi({ account: signedIn("trial-used") });

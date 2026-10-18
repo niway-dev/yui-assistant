@@ -99,14 +99,11 @@ function SiteNav({ page, pathname }: { page: SitePage; pathname: string }) {
   }, [menuOpen]);
 
   const links = [
-    { href: homeHref(locale), label: copy.nav.home, current: page === "home" },
+    { href: homeHref(locale, SECTION.product), label: copy.nav.product, current: false },
     { href: homeHref(locale, SECTION.useCases), label: copy.nav.useCases, current: false },
     { href: featuresHref(locale), label: copy.nav.features, current: page === "features" },
-    {
-      href: featuresHref(locale, SECTION.modelsAndData),
-      label: copy.nav.yourData,
-      current: false,
-    },
+    { href: homeHref(locale, SECTION.pricing), label: copy.nav.pricing, current: false },
+    { href: homeHref(locale, SECTION.privacy), label: copy.nav.privacy, current: false },
   ];
 
   return (
@@ -197,9 +194,10 @@ function SiteFooter() {
           <span>{copy.footer.descriptor}</span>
         </div>
         <nav aria-label={copy.footer.label}>
-          <a href={homeHref(locale)}>{copy.footer.home}</a>
+          <a href={homeHref(locale, SECTION.product)}>{copy.footer.product}</a>
+          <a href={homeHref(locale, SECTION.pricing)}>{copy.footer.pricing}</a>
+          <a href={homeHref(locale, SECTION.privacy)}>{copy.footer.privacy}</a>
           <a href={featuresHref(locale)}>{copy.footer.features}</a>
-          <a href={featuresHref(locale, SECTION.modelsAndData)}>{copy.footer.data}</a>
         </nav>
       </div>
       <p className="y-footer-copy">{copy.footer.copyright}</p>

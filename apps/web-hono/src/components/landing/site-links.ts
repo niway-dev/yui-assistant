@@ -21,9 +21,10 @@ export const ACCOUNT_SIGN_IN_HREF = "/account?mode=signin";
 export const SECTION = {
   main: "main-content",
   useCases: "use-cases",
-  coreFeatures: "core-features",
+  product: "product",
   howItWorks: "how-it-works",
-  yourData: "your-data",
+  privacy: "privacy",
+  pricing: "pricing",
   getYui: "get-yui",
   featureIndex: "feature-index",
   conversation: "conversation",

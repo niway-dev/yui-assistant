@@ -55,7 +55,7 @@ async function chooseThisMac(user: User): Promise<void> {
 
 /** Stage 1 as a signed-in Cloud trial: the design's "Demo: confirm" drives the simulated sign-in. */
 async function signInToCloud(user: User): Promise<void> {
-  await user.click(await screen.findByRole("button", { name: "Sign in on yui.app" }));
+  await user.click(await screen.findByRole("button", { name: "Sign in on askyui.app" }));
   await user.click(await screen.findByRole("button", { name: "Demo: confirm" }));
   await waitFor(() => expect(continueButton()).toBeEnabled());
 }
@@ -130,7 +130,7 @@ describe("SetupWizard", () => {
     it("Cloud keeps Continue disabled until the account is signed in, and says so", async () => {
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-      expect(await screen.findByRole("button", { name: "Sign in on yui.app" })).toBeVisible();
+      expect(await screen.findByRole("button", { name: "Sign in on askyui.app" })).toBeVisible();
       expect(continueButton()).toBeDisabled();
       expect(screen.getByText("Sign in to start the trial and continue.")).toBeInTheDocument();
     });
