@@ -1,27 +1,33 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Headphones, Plus } from "lucide-react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { isRunnable, llmCatalogEntry } from "@shared/types";
+import { isRunnable, llmCatalogEntry, type MeetingDto } from "@shared/types";
 import { useSettings, type SetupDefaults } from "@renderer/app/settings-store";
+import { useAccount } from "@renderer/features/account/use-account";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
-import { AnswersStep, cloudHasKey, type AnswersWhere, type CloudMode } from "./answers-step";
+import {
+  AnswersStep,
+  cloudHasKey,
+  cloudProvider,
+  type AnswersWhere,
+  type CloudMode,
+} from "./answers-step";
 import { ConversationStage, type UseCase } from "./conversation-stage";
+import { PracticeCall } from "./practice-call";
 import { LOCAL_TRANSCRIPTION, ReadinessStage } from "./readiness-stage";
 import { useParakeetAutoDownload } from "./use-parakeet-auto-download";
 import { formatModelSize } from "@renderer/features/settings/model-size";
-import { useSetupHandoff } from "./setup-handoff";
 import { requiredPermissionsGranted, usePermissionStatuses } from "./use-permission-statuses";
 import styles from "./setup-wizard.module.css";
 
 /**
- * The three stages, in order (brief `2026-10-15-meeting-threads-memory-ui-brief.md`
- * §11) and the Claude Design "Yui Onboarding v2" walkthrough. Three
- * conceptual stages, not three clicks: macOS dialogs and key entry add their
- * own steps. There is no "managed AI" option, no sample workspace and no
- * thread entity on purpose — none of them exists yet (§11.4, §11.9).
+ * The three stages, in order, of the Claude Design "Onboarding v2"
+ * walkthrough, followed by a practice call. Three conceptual stages, not
+ * three clicks: macOS dialogs, key entry and plan activation add their own
+ * steps.
  */
 export const SETUP_STAGES = ["access", "ready", "conversation"] as const;
 export type SetupStage = (typeof SETUP_STAGES)[number];
@@ -50,14 +56,16 @@ const STAGE_DESCRIPTION: Record<SetupStage, MessageKey> = {
   conversation: "onboarding.conversationDescription",
 };
 
-/** What the wizard collects. Nothing here is written until a final action. */
+/**
+ * What the wizard collects. Nothing here is written until the person finishes
+ * (the practice call's "Go to Home"). The thread instruction text has no field
+ * to be stored in yet, so it lives here only while setup is open.
+ */
 export interface SetupDraft extends SetupDefaults {
-  profileName: string;
-  profileInstructions: string;
+  threadName: string;
+  threadHelp: string;
   useCase: UseCase | null;
 }
-
-type FinishOutcome = "skip" | "quick" | "profile";
 
 export interface SetupWizardProps {
   /**
@@ -71,8 +79,9 @@ export interface SetupWizardProps {
   onClose: () => void;
 }
 
+/** What a saved reasoning mode means for the cards. Cloud is never saved: there is no Yui Cloud provider yet. */
 function whereOf(mode: SetupDefaults["reasoningMode"]): AnswersWhere {
-  return mode === "local-llama" ? "local" : "cloud";
+  return mode === "local-llama" ? "local" : "own-key";
 }
 
 /** A local model counts as chosen when it is one this build can run; the download can come later. */
@@ -83,25 +92,27 @@ function localModelChosen(modelId: string): boolean {
 
 /**
  * The guided setup (NIW2-81; guided-setup spec,
- * `docs/specs/2026-09-04-guided-transcription-setup-roadmap.md`), in the
- * three stages of the 2026-10-15 brief: Access, Get ready, First
- * conversation.
+ * `docs/specs/2026-09-04-guided-transcription-setup-roadmap.md`): Answers, Get
+ * ready, First conversation, then an optional practice call.
  *
- * Three things stay separate on purpose, because the spec's acceptance
- * criteria require it:
+ * Things stay separate on purpose, because the spec's acceptance criteria
+ * require it:
  *
- * - **Preferences** are a local draft until one of the three final actions
- *   (Skip for now, Start with a quick call, Create profile), each of which
- *   writes them in one `settings:update` (`saveSetupDefaults`, ADR-0018);
- *   Create profile then creates the first profile. Cancel or "Set up later"
- *   never writes them. Two actions are the exception because they are
- *   explicit buttons of their own: saving an API key (a credential, stored
- *   the moment it is pasted and saved) and downloading a model.
+ * - **Preferences** are a local draft until the person finishes (the practice
+ *   screen's "Skip, go to Home" or "Go to Home"), which writes them in one
+ *   `settings:update` (`saveSetupDefaults`, ADR-0018). Cancel or "Set up
+ *   later" never writes them. Three actions are the exception because they
+ *   are explicit buttons of their own: saving an API key (a credential,
+ *   stored the moment it is saved), downloading a model, and "Create thread"
+ *   (`meetings.create`).
  * - **Downloading** runs in main, so it keeps going when the person moves on
  *   or closes the wizard — and saving neither starts nor waits for it.
  * - **Readiness** is never inferred from a saved preference: stage 1's gate
- *   and stage 2's list read it live from `transcription.engines()`, the
- *   language-model list and the credentials API.
+ *   and stage 2's list read it live from the account snapshot,
+ *   `transcription.engines()`, the language-model list and the credentials API.
+ * - **Cloud** is the account flow plus a simulated answer: no Yui Cloud
+ *   provider exists in the app yet, so choosing it persists nothing and says
+ *   so. `reasoningMode` keeps the saved value.
  *
  * Everything saved here is a *default for new calls*. Home's per-call
  * choices ("this meeting only") are untouched.
@@ -109,31 +120,35 @@ function localModelChosen(modelId: string): boolean {
 export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const t = useTranslations();
   const { settings, saveSetupDefaults, setHasCompletedOnboarding } = useSettings();
-  const setHandoff = useSetupHandoff((state) => state.set);
+  const account = useAccount();
   const rerun = mode === "replay";
   const [stageIndex, setStageIndex] = useState(0);
   const [maxReached, setMaxReached] = useState(0);
+  const [practice, setPractice] = useState(false);
   const [draft, setDraft] = useState<SetupDraft>(() => ({
     audioMode: settings.audioMode,
     transcriptionMode: LOCAL_TRANSCRIPTION.mode,
     reasoningMode: settings.reasoningMode,
     localReasoningModelId: settings.localReasoningModelId,
     microphoneDeviceId: settings.microphoneDeviceId,
-    profileName: "",
-    profileInstructions: "",
+    threadName: "",
+    threadHelp: "",
     useCase: null,
   }));
-  // A first run starts with no access chosen ("Choose one to continue");
-  // a replay starts from what is saved.
-  const [where, setWhere] = useState<AnswersWhere | null>(
-    rerun ? whereOf(settings.reasoningMode) : null,
+  // A first run starts on Cloud, the recommended card; a replay starts from
+  // what is saved (which is never Cloud).
+  const [where, setWhere] = useState<AnswersWhere>(
+    rerun ? whereOf(settings.reasoningMode) : "cloud",
   );
-  // The provider the Cloud card selects; kept apart from `reasoningMode`
-  // so flipping to This Mac and back does not forget the choice.
-  const savedCloudMode: CloudMode =
+  // The provider the Own key card selects; kept apart from `reasoningMode`
+  // so flipping to another card and back does not forget the choice.
+  const savedOwnProvider: CloudMode =
     settings.reasoningMode === "local-llama" ? "anthropic" : settings.reasoningMode;
-  const [cloudMode, setCloudMode] = useState<CloudMode>(savedCloudMode);
-  const [cloudKeySaved, setCloudKeySaved] = useState<boolean | null>(null);
+  const [ownProvider, setOwnProvider] = useState<CloudMode>(savedOwnProvider);
+  const [ownKeySaved, setOwnKeySaved] = useState<boolean | null>(null);
+  const [thread, setThread] = useState<MeetingDto | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const permissions = usePermissionStatuses();
@@ -164,28 +179,33 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
             ? t("onboarding.railTranscriptFailed")
             : null;
 
-  // The selected provider's key, read when Cloud is chosen or the provider
-  // changes, and forgotten when the choice leaves Cloud. Saves and removals in
+  // The selected provider's key, read when Own key is chosen or the provider
+  // changes, and forgotten when the choice leaves it. Saves and removals in
   // the key row arrive through its `onKeyChange`, so moving between stages
   // does not re-read it.
   useEffect(() => {
-    setCloudKeySaved(null);
-    if (where !== "cloud") return;
+    setOwnKeySaved(null);
+    if (where !== "own-key") return;
     let cancelled = false;
-    void cloudHasKey(cloudMode).then((value) => {
-      if (!cancelled) setCloudKeySaved(value);
+    void cloudHasKey(ownProvider).then((value) => {
+      if (!cancelled) setOwnKeySaved(value);
     });
     return () => {
       cancelled = true;
     };
-  }, [where, cloudMode]);
+  }, [where, ownProvider]);
 
+  // Signed in with questions left to spend (or a paid plan). A used-up trial
+  // is signed in too, but it is an exit screen, not a way to continue on Cloud.
+  const cloudReady =
+    account?.state.status === "signed-in" &&
+    account.state.entitlements.cloud.status !== "trial-used";
   const answersConnected =
     where === "cloud"
-      ? cloudKeySaved === true
+      ? cloudReady
       : where === "local"
         ? localModelChosen(draft.localReasoningModelId)
-        : false;
+        : ownKeySaved === true;
   const transcription = engines.modelFor(LOCAL_TRANSCRIPTION.mode);
   const allReady =
     requiredPermissionsGranted(permissions.statuses) &&
@@ -206,11 +226,24 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   };
   const next = (): void => goTo(Math.min(stageIndex + 1, SETUP_STAGES.length - 1));
 
+  const chooseWhere = (choice: AnswersWhere): void => {
+    setWhere(choice);
+    patch({
+      // Cloud has no provider to save, so the saved reasoning mode stays as it is.
+      reasoningMode:
+        choice === "local"
+          ? "local-llama"
+          : choice === "own-key"
+            ? ownProvider
+            : settings.reasoningMode,
+    });
+  };
+
   /** Replay only: drop this stage's draft changes and move on. */
   const keepAsIs = (): void => {
     if (stage === "access") {
       setWhere(whereOf(settings.reasoningMode));
-      setCloudMode(savedCloudMode);
+      setOwnProvider(savedOwnProvider);
       patch({
         reasoningMode: settings.reasoningMode,
         localReasoningModelId: settings.localReasoningModelId,
@@ -231,32 +264,16 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     onClose();
   };
 
-  const finish = async (outcome: FinishOutcome): Promise<void> => {
+  /** The one completion path: save the reviewed defaults, then leave for Home. */
+  const finish = async (): Promise<void> => {
     setSaving(true);
     setSaveError(null);
     try {
       await saveSetupDefaults(draft);
-      if (outcome === "profile") {
-        const name = draft.profileName.trim();
-        const instructions = draft.profileInstructions.trim();
-        const result = await window.api.profiles.create({
-          name,
-          ...(instructions ? { instructions } : {}),
-        });
-        // Settings are already saved; keep the wizard open so the profile can
-        // be retried, renamed (a taken name is a "collision") or skipped.
-        if (!result.ok) {
-          setSaveError(t("onboarding.profileError", { message: result.error.message }));
-          return;
-        }
-        setHandoff({ kind: "profile", slug: result.value.slug });
-      } else if (outcome === "quick") {
-        setHandoff({ kind: "quick" });
-      }
       onClose();
     } catch (caught) {
-      // A failed save or profile call keeps the wizard open with the reason,
-      // so the person can retry or skip instead of facing a silent dead end.
+      // A failed save keeps the wizard open with the reason, so the person
+      // can retry instead of facing a silent dead end.
       setSaveError(
         t("onboarding.saveError", {
           message: caught instanceof Error ? caught.message : String(caught),
@@ -264,6 +281,24 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const createThread = async (): Promise<void> => {
+    const name = draft.threadName.trim();
+    if (name.length === 0 || creating || thread !== null) return;
+    setCreating(true);
+    setCreateError(null);
+    try {
+      setThread(await window.api.meetings.create(name));
+    } catch (caught) {
+      setCreateError(
+        t("onboarding.threadError", {
+          message: caught instanceof Error ? caught.message : String(caught),
+        }),
+      );
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -276,9 +311,35 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
         ? { reason: "onboarding.blockMicrophone", fix: "onboarding.blockFixReady", stage: 1 }
         : permissions.statuses.screen !== "granted"
           ? { reason: "onboarding.blockCallAudio", fix: "onboarding.blockFixReady", stage: 1 }
-          : !answersConnected
-            ? { reason: "onboarding.blockAnswers", fix: "onboarding.blockFixAccess", stage: 0 }
-            : null;
+          : where === "cloud"
+            ? {
+                reason: "onboarding.blockCloudSimulated",
+                fix: "onboarding.blockFixAccess",
+                stage: 0,
+              }
+            : !answersConnected
+              ? { reason: "onboarding.blockAnswers", fix: "onboarding.blockFixAccess", stage: 0 }
+              : null;
+
+  if (practice) {
+    const whereLabel =
+      where === "cloud"
+        ? t("onboarding.practiceWhereCloud")
+        : where === "local"
+          ? t("onboarding.practiceWhereLocal")
+          : cloudProvider(ownProvider).company.toUpperCase();
+    return (
+      <PracticeCall
+        where={whereLabel}
+        cloud={where === "cloud"}
+        account={account}
+        onBack={() => setPractice(false)}
+        onFinish={() => void finish()}
+        finishing={saving}
+        error={saveError}
+      />
+    );
+  }
 
   let body: ReactNode = null;
   let footerNote: string | null = null;
@@ -287,26 +348,28 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
       body = (
         <AnswersStep
           where={where}
-          cloudMode={cloudMode}
+          ownProvider={ownProvider}
           localModelId={draft.localReasoningModelId}
-          onWhere={(choice) => {
-            setWhere(choice);
-            patch({ reasoningMode: choice === "local" ? "local-llama" : cloudMode });
-          }}
-          onCloudMode={(provider) => {
-            setCloudMode(provider);
+          account={account}
+          onWhere={chooseWhere}
+          onOwnProvider={(provider) => {
+            setOwnProvider(provider);
             patch({ reasoningMode: provider });
           }}
           onLocalModel={(localReasoningModelId) => patch({ localReasoningModelId })}
-          onKeyChange={setCloudKeySaved}
+          onKeyChange={setOwnKeySaved}
         />
       );
       footerNote = t(
-        where === null
-          ? "onboarding.accessNoteChoose"
+        where === "cloud"
+          ? cloudReady
+            ? "onboarding.accessNoteCloudSimulated"
+            : "onboarding.accessNoteSignIn"
           : answersConnected
             ? "onboarding.accessNoteConnected"
-            : "onboarding.accessNoteFinish",
+            : where === "local"
+              ? "onboarding.accessNoteLocal"
+              : "onboarding.accessNoteFinish",
       );
       break;
     case "ready":
@@ -319,9 +382,10 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           onAudioMode={(audioMode) => patch({ audioMode })}
           onMicrophone={(microphoneDeviceId) => patch({ microphoneDeviceId })}
           where={where}
-          cloudMode={cloudMode}
+          ownProvider={ownProvider}
           localModelId={draft.localReasoningModelId}
-          cloudKeySaved={cloudKeySaved}
+          ownKeySaved={ownKeySaved}
+          account={account}
           onChangeAnswers={() => goTo(0)}
         />
       );
@@ -332,11 +396,14 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
         <>
           <ConversationStage
             useCase={draft.useCase}
-            name={draft.profileName}
-            instructions={draft.profileInstructions}
+            name={draft.threadName}
+            help={draft.threadHelp}
+            created={thread}
+            creating={creating}
+            createError={createError}
             onUseCase={(useCase) => patch({ useCase })}
-            onName={(profileName) => patch({ profileName })}
-            onInstructions={(profileInstructions) => patch({ profileInstructions })}
+            onName={(threadName) => patch({ threadName })}
+            onHelp={(threadHelp) => patch({ threadHelp })}
           />
           {blocker && (
             <p className={styles.blocked} data-testid="setup-first-call-blocker">
@@ -345,11 +412,6 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
               <Button type="button" variant="ghost" onClick={() => goTo(blocker.stage)}>
                 {t(blocker.fix)}
               </Button>
-            </p>
-          )}
-          {saveError && (
-            <p className={styles.warn} role="alert">
-              {saveError}
             </p>
           )}
         </>
@@ -425,7 +487,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
             <h2 className={styles.title}>{t(STAGE_TITLE[stage])}</h2>
             <p className={styles.description}>{t(STAGE_DESCRIPTION[stage])}</p>
           </header>
-          <div className={styles.body} data-wide={isLast}>
+          <div className={styles.body} data-wide={isLast || stage === "access"}>
             {body}
           </div>
         </div>
@@ -460,27 +522,25 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
               <Button
                 type="button"
                 variant="ghost"
-                disabled={saving}
-                onClick={() => void finish("skip")}
+                onClick={() => {
+                  patch({ useCase: null });
+                  setPractice(true);
+                }}
               >
-                {t("onboarding.skipForNow")}
+                {t("onboarding.skipPersonalisation")}
               </Button>
               <Button
                 type="button"
                 variant="secondary"
-                disabled={saving}
-                onClick={() => void finish("quick")}
-              >
-                {t("onboarding.quickCall")}
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={saving || draft.profileName.trim().length === 0}
-                onClick={() => void finish("profile")}
+                disabled={creating || thread !== null || draft.threadName.trim().length === 0}
+                onClick={() => void createThread()}
               >
                 <Plus size={14} aria-hidden="true" />
-                {t("onboarding.createProfile")}
+                {t(thread ? "onboarding.threadCreatedButton" : "onboarding.createThread")}
+              </Button>
+              <Button type="button" variant="primary" onClick={() => setPractice(true)}>
+                <Headphones size={14} aria-hidden="true" />
+                {t("onboarding.tryPractice")}
               </Button>
             </>
           ) : (

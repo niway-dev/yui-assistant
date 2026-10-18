@@ -8,13 +8,12 @@ import {
   DEFAULT_OPENAI_MODEL_ID,
   llmCatalogEntry,
 } from "@shared/types";
-import { App } from "@renderer/app/app";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOUD_PROVIDERS } from "./answers-step";
-import { useSetupHandoff } from "./setup-handoff";
 import { SETUP_STAGES, SetupWizard } from "./setup-wizard";
+import { PRACTICE_TIMING } from "./practice-call";
 
 // The meter's level is driven by the test: jsdom has no AudioContext, and
 // "Heard you" must only follow a level the meter actually saw.
@@ -49,9 +48,16 @@ function continueButton(): HTMLElement {
   return screen.getByRole("button", { name: "Continue" });
 }
 
-/** Stage 1 on a first run: This Mac with the catalog's default model, which needs no key. */
+/** Stage 1 on a first run: Local with the catalog's default model, which needs no key. */
 async function chooseThisMac(user: User): Promise<void> {
-  await user.click(screen.getByRole("radio", { name: /Answers on this Mac/ }));
+  await user.click(screen.getByRole("radio", { name: /^Local/ }));
+}
+
+/** Stage 1 as a signed-in Cloud trial: the design's "Demo: confirm" drives the simulated sign-in. */
+async function signInToCloud(user: User): Promise<void> {
+  await user.click(await screen.findByRole("button", { name: "Sign in on yui.app" }));
+  await user.click(await screen.findByRole("button", { name: "Demo: confirm" }));
+  await waitFor(() => expect(continueButton()).toBeEnabled());
 }
 
 /** From a fresh first run to the given stage, through stage 1 on This Mac. */
@@ -71,12 +77,10 @@ function stubMicrophones(devices: { deviceId: string; label: string }[]): void {
     },
   });
 }
-
 describe("SetupWizard", () => {
   beforeEach(() => {
     micLevel.value = { level: 0, status: "listening" };
     micLevel.opened = [];
-    useSetupHandoff.getState().clear();
     installFakeApi({
       settings: { hasCompletedOnboarding: false, setupVersion: 0 },
       permissionStatus: { microphone: "granted", screen: "granted" },
@@ -92,39 +96,77 @@ describe("SetupWizard", () => {
     Reflect.deleteProperty(navigator, "mediaDevices");
   });
 
-  it("lists the three stages with their hints, starting on Access, with no managed-AI option", () => {
+  it("lists the three stages with their hints, starting on Answers", () => {
     renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
     const nav = screen.getByRole("navigation", { name: "Setup stages" });
     expect(nav).toHaveTextContent(
-      /Access.*How Yui answers.*Get ready.*Permissions and devices.*First conversation.*Optional personalisation/,
+      /Answers.*Where they run.*Get ready.*Permissions.*First conversation.*Optional/,
     );
     expect(nav).toHaveTextContent("Hi, I’m Yui.");
     expect(nav).toHaveTextContent("Set up once");
+    expect(nav).toHaveTextContent("Three stages, not three clicks");
     expect(nav).toHaveTextContent("Everything here can be changed later in Settings.");
     expect(SETUP_STAGES).toHaveLength(3);
-    expect(currentStage()).toContain("Access");
+    expect(currentStage()).toContain("Answers");
     expect(screen.getByText("Stage 1 of 3")).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "How would you like to use Yui?" }),
-    ).toBeInTheDocument();
-    // Two real options, and no promise of a managed service that does not exist.
-    expect(screen.getAllByRole("radio")).toHaveLength(2);
-    expect(screen.queryByText(/handle AI setup|Yui plan/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Where should answers run?" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /First conversation/ })).toBeDisabled();
   });
 
-  describe("Stage 1, Access", () => {
-    it("starts a first run with nothing chosen and Continue disabled", () => {
+  describe("Stage 1, Answers", () => {
+    it("offers Cloud (preselected and recommended), Local and Own key in the design's order", () => {
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-      expect(screen.getByRole("radio", { name: /Answers on this Mac/ })).not.toBeChecked();
-      expect(screen.getByRole("radio", { name: /Connect a provider key/ })).not.toBeChecked();
-      expect(continueButton()).toBeDisabled();
-      expect(screen.getByText("Choose one to continue.")).toBeInTheDocument();
+      const radios = screen.getAllByRole("radio");
+      expect(radios).toHaveLength(3);
+      expect(radios[0]).toHaveAccessibleName(/Cloud.*Recommended · 30 free questions/);
+      expect(radios[1]).toHaveAccessibleName(/Local.*Private · no account.*never leave this Mac/);
+      expect(radios[2]).toHaveAccessibleName(/Own key.*Your API · no account/);
+      expect(radios[0]).toBeChecked();
+      expect(screen.getByText(/^Transcription always runs on this Mac/)).toBeVisible();
     });
 
-    it("Cloud enables Continue only once the selected provider's key is saved", async () => {
+    it("Cloud keeps Continue disabled until the account is signed in, and says so", async () => {
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      expect(await screen.findByRole("button", { name: "Sign in on yui.app" })).toBeVisible();
+      expect(continueButton()).toBeDisabled();
+      expect(screen.getByText("Sign in to start the trial and continue.")).toBeInTheDocument();
+    });
+
+    it("signing in enables Continue, and the footer says Cloud answers are simulated", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await signInToCloud(user);
+
+      expect(
+        screen.getByText(/Cloud answers are simulated in this build; choose Own key/),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Cloud trial")).toBeInTheDocument();
+      expect(screen.getByText("30 of 30 questions left")).toBeInTheDocument();
+    });
+
+    it("choosing Cloud never changes the saved reasoning provider", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0, reasoningMode: "openai" },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
+        ...FRESH,
+        reasoningMode: "openai",
+      });
+      await signInToCloud(user);
+      await user.click(continueButton());
+      await user.click(continueButton());
+      await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
+      await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
+
+      await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
+      expect(state.settings.reasoningMode).toBe("openai");
+    });
+
+    it("Own key enables Continue only once the selected provider's key is saved", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({
         settings: { hasCompletedOnboarding: false, reasoningMode: "anthropic" },
@@ -136,9 +178,9 @@ describe("SetupWizard", () => {
         reasoningMode: "anthropic",
       });
 
-      await user.click(screen.getByRole("radio", { name: /Connect a provider key/ }));
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       await waitFor(() =>
-        expect(screen.getByText("Finish connecting answers to continue.")).toBeInTheDocument(),
+        expect(screen.getByText("Validate the key to continue.")).toBeInTheDocument(),
       );
       expect(continueButton()).toBeDisabled();
 
@@ -158,7 +200,7 @@ describe("SetupWizard", () => {
       await waitFor(() => expect(continueButton()).toBeDisabled());
     });
 
-    it("This Mac enables Continue as soon as a runnable model is chosen, downloaded or not", async () => {
+    it("Local enables Continue as soon as a runnable model is chosen, downloaded or not", async () => {
       const user = userEvent.setup();
       installFakeApi({
         settings: { hasCompletedOnboarding: false },
@@ -174,7 +216,7 @@ describe("SetupWizard", () => {
       expect(await screen.findByRole("button", { name: "Download" })).toBeInTheDocument();
     });
 
-    it("This Mac shows the local model choice with its size and memory note", async () => {
+    it("Local shows the local model choice with its size and memory note", async () => {
       const user = userEvent.setup();
       installFakeApi({
         settings: { hasCompletedOnboarding: false, reasoningMode: "local-llama" },
@@ -194,13 +236,14 @@ describe("SetupWizard", () => {
       expect(screen.getByText(/5\.7 GB/)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Download" })).toBeInTheDocument();
       expect(screen.getByText(/Confidential profiles always answer on this Mac/)).toBeVisible();
+      expect(screen.getByText(/^Free, no account\./)).toBeInTheDocument();
     });
 
-    it("Cloud covers every provider with its shipped default model", async () => {
+    it("Own key covers every provider with its shipped default model", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-      await user.click(screen.getByRole("radio", { name: /Connect a provider key/ }));
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
 
       const select = screen.getByRole("combobox", { name: "Provider and model" });
       expect(
@@ -219,17 +262,19 @@ describe("SetupWizard", () => {
       ]);
     });
 
-    it("shows one key row for the selected provider, encrypted on this Mac, and swaps it on a switch", async () => {
+    it("shows one key row for the selected provider and swaps it on a switch", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
         reasoningMode: "anthropic",
       });
-      await user.click(screen.getByRole("radio", { name: /Connect a provider key/ }));
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
 
       expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
       expect(screen.queryByTestId("api-key-row-openai")).not.toBeInTheDocument();
-      expect(screen.getByText(/encrypted on this Mac and sent only to Anthropic/)).toBeVisible();
+      expect(
+        screen.getByText(/Stored encrypted on this Mac\. You pay Anthropic directly/),
+      ).toBeVisible();
 
       await user.selectOptions(
         screen.getByRole("combobox", { name: "Provider and model" }),
@@ -238,7 +283,7 @@ describe("SetupWizard", () => {
 
       expect(screen.getByTestId("api-key-row-openai")).toBeInTheDocument();
       expect(screen.queryByTestId("api-key-row-anthropic")).not.toBeInTheDocument();
-      expect(screen.getByText(/sent only to OpenAI/)).toBeVisible();
+      expect(screen.getByText(/You pay OpenAI directly/)).toBeVisible();
     });
 
     it("a passed stage gets a check and stays reachable; later stages are not", async () => {
@@ -248,7 +293,7 @@ describe("SetupWizard", () => {
       await reach(user, "ready");
 
       expect(currentStage()).toContain("Get ready");
-      const access = screen.getByRole("button", { name: /Access/ });
+      const access = screen.getByRole("button", { name: /Answers/ });
       expect(access).toBeEnabled();
       expect(within(access).getByLabelText("Done")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /First conversation/ })).toBeDisabled();
@@ -384,16 +429,40 @@ describe("SetupWizard", () => {
       expect(select).toBeDisabled();
     });
 
-    it("notes the relaunch once Screen & System Audio Recording is granted", async () => {
+    it("shows the relaunch notice only when Screen & System Audio Recording turns granted during setup", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false },
+        permissionStatus: { microphone: "granted", screen: "not-determined" },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "ready");
+      await waitFor(() =>
+        expect(screen.getByTestId("setup-ready-call-audio")).toHaveTextContent("Not allowed yet"),
+      );
+      expect(screen.queryByTestId("setup-relaunch-notice")).not.toBeInTheDocument();
+
+      state.permissionStatus = { ...state.permissionStatus, screen: "granted" };
+      fireEvent(window, new Event("focus"));
+
+      const notice = await screen.findByTestId("setup-relaunch-notice");
+      expect(notice).toHaveTextContent(
+        "macOS needs Yui to relaunch to apply Screen & System Audio Recording",
+      );
+      // No relaunch IPC exists yet: the button says so instead of pretending.
+      expect(within(notice).getByRole("button", { name: "Relaunch now" })).toBeDisabled();
+      expect(notice).toHaveTextContent("Not wired yet");
+    });
+
+    it("shows no relaunch notice when the permission was already granted", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await reach(user, "ready");
 
       await waitFor(() =>
-        expect(screen.getByTestId("setup-ready-call-audio")).toHaveTextContent(
-          /may ask you to reopen Yui/,
-        ),
+        expect(screen.getByTestId("setup-ready-call-audio")).toHaveTextContent("Allowed"),
       );
+      expect(screen.queryByTestId("setup-relaunch-notice")).not.toBeInTheDocument();
     });
 
     it("keeps the screen row pending until the display list answers, then follows the permission", async () => {
@@ -527,7 +596,7 @@ describe("SetupWizard", () => {
         ...FRESH,
         reasoningMode: "anthropic",
       });
-      await user.click(screen.getByRole("radio", { name: /Connect a provider key/ }));
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       await waitFor(() => expect(continueButton()).toBeEnabled());
       await user.click(continueButton());
 
@@ -535,7 +604,7 @@ describe("SetupWizard", () => {
       await waitFor(() => expect(answers).toHaveTextContent("Anthropic key · saved"));
 
       await user.click(within(answers).getByRole("button", { name: "Change" }));
-      expect(currentStage()).toContain("Access");
+      expect(currentStage()).toContain("Answers");
     });
 
     it("reports a local model that is not downloaded as such", async () => {
@@ -555,10 +624,21 @@ describe("SetupWizard", () => {
         ),
       );
     });
+
+    it("reports Cloud answers as simulated, never as live", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await signInToCloud(user);
+      await user.click(continueButton());
+
+      const answers = screen.getByTestId("setup-ready-answers");
+      expect(answers).toHaveTextContent("Cloud · signed in, answers simulated");
+      expect(answers).toHaveTextContent("No Yui Cloud provider exists in this build");
+    });
   });
 
   describe("Stage 3, First conversation", () => {
-    it("needs a name to create a profile, and examples and the template follow the use case", async () => {
+    it("needs a name to create a thread, and examples and the template follow the use case", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await reach(user, "conversation");
@@ -566,10 +646,11 @@ describe("SetupWizard", () => {
       expect(
         screen.getByRole("heading", { name: "What would you like help with?" }),
       ).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Create profile" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Create thread" })).toBeDisabled();
       const card = screen.getByTestId("setup-style-card");
       expect(card).toHaveTextContent("Illustrative");
       expect(card).toHaveTextContent("General");
+      expect(card).toHaveTextContent("no model call");
 
       await user.click(screen.getByRole("button", { name: "Interviews" }));
       expect(screen.getByRole("button", { name: "Interviews" })).toHaveAttribute(
@@ -581,187 +662,199 @@ describe("SetupWizard", () => {
       expect(
         screen.getByLabelText("Is there a conversation you want to keep coming back to?"),
       ).toHaveValue("Hiring loop");
-      expect(screen.getByRole("button", { name: "Create profile" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Create thread" })).toBeEnabled();
+    });
+
+    it("the thread instruction is optional and honest that nothing stores it yet", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "conversation");
 
       expect(
-        screen.queryByLabelText("How should Yui help in this conversation?"),
+        screen.queryByLabelText("How should Yui help in this thread?"),
       ).not.toBeInTheDocument();
-      await user.click(within(card).getByRole("button", { name: "Use this" }));
-      expect(
-        (screen.getByLabelText("How should Yui help in this conversation?") as HTMLTextAreaElement)
-          .value,
-      ).toContain("structured interview");
-    });
-
-    it("Skip for now writes the defaults and the setup version in one update, creates nothing, and closes", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-      });
-      const update = vi.spyOn(window.api.settings, "update");
-      const onClose = vi.fn();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
-
-      await user.click(screen.getByRole("radio", { name: /Answers on this Mac/ }));
-      await user.click(continueButton());
-      const mic = await screen.findByRole("combobox", { name: "Microphone" });
-      await waitFor(() => expect(within(mic).getAllByRole("option")).toHaveLength(3));
-      await user.selectOptions(mic, "usb-mic-1");
-      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "both");
-      await user.click(continueButton());
-      expect(update).not.toHaveBeenCalled();
-
-      await user.click(screen.getByRole("button", { name: "Skip for now" }));
-
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(update).toHaveBeenCalledTimes(1);
-      expect(update).toHaveBeenCalledWith({
-        audioMode: "both",
-        transcriptionMode: "local-parakeet",
-        reasoningMode: "local-llama",
-        localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
-        microphoneDeviceId: "usb-mic-1",
-        setupVersion: CURRENT_SETUP_VERSION,
-        hasCompletedOnboarding: true,
-      });
-      expect(state.settings.setupVersion).toBe(CURRENT_SETUP_VERSION);
-      expect(Object.keys(state.profiles)).toHaveLength(0);
-      expect(useSetupHandoff.getState().pending).toBeNull();
-    });
-
-    it("Create profile saves once, then creates the profile with its instructions and hands it to Home", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-      });
-      const update = vi.spyOn(window.api.settings, "update");
-      const onClose = vi.fn();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
-      await reach(user, "conversation");
-
-      await user.type(
-        screen.getByLabelText("Is there a conversation you want to keep coming back to?"),
-        "Weekly with Tom",
-      );
       await user.click(
-        screen.getByRole("button", { name: /How should Yui help in this conversation/ }),
+        screen.getByRole("button", { name: /How should Yui help in this thread\?/ }),
       );
-      await user.type(
-        screen.getByLabelText("How should Yui help in this conversation?"),
-        "Tom runs ops.",
-      );
-      await user.click(screen.getByRole("button", { name: "Create profile" }));
 
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(update).toHaveBeenCalledTimes(1);
-      const profiles = Object.values(state.profiles);
-      expect(profiles).toHaveLength(1);
-      expect(profiles[0]!.document.name).toBe("Weekly with Tom");
-      expect(profiles[0]!.document.instructions).toBe("Tom runs ops.");
-      expect(useSetupHandoff.getState().pending).toEqual({
-        kind: "profile",
-        slug: profiles[0]!.document.slug,
-      });
+      expect(screen.getByLabelText("How should Yui help in this thread?")).toBeVisible();
+      expect(screen.getByText(/Not saved in this build/)).toBeVisible();
     });
 
-    it("keeps the wizard open and says so when the profile cannot be created", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-        profiles: [{ name: "Weekly with Tom" }],
-      });
-      const onClose = vi.fn();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
-      await reach(user, "conversation");
-
-      await user.type(
-        screen.getByLabelText("Is there a conversation you want to keep coming back to?"),
-        "Weekly with Tom",
-      );
-      await user.click(screen.getByRole("button", { name: "Create profile" }));
-
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        /settings were saved, but the profile could not be created/,
-      );
-      expect(onClose).not.toHaveBeenCalled();
-      expect(state.settings.setupVersion).toBe(CURRENT_SETUP_VERSION);
-      expect(useSetupHandoff.getState().pending).toBeNull();
-    });
-
-    it("keeps the wizard open with the reason when saving the setup fails", async () => {
-      const user = userEvent.setup();
-      installFakeApi({ settings: { hasCompletedOnboarding: false, setupVersion: 0 } });
-      vi.spyOn(window.api.settings, "update").mockRejectedValue(new Error("disk is full"));
-      const onClose = vi.fn();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
-      await reach(user, "conversation");
-
-      await user.click(screen.getByRole("button", { name: "Start with a quick call" }));
-
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Your setup could not be saved: disk is full",
-      );
-      expect(onClose).not.toHaveBeenCalled();
-      expect(useSetupHandoff.getState().pending).toBeNull();
-      expect(screen.getByRole("button", { name: "Start with a quick call" })).toBeEnabled();
-    });
-
-    it("Start with a quick call saves once and hands the quick call to Home", async () => {
+    it("Create thread calls meetings.create with the trimmed name, once, and writes no settings", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({
         settings: { hasCompletedOnboarding: false, setupVersion: 0 },
       });
       const update = vi.spyOn(window.api.settings, "update");
-      const onClose = vi.fn();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
-      await reach(user, "conversation");
-
-      await user.click(screen.getByRole("button", { name: "Start with a quick call" }));
-
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(update).toHaveBeenCalledTimes(1);
-      expect(Object.keys(state.profiles)).toHaveLength(0);
-      expect(useSetupHandoff.getState().pending).toEqual({ kind: "quick" });
-    });
-  });
-
-  describe("Leaving to Home", () => {
-    it("Create profile leaves Home with the new profile selected, not the first existing one", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-        permissionStatus: { microphone: "granted", screen: "granted" },
-        profiles: [{ name: "Acme" }],
-      });
-      renderWithProviders(<App surface="main" />, FRESH);
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await reach(user, "conversation");
 
       await user.type(
         screen.getByLabelText("Is there a conversation you want to keep coming back to?"),
-        "Weekly with Tom",
+        "  Weekly with Ana ",
       );
-      await user.click(screen.getByRole("button", { name: "Create profile" }));
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
 
-      await waitFor(() => expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument());
-      await user.click(await screen.findByRole("button", { name: "Start session" }));
-      await waitFor(() => expect(state.sessionStarts).toHaveLength(1));
-      expect(state.sessionStarts[0]?.profileSlug).toBe("weekly-with-tom");
+      await waitFor(() => expect(state.createMeetingCalls).toEqual(["Weekly with Ana"]));
+      expect(await screen.findByTestId("setup-thread-created")).toHaveTextContent(
+        "Thread “Weekly with Ana” created",
+      );
+      expect(screen.getByRole("button", { name: "Thread created" })).toBeDisabled();
+      expect(state.meetings.map((meeting) => meeting.name)).toEqual(["Weekly with Ana"]);
+      expect(update).not.toHaveBeenCalled();
     });
 
-    it("Start with a quick call leaves Home with the quick call selected", async () => {
+    it("keeps the stage open and says so when the thread cannot be created", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { hasCompletedOnboarding: false } });
+      vi.spyOn(window.api.meetings, "create").mockRejectedValue(new Error("disk full"));
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "conversation");
+
+      await user.click(screen.getByRole("button", { name: "Weekly with Ana" }));
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The thread could not be created: disk full",
+      );
+      expect(screen.getByRole("button", { name: "Create thread" })).toBeEnabled();
+      expect(state.meetings).toEqual([]);
+    });
+
+    it("Skip personalisation opens the practice call and creates nothing", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { hasCompletedOnboarding: false } });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "conversation");
+
+      await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
+
+      expect(screen.getByTestId("setup-practice")).toBeInTheDocument();
+      expect(state.createMeetingCalls).toEqual([]);
+    });
+
+    it("warns when the first call is not ready, and the fix goes back to Get ready", async () => {
       const user = userEvent.setup();
       installFakeApi({
         settings: { hasCompletedOnboarding: false, setupVersion: 0 },
         permissionStatus: { microphone: "granted", screen: "granted" },
-        profiles: [{ name: "Acme" }],
+        transcriptionEngines: [{ mode: "local-parakeet", installed: false }],
+        transcriptionModelDownloadOutcome: { status: "failed", message: "offline" },
       });
-      renderWithProviders(<App surface="main" />, FRESH);
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await reach(user, "conversation");
 
-      await user.click(screen.getByRole("button", { name: "Start with a quick call" }));
+      const blocker = await screen.findByTestId("setup-first-call-blocker");
+      expect(blocker).toHaveTextContent("On-device transcription is not ready yet.");
+      expect(blocker).toHaveTextContent("Creating the thread works now");
+      // The warning never blocks the stage's own actions.
+      expect(screen.getByRole("button", { name: "Try a practice call" })).toBeEnabled();
 
-      await waitFor(() => expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument());
-      expect(await screen.findByRole("button", { name: "Start quick call" })).toBeInTheDocument();
+      await user.click(within(blocker).getByRole("button", { name: "Fix in Get ready" }));
+      expect(currentStage()).toContain("Get ready");
+    });
+
+    it("shows no warning once everything is ready and answers are live", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "conversation");
+
+      await waitFor(() => expect(screen.getByTestId("setup-style-card")).toBeInTheDocument());
+      expect(screen.queryByTestId("setup-first-call-blocker")).not.toBeInTheDocument();
+    });
+
+    it("tells a Cloud choice that its answers are simulated, pointing at Answers", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await signInToCloud(user);
+      await user.click(continueButton());
+      await user.click(continueButton());
+
+      const blocker = await screen.findByTestId("setup-first-call-blocker");
+      expect(blocker).toHaveTextContent("Cloud answers are simulated in this build");
+      await user.click(within(blocker).getByRole("button", { name: "Fix in Answers" }));
+      expect(currentStage()).toContain("Answers");
+    });
+  });
+
+  describe("Practice call and finishing", () => {
+    it("Skip, go to Home saves the defaults and the setup version in one update, then closes", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+      });
+      const update = vi.spyOn(window.api.settings, "update");
+      const onClose = vi.fn();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
+      await reach(user, "conversation");
+      await user.click(screen.getByRole("button", { name: "Try a practice call" }));
+      expect(update).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(state.settings.setupVersion).toBe(CURRENT_SETUP_VERSION);
+      expect(state.settings.hasCompletedOnboarding).toBe(true);
+      expect(state.settings.reasoningMode).toBe("local-llama");
+    });
+
+    it("plays the scripted call to the canned answer, then Go to Home finishes", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+      });
+      const onClose = vi.fn();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
+      await reach(user, "conversation");
+      await user.click(screen.getByRole("button", { name: "Try a practice call" }));
+      expect(screen.getByText("Simulated · scripted in this build")).toBeVisible();
+
+      await user.click(screen.getByRole("button", { name: "Play" }));
+
+      const answer = await screen.findByTestId(
+        "setup-practice-answer",
+        {},
+        { timeout: PRACTICE_TIMING.answeredAt + 3000 },
+      );
+      expect(answer).toHaveTextContent("Use an idempotency key per payment attempt");
+      // Local was chosen: no account is involved and no trial question is spent.
+      expect(state.accountCalls).toEqual([]);
+
+      await user.click(screen.getByRole("button", { name: "Go to Home" }));
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(state.settings.setupVersion).toBe(CURRENT_SETUP_VERSION);
+    }, 15_000);
+
+    it("Back from the practice call returns to the stages without saving", async () => {
+      const user = userEvent.setup();
+      const update = vi.spyOn(window.api.settings, "update");
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "conversation");
+      await user.click(screen.getByRole("button", { name: "Try a practice call" }));
+
+      await user.click(screen.getByRole("button", { name: "Back to setup" }));
+
+      expect(currentStage()).toContain("First conversation");
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it("keeps the practice call open with the reason when saving the setup fails", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ settings: { hasCompletedOnboarding: false, setupVersion: 0 } });
+      vi.spyOn(window.api.settings, "update").mockRejectedValue(new Error("disk full"));
+      const onClose = vi.fn();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
+      await reach(user, "conversation");
+      await user.click(screen.getByRole("button", { name: "Try a practice call" }));
+
+      await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Your setup could not be saved: disk full",
+      );
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 
@@ -794,7 +887,7 @@ describe("SetupWizard", () => {
       const nav = screen.getByRole("navigation", { name: "Setup stages" });
       expect(nav).toHaveTextContent("Setup again");
       expect(nav).toHaveTextContent("Your current settings stay until you finish.");
-      expect(screen.getByRole("radio", { name: /Answers on this Mac/ })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /^Local/ })).toBeChecked();
       expect(screen.queryByRole("button", { name: "Set up later" })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /First conversation/ }));
@@ -829,7 +922,7 @@ describe("SetupWizard", () => {
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />);
 
       await waitFor(() =>
-        expect(screen.getByText("Finish connecting answers to continue.")).toBeInTheDocument(),
+        expect(screen.getByText("Validate the key to continue.")).toBeInTheDocument(),
       );
       expect(continueButton()).toBeDisabled();
       await user.click(screen.getByRole("button", { name: "Keep as is" }));
@@ -839,36 +932,12 @@ describe("SetupWizard", () => {
   });
 
   describe("Onboarding v2 copy and flow", () => {
-    it("does not show simulated-service copy on any stage", async () => {
-      const user = userEvent.setup();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-      const forbidden =
-        /simulated|sample (workspace|data)|Yui plan|handle AI setup|Activate access|Recommended|plan activation|Demo:/i;
-      const dialog = screen.getByTestId("setup-wizard");
-
-      expect(dialog).not.toHaveTextContent(forbidden);
-      await chooseThisMac(user);
-      await user.click(continueButton());
-      expect(dialog).not.toHaveTextContent(forbidden);
-      await user.click(continueButton());
-      expect(dialog).not.toHaveTextContent(forbidden);
-    });
-
-    it("offers the two ways to connect answers in the prototype's order and words", () => {
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-
-      const radios = screen.getAllByRole("radio");
-      expect(radios).toHaveLength(2);
-      expect(radios[0]).toHaveAccessibleName(/Connect a provider key.*Gemini, OpenAI or Anthropic/);
-      expect(radios[1]).toHaveAccessibleName(/Answers on this Mac.*Nothing leaves your Mac/);
-    });
-
     it("says nothing needs connecting for local answers, instead of asking for a key", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await chooseThisMac(user);
 
-      expect(screen.getByText(/^Nothing to connect\./)).toBeInTheDocument();
+      expect(screen.getByText(/^Free, no account\./)).toBeInTheDocument();
       expect(screen.queryByLabelText("Provider and model")).not.toBeInTheDocument();
     });
 
@@ -897,36 +966,6 @@ describe("SetupWizard", () => {
       expect(screen.getByTestId("setup-ready-call-audio")).toHaveTextContent(
         "Without it Yui hears only you.",
       );
-    });
-
-    it("warns on the last stage when the first call is not ready, and the fix goes back to Get ready", async () => {
-      const user = userEvent.setup();
-      installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
-        permissionStatus: { microphone: "granted", screen: "granted" },
-        transcriptionEngines: [{ mode: "local-parakeet", installed: false }],
-        transcriptionModelDownloadOutcome: { status: "failed", message: "offline" },
-      });
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-      await reach(user, "conversation");
-
-      const blocker = await screen.findByTestId("setup-first-call-blocker");
-      expect(blocker).toHaveTextContent("On-device transcription is not ready yet.");
-      expect(blocker).toHaveTextContent("Creating a profile works now");
-      // The warning never blocks the stage's own actions.
-      expect(screen.getByRole("button", { name: "Start with a quick call" })).toBeEnabled();
-
-      await user.click(within(blocker).getByRole("button", { name: "Fix in Get ready" }));
-      expect(currentStage()).toContain("Get ready");
-    });
-
-    it("shows no warning on the last stage once everything is ready", async () => {
-      const user = userEvent.setup();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-      await reach(user, "conversation");
-
-      await waitFor(() => expect(screen.getByTestId("setup-style-card")).toBeInTheDocument());
-      expect(screen.queryByTestId("setup-first-call-blocker")).not.toBeInTheDocument();
     });
   });
 
@@ -983,8 +1022,6 @@ describe("SetupWizard", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
 
-    expect(
-      screen.getByRole("heading", { name: "How would you like to use Yui?" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Where should answers run?" })).toBeInTheDocument();
   });
 });

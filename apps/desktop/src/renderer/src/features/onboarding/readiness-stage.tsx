@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AudioLines, Bot, Captions, Mic, Monitor, type LucideIcon } from "lucide-react";
+import { AudioLines, Bot, Captions, Mic, Monitor, RefreshCw, type LucideIcon } from "lucide-react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import {
   AUDIO_MODES,
   TRANSCRIPTION_OPTIONS,
+  type AccountSnapshot,
   type AudioMode,
   type PermissionKind,
   type PermissionState,
@@ -57,10 +58,11 @@ export interface ReadinessStageProps {
   onAudioMode: (mode: AudioMode) => void;
   onMicrophone: (deviceId: string | null) => void;
   where: AnswersWhere | null;
-  cloudMode: CloudMode;
+  ownProvider: CloudMode;
   localModelId: string;
-  /** The selected provider's stored key, read live; `null` while it is read. */
-  cloudKeySaved: boolean | null;
+  /** The selected own-key provider's stored key, read live; `null` while it is read. */
+  ownKeySaved: boolean | null;
+  account: AccountSnapshot | null;
   onChangeAnswers: () => void;
 }
 
@@ -83,6 +85,7 @@ export function ReadinessStage(props: ReadinessStageProps) {
         <TranscriptionRow engines={props.engines} />
         <AnswersRow {...props} />
       </ul>
+      <RelaunchNotice owed={props.permissions.screenRelaunchOwed} />
       <p className={styles.note}>{t("onboarding.readyDataNote")}</p>
     </>
   );
@@ -323,10 +326,6 @@ function CallAudioRow({ permissions, audioMode, onAudioMode }: ReadinessStagePro
       note={t(status === "denied" ? "onboarding.callNoteDenied" : "onboarding.callNote")}
       actions={<PermissionActions kind="screen" status={status} permissions={permissions} />}
     >
-      {/* macOS applies Screen & System Audio Recording on the next launch. */}
-      {status === "granted" && (
-        <p className={styles.itemNote}>{t("onboarding.permissionsRestart")}</p>
-      )}
       <label className={styles.rowControl}>
         <span className={styles.fieldLabel}>{t("onboarding.audioListenLabel")}</span>
         <Select
@@ -342,6 +341,32 @@ function CallAudioRow({ permissions, audioMode, onAudioMode }: ReadinessStagePro
         </Select>
       </label>
     </ReadyRow>
+  );
+}
+
+/**
+ * macOS applies Screen & System Audio Recording only after Yui relaunches. The
+ * notice appears when the grant is seen to change during this setup (not when
+ * it was already there; `usePermissionStatuses` tracks that), because that is
+ * the moment the relaunch is owed.
+ * There is no relaunch IPC yet, so "Relaunch now" is disabled and says so:
+ * the person quits and reopens Yui themselves (design: simulated).
+ */
+function RelaunchNotice({ owed }: { owed: boolean }) {
+  const t = useTranslations();
+  if (!owed) return null;
+  return (
+    <div className={styles.relaunch} role="status" data-testid="setup-relaunch-notice">
+      <RefreshCw size={16} aria-hidden="true" />
+      <div className={styles.grow}>
+        <div className={styles.itemTitle}>{t("onboarding.relaunchTitle")}</div>
+        <p className={styles.itemNote}>{t("onboarding.relaunchBody")}</p>
+      </div>
+      <Button type="button" variant="primary" disabled>
+        {t("onboarding.relaunchNow")}
+      </Button>
+      <span className={styles.illustrative}>{t("onboarding.relaunchSimulated")}</span>
+    </div>
   );
 }
 
@@ -465,12 +490,13 @@ function TranscriptionRow({ engines }: { engines: TranscriptionEngines }) {
   );
 }
 
-/** Stage 1's outcome, live: the stored key for the chosen provider, or the chosen local model's own state. */
+/** Stage 1's outcome, live: the account for Cloud, the stored key for own key, or the chosen local model's own state. */
 function AnswersRow({
   where,
-  cloudMode,
+  ownProvider,
   localModelId,
-  cloudKeySaved,
+  ownKeySaved,
+  account,
   onChangeAnswers,
 }: ReadinessStageProps) {
   const t = useTranslations();
@@ -480,12 +506,21 @@ function AnswersRow({
   let state: { tone: Tone; text: string };
   let note = "";
   if (where === "cloud") {
-    const provider = cloudProvider(cloudMode);
+    const status = account?.state.status;
+    note = t("onboarding.answersCloudSimulatedNote");
+    state =
+      account === null
+        ? { tone: "pending", text: t("onboarding.checkingStatus") }
+        : status === "signed-in"
+          ? { tone: "warn", text: t("onboarding.answersCloudSignedIn") }
+          : { tone: "warn", text: t("onboarding.answersCloudSignedOut") };
+  } else if (where === "own-key") {
+    const provider = cloudProvider(ownProvider);
     note = provider.model;
     state =
-      cloudKeySaved === null
+      ownKeySaved === null
         ? { tone: "pending", text: t("onboarding.checkingStatus") }
-        : cloudKeySaved
+        : ownKeySaved
           ? { tone: "ok", text: t("onboarding.answersKeySaved", { provider: provider.company }) }
           : {
               tone: "warn",

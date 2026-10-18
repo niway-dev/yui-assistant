@@ -1,0 +1,162 @@
+/*
+ * The Cloud card's sign-in panel. Theme tokens only, like the wizard's own
+ * stylesheet; status colours are the light hues that read on the dark ground.
+ */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--ov-line);
+  border-radius: var(--radius-card);
+  background: var(--ov-plane);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0.125rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dot {
+  flex: none;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+
+.dot[data-tone="warn"] {
+  background: var(--status-warn);
+}
+
+.spinner {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--ov-line);
+  border-top-color: var(--ov-accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+.clock {
+  flex: none;
+  color: var(--status-warn);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.codeRow {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.code {
+  flex: 1;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--ov-line);
+  border-radius: var(--radius-card);
+  background: var(--ov-quiet);
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--ov-quiet);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.planLine {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.1875rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.badge {
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--status-success-quiet);
+  color: var(--status-success);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+.ok {
+  display: flex;
+  color: var(--status-success);
+}
+
+.offline {
+  display: flex;
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.error {
+  margin: 0;
+  color: var(--status-warn);
+  font-size: 0.8125rem;
+}
+
+.simulated {
+  align-self: flex-start;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--status-warn-quiet);
+  color: var(--status-warn);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
