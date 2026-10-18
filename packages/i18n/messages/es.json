@@ -571,7 +571,14 @@
     "deleteThreadBody": "Las llamadas se quedan, en Sin hilo.",
     "deleteThreadConfirm": "Eliminar hilo",
     "threadEmpty": "Este hilo todavía no tiene llamadas. Agrega llamadas desde Sin hilo.",
-    "threadFooter": "Los hilos agrupan llamadas. Yui todavía no los usa como memoria."
+    "threadFooter": "Los hilos agrupan llamadas. Yui todavía no los usa como memoria.",
+    "copySummaries": "Copiar resúmenes",
+    "copyWithTranscripts": "Copiar con transcripciones",
+    "copyNoSummary": "Esta llamada no tiene resumen.",
+    "copyNoTranscript": "Sin transcripción.",
+    "summarizeAgain": "Resumir de nuevo",
+    "summarizeMissing": "Resumir pendientes ({count})",
+    "summarizeMissingRunning": "Resumiendo {current} de {total}…"
   },
   "home": {
     "title": "Inicia una sesión",

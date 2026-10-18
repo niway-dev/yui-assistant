@@ -277,6 +277,8 @@ const api: DesktopApi = {
     generateDigest: (sessionId: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionGenerateDigest, sessionId),
     redigestFailed: () => ipcRenderer.invoke(IPC_CHANNELS.sessionRedigestFailed),
+    resummarize: (sessionIds: string[]) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionResummarize, sessionIds),
     onChanged: (listener: (session: CurrentSession | null) => void) => {
       const handler = (_event: unknown, session: CurrentSession | null): void => listener(session);
       ipcRenderer.on(IPC_CHANNELS.sessionChanged, handler);

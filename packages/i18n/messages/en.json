@@ -571,7 +571,14 @@
     "deleteThreadBody": "The calls stay, in Not in a thread.",
     "deleteThreadConfirm": "Delete thread",
     "threadEmpty": "No calls in this thread yet. Add calls from Not in a thread.",
-    "threadFooter": "Threads group calls. Yui does not use them as memory yet."
+    "threadFooter": "Threads group calls. Yui does not use them as memory yet.",
+    "copySummaries": "Copy summaries",
+    "copyWithTranscripts": "Copy with transcripts",
+    "copyNoSummary": "No summary for this call.",
+    "copyNoTranscript": "No transcript.",
+    "summarizeAgain": "Summarize again",
+    "summarizeMissing": "Summarize missing ({count})",
+    "summarizeMissingRunning": "Summarizing {current} of {total}…"
   },
   "home": {
     "title": "Start a session",

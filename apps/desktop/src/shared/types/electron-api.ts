@@ -336,6 +336,8 @@ export interface DesktopApi {
     generateDigest(sessionId: string): Promise<void>;
     /** Re-digests every session `digestAwaitsRetry` selects, one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */
     redigestFailed(): Promise<RedigestFailedResult>;
+    /** "Summarize again" / "Summarize missing": re-summarizes the named calls that need it (awaiting retry, or complete with no summary file), one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */
+    resummarize(sessionIds: string[]): Promise<RedigestFailedResult>;
     /** main -> all windows: the current session changed (started or closed) — the session window's provider follows it without a remount. */
     onChanged(listener: (session: CurrentSession | null) => void): () => void;
     /** Puts the calls in a thread, or in none when `meetingSlug` is `null`. Rejects an unknown call or thread; nothing is changed then. */

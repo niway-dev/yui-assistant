@@ -10,7 +10,7 @@ import { formatSessionDate, sessionMinutes } from "@renderer/features/home/sessi
  */
 export function useCallText(
   profiles: readonly ProfileSummaryDto[],
-): (call: SessionSummary) => { label: string; meta: string } {
+): (call: SessionSummary) => { label: string; meta: string; profile: string } {
   const t = useTranslations();
   const locale = useLocale();
   const names = new Map(profiles.map((profile) => [profile.slug, profile.name]));
@@ -31,6 +31,7 @@ export function useCallText(
         time: time.format(new Date(call.startedAt)),
       }),
       meta: t("history.callMeta", { duration, profile }),
+      profile,
     };
   };
 }

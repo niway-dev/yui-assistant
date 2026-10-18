@@ -1,6 +1,6 @@
 ---
 title: Ending a session
-description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History by thread, deleting calls and the retry controls — and how the app returns to Home.
+description: What happens from "End session" to the saved record — the confirmation, the 3-second flush, the session folder on disk, the background digest with its attempt cap and refusals, the "Session ended" card, History by thread, copying a thread, deleting calls and the retry and summarize controls — and how the app returns to Home.
 ---
 
 Ending is the one rail action that cannot be undone, so it asks first; closing
@@ -176,12 +176,46 @@ place (see below).
 thread…"**, which confirms ("Delete this thread? The calls stay, in Not in a
 thread.") and then calls `meetings:delete`: only the thread folder goes, every
 call is kept and returns to "Not in a thread". Calls are **oldest first**, so
-the thread reads in order. Each card shows its **Summary inline, without
+the thread reads in order. The header also has the thread's export and
+summary actions, described just below. Each card shows its **Summary inline, without
 expanding**; expanding it shows the **Transcript**. Each card has **"Remove from
 thread"** (`session:assign-meeting` with `null` for that call). An empty thread
 says "No calls in this thread yet. Add calls from Not in a thread." The footer,
 small and muted, reads "Threads group calls. Yui does not use them as memory
 yet."
+
+**Copy thread.** Two ghost buttons in the thread header, **"Copy summaries"**
+and **"Copy with transcripts"**, put one Markdown document on the clipboard
+(`thread-document.ts`, `buildThreadDocument`) and read "Copied" for two
+seconds; both are disabled while the document is built (it reads each call's
+`session:get-digest`, and `session:get-events` for the transcripts version, on
+click). Only this thread's calls are included, oldest first:
+
+```markdown
+# <thread name>
+
+## <date> · <time> · <profile name>
+
+<the call's summary, or "_No summary for this call._">
+```
+
+"Copy with transcripts" adds, under each summary, `### Transcript` and the same
+plain text "Copy transcript" produces (or `_No transcript._`).
+
+**Summarize again / Summarize missing.** A call whose digest is `complete` but
+has no `digest.md` (summarized before per-call summaries were kept) shows
+**"Summarize again"** in its Summary section instead of a dead end. In the
+thread header, **"Summarize missing (\{n\})"** appears when \{n\} > 0: the
+thread's calls that are `failed`, pending-with-error, or `complete` without a
+`digest.md`. Both call `session:resummarize` with the call ids; main validates
+them and `SessionManager.resummarize` queues those that still need it on the
+same **sequential** runner as "Retry all N failed summaries", so only one model
+call is in flight at a time, and returns the queued ids at once. A `complete`
+digest with no file is reset to a fresh attempt cycle right before its own run;
+one that has its `digest.md` is never reset or re-run. While it runs the button
+reads "Summarizing \{current\} of \{total\}…" until each digest reports back via
+`digest-finished`. Summarizing again appends the new entry to the profile's
+`history.md` like any digest; it gives threads no memory.
 
 Calls are named by when they happened ("\{date\} · \{time\}" — no "Call N", which
 would suggest one numbered story), with a digest badge:
@@ -231,9 +265,7 @@ button is how a call's words leave the app.
 Not in History today: thread memory (Yui does not read or write anything from
 a thread), session notes, starting a call inside a thread, open commitments,
 decisions, proposals, preparation for the next call, call rename, search and a
-file export. **Copy thread** and **Summarize missing** (re-summarizing calls
-that predate per-call summaries) are planned in the next PR of the same plan
-and are not built yet. Threads in v0 are ADR-0050; the full design is in
+file export. Threads in v0 are ADR-0050; the full design is in
 `docs/specs/2026-10-16-profiles-threads-and-session-launch.md`.
 
 ## Back to Home

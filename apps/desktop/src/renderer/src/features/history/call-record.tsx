@@ -75,11 +75,13 @@ export function CallRecord({
   actionKey,
   busy,
   onGenerateDigest,
+  onSummarizeAgain,
 }: {
   call: SessionSummary;
   actionKey: ReturnType<typeof digestActionKey>;
   busy: boolean;
   onGenerateDigest: () => void;
+  onSummarizeAgain: () => void;
 }) {
   return (
     <div className={styles.callBody}>
@@ -88,6 +90,7 @@ export function CallRecord({
         actionKey={actionKey}
         busy={busy}
         onGenerateDigest={onGenerateDigest}
+        onSummarizeAgain={onSummarizeAgain}
       />
       <TranscriptSection call={call} />
     </div>
@@ -165,14 +168,19 @@ export function SummarySection({
   actionKey,
   busy,
   onGenerateDigest,
+  onSummarizeAgain,
 }: {
   call: SessionSummary;
   actionKey: ReturnType<typeof digestActionKey>;
   busy: boolean;
   onGenerateDigest: () => void;
+  onSummarizeAgain: () => void;
 }) {
   const t = useTranslations();
   const { text, loading } = useSessionDigest(call.sessionId, call.digest.status);
+  // Summarized before per-call summaries were kept: nothing on disk to show,
+  // so the way forward is a fresh summary, not a dead-end note.
+  const canSummarizeAgain = call.digest.status === "complete" && !loading && !text;
   const failed = digestAwaitsRetry(call.digest) || call.digest.status === "failed";
   const title = failed ? t("history.summaryFailedTitle") : t("history.summaryTitle");
 
@@ -205,6 +213,11 @@ export function SummarySection({
         {actionKey && (
           <Button type="button" variant="secondary" disabled={busy} onClick={onGenerateDigest}>
             {t(actionKey)}
+          </Button>
+        )}
+        {canSummarizeAgain && (
+          <Button type="button" variant="secondary" disabled={busy} onClick={onSummarizeAgain}>
+            {t("history.summarizeAgain")}
           </Button>
         )}
       </div>

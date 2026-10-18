@@ -643,3 +643,122 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     expect(screen.queryByText(/last attempt failed/i)).not.toBeInTheDocument();
   });
 });
+
+describe("HistoryPage — copy a thread and summarize older calls", () => {
+  const OTHER: MeetingDto = { slug: "other", name: "Other thread", createdAt: 2 };
+  const inWeekly = (id: string, at: number, extra: Partial<SessionSummary> = {}) =>
+    call(id, at, 20, { meetingSlug: "weekly", ...extra });
+
+  it("F6: Copy summaries writes one markdown document of this thread's calls, oldest first, with a placeholder for a call without a summary", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    installFakeApi({
+      meetings: [WEEKLY, OTHER],
+      sessionHistory: [
+        inWeekly("late", 2 * 3_600_000),
+        inWeekly("early", 0),
+        call("elsewhere", 1_000, 20, { meetingSlug: "other" }),
+        call("loose", 2_000, 20),
+      ],
+      sessionDigestBySessionId: {
+        early: "Early summary text.",
+        elsewhere: "SECRET from another thread.",
+        loose: "SECRET from no thread.",
+      },
+    });
+    renderWithProviders(<HistoryPage initialSessionId="early" />);
+
+    await user.click(await screen.findByRole("button", { name: "Copy summaries" }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const text = writeText.mock.calls[0]![0];
+    expect(text.startsWith("# Weekly sync\n\n## ")).toBe(true);
+    expect(text).toContain("Early summary text.");
+    expect(text).toContain("_No summary for this call._");
+    expect(text.indexOf("Early summary text.")).toBeLessThan(
+      text.indexOf("_No summary for this call._"),
+    );
+    expect(text.match(/^## /gm)).toHaveLength(2);
+    expect(text).not.toContain("SECRET");
+    expect(text).not.toContain("### Transcript");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("F6: Copy with transcripts adds each call's transcript under its summary", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    installFakeApi({
+      meetings: [WEEKLY],
+      sessionHistory: [inWeekly("a", 0), inWeekly("b", 3_600_000)],
+      sessionDigestBySessionId: { a: "Summary A.", b: "Summary B." },
+      sessionEventsBySessionId: {
+        a: [{ t: 1, kind: "speech", speaker: "them", text: "words from A" }],
+      },
+    });
+    renderWithProviders(<HistoryPage initialSessionId="a" />);
+
+    await user.click(await screen.findByRole("button", { name: "Copy with transcripts" }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const text = writeText.mock.calls[0]![0];
+    const a = text.indexOf("Summary A.");
+    expect(text.indexOf("### Transcript", a)).toBeGreaterThan(a);
+    expect(text.indexOf("Them: words from A")).toBeGreaterThan(a);
+    expect(text.indexOf("Them: words from A")).toBeLessThan(text.indexOf("Summary B."));
+    expect(text).toContain("_No transcript._");
+  });
+
+  it("offers Summarize again only on a complete call with no summary file, and queues that call", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      meetings: [WEEKLY],
+      sessionHistory: [inWeekly("old", 0), inWeekly("kept", 3_600_000)],
+      sessionDigestBySessionId: { kept: "A kept summary." },
+    });
+    renderWithProviders(<HistoryPage initialSessionId="old" />);
+
+    await screen.findByText("A kept summary.");
+    const again = await screen.findAllByRole("button", { name: "Summarize again" });
+    expect(again).toHaveLength(1);
+    await user.click(again[0]!);
+    await waitFor(() => expect(state.resummarizeCalls).toEqual([["old"]]));
+  });
+
+  it("Summarize missing shows how many calls need it and queues exactly those", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      meetings: [WEEKLY],
+      sessionHistory: [
+        inWeekly("old", 0),
+        inWeekly("kept", 3_600_000),
+        inWeekly("bad", 7_200_000, { digest: { status: "failed", attempts: 3, lastError: "x" } }),
+        // Not in this thread: never counted or queued.
+        call("elsewhere", 10_000, 20, {
+          digest: { status: "failed", attempts: 3, lastError: "x" },
+        }),
+      ],
+      sessionDigestBySessionId: { kept: "A kept summary." },
+    });
+    renderWithProviders(<HistoryPage initialSessionId="old" />);
+
+    const button = await screen.findByRole("button", { name: "Summarize missing (2)" });
+    await user.click(button);
+
+    await waitFor(() => expect(state.resummarizeCalls).toEqual([["old", "bad"]]));
+    expect(await screen.findByRole("button", { name: "Summarizing 1 of 2…" })).toBeDisabled();
+  });
+
+  it("shows no Summarize missing when every call has its summary", async () => {
+    installFakeApi({
+      meetings: [WEEKLY],
+      sessionHistory: [inWeekly("kept", 0)],
+      sessionDigestBySessionId: { kept: "A kept summary." },
+    });
+    renderWithProviders(<HistoryPage initialSessionId="kept" />);
+
+    await screen.findByText("A kept summary.");
+    expect(screen.queryByRole("button", { name: /summarize missing/i })).not.toBeInTheDocument();
+  });
+});

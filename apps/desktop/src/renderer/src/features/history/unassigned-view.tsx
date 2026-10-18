@@ -176,6 +176,7 @@ export function UnassignedView({
                       actionKey={digestActionKey(call.digest)}
                       busy={callProps.busy(call.sessionId)}
                       onGenerateDigest={() => callProps.onGenerateDigest(call.sessionId)}
+                      onSummarizeAgain={() => callProps.onResummarize([call.sessionId])}
                     />
                   )}
                 </div>

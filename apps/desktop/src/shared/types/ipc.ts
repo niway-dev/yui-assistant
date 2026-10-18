@@ -190,6 +190,8 @@ export const IPC_CHANNELS = {
   sessionGenerateDigest: "session:generate-digest",
   /** The bulk counterpart: every session whose digest awaits a retry (`digestAwaitsRetry`) is re-digested one after another. Returns instantly with the ids queued; each outcome arrives via `session:digest-finished`. */
   sessionRedigestFailed: "session:redigest-failed",
+  /** Re-summarizes the named calls that need it (a digest awaiting retry, or `complete` with no `digest.md`), one after another on the same runner as `session:redigest-failed`. Returns instantly with the ids queued; outcomes arrive via `session:digest-finished`. */
+  sessionResummarize: "session:resummarize",
   /** Moves calls into a thread (`meetingSlug`) or out of every thread (`null`). A call belongs to at most one thread. */
   sessionAssignMeeting: "session:assign-meeting",
   /** Deletes the given stored calls for good. Refuses the whole batch if any is the active session. The renderer confirms first. */

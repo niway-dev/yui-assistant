@@ -371,6 +371,8 @@ export function installFakeApi(
   generateDigestCalls: string[];
   /** How many times `session.redigestFailed()` was called. The fake answers with the ids `digestAwaitsRetry` selects from `sessionHistory`, exactly as main does, and runs nothing. */
   redigestFailedCalls: number;
+  /** Every `session.resummarize(ids)` call's ids, in order. The fake answers with the ids it was given and runs nothing. */
+  resummarizeCalls: string[][];
   sessionHistory: SessionSummary[];
   /** The fake's threads, oldest first. */
   meetings: MeetingDto[];
@@ -585,6 +587,7 @@ export function installFakeApi(
     showBaseCalls: 0,
     generateDigestCalls: [] as string[],
     redigestFailedCalls: 0,
+    resummarizeCalls: [] as string[][],
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
     meetings: [...(initial.meetings ?? [])] as MeetingDto[],
     assignMeetingCalls: [] as {
@@ -1372,6 +1375,10 @@ export function installFakeApi(
             .filter((session) => digestAwaitsRetry(session.digest))
             .map((session) => session.sessionId),
         };
+      },
+      resummarize: async (sessionIds: string[]) => {
+        state.resummarizeCalls = [...state.resummarizeCalls, sessionIds];
+        return { sessionIds };
       },
       onChanged: (listener) => {
         sessionChangedListeners.add(listener);

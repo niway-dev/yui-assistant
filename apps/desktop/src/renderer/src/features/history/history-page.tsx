@@ -93,13 +93,21 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
     }
   };
 
-  const handleRedigestFailed = async (): Promise<void> => {
+  // One queue for both bulk paths ("Retry all" and "Summarize missing"):
+  // main runs them on the same sequential runner, one model call at a time.
+  const trackQueue = async (request: () => Promise<{ sessionIds: string[] }>): Promise<void> => {
     finishedDuringRequest.current = new Set();
-    const { sessionIds } = await window.api.session.redigestFailed();
+    const { sessionIds } = await request();
     setBulkQueue(sessionIds.filter((id) => !finishedDuringRequest.current.has(id)));
     setBulkTotal(sessionIds.length);
     void refresh();
   };
+
+  const handleRedigestFailed = (): Promise<void> =>
+    trackQueue(() => window.api.session.redigestFailed());
+
+  const handleResummarize = (sessionIds: string[]): Promise<void> =>
+    trackQueue(() => window.api.session.resummarize(sessionIds));
 
   const handleCreateThread = async (name: string): Promise<void> => {
     setCreateError(null);
@@ -128,6 +136,10 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
       setOpenCallId((current) => (current === sessionId ? null : sessionId)),
     busy: (sessionId: string) => generating || bulkQueue.includes(sessionId),
     onGenerateDigest: (sessionId: string) => void handleGenerateDigest(sessionId),
+    onResummarize: (sessionIds: string[]) => void handleResummarize(sessionIds),
+    bulkProgress: bulkRunning
+      ? { current: bulkTotal - bulkQueue.length + 1, total: bulkTotal }
+      : null,
   };
 
   if (!ready && sessions.length === 0) {

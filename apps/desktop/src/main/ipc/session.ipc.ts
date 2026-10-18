@@ -1,4 +1,5 @@
 import {
+  isValidSessionId,
   listSessions,
   readSessionDigest,
   readSessionEvents,
@@ -179,5 +180,18 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
     async (): Promise<RedigestFailedResult> => ({
       sessionIds: await sessionManager.redigestFailedSessions(),
     }),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.sessionResummarize,
+    async (_event, rawSessionIds: unknown): Promise<RedigestFailedResult> => {
+      if (!Array.isArray(rawSessionIds) || rawSessionIds.length === 0) {
+        throw new Error("session:resummarize expects a non-empty array of session ids");
+      }
+      if (!rawSessionIds.every((id) => isValidSessionId(id))) {
+        throw new Error("session:resummarize expects valid session ids");
+      }
+      return { sessionIds: await sessionManager.resummarize(rawSessionIds as string[]) };
+    },
   );
 }
