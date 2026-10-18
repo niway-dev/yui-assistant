@@ -190,6 +190,20 @@ export const IPC_CHANNELS = {
   sessionGenerateDigest: "session:generate-digest",
   /** The bulk counterpart: every session whose digest awaits a retry (`digestAwaitsRetry`) is re-digested one after another. Returns instantly with the ids queued; each outcome arrives via `session:digest-finished`. */
   sessionRedigestFailed: "session:redigest-failed",
+  /** Moves calls into a thread (`meetingSlug`) or out of every thread (`null`). A call belongs to at most one thread. */
+  sessionAssignMeeting: "session:assign-meeting",
+  /** Deletes the given stored calls for good. Refuses the whole batch if any is the active session. The renderer confirms first. */
+  sessionDelete: "session:delete",
+  /** main -> renderer, broadcast after calls were assigned, unassigned or deleted — History re-reads its list. */
+  sessionHistoryChanged: "session:history-changed",
+  /** Every thread (meeting), oldest first. */
+  meetingsList: "meetings:list",
+  meetingsCreate: "meetings:create",
+  meetingsRename: "meetings:rename",
+  /** Removes the thread only; its calls are kept and become unassigned. */
+  meetingsDelete: "meetings:delete",
+  /** main -> renderer, broadcast after a thread was created, renamed or deleted. */
+  meetingsChanged: "meetings:changed",
   /** Live transcription (docs/specs/2026-09-04-live-transcription-pipeline-design.md §2). */
   transcriptionSubmitSegment: "transcription:submit-segment",
   transcriptionGetState: "transcription:get-state",

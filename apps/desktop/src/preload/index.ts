@@ -193,7 +193,10 @@ const api: DesktopApi = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.recapEvent, handler);
     },
     resolvePending: (recapId: string, decision: AskPendingDecision) =>
-      ipcRenderer.invoke(IPC_CHANNELS.recapResolvePending, { recapId, decision }),
+      ipcRenderer.invoke(IPC_CHANNELS.recapResolvePending, {
+        recapId,
+        decision,
+      }),
   },
   transcription: {
     submitSegment: (segment: SubmittedSegment) =>
@@ -278,6 +281,26 @@ const api: DesktopApi = {
       const handler = (_event: unknown, session: CurrentSession | null): void => listener(session);
       ipcRenderer.on(IPC_CHANNELS.sessionChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionChanged, handler);
+    },
+    assignMeeting: (sessionIds: string[], meetingSlug: string | null) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionAssignMeeting, sessionIds, meetingSlug),
+    delete: (sessionIds: string[]) => ipcRenderer.invoke(IPC_CHANNELS.sessionDelete, sessionIds),
+    onHistoryChanged: (listener: () => void) => {
+      const handler = (): void => listener();
+      ipcRenderer.on(IPC_CHANNELS.sessionHistoryChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionHistoryChanged, handler);
+    },
+  },
+  meetings: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.meetingsList),
+    create: (name: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsCreate, name),
+    rename: (slug: string, name: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsRename, slug, name),
+    delete: (slug: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsDelete, slug),
+    onChanged: (listener: () => void) => {
+      const handler = (): void => listener();
+      ipcRenderer.on(IPC_CHANNELS.meetingsChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.meetingsChanged, handler);
     },
   },
   sessionWindow: {

@@ -40,6 +40,7 @@ import type {
   SessionSettings,
   SessionSummary,
 } from "./session";
+import type { MeetingDto } from "./meetings";
 import type {
   RailPopoverCloseReason,
   RailPopoverContent,
@@ -337,6 +338,21 @@ export interface DesktopApi {
     redigestFailed(): Promise<RedigestFailedResult>;
     /** main -> all windows: the current session changed (started or closed) — the session window's provider follows it without a remount. */
     onChanged(listener: (session: CurrentSession | null) => void): () => void;
+    /** Puts the calls in a thread, or in none when `meetingSlug` is `null`. Rejects an unknown call or thread; nothing is changed then. */
+    assignMeeting(sessionIds: string[], meetingSlug: string | null): Promise<void>;
+    /** Deletes the calls permanently. Rejects the whole batch (deleting nothing) if one is the active session or an id is malformed. Ask the person first. */
+    delete(sessionIds: string[]): Promise<void>;
+    /** main -> all windows: calls were assigned, unassigned or deleted — re-read `listHistory()`. */
+    onHistoryChanged(listener: () => void): () => void;
+  };
+  /** Threads that group calls in History. Deleting one never deletes a call. */
+  meetings: {
+    list(): Promise<MeetingDto[]>;
+    create(name: string): Promise<MeetingDto>;
+    rename(slug: string, name: string): Promise<MeetingDto>;
+    delete(slug: string): Promise<void>;
+    /** main -> all windows: a thread was created, renamed or deleted — re-read `list()`. */
+    onChanged(listener: () => void): () => void;
   };
   /**
    * The widget window's own layout state (spec "Position, size and

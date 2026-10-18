@@ -43,6 +43,7 @@ import { registerPanelIpc } from "./ipc/panel.ipc";
 import { registerRailPopoverIpc } from "./ipc/rail-popover.ipc";
 import { shouldEnableContentProtection } from "./overlay/content-protection-gate";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
+import { registerMeetingsIpc } from "./ipc/meetings.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
 import { registerSessionWindowIpc } from "./ipc/session-window.ipc";
@@ -178,7 +179,12 @@ async function bootstrap(): Promise<void> {
   // has closed, so `installLogging` guards its own one-time work (the
   // sinks, the process-level crash handlers, `before-quit`) behind a
   // module-level flag — see its own doc comment.
-  installLogging({ userData, isDev: is.dev, appVersion: app.getVersion(), app });
+  installLogging({
+    userData,
+    isDev: is.dev,
+    appVersion: app.getVersion(),
+    app,
+  });
 
   // The one place `process.platform` is read to resolve a shortcut default —
   // everything downstream (SettingsStore's fallback, the initial
@@ -216,7 +222,9 @@ async function bootstrap(): Promise<void> {
   registerAppIpc({ showBase: () => router.showBase() });
   // Any settings change — from the renderer or from the tray itself — redraws
   // the native menu, so the two can never show different languages.
-  const { apply } = registerSettingsIpc(settings, { onChanged: () => tray?.refresh() });
+  const { apply } = registerSettingsIpc(settings, {
+    onChanged: () => tray?.refresh(),
+  });
 
   // docs/execution-plan.md Phase 4: permissions and capture. Neither needs a
   // live window injected — both are static Electron modules
@@ -420,7 +428,10 @@ async function bootstrap(): Promise<void> {
       broadcastToAllWindows(IPC_CHANNELS.sessionDigestStarted, sessionId);
     },
     onDigestFinished: (sessionId, outcome: DigestRunOutcome) => {
-      broadcastToAllWindows(IPC_CHANNELS.sessionDigestFinished, { sessionId, outcome });
+      broadcastToAllWindows(IPC_CHANNELS.sessionDigestFinished, {
+        sessionId,
+        outcome,
+      });
     },
   });
   // `registerSessionIpc` is deliberately *not* called here: its `onStarted`/
@@ -438,7 +449,18 @@ async function bootstrap(): Promise<void> {
   // docs/execution-plan.md Phase 6 (D30): the profile editor is locked while
   // a session is running — now backed by the real SessionManager instead of
   // the Phase 8 placeholder that always reported unlocked.
-  registerProfilesIpc({ profilesRoot, isSessionActive: () => sessionManager.isSessionActive() });
+  registerProfilesIpc({
+    profilesRoot,
+    isSessionActive: () => sessionManager.isSessionActive(),
+  });
+
+  // Threads (meetings) and the History actions on stored calls: assign to a
+  // thread, delete. Lives under <userData>/meetings next to sessions/.
+  registerMeetingsIpc({
+    meetingsRoot: join(userData, "meetings"),
+    sessionsRoot,
+    getActiveSessionId: () => sessionManager.getCurrentSessionId(),
+  });
 
   // The session checklist: the profile's lines plus reminders added during the
   // call, kept in the session's own folder and broadcast to every window.
@@ -655,9 +677,10 @@ async function bootstrap(): Promise<void> {
     loadRenderer: loadFor("panel"),
     isQuitting: () => quitting,
     initialBounds: () => {
-      const displays = screen
-        .getAllDisplays()
-        .map((display) => ({ id: String(display.id), workArea: display.workArea }));
+      const displays = screen.getAllDisplays().map((display) => ({
+        id: String(display.id),
+        workArea: display.workArea,
+      }));
       const display = resolveActiveDisplay(
         railPlacement.get().active,
         displays,
@@ -713,7 +736,9 @@ async function bootstrap(): Promise<void> {
         onBlur,
       }),
     getSide: () => rail.side,
-    baseProtectionEnabled: shouldEnableContentProtection({ isPackaged: app.isPackaged }),
+    baseProtectionEnabled: shouldEnableContentProtection({
+      isPackaged: app.isPackaged,
+    }),
     platform: process.platform,
     openSoundSettings: () =>
       void shell.openExternal("x-apple.systempreferences:com.apple.Sound-Settings.extension"),
