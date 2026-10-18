@@ -65,3 +65,4 @@ Last checked against `main`: 2026-10-16.
 | [0047](0047-overlay-windows-drop-the-os-glass-material.md)                     | Overlay and main windows drop the OS glass material        | UI            | In force                                             |
 | [0048](0048-profiles-are-reusable-help-threads-own-continuity.md)              | Profiles are reusable help; threads own continuity         | Memory        | Accepted direction; not implemented                  |
 | [0049](0049-three-global-shortcuts.md)                                         | Three global shortcuts; the rest removed until needed      | UI            | In force                                             |
+| [0050](0050-history-threads-v0-group-calls-without-memory.md)                  | History threads v0: group calls, no memory                 | Storage       | In force (storage only; IPC/UI pending)              |

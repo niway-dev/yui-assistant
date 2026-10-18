@@ -24,6 +24,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { readRevisioned, RevisionMismatchError, writeAtomicRevisioned } from "./atomic-file";
+import { isValidMeetingSlug, meetingDocumentPath } from "./meeting-slug";
 import { createEventLogWriter, readEventLog } from "./event-log";
 import type { SessionEvent } from "./session-context";
 import { renderTranscriptMarkdown } from "./transcript-md";
@@ -70,6 +71,8 @@ export interface SessionMetadata {
   endedAt: number | null;
   /** Opaque per-session settings; the app validates them on read. Absent on sessions written before this field existed. */
   settings?: Record<string, unknown>;
+  /** The thread (meeting folder slug) this call belongs to; absent or `null` = "Not in a thread". The single source of membership (ADR-0050). Absent on sessions written before this field existed. */
+  meetingSlug?: string | null;
   digest: SessionDigestState;
 }
 
@@ -391,4 +394,54 @@ export async function deleteSession(
     );
   }
   await rm(sessionDir(sessionsRoot, sessionId), { recursive: true, force: false });
+}
+
+// Session ids are generated (ISO stamp + hex token) or test-injected; accept one
+// plain path segment and reject anything that could leave `sessionsRoot`.
+const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+export function isValidSessionId(value: unknown): value is string {
+  return typeof value === "string" && SESSION_ID_PATTERN.test(value);
+}
+
+/**
+ * Sets `meetingSlug` on each session (`null` = not in a thread). One field on
+ * the session means one session can never be in two threads. Everything is
+ * validated before the first write: every id is a plain segment and an
+ * existing session, and a non-null target must be an existing meeting — so a
+ * bad id never leaves the batch half applied for a validation reason.
+ */
+export async function assignSessionsToMeeting(
+  sessionsRoot: string,
+  meetingsRoot: string,
+  sessionIds: readonly string[],
+  meetingSlug: string | null,
+): Promise<SessionMetadata[]> {
+  if (meetingSlug !== null) {
+    if (!isValidMeetingSlug(meetingSlug)) {
+      throw new Error(`session-store: invalid meeting slug: ${JSON.stringify(meetingSlug)}`);
+    }
+    if (!(await readRevisioned(meetingDocumentPath(meetingsRoot, meetingSlug)))) {
+      throw new Error(`session-store: no meeting found at slug ${JSON.stringify(meetingSlug)}`);
+    }
+  }
+  const unique = [...new Set(sessionIds)];
+  for (const sessionId of unique) {
+    if (!isValidSessionId(sessionId)) {
+      throw new Error(`session-store: invalid session id: ${JSON.stringify(sessionId)}`);
+    }
+    if (!(await readRevisioned(metadataPath(sessionsRoot, sessionId)))) {
+      throw new Error(`session-store: no session found at ${JSON.stringify(sessionId)}`);
+    }
+  }
+  const updated: SessionMetadata[] = [];
+  for (const sessionId of unique) {
+    updated.push(
+      await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+        ...current,
+        meetingSlug,
+      })),
+    );
+  }
+  return updated;
 }
