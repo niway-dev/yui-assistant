@@ -34,6 +34,7 @@ import {
   parakeetTotalBytes,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type MainWindowMode,
   type AskCutoffReply,
   type AskCutoffRequest,
   type MeetingDto,
@@ -450,6 +451,8 @@ export function installFakeApi(
   askRunAboutTheCallCalls: number;
   /** How many times `app.showBase()` was called. */
   showBaseCalls: number;
+  /** Every mode `mainWindow.setMode()` received, in order. */
+  mainWindowModes: MainWindowMode[];
   /** Every segment `transcription.submitSegment()` received, in order — pins what the renderer actually submitted. */
   submittedSegments: SubmittedSegment[];
   /** Every reply `transcription.flushComplete()` received, in order. */
@@ -585,6 +588,7 @@ export function installFakeApi(
     reportedTabs: [] as PanelTab[],
     askRunAboutTheCallCalls: 0,
     showBaseCalls: 0,
+    mainWindowModes: [] as MainWindowMode[],
     generateDigestCalls: [] as string[],
     redigestFailedCalls: 0,
     resummarizeCalls: [] as string[][],
@@ -795,6 +799,11 @@ export function installFakeApi(
         state.showBaseCalls += 1;
       },
       getPlatform: async () => initial.platform ?? "mac",
+    },
+    mainWindow: {
+      setMode: async (mode) => {
+        state.mainWindowModes.push(mode);
+      },
     },
     settings: {
       get: async () => state.settings,

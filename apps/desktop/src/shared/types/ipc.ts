@@ -325,6 +325,8 @@ export const IPC_CHANNELS = {
   checklistChanged: "checklist:changed",
   /** renderer -> main: bring the base app forward without ending the session. */
   appShowBase: "app:show-base",
+  /** renderer -> main: switch the main window between its normal layout and the fixed-size setup layout (`"setup" | "app"`). */
+  mainWindowSetMode: "mainWindow:set-mode",
   /**
    * The model catalog and its on-disk download state
    * (`.superpowers/sdd/2026-09-07-in-app-model-download/task-3-brief.md`).

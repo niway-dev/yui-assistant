@@ -1,38 +1,20 @@
 /*
- * The setup wizard, over the main window (three stages, brief 2026-10-15 §11).
- * A scrim rather than more glass: this sits inside an opaque window, and
- * blurring a surface that has nothing translucent behind it only costs a
- * compositing pass. Colours are the Chicha tokens from theme.css. Violet is
- * an accent here (focus ring, the current stage's outline, the Continue
- * fill), never the ground: the dialog and its rail are neutral.
+ * The setup wizard is a full-window screen, not a dialog: the window shows
+ * only this (rail on the left, content filling the rest), with no scrim, no
+ * floating border or shadow and no inset card. `App` does not render Home
+ * behind a first run; a replay keeps it mounted but hidden, so "Cancel"
+ * returns to the same page. Colours are the Chicha tokens from theme.css.
+ * Violet is an accent here (focus ring, the current stage's outline, the
+ * Continue fill), never the ground: the screen and its rail are neutral.
  */
 .overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.5rem;
-  background: rgb(0 0 0 / 62%);
-}
-
-/*
- * Read against a scrim rather than the page, so it takes the opaque page
- * ground (near-neutral, unlike the violet-tinted popover) instead of the
- * white alpha every other card uses (at 10% white over a 62% black scrim the
- * dialog and the page behind it are the same value).
- */
-.dialog {
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
-  width: min(64rem, 100%);
-  height: min(44rem, calc(100vh - 3rem));
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
   background: var(--background);
-  box-shadow: var(--ov-shadow);
   color: var(--card-foreground);
 }
 
@@ -43,13 +25,24 @@
 
 /* ---- Stage rail ---- */
 
+/*
+ * The window is `hiddenInset` on macOS: the traffic lights sit over the top
+ * of this rail, so it starts below them (as the Home sidebar does), and any
+ * empty part of it drags the window. Controls re-declare `no-drag`.
+ */
 .rail {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 1rem;
+  padding-top: 2rem;
+  -webkit-app-region: drag;
   background: var(--ov-plane);
   border-right: 1px solid var(--ov-line);
+}
+
+.rail button {
+  -webkit-app-region: no-drag;
 }
 
 .railHead {
@@ -174,6 +167,15 @@
   color: var(--text-tertiary);
   font-size: 0.75rem;
   font-weight: 400;
+}
+
+.railDownload {
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--ov-line);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.45;
 }
 
 .railNote {

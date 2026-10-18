@@ -3,9 +3,9 @@ title: Onboarding
 description: The three-stage setup wizard a person meets on first launch — Access, Get ready, First conversation — with every control, its exact copy, what it reads live, what it saves, and what it never writes.
 ---
 
-The wizard is a modal dialog drawn over the base app
+The wizard is a full-window screen inside the base app window
 (`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`,
-`SetupWizard`). It has one job: leave the person with answers connected,
+`SetupWizard`), not a dialog over Home. It has one job: leave the person with answers connected,
 capture ready, and optionally a first profile — while writing nothing until
 they press one of the final actions.
 
@@ -13,11 +13,13 @@ they press one of the final actions.
 
 - **First run.** `App` shows the wizard when `settings.hasCompletedOnboarding`
   is `false` (`renderer/src/app/app.tsx`). This flag only decides whether the
-  wizard opens by itself.
+  wizard opens by itself. On a first run `App` mounts only the wizard; Home is
+  not mounted underneath.
 - **Replay.** Settings › General › "Run setup again" opens the same wizard in
   `replay` mode, prefilled with the saved defaults (`SettingsPage`,
   `onReplayOnboarding`). Home's "Fix in setup" link, shown beside a blocked
-  Start button, opens the same replay.
+  Start button, opens the same replay. On a replay Home stays mounted but
+  hidden, so Cancel and "Keep as is" return to the page the person left.
 - Whether the setup was ever _saved_ is a separate fact, `settings.setupVersion`
   (`0` = never; `CURRENT_SETUP_VERSION` is `1`). Only the wizard's final
   actions write it. Settings shows "Guided setup — Saved" or "Not finished —
@@ -26,7 +28,22 @@ they press one of the final actions.
 
 ## Layout
 
-The dialog has a left **rail** and a main column.
+The wizard is a `<main>` that fills the window: no backdrop, border or shadow,
+and no dialog role. It has a left **rail** and a main column. The rail runs the
+full height of the window, leaves room for the macOS traffic lights and is a
+drag region (its buttons are no-drag); the content column scrolls and the
+footer stays pinned.
+
+**Window size.** While the wizard is shown (first run or replay) the main
+window switches to a dedicated setup mode, driven by one IPC call from the
+renderer, `mainWindow:set-mode` (`"setup" | "app"`; main validates the value).
+Setup mode is 960×680 logical px, clamped to the work area of the display the
+window is on, centred there, `resizable: false`, with the minimum size lowered
+to match. When the wizard closes (any final action, "Set up later" or Cancel)
+the previous bounds, the 1100×720 minimum and resizing are restored. The setup
+size is never saved as the stored main-window bounds
+(`windows/setup-window-bounds.ts`, `windows/main-window.ts`). Not verified in a
+running app yet.
 
 **Rail** (`aria-label` "Setup stages"):
 
@@ -40,6 +57,11 @@ The dialog has a left **rail** and a main column.
   disk with its engine present. First conversation never shows a check.
 - A step is clickable when it was already reached and, on a first run, only
   once answers are connected; on a replay every step is clickable.
+- A one-line status for the on-device transcription download, visible on
+  every stage, above the footnote: "Downloading on-device transcription ·
+  \{received\}/\{total\}", "On-device transcription ready", or, if the
+  download failed, "Download failed — retry in Get ready". It shows nothing
+  when no download has been attempted (for example after a cancel).
 - Footnote: "Everything here can be changed later in Settings." (first run) or
   "Your current settings stay until you finish." (replay).
 
@@ -139,6 +161,14 @@ Behaviour rules:
   same fallback capture itself makes at session start.
 - Downloads run in the main process and keep going when the person moves on or
   closes the wizard. Saving neither starts nor waits for a download.
+- **Automatic Parakeet download.** When the wizard opens and the Parakeet
+  checkpoint is not on disk, it starts the same main-process download as the
+  panel's "Download" button (`features/onboarding/use-parakeet-auto-download.ts`),
+  so the panel here shows its live progress. It happens at most once per app
+  session: it does not start when the checkpoint is on disk, a download is
+  already running, or the engine binary is missing from the build, and a failed
+  or cancelled download is never retried automatically (reopening the wizard
+  does not retry either); the person uses "Retry" or "Download" in this panel.
 
 ## Stage 3 — First conversation: "What would you like help with?"
 
@@ -225,4 +255,4 @@ profile or the quick call. It is renderer state only, never persisted.
 | "Allow" shows a prompt only when the OS still can               | macOS `askForMediaAccess("microphone")`; for screen, a 1×1 `desktopCapturer.getSources` call triggers the native dialog (there is no prompt API); once denied, the only recourse is the System Settings deep link | Same shape on iOS: one prompt, then Settings                                                                                                               |
 | "macOS asks you to quit and reopen Yui once"                    | Screen Recording grants apply on the next launch — an OS limitation                                                                                                                                               | macOS native too; not applicable elsewhere                                                                                                                 |
 | Microphone list excludes the `default`/`communications` aliases | `enumerateDevices` filtered in `features/capture/mic-capture.ts`; pinning an alias would silently follow the OS default                                                                                           | Native device enumeration exposes stable ids directly                                                                                                      |
-| The dialog is drawn inside the base app window                  | A React overlay, not an OS sheet                                                                                                                                                                                  | A native port can use a sheet or a full-screen flow; the three-stage structure and the "never write until a final action" rule are the product requirement |
+| The wizard is a full-window screen inside the base app window   | A React screen with its own fixed window size, not an OS sheet                                                                                                                                                    | A native port can use a sheet or a full-screen flow; the three-stage structure and the "never write until a final action" rule are the product requirement |

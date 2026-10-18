@@ -1,9 +1,10 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, screen } from "electron";
 import { resolveContentProtection } from "../overlay/capture-visibility";
 import { mainWindowMaterial } from "../overlay/glass-material";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
+import { createMainWindowModeController } from "./setup-window-bounds";
 
 /**
  * The Home screen is designed to fit this content size with nothing to
@@ -44,6 +45,8 @@ export interface MainWindow {
   setCaptureVisible(visible: boolean): boolean;
   show(): void;
   hide(): void;
+  /** `"setup"`: fixed, centred, non-resizable setup layout; `"app"`: previous bounds restored. */
+  setMode(mode: "setup" | "app"): void;
 }
 
 export interface RegisterMainWindowOptions {
@@ -99,7 +102,19 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
   });
   window.setContentProtection(contentProtectionEnabled);
 
-  persistBoundsOnChange(window, options.store);
+  const modeController = createMainWindowModeController(
+    {
+      getBounds: () => window.getBounds(),
+      getWorkArea: () => screen.getDisplayMatching(window.getBounds()).workArea,
+      setBounds: (bounds) => window.setBounds(bounds),
+      setMinimumSize: (width, height) => window.setMinimumSize(width, height),
+      setResizable: (resizable) => window.setResizable(resizable),
+    },
+    MAIN_WINDOW_MIN_SIZE,
+  );
+
+  // The setup size is temporary: it is never stored as the window's bounds.
+  persistBoundsOnChange(window, options.store, undefined, () => !modeController.isSetup());
   window.on("close", (event) => {
     if (options.isQuitting()) return;
     event.preventDefault();
@@ -124,5 +139,6 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     // The base app may take focus: showing it is always a deliberate request.
     show: () => window.show(),
     hide: () => window.hide(),
+    setMode: modeController.setMode,
   };
 }

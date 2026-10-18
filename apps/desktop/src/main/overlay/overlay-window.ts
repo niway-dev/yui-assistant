@@ -205,11 +205,14 @@ export function persistBoundsOnChange(
   window: BrowserWindow,
   store: OverlayWindowStateStore,
   shouldPersistSize?: () => boolean,
+  /** When it returns false nothing is stored (neither size nor position). */
+  isEnabled: () => boolean = () => true,
 ): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedulePersist = (): void => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
+      if (!isEnabled()) return;
       const [x, y] = window.getPosition();
       if (shouldPersistSize && !shouldPersistSize()) {
         store.update({ ...store.get(), x, y });

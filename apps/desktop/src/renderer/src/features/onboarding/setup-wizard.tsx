@@ -10,6 +10,8 @@ import { YuiFace } from "@renderer/ui/yui-face";
 import { AnswersStep, cloudHasKey, type AnswersWhere, type CloudMode } from "./answers-step";
 import { ConversationStage, type UseCase } from "./conversation-stage";
 import { LOCAL_TRANSCRIPTION, ReadinessStage } from "./readiness-stage";
+import { useParakeetAutoDownload } from "./use-parakeet-auto-download";
+import { formatModelSize } from "@renderer/features/settings/model-size";
 import { useSetupHandoff } from "./setup-handoff";
 import { requiredPermissionsGranted, usePermissionStatuses } from "./use-permission-statuses";
 import styles from "./setup-wizard.module.css";
@@ -137,6 +139,30 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const permissions = usePermissionStatuses();
   const engines = useTranscriptionEngines();
   const stage = SETUP_STAGES[stageIndex] ?? "access";
+  useParakeetAutoDownload(engines);
+
+  // Setup has its own window size; the previous bounds come back on close.
+  useEffect(() => {
+    void window.api.mainWindow.setMode("setup");
+    return () => {
+      void window.api.mainWindow.setMode("app");
+    };
+  }, []);
+
+  const transcriptModel = engines.modelFor(LOCAL_TRANSCRIPTION.mode);
+  const transcriptLine: string | null =
+    transcriptModel === null
+      ? null
+      : transcriptModel.onDisk && transcriptModel.engineReady
+        ? t("onboarding.railTranscriptReady")
+        : transcriptModel.progress || engines.pending
+          ? t("onboarding.railTranscriptDownloading", {
+              received: formatModelSize(transcriptModel.progress?.receivedBytes ?? 0),
+              total: formatModelSize(transcriptModel.progress?.totalBytes ?? transcriptModel.bytes),
+            })
+          : engines.error
+            ? t("onboarding.railTranscriptFailed")
+            : null;
 
   // The selected provider's key, read when Cloud is chosen or the provider
   // changes, and forgotten when the choice leaves Cloud. Saves and removals in
@@ -334,148 +360,142 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const isLast = stage === "conversation";
 
   return (
-    <div
-      className={styles.overlay}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("onboarding.title")}
-    >
-      <section className={styles.dialog}>
-        <nav className={styles.rail} aria-label={t("onboarding.stagesLabel")}>
-          <div>
-            <div className={styles.railHead}>
-              <span className={styles.mascotTile}>
-                <YuiFace size={26} state="idle" />
-              </span>
-              <div>
-                <div className={styles.railHello}>{t("onboarding.railHello")}</div>
-                <div className={styles.itemNote}>
-                  {t(rerun ? "onboarding.railSubRerun" : "onboarding.railSubFirst")}
-                </div>
+    <main className={styles.overlay} aria-label={t("onboarding.title")} data-testid="setup-wizard">
+      <nav className={styles.rail} aria-label={t("onboarding.stagesLabel")}>
+        <div>
+          <div className={styles.railHead}>
+            <span className={styles.mascotTile}>
+              <YuiFace size={26} state="idle" />
+            </span>
+            <div>
+              <div className={styles.railHello}>{t("onboarding.railHello")}</div>
+              <div className={styles.itemNote}>
+                {t(rerun ? "onboarding.railSubRerun" : "onboarding.railSubFirst")}
               </div>
             </div>
-            <ol className={styles.steps}>
-              {SETUP_STAGES.map((candidate, index) => {
-                const state =
-                  index < stageIndex ? "past" : index === stageIndex ? "current" : "next";
-                const checked = state === "past" && stageDone[candidate];
-                const reachable =
-                  rerun || (index <= maxReached && (index === 0 || answersConnected));
-                return (
-                  <li key={candidate} aria-current={index === stageIndex ? "step" : undefined}>
-                    <button
-                      type="button"
-                      className={styles.stepItem}
-                      data-state={state}
-                      disabled={!reachable || index === stageIndex}
-                      onClick={() => goTo(index)}
-                    >
-                      <span className={styles.mark} data-state={checked ? "done" : state}>
-                        {checked ? (
-                          <Check size={12} aria-label={t("onboarding.done")} />
-                        ) : (
-                          index + 1
-                        )}
-                      </span>
-                      <span className={styles.grow}>
-                        <span className={styles.stepLabel}>{t(STAGE_LABEL[candidate])}</span>
-                        <span className={styles.stepHint}>{t(STAGE_HINT[candidate])}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
           </div>
+          <ol className={styles.steps}>
+            {SETUP_STAGES.map((candidate, index) => {
+              const state = index < stageIndex ? "past" : index === stageIndex ? "current" : "next";
+              const checked = state === "past" && stageDone[candidate];
+              const reachable = rerun || (index <= maxReached && (index === 0 || answersConnected));
+              return (
+                <li key={candidate} aria-current={index === stageIndex ? "step" : undefined}>
+                  <button
+                    type="button"
+                    className={styles.stepItem}
+                    data-state={state}
+                    disabled={!reachable || index === stageIndex}
+                    onClick={() => goTo(index)}
+                  >
+                    <span className={styles.mark} data-state={checked ? "done" : state}>
+                      {checked ? <Check size={12} aria-label={t("onboarding.done")} /> : index + 1}
+                    </span>
+                    <span className={styles.grow}>
+                      <span className={styles.stepLabel}>{t(STAGE_LABEL[candidate])}</span>
+                      <span className={styles.stepHint}>{t(STAGE_HINT[candidate])}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+        <div>
+          {transcriptLine && (
+            <p className={styles.railDownload} role="status" data-testid="setup-rail-transcription">
+              {transcriptLine}
+            </p>
+          )}
           <p className={styles.railNote}>
             {t(rerun ? "onboarding.railRerun" : "onboarding.railFirst")}
           </p>
-        </nav>
+        </div>
+      </nav>
 
-        <div className={styles.main}>
-          <div className={styles.scroll}>
-            <header className={styles.header}>
-              <p className={styles.stageKicker}>
-                {t("onboarding.stageOf", {
-                  current: stageIndex + 1,
-                  total: SETUP_STAGES.length,
-                })}
-              </p>
-              <h2 className={styles.title}>{t(STAGE_TITLE[stage])}</h2>
-              <p className={styles.description}>{t(STAGE_DESCRIPTION[stage])}</p>
-            </header>
-            <div className={styles.body} data-wide={isLast}>
-              {body}
-            </div>
+      <div className={styles.main}>
+        <div className={styles.scroll}>
+          <header className={styles.header}>
+            <p className={styles.stageKicker}>
+              {t("onboarding.stageOf", {
+                current: stageIndex + 1,
+                total: SETUP_STAGES.length,
+              })}
+            </p>
+            <h2 className={styles.title}>{t(STAGE_TITLE[stage])}</h2>
+            <p className={styles.description}>{t(STAGE_DESCRIPTION[stage])}</p>
+          </header>
+          <div className={styles.body} data-wide={isLast}>
+            {body}
           </div>
+        </div>
 
-          <footer className={styles.footer}>
-            {stageIndex > 0 && (
-              <Button type="button" variant="ghost" onClick={() => goTo(stageIndex - 1)}>
-                <ArrowLeft size={14} aria-hidden="true" />
-                {t("onboarding.back")}
+        <footer className={styles.footer}>
+          {stageIndex > 0 && (
+            <Button type="button" variant="ghost" onClick={() => goTo(stageIndex - 1)}>
+              <ArrowLeft size={14} aria-hidden="true" />
+              {t("onboarding.back")}
+            </Button>
+          )}
+          {!rerun && (
+            <Button type="button" variant="ghost" onClick={dismiss}>
+              {t("onboarding.setUpLater")}
+            </Button>
+          )}
+          <span className={styles.footerNote} role="status">
+            {footerNote}
+          </span>
+          {rerun && !isLast && (
+            <Button type="button" variant="ghost" onClick={keepAsIs}>
+              {t("onboarding.keepAsIs")}
+            </Button>
+          )}
+          {rerun && (
+            <Button type="button" variant="ghost" onClick={dismiss}>
+              {t("onboarding.cancel")}
+            </Button>
+          )}
+          {isLast ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={saving}
+                onClick={() => void finish("skip")}
+              >
+                {t("onboarding.skipForNow")}
               </Button>
-            )}
-            {!rerun && (
-              <Button type="button" variant="ghost" onClick={dismiss}>
-                {t("onboarding.setUpLater")}
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => void finish("quick")}
+              >
+                {t("onboarding.quickCall")}
               </Button>
-            )}
-            <span className={styles.footerNote} role="status">
-              {footerNote}
-            </span>
-            {rerun && !isLast && (
-              <Button type="button" variant="ghost" onClick={keepAsIs}>
-                {t("onboarding.keepAsIs")}
-              </Button>
-            )}
-            {rerun && (
-              <Button type="button" variant="ghost" onClick={dismiss}>
-                {t("onboarding.cancel")}
-              </Button>
-            )}
-            {isLast ? (
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={saving}
-                  onClick={() => void finish("skip")}
-                >
-                  {t("onboarding.skipForNow")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={saving}
-                  onClick={() => void finish("quick")}
-                >
-                  {t("onboarding.quickCall")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={saving || draft.profileName.trim().length === 0}
-                  onClick={() => void finish("profile")}
-                >
-                  <Plus size={14} aria-hidden="true" />
-                  {t("onboarding.createProfile")}
-                </Button>
-              </>
-            ) : (
               <Button
                 type="button"
                 variant="primary"
-                disabled={stage === "access" && !answersConnected}
-                onClick={next}
+                disabled={saving || draft.profileName.trim().length === 0}
+                onClick={() => void finish("profile")}
               >
-                {t("onboarding.continue")}
-                <ArrowRight size={14} aria-hidden="true" />
+                <Plus size={14} aria-hidden="true" />
+                {t("onboarding.createProfile")}
               </Button>
-            )}
-          </footer>
-        </div>
-      </section>
-    </div>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              disabled={stage === "access" && !answersConnected}
+              onClick={next}
+            >
+              {t("onboarding.continue")}
+              <ArrowRight size={14} aria-hidden="true" />
+            </Button>
+          )}
+        </footer>
+      </div>
+    </main>
   );
 }
