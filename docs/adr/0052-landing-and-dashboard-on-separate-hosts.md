@@ -1,6 +1,7 @@
 # ADR 0052 — The landing and the account dashboard live on separate hosts
 
-- **Status:** accepted; not implemented. Plan: `docs/plans/2026-10-18-dashboard-subdomain.md`.
+- **Status:** accepted; dashboard host implemented (phase 1); landing pending. Plan:
+  `docs/plans/2026-10-18-dashboard-subdomain.md`.
 - **Date:** 2026-10-18
 - **Supersedes (in part):** [ADR-0029](0029-web-hono-serves-the-landing.md), its decision that
   `apps/web-hono` serves the landing, and its rejection of "the landing on its own
@@ -81,3 +82,13 @@ static routes was duplicated setup with no product reason. That reason has chang
 - A Lighthouse run shows the Astro landing is no faster than the prerendered TanStack page.
   Then the split keeps only its routing reason, and the landing could return to `web-hono`
   under a host check.
+
+## Amendment (2026-10-18)
+
+Phase 1 is implemented in `apps/web-hono`: the landing routes and components are gone, `/` redirects
+by session state, `/login` replaces `/account`, the dashboard tabs are the routes `/plan`, `/macs`,
+`/billing`, `/how` and a new `/settings`, and `/account` and `/dashboard` redirect permanently. The
+shared layout route is named `_signed-in`, not `_dashboard` as the plan said, because the router
+generator names routes from their path and `_dashboard` collides with the legacy `/dashboard`
+redirect. `/activate` (phase 3) is reserved but not built, and the landing app (phase 2) is not
+part of this change. The hosts are not deployed: DNS and custom domains remain the owner's step.
