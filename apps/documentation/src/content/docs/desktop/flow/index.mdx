@@ -60,8 +60,8 @@ a debug override described in [Settings](/desktop/flow/settings/).
 
 ```mermaid
 flowchart TD
-  launch([First launch]) --> wizard["Setup wizard<br/>Access · Get ready · First conversation"]
-  wizard -->|"Skip for now / Create profile / Start with a quick call"| home
+  launch([First launch]) --> wizard["Setup wizard<br/>Answers · Get ready · First conversation"]
+  wizard -->|"Practice call: Skip, go to Home / Go to Home"| home
   wizard -->|"Set up later"| home
   launch2([Later launch]) --> home
   home["Home<br/>pick a profile or Quick call,<br/>review capture and answer settings"]
@@ -144,8 +144,8 @@ Invariants a port must keep:
 
 ## Reading guide
 
-1. [Onboarding](/desktop/flow/onboarding/) — the three-stage setup wizard, what
-   it saves and what it only reads.
+1. [Onboarding](/desktop/flow/onboarding/) — the three-stage setup wizard and
+   its practice call, what is simulated, what it saves and what it only reads.
 2. [Home and the base app](/desktop/flow/home/) — the sidebar shell, the
    profile picker, per-session settings, the Start gate, the tray.
 3. [Profiles](/desktop/flow/profiles/) — the editor, autosave with revisions,
