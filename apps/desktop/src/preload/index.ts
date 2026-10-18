@@ -62,6 +62,9 @@ const api: DesktopApi = {
     showBase: () => ipcRenderer.invoke(IPC_CHANNELS.appShowBase),
     getPlatform: () => ipcRenderer.invoke(IPC_CHANNELS.appGetPlatform),
   },
+  mainWindow: {
+    setMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.mainWindowSetMode, mode),
+  },
   settings: {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGet),
     update: (patch: Partial<AppSettings>) => ipcRenderer.invoke(IPC_CHANNELS.settingsUpdate, patch),

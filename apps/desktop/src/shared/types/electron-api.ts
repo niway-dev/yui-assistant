@@ -32,6 +32,7 @@ import type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from ".
 import type { LogFields, LogLevel, LogRecord } from "./log";
 import type { DownloadOutcome, DownloadProgress, LlmModelState } from "./models";
 import type { Platform } from "./platform";
+import type { MainWindowMode } from "./main-window-mode";
 import type { AppSettings } from "./settings";
 import type {
   CurrentSession,
@@ -76,6 +77,10 @@ export interface DesktopApi {
     showBase(): Promise<void>;
     /** The real OS platform, from main — `navigator.platform` is deprecated and its values don't match this shape. */
     getPlatform(): Promise<Platform>;
+  };
+  mainWindow: {
+    /** `"setup"`: fixed, centred setup size; `"app"`: previous bounds, minimum size and resizability restored. */
+    setMode(mode: MainWindowMode): Promise<void>;
   };
   settings: {
     get(): Promise<AppSettings>;

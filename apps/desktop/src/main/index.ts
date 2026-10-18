@@ -36,6 +36,7 @@ import { createSessionDisplay, effectiveCaptureDisplayId } from "./capture/sessi
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
 import { registerLlmModelsIpc } from "./ipc/llm-models.ipc";
 import { registerLogIpc } from "./ipc/log.ipc";
+import { registerMainWindowIpc } from "./ipc/main-window.ipc";
 import { registerOverlayIpc } from "./ipc/overlay.ipc";
 import { SessionChecklistStore } from "./checklist/session-checklist-store";
 import { registerChecklistIpc } from "./ipc/checklist.ipc";
@@ -628,6 +629,7 @@ async function bootstrap(): Promise<void> {
     loadRenderer: loadFor("main"),
     isQuitting: () => quitting,
   });
+  registerMainWindowIpc({ setMode: mainWindow.setMode });
   const overlay: OverlayWindow = registerOverlayWindow({
     preloadPath,
     store: overlayWindowState,

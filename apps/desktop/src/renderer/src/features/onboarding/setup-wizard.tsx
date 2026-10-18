@@ -138,6 +138,14 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const engines = useTranscriptionEngines();
   const stage = SETUP_STAGES[stageIndex] ?? "access";
 
+  // Setup has its own window size; the previous bounds come back on close.
+  useEffect(() => {
+    void window.api.mainWindow.setMode("setup");
+    return () => {
+      void window.api.mainWindow.setMode("app");
+    };
+  }, []);
+
   // The selected provider's key, read when Cloud is chosen or the provider
   // changes, and forgotten when the choice leaves Cloud. Saves and removals in
   // the key row arrive through its `onKeyChange`, so moving between stages
