@@ -15,12 +15,15 @@ export const serverEnvSchema = z.object({
   // Social sign-in. Each provider is enabled only when its id and secret are both set.
   GOOGLE_CLIENT_ID: optionalString,
   GOOGLE_CLIENT_SECRET: optionalString,
+  GITHUB_CLIENT_ID: optionalString,
+  GITHUB_CLIENT_SECRET: optionalString,
   APPLE_CLIENT_ID: optionalString,
   APPLE_CLIENT_SECRET: optionalString,
   APPLE_APP_BUNDLE_IDENTIFIER: optionalString,
   /**
-   * The web origin sign-in links point at. better-auth reads it on its own; it is validated here
-   * so the sign-in email sender can tell a local host from a deployed one (ADR-0056).
+   * The web origin (scheme and host, no trailing slash) sign-in links and OAuth redirect URIs point
+   * at. `apps/server-hono` passes it to better-auth as `baseURL`, and the sign-in email sender uses
+   * it to tell a local host from a deployed one (ADR-0056).
    */
   BETTER_AUTH_URL: optionalString,
   // Sign-in email (ADR-0056). Both set: links are emailed through Resend. Neither set: local hosts

@@ -80,7 +80,7 @@ describe("/auth/desktop without the app's query", () => {
 });
 
 describe("signed out", () => {
-  it("shows Google first, in the primary style, then Apple, then email", () => {
+  it("shows Google first, in the primary style, then Apple, then GitHub, then email", () => {
     render(<DesktopAuthPage query={query} />);
     const buttons = screen
       .getAllByRole("button")
@@ -88,6 +88,7 @@ describe("signed out", () => {
     expect(buttons.map((b) => b.textContent)).toEqual([
       "Continue with Google",
       "Continue with Apple",
+      "Continue with GitHub",
     ]);
     expect(buttons[0]).toHaveClass("y-account-social-btn--primary");
     expect(screen.getByLabelText("Email address")).toBeInTheDocument();

@@ -150,6 +150,10 @@
   color: rgba(255, 255, 255, 0.5);
 }
 
+.y-account-legal {
+  margin: 16px 0 0;
+}
+
 .y-site .y-account-note a {
   color: rgba(255, 255, 255, 0.8);
   text-decoration: underline;

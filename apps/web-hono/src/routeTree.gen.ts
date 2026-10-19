@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as FeaturesRouteImport } from './routes/features'
 import { Route as EsRouteImport } from './routes/es'
@@ -31,6 +33,16 @@ import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AppAuthenticatedTodosIndexRouteImport } from './routes/_app/_authenticated/todos/index'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -144,6 +156,8 @@ export interface FileRoutesByFullPath {
   '/es': typeof EsRoute
   '/features': typeof FeaturesRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/auth/desktop': typeof AuthDesktopRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/how': typeof DashboardHowRoute
@@ -164,6 +178,8 @@ export interface FileRoutesByTo {
   '/es': typeof EsRoute
   '/features': typeof FeaturesRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/auth/desktop': typeof AuthDesktopRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/how': typeof DashboardHowRoute
@@ -187,6 +203,8 @@ export interface FileRoutesById {
   '/es': typeof EsRoute
   '/features': typeof FeaturesRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/_app/_authenticated': typeof AppAuthenticatedRouteWithChildren
   '/auth/desktop': typeof AuthDesktopRoute
   '/dashboard/billing': typeof DashboardBillingRoute
@@ -211,6 +229,8 @@ export interface FileRouteTypes {
     | '/es'
     | '/features'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/auth/desktop'
     | '/dashboard/billing'
     | '/dashboard/how'
@@ -231,6 +251,8 @@ export interface FileRouteTypes {
     | '/es'
     | '/features'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/auth/desktop'
     | '/dashboard/billing'
     | '/dashboard/how'
@@ -253,6 +275,8 @@ export interface FileRouteTypes {
     | '/es'
     | '/features'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/_app/_authenticated'
     | '/auth/desktop'
     | '/dashboard/billing'
@@ -277,6 +301,8 @@ export interface RootRouteChildren {
   EsRoute: typeof EsRoute
   FeaturesRoute: typeof FeaturesRoute
   LoginRoute: typeof LoginRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   AuthDesktopRoute: typeof AuthDesktopRoute
   EnFeaturesRoute: typeof EnFeaturesRoute
   EsFeaturesRoute: typeof EsFeaturesRoute
@@ -286,6 +312,20 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -488,6 +528,8 @@ const rootRouteChildren: RootRouteChildren = {
   EsRoute: EsRoute,
   FeaturesRoute: FeaturesRoute,
   LoginRoute: LoginRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   AuthDesktopRoute: AuthDesktopRoute,
   EnFeaturesRoute: EnFeaturesRoute,
   EsFeaturesRoute: EsFeaturesRoute,

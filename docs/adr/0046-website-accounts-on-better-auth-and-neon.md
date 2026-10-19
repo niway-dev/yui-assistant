@@ -7,7 +7,9 @@
   [ADR-0054](0054-an-account-for-every-mode.md) (sign-in methods). Amended by
   [ADR-0056](0056-sign-in-email-through-resend-on-the-shared-niway-sender.md): a real email
   sender (Resend) replaces the console-only magic link. Superseded in part by
-  [ADR-0058](0058-email-and-password-sign-in-is-off.md): email+password is off.
+  [ADR-0058](0058-email-and-password-sign-in-is-off.md): email+password is off. Amended
+  2026-10-19 (`feature/google-sign-in-hardening`): GitHub joins the env-gated providers, OAuth
+  tokens are encrypted, and the base URL is passed explicitly — see the last Amendment.
 - **Date:** 2026-10-16
 - **Builds on:** ADR-0029 (`apps/web-hono` is the web product's home, `apps/server-hono` its
   API). **Business context:** `apps/documentation/src/content/docs/business/monetization-and-peru-payments.mdx`
@@ -145,3 +147,28 @@ sign-up endpoint lets someone pre-register another person's address and keep a p
 account once its owner signs in with Google. Email+password is now off, can be turned on only for
 local integration tests, and the template's `/auth/login` and `/auth/signup` pages are deleted. The
 decision text above is unchanged.
+
+## Amendment (2026-10-19): Google hardening, GitHub, legal pages
+
+The provider rule above ("enabled only when their env vars exist") is unchanged and now also covers
+GitHub. What changed in the code (`feature/google-sign-in-hardening`; not deployed, no real OAuth
+client exists yet):
+
+- **GitHub** is a fourth social provider (`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`), as
+  [ADR-0054](0054-an-account-for-every-mode.md) §3 names it, with a button on `/login`.
+- **Google** asks for an account choice on every sign-in (`prompt: "select_account"`) and refuses
+  sign-in with a client-supplied id token (`disableIdTokenSignIn`); only the redirect flow exists.
+- **OAuth access and refresh tokens are encrypted** before storage (`account.encryptOAuthTokens`);
+  better-auth stores the `id_token` as received.
+- **`baseURL` is passed from `BETTER_AUTH_URL`** in `apps/server-hono/src/lib/auth.ts`. It already
+  worked implicitly, because `nodejs_compat_populate_process_env` lets better-auth read
+  `process.env.BETTER_AUTH_URL`; passing it removes the dependency on that flag.
+- **Unique index on `account (provider_id, account_id)`**, so one provider identity cannot be linked
+  twice by two parallel callbacks. Applied with `bun run db:push`, like every schema change here.
+- **Linking keeps better-auth 1.7's defaults**; why no extra guard is needed is in
+  [ADR-0058](0058-email-and-password-sign-in-is-off.md)'s "linking needs no extra guard" amendment.
+- **`/terms` and `/privacy`** now exist on `apps/web-hono`, linked from `/login` and the landing
+  footer. They are drafts until the owner confirms the operator, location, contact address and
+  governing law.
+
+The decision text above is unchanged.

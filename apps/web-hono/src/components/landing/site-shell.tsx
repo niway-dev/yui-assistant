@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type MouseEvent, type ReactNode } from "react";
 import type { Locale } from "@invisible-assistant/i18n";
 import { Download, Menu, X } from "lucide-react";
+import { PRIVACY_PATH, TERMS_PATH } from "@/components/legal/legal-facts";
 import { otherLocalePath, type SitePage } from "@/lib/locale-routing";
 import { LandingProvider, useLanding } from "./copy";
 import {
@@ -198,6 +199,8 @@ function SiteFooter() {
           <a href={homeHref(locale, SECTION.pricing)}>{copy.footer.pricing}</a>
           <a href={homeHref(locale, SECTION.privacy)}>{copy.footer.privacy}</a>
           <a href={featuresHref(locale)}>{copy.footer.features}</a>
+          <a href={TERMS_PATH}>{copy.footer.terms}</a>
+          <a href={PRIVACY_PATH}>{copy.footer.privacyPolicy}</a>
         </nav>
       </div>
       <p className="y-footer-copy">{copy.footer.copyright}</p>
