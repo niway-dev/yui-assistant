@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authClient } from "../auth-client";
-import { decodeDesktopCode, encodeDesktopCode } from "../desktop-auth";
+import { DESKTOP_COOKIE_NAME, decodeDesktopCode } from "../desktop-auth";
+import { cookieValue } from "./desktop-cookie";
 
 // The REAL client with the real `electronProxyClient` plugin (nothing mocked except the network),
 // so a plugin rename or a changed cookie name fails here and not in the browser.
@@ -10,7 +11,7 @@ const identifier = "aB3dEf6hIj9lMn2pQr5tUv8xYz0AbCdE";
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  document.cookie = "better-auth.yui-desktop=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/";
+  document.cookie = `${DESKTOP_COOKIE_NAME}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/`;
 });
 
 describe("the web auth client's Electron proxy plugin", () => {
@@ -22,11 +23,39 @@ describe("the web auth client's Electron proxy plugin", () => {
 
   it("reads the code from the better-auth.yui-desktop cookie the server sets", () => {
     expect(authClient.electron.getAuthorizationCode()).toBeNull();
-    const code = encodeDesktopCode(identifier, state);
+    const code = cookieValue(identifier, state);
     document.cookie = `better-auth.yui-desktop=${encodeURIComponent(code)}; path=/`;
     const read = authClient.electron.getAuthorizationCode();
     expect(read).not.toBeNull();
     expect(decodeDesktopCode(read!)).toEqual({ identifier, state });
+  });
+
+  it("does not read the plugin's default cookie name: it is <cookiePrefix>.<clientID>", () => {
+    document.cookie = `better-auth.electron=${cookieValue(identifier, state)}; path=/`;
+    expect(authClient.electron.getAuthorizationCode()).toBeNull();
+    document.cookie = "better-auth.electron=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/";
+  });
+
+  it("opens yui://auth/callback#token=<cookie value> and then deletes the cookie", () => {
+    vi.useFakeTimers();
+    const replace = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...original, replace },
+    });
+    try {
+      const code = cookieValue(identifier, state);
+      document.cookie = `${DESKTOP_COOKIE_NAME}=${code}; path=/`;
+      authClient.ensureElectronRedirect();
+      vi.advanceTimersByTime(150);
+      expect(replace).toHaveBeenCalledWith(`yui://auth/callback#token=${code}`);
+      // Deleted by the redirect helper, which is why the page keeps the value first.
+      expect(authClient.electron.getAuthorizationCode()).toBeNull();
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+      vi.useRealTimers();
+    }
   });
 
   it("sends the transfer to the server with the app's query on the URL", async () => {
