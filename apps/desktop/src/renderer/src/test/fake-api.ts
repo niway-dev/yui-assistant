@@ -5,8 +5,11 @@ import {
 
 const SIGNED_OUT_ACCOUNT: AccountSnapshot = {
   state: { status: "signed-out", lastFailure: null },
-  simulated: true,
+  canKeepSignIn: true,
 };
+
+/** The one pasted code `account.useCode()` of the fake accepts; any other ends as `invalid-code`. */
+export const FAKE_VALID_CODE = "valid-code";
 
 /**
  * The health main would derive for a bare engine status, so a test that only
@@ -270,7 +273,7 @@ export function installFakeApi(
       sessionId: string;
       profileSlug: string;
     };
-    /** Seeds `account.get()`. Defaults to signed out and simulated. */
+    /** Seeds `account.get()`. Defaults to signed out. */
     account?: AccountSnapshot;
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
@@ -391,9 +394,9 @@ export function installFakeApi(
   deleteSessionCalls: string[][];
   /** Every name `meetings.create()` received, in order. */
   createMeetingCalls: string[];
-  /** The account snapshot `account.get()` answers; every account call below moves it like the simulated adapter does. */
+  /** The account snapshot `account.get()` answers; the account calls below move it the way the real adapter's states do. */
   account: AccountSnapshot;
-  /** Every `account.*` call, in order: `"startSignIn"`, `"useCode"`, `"cancelSignIn"`, `"signOut"`, `"openWeb:<target>"`, `"demo:<outcome>"`. */
+  /** Every `account.*` call, in order: `"startSignIn"`, `"useCode"`, `"cancelSignIn"`, `"signOut"`, `"openWeb:<target>"`; `useCode` is recorded as `"useCode:<code>"`. */
   accountCalls: string[];
   /** Publishes an `account:changed`-shaped event and stores the snapshot — drive any account state from a test. */
   emitAccountChanged: (snapshot: AccountSnapshot) => void;
@@ -1486,17 +1489,23 @@ export function installFakeApi(
         });
         return state.account;
       },
-      useCode: async () => {
-        state.accountCalls = [...state.accountCalls, "useCode"];
-        state.emitAccountChanged({
-          ...state.account,
-          state: {
-            status: "device-code",
-            code: "HKQ4-7T2M",
-            verificationUrl: "askyui.app/device",
-            expiresAt: Date.now() + 10 * 60_000,
-          },
-        });
+      useCode: async (code) => {
+        state.accountCalls = [...state.accountCalls, `useCode:${code}`];
+        state.emitAccountChanged(
+          code === FAKE_VALID_CODE
+            ? {
+                ...state.account,
+                state: {
+                  status: "signed-in",
+                  user: { email: "ana@example.com", name: "Ana Quispe" },
+                  entitlements: {
+                    plan: { kind: "cloud", status: "trial", trialEndsAt: null },
+                    cloud: { status: "untracked" },
+                  },
+                },
+              }
+            : { ...state.account, state: { status: "signed-out", lastFailure: "invalid-code" } },
+        );
         return state.account;
       },
       cancelSignIn: async () => {
@@ -1517,56 +1526,6 @@ export function installFakeApi(
       },
       openWeb: async (target) => {
         state.accountCalls = [...state.accountCalls, `openWeb:${target}`];
-      },
-      demo: async (outcome) => {
-        state.accountCalls = [...state.accountCalls, `demo:${outcome}`];
-        const current = state.account.state;
-        const user = { email: "diego@nw.pe", name: "Diego P" };
-        if (outcome === "authorize" || outcome === "authorize-trial-used") {
-          const used = outcome === "authorize-trial-used";
-          state.emitAccountChanged({
-            ...state.account,
-            state: {
-              status: "signed-in",
-              user,
-              entitlements: {
-                cloud: {
-                  status: used ? "trial-used" : "trial",
-                  questionsLeft: used ? 0 : 30,
-                  questionsIncluded: 30,
-                  renewsAt: null,
-                },
-                pro: false,
-              },
-            },
-          });
-        } else if (outcome === "use-one-question" && current.status === "signed-in") {
-          const cloud = current.entitlements.cloud;
-          state.emitAccountChanged({
-            ...state.account,
-            state: {
-              ...current,
-              entitlements: {
-                ...current.entitlements,
-                cloud: { ...cloud, questionsLeft: Math.max(0, cloud.questionsLeft - 1) },
-              },
-            },
-          });
-        } else if (outcome === "offline" || outcome === "no-response") {
-          state.emitAccountChanged({
-            ...state.account,
-            state: {
-              status: "signed-out",
-              lastFailure: outcome === "offline" ? "offline" : "no-response",
-            },
-          });
-        } else if (outcome === "cancel-on-web") {
-          state.emitAccountChanged({
-            ...state.account,
-            state: { status: "signed-out", lastFailure: "cancelled" },
-          });
-        }
-        return state.account;
       },
       onChanged: (listener) => {
         accountChangedListeners.add(listener);

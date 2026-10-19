@@ -331,8 +331,6 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     return (
       <PracticeCall
         where={whereLabel}
-        cloud={where === "cloud"}
-        account={account}
         onBack={() => setPractice(false)}
         onFinish={() => void finish()}
         finishing={saving}

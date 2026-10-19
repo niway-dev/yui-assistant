@@ -27,8 +27,12 @@ import {
 import { resolvePinnedUserDataPath } from "./infrastructure/pinned-user-data";
 import { quitWithDevParent } from "./infrastructure/quit-with-dev-parent";
 import { SettingsStore } from "./infrastructure/settings-store";
-import { AccountFileStore } from "./account/account-store";
-import { SimulatedAccountAdapter } from "./account/simulated-account-adapter";
+import { createElectronBrowserSignIn } from "./account/electron-browser-sign-in";
+import { createDeepLinkRouter } from "./account/deep-link-router";
+import type { AccountService } from "./account/account-service";
+import { KeychainSessionStore, removeLegacySimulatedAccount } from "./account/session-store";
+import { resolveWebOrigin } from "./account/web-origin";
+import { YuiAccountAdapter } from "./account/yui-account-adapter";
 import { registerAccountIpc } from "./ipc/account.ipc";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerAskIpc } from "./ipc/ask.ipc";
@@ -58,6 +62,7 @@ import { registerPowerEvents } from "./ipc/power-events";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { registerTranscriptionModelIpc } from "./ipc/transcription-model.ipc";
 import { installLogging } from "./observability/install";
+import { log } from "./observability/log";
 import { registerLocalReasoning } from "./reasoning/local-reasoning";
 import { registerOverlayWindow, type OverlayWindow } from "./overlay/overlay-window";
 import { OverlayWindowStateStore } from "./overlay/overlay-window-state";
@@ -108,6 +113,9 @@ function broadcastToAllWindows(channel: string, payload: unknown): void {
 // what `productName` says.
 const APP_ID = "com.invisibleassistant.desktop";
 
+/** Focusing the main window re-reads the account at most this often. */
+const ACCOUNT_REFRESH_MIN_INTERVAL_MS = 60_000;
+
 // Electron's default `userData` directory follows the app's *display*
 // name (see pinned-user-data.ts), which ADR-0028 is about to change. Pin it
 // to the fixed path it has always resolved to, before anything below reads
@@ -129,6 +137,28 @@ let quitting = false;
  */
 let activateApp: (() => void) | null = null;
 
+/**
+ * `yui://` links (ADR-0059; general-knowledge `auth/desktop-browser-sign-in.md`). macOS emits
+ * `open-url` — a cold start by a link included — before the app is ready, long before the account
+ * adapter exists, so the router queues links until `bootstrap()` calls `start()`. Windows and Linux
+ * deliver the link as a launch argument instead (`process.argv`, `second-instance`). The router never
+ * logs a link: it carries a sign-in code. The plugin's own main-process setup is never used (it would
+ * take a second single-instance lock and register its own handlers); this file owns the one lock.
+ */
+let accountService: AccountService | null = null;
+const deepLinks = createDeepLinkRouter({
+  onSignInCode: (code) => {
+    // The browser has focus when the link opens; bring Yui forward once the exchange ends.
+    void accountService?.handleCallback(code).finally(() => activateApp?.());
+  },
+  onIgnored: () => log("debug", "account.deep-link.ignored"),
+});
+app.on("open-url", (event, url) => {
+  event.preventDefault();
+  deepLinks.receive(url);
+});
+deepLinks.receiveArgv(process.argv);
+
 // ADR-0011: keep macOS system audio under the Screen Recording permission by
 // opting out of Chromium's CoreAudio Tap loopback. Chromium features are fixed
 // once the app is ready, so this has to run here at module load — before
@@ -147,7 +177,10 @@ if (disableFeatures !== null) app.commandLine.appendSwitch("disable-features", d
 if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 } else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    // A `yui://auth/callback` link on Windows/Linux arrives as the second
+    // launch's argument; macOS uses `open-url` above instead.
+    deepLinks.receiveArgv(argv);
     // Through the router, exactly like the Dock/tray path: a second launch
     // brings *the current surface* forward. Reaching for a window directly
     // here would reveal the base app during a session — the one thing the
@@ -458,15 +491,27 @@ async function bootstrap(): Promise<void> {
     isSessionActive: () => sessionManager.isSessionActive(),
   });
 
-  // The Yui account. Simulated until the server's device-auth and entitlement
-  // endpoints exist (ADR-0051): no network call, no browser, and the only thing
-  // persisted is the signed-in demo account in <userData>/account.json. Deep
-  // links (yui://auth/callback) are deliberately not registered yet.
-  registerAccountIpc({
-    service: new SimulatedAccountAdapter({
-      store: new AccountFileStore(join(userData, "account.json")),
-    }),
+  // The Yui account (ADR-0051, ADR-0059): sign-in in the browser through Better
+  // Auth's Electron client, the session in the Keychain (`safeStorage`) at
+  // <userData>/account.enc, and every call through the web origin's /api/* proxy.
+  // The web origin is MAIN_VITE_WEB_URL (see .env.example): localhost:3001 by default in
+  // development, and none in a packaged build made without it (sign-in then says so).
+  removeLegacySimulatedAccount(userData);
+  const webOrigin = resolveWebOrigin({
+    configured: import.meta.env.MAIN_VITE_WEB_URL,
+    isPackaged: app.isPackaged,
   });
+  const account = new YuiAccountAdapter({
+    webOrigin,
+    signIn: webOrigin === null ? null : createElectronBrowserSignIn(webOrigin),
+    sessions: new KeychainSessionStore(join(userData, "account.enc"), safeStorage),
+    openExternal: (url) => shell.openExternal(url),
+  });
+  accountService = account;
+  registerAccountIpc({ service: account });
+  // Links queued before this point (a cold start by the link) are dispatched now.
+  deepLinks.start();
+  void account.refresh();
 
   // Threads (meetings) and the History actions on stored calls: assign to a
   // thread, delete. Lives under <userData>/meetings next to sessions/.
@@ -673,6 +718,11 @@ async function bootstrap(): Promise<void> {
     isQuitting: () => quitting,
   });
   registerMainWindowIpc({ setMode: mainWindow.setMode });
+  // A signed-in person who comes back to the app gets a fresh read of their
+  // plan, at most once a minute. Offline never signs anyone out.
+  mainWindow.window.on("focus", () => {
+    void account.refresh({ minIntervalMs: ACCOUNT_REFRESH_MIN_INTERVAL_MS });
+  });
   const overlay: OverlayWindow = registerOverlayWindow({
     preloadPath,
     store: overlayWindowState,
@@ -1044,6 +1094,11 @@ async function bootstrap(): Promise<void> {
 
 void app.whenReady().then(() => {
   electronApp.setAppUserModelId(APP_ID);
+  // `yui://` links go to the packaged app only. In development the Electron
+  // binary would be registered instead, which macOS does not route reliably and
+  // which would steal the scheme from an installed Yui; development builds sign
+  // in with the pasted code (ADR-0059 §4).
+  if (app.isPackaged) app.setAsDefaultProtocolClient("yui");
   // A `bun run dev` whose terminal is closed must not live on as an orphan.
   quitWithDevParent({ isPackaged: app.isPackaged, quit: () => app.quit() });
 

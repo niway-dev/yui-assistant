@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DEFAULT_LLM_MODEL_ID, type AccountSnapshot, type AppSettings } from "@shared/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
+import { FAKE_VALID_CODE, installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { App } from "./app";
 
@@ -17,18 +17,18 @@ afterEach(async () => {
 });
 
 const SIGNED_OUT: AccountSnapshot = {
-  simulated: true,
+  canKeepSignIn: true,
   state: { status: "signed-out", lastFailure: null },
 };
 
 const SIGNED_IN: AccountSnapshot = {
-  simulated: true,
+  canKeepSignIn: true,
   state: {
     status: "signed-in",
     user: { email: "diego@nw.pe", name: "Diego Pérez" },
     entitlements: {
-      cloud: { status: "trial", questionsLeft: 30, questionsIncluded: 30, renewsAt: null },
-      pro: false,
+      plan: { kind: "cloud", status: "trial", trialEndsAt: null },
+      cloud: { status: "untracked" },
     },
   },
 };
@@ -40,6 +40,16 @@ const SIGNED_IN: AccountSnapshot = {
  */
 function installFakeApi(initial: Parameters<typeof installBaseFakeApi>[0] = {}) {
   return installBaseFakeApi({ account: SIGNED_IN, ...initial });
+}
+
+/**
+ * Signs in on the welcome screen the way a development build does: the browser
+ * step, then the code pasted from the browser page.
+ */
+async function signInByPasting(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole("button", { name: "Continue in your browser" }));
+  await user.click(await screen.findByRole("button", { name: "Paste a code instead" }));
+  await user.type(screen.getByLabelText("Code from the browser page"), `${FAKE_VALID_CODE}{Enter}`);
 }
 
 const SHORTCUTS: AppSettings["shortcuts"] = {
@@ -321,11 +331,11 @@ describe("App account gate", () => {
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
     await screen.findByTestId("welcome-screen");
 
-    await user.click(screen.getByRole("button", { name: "Authorize" }));
+    await signInByPasting(user);
 
     expect(await screen.findByTestId("setup-wizard")).toBeInTheDocument();
     expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
-    expect(state.accountCalls).toEqual(["demo:authorize"]);
+    expect(state.accountCalls).toEqual(["startSignIn", `useCode:${FAKE_VALID_CODE}`]);
     // The wizard keeps the setup layout the welcome screen asked for.
     expect(state.mainWindowModes.at(-1)).toBe("setup");
   });
@@ -337,7 +347,7 @@ describe("App account gate", () => {
     await screen.findByTestId("welcome-screen");
     expect(state.mainWindowModes).toEqual(["setup"]);
 
-    await user.click(screen.getByRole("button", { name: "Authorize" }));
+    await signInByPasting(user);
 
     expect(await screen.findByRole("navigation")).toBeInTheDocument();
     expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
@@ -370,7 +380,7 @@ describe("App account gate", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(state.transcriptionModelDownloadCalls).toEqual([]);
 
-    await user.click(screen.getByRole("button", { name: "Authorize" }));
+    await signInByPasting(user);
 
     await waitFor(() => expect(state.transcriptionModelDownloadCalls).toHaveLength(1));
   });

@@ -6,15 +6,15 @@ import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { WelcomeScreen } from "./welcome-screen";
 
-function snapshot(state: AccountState, simulated = true): AccountSnapshot {
-  return { state, simulated };
+function snapshot(state: AccountState, canKeepSignIn = true): AccountSnapshot {
+  return { state, canKeepSignIn };
 }
 
 const IDLE: AccountState = { status: "signed-out", lastFailure: null };
 
-function renderWelcome(state: AccountState = IDLE, simulated = true) {
-  const fake = installFakeApi({ account: snapshot(state, simulated) });
-  renderWithProviders(<WelcomeScreen snapshot={snapshot(state, simulated)} />);
+function renderWelcome(state: AccountState = IDLE, canKeepSignIn = true) {
+  const fake = installFakeApi({ account: snapshot(state, canKeepSignIn) });
+  renderWithProviders(<WelcomeScreen snapshot={snapshot(state, canKeepSignIn)} />);
   return fake;
 }
 
@@ -26,7 +26,7 @@ describe("WelcomeScreen", () => {
     expect(within(screenEl).getByRole("heading", { level: 1, name: "Hi, I’m Yui." })).toBeVisible();
     expect(
       within(screenEl).getByText(
-        "One account for your plan: the free trial, and Cloud if you keep it. Nothing to paste, ever.",
+        "One account for your plan: the free trial, and Cloud if you keep it. You sign in on askyui.app, in your browser.",
       ),
     ).toBeVisible();
     expect(screenEl).toHaveTextContent("Your account is only for your plan.");
@@ -60,35 +60,26 @@ describe("WelcomeScreen", () => {
     expect(fake.accountCalls).toEqual([]);
   });
 
-  it("idle: Continue in your browser starts the sign-in", async () => {
+  it("idle: Continue in your browser starts the sign-in, and there is no code link yet", async () => {
     const user = userEvent.setup();
     const fake = renderWelcome();
 
     expect(screen.getByRole("heading", { name: "Sign in on askyui.app" })).toBeVisible();
+    expect(screen.getByText("Google, Apple or an email link. No password, no card.")).toBeVisible();
+    // A paste needs the browser step first, so idle offers nothing to paste.
+    expect(screen.queryByRole("button", { name: /code/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continue in your browser" }));
 
     expect(fake.accountCalls).toEqual(["startSignIn"]);
   });
 
-  it("waiting: shows the wait and its three exits", () => {
+  it("waiting: shows the wait, reopening the browser, pasting a code and cancel", () => {
     renderWelcome({ status: "waiting-browser", expiresAt: Date.now() + 180_000 });
 
     expect(screen.getByText("Waiting for your browser…")).toBeVisible();
     expect(screen.getByRole("button", { name: "Open browser again" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Use a code instead" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Paste a code instead" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
-  });
-
-  it("device code: shows the code and the way back", () => {
-    renderWelcome({
-      status: "device-code",
-      code: "WDJB-MJHT",
-      verificationUrl: "askyui.app/activate",
-      expiresAt: Date.now() + 600_000,
-    });
-
-    expect(screen.getByTestId("device-code")).toHaveTextContent("WDJB-MJHT");
-    expect(screen.getByRole("button", { name: "Back to browser sign-in" })).toBeVisible();
   });
 
   it("failed (offline): says it could not reach askyui.app", () => {
@@ -96,41 +87,39 @@ describe("WelcomeScreen", () => {
 
     expect(screen.getByText("Couldn’t reach askyui.app")).toBeVisible();
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Use a code instead" })).toBeVisible();
   });
 
-  describe("while the account is simulated", () => {
-    it("says so and keeps the demo outcomes reachable, so nobody is stuck here", async () => {
-      const user = userEvent.setup();
-      const fake = renderWelcome();
+  it("failed (invalid code): says the code did not work and how to start again", () => {
+    renderWelcome({ status: "signed-out", lastFailure: "invalid-code" });
 
-      expect(screen.getByTestId("welcome-simulated-tag")).toHaveTextContent(
-        "Simulated — no account is contacted yet",
-      );
-      const demo = screen.getByTestId("account-demo");
-      expect(within(demo).getByText("Demo outcomes")).toBeVisible();
-      await user.click(within(demo).getByRole("button", { name: "Authorize" }));
-      await user.click(within(demo).getByRole("button", { name: "Offline" }));
-
-      expect(fake.accountCalls).toEqual(["demo:authorize", "demo:offline"]);
-    });
-
-    it("offers only the sign-in outcomes, not the ones that need a signed-in account", () => {
-      renderWelcome();
-
-      const demo = screen.getByTestId("account-demo");
-      for (const name of ["Authorize", "Authorize (trial used)", "Cancel on web", "No response"]) {
-        expect(within(demo).getByRole("button", { name })).toBeVisible();
-      }
-      expect(within(demo).queryByRole("button", { name: "Ask one question" })).toBeNull();
-      expect(within(demo).queryByRole("button", { name: "Use up the trial" })).toBeNull();
-    });
+    expect(screen.getByText("That code didn’t work.")).toBeVisible();
+    expect(
+      screen.getByText(
+        "It may have expired or been used already. Start again — each code works once.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
-  it("against a real server it shows neither the badge nor the demo outcomes", () => {
-    renderWelcome(IDLE, false);
+  it("is a real sign-in: no simulated badge and no demo outcomes", () => {
+    renderWelcome();
 
     expect(screen.queryByTestId("welcome-simulated-tag")).not.toBeInTheDocument();
     expect(screen.queryByTestId("account-demo")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Simulated/)).not.toBeInTheDocument();
+  });
+
+  it("says up front when this Mac cannot keep the sign-in", () => {
+    renderWelcome(IDLE, false);
+
+    expect(screen.getByTestId("welcome-cannot-keep-sign-in")).toHaveTextContent(
+      "Yui can’t keep you signed in on this Mac",
+    );
+  });
+
+  it("stays quiet about it when the sign-in can be kept", () => {
+    renderWelcome();
+
+    expect(screen.queryByTestId("welcome-cannot-keep-sign-in")).not.toBeInTheDocument();
   });
 });

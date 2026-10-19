@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CircleCheck, Play } from "lucide-react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
-import type { AccountSnapshot } from "@shared/types";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./practice-call.module.css";
@@ -22,9 +21,6 @@ const STATUS: Record<Phase, { title: MessageKey; note: MessageKey }> = {
 export interface PracticeCallProps {
   /** Where the answer says it ran: the Cloud trial, this Mac or the own-key provider's name. */
   where: string;
-  /** Cloud was chosen: only then does the practice question count against the free trial. */
-  cloud: boolean;
-  account: AccountSnapshot | null;
   /** Back to the setup stages. */
   onBack: () => void;
   /** "Skip, go to Home" and "Go to Home": both finish setup through the wizard's completion path. */
@@ -36,25 +32,14 @@ export interface PracticeCallProps {
 /**
  * The practice call (design "Onboarding v2", screen P). Entirely scripted: no
  * audio plays, nothing is captured or transcribed, and the question, the
- * "heard" line and the answer are fixed text on a timer. Its one real side
- * effect is the trial counter: when Cloud is chosen, the person is signed in
- * and the account is the simulated one, the first answer calls
- * `account.demo("use-one-question")` once, so the counter in the Cloud card
- * moves like it will on the real server.
+ * "heard" line and the answer are fixed text on a timer. It has no side
+ * effect at all: in particular it spends no Cloud trial question, because no
+ * server counts them yet (ADR-0053).
  */
-export function PracticeCall({
-  where,
-  cloud,
-  account,
-  onBack,
-  onFinish,
-  finishing,
-  error,
-}: PracticeCallProps) {
+export function PracticeCall({ where, onBack, onFinish, finishing, error }: PracticeCallProps) {
   const t = useTranslations();
   const [phase, setPhase] = useState<Phase>("idle");
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const counted = useRef(false);
 
   useEffect(
     () => () => {
@@ -62,14 +47,6 @@ export function PracticeCall({
     },
     [],
   );
-
-  const signedIn = account?.state.status === "signed-in";
-  const countsAgainstTrial = cloud && signedIn && account?.simulated === true;
-  useEffect(() => {
-    if (phase !== "done" || !countsAgainstTrial || counted.current) return;
-    counted.current = true;
-    void window.api.account.demo("use-one-question").catch(() => {});
-  }, [phase, countsAgainstTrial]);
 
   const play = (): void => {
     if (phase !== "idle") return;
@@ -82,12 +59,6 @@ export function PracticeCall({
   };
 
   const heard = phase === "heard" || phase === "thinking" || phase === "done";
-  const left =
-    account?.state.status === "signed-in" ? account.state.entitlements.cloud.questionsLeft : null;
-  const included =
-    account?.state.status === "signed-in"
-      ? account.state.entitlements.cloud.questionsIncluded
-      : null;
 
   return (
     <main
@@ -120,13 +91,7 @@ export function PracticeCall({
             <div className={styles.stageTitle} role="status">
               {t(STATUS[phase].title)}
             </div>
-            <div className={styles.note}>
-              {t(
-                phase === "done" && countsAgainstTrial
-                  ? "onboarding.practiceDoneCounted"
-                  : STATUS[phase].note,
-              )}
-            </div>
+            <div className={styles.note}>{t(STATUS[phase].note)}</div>
           </div>
           {phase === "idle" && (
             <Button type="button" variant="primary" onClick={play}>
@@ -173,11 +138,6 @@ export function PracticeCall({
               <p className={styles.answer} data-testid="setup-practice-answer">
                 {t("onboarding.practiceAnswer")}
               </p>
-              {countsAgainstTrial && left !== null && included !== null && (
-                <p className={styles.overlayMuted}>
-                  {t("onboarding.practiceQuestionsLeft", { left, included })}
-                </p>
-              )}
             </>
           )}
         </aside>

@@ -210,14 +210,12 @@ export const IPC_CHANNELS = {
   accountGet: "account:get",
   /** Opens askyui.app in the browser and waits for `yui://auth/callback`. */
   accountStartSignIn: "account:start-sign-in",
-  /** Switches the pending sign-in to the device-code fallback. */
+  /** The code the browser page shows, pasted when the `yui://` link did not reach the app. */
   accountUseCode: "account:use-code",
   accountCancelSignIn: "account:cancel-sign-in",
   accountSignOut: "account:sign-out",
-  /** Opens a askyui.app page (upgrade, top-up, manage). Never a card field in the app. */
+  /** Opens a askyui.app page (upgrade, manage). Never a card field in the app. */
   accountOpenWeb: "account:open-web",
-  /** Simulated adapter only: produce one of the design's demo outcomes. Rejects otherwise. */
-  accountDemo: "account:demo",
   /** main -> all windows, broadcast on every account snapshot change. */
   accountChanged: "account:changed",
   /** Live transcription (docs/specs/2026-09-04-live-transcription-pipeline-design.md §2). */

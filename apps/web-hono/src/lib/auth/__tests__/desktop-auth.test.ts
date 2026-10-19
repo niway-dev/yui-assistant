@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  DESKTOP_COOKIE_NAME,
   decodeDesktopCode,
   desktopAuthPath,
   desktopCallbackUrl,
-  encodeDesktopCode,
+  desktopDonePath,
   parseDesktopQuery,
   validateDesktopSearch,
 } from "../desktop-auth";
+import { cookieValue } from "./desktop-cookie";
 
 // What the app's `requestAuth` produces: a 16-character state and a 43-character S256 challenge.
 const valid = {
@@ -70,22 +72,26 @@ describe("desktopAuthPath", () => {
   });
 });
 
-describe("the code shown to the person", () => {
+describe("desktopDonePath", () => {
+  it("lands on /auth/desktop/done with the whole query", () => {
+    const path = desktopDonePath(valid);
+    expect(path.startsWith("/auth/desktop/done?")).toBe(true);
+    const params = new URL(path, "https://askyui.app").searchParams;
+    expect(Object.fromEntries(params)).toEqual(valid);
+  });
+});
+
+describe("the cookie the server sets", () => {
+  it("is named <cookiePrefix>.<clientID>, not better-auth.electron", () => {
+    expect(DESKTOP_COOKIE_NAME).toBe("better-auth.yui-desktop");
+  });
+});
+
+describe("the code the app accepts", () => {
   const identifier = "aB3dEf6hIj9lMn2pQr5tUv8xYz0AbCdE";
 
-  it("is the plugin's envelope: base64url of JSON { identifier, state }, padded like its cookie", () => {
-    const code = encodeDesktopCode(identifier, valid.state);
-    // What `@better-auth/electron` writes into the `better-auth.yui-desktop` cookie.
-    const pluginCookie = Buffer.from(JSON.stringify({ identifier, state: valid.state }))
-      .toString("base64")
-      .replaceAll("+", "-")
-      .replaceAll("/", "_");
-    expect(code).toBe(pluginCookie);
-    expect(code).toMatch(/^[A-Za-z0-9_-]+=*$/);
-  });
-
   it("decodes the way the app's client decodes it (decodeURIComponent, then base64url, then JSON)", () => {
-    const code = encodeDesktopCode(identifier, valid.state);
+    const code = cookieValue(identifier, valid.state);
     expect(decodeDesktopCode(code)).toEqual({ identifier, state: valid.state });
     // The `#token=` value may arrive URL-encoded (the `=` padding becomes %3D).
     expect(decodeDesktopCode(encodeURIComponent(code))).toEqual({ identifier, state: valid.state });
@@ -103,7 +109,7 @@ describe("the code shown to the person", () => {
   });
 
   it("goes into yui://auth/callback#token=", () => {
-    const code = encodeDesktopCode(identifier, valid.state);
+    const code = cookieValue(identifier, valid.state);
     expect(desktopCallbackUrl(code)).toBe(`yui://auth/callback#token=${code}`);
   });
 });

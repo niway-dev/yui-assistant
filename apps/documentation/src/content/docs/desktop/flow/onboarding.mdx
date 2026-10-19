@@ -15,7 +15,8 @@ until they finish.
 
 It follows the Claude Design "Onboarding v2" walkthrough. Not everything in that design exists
 behind it yet; this page marks every part that is **simulated** and every part that is
-**real**, and nothing here was verified in a running app (see
+**real**. The account sign-in is real since ADR-0059, but "not verified live" is kept wherever
+nobody has run it against a deployed askyui.app (see
 [What is real and what is simulated](#what-is-real-and-what-is-simulated)).
 
 ## Purpose and entry points
@@ -45,21 +46,21 @@ behind it yet; this page marks every part that is **simulated** and every part t
 
 ## What is real and what is simulated
 
-| Part                                                           | Status                                                                                                                                                                                                                                                     |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Window size, automatic Parakeet download, rail download line   | Real (`mainWindow:set-mode`, main-process download)                                                                                                                                                                                                        |
-| Permissions, microphone meter, display list, transcription row | Real, read live from the OS and main                                                                                                                                                                                                                       |
-| Local card: model choice and download                          | Real (`llmModels`)                                                                                                                                                                                                                                         |
-| Own key card: provider choice, key stored and tested           | Real (credentials API)                                                                                                                                                                                                                                     |
-| Welcome and sign-in screen                                     | Draws the `account` snapshot main broadcasts. Until the account server ships, main runs a simulated adapter whose snapshots say `simulated: true`; the screen then shows a "Simulated" badge and the "Demo outcomes" row. Not verified with a real account |
-| Cloud card: the account status                                 | Read-only: draws the same snapshot (email, trial counter, or the used-up trial). Signing in is not part of Stage 1 any more                                                                                                                                |
-| Cloud **answers**                                              | **Simulated / absent.** The app has no Yui Cloud provider. Choosing Cloud saves no provider and a real call cannot use it                                                                                                                                  |
-| "Create thread"                                                | Real: `meetings.create(name)`, the same thread History shows                                                                                                                                                                                               |
-| "How should Yui help in this thread?" text                     | Collected on screen only: no thread field stores it yet, and the UI says so                                                                                                                                                                                |
-| Suggested assistant style                                      | Illustrative: a fixed template per use case, no model call, nothing stored                                                                                                                                                                                 |
-| Relaunch button                                                | Not wired: no relaunch IPC exists, so the button is disabled and tagged                                                                                                                                                                                    |
-| Practice call                                                  | **Simulated**: scripted timers and fixed text; no audio, no capture, no model                                                                                                                                                                              |
-| Trial counter in the practice call                             | Moves only through the simulated account (`account.demo("use-one-question")`)                                                                                                                                                                              |
+| Part                                                           | Status                                                                                                                                                                                                                                                                              |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Window size, automatic Parakeet download, rail download line   | Real (`mainWindow:set-mode`, main-process download)                                                                                                                                                                                                                                 |
+| Permissions, microphone meter, display list, transcription row | Real, read live from the OS and main                                                                                                                                                                                                                                                |
+| Local card: model choice and download                          | Real (`llmModels`)                                                                                                                                                                                                                                                                  |
+| Own key card: provider choice, key stored and tested           | Real (credentials API)                                                                                                                                                                                                                                                              |
+| Welcome and sign-in screen                                     | **Real** (ADR-0059): draws the `account` snapshot main broadcasts, and signing in goes through the browser on askyui.app. There is no simulated account, badge or demo row any more. Checked against a fake web server in the built app; not verified against a deployed askyui.app |
+| Cloud card: the account status                                 | Read-only: draws the same snapshot (the real email, and "Cloud trial: not tracked yet"). Signing in is not part of Stage 1 any more                                                                                                                                                 |
+| Cloud **answers**                                              | **Simulated / absent.** The app has no Yui Cloud provider. Choosing Cloud saves no provider and a real call cannot use it                                                                                                                                                           |
+| "Create thread"                                                | Real: `meetings.create(name)`, the same thread History shows                                                                                                                                                                                                                        |
+| "How should Yui help in this thread?" text                     | Collected on screen only: no thread field stores it yet, and the UI says so                                                                                                                                                                                                         |
+| Suggested assistant style                                      | Illustrative: a fixed template per use case, no model call, nothing stored                                                                                                                                                                                                          |
+| Relaunch button                                                | Not wired: no relaunch IPC exists, so the button is disabled and tagged                                                                                                                                                                                                             |
+| Practice call                                                  | **Simulated**: scripted timers and fixed text; no audio, no capture, no model                                                                                                                                                                                                       |
+| Trial counter in the practice call                             | None: no server counts Cloud trial questions yet (ADR-0053), so the practice call spends nothing and shows no number                                                                                                                                                                |
 
 ## Welcome and sign-in
 
@@ -75,7 +76,7 @@ to Home restores the app layout.
 Two columns, neutral ground, no dialog role (`<main>`, `aria-label` "Welcome and sign in"):
 
 - **Left:** Yui's face; the title "Hi, I’m Yui."; "One account for your plan: the free
-  trial, and Cloud if you keep it. Nothing to paste, ever."; a boxed note with a lock
+  trial, and Cloud if you keep it. You sign in on askyui.app, in your browser."; a boxed note with a lock
   icon, "**Your account is only for your plan.** In Local and Own key modes, your calls,
   transcripts and screenshots never reach Yui’s servers. API keys stay in your Mac’s
   Keychain."; and the small note "Transcription always runs on this Mac. It starts
@@ -86,27 +87,61 @@ Two columns, neutral ground, no dialog role (`<main>`, `aria-label` "Welcome and
   `window.api.account.*`. Sign-in itself happens in the browser on askyui.app; the
   panel never shows a password or card field.
 
-| `AccountState`               | What the panel shows                                                                                                                                                                                                                                 |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `signed-out`, no failure     | Heading "Sign in on askyui.app", primary button "Continue in your browser" (`startSignIn`), note "Google, Apple or an email link. No password, no card.", a divider "or", link "Use a code instead" (`useCode`)                                      |
-| `signed-out`, `cancelled`    | The idle panel, with "Sign-in was cancelled on the web. Nothing was saved." above the button                                                                                                                                                         |
-| `waiting-browser`            | Spinner, "Waiting for your browser…", "Finish on askyui.app and press Authorize Yui. This window picks it up by itself.", a countdown to `expiresAt` (`m:ss`), "Open browser again" (`startSignIn`), "Use a code instead", "Cancel" (`cancelSignIn`) |
-| `device-code`                | "Enter this code on the web", "Go to \{verificationUrl\} and enter this code", the code in large mono type, "Copy" (becomes "Copied"), "Expires in \{m:ss\}", "Back to browser sign-in" (`startSignIn`), "Cancel"                                    |
-| `signed-out`, `code-expired` | "Code expired", "Codes last 10 minutes. Nothing was saved.", "Get a new code" (`useCode`), "Cancel"                                                                                                                                                  |
-| `signed-out`, `no-response`  | "We didn’t hear back from your browser.", "The sign-in window may have been closed. Nothing was saved.", "Try again" (`startSignIn`), "Use a code instead"                                                                                           |
-| `signed-out`, `offline`      | "Couldn’t reach askyui.app", "Check your connection and retry. Nothing was saved.", "Try again", "Use a code instead"                                                                                                                                |
+| `AccountState`                   | What the panel shows                                                                                                                                                                                                                                                                    |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signed-out`, no failure         | Heading "Sign in on askyui.app", primary button "Continue in your browser" (`startSignIn`), note "Google, Apple or an email link. No password, no card." Nothing to paste yet: a pasted code needs the browser step first                                                               |
+| `waiting-browser`                | Spinner, "Waiting for your browser…", "Finish on askyui.app. This window picks it up by itself. If it doesn’t, paste the code the page shows.", a countdown to `expiresAt` (`m:ss`, 3 minutes), "Open browser again" (`startSignIn`), "Paste a code instead", "Cancel" (`cancelSignIn`) |
+| `waiting-browser`, pasting       | "Paste a code instead" reveals "Paste the code from the browser page.", a text field (label "Code from the browser page") and "Sign in" (disabled while the field is blank; Enter submits). The value goes to main as typed (`useCode(code)`); the renderer never decodes it            |
+| `signed-out`, `no-response`      | "We didn’t hear back from your browser.", "The sign-in window may have been closed. Nothing was saved.", "Try again" (`startSignIn`). Shown when the 3 minutes pass with no link and no code                                                                                            |
+| `signed-out`, `offline`          | "Couldn’t reach askyui.app", "Check your connection and retry. Nothing was saved.", "Try again". Shown when the code could not be exchanged because the network request failed                                                                                                          |
+| `signed-out`, `invalid-code`     | "That code didn’t work.", "It may have expired or been used already. Start again — each code works once.", "Try again". Shown when a pasted value is not a code at all (no request is made), or the server refuses it (a 4xx: expired after 300 s, or already used)                     |
+| `signed-out`, `not-started-here` | "This sign-in wasn’t started from this app.", "Start again from here, then use the new code.", "Try again". Shown when this run of the app holds no PKCE verifier for the code's state: a stale link, a code from before a restart, or one made for another app                         |
+| `signed-out`, `unknown`          | "Something went wrong.", "Nothing was saved. Start again.", "Try again". Any other failure of the exchange (a 5xx, a response without a signed token)                                                                                                                                   |
+| `signed-out`, `not-configured`   | "This build doesn’t know where to sign in.", "It was built without askyui.app’s address. Use an official build, or set MAIN_VITE_WEB_URL and build again." No button: there is nothing to retry                                                                                         |
+
+If this Mac cannot store the sign-in securely (Electron `safeStorage` unavailable), a note under the
+panel says "Yui can’t keep you signed in on this Mac, because it can’t store the sign-in securely.
+You’ll sign in again each time you open Yui." (`snapshot.canKeepSignIn === false`). The session is
+then kept in memory only and never written to disk.
 
 A press that cannot be sent shows "That didn’t go through. Try again." The design's
-"Copy link" is not built: the account contract does not expose the link.
+"Copy link" is not built, and neither is the device-code sign-in: it was deferred to the playbook
+(ADR-0059), so the panel has no "Use a code instead" link and no code of its own to show.
 
-**Simulated.** While `snapshot.simulated` is `true` (today, always), the screen shows
-"Simulated — no account is contacted yet" and a "Demo outcomes" row with Authorize,
-Authorize (trial used), Cancel on web, No response and Offline
-(`features/account/account-demo-row.tsx`, the same row Settings › Account shows, there
-with two more outcomes that need a signed-in account). Authorize stands in for pressing
-"Authorize Yui" on the web; without these buttons nobody could get past the screen. Against
-a real server neither the badge nor the row appears. No real account has been
-contacted: none of this was verified against askyui.app.
+**How the sign-in works** (ADR-0059; `main/account/yui-account-adapter.ts`):
+
+1. "Continue in your browser" makes a PKCE verifier and a state in main and opens
+   `<web origin>/auth/desktop?client_id=yui-desktop&state=…&code_challenge=…` in the default browser.
+   The web origin is `MAIN_VITE_WEB_URL` (inlined at build time), else `http://localhost:3001` in
+   development. A packaged build has no default: made without it, "Continue in your browser"
+   reports "This build doesn’t know where to sign in", and the release workflow refuses to build
+   without it (`apps/desktop/.env.example`).
+2. On that page the person signs in (Google, Apple or an emailed link) or picks "Continue as …", then
+   the page opens `yui://auth/callback#token=<value>` and also shows the same `<value>`.
+3. A packaged Yui receives the link (macOS `open-url`; the single-instance `second-instance` argument
+   on Windows and Linux) and exchanges it. **A development build never receives the link**, because
+   macOS routes `yui://` only to a packaged app, so the app does not even register the scheme unless
+   it is packaged. In development the person pastes the page's value into "Paste a code instead".
+4. The exchange creates this Mac's own session. The server answers with the session token both in the
+   body (raw) and in the `set-auth-token` header (signed); main keeps the **signed** one, because the
+   server accepts only signed bearer tokens. A failed attempt burns the PKCE verifier too, so after any
+   failed exchange the person starts again from the app. Signing in over an existing session also signs
+   the old one out on the server. Main keeps the token in `userData/account.enc`,
+   encrypted with `safeStorage` (the macOS Keychain), and calls `/api/auth/get-session` and
+   `/api/v1/account` with `Authorization: Bearer`. The renderer only ever receives the snapshot
+   (email, name, plan). The token never crosses the bridge.
+5. Only `yui://auth/callback` is handled; `yui://billing/refresh` is reserved and ignored.
+
+**Refreshing.** Main re-reads the session and plan on launch and whenever the main window gains focus,
+at most once a minute. Being offline, or a server error, keeps the last good snapshot: nobody is signed
+out for losing their connection. Only the server saying the session is gone (401, or an empty session)
+signs the person out. This is the behaviour ADR-0054 left open; it is recorded in `docs/progress.md`.
+Signing out in Settings ends only this Mac's session on the server (the browser's stays) and
+clears `account.enc`.
+
+The first run after this change deletes the old `userData/account.json` the simulated adapter wrote, so
+a demo account can never appear. **Not verified live:** the macOS routing of `yui://` to a packaged
+build, the Keychain prompt behaviour of a signed build, and any run against a deployed askyui.app.
 
 ## Layout
 
@@ -204,14 +239,16 @@ Under the cards, the panel of the selected card:
 the welcome screen, so this panel only draws the snapshot from `useAccount()`; it has
 no sign-in button.
 
-| `AccountState`                             | What the panel shows                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Not loaded yet                             | "Checking…" (the wizard's own first read, for a frame)                                                                                                                                                                                                                                                                                        |
-| `signed-in`, cloud `none`/`trial`/`active` | Initials avatar, the email, a badge "Cloud trial" (or "Cloud" on a paid plan), "\{left\} of \{included\} questions left", a check mark, and the privacy line "Yui picks the model per request. Questions, transcript excerpts, notes and the screenshots you include go to Yui’s provider for that request. Transcription stays on this Mac." |
-| `signed-in`, cloud `trial-used`            | "\{email\} · signed in", "This account already used its free trial. Pick how to continue." and three exits: "Continue with Cloud — $10/month" (`openWeb("upgrade-cloud")`), "Use Local", "Use my own key" (the last two select those cards)                                                                                                   |
+| `AccountState`                                                               | What the panel shows                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Not loaded yet                                                               | "Checking…" (the wizard's own first read, for a frame)                                                                                                                                                                                                                                                                                           |
+| `signed-in`, cloud `untracked` (the real account today)                      | Initials avatar, the email, "Cloud trial: not tracked yet", a check mark, and the privacy line "Yui picks the model per request. Questions, transcript excerpts, notes and the screenshots you include go to Yui’s provider for that request. Transcription stays on this Mac." No number: no server counts Cloud trial questions yet (ADR-0053) |
+| `signed-in`, cloud `none`/`trial`/`active` (counted; **planned, not built**) | The same, with a badge "Cloud trial" (or "Cloud") and "\{left\} of \{included\} questions left". Nothing in main produces this until the gateway counts questions; the UI is kept and tested for that day                                                                                                                                        |
+| `signed-in`, cloud `trial-used`                                              | "\{email\} · signed in", "This account already used its free trial. Pick how to continue." and three exits: "Continue with Cloud — $10/month" (`openWeb("upgrade-cloud")`), "Use Local", "Use my own key" (the last two select those cards)                                                                                                      |
 
 **Cloud gate and honesty.** Continue is enabled for Cloud only when the account
-is signed in and its trial is not used up. Even then, Cloud **answers are
+is signed in and its trial is not used up. An `untracked` trial counts as usable, and the
+trial-end dialog is never shown for it. Even then, Cloud **answers are
 simulated in this build**: there is no Yui Cloud provider, so choosing Cloud
 saves nothing about it — `reasoningMode` keeps its saved value — and the footer
 note, the readiness row and the Stage 3 warning all say so, suggesting Own key
@@ -375,11 +412,9 @@ or transcribed, and no model is called.
    the original result instead of charging again."), the card title becomes
    "Answered in 2.1 s" (a fixed string), and a bar offers "Go to Home".
 
-If Cloud was chosen, the account is signed in and the snapshot is simulated, the
-first answer calls `account.demo("use-one-question")` once, the overlay shows
-"\{left\} of \{included\} free questions left" and the card says "This counted as 1
-of your free questions (simulated account)." With Local or Own key, or against a
-real account, no account call is made.
+The practice call spends nothing and calls no account API: there is no Cloud trial counter to
+move, because no server counts questions yet (ADR-0053). The answer card says where it ran and
+that is all.
 
 "Back to setup" returns to Stage 3 without saving. "Skip, go to Home" (always
 visible) and "Go to Home" (after the answer) both **finish setup**.

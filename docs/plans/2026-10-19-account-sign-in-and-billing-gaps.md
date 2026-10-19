@@ -136,17 +136,27 @@ From App 4's browser column. Routes are the design's; the host depends on #180/#
 
 ### 3. Real desktop adapter (`apps/desktop/src/main/account/`)
 
-- [ ] Register `yui://` (`app.setAsDefaultProtocolClient('yui')`), handle `open-url` on macOS;
-      routes `auth/callback` and `billing/refresh` (ADR-0051 §2; ADR-0051 rejected registering it
-      before something stands behind it).
-- [ ] Open the browser at `askyui.app/auth/desktop` with `state` + PKCE challenge; validate `state`
-      on callback; 3-minute wait, then the timeout state.
-- [ ] Device-code path: request, show, poll, expire.
-- [ ] Session in the Keychain via `safeStorage` (ADR-0051 §5), never in `account.json`.
-- [ ] Entitlement refresh on launch, on window focus and on `billing/refresh`.
-- [ ] "Open browser again" and "Copy link" (not built: nothing to open while simulated).
-- [ ] Swap the adapter in `src/main/index.ts`; demo controls disappear because `simulated` is false
-      (tested in #178).
+- [x] Register `yui://` (`app.setAsDefaultProtocolClient('yui')`, only in a packaged build; the
+      electron-builder `protocols` entry), handle `open-url` on macOS (subscribed before ready and
+      buffered) and the single-instance `second-instance` argument. Only `auth/callback` is handled;
+      `billing/refresh` is reserved and ignored (ADR-0059). Done in PR 3
+      (`feat/desktop-sign-in-client`); the OS routing to a packaged build has not been run.
+- [x] Open the browser at `askyui.app/auth/desktop` with `state` + PKCE challenge (made and kept by
+      `@better-auth/electron`'s client, which also refuses a code whose state it does not know; the
+      signed `set-auth-token` is what is stored);
+      3-minute wait, then the timeout state. Done in PR 3.
+- [ ] Device-code path: request, show, poll, expire. **Deferred** (ADR-0059): the paste-a-code path
+      covers development builds and a blocked scheme meanwhile.
+- [x] Session in the Keychain via `safeStorage` (ADR-0051 §5), never in `account.json`:
+      `userData/account.enc`, atomic write; without `safeStorage` the session stays in memory and the
+      snapshot says `canKeepSignIn: false`. Done in PR 3.
+- [x] Entitlement refresh on launch and on window focus (at most once a minute; offline keeps the last
+      good snapshot, a 401 signs out). **On `billing/refresh` is not done**: that link is reserved
+      until billing exists (area 6).
+- [x] "Open browser again" (done in PR 3). "Copy link" is **not built**.
+- [x] Swap the adapter in `src/main/index.ts`; the simulated adapter, the `account:demo` channel and
+      every demo control and "Simulated" label are removed (PR 3). The Cloud trial is `untracked`
+      ("not tracked yet") until the gateway counts questions (area 5).
 
 ### 4. Desktop UI catch-up
 

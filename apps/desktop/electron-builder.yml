@@ -17,6 +17,14 @@ appId: com.invisibleassistant.desktop
 productName: Yui
 directories:
   buildResources: build
+# The deep link browser sign-in returns through (yui://auth/callback, ADR-0059).
+# electron-builder writes it to the app's Info.plist (CFBundleURLTypes), which is
+# how macOS learns to open Yui for it; `app.setAsDefaultProtocolClient("yui")` in
+# src/main/index.ts is the runtime half and only runs in a packaged build.
+protocols:
+  - name: Yui sign-in
+    schemes:
+      - yui
 files:
   - "!**/.vscode/*"
   - "!src/*"

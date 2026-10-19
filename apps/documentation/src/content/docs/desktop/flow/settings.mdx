@@ -38,29 +38,37 @@ control.
 
 ### Account — "Account"
 
-`features/account/account-settings.tsx`. **Simulated today**
-(`docs/adr/0051-desktop-account-via-browser-sign-in.md`): no account is contacted, no
-browser is opened and no `yui://` link is registered. The section always says "Simulated — no
-account is contacted yet", and a "Demo outcomes" row (Authorize, Authorize (trial used), Cancel on
-web, No response, Offline, Ask one question, Use up the trial) walks the states by hand. Both
-disappear once a real adapter reports `simulated: false`.
+`features/account/account-settings.tsx`. **Real** since ADR-0059
+(`docs/adr/0051-desktop-account-via-browser-sign-in.md`): the email, name and plan come from
+askyui.app, and there is no "Simulated" badge and no "Demo outcomes" row any more. Sign-in itself is on
+the [welcome and sign-in screen](/desktop/flow/onboarding/#welcome-and-sign-in), including the
+paste-code path that development builds always need (macOS routes `yui://` only to packaged apps).
 
-- **Signed out:** there is no signed-out state here any more. Every mode needs an account
-  (ADR-0054), so a signed-out account shows the [welcome and sign-in
+- **Signed out:** there is no signed-out state here. Every mode needs an account (ADR-0054), so a
+  signed-out account shows the [welcome and sign-in
   screen](/desktop/flow/onboarding/#welcome-and-sign-in) over the whole window instead of Home,
-  and this section draws nothing until the person is signed in again. The waiting, device-code
-  and failure views live on that screen.
-- **Signed in:** initials avatar, name, email and a plan label ("Cloud trial", "Cloud trial used",
-  "Cloud"), then "N of 30 free questions left" with a bar. On the trial, **"Get 200 more · $5"**;
-  once the trial is used up, **"Continue with Cloud — $10/month"**; both next to **"Manage on
-  askyui.app"**. These call `account:open-web` with a fixed target (`top-up`, `upgrade-cloud`,
-  `manage`); the simulated adapter only logs. A note says invoices, card and cancellation live on
-  askyui.app. **"Sign out"** asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History
-  and notes stay on this Mac." and then signs out.
+  and this section draws nothing until the person is signed in again. The waiting and failure views
+  live on that screen.
+- **Signed in:** initials avatar, name, email and a plan label from the plan chosen on askyui.app
+  ("No plan yet", "License", "Cloud trial", "Cloud", and "… · canceled"). Under it, **"Cloud trial: not
+  tracked yet"**: no server counts Cloud trial questions yet (ADR-0053), so the page shows no
+  counter and no bar. Counted statuses (a "N of 30 free questions left" bar, "Continue with Cloud —
+  $10/month" once the trial is used up) are **planned, not built**: the UI exists and is tested, but
+  nothing in main produces those statuses until the gateway exists.
+- **Buttons:** **"See plans on askyui.app"** and **"Manage on askyui.app"** call `account:open-web` with
+  a fixed target (`upgrade-cloud` opens `/dashboard/plan`, `manage` opens `/dashboard/billing` on the
+  web origin). The renderer never sends a URL. A note says invoices, card and cancellation live on
+  askyui.app. The old "Get 200 more · $5" top-up is gone: there is no top-up page (ADR-0052, ADR-0053).
+- **"Sign out"** asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History and notes
+  stay on this Mac." and then signs out. It ends only this Mac's session on the server (the browser's
+  stays) and deletes the local session.
+- **When this Mac cannot store the sign-in securely,** a note reads "Yui can’t keep you signed in on
+  this Mac, because it can’t store the sign-in securely. You’ll sign in again each time you open Yui."
+  The session then lives in memory only.
 
-Only a signed-in simulated account is kept across a relaunch, in `userData/account.json`. The real
-adapter will keep its session in the macOS Keychain (`safeStorage`) instead. Not verified in the
-running app.
+The session token is kept in `userData/account.enc`, encrypted with `safeStorage` (the macOS Keychain),
+and re-read on launch and when the main window gains focus (at most once a minute; offline keeps the
+last good snapshot). Not verified against a deployed askyui.app.
 
 ### Capture — "Live capture"
 
@@ -198,8 +206,8 @@ launch; the wizard says so.
 
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in
-`credentials.json`, encrypted. The simulated account lives in `account.json`
-(signed-in state only, not a setting). The capture-visible override and click-through
+`credentials.json`, encrypted. The account session lives in `account.enc`
+(an encrypted blob, not a setting). The capture-visible override and click-through
 are live window state and are never written anywhere.
 
 ## Platform notes
