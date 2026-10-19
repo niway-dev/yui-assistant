@@ -22,7 +22,6 @@ name: Deploy web-api
 #              AUTH_EMAIL_FROM                             optional
 #   Web Worker
 #     vars     VITE_SERVER_URL                             required (build and runtime)
-#              VITE_ACCOUNTS_ENABLED                       "true" opens /login and /dashboard
 #   Deploy credentials
 #     secrets  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 #
@@ -134,7 +133,6 @@ jobs:
         working-directory: apps/web-hono
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
-          VITE_ACCOUNTS_ENABLED: ${{ vars.VITE_ACCOUNTS_ENABLED }}
         run: bun run build
 
       - name: Write the web Worker's secrets file
