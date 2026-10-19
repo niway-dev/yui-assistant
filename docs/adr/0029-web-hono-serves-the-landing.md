@@ -1,6 +1,7 @@
 # ADR 0029 — `apps/web-hono` serves Yui's landing site; `apps/web` is retired
 
 - **Status:** accepted. Supersedes, in part, ADR-0003's "`apps/web-hono` stays inert" clause.
+  Amended by [ADR-0055](0055-one-web-app-landing-and-dashboard-under-path.md).
 - **Date:** 2026-10-01
 - **Supersedes (in part):** `docs/adr/0003-overlay-stack-and-electron-pin.md`'s decision to
   keep `apps/web-hono`/`apps/server-hono` inert alongside the desktop overlay build.
@@ -108,3 +109,8 @@ ADR just removed.
   `docs/specs/2026-10-15-yui-website-copy.md`. `DOWNLOAD_URL` is `null` until a public build
   exists; every primary CTA then points at Home's use cases instead of a download. The decision
   of this ADR is unchanged.
+- **2026-10-19 ([ADR-0055](0055-one-web-app-landing-and-dashboard-under-path.md)).** The
+  signed-in account pages live in this same app under `/dashboard/*` (client-rendered,
+  `ssr: false`), with `/login` at the root and `/account` redirecting to it. A split into a
+  separate dashboard host and an Astro landing was considered and rejected. This ADR's decision is
+  unchanged: `apps/web-hono` serves the landing, prerendered.

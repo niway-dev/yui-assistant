@@ -544,3 +544,34 @@
     flex-basis: calc(100% - 50px);
   }
 }
+
+/* Settings form (`/settings`). */
+.yd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.yd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.yd-input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--y-fill-raised);
+  border: 1px solid var(--y-line-strong);
+  color: var(--y-text);
+  font-family: var(--y-font-core);
+  font-size: 15px;
+}
+
+.yd-input[readonly] {
+  color: var(--y-text-60);
+}

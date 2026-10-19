@@ -1,6 +1,6 @@
 # Architecture decision records
 
-One row per ADR, so the state of every decision can be read without opening 54 files. The ADR's
+One row per ADR, so the state of every decision can be read without opening 55 files. The ADR's
 own **Status** line is authoritative; this index summarises it and must change in the same PR
 (see "Docs track the code" in the root `CLAUDE.md`).
 
@@ -44,7 +44,7 @@ Last checked against `main`: 2026-10-16.
 | [0026](0026-gemini-default-model-follows-provider-retirement.md)               | Gemini default model and thinking knob                              | Reasoning     | Amended by 0039                                                     |
 | [0027](0027-provider-errors-logged-raw-shown-friendly.md)                      | Provider errors logged raw, shown friendly                          | Reasoning     | In force                                                            |
 | [0028](0028-yui-display-name-keeps-data-identity.md)                           | The assistant is called Yui; on-disk identity stays                 | Product       | In force                                                            |
-| [0029](0029-web-hono-serves-the-landing.md)                                    | `apps/web-hono` serves the landing site                             | Web           | In force                                                            |
+| [0029](0029-web-hono-serves-the-landing.md)                                    | `apps/web-hono` serves the landing site                             | Web           | Amended by 0055                                                     |
 | [0030](0030-openai-as-a-direct-reasoning-provider.md)                          | OpenAI as a direct reasoning provider                               | Reasoning     | Amended (default is now `gpt-6.1-sol`)                              |
 | [0031](0031-anthropic-as-a-third-reasoning-provider.md)                        | Anthropic as a third reasoning provider                             | Reasoning     | In force (not exercised live)                                       |
 | [0032](0032-interrupted-answers-are-kept.md)                                   | An interrupted answer is kept                                       | Ask           | In force                                                            |
@@ -70,3 +70,4 @@ Last checked against `main`: 2026-10-16.
 | [0052](0052-polar-billing-behind-a-port.md)                                    | Polar sells the subscription; the gateway owns the question balance | Billing       | Proposed                                                            |
 | [0053](0053-launch-pricing-and-question-allowance.md)                          | Launch pricing: one Cloud plan with a question allowance            | Billing       | Proposed (allowance provisional)                                    |
 | [0054](0054-an-account-for-every-mode.md)                                      | Every mode requires an account                                      | Web           | Proposed                                                            |
+| [0055](0055-one-web-app-landing-and-dashboard-under-path.md)                   | One web app: the landing and the dashboard under `/dashboard`       | Web           | Accepted; implemented, not deployed                                 |

@@ -13,9 +13,15 @@ import { useState } from "react";
 import { AccountPage } from "../account-page";
 import type { AccountMode } from "../copy";
 
-function Harness({ initial = "signup" as AccountMode }) {
+function Harness({
+  initial = "signup" as AccountMode,
+  next,
+}: {
+  initial?: AccountMode;
+  next?: string;
+}) {
   const [mode, setMode] = useState<AccountMode>(initial);
-  return <AccountPage mode={mode} onModeChange={setMode} />;
+  return <AccountPage mode={mode} next={next} onModeChange={setMode} />;
 }
 
 const typeEmail = (value: string) =>
@@ -77,7 +83,7 @@ describe("AccountPage", () => {
     await waitFor(() => expect(screen.getByText("Check your inbox")).toBeInTheDocument());
     expect(magicLink).toHaveBeenCalledWith({
       email: "ana@example.com",
-      callbackURL: "/dashboard?plan=license",
+      callbackURL: "/dashboard/plan?plan=license",
     });
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
 
@@ -93,20 +99,43 @@ describe("AccountPage", () => {
     expect(magicLink).toHaveBeenCalledWith({ email: "ana@example.com", callbackURL: "/dashboard" });
   });
 
+  it("keeps a same-origin next when signing in", async () => {
+    render(<Harness initial="signin" next="/dashboard/macs" />);
+    typeEmail("ana@example.com");
+    fireEvent.submit(screen.getByLabelText("Email address").closest("form")!);
+    await waitFor(() => expect(magicLink).toHaveBeenCalled());
+    expect(magicLink).toHaveBeenCalledWith({
+      email: "ana@example.com",
+      callbackURL: "/dashboard/macs",
+    });
+  });
+
+  it("preselects the plan carried by next and applies it on sign up", async () => {
+    render(<Harness next="/dashboard/plan?plan=license" />);
+    expect(screen.getByRole("radio", { name: /License/ })).toHaveAttribute("aria-checked", "true");
+    typeEmail("ana@example.com");
+    fireEvent.submit(screen.getByLabelText("Email address").closest("form")!);
+    await waitFor(() => expect(magicLink).toHaveBeenCalled());
+    expect(magicLink).toHaveBeenCalledWith({
+      email: "ana@example.com",
+      callbackURL: "/dashboard/plan?plan=license",
+    });
+  });
+
   it("calls signIn.social for Apple and Google", async () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: /Continue with Apple/ }));
     await waitFor(() =>
       expect(social).toHaveBeenCalledWith({
         provider: "apple",
-        callbackURL: "/dashboard?plan=cloud",
+        callbackURL: "/dashboard/plan?plan=cloud",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/ }));
     await waitFor(() =>
       expect(social).toHaveBeenCalledWith({
         provider: "google",
-        callbackURL: "/dashboard?plan=cloud",
+        callbackURL: "/dashboard/plan?plan=cloud",
       }),
     );
   });
