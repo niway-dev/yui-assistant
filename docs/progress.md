@@ -1,5 +1,9 @@
 # Progress
 
+> **Frozen on 2026-10-19.** New entries go in [`docs/progress/`](progress/README.md), one file per
+> pull request, because appending here made every pair of open PRs conflict. Read the newest files
+> there first; this file is the history up to that date.
+
 Read this file alone to know where the desktop overlay build stands. One entry
 per phase, appended when the phase's exit criteria are demonstrated (or when
 work stops short of that, and why). See `docs/execution-plan.md` for the full

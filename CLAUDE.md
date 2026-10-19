@@ -6,8 +6,10 @@ two unrelated products:
 - **`apps/desktop`** — the active build: a clean-room desktop overlay (a memory assistant for live
   conversations), specified in `docs/execution-plan.md` and its ADRs. Electron, pinned exactly to
   `44.1.1`, Kaipu Record shape (`src/main` / `src/preload` / `src/renderer` / `src/shared`).
-  **Read `docs/progress.md` before touching this app** — it is the single source of truth for what
-  phase the build is in and what already exists.
+  **Read the newest entries in `docs/progress/` and then `docs/progress.md` before touching this
+  app** — together they are the record of what phase the build is in and what already exists.
+  `docs/progress.md` is the history up to 2026-10-19 and is frozen; a PR adds its own entry as a new
+  file in `docs/progress/` (see its README), never by appending to `docs/progress.md`.
 - **`apps/web-hono`** (TanStack Start) + **`apps/server-hono`** (Hono + oRPC API) — the web
   product's home, served as one app on `askyui.app` (`docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md`).
   `apps/web-hono` serves Yui's public landing site (`/`, `/en`, `/es`, `/features`, prerendered
