@@ -27,6 +27,7 @@ import { Route as DashboardPlanRouteImport } from './routes/dashboard/plan'
 import { Route as DashboardMacsRouteImport } from './routes/dashboard/macs'
 import { Route as DashboardHowRouteImport } from './routes/dashboard/how'
 import { Route as DashboardBillingRouteImport } from './routes/dashboard/billing'
+import { Route as AuthDesktopRouteImport } from './routes/auth.desktop'
 import { Route as AppAuthenticatedRouteImport } from './routes/_app/_authenticated'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -121,6 +122,11 @@ const DashboardBillingRoute = DashboardBillingRouteImport.update({
   path: '/billing',
   getParentRoute: () => DashboardRoute,
 } as any)
+const AuthDesktopRoute = AuthDesktopRouteImport.update({
+  id: '/auth/desktop',
+  path: '/auth/desktop',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppAuthenticatedRoute = AppAuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => AppRoute,
@@ -152,6 +158,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/auth/desktop': typeof AuthDesktopRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/how': typeof DashboardHowRoute
   '/dashboard/macs': typeof DashboardMacsRoute
@@ -173,6 +180,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/auth/desktop': typeof AuthDesktopRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/how': typeof DashboardHowRoute
   '/dashboard/macs': typeof DashboardMacsRoute
@@ -198,6 +206,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/_app/_authenticated': typeof AppAuthenticatedRouteWithChildren
+  '/auth/desktop': typeof AuthDesktopRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/how': typeof DashboardHowRoute
   '/dashboard/macs': typeof DashboardMacsRoute
@@ -222,6 +231,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/privacy'
     | '/terms'
+    | '/auth/desktop'
     | '/dashboard/billing'
     | '/dashboard/how'
     | '/dashboard/macs'
@@ -243,6 +253,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/privacy'
     | '/terms'
+    | '/auth/desktop'
     | '/dashboard/billing'
     | '/dashboard/how'
     | '/dashboard/macs'
@@ -267,6 +278,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/_app/_authenticated'
+    | '/auth/desktop'
     | '/dashboard/billing'
     | '/dashboard/how'
     | '/dashboard/macs'
@@ -291,6 +303,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  AuthDesktopRoute: typeof AuthDesktopRoute
   EnFeaturesRoute: typeof EnFeaturesRoute
   EsFeaturesRoute: typeof EsFeaturesRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -425,6 +438,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardBillingRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/auth/desktop': {
+      id: '/auth/desktop'
+      path: '/auth/desktop'
+      fullPath: '/auth/desktop'
+      preLoaderRoute: typeof AuthDesktopRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/_authenticated': {
       id: '/_app/_authenticated'
       path: ''
@@ -510,6 +530,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  AuthDesktopRoute: AuthDesktopRoute,
   EnFeaturesRoute: EnFeaturesRoute,
   EsFeaturesRoute: EsFeaturesRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

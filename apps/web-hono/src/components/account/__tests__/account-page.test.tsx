@@ -51,15 +51,15 @@ describe("AccountPage", () => {
     expect(screen.getByRole("button", { name: "Send sign-in link" })).toBeInTheDocument();
   });
 
-  it("puts Continue with Google first, in the primary style, then GitHub and Apple", () => {
+  it("puts Continue with Google first, in the primary style, then Apple and GitHub", () => {
     render(<Harness />);
     const buttons = screen
       .getAllByRole("button")
       .filter((b) => b.className.includes("y-account-social-btn"));
     expect(buttons.map((b) => b.textContent)).toEqual([
       "Continue with Google",
-      "Continue with GitHub",
       "Continue with Apple",
+      "Continue with GitHub",
     ]);
     expect(buttons[0]).toHaveClass("y-account-social-btn--primary");
     expect(buttons[1]).not.toHaveClass("y-account-social-btn--primary");

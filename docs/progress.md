@@ -9572,6 +9572,73 @@ Worker: 4217.24 KiB total upload, 812.36 KiB gzip.
 - **The Worker running** on Cloudflare: only the bundle was built, not a request served.
 - The Worker size before the upgrade was not measured, so the change in size is unknown.
 
+## Desktop sign-in, PR 2: server and /auth/desktop (2026-10-19)
+
+PR 2 of 3, stacked on the Better Auth 1.7 upgrade (#198). It adds the server half of the desktop
+sign-in and the web page the app opens. The desktop client (PR 3) is not here, so nothing in
+`apps/desktop` changed. Design: `docs/specs/2026-10-19-desktop-browser-sign-in.md` and ADR-0059 (both
+on PR #197; neither is edited here).
+
+- **Server.** `packages/infra-auth/src/config/desktop-auth.ts` holds the constants and
+  `desktopSignInOptions()`: `electron({ clientID: "yui-desktop", codeExpiresIn: 300 })` and
+  `bearer()` from `@better-auth/electron` 1.7.11, the trusted origin `yui:/`, and
+  `onAPIError.errorURL: "/login"`. `apps/server-hono/src/lib/auth.ts` spreads it into `betterAuth()`.
+  The desktop app keeps a copy of the client id, scheme and callback, and must match.
+- **Trusted origin.** The electron client sends `Origin: yui:/` (one slash), so that exact string
+  is trusted, not `yui://`.
+- **Bearer.** The electron plugin does not read `Authorization`, so `bearer()` is needed. It accepts
+  the raw session token that `/electron/token` returns (it signs it itself), for `/api/auth/*` and
+  for `auth.api.getSession`, which `apps/server-hono`'s session middleware already calls for
+  `/api/v1/*`. No change to that middleware.
+- **What the page must show for pasting.** Not the 32-character `electron_authorization_code` the
+  docs describe. The 1.7.11 client's `authenticate({ token })` first decodes
+  `base64url(JSON{ identifier, state })` to find the state (and with it the PKCE verifier), so a bare
+  code fails with "Code verifier not found". That envelope is exactly the value of the
+  `better-auth.yui-desktop` cookie and of `yui://auth/callback#token=`. The page shows it, read
+  through the plugin's `getAuthorizationCode()`, and builds the identical string itself if the
+  browser refused the cookie. PR 3's paste field must hand the pasted value to `authenticate` as is.
+- **Web.** `/auth/desktop` (`ssr: false`, outside `_app`): invalid query explains itself; signed out
+  reuses `AccountPage` (Google first) with the app's query on the Google, Apple and magic-link
+  requests and on `callbackURL`/`errorCallbackURL`; signed in shows "Continue as <email>" and
+  "Switch account"; done opens `yui://auth/callback` through `ensureElectronRedirect` and shows the
+  code, Copy and a dashboard link. `AccountPage`'s frame moved to `AccountShell` so both pages share
+  it. `/login` still lands on `/dashboard`.
+- **Docs.** The flow pages under `apps/documentation` describe the desktop app, which does not change
+  in this PR; PR 3 updates them. ADR-0059's Status stays "not on main" until then.
+
+Checks: `bun run verify` exits 0 (desktop 2077 passed and 2 skipped; overlay-core 571; web-hono 124;
+infra-auth 40; infra-email 12; application 12; domain 16). `wrangler deploy --dry-run` bundles the
+Worker with the new plugins: 4243.51 KiB total upload, 818.47 KiB gzip.
+
+### The flow test, and what it does not cover
+
+`packages/infra-auth/src/config/desktop-auth.test.ts` runs the real `betterAuth()` with the real
+`desktopSignInOptions()` over Better Auth's in-memory adapter, through `auth.handler`. It pins: the
+constants; the trusted origin (and that an untrusted scheme origin is refused with a cookie);
+magic-link sign-in with the app's query issuing a code; the exchange returning a NEW session (two
+sessions, the browser's untouched); PKCE S256 (a wrong verifier is refused, so is the challenge used
+as a verifier); a wrong state; a wrong client id (no code, and `INVALID_CLIENT_ID` on transfer); a
+code used twice; the 300 s expiry (stored `expiresAt` is exactly +300 s, refused at 301 s, accepted at
+290 s); a failed verifier attempt burning the code; the transfer for an already signed-in browser;
+the Bearer token on `/get-session` and `auth.api.getSession`; sign-out on the desktop ending only
+its own session; and an OAuth state error redirecting to `/login?error=…`.
+
+It does not cover: a real Google or Apple round trip (only the callback's error redirect), the
+Drizzle adapter and the real `verification` table, the web proxy and Service Binding, the Secure and
+`SameSite=None` cookie attributes production sets, the Electron main process, or `/api/v1/*` with a
+Bearer token (the integration tests need a database).
+
+### Not proven, to check live
+
+- **A real browser round trip**: `/auth/desktop?client_id=…` in a browser, sign in, see the code.
+- **A real `yui://` open** from a packaged build, and the paste path in a development build.
+- **Google, Apple and the magic link through the desktop flow.** In particular that the
+  `better-auth.yui-desktop` cookie survives the OAuth redirect on `askyui.app` (Secure,
+  `SameSite=None`) and that the magic link works when opened in another browser (it should then
+  land on "Continue as").
+- **`/api/v1/account` with `Authorization: Bearer`** through the web proxy.
+- **The Worker running** with the new plugins (only the build and unit tests ran).
+
 ## Accounts: Google hardening, GitHub, Terms and Privacy pages (2026-10-19)
 
 Follows the hub's Google sign-in playbook (`auth/google-sign-in.md`) on better-auth 1.7.11.
