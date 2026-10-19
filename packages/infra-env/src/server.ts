@@ -28,4 +28,9 @@ export const serverEnvSchema = z.object({
   RESEND_API_KEY: optionalString,
   /** Sender shown to the user, e.g. `Yui <no-reply-yui@updates.niway.dev>`. */
   AUTH_EMAIL_FROM: optionalString,
+  /**
+   * `enabled` turns on email + password sign-in, for local integration tests only; refused on a
+   * deployed host (ADR-0058). Unset everywhere else.
+   */
+  EMAIL_PASSWORD_AUTH: optionalString,
 });

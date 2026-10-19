@@ -6,7 +6,8 @@
   [ADR-0053](0053-launch-pricing-and-question-allowance.md) (plan prices and trial) and
   [ADR-0054](0054-an-account-for-every-mode.md) (sign-in methods). Amended by
   [ADR-0056](0056-sign-in-email-through-resend-on-the-shared-niway-sender.md): a real email
-  sender (Resend) replaces the console-only magic link.
+  sender (Resend) replaces the console-only magic link. Superseded in part by
+  [ADR-0058](0058-email-and-password-sign-in-is-off.md): email+password is off.
 - **Date:** 2026-10-16
 - **Builds on:** ADR-0029 (`apps/web-hono` is the web product's home, `apps/server-hono` its
   API). **Business context:** `apps/documentation/src/content/docs/business/monetization-and-peru-payments.mdx`
@@ -135,3 +136,12 @@ a deployed host with no key refuses to send instead of logging the link
 ([ADR-0056](0056-sign-in-email-through-resend-on-the-shared-niway-sender.md)). This closes the
 "console only" consequence above; `devConsoleMagicLinkSender` now runs only on local hosts. The
 decision text above is unchanged. A real email has not been sent yet.
+
+## Amendment (2026-10-19): email+password is off
+
+The decision row "Email+password stays enabled" is superseded by
+[ADR-0058](0058-email-and-password-sign-in-is-off.md). With Google sign-in, an open, unverified
+sign-up endpoint lets someone pre-register another person's address and keep a password into that
+account once its owner signs in with Google. Email+password is now off, can be turned on only for
+local integration tests, and the template's `/auth/login` and `/auth/signup` pages are deleted. The
+decision text above is unchanged.

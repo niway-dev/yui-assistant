@@ -28,8 +28,6 @@ import { Route as DashboardBillingRouteImport } from './routes/dashboard/billing
 import { Route as AppAuthenticatedRouteImport } from './routes/_app/_authenticated'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as AppAuthSignupRouteImport } from './routes/_app/auth/signup'
-import { Route as AppAuthLoginRouteImport } from './routes/_app/auth/login'
 import { Route as AppAuthenticatedTodosIndexRouteImport } from './routes/_app/_authenticated/todos/index'
 
 const LoginRoute = LoginRouteImport.update({
@@ -125,16 +123,6 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppAuthSignupRoute = AppAuthSignupRouteImport.update({
-  id: '/auth/signup',
-  path: '/auth/signup',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppAuthLoginRoute = AppAuthLoginRouteImport.update({
-  id: '/auth/login',
-  path: '/auth/login',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppAuthenticatedTodosIndexRoute =
   AppAuthenticatedTodosIndexRouteImport.update({
     id: '/todos/',
@@ -158,8 +146,6 @@ export interface FileRoutesByFullPath {
   '/en/features': typeof EnFeaturesRoute
   '/es/features': typeof EsFeaturesRoute
   '/dashboard/': typeof DashboardIndexRoute
-  '/auth/login': typeof AppAuthLoginRoute
-  '/auth/signup': typeof AppAuthSignupRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/todos/': typeof AppAuthenticatedTodosIndexRoute
@@ -179,8 +165,6 @@ export interface FileRoutesByTo {
   '/en/features': typeof EnFeaturesRoute
   '/es/features': typeof EsFeaturesRoute
   '/dashboard': typeof DashboardIndexRoute
-  '/auth/login': typeof AppAuthLoginRoute
-  '/auth/signup': typeof AppAuthSignupRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/todos': typeof AppAuthenticatedTodosIndexRoute
@@ -204,8 +188,6 @@ export interface FileRoutesById {
   '/en_/features': typeof EnFeaturesRoute
   '/es_/features': typeof EsFeaturesRoute
   '/dashboard/': typeof DashboardIndexRoute
-  '/_app/auth/login': typeof AppAuthLoginRoute
-  '/_app/auth/signup': typeof AppAuthSignupRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/_app/_authenticated/todos/': typeof AppAuthenticatedTodosIndexRoute
@@ -228,8 +210,6 @@ export interface FileRouteTypes {
     | '/en/features'
     | '/es/features'
     | '/dashboard/'
-    | '/auth/login'
-    | '/auth/signup'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/todos/'
@@ -249,8 +229,6 @@ export interface FileRouteTypes {
     | '/en/features'
     | '/es/features'
     | '/dashboard'
-    | '/auth/login'
-    | '/auth/signup'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/todos'
@@ -273,8 +251,6 @@ export interface FileRouteTypes {
     | '/en_/features'
     | '/es_/features'
     | '/dashboard/'
-    | '/_app/auth/login'
-    | '/_app/auth/signup'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/_app/_authenticated/todos/'
@@ -430,20 +406,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/auth/signup': {
-      id: '/_app/auth/signup'
-      path: '/auth/signup'
-      fullPath: '/auth/signup'
-      preLoaderRoute: typeof AppAuthSignupRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/auth/login': {
-      id: '/_app/auth/login'
-      path: '/auth/login'
-      fullPath: '/auth/login'
-      preLoaderRoute: typeof AppAuthLoginRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/_authenticated/todos/': {
       id: '/_app/_authenticated/todos/'
       path: '/todos'
@@ -467,14 +429,10 @@ const AppAuthenticatedRouteWithChildren =
 
 interface AppRouteChildren {
   AppAuthenticatedRoute: typeof AppAuthenticatedRouteWithChildren
-  AppAuthLoginRoute: typeof AppAuthLoginRoute
-  AppAuthSignupRoute: typeof AppAuthSignupRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAuthenticatedRoute: AppAuthenticatedRouteWithChildren,
-  AppAuthLoginRoute: AppAuthLoginRoute,
-  AppAuthSignupRoute: AppAuthSignupRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

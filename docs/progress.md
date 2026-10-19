@@ -9444,3 +9444,30 @@ web-hono 80, overlay-core 571, desktop 2059 passed and 2 skipped). The Worker st
 - Delivery is awaited inside the sign-in request; the added latency was not measured.
 - Deploying needs `RESEND_API_KEY` and `AUTH_EMAIL_FROM` on the API Worker; the deploy workflow was
   not touched.
+
+## Accounts: email + password sign-in is off (2026-10-19)
+
+[ADR-0058](adr/0058-email-and-password-sign-in-is-off.md). Yui signs in with Google, Apple or the
+emailed link only.
+
+- **Off by default.** better-auth's `emailAndPassword` is off in `baseConfig`.
+  `POST /api/auth/sign-up/email` and `/sign-in/email` are therefore rejected.
+- **Integration tests only.** `EMAIL_PASSWORD_AUTH=enabled` turns it on for the server's
+  integration tests (`.env.test`, `pr-integration.yml`). `emailPasswordSignInEnabled` throws if
+  that value meets a non-local `BETTER_AUTH_URL`, so a deployed Worker cannot start with it.
+- **Template pages removed.** The template's `/auth/login` and `/auth/signup` pages and their
+  password forms are deleted. `/todos` now sends signed-out visitors to `/login?next=/todos`, and
+  the template header's "Sign In" links to `/login`.
+- **Why:** with an open, unverified sign-up, someone could register another person's address with
+  a password. Google sign-in would then link to that account (better-auth links on a verified
+  Google email), and the password would still work.
+
+Checks: `bun run verify` (see the PR); unit tests cover the flag off, on locally, and refused on a
+deployed host.
+
+### Not proven, to check live
+
+- **Endpoint rejection:** I did not send a request to a running server to see the email sign-up
+  endpoint refused.
+- **Integration tests:** they were not run here (`.env.test` and its test database are not on this
+  machine).

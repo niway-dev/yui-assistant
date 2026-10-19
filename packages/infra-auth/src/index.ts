@@ -11,6 +11,7 @@ export {
   type MagicLinkMessage,
   type SendMagicLink,
 } from "./config/magic-link";
+export { EMAIL_PASSWORD_AUTH_ENABLED, emailPasswordSignInEnabled } from "./config/email-password";
 export {
   APPLE_ID_ORIGIN,
   buildSocialProviders,

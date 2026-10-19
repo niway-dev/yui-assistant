@@ -2,6 +2,7 @@ import {
   APPLE_ID_ORIGIN,
   baseConfig,
   buildSocialProviders,
+  emailPasswordSignInEnabled,
   getCustomSession,
   MAGIC_LINK_EXPIRES_IN_SECONDS,
   selectMagicLinkSender,
@@ -32,6 +33,14 @@ const socialProviders = buildSocialProviders(env);
 
 export const auth = betterAuth({
   ...baseConfig,
+  // ADR-0058: off unless EMAIL_PASSWORD_AUTH=enabled on a local host (integration tests).
+  emailAndPassword: {
+    ...baseConfig.emailAndPassword,
+    enabled: emailPasswordSignInEnabled({
+      flag: env.EMAIL_PASSWORD_AUTH,
+      authUrl: env.BETTER_AUTH_URL,
+    }),
+  },
   socialProviders,
   trustedOrigins: [...env.CORS_ORIGIN, ...(socialProviders.apple ? [APPLE_ID_ORIGIN] : [])],
   plugins: [
