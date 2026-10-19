@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { Check, MailCheck } from "lucide-react";
+import { MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth/auth-client";
-import { YuiMascot } from "@/components/landing/yui-mascot";
-import { callbackErrorMessage, MODE_COPY, type AccountMode } from "./copy";
+import { desktopAuthPath, type DesktopQuery } from "@/lib/auth/desktop-auth";
+import { AccountShell } from "./account-shell";
+import { callbackErrorMessage, DESKTOP_COPY, MODE_COPY, type AccountMode } from "./copy";
 
 const EMAIL_RE = /.+@.+\..+/;
 const GENERIC_ERROR = "Something went wrong. Please try again.";
@@ -34,11 +35,18 @@ function errorCallbackURL(mode: AccountMode, next: string | undefined): string {
  * plan; both modes land on `next`, or on `/dashboard`, where the plan is
  * picked. Stays on one route; `mode` is owned by the caller so it can live in
  * the URL. A sign-in that failed elsewhere comes back with `callbackError`.
+ *
+ * With `desktop` (the Yui app opened `/auth/desktop`) it is the same page, one mode, and every
+ * sign-in method carries the app's query so the flow comes back to `/auth/desktop` and the server
+ * issues the app's code (ADR-0059). The query goes on the sign-in request itself because the
+ * electron plugin reads it there, and on `callbackURL` as the fallback when the emailed link is
+ * opened in another browser.
  */
 export function AccountPage({
   mode,
   next,
   callbackError,
+  desktop,
   onModeChange,
 }: {
   mode: AccountMode;
@@ -46,7 +54,9 @@ export function AccountPage({
   next?: string;
   /** The `?error=` code better-auth sent back with a failed sign-in. */
   callbackError?: string;
-  onModeChange: (mode: AccountMode) => void;
+  /** The Yui app's query, when this page was opened by the app. */
+  desktop?: DesktopQuery;
+  onModeChange?: (mode: AccountMode) => void;
 }) {
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -55,16 +65,18 @@ export function AccountPage({
     callbackError ? callbackErrorMessage(callbackError) : null,
   );
 
-  const copy = MODE_COPY[mode];
+  const copy = desktop ? DESKTOP_COPY.signin : MODE_COPY[mode];
   const signup = mode === "signup";
   const emailValid = EMAIL_RE.test(email.trim());
-  const callbackURL = next ?? "/dashboard";
-  const onError = errorCallbackURL(mode, next);
+  const callbackURL = desktop ? desktopAuthPath(desktop) : (next ?? "/dashboard");
+  // A failed desktop sign-in comes back to the desktop page, not `/login`, so a retry keeps the app's query.
+  const onError = desktop ? desktopAuthPath(desktop) : errorCallbackURL(mode, next);
+  const desktopFetchOptions = desktop ? { fetchOptions: { query: desktop } } : {};
 
   const switchMode = (target: AccountMode) => {
     setSentTo(null);
     setError(null);
-    onModeChange(target);
+    onModeChange?.(target);
   };
 
   const sendLink = async (event: FormEvent) => {
@@ -78,6 +90,7 @@ export function AccountPage({
         email: address,
         callbackURL,
         errorCallbackURL: onError,
+        ...desktopFetchOptions,
       });
       if (authError) setError(errorMessage(authError));
       else setSentTo(address);
@@ -97,6 +110,7 @@ export function AccountPage({
         provider,
         callbackURL,
         errorCallbackURL: onError,
+        ...desktopFetchOptions,
       });
       if (authError?.code === "PROVIDER_NOT_FOUND") {
         // The server has no credentials for this provider (see .env.example).
@@ -112,139 +126,102 @@ export function AccountPage({
   };
 
   return (
-    <div className="y-site y-account">
-      <div className="y-backdrop" aria-hidden="true" />
-      <div className="y-glow" aria-hidden="true" />
-      <div className="y-dots" aria-hidden="true" />
+    <AccountShell intro={copy}>
+      {desktop ? null : (
+        <div className="y-account-tabs" role="group" aria-label="Account mode">
+          <button
+            type="button"
+            aria-pressed={signup}
+            className="y-account-tab"
+            onClick={() => switchMode("signup")}
+          >
+            Create account
+          </button>
+          <button
+            type="button"
+            aria-pressed={!signup}
+            className="y-account-tab"
+            onClick={() => switchMode("signin")}
+          >
+            Sign in
+          </button>
+        </div>
+      )}
 
-      <header className="y-account-top">
-        <a className="y-brand" href="/" aria-label="Yui home">
-          <YuiMascot size={24} />
-          <span aria-hidden="true">Yui</span>
-        </a>
-        <a className="y-account-toplink" href="/#pricing">
-          Pricing
-        </a>
-      </header>
+      <div className="y-account-social">
+        <button
+          type="button"
+          className="y-account-social-btn y-account-social-btn--primary"
+          onClick={() => void social("google")}
+          disabled={pending}
+        >
+          <GoogleIcon />
+          Continue with Google
+        </button>
+        <button
+          type="button"
+          className="y-account-social-btn"
+          onClick={() => void social("apple")}
+          disabled={pending}
+        >
+          <AppleIcon />
+          Continue with Apple
+        </button>
+      </div>
 
-      <main className="y-account-grid">
-        <section className="y-account-intro">
-          <div className="y-account-eyebrow">{copy.eyebrow}</div>
-          <h1 className="y-account-title">
-            {copy.title}
-            <span className="y-account-title-italic">{copy.titleItalic}</span>
-          </h1>
-          <p className="y-account-lead">{copy.lead}</p>
-          <ul className="y-account-points">
-            {copy.points.map((point) => (
-              <li key={point}>
-                <Check size={14} aria-hidden="true" />
-                {point}
-              </li>
-            ))}
-          </ul>
-        </section>
+      <div className="y-account-divider">or with email</div>
 
-        <section className="y-account-card" aria-label="Account">
-          <div className="y-account-tabs" role="group" aria-label="Account mode">
+      {error ? (
+        <p className="y-account-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {sentTo === null ? (
+        <form className="y-account-form" onSubmit={sendLink} noValidate>
+          <input
+            type="email"
+            name="email"
+            autoComplete="email"
+            aria-label="Email address"
+            placeholder="you@company.com"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className="y-account-input"
+          />
+          <button type="submit" className="y-account-submit" disabled={!emailValid || pending}>
+            {copy.submitLabel}
+          </button>
+          <div className="y-account-note">
+            We’ll email you a link. No password to remember. By continuing you accept the{" "}
+            {/* TODO: link Terms and Privacy once those pages exist. */}
+            <a href="#">Terms</a> and <a href="#">Privacy</a>.
+          </div>
+        </form>
+      ) : (
+        <div className="y-account-sent" role="status">
+          <div className="y-account-sent-title">
+            <MailCheck size={16} aria-hidden="true" />
+            Check your inbox
+          </div>
+          <div className="y-account-sent-body">
+            We sent a sign-in link to <span>{sentTo}</span>. It works for 15 minutes, on this
+            device.
+          </div>
+          <div className="y-account-sent-actions">
             <button
               type="button"
-              aria-pressed={signup}
-              className="y-account-tab"
-              onClick={() => switchMode("signup")}
+              onClick={() => {
+                setSentTo(null);
+                setEmail("");
+              }}
             >
-              Create account
-            </button>
-            <button
-              type="button"
-              aria-pressed={!signup}
-              className="y-account-tab"
-              onClick={() => switchMode("signin")}
-            >
-              Sign in
+              Use another email
             </button>
           </div>
-
-          <div className="y-account-social">
-            <button
-              type="button"
-              className="y-account-social-btn y-account-social-btn--primary"
-              onClick={() => void social("google")}
-              disabled={pending}
-            >
-              <GoogleIcon />
-              Continue with Google
-            </button>
-            <button
-              type="button"
-              className="y-account-social-btn"
-              onClick={() => void social("apple")}
-              disabled={pending}
-            >
-              <AppleIcon />
-              Continue with Apple
-            </button>
-          </div>
-
-          <div className="y-account-divider">or with email</div>
-
-          {error ? (
-            <p className="y-account-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-
-          {sentTo === null ? (
-            <form className="y-account-form" onSubmit={sendLink} noValidate>
-              <input
-                type="email"
-                name="email"
-                autoComplete="email"
-                aria-label="Email address"
-                placeholder="you@company.com"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className="y-account-input"
-              />
-              <button type="submit" className="y-account-submit" disabled={!emailValid || pending}>
-                {copy.submitLabel}
-              </button>
-              <div className="y-account-note">
-                We’ll email you a link. No password to remember. By continuing you accept the{" "}
-                {/* TODO: link Terms and Privacy once those pages exist. */}
-                <a href="#">Terms</a> and <a href="#">Privacy</a>.
-              </div>
-            </form>
-          ) : (
-            <div className="y-account-sent" role="status">
-              <div className="y-account-sent-title">
-                <MailCheck size={16} aria-hidden="true" />
-                Check your inbox
-              </div>
-              <div className="y-account-sent-body">
-                We sent a sign-in link to <span>{sentTo}</span>. It works for 15 minutes, on this
-                device.
-              </div>
-              <div className="y-account-sent-actions">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSentTo(null);
-                    setEmail("");
-                  }}
-                >
-                  Use another email
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-      </main>
-
-      <footer className="y-account-foot">
-        Yui for macOS · Transcription runs on your Mac in every plan
-      </footer>
-    </div>
+        </div>
+      )}
+    </AccountShell>
   );
 }
 
