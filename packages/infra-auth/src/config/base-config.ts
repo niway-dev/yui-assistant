@@ -8,6 +8,7 @@ import {
 import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { randomBytes, scryptSync } from "node:crypto";
+import { accountOptions } from "./account";
 
 /** Website sessions last 30 days, refreshed at most once a day while in use. */
 export const SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
@@ -31,6 +32,7 @@ export const baseConfig: BetterAuthOptions = {
     provider: "pg",
     schema: authSchema,
   }),
+  account: accountOptions,
   session: {
     expiresIn: SESSION_EXPIRES_IN_SECONDS,
     updateAge: 60 * 60 * 24,

@@ -8,6 +8,8 @@ import { Route as AccountRoute } from "@/routes/account";
 import { Route as LayoutRoute } from "@/routes/dashboard";
 import { Route as IndexRoute } from "@/routes/dashboard/index";
 import { Route as LoginRoute } from "@/routes/login";
+import { Route as PrivacyRoute } from "@/routes/privacy";
+import { Route as TermsRoute } from "@/routes/terms";
 
 type Loader = (ctx: Record<string, unknown>) => unknown;
 const run = (route: { options: object }, ctx: Record<string, unknown> = {}) =>
@@ -90,6 +92,25 @@ describe("/login", () => {
   it("shows the page to a signed-out visitor", async () => {
     getAuthSession.mockResolvedValue(null);
     expect(await run(LoginRoute, { search: {} })).toBeUndefined();
+  });
+});
+
+describe.each([
+  ["/terms", TermsRoute, "Terms of Service · Yui"],
+  ["/privacy", PrivacyRoute, "Privacy Policy · Yui"],
+] as const)("%s (legal page)", (path, route, title) => {
+  type Head = () => { meta: Array<Record<string, string>>; links: Array<Record<string, string>> };
+  const options = route.options as unknown as { beforeLoad?: unknown; ssr?: unknown; head: Head };
+
+  it("is public: no session check, server-rendered", () => {
+    expect(options.beforeLoad).toBeUndefined();
+    expect(options.ssr).toBeUndefined();
+  });
+
+  it("has its title and a canonical URL on askyui.app", () => {
+    const head = options.head();
+    expect(head.meta).toContainEqual({ title });
+    expect(head.links).toContainEqual({ rel: "canonical", href: `https://askyui.app${path}` });
   });
 });
 
