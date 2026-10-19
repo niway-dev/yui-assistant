@@ -156,7 +156,9 @@ capture with the session's own settings. An Ask made while paused gets a
   and the saved `microphoneDeviceId` only when that device is plugged in;
   otherwise the system default. Both inputs can be switched mid-session from
   the rail's menus; the display pick also redirects screenshots for this
-  session (`capture:set-session-display`) and never changes Settings.
+  session (`capture:set-session-display`) and never changes Settings. Until a
+  pick is made, main's screenshots use the session's frozen `captureDisplayId`
+  — the same display the "Screenshots from" row shows as chosen.
 - Channel labels come from the source: the microphone is **Me**, system audio
   is **Them**. No speaker diarisation.
 - Sleep and wake (`powerMonitor`) reach the capture owner: it closes open audio

@@ -514,11 +514,19 @@ async function bootstrap(): Promise<void> {
   // docs/execution-plan.md Phase 7: the live session thread — now backed by
   // the current session's own real event log/screenshots folder (via
   // `sessionManager`) instead of Phase 7's single fixed placeholder file.
+  // Every main-process consumer of "the screen" (screenshots, Analyze screen,
+  // the Windows display-media handler) resolves the display through this one
+  // function, so none can drift back to reading only the global default.
+  const captureDisplayId = (): string | null =>
+    effectiveCaptureDisplayId(
+      sessionDisplay,
+      sessionManager.getCurrentSession()?.settings.captureDisplayId ?? null,
+      settings.get().captureDisplayId,
+    );
   const threadIpc = registerThreadIpc({
     eventLog: sessionManager.eventLog,
     getScreenshotsRoot: () => sessionManager.getScreenshotsRoot(),
-    getCaptureDisplayId: () =>
-      effectiveCaptureDisplayId(sessionDisplay, settings.get().captureDisplayId),
+    getCaptureDisplayId: () => captureDisplayId(),
   });
 
   // docs/specs/2026-09-04-live-transcription-pipeline-design.md: the live
@@ -947,9 +955,7 @@ async function bootstrap(): Promise<void> {
   // no-op to register on any other platform, so it is simply never called
   // there rather than registered-then-ignored.
   if (process.platform === "win32") {
-    registerDisplayMediaHandler(() =>
-      effectiveCaptureDisplayId(sessionDisplay, settings.get().captureDisplayId),
-    );
+    registerDisplayMediaHandler(() => captureDisplayId());
   }
 
   // The global shortcut subsystem. Exactly three shortcuts exist

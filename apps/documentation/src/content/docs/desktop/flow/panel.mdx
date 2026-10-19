@@ -266,8 +266,13 @@ saved as PNG under `sessions/<id>/screenshots/`, referenced by a relative
 | "Analyze screen" or Cmd/Ctrl+Shift+Enter during a session                                                 | A screenshot for the Ask only; the completed `ask` event carries `imageRef` and the bubble shows it |
 | An Ask with an attached image                                                                             | Same as above                                                                                       |
 
-The display comes from the session's pick in the rail, else the stored
-`captureDisplayId`, else the primary. No screen source (permission missing)
+The display comes from the session's pick in the rail, else the
+`captureDisplayId` the session froze at start (Home resolves "Primary display"
+to the actual primary before starting, so this is the display the rail's
+"Screenshots from" row names), else Settings' `captureDisplayId`, else the
+primary display — matched by display id, never by `desktopCapturer`'s own
+listing order, which does not put the primary first on every Mac. No screen
+source (permission missing)
 returns `null`: "No screen source is available to capture." / the composer's
 capture-failed message.
 
