@@ -78,6 +78,17 @@ before the first external binary release — see the attestation at the bottom.
   `1ab9323565ddb038682214b292f588070a538ce2`, 633 MB. Same licences. English
   only, which is why ADR-0022 replaced it.
 
+## Better Auth 1.7 (2026-10-19, ADR-0046, ADR-0051)
+
+- **`better-auth` 1.7.11 and `@better-auth/drizzle-adapter` 1.7.11:** better-auth.com,
+  MIT. Vendor dependencies, unmodified; they back the website account and, through
+  ADR-0051, the desktop's sign-in.
+- **`packages/infra-auth/src/auth-contract.test.ts`:** independently implemented from
+  the owner's general-knowledge hub playbook `auth/better-auth-1-7-upgrade.md` and
+  Better Auth's own published package and documentation. No code from
+  `kaipu-record-monorepo` (where the playbook's reference implementation lives) was
+  read or copied; ADR-0005 does not cover auth.
+
 Rows are added as each phase lands; "Reviewer" and "Date" are filled when the
 corresponding PR merges, not when the row is opened.
 
