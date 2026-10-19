@@ -71,3 +71,11 @@ Nothing has been released yet, so no account depends on a password.
   links. It would come back with email verification required.
 - Integration tests moving to a different way of creating sessions, which would let the switch go
   away.
+
+## Amendment (2026-10-19)
+
+The takeover path in the Context was read against better-auth 1.4.18. In 1.7.11 (the version now
+pinned) `handleOAuthUserInfo` also refuses to link a provider account to an existing user whose
+local email is unverified (`accountLinking.requireLocalEmailVerified`, default `true`;
+`oauth2/link-account.mjs`). The decision is unchanged: email + password stays off, and we keep that
+default.

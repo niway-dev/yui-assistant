@@ -6,7 +6,7 @@ import {
   verificationTable,
 } from "@invisible-assistant/infra-db/schemas";
 import type { BetterAuthOptions } from "better-auth";
-import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { randomBytes, scryptSync } from "node:crypto";
 
 /** Website sessions last 30 days, refreshed at most once a day while in use. */

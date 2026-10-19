@@ -174,9 +174,11 @@ describe("AccountPage", () => {
     );
   });
 
-  it("explains an expired magic link", () => {
-    render(<Harness initial="signin" callbackError="EXPIRED_TOKEN" />);
-    expect(screen.getByRole("alert")).toHaveTextContent("That sign-in link has expired.");
+  it("explains an expired, used or invalid magic link", () => {
+    render(<Harness initial="signin" callbackError="INVALID_TOKEN" />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That sign-in link has expired, was already used or isn’t valid.",
+    );
   });
 
   it("never shows an unknown error code from the URL", () => {

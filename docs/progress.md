@@ -9533,3 +9533,41 @@ passed on rerun and neither touches this change.
 - **Sign-in methods.** The screen says "Google, Apple or an email link" (the design and the
   website's `/login`); ADR-0054 decision 3 says Google, GitHub or a code. Not reconciled.
 - **Offline for a signed-in Mac** (a refresh that fails) is still undecided and not handled.
+
+## Better Auth 1.7 (2026-10-19)
+
+PR 1 of 3 for desktop sign-in through the browser: `better-auth` moves from 1.4.18 to 1.7.11, with
+no behaviour change. The `@better-auth/electron` plugin and the desktop client come in the next two
+PRs.
+
+- **Packages.** Root catalog `better-auth` 1.7.11; `@better-auth/drizzle-adapter` 1.7.11 added to
+  `packages/infra-auth` (1.7 no longer ships the Drizzle adapter inside `better-auth`);
+  `drizzle-orm` `^0.45.2` in `apps/server-hono` and `packages/infra-db` (the adapter's peer range);
+  root `jose` `^6.2.3` (better-auth's own range). The lockfile holds one `@better-auth/core`
+  (1.7.11).
+- **Code.** `base-config.ts` imports `drizzleAdapter` from `@better-auth/drizzle-adapter`. The
+  `verification`, `session`, `account` and `user` tables need no migration: 1.7's core tables have
+  the same fields as 1.4's.
+- **Error codes.** In 1.7 an expired, already-used and unknown magic link all redirect to
+  `errorCallbackURL` with `error=INVALID_TOKEN`; `EXPIRED_TOKEN` is no longer sent. The `/login`
+  message map (`copy.ts`) drops `EXPIRED_TOKEN` and the `INVALID_TOKEN` text now says "expired,
+  already used or not valid". `access_denied` (cancelled consent) still passes straight through from
+  the provider, and `signIn.social` still fails with `PROVIDER_NOT_FOUND`.
+- **Not affected.** The code never used `internalAdapter.deleteVerificationValue`, `deleteSessions`
+  or `FAILED_TO_UNLINK_LAST_ACCOUNT`. `src/test/helpers.ts` sign-up (JSON, no cookie, no Origin)
+  passes 1.7's form-CSRF middleware, and its password is longer than the 8-character minimum.
+- ADR-0058 got a dated amendment: 1.7 also refuses implicit linking to an unverified local email.
+
+Checks: `bun run verify` exits 0 (desktop 2077 passed and 2 skipped; overlay-core 571; web-hono 81;
+infra-auth 21; infra-email 12; application 12; domain 16). `wrangler deploy --dry-run` bundles the
+Worker: 4217.24 KiB total upload, 812.36 KiB gzip.
+
+### Not proven, to check live
+
+- **Sign-in with Google** (and Apple) end to end, including the cancelled-consent redirect to
+  `/login?error=access_denied`.
+- **A real magic link**, including that an expired link now shows the `INVALID_TOKEN` message.
+- **The server integration tests** (`bun run --cwd apps/server-hono test:integration`): they need a
+  database, so they were only type-checked.
+- **The Worker running** on Cloudflare: only the bundle was built, not a request served.
+- The Worker size before the upgrade was not measured, so the change in size is unknown.
