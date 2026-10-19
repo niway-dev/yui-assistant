@@ -9725,13 +9725,15 @@ its account (ADR-0059). It follows the owner's playbook
   field.
 
 Checks: `bun run verify` exits 0; the desktop build (`bun run --cwd apps/desktop build`) succeeds.
-Beyond unit tests, a throwaway script (not committed), run before the playbook rework, drove the BUILT app in a real Electron against a
-fake web server on `localhost:3001`: browser URL opened with `client_id`, `state` and `code_challenge`,
-pasted code exchanged with a PKCE check on the fake server, `Authorization: Bearer` on `get-session` and
-`/api/v1/account`, `account.enc` written with no plain text, a relaunch signed in from it, a `yui://`
-link delivered as `open-url` (a billing link ignored, an auth link signing in, a reused code refused),
-and sign-out POSTing with the Bearer and deleting `account.enc`. The fake server stands in for the
-real one: it proves the desktop half only.
+Beyond unit tests, a throwaway script (not committed) drove the BUILT app in a real Electron, with the real
+plugin client and the real `safeStorage`, against a fake web server on `localhost:3001` that issues
+`set-auth-token` and requires that signed token as the Bearer: the browser URL carried `client_id`,
+`state` and `code_challenge`; a pasted code was exchanged with a PKCE check on the fake server; the signed
+token was the Bearer on `get-session` and `/api/v1/account`; `account.enc` held no plain text; a junk
+paste made no request and ended `invalid-code`; a code for a state this run never started ended
+`not-started-here`; `yui://billing/refresh` was inert; `yui:/auth/callback#token=` signed in; a relaunch
+was signed in from `account.enc`; sign-out POSTed with the signed Bearer and deleted `account.enc`. The
+fake server stands in for the real one: it proves the desktop half only.
 
 ### Not proven, to check live
 
