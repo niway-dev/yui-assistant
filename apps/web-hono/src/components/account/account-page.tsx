@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth/auth-client";
-import { desktopAuthPath, type DesktopQuery } from "@/lib/auth/desktop-auth";
+import { desktopAuthPath, desktopDonePath, type DesktopQuery } from "@/lib/auth/desktop-auth";
 import { AccountShell } from "./account-shell";
 import { callbackErrorMessage, DESKTOP_COPY, MODE_COPY, type AccountMode } from "./copy";
 
@@ -37,10 +37,9 @@ function errorCallbackURL(mode: AccountMode, next: string | undefined): string {
  * the URL. A sign-in that failed elsewhere comes back with `callbackError`.
  *
  * With `desktop` (the Yui app opened `/auth/desktop`) it is the same page, one mode, and every
- * sign-in method carries the app's query so the flow comes back to `/auth/desktop` and the server
- * issues the app's code (ADR-0059). The query goes on the sign-in request itself because the
- * electron plugin reads it there, and on `callbackURL` as the fallback when the emailed link is
- * opened in another browser.
+ * sign-in method carries the app's query so the server issues the app's code (ADR-0059): on the
+ * sign-in request itself, because the electron plugin reads it there. Success lands on
+ * `/auth/desktop/done`; a failure comes back to `/auth/desktop` with the query intact.
  */
 export function AccountPage({
   mode,
@@ -68,7 +67,9 @@ export function AccountPage({
   const copy = desktop ? DESKTOP_COPY.signin : MODE_COPY[mode];
   const signup = mode === "signup";
   const emailValid = EMAIL_RE.test(email.trim());
-  const callbackURL = desktop ? desktopAuthPath(desktop) : (next ?? "/dashboard");
+  // A successful desktop sign-in lands on the done page (never on `/dashboard`), which hands the
+  // code to the app. The query rides along only so that page can tell whose code it is reading.
+  const callbackURL = desktop ? desktopDonePath(desktop) : (next ?? "/dashboard");
   // A failed desktop sign-in comes back to the desktop page, not `/login`, so a retry keeps the app's query.
   const onError = desktop ? desktopAuthPath(desktop) : errorCallbackURL(mode, next);
   const desktopFetchOptions = desktop ? { fetchOptions: { query: desktop } } : {};

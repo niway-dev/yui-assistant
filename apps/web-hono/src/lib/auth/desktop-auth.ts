@@ -10,8 +10,17 @@ export const DESKTOP_CLIENT_ID = "yui-desktop";
 export const DESKTOP_SCHEME = "yui";
 export const DESKTOP_CALLBACK_PATH = "/auth/callback";
 
+/** Better Auth's default cookie prefix; `electronProxyClient` names its cookie `<prefix>.<clientID>`. */
+export const DESKTOP_COOKIE_PREFIX = "better-auth";
+
+/** The readable cookie the server sets once a sign-in carried the app's query. */
+export const DESKTOP_COOKIE_NAME = `${DESKTOP_COOKIE_PREFIX}.${DESKTOP_CLIENT_ID}`;
+
 /** `/auth/desktop`, the page the app opens in the browser. */
 export const DESKTOP_AUTH_PATH = "/auth/desktop";
+
+/** `/auth/desktop/done`, where every sign-in lands and hands the code to the app. */
+export const DESKTOP_DONE_PATH = "/auth/desktop/done";
 
 /** The three values the app puts on the URL (`requestAuth` in `@better-auth/electron`). */
 export type DesktopQuery = {
@@ -43,28 +52,24 @@ function queryString(query: DesktopQuery): string {
   }).toString();
 }
 
-/** `/auth/desktop?client_id=…`: where sign-in comes back to, so the flow carries on. */
+/** `/auth/desktop?client_id=…`: where a failed sign-in comes back to, so a retry keeps the query. */
 export function desktopAuthPath(query: DesktopQuery): string {
   return `${DESKTOP_AUTH_PATH}?${queryString(query)}`;
 }
 
-/**
- * The value the Yui app accepts, as the plugin's own cookie holds it:
- * `base64url(JSON{ identifier, state })`.
- *
- * Not the bare 32-character `electron_authorization_code`: the docs describe that for the manual
- * `authenticate({ token })`, but the 1.7.11 client first decodes this envelope to find the state
- * (and with it the PKCE verifier), so a bare code fails with "Code verifier not found".
- */
-export function encodeDesktopCode(identifier: string, state: string): string {
-  const bytes = new TextEncoder().encode(JSON.stringify({ identifier, state }));
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  // Padded, exactly as the plugin writes its cookie (`base64Url.encode` pads by default).
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_");
+/** `/auth/desktop/done?client_id=…`: where a successful sign-in lands. */
+export function desktopDonePath(query: DesktopQuery): string {
+  return `${DESKTOP_DONE_PATH}?${queryString(query)}`;
 }
 
-/** The envelope's contents, or `null` when `code` is not one (what the app's client does first). */
+/**
+ * The envelope's contents, or `null` when `code` is not one (what the app's client does first).
+ *
+ * The value the Yui app accepts is the plugin's own cookie value, `base64url(JSON{ identifier,
+ * state })`, not the bare 32-character `electron_authorization_code`: the 1.7.11 client decodes
+ * this envelope to find the state (and with it the PKCE verifier), so a bare code fails with "Code
+ * verifier not found". The page never builds it; it only reads the cookie.
+ */
 export function decodeDesktopCode(code: string): { identifier: string; state: string } | null {
   try {
     const base64 = decodeURIComponent(code).replaceAll("-", "+").replaceAll("_", "/");
@@ -82,7 +87,7 @@ export function decodeDesktopCode(code: string): { identifier: string; state: st
   }
 }
 
-/** `yui://auth/callback#token=<code>`: the link the app registers for. */
+/** `yui://auth/callback#token=<code>`: the link the app registers for, as `ensureElectronRedirect` builds it. */
 export function desktopCallbackUrl(code: string): string {
   return `${DESKTOP_SCHEME}:/${DESKTOP_CALLBACK_PATH}#token=${code}`;
 }

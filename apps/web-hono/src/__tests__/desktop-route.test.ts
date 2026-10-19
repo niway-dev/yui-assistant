@@ -3,18 +3,30 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/auth-client", () => ({ authClient: {} }));
 
-import { Route } from "@/routes/auth.desktop";
+import { Route as DesktopRoute } from "@/routes/auth.desktop";
+import { Route as DoneRoute } from "@/routes/auth.desktop_.done";
 
-const options = Route.options as {
+type RouteOptions = {
   ssr?: unknown;
   validateSearch: (search: Record<string, unknown>) => Record<string, unknown>;
+  head: (ctx?: unknown) => { meta: Record<string, string>[] };
 };
 
-describe("/auth/desktop route", () => {
+const routes = [
+  ["/auth/desktop", DesktopRoute.options as unknown as RouteOptions],
+  ["/auth/desktop/done", DoneRoute.options as unknown as RouteOptions],
+] as const;
+
+describe.each(routes)("%s route", (path, options) => {
   it("is in the generated route tree and renders on the client only", () => {
     const tree = readFileSync("src/routeTree.gen.ts", "utf8");
-    expect(tree).toContain("'/auth/desktop'");
+    // The done page's route id carries the `_` that keeps it a sibling; its URL path does not.
+    expect(tree).toContain(`path: '${path}'`);
     expect(options.ssr).toBe(false);
+  });
+
+  it("is kept out of search engines", () => {
+    expect(options.head().meta).toContainEqual({ name: "robots", content: "noindex" });
   });
 
   it("passes the app's query through as strings", () => {
