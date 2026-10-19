@@ -6,16 +6,25 @@ import { safeNext } from "@/lib/auth/safe-next";
 
 /**
  * `/login`: sign in (default) and sign up (`?mode=signup`). `?next=` is the
- * same-origin path to land on afterwards; anything else is dropped.
+ * same-origin path to land on afterwards; anything else is dropped. `?error=`
+ * is the code better-auth appends when it sends a failed sign-in back here; the
+ * page only uses it as a lookup key for a fixed message.
  * A sibling of `_app` and `/dashboard`, so it carries no chrome and no
  * session fetch beyond the redirect check below. Server-rendered.
  */
 export const Route = createFileRoute("/login")({
-  validateSearch: (search: Record<string, unknown>): { mode?: "signup"; next?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: "signup"; next?: string; error?: string } => {
     const next = safeNext(search.next);
+    const error =
+      typeof search.error === "string" && search.error.length > 0 && search.error.length <= 64
+        ? search.error
+        : undefined;
     return {
       ...(search.mode === "signup" ? { mode: "signup" as const } : {}),
       ...(next ? { next } : {}),
+      ...(error ? { error } : {}),
     };
   },
   beforeLoad: async ({ search }) => {
@@ -34,12 +43,13 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginRoute() {
-  const { mode, next } = Route.useSearch();
+  const { mode, next, error } = Route.useSearch();
   const navigate = useNavigate();
   return (
     <AccountPage
       mode={mode === "signup" ? "signup" : "signin"}
       next={next}
+      callbackError={error}
       onModeChange={(target: AccountMode) =>
         void navigate({
           to: "/login",

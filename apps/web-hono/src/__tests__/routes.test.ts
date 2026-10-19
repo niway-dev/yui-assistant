@@ -66,6 +66,12 @@ describe("/login", () => {
     expect(validate(LoginRoute, { mode: "other" })).toEqual({});
   });
 
+  it("keeps a short error code from better-auth and drops anything else", () => {
+    expect(validate(LoginRoute, { error: "access_denied" })).toEqual({ error: "access_denied" });
+    expect(validate(LoginRoute, { error: "x".repeat(65) })).toEqual({});
+    expect(validate(LoginRoute, { error: 42 })).toEqual({});
+  });
+
   it("drops an absolute or protocol-relative next", () => {
     expect(validate(LoginRoute, { next: "https://evil.test" })).toEqual({});
     expect(validate(LoginRoute, { next: "//evil.test" })).toEqual({});

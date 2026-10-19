@@ -16,12 +16,16 @@ import type { AccountMode } from "../copy";
 function Harness({
   initial = "signup" as AccountMode,
   next,
+  callbackError,
 }: {
   initial?: AccountMode;
   next?: string;
+  callbackError?: string;
 }) {
   const [mode, setMode] = useState<AccountMode>(initial);
-  return <AccountPage mode={mode} next={next} onModeChange={setMode} />;
+  return (
+    <AccountPage mode={mode} next={next} callbackError={callbackError} onModeChange={setMode} />
+  );
 }
 
 const typeEmail = (value: string) =>
@@ -41,7 +45,7 @@ describe("AccountPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByText("WELCOME BACK")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sign in toyour account.");
-    expect(screen.getByText("Magic link or Apple — no password")).toBeInTheDocument();
+    expect(screen.getByText("Magic link, Apple or Google — no password")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send sign-in link" })).toBeInTheDocument();
   });
 
@@ -74,6 +78,7 @@ describe("AccountPage", () => {
     expect(magicLink).toHaveBeenCalledWith({
       email: "ana@example.com",
       callbackURL: "/dashboard",
+      errorCallbackURL: "/login?mode=signup",
     });
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
 
@@ -86,7 +91,11 @@ describe("AccountPage", () => {
     typeEmail("ana@example.com");
     fireEvent.submit(screen.getByLabelText("Email address").closest("form")!);
     await waitFor(() => expect(magicLink).toHaveBeenCalled());
-    expect(magicLink).toHaveBeenCalledWith({ email: "ana@example.com", callbackURL: "/dashboard" });
+    expect(magicLink).toHaveBeenCalledWith({
+      email: "ana@example.com",
+      callbackURL: "/dashboard",
+      errorCallbackURL: "/login",
+    });
   });
 
   it("keeps a same-origin next when signing in", async () => {
@@ -97,6 +106,7 @@ describe("AccountPage", () => {
     expect(magicLink).toHaveBeenCalledWith({
       email: "ana@example.com",
       callbackURL: "/dashboard/macs",
+      errorCallbackURL: "/login?next=%2Fdashboard%2Fmacs",
     });
   });
 
@@ -108,6 +118,7 @@ describe("AccountPage", () => {
     expect(magicLink).toHaveBeenCalledWith({
       email: "ana@example.com",
       callbackURL: "/dashboard/macs",
+      errorCallbackURL: "/login?mode=signup&next=%2Fdashboard%2Fmacs",
     });
   });
 
@@ -118,6 +129,7 @@ describe("AccountPage", () => {
       expect(social).toHaveBeenCalledWith({
         provider: "apple",
         callbackURL: "/dashboard",
+        errorCallbackURL: "/login?mode=signup",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/ }));
@@ -125,8 +137,46 @@ describe("AccountPage", () => {
       expect(social).toHaveBeenCalledWith({
         provider: "google",
         callbackURL: "/dashboard",
+        errorCallbackURL: "/login?mode=signup",
       }),
     );
+  });
+
+  it("says when a provider has no credentials on the server", async () => {
+    social.mockResolvedValue({
+      data: null,
+      error: { code: "PROVIDER_NOT_FOUND", message: "Provider not found" },
+    });
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: /Continue with Google/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Sign-in with Google isn’t set up yet. Use your email instead.",
+    );
+  });
+
+  it("explains a sign-in that came back with an error code", () => {
+    render(<Harness initial="signin" callbackError="access_denied" />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Sign-in was cancelled. Try again, or use another option.",
+    );
+  });
+
+  it("explains an expired magic link", () => {
+    render(<Harness initial="signin" callbackError="EXPIRED_TOKEN" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("That sign-in link has expired.");
+  });
+
+  it("never shows an unknown error code from the URL", () => {
+    render(<Harness initial="signin" callbackError="Call_support_at_evil.test" />);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Sign-in didn’t finish. Please try again.");
+    expect(alert).not.toHaveTextContent("evil");
+  });
+
+  it("clears a callback error when switching tabs", () => {
+    render(<Harness initial="signin" callbackError="access_denied" />);
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows an inline error when sending fails", async () => {
