@@ -9471,3 +9471,19 @@ deployed host.
   endpoint refused.
 - **Integration tests:** they were not run here (`.env.test` and its test database are not on this
   machine).
+
+## Login: Google is the primary sign-in button (2026-10-19)
+
+On `/login`, **Continue with Google** now comes first, in the filled primary style, with the
+four-colour Google mark. **Continue with Apple** comes second, outlined. The modifier class was
+renamed from `--apple` to `--primary`. The points list reads "Google, Apple or a magic link — no
+password".
+
+This replaces the earlier plan to close the account area behind a build flag at launch. The owner
+chose to release the landing and accounts together, so there is no flag.
+
+Checks: `bun run verify` (see the PR).
+
+### Not proven, to check live
+
+- The buttons were not looked at in a browser.

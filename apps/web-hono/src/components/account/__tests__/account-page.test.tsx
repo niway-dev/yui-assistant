@@ -45,8 +45,21 @@ describe("AccountPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByText("WELCOME BACK")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sign in toyour account.");
-    expect(screen.getByText("Magic link, Apple or Google — no password")).toBeInTheDocument();
+    expect(screen.getByText("Google, Apple or a magic link — no password")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send sign-in link" })).toBeInTheDocument();
+  });
+
+  it("puts Continue with Google first, in the primary style, and Apple second", () => {
+    render(<Harness />);
+    const buttons = screen
+      .getAllByRole("button")
+      .filter((b) => b.className.includes("y-account-social-btn"));
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Continue with Google",
+      "Continue with Apple",
+    ]);
+    expect(buttons[0]).toHaveClass("y-account-social-btn--primary");
+    expect(buttons[1]).not.toHaveClass("y-account-social-btn--primary");
   });
 
   it("disables submit until the email is valid", () => {

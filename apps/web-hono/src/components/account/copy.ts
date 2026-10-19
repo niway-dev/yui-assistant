@@ -26,7 +26,7 @@ export const MODE_COPY: Record<AccountMode, ModeCopy> = {
     points: [
       "No card to start",
       "Pick how Yui answers after signing in",
-      "Magic link, Apple or Google — no password",
+      "Google, Apple or a magic link — no password",
     ],
     submitLabel: "Create account",
   },
@@ -36,7 +36,7 @@ export const MODE_COPY: Record<AccountMode, ModeCopy> = {
     titleItalic: "your account.",
     lead: "Manage your plan, activate a new Mac or update billing. Your Macs stay signed in; this is only for the account.",
     points: [
-      "Magic link, Apple or Google — no password",
+      "Google, Apple or a magic link — no password",
       "Sessions on this site expire after 30 days",
       "Your Macs never need to sign in again",
     ],
