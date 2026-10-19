@@ -12,18 +12,24 @@ import { randomBytes, scryptSync } from "node:crypto";
 /** Website sessions last 30 days, refreshed at most once a day while in use. */
 export const SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
 
+/**
+ * The Drizzle tables Better Auth writes, keyed by its model names. `verification` stores
+ * magic-link tokens (and OAuth state); without it the magic-link plugin fails at sign-in time,
+ * and since 1.7 every auth request fails the adapter's schema check. Exported so the contract
+ * test checks this exact map against the models Better Auth expects.
+ */
+export const authSchema = {
+  user: userTable,
+  account: accountTable,
+  session: sessionTable,
+  verification: verificationTable,
+};
+
 export const baseConfig: BetterAuthOptions = {
   appName: "Yui",
   database: drizzleAdapter(db, {
     provider: "pg",
-    // `verification` stores magic-link tokens (and OAuth state); without it the
-    // magic-link plugin fails at sign-in time.
-    schema: {
-      user: userTable,
-      account: accountTable,
-      session: sessionTable,
-      verification: verificationTable,
-    },
+    schema: authSchema,
   }),
   session: {
     expiresIn: SESSION_EXPIRES_IN_SECONDS,

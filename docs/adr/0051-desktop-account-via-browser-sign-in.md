@@ -5,6 +5,9 @@
   app. Superseded in part (proposed, not built) by [ADR-0054](0054-an-account-for-every-mode.md)
   (every mode requires an account); plan-constants conflict resolved by
   [ADR-0053](0053-launch-pricing-and-question-allowance.md).
+- **Amended by:** [ADR-0059](0059-desktop-sign-in-uses-better-auth-electron.md) (2026-10-19): the
+  real flow uses `@better-auth/electron`; §2's device code is deferred and a paste-code fallback is
+  added; §4's simulated adapter leaves the app.
 - **Date:** 2026-10-18
 - **Relates to:** [ADR-0046](0046-website-accounts-on-better-auth-and-neon.md) (website accounts; see
   the open conflict below), `apps/documentation/src/content/docs/business/desktop-sign-in-and-entitlements.mdx`,
@@ -104,3 +107,16 @@ the other way.
   (`yui.app/activate`, the browser sign-in pages) reads `askyui.app`; the desktop copy, the
   simulated adapter and the documentation site already use it. The `yui://` deep-link scheme is
   unchanged.
+
+## Amendment (2026-10-19): the real flow uses Better Auth's Electron plugin
+
+[ADR-0059](0059-desktop-sign-in-uses-better-auth-electron.md) amends this ADR:
+
+- **§2:** `yui://auth/callback` stays. The plugin binds the single-use code to PKCE and state. The
+  device-code fallback is deferred, and a paste-code fallback is added for blocked schemes and
+  development builds.
+- **§3** (the `AccountService` port) and **§5** (Keychain through `safeStorage`) stand.
+- **§4 is superseded:** the simulated adapter, the demo IPC and the "Simulated" badge leave the
+  app.
+
+The decision text above is unchanged.
