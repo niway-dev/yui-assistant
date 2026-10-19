@@ -66,7 +66,7 @@ export function CloudAccountStatus({ snapshot, onUseLocal, onUseOwnKey }: CloudA
       </>
     );
   } else {
-    const cloud = state.entitlements.cloud;
+    const { cloud } = state.entitlements;
     content = (
       <>
         <div className={styles.head}>
@@ -74,19 +74,28 @@ export function CloudAccountStatus({ snapshot, onUseLocal, onUseOwnKey }: CloudA
           <div className={styles.grow}>
             <div className={styles.title}>{state.user.email}</div>
             <div className={styles.planLine}>
-              <span className={styles.badge}>
-                {t(
-                  cloud.status === "active"
-                    ? "onboarding.cloudPlanActive"
-                    : "onboarding.cloudPlanTrial",
-                )}
-              </span>
-              <span>
-                {t("onboarding.cloudQuestionsLeft", {
-                  left: cloud.questionsLeft,
-                  included: cloud.questionsIncluded,
-                })}
-              </span>
+              {cloud.status === "untracked" ? (
+                // Nothing counts Cloud questions yet (ADR-0053): say so instead of showing a number.
+                <span data-testid="cloud-trial-untracked">
+                  {t("onboarding.cloudTrialUntracked")}
+                </span>
+              ) : (
+                <>
+                  <span className={styles.badge}>
+                    {t(
+                      cloud.status === "active"
+                        ? "onboarding.cloudPlanActive"
+                        : "onboarding.cloudPlanTrial",
+                    )}
+                  </span>
+                  <span>
+                    {t("onboarding.cloudQuestionsLeft", {
+                      left: cloud.questionsLeft,
+                      included: cloud.questionsIncluded,
+                    })}
+                  </span>
+                </>
+              )}
             </div>
           </div>
           <span className={styles.ok}>

@@ -36,7 +36,17 @@ import react from "@vitejs/plugin-react";
 // package the main process imports must be listed here: unit tests run under
 // Vitest's ESM loader and pass either way, and only `bun run dev` / a packaged
 // launch fail, with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
-const ESM_ONLY_RUNTIME_DEPS = ["@tanstack/ai", "@tanstack/ai-openai", "@tanstack/ai-anthropic"];
+//
+// `better-auth` and `@better-auth/electron` (ADR-0059) are the same case: ESM-only packages
+// (`"type": "module"`, an `import`/`default` condition and no `require`) imported by the main
+// process, so they are bundled too.
+const ESM_ONLY_RUNTIME_DEPS = [
+  "@tanstack/ai",
+  "@tanstack/ai-openai",
+  "@tanstack/ai-anthropic",
+  "better-auth",
+  "@better-auth/electron",
+];
 const alias = {
   "@shared": resolve("src/shared"),
 };

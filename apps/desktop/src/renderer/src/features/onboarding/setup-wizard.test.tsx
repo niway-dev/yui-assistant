@@ -37,16 +37,17 @@ type User = ReturnType<typeof userEvent.setup>;
 
 /**
  * The wizard only ever opens for a signed-in person (the welcome screen comes
- * first, ADR-0054), so every test here starts signed in on the free trial.
+ * first, ADR-0054), so every test here starts signed in. The real account's Cloud
+ * trial is "untracked": no server counts the free questions yet (ADR-0053).
  */
 const SIGNED_IN_TRIAL: AccountSnapshot = {
-  simulated: true,
+  canKeepSignIn: true,
   state: {
     status: "signed-in",
     user: { email: "diego@nw.pe", name: "Diego Pérez" },
     entitlements: {
-      cloud: { status: "trial", questionsLeft: 30, questionsIncluded: 30, renewsAt: null },
-      pro: false,
+      plan: { kind: "cloud", status: "trial", trialEndsAt: null },
+      cloud: { status: "untracked" },
     },
   },
 };
@@ -148,14 +149,16 @@ describe("SetupWizard", () => {
       expect(screen.getByText(/^Transcription always runs on this Mac/)).toBeVisible();
     });
 
-    it("Cloud reads the account: no sign-in inside the card, the trial counter instead", async () => {
+    it("Cloud reads the account: no sign-in inside the card, 'not tracked yet' instead of a counter", async () => {
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await waitForCloudReady();
 
       const status = screen.getByTestId("cloud-account-status");
       expect(within(status).getByText("diego@nw.pe")).toBeVisible();
-      expect(within(status).getByText("Cloud trial")).toBeVisible();
-      expect(within(status).getByText("30 of 30 questions left")).toBeVisible();
+      expect(within(status).getByText("Cloud trial: not tracked yet")).toBeVisible();
+      expect(within(status).queryByText(/questions left/)).toBeNull();
+      // An untracked trial is usable: Cloud answers are simulated anyway, so Stage 1 can go on.
+      expect(continueButton()).toBeEnabled();
       expect(screen.queryByRole("button", { name: /Sign in|Continue in your browser/ })).toBeNull();
       expect(screen.queryByTestId("sign-in-panel")).not.toBeInTheDocument();
       expect(
@@ -166,19 +169,20 @@ describe("SetupWizard", () => {
     it("Cloud with the trial already used keeps Continue off and points to Local or Own key", async () => {
       const user = userEvent.setup();
       installFakeApi({
+        // A counted account, which nothing produces until the gateway counts questions.
         account: {
-          simulated: true,
+          canKeepSignIn: true,
           state: {
             status: "signed-in",
             user: { email: "diego@nw.pe", name: null },
             entitlements: {
+              plan: { kind: "cloud", status: "trial", trialEndsAt: null },
               cloud: {
                 status: "trial-used",
                 questionsLeft: 0,
                 questionsIncluded: 30,
                 renewsAt: null,
               },
-              pro: false,
             },
           },
         },

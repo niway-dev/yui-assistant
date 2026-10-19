@@ -22,7 +22,7 @@ function invoke<T>(channel: string, ...args: unknown[]): T {
 
 const SIGNED_OUT: AccountSnapshot = {
   state: { status: "signed-out", lastFailure: null },
-  simulated: true,
+  canKeepSignIn: true,
 };
 
 let sent: Array<{ channel: string; payload: unknown }>;
@@ -30,14 +30,14 @@ let changeListener: ((snapshot: AccountSnapshot) => void) | null;
 
 function makeService(overrides: Partial<AccountService> = {}): AccountService {
   return {
-    simulated: true,
     get: vi.fn(() => SIGNED_OUT),
-    startSignIn: vi.fn(() => SIGNED_OUT),
-    useCode: vi.fn(() => SIGNED_OUT),
+    startSignIn: vi.fn(async () => SIGNED_OUT),
+    useCode: vi.fn(async () => SIGNED_OUT),
+    handleCallback: vi.fn(async () => SIGNED_OUT),
     cancelSignIn: vi.fn(() => SIGNED_OUT),
-    signOut: vi.fn(() => SIGNED_OUT),
+    signOut: vi.fn(async () => SIGNED_OUT),
+    refresh: vi.fn(async () => {}),
     openWeb: vi.fn(),
-    demo: vi.fn(() => SIGNED_OUT),
     onChange: (listener) => {
       changeListener = listener;
       return () => {};
@@ -65,17 +65,15 @@ describe("account IPC", () => {
     registerAccountIpc({ service });
     expect(invoke(IPC_CHANNELS.accountGet)).toEqual(SIGNED_OUT);
     invoke(IPC_CHANNELS.accountStartSignIn);
-    invoke(IPC_CHANNELS.accountUseCode);
+    invoke(IPC_CHANNELS.accountUseCode, "pasted-code");
     invoke(IPC_CHANNELS.accountCancelSignIn);
     invoke(IPC_CHANNELS.accountSignOut);
-    invoke(IPC_CHANNELS.accountOpenWeb, "top-up");
-    invoke(IPC_CHANNELS.accountDemo, "authorize");
+    invoke(IPC_CHANNELS.accountOpenWeb, "manage");
     expect(service.startSignIn).toHaveBeenCalled();
-    expect(service.useCode).toHaveBeenCalled();
+    expect(service.useCode).toHaveBeenCalledWith("pasted-code");
     expect(service.cancelSignIn).toHaveBeenCalled();
     expect(service.signOut).toHaveBeenCalled();
-    expect(service.openWeb).toHaveBeenCalledWith("top-up");
-    expect(service.demo).toHaveBeenCalledWith("authorize");
+    expect(service.openWeb).toHaveBeenCalledWith("manage");
   });
 
   it("broadcasts account:changed to every window on each service change", () => {
@@ -84,19 +82,19 @@ describe("account IPC", () => {
     expect(sent).toEqual([{ channel: IPC_CHANNELS.accountChanged, payload: SIGNED_OUT }]);
   });
 
-  it("rejects an unknown web target and an unknown demo outcome", () => {
+  it("rejects an unknown web target, and a code that is not a string", () => {
     const service = makeService();
     registerAccountIpc({ service });
     expect(() => invoke(IPC_CHANNELS.accountOpenWeb, "https://evil.example")).toThrow();
-    expect(() => invoke(IPC_CHANNELS.accountDemo, "nope")).toThrow();
+    expect(() => invoke(IPC_CHANNELS.accountOpenWeb, "top-up")).toThrow();
+    expect(() => invoke(IPC_CHANNELS.accountUseCode, { token: "x" })).toThrow();
     expect(service.openWeb).not.toHaveBeenCalled();
-    expect(service.demo).not.toHaveBeenCalled();
+    expect(service.useCode).not.toHaveBeenCalled();
   });
 
-  it("rejects account:demo when the service is not simulated", () => {
-    const service = makeService({ simulated: false });
-    registerAccountIpc({ service });
-    expect(() => invoke(IPC_CHANNELS.accountDemo, "authorize")).toThrow(/simulated/);
-    expect(service.demo).not.toHaveBeenCalled();
+  it("has no demo channel left", () => {
+    expect(Object.keys(IPC_CHANNELS).filter((key) => key.toLowerCase().includes("demo"))).toEqual(
+      [],
+    );
   });
 });
