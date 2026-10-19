@@ -26,7 +26,7 @@ export const MODE_COPY: Record<AccountMode, ModeCopy> = {
     points: [
       "No card to start",
       "Pick how Yui answers after signing in",
-      "Google, Apple or a magic link — no password",
+      "Google, GitHub, Apple or a magic link — no password",
     ],
     submitLabel: "Create account",
   },
@@ -36,7 +36,7 @@ export const MODE_COPY: Record<AccountMode, ModeCopy> = {
     titleItalic: "your account.",
     lead: "Manage your plan, activate a new Mac or update billing. Your Macs stay signed in; this is only for the account.",
     points: [
-      "Google, Apple or a magic link — no password",
+      "Google, GitHub, Apple or a magic link — no password",
       "Sessions on this site expire after 30 days",
       "Your Macs never need to sign in again",
     ],
@@ -56,6 +56,21 @@ const CALLBACK_ERRORS: Record<string, string> = {
   // (it no longer sends EXPIRED_TOKEN), so this one message has to cover all three.
   INVALID_TOKEN:
     "That sign-in link has expired, was already used or isn’t valid. Send yourself a new one.",
+  // A provider sign-in that would join an existing account, refused because the provider or the
+  // account does not vouch for the email (better-auth's linking rules, ADR-0058).
+  account_not_linked:
+    "We couldn’t connect that sign-in to your Yui account. Use the method you signed up with.",
+  unable_to_link_account:
+    "We couldn’t connect that sign-in to your Yui account. Use the method you signed up with.",
+  account_already_linked_to_different_user:
+    "That account is already connected to a different Yui account.",
+  email_does_not_match: "That account uses a different email address. Try another option.",
+  // The OAuth round trip expired, or was started in another browser or tab (better-auth 1.7.11's
+  // state error codes).
+  state_invalid: "That sign-in expired. Please try again.",
+  state_mismatch: "That sign-in expired. Please try again.",
+  state_not_found: "That sign-in expired. Please try again.",
+  state_security_mismatch: "That sign-in expired. Please try again.",
 };
 
 export const CALLBACK_ERROR_FALLBACK = "Sign-in didn’t finish. Please try again.";

@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from "react";
-import { Check, MailCheck } from "lucide-react";
+import { Check, Github, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth/auth-client";
 import { YuiMascot } from "@/components/landing/yui-mascot";
+import { PRIVACY_PATH, TERMS_PATH } from "@/components/legal/legal-facts";
 import { callbackErrorMessage, MODE_COPY, type AccountMode } from "./copy";
 
 const EMAIL_RE = /.+@.+\..+/;
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 
-const PROVIDER_LABEL = { apple: "Apple", google: "Google" } as const;
+const PROVIDER_LABEL = { apple: "Apple", github: "GitHub", google: "Google" } as const;
 type SocialProvider = keyof typeof PROVIDER_LABEL;
 
 function errorMessage(error: { message?: string } | null | undefined): string {
@@ -30,7 +31,7 @@ function errorCallbackURL(mode: AccountMode, next: string | undefined): string {
 
 /**
  * Login page (sign up / sign in), implementing "Web 3 Login.dc.html".
- * Passwordless: email magic link, or Apple / Google. Sign up asks for no
+ * Passwordless: email magic link, or Google / GitHub / Apple. Sign up asks for no
  * plan; both modes land on `next`, or on `/dashboard`, where the plan is
  * picked. Stays on one route; `mode` is owned by the caller so it can live in
  * the URL. A sign-in that failed elsewhere comes back with `callbackError`.
@@ -178,6 +179,15 @@ export function AccountPage({
             <button
               type="button"
               className="y-account-social-btn"
+              onClick={() => void social("github")}
+              disabled={pending}
+            >
+              <Github size={16} aria-hidden="true" />
+              Continue with GitHub
+            </button>
+            <button
+              type="button"
+              className="y-account-social-btn"
               onClick={() => void social("apple")}
               disabled={pending}
             >
@@ -209,11 +219,7 @@ export function AccountPage({
               <button type="submit" className="y-account-submit" disabled={!emailValid || pending}>
                 {copy.submitLabel}
               </button>
-              <div className="y-account-note">
-                We’ll email you a link. No password to remember. By continuing you accept the{" "}
-                {/* TODO: link Terms and Privacy once those pages exist. */}
-                <a href="#">Terms</a> and <a href="#">Privacy</a>.
-              </div>
+              <div className="y-account-note">We’ll email you a link. No password to remember.</div>
             </form>
           ) : (
             <div className="y-account-sent" role="status">
@@ -238,6 +244,20 @@ export function AccountPage({
               </div>
             </div>
           )}
+
+          {/* Covers every method on the card, so it stays visible after a link is sent. The
+              documents open in a new tab so the form keeps what was typed. */}
+          <p className="y-account-note y-account-legal">
+            By continuing with Google, GitHub, Apple or email you accept the{" "}
+            <a href={TERMS_PATH} target="_blank" rel="noopener">
+              Terms of Service
+            </a>{" "}
+            and the{" "}
+            <a href={PRIVACY_PATH} target="_blank" rel="noopener">
+              Privacy Policy
+            </a>
+            .
+          </p>
         </section>
       </main>
 
