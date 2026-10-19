@@ -174,7 +174,7 @@
   font-weight: 500;
 }
 
-.y-site .y-account-social-btn--apple {
+.y-site .y-account-social-btn--primary {
   background: var(--y-text);
   border-color: var(--y-text);
   color: var(--y-ground);
