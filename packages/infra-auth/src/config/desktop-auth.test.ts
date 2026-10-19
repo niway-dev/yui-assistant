@@ -30,7 +30,7 @@ const DESKTOP_ORIGIN = DESKTOP_TRUSTED_ORIGIN;
 
 type Db = Record<string, Record<string, unknown>[]>;
 
-function makeAuth() {
+function makeAuth(trustedOrigins: string[] = desktopSignInOptions().trustedOrigins) {
   const db: Db = { user: [], session: [], account: [], verification: [] };
   const sentLinks: { email: string; url: string }[] = [];
   const desktop = desktopSignInOptions();
@@ -43,7 +43,7 @@ function makeAuth() {
     // Better Auth skips origin checks under NODE_ENV=test; turn them on so trust is really tested.
     advanced: { disableOriginCheck: false, disableCSRFCheck: false },
     socialProviders: { google: { clientId: "id", clientSecret: "secret" } },
-    trustedOrigins: [WEB, ...desktop.trustedOrigins],
+    trustedOrigins: [WEB, ...trustedOrigins],
     onAPIError: desktop.onAPIError,
     plugins: [
       ...desktop.plugins,
@@ -388,32 +388,57 @@ describe("authorization code and PKCE exchange", () => {
 });
 
 describe("origin trust", () => {
-  it("refuses a cookie-carrying request from an untrusted scheme origin", async () => {
-    const browser = new Browser(ctx.auth);
+  /** A signed-in browser asking the server to hand its session to the app, from `origin`. */
+  async function transferFrom(c: ReturnType<typeof makeAuth>, origin: string) {
+    const browser = new Browser(c.auth);
     const p = pkce();
-    await signInWithMagicLink(ctx, browser, p);
-    const res = await browser.fetch(`/electron/transfer-user?${query(p)}`, {
+    await signInWithMagicLink(c, browser, p);
+    return browser.fetch(`/electron/transfer-user?${query(p)}`, {
       method: "POST",
-      origin: "evil:/",
+      origin,
       body: JSON.stringify({}),
     });
-    expect(res.status).toBe(403);
+  }
+
+  it("accepts the bare scheme origin the electron client sends", async () => {
+    expect((await transferFrom(ctx, DESKTOP_ORIGIN)).status).toBe(200);
   });
 
-  it("accepts the same request from yui:/", async () => {
-    const browser = new Browser(ctx.auth);
-    const p = pkce();
-    await signInWithMagicLink(ctx, browser, p);
-    const res = await browser.fetch(`/electron/transfer-user?${query(p)}`, {
-      method: "POST",
-      origin: DESKTOP_ORIGIN,
-      body: JSON.stringify({}),
-    });
-    expect(res.status).toBe(200);
+  it.each([
+    ["an unknown scheme origin", "evil:/"],
+    ["an unknown web origin", "https://evil.example"],
+    ["a web origin that merely contains the scheme", "https://yui.evil.example"],
+    ["a scheme that only starts with ours", "yuix:/"],
+    ["a scheme that only starts with ours, with a host", "yui-evil://app"],
+  ])("refuses a cookie-carrying request from %s", async (_name, origin) => {
+    expect((await transferFrom(ctx, origin)).status).toBe(403);
+  });
+
+  it.each([
+    ["a look-alike host under the scheme", "yui://app.evil.example"],
+    ["another host under the scheme", "yui://other"],
+    ["the scheme with a host", "yui://app"],
+  ])("trusts %s too: a bare `yui:/` pattern trusts the whole scheme", async (_name, origin) => {
+    // Pinned on purpose. Better Auth 1.7.11 matches a pattern WITHOUT an authority on the scheme
+    // alone, so no host under `yui://` can be told apart from `yui:/`. The auth playbook expects
+    // these to be refused; they are not, and cannot be while `yui:/` is trusted. It does not widen
+    // the attack surface: a web page cannot send an `Origin` with this scheme, and a local process
+    // can already send `yui:/`. If an upgrade starts refusing these, this test names the change.
+    expect((await transferFrom(ctx, origin)).status).toBe(200);
+  });
+
+  it("is not enough to trust a host-bearing pattern: Better Auth 1.7 matches the host exactly", async () => {
+    // The mistake the playbook warns about: `yui://app` looks right and never matches `yui:/`.
+    const hostOnly = makeAuth(["yui://app"]);
+    expect((await transferFrom(hostOnly, DESKTOP_ORIGIN)).status).toBe(403);
   });
 });
 
 describe("the desktop's session token", () => {
+  /**
+   * The exchange answers with the raw session token in the body and the SIGNED one in the
+   * `set-auth-token` header. The desktop stores and sends the signed one.
+   */
   async function desktopSession() {
     const browser = new Browser(ctx.auth);
     const p = pkce();
@@ -424,27 +449,55 @@ describe("the desktop's session token", () => {
       state: p.state,
       code_verifier: p.verifier,
     });
-    const { token } = (await res.json()) as { token: string };
-    return { browser, token };
+    const { token: unsigned } = (await res.json()) as { token: string };
+    const signed = res.headers.get("set-auth-token")!;
+    return { browser, signed, unsigned };
   }
 
-  it("authenticates /api/auth/get-session and auth.api.getSession as a Bearer token", async () => {
-    const { token } = await desktopSession();
-    const viaHttp = await ctx.auth.handler(
+  function getSession(token: string) {
+    return ctx.auth.handler(
       new Request(`${WEB}/api/auth/get-session`, {
         headers: { authorization: `Bearer ${token}`, origin: DESKTOP_ORIGIN },
       }),
     );
+  }
+
+  it("returns a signed token in set-auth-token, different from the stored session token", async () => {
+    const { signed, unsigned } = await desktopSession();
+    expect(signed).toBeTruthy();
+    expect(signed).not.toBe(unsigned);
+    expect(decodeURIComponent(signed).startsWith(`${unsigned}.`)).toBe(true);
+  });
+
+  it("authenticates /api/auth/get-session and auth.api.getSession as a signed Bearer token", async () => {
+    const { signed, unsigned } = await desktopSession();
+    const viaHttp = await getSession(signed);
     expect(((await viaHttp.json()) as { user: { email: string } }).user.email).toBe(
       "ana@example.com",
     );
 
     // This is what apps/server-hono's session middleware calls for /api/v1/*.
     const viaApi = await ctx.auth.api.getSession({
-      headers: new Headers({ authorization: `Bearer ${token}` }),
+      headers: new Headers({ authorization: `Bearer ${signed}` }),
     });
     expect(viaApi?.user.email).toBe("ana@example.com");
-    expect(viaApi?.session.token).toBe(token);
+    expect(viaApi?.session.token).toBe(unsigned);
+  });
+
+  it("refuses the unsigned session token", async () => {
+    const { unsigned } = await desktopSession();
+    expect(await (await getSession(unsigned)).json()).toBeNull();
+    expect(
+      await ctx.auth.api.getSession({
+        headers: new Headers({ authorization: `Bearer ${unsigned}` }),
+      }),
+    ).toBeNull();
+  });
+
+  it("refuses a signed token whose signature was altered", async () => {
+    const { signed } = await desktopSession();
+    const forged = `${signed.slice(0, -4)}AAAA`;
+    expect(await (await getSession(forged)).json()).toBeNull();
   });
 
   it("is not a session at all without the header", async () => {
@@ -453,22 +506,20 @@ describe("the desktop's session token", () => {
     expect(res).toBeNull();
   });
 
-  it("signing out on the desktop ends only the desktop session", async () => {
-    const { browser, token } = await desktopSession();
+  it("signing out with the Bearer token alone (no cookie, no Origin) ends only the desktop session", async () => {
+    const { browser, signed } = await desktopSession();
     const out = await ctx.auth.handler(
       new Request(`${WEB}/api/auth/sign-out`, {
         method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          origin: DESKTOP_ORIGIN,
-          "content-type": "application/json",
-        },
+        headers: { authorization: `Bearer ${signed}`, "content-type": "application/json" },
         body: "{}",
       }),
     );
     expect(out.status).toBe(200);
     expect(
-      await ctx.auth.api.getSession({ headers: new Headers({ authorization: `Bearer ${token}` }) }),
+      await ctx.auth.api.getSession({
+        headers: new Headers({ authorization: `Bearer ${signed}` }),
+      }),
     ).toBeNull();
     const still = await browser.fetch("/get-session");
     expect(((await still.json()) as { user: { email: string } } | null)?.user.email).toBe(

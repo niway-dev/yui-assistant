@@ -41,8 +41,9 @@ export const AUTH_ERROR_URL = "/login";
  * by the flow test, so the test exercises exactly what production registers.
  *
  * - `electron()` issues the single-use code and exchanges it for a new session.
- * - `bearer()` lets the desktop call the API with `Authorization: Bearer <session token>`; the
- *   electron plugin on its own only reads cookies.
+ * - `bearer({ requireSignature: true })` lets the desktop call the API with
+ *   `Authorization: Bearer <signed session token>` (the exchange's `set-auth-token` header); the
+ *   electron plugin on its own only reads cookies, and an unsigned token is refused.
  */
 export function desktopSignInOptions(): {
   plugins: NonNullable<BetterAuthOptions["plugins"]>;
@@ -55,7 +56,9 @@ export function desktopSignInOptions(): {
         clientID: DESKTOP_CLIENT_ID,
         codeExpiresIn: DESKTOP_CODE_EXPIRES_IN_SECONDS,
       }),
-      bearer(),
+      // Signed tokens only: the exchange's `set-auth-token` header is the signed form, and a bare
+      // session token (a database id leaked from a log, say) is refused instead of accepted.
+      bearer({ requireSignature: true }),
     ],
     trustedOrigins: [DESKTOP_TRUSTED_ORIGIN],
     onAPIError: { errorURL: AUTH_ERROR_URL },
