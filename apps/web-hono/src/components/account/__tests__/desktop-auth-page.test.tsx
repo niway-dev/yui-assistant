@@ -132,9 +132,9 @@ describe("signed out", () => {
   });
 
   it("does not show a raw error code it does not know", () => {
-    renderPage({ callbackError: "state_security_mismatch" });
+    renderPage({ callbackError: "some_future_code" });
     expect(screen.getByRole("alert")).toHaveTextContent("Sign-in didn’t finish");
-    expect(screen.queryByText(/state_security_mismatch/)).toBeNull();
+    expect(screen.queryByText(/some_future_code/)).toBeNull();
   });
 });
 
