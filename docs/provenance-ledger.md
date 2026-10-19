@@ -92,6 +92,22 @@ before the first external binary release — see the attestation at the bottom.
 Rows are added as each phase lands; "Reviewer" and "Date" are filled when the
 corresponding PR merges, not when the row is opened.
 
+## Website sign-in hardening and legal pages (2026-10-19, `feature/google-sign-in-hardening`)
+
+Independently implemented. Kaipu Record has an equivalent Google sign-in and legal pages; its
+repository is now AGPL and no ADR approves reusing that code (ADR-0002 rule 5, ADR-0005 scope), so
+none of its source, tests or legal text was opened while writing this. The hub's legal templates
+were drafted when Kaipu got its first adaptation; they are the owner's reusable templates in the
+general-knowledge hub, not Kaipu's published pages, and the hub page says each product writes its
+own reviewed adaptation.
+
+| Component                                                                                            | Source                                                                                                                                                                                             | Licence                                           | Independently implemented or copied under licence |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------- |
+| Google/GitHub provider options, `accountOptions` (`packages/infra-auth`), the `account` unique index | better-auth 1.7.11 type definitions and source in `node_modules`; the owner's hub playbook `auth/google-sign-in.md`                                                                                | better-auth: MIT (vendor dependency, unmodified)  | Independently implemented                         |
+| In-process OAuth test harness (`oauth-sign-in.test.ts`)                                              | Shape described in the hub playbook ("Tests that must exist"); better-auth's memory adapter                                                                                                        | Proprietary                                       | Independently implemented                         |
+| `/terms` and `/privacy` text (`apps/web-hono/src/components/legal/`)                                 | The owner's hub templates `legal/terms-and-conditions-template.md`, `legal/privacy-policy-template.md` and the Google section rules in `auth/google-sign-in.md` §4, adapted to Yui's ADRs and code | Proprietary (the hub is the owner's own material) | Independently written from the templates          |
+| GitHub mark on `/login`                                                                              | `lucide-react` `Github` icon                                                                                                                                                                       | ISC (vendor dependency, unmodified)               | Vendor dependency                                 |
+
 ## Attestation
 
 **Not yet recorded.** Required before the first external binary release

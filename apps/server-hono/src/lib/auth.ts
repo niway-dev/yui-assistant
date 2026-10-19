@@ -35,6 +35,11 @@ const desktop = desktopSignInOptions();
 
 export const auth = betterAuth({
   ...baseConfig,
+  // The web origin, not this API's: the web Worker proxies /api/auth/*, so the OAuth redirect URI
+  // and the state cookie must belong to the origin the browser is on. better-auth would also find
+  // it in `process.env` (wrangler.jsonc sets `nodejs_compat_populate_process_env`), but passing it
+  // keeps that from depending on a compatibility flag. Unset: better-auth infers it per request.
+  baseURL: env.BETTER_AUTH_URL,
   // ADR-0058: off unless EMAIL_PASSWORD_AUTH=enabled on a local host (integration tests).
   emailAndPassword: {
     ...baseConfig.emailAndPassword,

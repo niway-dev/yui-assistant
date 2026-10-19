@@ -9572,26 +9572,6 @@ Worker: 4217.24 KiB total upload, 812.36 KiB gzip.
 - **The Worker running** on Cloudflare: only the bundle was built, not a request served.
 - The Worker size before the upgrade was not measured, so the change in size is unknown.
 
-### Contract test (2026-10-19)
-
-`packages/infra-auth/src/auth-contract.test.ts` builds the real auth config in process (memory
-adapter, no database or network) and pins what the web app depends on: the Drizzle tables cover
-every model and field Better Auth writes; magic link send, 15-minute token, sign-up on first use,
-sign-in, used and expired links (`INVALID_TOKEN`); the `customSession` shape; the 30-day
-`HttpOnly; Secure; SameSite=None` cookie; sign-out; Google and Apple authorization URLs (PKCE,
-`form_post`), `PROVIDER_NOT_FOUND`, a forged OAuth state; email + password off, and the existing
-scrypt `salt:hash` format still verifying when the test-only switch is on.
-
-The same file was run against 1.4.18 (the commit before the upgrade): 18 of 20 pass unchanged. The
-two that differ are 1.7 behaviour:
-
-- An expired magic link answers `INVALID_TOKEN` (1.4: `EXPIRED_TOKEN`), already handled in `copy.ts`.
-- A request carrying an untrusted `Origin` is refused with 403 even without a cookie (1.4 sent the
-  email). The web app calls through its same-origin proxy, so this only matters for a web origin
-  missing from the server's `CORS_ORIGIN`, such as a preview URL.
-
-Still not proven: the items above, and the proxy forwarding `Origin` unchanged on a deployed Worker.
-
 ## Desktop sign-in, PR 2: server and /auth/desktop (2026-10-19)
 
 PR 2 of 3, stacked on the Better Auth 1.7 upgrade (#198). It adds the server half of the desktop
@@ -9658,3 +9638,75 @@ Bearer token (the integration tests need a database).
   land on "Continue as").
 - **`/api/v1/account` with `Authorization: Bearer`** through the web proxy.
 - **The Worker running** with the new plugins (only the build and unit tests ran).
+
+## Accounts: Google hardening, GitHub, Terms and Privacy pages (2026-10-19)
+
+Follows the hub's Google sign-in playbook (`auth/google-sign-in.md`) on better-auth 1.7.11.
+[ADR-0046](adr/0046-website-accounts-on-better-auth-and-neon.md),
+[ADR-0054](adr/0054-an-account-for-every-mode.md) and
+[ADR-0058](adr/0058-email-and-password-sign-in-is-off.md) got dated amendments.
+
+- **Google.** `buildSocialProviders` sets `prompt: "select_account"` and `disableIdTokenSignIn: true`
+  (only the redirect flow). Still on only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are
+  both set; no separate flag.
+- **GitHub.** New provider behind `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` (ADR-0054 §3), and
+  "Continue with GitHub" on `/login` between Google and Apple. Unset, the button says "Sign-in with
+  GitHub isn't set up yet".
+- **Tokens.** `accountOptions` (`packages/infra-auth/src/config/account.ts`) turns on
+  `encryptOAuthTokens`: access and refresh tokens are encrypted with the auth secret; the `id_token`
+  is stored as received.
+- **Linking.** better-auth's defaults stay: no pre-hijack guard, `requireLocalEmailVerified` left at
+  `true`, no `trustedProviders`. ADR-0058's new amendment says why.
+- **Base URL.** `apps/server-hono/src/lib/auth.ts` passes `baseURL: env.BETTER_AUTH_URL`. Before
+  this it already worked through `process.env` (`nodejs_compat_populate_process_env`).
+- **Schema.** Unique index `account_providerId_accountId_idx` on `account (provider_id, account_id)`.
+  Needs `bun run db:push` against each database (the repo has no migration files).
+- **Legal pages.** `/terms` and `/privacy` (server-rendered, not prerendered), linked from `/login`
+  (one notice covering every method, still shown after a link is sent, opens in a new tab) and from
+  the landing footer in both locales. The privacy policy has the Google user data section the
+  consent screen asks for. Operator, location, contact address and governing law are unconfirmed:
+  they render as "To be confirmed" markers under a draft notice (`legal-facts.ts`).
+- **Error copy.** `/login` maps `account_not_linked`, `unable_to_link_account`,
+  `account_already_linked_to_different_user`, `email_does_not_match` and the four state errors to
+  fixed messages.
+- **Tests.** An in-process OAuth harness (`oauth-sign-in.test.ts`): real better-auth on the memory
+  adapter, Yui's provider builder and account options, `fetch` stubbed to fake Google and GitHub
+  token and profile endpoints. It covers sign-up, encrypted tokens, returning user, joining a
+  verified user, refusing an unverified user or an unverified provider email, cancelled consent,
+  missing state cookie, the closed id-token path, and GitHub.
+
+Checks: `bun run verify` exits 0 with the test cache off (infra-auth 43, was 21; web-hono 103, was
+81; desktop 2077 passed and 2 skipped; overlay-core 571; infra-email 12; application 12; domain 16;
+tokens 8; i18n 2; web-ui 2). `vite build` of `apps/web-hono` still
+prerenders exactly the six landing pages; `vite preview` served `/terms`, `/privacy` and `/login`
+with status 200 and the expected content.
+
+### Not proven, to check live
+
+- **No real OAuth client exists**, so neither Google nor GitHub sign-in has run against the
+  provider. The harness fakes their endpoints.
+- **The schema push** was not run against any database.
+- **The legal text is not reviewed by a lawyer**, and four facts are open (see `legal-facts.ts`).
+- **The pages were not looked at in a browser**; only fetched and tested in jsdom.
+- **The deploy workflow** still does not pass `BETTER_AUTH_URL`, the OAuth values or the Resend
+  values to the API Worker; they have to be set on the Worker by hand until it does.
+
+### Contract test (2026-10-19)
+
+`packages/infra-auth/src/auth-contract.test.ts` builds the real auth config in process (memory
+adapter, no database or network) and pins what the web app depends on: the Drizzle tables cover
+every model and field Better Auth writes; magic link send, 15-minute token, sign-up on first use,
+sign-in, used and expired links (`INVALID_TOKEN`); the `customSession` shape; the 30-day
+`HttpOnly; Secure; SameSite=None` cookie; sign-out; Google and Apple authorization URLs (PKCE,
+`form_post`), `PROVIDER_NOT_FOUND`, a forged OAuth state; email + password off, and the existing
+scrypt `salt:hash` format still verifying when the test-only switch is on.
+
+The same file was run against 1.4.18 (the commit before the upgrade): 18 of 20 pass unchanged. The
+two that differ are 1.7 behaviour:
+
+- An expired magic link answers `INVALID_TOKEN` (1.4: `EXPIRED_TOKEN`), already handled in `copy.ts`.
+- A request carrying an untrusted `Origin` is refused with 403 even without a cookie (1.4 sent the
+  email). The web app calls through its same-origin proxy, so this only matters for a web origin
+  missing from the server's `CORS_ORIGIN`, such as a preview URL.
+
+Still not proven: the items above, and the proxy forwarding `Origin` unchanged on a deployed Worker.

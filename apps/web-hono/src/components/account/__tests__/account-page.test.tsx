@@ -45,11 +45,13 @@ describe("AccountPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByText("WELCOME BACK")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sign in toyour account.");
-    expect(screen.getByText("Google, Apple or a magic link — no password")).toBeInTheDocument();
+    expect(
+      screen.getByText("Google, GitHub, Apple or a magic link — no password"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send sign-in link" })).toBeInTheDocument();
   });
 
-  it("puts Continue with Google first, in the primary style, and Apple second", () => {
+  it("puts Continue with Google first, in the primary style, then Apple and GitHub", () => {
     render(<Harness />);
     const buttons = screen
       .getAllByRole("button")
@@ -57,9 +59,44 @@ describe("AccountPage", () => {
     expect(buttons.map((b) => b.textContent)).toEqual([
       "Continue with Google",
       "Continue with Apple",
+      "Continue with GitHub",
     ]);
     expect(buttons[0]).toHaveClass("y-account-social-btn--primary");
     expect(buttons[1]).not.toHaveClass("y-account-social-btn--primary");
+    expect(buttons[2]).not.toHaveClass("y-account-social-btn--primary");
+  });
+
+  it("links the Terms of Service and the Privacy Policy in a new tab", () => {
+    render(<Harness />);
+    const terms = screen.getByRole("link", { name: "Terms of Service" });
+    const privacy = screen.getByRole("link", { name: "Privacy Policy" });
+    expect(terms).toHaveAttribute("href", "/terms");
+    expect(privacy).toHaveAttribute("href", "/privacy");
+    for (const link of [terms, privacy]) {
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener");
+    }
+    expect(terms.closest("p")).toHaveTextContent(
+      "By continuing with Google, GitHub, Apple or email you accept the Terms of Service and the Privacy Policy.",
+    );
+    for (const link of screen.getAllByRole("link")) {
+      expect(link).not.toHaveAttribute("href", "#");
+    }
+  });
+
+  it("keeps the legal links visible after the sign-in link is sent", async () => {
+    render(<Harness />);
+    typeEmail("ana@example.com");
+    fireEvent.submit(screen.getByLabelText("Email address").closest("form")!);
+    await waitFor(() => expect(screen.getByText("Check your inbox")).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "Terms of Service" })).toHaveAttribute(
+      "href",
+      "/terms",
+    );
+    expect(screen.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
   });
 
   it("disables submit until the email is valid", () => {
@@ -133,6 +170,44 @@ describe("AccountPage", () => {
       callbackURL: "/dashboard/macs",
       errorCallbackURL: "/login?mode=signup&next=%2Fdashboard%2Fmacs",
     });
+  });
+
+  it("calls signIn.social for GitHub", async () => {
+    render(<Harness initial="signin" next="/dashboard/macs" />);
+    fireEvent.click(screen.getByRole("button", { name: /Continue with GitHub/ }));
+    await waitFor(() =>
+      expect(social).toHaveBeenCalledWith({
+        provider: "github",
+        callbackURL: "/dashboard/macs",
+        errorCallbackURL: "/login?next=%2Fdashboard%2Fmacs",
+      }),
+    );
+  });
+
+  it("says when GitHub has no credentials on the server", async () => {
+    social.mockResolvedValue({
+      data: null,
+      error: { code: "PROVIDER_NOT_FOUND", message: "Provider not found" },
+    });
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: /Continue with GitHub/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Sign-in with GitHub isn’t set up yet. Use your email instead.",
+    );
+  });
+
+  it("explains a provider sign-in that was not joined to an existing account", () => {
+    render(<Harness initial="signin" callbackError="account_not_linked" />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn’t connect that sign-in to your Yui account. Use the method you signed up with.",
+    );
+  });
+
+  it("explains an expired provider round trip without showing the code", () => {
+    render(<Harness initial="signin" callbackError="state_mismatch" />);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("That sign-in expired. Please try again.");
+    expect(alert).not.toHaveTextContent("state_mismatch");
   });
 
   it("calls signIn.social for Apple and Google", async () => {
