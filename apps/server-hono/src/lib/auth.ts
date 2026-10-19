@@ -2,6 +2,7 @@ import {
   APPLE_ID_ORIGIN,
   baseConfig,
   buildSocialProviders,
+  desktopSignInOptions,
   emailPasswordSignInEnabled,
   getCustomSession,
   MAGIC_LINK_EXPIRES_IN_SECONDS,
@@ -30,6 +31,7 @@ const sendMagicLink = selectMagicLinkSender({
 });
 
 const socialProviders = buildSocialProviders(env);
+const desktop = desktopSignInOptions();
 
 export const auth = betterAuth({
   ...baseConfig,
@@ -42,9 +44,19 @@ export const auth = betterAuth({
     }),
   },
   socialProviders,
-  trustedOrigins: [...env.CORS_ORIGIN, ...(socialProviders.apple ? [APPLE_ID_ORIGIN] : [])],
+  // `yui:/` is the Origin the desktop app's requests carry (ADR-0059).
+  trustedOrigins: [
+    ...env.CORS_ORIGIN,
+    ...(socialProviders.apple ? [APPLE_ID_ORIGIN] : []),
+    ...desktop.trustedOrigins,
+  ],
+  // OAuth state errors land on /login instead of Better Auth's default error page.
+  onAPIError: desktop.onAPIError,
   plugins: [
     ...(baseConfig.plugins ?? []),
+    // The electron plugin (code + PKCE exchange) and bearer(), which turns the desktop's
+    // `Authorization: Bearer <session token>` into a session for /api/auth/* and /api/v1/*.
+    ...desktop.plugins,
     magicLink({
       expiresIn: MAGIC_LINK_EXPIRES_IN_SECONDS,
       sendMagicLink: ({ email, url }) => sendMagicLink({ email, url }),
