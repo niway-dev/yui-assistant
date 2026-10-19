@@ -18,7 +18,7 @@ import {
 } from "@renderer/features/settings/api-key-apis";
 import { formatModelSize } from "@renderer/features/settings/model-size";
 import { Select } from "@renderer/ui/select";
-import { CloudSignInPanel } from "./cloud-sign-in-panel";
+import { CloudAccountStatus } from "./cloud-account-status";
 import styles from "./setup-wizard.module.css";
 
 export type CloudMode = Exclude<ReasoningMode, "local-llama">;
@@ -90,7 +90,8 @@ export type AnswersWhere = "cloud" | "local" | "own-key";
 
 /**
  * Stage 1, Answers (design "Onboarding v2"): three cards, Cloud first and
- * preselected on a first run. Cloud draws the sign-in panel; Local and Own key
+ * preselected on a first run. Signing in already happened (the welcome screen,
+ * ADR-0054), so Cloud only reads the account snapshot; Local and Own key
  * keep the real flows they always had (the local model download, the
  * provider key stored in the credentials API). There is no Yui Cloud provider
  * in the app yet, so Cloud answers are simulated; the wizard says so in its
@@ -142,8 +143,6 @@ export function AnswersStep({
           title={t("onboarding.answersLocalTitle")}
           body={t("onboarding.answersLocalBody")}
           foot={t("onboarding.answersLocalFoot")}
-          tag={t("onboarding.answersLocalTag")}
-          tone="private"
           onSelect={() => onWhere("local")}
         />
         <WhereCard
@@ -154,14 +153,12 @@ export function AnswersStep({
           title={t("onboarding.answersOwnKeyTitle")}
           body={t("onboarding.answersOwnKeyBody")}
           foot={t("onboarding.answersOwnKeyFoot")}
-          tag={t("onboarding.answersOwnKeyTag")}
-          tone="private"
           onSelect={() => onWhere("own-key")}
         />
       </div>
 
       {where === "cloud" && (
-        <CloudSignInPanel
+        <CloudAccountStatus
           snapshot={account}
           onUseLocal={() => onWhere("local")}
           onUseOwnKey={() => onWhere("own-key")}
@@ -234,8 +231,9 @@ function WhereCard({
   title: string;
   body: string;
   foot: string;
-  tag: string;
-  tone: "private" | "recommended";
+  /** Only Cloud has one: Local and Own key need no label now that every mode has an account. */
+  tag?: string;
+  tone?: "recommended";
   onSelect: () => void;
 }) {
   return (
@@ -245,9 +243,11 @@ function WhereCard({
         <Icon size={16} aria-hidden="true" />
         <span className={styles.whereTitle}>{title}</span>
       </span>
-      <span className={styles.tag} data-tone={tone}>
-        {tag}
-      </span>
+      {tag && (
+        <span className={styles.tag} data-tone={tone}>
+          {tag}
+        </span>
+      )}
       <span className={styles.itemNote}>{body}</span>
       <span className={styles.footNote}>{foot}</span>
     </label>

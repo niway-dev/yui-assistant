@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
+import { useAccount } from "@renderer/features/account/use-account";
+import { WelcomeScreen } from "@renderer/features/account/welcome-screen";
 import { BaseApp } from "@renderer/features/base/base-app";
 import { SetupWizard } from "@renderer/features/onboarding/setup-wizard";
 import { PanelSurface } from "@renderer/features/panel-surface/panel-surface";
@@ -22,14 +24,6 @@ export function App({ surface }: { surface: AppSurface }) {
   const t = useTranslations();
   const { captureVisible } = useCaptureVisibility();
   const { clickThroughEnabled } = useClickThrough();
-  const { settings } = useSettings();
-  // Re-enterable from Settings ("Run setup again") without touching the
-  // persisted flag — `hasCompletedOnboarding` only gates the *automatic*
-  // first-run display. Whether the setup was ever saved is a separate fact,
-  // `setupVersion`, which only the wizard's own "Save as my default" writes
-  // (NIW2-81).
-  const [replayOnboarding, setReplayOnboarding] = useState(false);
-  const showOnboarding = !settings.hasCompletedOnboarding || replayOnboarding;
 
   // Every surface shows these: content protection and click-through are
   // properties of a *window*, and the two session windows are exactly the
@@ -115,30 +109,88 @@ export function App({ surface }: { surface: AppSurface }) {
     );
   }
 
-  // Setup is a full-window screen, not a dialog over Home. A first run shows
-  // only the wizard (Home is not even mounted); a replay hides Home but keeps
-  // it mounted, so Cancel and "Keep as is" land on the page the person left.
-  const settingUp = showOnboarding;
+  return (
+    <div className={styles.shell}>
+      <TranslatedErrorBoundary>
+        <MainSurface />
+      </TranslatedErrorBoundary>
+      {banners}
+    </div>
+  );
+}
+
+/**
+ * What the main window shows, in order (ADR-0054 section 1):
+ *
+ * 1. nothing, until the first account read answers, so a signed-in person
+ *    never sees a flash of the sign-in screen;
+ * 2. the welcome screen, whenever the account is not signed in: a first run, and
+ *    also someone who finished setup earlier and signed out;
+ * 3. the setup wizard, when signed in and `hasCompletedOnboarding` is false;
+ * 4. Home.
+ *
+ * Setup is a full-window screen, not a dialog over Home. A first run shows only
+ * the wizard (Home is not even mounted); a replay hides Home but keeps it
+ * mounted, so Cancel and "Keep as is" land on the page the person left.
+ */
+function MainSurface() {
+  const account = useAccount();
+  const { settings } = useSettings();
+  // Re-enterable from Settings ("Run setup again") without touching the
+  // persisted flag: `hasCompletedOnboarding` only gates the *automatic*
+  // first-run display. Whether the setup was ever saved is a separate fact,
+  // `setupVersion`, which only the wizard's own "Save as my default" writes
+  // (NIW2-81).
+  const [replayOnboarding, setReplayOnboarding] = useState(false);
+  const signedIn = account?.state.status === "signed-in";
+  const gate: "loading" | "welcome" | "setup" | "home" =
+    account === null
+      ? "loading"
+      : !signedIn
+        ? "welcome"
+        : !settings.hasCompletedOnboarding || replayOnboarding
+          ? "setup"
+          : "home";
+
+  // A replay only exists for a signed-in person; signing out drops it, so
+  // signing back in lands on Home rather than reopening a stale wizard.
+  useEffect(() => {
+    if (gate === "welcome") setReplayOnboarding(false);
+  }, [gate]);
+
+  // The welcome screen sets the fixed setup layout itself and leaves it in place
+  // for the wizard that follows. Going straight to Home (setup was done before)
+  // is the one hand-over nobody else restores.
+  const cameFromWelcome = useRef(false);
+  useEffect(() => {
+    if (gate === "welcome") {
+      cameFromWelcome.current = true;
+    } else if (gate !== "loading") {
+      if (cameFromWelcome.current && gate === "home") void window.api.mainWindow.setMode("app");
+      cameFromWelcome.current = false;
+    }
+  }, [gate]);
+
+  // A plain placeholder, so the shell keeps its usual first child while the account loads.
+  if (gate === "loading") return <div aria-hidden="true" />;
+  if (gate === "welcome" && account !== null) return <WelcomeScreen snapshot={account} />;
+
+  const settingUp = gate === "setup";
   const firstRunSetup = settingUp && !replayOnboarding;
 
   return (
-    <div className={styles.shell}>
+    <>
       {settingUp && (
-        <TranslatedErrorBoundary>
-          <SetupWizard
-            mode={replayOnboarding ? "replay" : "first-run"}
-            onClose={() => setReplayOnboarding(false)}
-          />
-        </TranslatedErrorBoundary>
+        <SetupWizard
+          mode={replayOnboarding ? "replay" : "first-run"}
+          onClose={() => setReplayOnboarding(false)}
+        />
       )}
       {!firstRunSetup && (
         <div className={styles.surface} hidden={settingUp}>
-          <TranslatedErrorBoundary>
-            <BaseApp onReplayOnboarding={() => setReplayOnboarding(true)} />
-          </TranslatedErrorBoundary>
+          <BaseApp onReplayOnboarding={() => setReplayOnboarding(true)} />
         </div>
       )}
-      {banners}
-    </div>
+    </>
   );
 }

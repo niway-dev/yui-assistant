@@ -45,15 +45,11 @@ account is contacted yet", and a "Demo outcomes" row (Authorize, Authorize (tria
 web, No response, Offline, Ask one question, Use up the trial) walks the states by hand. Both
 disappear once a real adapter reports `simulated: false`.
 
-- **Signed out:** "Not signed in" / "An account is only needed for Cloud and to activate a Pro
-  licence. Local and your own key work without one." and **"Sign in on askyui.app"**. After pressing it
-  the section shows "Waiting for your browser…" with a countdown (the wait gives up after 3
-  minutes), **"Use a code instead"** and **"Cancel"**. The code view shows a code such as
-  `WDJB-MJHT`, "Go to askyui.app/activate", "Copy code", "Expires in m:ss" (10 minutes), "Back to
-  browser sign-in" and "Cancel". Failures keep the person here with their reason: "We didn’t hear
-  back from your browser." (Try again / Use a code instead), "Code expired" (Get a new code),
-  "Sign-in was cancelled on the web. Nothing was saved." and "You’re offline.". Nothing is ever saved on
-  a failure.
+- **Signed out:** there is no signed-out state here any more. Every mode needs an account
+  (ADR-0054), so a signed-out account shows the [welcome and sign-in
+  screen](/desktop/flow/onboarding/#welcome-and-sign-in) over the whole window instead of Home,
+  and this section draws nothing until the person is signed in again. The waiting, device-code
+  and failure views live on that screen.
 - **Signed in:** initials avatar, name, email and a plan label ("Cloud trial", "Cloud trial used",
   "Cloud"), then "N of 30 free questions left" with a bar. On the trial, **"Get 200 more · $5"**;
   once the trial is used up, **"Continue with Cloud — $10/month"**; both next to **"Manage on

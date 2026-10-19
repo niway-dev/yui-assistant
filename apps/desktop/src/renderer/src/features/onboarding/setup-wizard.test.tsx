@@ -3,12 +3,13 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   CURRENT_SETUP_VERSION,
+  type AccountSnapshot,
   DEFAULT_ANTHROPIC_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_OPENAI_MODEL_ID,
   llmCatalogEntry,
 } from "@shared/types";
-import { installFakeApi } from "@renderer/test/fake-api";
+import { installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOUD_PROVIDERS } from "./answers-step";
@@ -34,6 +35,26 @@ vi.mock("@renderer/features/capture/use-mic-level", () => ({
 
 type User = ReturnType<typeof userEvent.setup>;
 
+/**
+ * The wizard only ever opens for a signed-in person (the welcome screen comes
+ * first, ADR-0054), so every test here starts signed in on the free trial.
+ */
+const SIGNED_IN_TRIAL: AccountSnapshot = {
+  simulated: true,
+  state: {
+    status: "signed-in",
+    user: { email: "diego@nw.pe", name: "Diego Pérez" },
+    entitlements: {
+      cloud: { status: "trial", questionsLeft: 30, questionsIncluded: 30, renewsAt: null },
+      pro: false,
+    },
+  },
+};
+
+function installFakeApi(initial: Parameters<typeof installBaseFakeApi>[0] = {}) {
+  return installBaseFakeApi({ account: SIGNED_IN_TRIAL, ...initial });
+}
+
 const FRESH = { ...DEFAULT_SETTINGS, hasCompletedOnboarding: false, setupVersion: 0 };
 
 /** The stage the wizard is on, by its `aria-current` rail entry. */
@@ -53,10 +74,8 @@ async function chooseThisMac(user: User): Promise<void> {
   await user.click(screen.getByRole("radio", { name: /^Local/ }));
 }
 
-/** Stage 1 as a signed-in Cloud trial: the design's "Demo: confirm" drives the simulated sign-in. */
-async function signInToCloud(user: User): Promise<void> {
-  await user.click(await screen.findByRole("button", { name: "Sign in on askyui.app" }));
-  await user.click(await screen.findByRole("button", { name: "Demo: confirm" }));
+/** Stage 1 on Cloud: the account snapshot has to arrive before Continue opens. */
+async function waitForCloudReady(): Promise<void> {
   await waitFor(() => expect(continueButton()).toBeEnabled());
 }
 
@@ -121,30 +140,59 @@ describe("SetupWizard", () => {
       const radios = screen.getAllByRole("radio");
       expect(radios).toHaveLength(3);
       expect(radios[0]).toHaveAccessibleName(/Cloud.*Recommended · 30 free questions/);
-      expect(radios[1]).toHaveAccessibleName(/Local.*Private · no account.*never leave this Mac/);
-      expect(radios[2]).toHaveAccessibleName(/Own key.*Your API · no account/);
+      expect(radios[1]).toHaveAccessibleName(/Local.*never leave this Mac/);
+      expect(radios[2]).toHaveAccessibleName(/Own key.*Pay your provider directly/);
+      // Every mode has an account now (ADR-0054), so no card claims otherwise.
+      for (const radio of radios) expect(radio).not.toHaveAccessibleName(/no account/i);
       expect(radios[0]).toBeChecked();
       expect(screen.getByText(/^Transcription always runs on this Mac/)).toBeVisible();
     });
 
-    it("Cloud keeps Continue disabled until the account is signed in, and says so", async () => {
+    it("Cloud reads the account: no sign-in inside the card, the trial counter instead", async () => {
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await waitForCloudReady();
 
-      expect(await screen.findByRole("button", { name: "Sign in on askyui.app" })).toBeVisible();
-      expect(continueButton()).toBeDisabled();
-      expect(screen.getByText("Sign in to start the trial and continue.")).toBeInTheDocument();
-    });
-
-    it("signing in enables Continue, and the footer says Cloud answers are simulated", async () => {
-      const user = userEvent.setup();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-      await signInToCloud(user);
-
+      const status = screen.getByTestId("cloud-account-status");
+      expect(within(status).getByText("diego@nw.pe")).toBeVisible();
+      expect(within(status).getByText("Cloud trial")).toBeVisible();
+      expect(within(status).getByText("30 of 30 questions left")).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Sign in|Continue in your browser/ })).toBeNull();
+      expect(screen.queryByTestId("sign-in-panel")).not.toBeInTheDocument();
       expect(
         screen.getByText(/Cloud answers are simulated in this build; choose Own key/),
       ).toBeInTheDocument();
-      expect(screen.getByText("Cloud trial")).toBeInTheDocument();
-      expect(screen.getByText("30 of 30 questions left")).toBeInTheDocument();
+    });
+
+    it("Cloud with the trial already used keeps Continue off and points to Local or Own key", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        account: {
+          simulated: true,
+          state: {
+            status: "signed-in",
+            user: { email: "diego@nw.pe", name: null },
+            entitlements: {
+              cloud: {
+                status: "trial-used",
+                questionsLeft: 0,
+                questionsIncluded: 30,
+                renewsAt: null,
+              },
+              pro: false,
+            },
+          },
+        },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      const status = await screen.findByTestId("cloud-account-status");
+      await within(status).findByText(/already used its free trial/);
+      expect(continueButton()).toBeDisabled();
+      expect(
+        screen.getByText(/Pick Local or Own key, or continue with Cloud on askyui\.app/),
+      ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Use Local" }));
+      expect(screen.getByRole("radio", { name: /^Local/ })).toBeChecked();
     });
 
     it("choosing Cloud never changes the saved reasoning provider", async () => {
@@ -156,7 +204,7 @@ describe("SetupWizard", () => {
         ...FRESH,
         reasoningMode: "openai",
       });
-      await signInToCloud(user);
+      await waitForCloudReady();
       await user.click(continueButton());
       await user.click(continueButton());
       await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
@@ -236,7 +284,7 @@ describe("SetupWizard", () => {
       expect(screen.getByText(/5\.7 GB/)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Download" })).toBeInTheDocument();
       expect(screen.getByText(/Confidential profiles always answer on this Mac/)).toBeVisible();
-      expect(screen.getByText(/^Free, no account\./)).toBeInTheDocument();
+      expect(screen.getByText(/^Free\. The answer model downloads separately/)).toBeInTheDocument();
     });
 
     it("Own key covers every provider with its shipped default model", async () => {
@@ -628,7 +676,7 @@ describe("SetupWizard", () => {
     it("reports Cloud answers as simulated, never as live", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-      await signInToCloud(user);
+      await waitForCloudReady();
       await user.click(continueButton());
 
       const answers = screen.getByTestId("setup-ready-answers");
@@ -767,7 +815,7 @@ describe("SetupWizard", () => {
     it("tells a Cloud choice that its answers are simulated, pointing at Answers", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-      await signInToCloud(user);
+      await waitForCloudReady();
       await user.click(continueButton());
       await user.click(continueButton());
 
@@ -819,7 +867,7 @@ describe("SetupWizard", () => {
         { timeout: PRACTICE_TIMING.answeredAt + 3000 },
       );
       expect(answer).toHaveTextContent("Use an idempotency key per payment attempt");
-      // Local was chosen: no account is involved and no trial question is spent.
+      // Local was chosen: no trial question is spent.
       expect(state.accountCalls).toEqual([]);
 
       await user.click(screen.getByRole("button", { name: "Go to Home" }));
@@ -937,7 +985,7 @@ describe("SetupWizard", () => {
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await chooseThisMac(user);
 
-      expect(screen.getByText(/^Free, no account\./)).toBeInTheDocument();
+      expect(screen.getByText(/^Free\. The answer model downloads separately/)).toBeInTheDocument();
       expect(screen.queryByLabelText("Provider and model")).not.toBeInTheDocument();
     });
 

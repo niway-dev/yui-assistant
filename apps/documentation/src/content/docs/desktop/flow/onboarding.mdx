@@ -1,7 +1,11 @@
 ---
 title: Onboarding
-description: The setup wizard a person meets on first launch — Answers, Get ready, First conversation, then an optional practice call — with every control, its exact copy, what is real, what is simulated, what it reads live and what it writes.
+description: What a person meets on first launch — the welcome and sign-in screen, then the setup wizard (Answers, Get ready, First conversation, an optional practice call) — with every control, its exact copy, what is real, what is simulated, what it reads live and what it writes.
 ---
+
+A first launch has two full-window screens in the base app window, one after the other:
+the [welcome and sign-in screen](#welcome-and-sign-in), then the setup wizard. This page
+starts with the first and then covers the wizard.
 
 The wizard is a full-window screen inside the base app window
 (`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`,
@@ -16,15 +20,23 @@ behind it yet; this page marks every part that is **simulated** and every part t
 
 ## Purpose and entry points
 
-- **First run.** `App` shows the wizard when `settings.hasCompletedOnboarding`
-  is `false` (`renderer/src/app/app.tsx`). This flag only decides whether the
+- **First run.** Every mode needs an account (ADR-0054), so the main window
+  first shows the welcome screen until the account is signed in. Once it is,
+  `App` shows the wizard when `settings.hasCompletedOnboarding` is `false`
+  (`renderer/src/app/app.tsx`, `MainSurface`). This flag only decides whether the
   wizard opens by itself. On a first run `App` mounts only the wizard; Home is
   not mounted underneath.
+- **Signed out, setup already done.** The same welcome screen, in place of Home,
+  for anyone whose account is not signed in (for example after "Sign out" in
+  Settings › Account). Signing in returns to Home.
 - **Replay.** Settings › General › "Run setup again" opens the same wizard in
   `replay` mode, prefilled with the saved defaults (`SettingsPage`,
   `onReplayOnboarding`). Home's "Fix in setup" link, shown beside a blocked
   Start button, opens the same replay. On a replay Home stays mounted but
-  hidden, so Cancel and "Keep as is" return to the page the person left.
+  hidden, so Cancel and "Keep as is" return to the page the person left. A
+  replay opens straight on the wizard: the person is signed in by definition.
+- The widget, the panel and the rail's popover are separate windows and are
+  never gated by the account.
 - Whether the setup was ever _saved_ is a separate fact, `settings.setupVersion`
   (`0` = never; `CURRENT_SETUP_VERSION` is `1`). Only finishing the wizard
   writes it. Settings shows "Guided setup — Saved" or "Not finished —
@@ -33,20 +45,68 @@ behind it yet; this page marks every part that is **simulated** and every part t
 
 ## What is real and what is simulated
 
-| Part                                                           | Status                                                                                                                                                                                                                 |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Window size, automatic Parakeet download, rail download line   | Real (`mainWindow:set-mode`, main-process download)                                                                                                                                                                    |
-| Permissions, microphone meter, display list, transcription row | Real, read live from the OS and main                                                                                                                                                                                   |
-| Local card: model choice and download                          | Real (`llmModels`)                                                                                                                                                                                                     |
-| Own key card: provider choice, key stored and tested           | Real (credentials API)                                                                                                                                                                                                 |
-| Cloud card: the account panel                                  | Draws the `account` snapshot main broadcasts. Until the account server ships, main runs a simulated adapter whose snapshots say `simulated: true`; the panel then shows a "Simulated" tag and a "Demo: confirm" button |
-| Cloud **answers**                                              | **Simulated / absent.** The app has no Yui Cloud provider. Choosing Cloud saves no provider and a real call cannot use it                                                                                              |
-| "Create thread"                                                | Real: `meetings.create(name)`, the same thread History shows                                                                                                                                                           |
-| "How should Yui help in this thread?" text                     | Collected on screen only: no thread field stores it yet, and the UI says so                                                                                                                                            |
-| Suggested assistant style                                      | Illustrative: a fixed template per use case, no model call, nothing stored                                                                                                                                             |
-| Relaunch button                                                | Not wired: no relaunch IPC exists, so the button is disabled and tagged                                                                                                                                                |
-| Practice call                                                  | **Simulated**: scripted timers and fixed text; no audio, no capture, no model                                                                                                                                          |
-| Trial counter in the practice call                             | Moves only through the simulated account (`account.demo("use-one-question")`)                                                                                                                                          |
+| Part                                                           | Status                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Window size, automatic Parakeet download, rail download line   | Real (`mainWindow:set-mode`, main-process download)                                                                                                                                                                                                        |
+| Permissions, microphone meter, display list, transcription row | Real, read live from the OS and main                                                                                                                                                                                                                       |
+| Local card: model choice and download                          | Real (`llmModels`)                                                                                                                                                                                                                                         |
+| Own key card: provider choice, key stored and tested           | Real (credentials API)                                                                                                                                                                                                                                     |
+| Welcome and sign-in screen                                     | Draws the `account` snapshot main broadcasts. Until the account server ships, main runs a simulated adapter whose snapshots say `simulated: true`; the screen then shows a "Simulated" badge and the "Demo outcomes" row. Not verified with a real account |
+| Cloud card: the account status                                 | Read-only: draws the same snapshot (email, trial counter, or the used-up trial). Signing in is not part of Stage 1 any more                                                                                                                                |
+| Cloud **answers**                                              | **Simulated / absent.** The app has no Yui Cloud provider. Choosing Cloud saves no provider and a real call cannot use it                                                                                                                                  |
+| "Create thread"                                                | Real: `meetings.create(name)`, the same thread History shows                                                                                                                                                                                               |
+| "How should Yui help in this thread?" text                     | Collected on screen only: no thread field stores it yet, and the UI says so                                                                                                                                                                                |
+| Suggested assistant style                                      | Illustrative: a fixed template per use case, no model call, nothing stored                                                                                                                                                                                 |
+| Relaunch button                                                | Not wired: no relaunch IPC exists, so the button is disabled and tagged                                                                                                                                                                                    |
+| Practice call                                                  | **Simulated**: scripted timers and fixed text; no audio, no capture, no model                                                                                                                                                                              |
+| Trial counter in the practice call                             | Moves only through the simulated account (`account.demo("use-one-question")`)                                                                                                                                                                              |
+
+## Welcome and sign-in
+
+`features/account/welcome-screen.tsx`, `WelcomeScreen`; design "App 3 Onboarding v2",
+screen **W**, which is not a stage of the wizard. It is the first thing the main
+window shows when the account is not signed in (ADR-0054 §1), whether this is a
+first run or a returning person who signed out. While the first account read is
+still pending, `App` renders nothing, so someone who is signed in never sees a flash
+of this screen. It uses the same fixed setup window size as the wizard
+(`mainWindow:set-mode`); going from here to the wizard keeps that size, and going
+to Home restores the app layout.
+
+Two columns, neutral ground, no dialog role (`<main>`, `aria-label` "Welcome and sign in"):
+
+- **Left:** Yui's face; the title "Hi, I’m Yui."; "One account for your plan: the free
+  trial, and Cloud if you keep it. Nothing to paste, ever."; a boxed note with a lock
+  icon, "**Your account is only for your plan.** In Local and Own key modes, your calls,
+  transcripts and screenshots never reach Yui’s servers. API keys stay in your Mac’s
+  Keychain."; and the small note "Transcription always runs on this Mac. It starts
+  downloading as soon as you’re in." The download itself is not started here: it begins
+  when the wizard mounts, after sign-in.
+- **Right:** the sign-in panel (`features/account/sign-in-panel.tsx`, `SignInPanel`),
+  which draws the snapshot from `useAccount()` and forwards presses to
+  `window.api.account.*`. Sign-in itself happens in the browser on askyui.app; the
+  panel never shows a password or card field.
+
+| `AccountState`               | What the panel shows                                                                                                                                                                                                                                 |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signed-out`, no failure     | Heading "Sign in on askyui.app", primary button "Continue in your browser" (`startSignIn`), note "Google, Apple or an email link. No password, no card.", a divider "or", link "Use a code instead" (`useCode`)                                      |
+| `signed-out`, `cancelled`    | The idle panel, with "Sign-in was cancelled on the web. Nothing was saved." above the button                                                                                                                                                         |
+| `waiting-browser`            | Spinner, "Waiting for your browser…", "Finish on askyui.app and press Authorize Yui. This window picks it up by itself.", a countdown to `expiresAt` (`m:ss`), "Open browser again" (`startSignIn`), "Use a code instead", "Cancel" (`cancelSignIn`) |
+| `device-code`                | "Enter this code on the web", "Go to \{verificationUrl\} and enter this code", the code in large mono type, "Copy" (becomes "Copied"), "Expires in \{m:ss\}", "Back to browser sign-in" (`startSignIn`), "Cancel"                                    |
+| `signed-out`, `code-expired` | "Code expired", "Codes last 10 minutes. Nothing was saved.", "Get a new code" (`useCode`), "Cancel"                                                                                                                                                  |
+| `signed-out`, `no-response`  | "We didn’t hear back from your browser.", "The sign-in window may have been closed. Nothing was saved.", "Try again" (`startSignIn`), "Use a code instead"                                                                                           |
+| `signed-out`, `offline`      | "Couldn’t reach askyui.app", "Check your connection and retry. Nothing was saved.", "Try again", "Use a code instead"                                                                                                                                |
+
+A press that cannot be sent shows "That didn’t go through. Try again." The design's
+"Copy link" is not built: the account contract does not expose the link.
+
+**Simulated.** While `snapshot.simulated` is `true` (today, always), the screen shows
+"Simulated — no account is contacted yet" and a "Demo outcomes" row with Authorize,
+Authorize (trial used), Cancel on web, No response and Offline
+(`features/account/account-demo-row.tsx`, the same row Settings › Account shows, there
+with two more outcomes that need a signed-in account). Authorize stands in for pressing
+"Authorize Yui" on the web; without these buttons nobody could get past the screen. Against
+a real server neither the badge nor the row appears. No real account has been
+contacted: none of this was verified against askyui.app.
 
 ## Layout
 
@@ -104,9 +164,10 @@ Footer buttons by stage and mode:
 | "Create thread"        | Stage 3, enabled only with a non-empty name | Creates the thread now (see Stage 3); becomes a disabled "Thread created"                                                          |
 | "Try a practice call"  | Stage 3                                     | Opens the practice call                                                                                                            |
 
-The footer note under stage 1 reads, for Cloud, "Sign in to start the trial and
-continue." or "Signed in. Cloud answers are simulated in this build; choose Own
-key for live answers."; for Local, "Start the model download, or continue and do
+The footer note under stage 1 reads, for Cloud, "Signed in. Cloud answers are
+simulated in this build; choose Own key for live answers." or, when the account's
+free trial is used up, "This account already used its free trial. Pick Local or
+Own key, or continue with Cloud on askyui.app."; for Local, "Start the model download, or continue and do
 it later." or "Answers connected. You can change this later."; for Own key,
 "Validate the key to continue." or "Answers connected. You can change this
 later." Under stage 2: "All set for a call." or "You can continue while this
@@ -118,16 +179,19 @@ Description: "Pick where Yui runs its answers. This only affects answers; change
 it anytime in Settings › Answers." (`answers-step.tsx`, `AnswersStep`).
 
 Three radio cards (`aria-label` "Where should answers run?"), each with an icon,
-a tag, a description and a mono footer line:
+a description and a mono footer line (only Cloud has a tag):
 
 1. **Cloud** — tag "Recommended · 30 free questions". "Easiest and best quality.
    One sign-in, no keys to manage." Footer: "Router managed by Yui · $10/mo
    after trial".
-2. **Local** — tag "Private · no account". "Answers never leave this Mac. For
+2. **Local** — "Answers never leave this Mac. For
    people who put privacy first." Footer: "Open model sized to your hardware ·
    free".
-3. **Own key** — tag "Your API · no account". "Pay your provider directly. For
+3. **Own key** — "Pay your provider directly. For
    developers and advanced users." Footer: "Anthropic · OpenAI · Gemini".
+
+There is no "no account" label on Local or Own key: every mode has an account
+(ADR-0054), and the person is already signed in when this stage opens.
 
 On a first run **Cloud is preselected**. A replay starts from the saved
 `reasoningMode`: `local-llama` → Local, anything else → Own key, because Cloud is
@@ -136,31 +200,15 @@ on Cloud sees Own key (or Local) preselected on a replay.
 
 Under the cards, the panel of the selected card:
 
-**Cloud — the sign-in panel** (`cloud-sign-in-panel.tsx`). It draws the snapshot
-from `useAccount()` (`window.api.account.get()` plus the `account:changed`
-broadcast) and forwards presses to `window.api.account.*`; sign-in itself
-happens in the browser on askyui.app. The states, with their exact copy:
+**Cloud — the account status** (`cloud-account-status.tsx`). Signing in happened on
+the welcome screen, so this panel only draws the snapshot from `useAccount()`; it has
+no sign-in button.
 
 | `AccountState`                             | What the panel shows                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Not loaded yet                             | "Checking…"                                                                                                                                                                                                                                                                                                                                   |
-| `signed-out`, no failure                   | "30 free questions · no card", "Opens your browser. Yui picks it up automatically.", button "Sign in on askyui.app" (`startSignIn`), note "Google, GitHub or an email link. No card. The same account unlocks Pro if you buy it."                                                                                                             |
-| `signed-out`, `cancelled`                  | "Not signed in", "Sign-in was cancelled on the web. Nothing was saved.", "Sign in on askyui.app"                                                                                                                                                                                                                                              |
-| `waiting-browser`                          | Spinner, "Waiting for your browser…", "Finish on askyui.app and press Authorize Yui. This window picks it up by itself.", a countdown to `expiresAt` (`m:ss`), "Use a code instead" (`useCode`), "Cancel" (`cancelSignIn`)                                                                                                                    |
-| `device-code`                              | "Enter this code on the web", "Go to \{verificationUrl\} and enter this code", the code in large mono type, "Copy" (becomes "Copied"), "Expires in \{m:ss\}", "Back to browser sign-in" (`startSignIn`), "Cancel"                                                                                                                             |
-| `signed-out`, `code-expired`               | "Code expired", "Codes last 10 minutes. Nothing was saved.", "Get a new code" (`useCode`), "Cancel"                                                                                                                                                                                                                                           |
-| `signed-out`, `no-response`                | "We didn’t hear back from your browser.", "The sign-in window may have been closed. Nothing was saved.", "Try again" (`startSignIn`), "Use a code instead"                                                                                                                                                                                    |
-| `signed-out`, `offline`                    | "You’re offline.", "Cloud needs a connection. Local works without one.", "Try again", "Switch to Local" (selects the Local card)                                                                                                                                                                                                              |
+| Not loaded yet                             | "Checking…" (the wizard's own first read, for a frame)                                                                                                                                                                                                                                                                                        |
 | `signed-in`, cloud `none`/`trial`/`active` | Initials avatar, the email, a badge "Cloud trial" (or "Cloud" on a paid plan), "\{left\} of \{included\} questions left", a check mark, and the privacy line "Yui picks the model per request. Questions, transcript excerpts, notes and the screenshots you include go to Yui’s provider for that request. Transcription stays on this Mac." |
 | `signed-in`, cloud `trial-used`            | "\{email\} · signed in", "This account already used its free trial. Pick how to continue." and three exits: "Continue with Cloud — $10/month" (`openWeb("upgrade-cloud")`), "Use Local", "Use my own key" (the last two select those cards)                                                                                                   |
-
-A press that cannot be sent shows "That didn’t go through. Try again." When
-`snapshot.simulated` is `true` the panel adds a "Simulated" tag, and while
-waiting for the browser or showing a device code it adds a **"Demo: confirm"**
-button that calls `account.demo("authorize")`, the stand-in for pressing
-Authorize on the web. Against a real server neither appears. The design's
-"Open browser again" and "Copy link" are not built: the account contract does
-not expose the link.
 
 **Cloud gate and honesty.** Continue is enabled for Cloud only when the account
 is signed in and its trial is not used up. Even then, Cloud **answers are
@@ -175,7 +223,7 @@ id (`isRunnable`, `shared/models/llm-catalog.ts`), with a line of size and tier
 more; about twice as slow as Balanced") and, when the model is not on disk, the
 shared download panel (`features/models/llm-download-panel.tsx`). If the catalog
 has no runnable entry: "No local language model is available in this build." Then
-"Free, no account. The answer model downloads separately from transcription and
+"Free. The answer model downloads separately from transcription and
 you can keep going while it does. Buying Pro later means signing in once; the
 licence activates by itself."
 
@@ -366,18 +414,19 @@ previous final step, and Home has nothing to select for a thread.
 
 ## States
 
-| State                        | Trigger                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------ |
-| Stage 1, Cloud not signed in | First run default — Continue disabled                                                            |
-| Stage 1 connected            | Signed in on Cloud (trial not used up), key stored for Own key, or a runnable local model chosen |
-| Stage 2 pending rows         | A permission not yet answered, a download in progress                                            |
-| Stage 2 all ready            | Both permissions granted, checkpoint on disk, engine present                                     |
-| Stage 2 relaunch notice      | Screen & System Audio Recording turned granted while the wizard was open                         |
-| Stage 3 blocker line         | Any readiness fact still false, or Cloud chosen (simulated answers)                              |
-| Stage 3 thread created       | `meetings.create` succeeded                                                                      |
-| Practice call phases         | idle → playing → heard → thinking → done, on timers                                              |
-| Saving                       | Finish pressed; buttons disabled until the write returns                                         |
-| Error                        | Settings write or thread creation failed; the wizard stays open with the message                 |
+| State                     | Trigger                                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| Welcome screen            | The account is not signed in (first run, or signed out later); Home and the wizard are not mounted |
+| Stage 1, Cloud trial used | Signed in, but the free trial is used up — Continue disabled until another card is chosen          |
+| Stage 1 connected         | Signed in on Cloud (trial not used up), key stored for Own key, or a runnable local model chosen   |
+| Stage 2 pending rows      | A permission not yet answered, a download in progress                                              |
+| Stage 2 all ready         | Both permissions granted, checkpoint on disk, engine present                                       |
+| Stage 2 relaunch notice   | Screen & System Audio Recording turned granted while the wizard was open                           |
+| Stage 3 blocker line      | Any readiness fact still false, or Cloud chosen (simulated answers)                                |
+| Stage 3 thread created    | `meetings.create` succeeded                                                                        |
+| Practice call phases      | idle → playing → heard → thinking → done, on timers                                                |
+| Saving                    | Finish pressed; buttons disabled until the write returns                                           |
+| Error                     | Settings write or thread creation failed; the wizard stays open with the message                   |
 
 ## Platform notes
 
@@ -387,4 +436,5 @@ previous final step, and Home has nothing to select for a thread.
 | "Allow" shows a prompt only when the OS still can               | macOS `askForMediaAccess("microphone")`; for screen, a 1×1 `desktopCapturer.getSources` call triggers the native dialog (there is no prompt API); once denied, the only recourse is the System Settings deep link | Same shape on iOS: one prompt, then Settings                                                                                                               |
 | "macOS asks you to quit and reopen Yui once"                    | Screen Recording grants apply on the next launch — an OS limitation                                                                                                                                               | macOS native too; not applicable elsewhere                                                                                                                 |
 | Microphone list excludes the `default`/`communications` aliases | `enumerateDevices` filtered in `features/capture/mic-capture.ts`; pinning an alias would silently follow the OS default                                                                                           | Native device enumeration exposes stable ids directly                                                                                                      |
+| Sign-in comes before setup                                      | `App` gates the main window on the account snapshot (`MainSurface`); the welcome screen is a full-window React screen, not part of the wizard                                                                     | A native port shows a sign-in screen first and only then the three-stage flow; the browser hand-off (ADR-0051) is the product requirement                  |
 | The wizard is a full-window screen inside the base app window   | A React screen with its own fixed window size, not an OS sheet                                                                                                                                                    | A native port can use a sheet or a full-screen flow; the three-stage structure and the "never write until a final action" rule are the product requirement |

@@ -1,18 +1,11 @@
 import { useState } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
-import type {
-  AccountDemoOutcome,
-  AccountEntitlements,
-  AccountSignInFailure,
-  AccountSnapshot,
-  AccountUser,
-  CloudEntitlementStatus,
-} from "@shared/types";
+import type { AccountEntitlements, AccountUser, CloudEntitlementStatus } from "@shared/types";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
+import { AccountDemoRow } from "./account-demo-row";
 import styles from "./account-settings.module.css";
-import { formatCountdown, useCountdown } from "./use-countdown";
 import { useAccount } from "./use-account";
 
 const PLAN_LABEL = {
@@ -21,16 +14,6 @@ const PLAN_LABEL = {
   "trial-used": "account.planTrialUsed",
   active: "account.planCloud",
 } as const satisfies Record<CloudEntitlementStatus, MessageKey>;
-
-const DEMO_OUTCOMES = [
-  ["authorize", "account.demoAuthorize"],
-  ["authorize-trial-used", "account.demoAuthorizeTrialUsed"],
-  ["cancel-on-web", "account.demoCancelOnWeb"],
-  ["no-response", "account.demoNoResponse"],
-  ["offline", "account.demoOffline"],
-  ["use-one-question", "account.demoUseOneQuestion"],
-  ["use-up-trial", "account.demoUseUpTrial"],
-] as const satisfies ReadonlyArray<readonly [AccountDemoOutcome, MessageKey]>;
 
 /** Two letters for the avatar: first and last word of the name, else the start of the email. */
 export function initialsOf(user: AccountUser): string {
@@ -49,19 +32,17 @@ export function initialsOf(user: AccountUser): string {
 export function AccountSettings() {
   const t = useTranslations();
   const snapshot = useAccount();
-  if (snapshot === null) return null;
+  // Signing out lands on the welcome screen (ADR-0054), which owns every
+  // signed-out state, so a signed-out snapshot never reaches this page.
+  if (snapshot === null || snapshot.state.status !== "signed-in") return null;
   const { state } = snapshot;
 
   return (
     <Card title={t("account.title")}>
       <div className={styles.stack} data-testid="account-settings">
         {snapshot.simulated && <p className={styles.simulated}>{t("account.simulated")}</p>}
-        {state.status === "signed-in" ? (
-          <SignedIn user={state.user} entitlements={state.entitlements} />
-        ) : (
-          <SignedOut state={state} />
-        )}
-        {snapshot.simulated && <DemoRow />}
+        <SignedIn user={state.user} entitlements={state.entitlements} />
+        {snapshot.simulated && <AccountDemoRow />}
       </div>
     </Card>
   );
@@ -163,154 +144,5 @@ function SignedIn({
         />
       )}
     </>
-  );
-}
-
-type SignedOutState = Exclude<AccountSnapshot["state"], { status: "signed-in" }>;
-
-function SignedOut({ state }: { state: SignedOutState }) {
-  const t = useTranslations();
-  const api = window.api.account;
-
-  if (state.status === "waiting-browser") {
-    return <Waiting expiresAt={state.expiresAt} />;
-  }
-  if (state.status === "device-code") {
-    return <DeviceCode code={state.code} url={state.verificationUrl} expiresAt={state.expiresAt} />;
-  }
-  return (
-    <>
-      <div>
-        <div className={styles.name}>{t("account.signedOutTitle")}</div>
-        <p className={styles.note}>{t("account.signedOutBody")}</p>
-      </div>
-      {state.lastFailure !== null && <Failure failure={state.lastFailure} />}
-      <div className={styles.actions}>
-        {state.lastFailure === "code-expired" ? (
-          <Button variant="primary" onClick={() => void api.useCode()}>
-            {t("account.getNewCode")}
-          </Button>
-        ) : (
-          <Button variant="primary" onClick={() => void api.startSignIn()}>
-            {state.lastFailure === "no-response" || state.lastFailure === "offline"
-              ? t("account.tryAgain")
-              : t("account.signIn")}
-          </Button>
-        )}
-        {state.lastFailure === "no-response" && (
-          <Button variant="secondary" onClick={() => void api.useCode()}>
-            {t("account.useCode")}
-          </Button>
-        )}
-      </div>
-    </>
-  );
-}
-
-function Failure({ failure }: { failure: AccountSignInFailure }) {
-  const t = useTranslations();
-  const copy: Record<AccountSignInFailure, { title: MessageKey | null; body: MessageKey }> = {
-    cancelled: { title: null, body: "account.cancelledBody" },
-    "code-expired": { title: "account.codeExpiredTitle", body: "account.codeExpiredBody" },
-    "no-response": { title: "account.noResponseTitle", body: "account.noResponseBody" },
-    offline: { title: "account.offlineTitle", body: "account.offlineBody" },
-  };
-  const { title, body } = copy[failure];
-  return (
-    <div className={styles.failure} role="status">
-      {title !== null && <div className={styles.failureTitle}>{t(title)}</div>}
-      <div>{t(body)}</div>
-    </div>
-  );
-}
-
-function Waiting({ expiresAt }: { expiresAt: number }) {
-  const t = useTranslations();
-  const left = useCountdown(expiresAt);
-  const api = window.api.account;
-  return (
-    <>
-      <div className={styles.pending} role="status">
-        <div>
-          <div className={styles.name}>{t("account.waitingTitle")}</div>
-          <p className={styles.note}>{t("account.waitingBody")}</p>
-        </div>
-        <span className={styles.clock}>
-          {t("account.expiresIn", { time: formatCountdown(left) })}
-        </span>
-      </div>
-      <div className={styles.actions}>
-        <Button variant="secondary" onClick={() => void api.useCode()}>
-          {t("account.useCode")}
-        </Button>
-        <Button variant="ghost" onClick={() => void api.cancelSignIn()}>
-          {t("account.cancel")}
-        </Button>
-      </div>
-    </>
-  );
-}
-
-function DeviceCode({ code, url, expiresAt }: { code: string; url: string; expiresAt: number }) {
-  const t = useTranslations();
-  const left = useCountdown(expiresAt);
-  const [copied, setCopied] = useState(false);
-  const api = window.api.account;
-  return (
-    <>
-      <div className={styles.pending}>
-        <div>
-          <div className={styles.name}>{t("account.codeTitle")}</div>
-          <p className={styles.note}>{t("account.codeGoTo", { url })}</p>
-        </div>
-        <span className={styles.clock}>
-          {t("account.codeExpiresIn", { time: formatCountdown(left) })}
-        </span>
-      </div>
-      <div className={styles.codeRow}>
-        <div className={styles.code} data-testid="device-code">
-          {code}
-        </div>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            void navigator.clipboard?.writeText(code);
-            setCopied(true);
-          }}
-        >
-          {copied ? t("account.codeCopied") : t("account.copyCode")}
-        </Button>
-      </div>
-      <div className={styles.actions}>
-        <Button variant="secondary" onClick={() => void api.startSignIn()}>
-          {t("account.backToBrowser")}
-        </Button>
-        <Button variant="ghost" onClick={() => void api.cancelSignIn()}>
-          {t("account.cancel")}
-        </Button>
-      </div>
-    </>
-  );
-}
-
-/** Dev-only row, mounted only while the account is simulated: walks the states with no server. */
-function DemoRow() {
-  const t = useTranslations();
-  return (
-    <div className={styles.demo} data-testid="account-demo">
-      <div className={styles.demoTitle}>{t("account.demoTitle")}</div>
-      <p className={styles.note}>{t("account.demoHint")}</p>
-      <div className={styles.demoButtons}>
-        {DEMO_OUTCOMES.map(([outcome, label]) => (
-          <Button
-            key={outcome}
-            variant="ghost"
-            onClick={() => void window.api.account.demo(outcome)}
-          >
-            {t(label)}
-          </Button>
-        ))}
-      </div>
-    </div>
   );
 }

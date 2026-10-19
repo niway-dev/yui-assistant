@@ -1,8 +1,8 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DEFAULT_LLM_MODEL_ID, type AppSettings } from "@shared/types";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { installFakeApi } from "@renderer/test/fake-api";
+import { DEFAULT_LLM_MODEL_ID, type AccountSnapshot, type AppSettings } from "@shared/types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { App } from "./app";
 
@@ -15,6 +15,32 @@ import { App } from "./app";
 afterEach(async () => {
   await act(async () => {});
 });
+
+const SIGNED_OUT: AccountSnapshot = {
+  simulated: true,
+  state: { status: "signed-out", lastFailure: null },
+};
+
+const SIGNED_IN: AccountSnapshot = {
+  simulated: true,
+  state: {
+    status: "signed-in",
+    user: { email: "diego@nw.pe", name: "Diego Pérez" },
+    entitlements: {
+      cloud: { status: "trial", questionsLeft: 30, questionsIncluded: 30, renewsAt: null },
+      pro: false,
+    },
+  },
+};
+
+/**
+ * The main window needs an account before anything else (ADR-0054), so tests
+ * that are about what comes after sign-in start signed in; the account gate has
+ * its own describe block below, which asks for the signed-out snapshot.
+ */
+function installFakeApi(initial: Parameters<typeof installBaseFakeApi>[0] = {}) {
+  return installBaseFakeApi({ account: SIGNED_IN, ...initial });
+}
 
 const SHORTCUTS: AppSettings["shortcuts"] = {
   togglePanel: "CommandOrControl+\\",
@@ -138,16 +164,16 @@ describe("App onboarding gating", () => {
     installFakeApi();
   });
 
-  it("shows onboarding automatically when hasCompletedOnboarding is false", () => {
+  it("shows onboarding automatically when hasCompletedOnboarding is false", async () => {
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
 
-    expect(screen.getByTestId("setup-wizard")).toBeInTheDocument();
+    expect(await screen.findByTestId("setup-wizard")).toBeInTheDocument();
   });
 
-  it("first-run setup renders full-window, not inside a dialog, and Home is not rendered behind it", () => {
+  it("first-run setup renders full-window, not inside a dialog, and Home is not rendered behind it", async () => {
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
 
-    const wizard = screen.getByTestId("setup-wizard");
+    const wizard = await screen.findByTestId("setup-wizard");
     expect(wizard.tagName).toBe("MAIN");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(wizard).not.toHaveAttribute("aria-modal");
@@ -159,6 +185,7 @@ describe("App onboarding gating", () => {
   it("Escape does not close the first-run setup, because it is not a dialog", async () => {
     const user = userEvent.setup();
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
+    await screen.findByTestId("setup-wizard");
 
     await user.keyboard("{Escape}");
 
@@ -169,7 +196,7 @@ describe("App onboarding gating", () => {
     const user = userEvent.setup();
     installFakeApi();
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
-    await user.click(screen.getByText("Settings"));
+    await user.click(await screen.findByText("Settings"));
     await user.click(screen.getByRole("button", { name: "Run setup again" }));
 
     // Hidden from the accessibility tree and the screen...
@@ -180,9 +207,10 @@ describe("App onboarding gating", () => {
     expect(screen.getByRole("button", { name: "Run setup again" })).toBeInTheDocument();
   });
 
-  it("never shows onboarding automatically once it has been completed", () => {
+  it("never shows onboarding automatically once it has been completed", async () => {
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
 
+    expect(await screen.findByRole("navigation")).toBeInTheDocument();
     expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument();
   });
 
@@ -194,7 +222,7 @@ describe("App onboarding gating", () => {
       settingsWith({ hasCompletedOnboarding: false, setupVersion: 0 }),
     );
 
-    await user.click(screen.getByText("Set up later"));
+    await user.click(await screen.findByText("Set up later"));
 
     await waitFor(() => expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument());
     expect(state.settings.hasCompletedOnboarding).toBe(true);
@@ -206,18 +234,161 @@ describe("App onboarding gating", () => {
     const state = installFakeApi();
     renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
 
-    await user.click(screen.getByText("Settings"));
+    await user.click(await screen.findByText("Settings"));
     await user.click(screen.getByRole("button", { name: "Run setup again" }));
 
     expect(screen.getByTestId("setup-wizard")).toBeInTheDocument();
-    // A replay offers Cancel, not Skip.
+    // A replay offers Cancel, not Skip, and opens straight on the wizard: the person is signed in.
     expect(screen.queryByText("Skip for now")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument();
     expect(state.settings.hasCompletedOnboarding).toBe(true);
     expect(state.settings.setupVersion).toBe(1);
   });
+});
+
+/**
+ * ADR-0054 section 1: every mode needs an account, so the main window opens on
+ * the welcome screen until the account is signed in, for a first run and for
+ * someone who finished setup earlier and then signed out. Widget, panel and
+ * popover are never gated.
+ */
+describe("App account gate", () => {
+  const MISSING_PARAKEET = [{ mode: "local-parakeet" as const, installed: false }];
+
+  it("shows the welcome screen, not the wizard, on a first run without an account", async () => {
+    installBaseFakeApi({ account: SIGNED_OUT });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
+
+    expect(await screen.findByTestId("welcome-screen")).toBeInTheDocument();
+    expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("shows the welcome screen, not Home, for a completed setup that is signed out", async () => {
+    installBaseFakeApi({ account: SIGNED_OUT });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
+
+    expect(await screen.findByTestId("welcome-screen")).toBeInTheDocument();
+    expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("renders neither the welcome screen nor anything else while the account is still loading", async () => {
+    let release: (snapshot: AccountSnapshot) => void = () => {};
+    installBaseFakeApi({ account: SIGNED_IN });
+    vi.spyOn(window.api.account, "get").mockReturnValue(
+      new Promise<AccountSnapshot>((resolve) => {
+        release = resolve;
+      }),
+    );
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
+
+    expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+
+    await act(async () => release(SIGNED_IN));
+    expect(await screen.findByRole("navigation")).toBeInTheDocument();
+    // A signed-in person never saw the sign-in screen in between.
+    expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
+  });
+
+  it("signed in and not onboarded goes to the wizard, starting on Access", async () => {
+    installBaseFakeApi({ account: SIGNED_IN });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
+
+    expect(await screen.findByTestId("setup-wizard")).toBeInTheDocument();
+    expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
+    expect(screen.getByText("Stage 1 of 3")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Where should answers run?" })).toBeInTheDocument();
+  });
+
+  it("signed in and onboarded goes to Home", async () => {
+    installBaseFakeApi({ account: SIGNED_IN });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
+
+    expect(await screen.findByRole("navigation")).toBeInTheDocument();
+    expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument();
+  });
+
+  it("signing in on the welcome screen opens the wizard for a first run", async () => {
+    const user = userEvent.setup();
+    const state = installBaseFakeApi({ account: SIGNED_OUT });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
+    await screen.findByTestId("welcome-screen");
+
+    await user.click(screen.getByRole("button", { name: "Authorize" }));
+
+    expect(await screen.findByTestId("setup-wizard")).toBeInTheDocument();
+    expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
+    expect(state.accountCalls).toEqual(["demo:authorize"]);
+    // The wizard keeps the setup layout the welcome screen asked for.
+    expect(state.mainWindowModes.at(-1)).toBe("setup");
+  });
+
+  it("signing in on the welcome screen opens Home for someone who already finished setup, at the app size", async () => {
+    const user = userEvent.setup();
+    const state = installBaseFakeApi({ account: SIGNED_OUT });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
+    await screen.findByTestId("welcome-screen");
+    expect(state.mainWindowModes).toEqual(["setup"]);
+
+    await user.click(screen.getByRole("button", { name: "Authorize" }));
+
+    expect(await screen.findByRole("navigation")).toBeInTheDocument();
+    expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
+    expect(state.mainWindowModes).toEqual(["setup", "app"]);
+  });
+
+  it("signing out from Settings lands on the welcome screen", async () => {
+    const user = userEvent.setup();
+    const state = installBaseFakeApi({ account: SIGNED_IN });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
+    await user.click(await screen.findByText("Settings"));
+    await user.click(screen.getByRole("button", { name: "Account" }));
+    await user.click(await screen.findByRole("button", { name: "Sign out" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByTestId("welcome-screen")).toBeInTheDocument();
+    expect(state.accountCalls).toContain("signOut");
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("starts no Parakeet download on the welcome screen, only once the person is in", async () => {
+    const user = userEvent.setup();
+    const state = installBaseFakeApi({
+      account: SIGNED_OUT,
+      transcriptionEngines: MISSING_PARAKEET,
+    });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
+    await screen.findByTestId("welcome-screen");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(state.transcriptionModelDownloadCalls).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Authorize" }));
+
+    await waitFor(() => expect(state.transcriptionModelDownloadCalls).toHaveLength(1));
+  });
+
+  it.each(["widget", "panel", "popover"] as const)(
+    "never gates the %s surface on the account",
+    async (surface) => {
+      installBaseFakeApi({ account: SIGNED_OUT });
+      renderWithProviders(
+        <App surface={surface} />,
+        settingsWith({ hasCompletedOnboarding: false }),
+      );
+      await act(async () => {});
+
+      expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("setup-wizard")).not.toBeInTheDocument();
+    },
+  );
 });
 
 /**
@@ -247,10 +418,10 @@ describe("App surface", () => {
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 
-  it("renders the base app's navigation, and neither session surface, on the main surface", () => {
+  it("renders the base app's navigation, and neither session surface, on the main surface", async () => {
     renderWithProviders(<App surface="main" />);
 
-    expect(screen.getByRole("navigation")).toBeInTheDocument();
+    expect(await screen.findByRole("navigation")).toBeInTheDocument();
     expect(screen.queryByTestId("widget-surface")).not.toBeInTheDocument();
     expect(screen.queryByTestId("panel-surface")).not.toBeInTheDocument();
   });

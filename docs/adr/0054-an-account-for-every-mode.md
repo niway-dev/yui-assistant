@@ -1,7 +1,8 @@
 # ADR 0054 — Every mode requires an account
 
-- **Status:** proposed; not implemented. Onboarding v2 on `main` still lets Local and BYOC continue
-  without signing in ("Private · no account").
+- **Status:** accepted by the owner on 2026-10-19. Decision 1 is implemented in the desktop UI
+  (a welcome and sign-in screen before onboarding) against the simulated account adapter; nothing
+  has run against a real server, and decisions 2–4's server and Keychain work is not built.
 - **Date:** 2026-10-18
 - **Supersedes in part:** [ADR-0051](0051-desktop-account-via-browser-sign-in.md) — its premise that
   "Local and own-key (BYOC) never need one". Its browser flow, PKCE, device-code fallback and
@@ -62,3 +63,26 @@ The owner chose a single entry: sign in first, then choose where answers run.
 
 - **Website domain:** `yui.app/auth/desktop` reads `askyui.app/auth/desktop`; the website domain is
   `askyui.app`. The `yui://auth/callback` deep link is unchanged.
+
+## Amendment (2026-10-19)
+
+- **Accepted, and the first part is built.** The owner decided account-first on 2026-10-19: when
+  the app starts with no account it goes to the sign-in screen, then onboarding. Decision 1 is
+  implemented in `apps/desktop` (the welcome screen is `features/account/welcome-screen.tsx`; the
+  gate is `MainSurface` in `app/app.tsx`). It applies to the main window only: the widget, the
+  panel and the popover are never gated.
+- **Also for returning users.** Someone who finished setup earlier and signed out sees the same
+  welcome screen instead of Home, so "Sign out" in Settings › Account lands there. Settings keeps
+  only the signed-in account; its signed-out views were removed.
+- **Stage 1 no longer signs in.** It only picks where answers run; the Cloud card reads the account
+  snapshot. The "Private · no account" and "Your API · no account" labels are gone.
+- **Still simulated.** The account runs on `SimulatedAccountAdapter`, so the welcome screen shows
+  "Simulated — no account is contacted yet" and a demo-outcomes row. Nothing was verified against
+  a real askyui.app sign-in.
+- **Copy and decision 3 differ.** The welcome screen says "Google, Apple or an email link", which
+  is what the design and the website's `/login` offer today (Google, Apple and the emailed magic
+  link). Decision 3 above names Google, GitHub and a 6-digit code with no magic link. That
+  contradiction is unresolved; the website's final method set decides the copy, and this ADR's
+  decision text is left as written.
+- **Not decided here.** The offline behaviour of a signed-in Mac whose refresh fails (see
+  Consequences) is still open; the screen currently only handles a failed sign-in attempt.

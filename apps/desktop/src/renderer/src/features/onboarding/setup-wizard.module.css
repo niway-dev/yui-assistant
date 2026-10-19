@@ -560,11 +560,6 @@
   font-weight: 500;
 }
 
-.tag[data-tone="private"] {
-  background: var(--status-success-quiet);
-  color: var(--status-success);
-}
-
 .tag[data-tone="recommended"] {
   background: var(--status-success-quiet);
   color: var(--status-success);

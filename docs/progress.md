@@ -9487,3 +9487,49 @@ Checks: `bun run verify` (see the PR).
 ### Not proven, to check live
 
 - The buttons were not looked at in a browser.
+
+## Desktop: sign in first, then onboarding (2026-10-19)
+
+[ADR-0054](adr/0054-an-account-for-every-mode.md) section 1, in the desktop UI only. When the main
+window starts without a signed-in account it shows a welcome and sign-in screen (design "App 3
+Onboarding v2", screen W) instead of the setup wizard or Home. After sign-in it opens the wizard
+if setup was never finished, otherwise Home. The account is still the simulated adapter.
+
+- **Gate.** `MainSurface` in `app/app.tsx` reads `useAccount()`: no snapshot yet renders a blank
+  placeholder (no flash of the sign-in screen for a signed-in person); not signed in renders
+  `WelcomeScreen`; signed in and `!hasCompletedOnboarding` renders the wizard; otherwise Home.
+  Widget, panel and popover are untouched. This also covers a returning person who signed out.
+- **Window size.** The welcome screen asks for the setup layout. The wizard keeps it; going
+  straight to Home restores the app layout (`App` does that one hand-over).
+- **Welcome screen.** `features/account/welcome-screen.tsx` and `sign-in-panel.tsx` (idle,
+  waiting, device code, no response, code expired, offline, cancelled). While simulated it shows
+  "Simulated — no account is contacted yet" and the demo outcomes (`account-demo-row.tsx`, shared
+  with Settings; the sign-in ones only, so nobody is stuck). Copy is in `welcome.*` in both
+  catalogs, reusing `onboarding.cloud*` where the design's text matched.
+- **Stage 1.** `cloud-sign-in-panel` became `cloud-account-status` (read-only: trial counter, or
+  the used-up trial with its three exits). The "Private · no account" and "Your API · no account"
+  tags are gone, and the Local note no longer says "no account".
+- **Settings › Account.** Only the signed-in view remains; the signed-out, waiting, device-code
+  and failure views were removed with their messages. Signing out lands on the welcome screen.
+- **Parakeet.** The automatic download still starts when the wizard mounts, so now after
+  sign-in; a test checks nothing starts on the welcome screen.
+- **Docs.** `desktop/flow/onboarding.mdx`, `settings.mdx`, `flow/index.mdx`, ADR-0054 (status and
+  a dated amendment), the ADR index row and the area-4 items in the sign-in and billing plan.
+
+Checks: `bun run verify` exits 0 (desktop 2077 passed and 2 skipped; overlay-core 571; web-hono
+81; infra-auth 21; infra-email 12). A first verify run failed once on a timing test in
+`main/reasoning/llama-process.test.ts` and `home-page.test.tsx` failed once in a full run; both
+passed on rerun and neither touches this change.
+
+### Not proven, to check live
+
+- **The app was not launched.** The layout of the welcome screen (two columns at 960x680, the drag
+  region, the small-screen clamp) was never looked at; only jsdom tests ran.
+- **No real account.** Nothing was checked against askyui.app, a real browser hand-off or the
+  `yui://` deep link; every state was driven by the simulated adapter and its demo buttons.
+- **Window resize hand-over.** That welcome to wizard keeps the setup size, and welcome to Home
+  restores the previous bounds, was asserted through the renderer's IPC calls only, not in a real
+  window.
+- **Sign-in methods.** The screen says "Google, Apple or an email link" (the design and the
+  website's `/login`); ADR-0054 decision 3 says Google, GitHub or a code. Not reconciled.
+- **Offline for a signed-in Mac** (a refresh that fails) is still undecided and not handled.

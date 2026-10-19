@@ -360,17 +360,22 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           onKeyChange={setOwnKeySaved}
         />
       );
-      footerNote = t(
+      // Cloud with nothing to say yet (the first account read) shows no note;
+      // a used-up trial says why Continue is off and where to go instead.
+      footerNote =
         where === "cloud"
           ? cloudReady
-            ? "onboarding.accessNoteCloudSimulated"
-            : "onboarding.accessNoteSignIn"
-          : answersConnected
-            ? "onboarding.accessNoteConnected"
-            : where === "local"
-              ? "onboarding.accessNoteLocal"
-              : "onboarding.accessNoteFinish",
-      );
+            ? t("onboarding.accessNoteCloudSimulated")
+            : account?.state.status === "signed-in"
+              ? t("onboarding.accessNoteTrialUsed")
+              : null
+          : t(
+              answersConnected
+                ? "onboarding.accessNoteConnected"
+                : where === "local"
+                  ? "onboarding.accessNoteLocal"
+                  : "onboarding.accessNoteFinish",
+            );
       break;
     case "ready":
       body = (
