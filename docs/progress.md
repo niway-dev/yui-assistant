@@ -9623,3 +9623,23 @@ with status 200 and the expected content.
 - **The pages were not looked at in a browser**; only fetched and tested in jsdom.
 - **The deploy workflow** still does not pass `BETTER_AUTH_URL`, the OAuth values or the Resend
   values to the API Worker; they have to be set on the Worker by hand until it does.
+
+### Contract test (2026-10-19)
+
+`packages/infra-auth/src/auth-contract.test.ts` builds the real auth config in process (memory
+adapter, no database or network) and pins what the web app depends on: the Drizzle tables cover
+every model and field Better Auth writes; magic link send, 15-minute token, sign-up on first use,
+sign-in, used and expired links (`INVALID_TOKEN`); the `customSession` shape; the 30-day
+`HttpOnly; Secure; SameSite=None` cookie; sign-out; Google and Apple authorization URLs (PKCE,
+`form_post`), `PROVIDER_NOT_FOUND`, a forged OAuth state; email + password off, and the existing
+scrypt `salt:hash` format still verifying when the test-only switch is on.
+
+The same file was run against 1.4.18 (the commit before the upgrade): 18 of 20 pass unchanged. The
+two that differ are 1.7 behaviour:
+
+- An expired magic link answers `INVALID_TOKEN` (1.4: `EXPIRED_TOKEN`), already handled in `copy.ts`.
+- A request carrying an untrusted `Origin` is refused with 403 even without a cookie (1.4 sent the
+  email). The web app calls through its same-origin proxy, so this only matters for a web origin
+  missing from the server's `CORS_ORIGIN`, such as a preview URL.
+
+Still not proven: the items above, and the proxy forwarding `Origin` unchanged on a deployed Worker.
