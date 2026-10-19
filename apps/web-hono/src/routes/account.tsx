@@ -1,38 +1,26 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { AccountPage } from "@/components/account/account-page";
-import type { AccountMode } from "@/components/account/copy";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { safeNext } from "@/lib/auth/safe-next";
 
 /**
- * `/account` — sign up (default) and sign in (`?mode=signin`). A sibling of
- * the landing routes, not a child of `_app`, so it carries no template
- * Header, devtools or session fetch (ADR-0029). Server-rendered, not
- * prerendered: it is interactive and not part of the static landing set.
+ * `/account` is the old sign-up / sign-in URL, kept so links already out there
+ * keep working. It redirects to `/login` (ADR-0055). The old page defaulted to
+ * sign up and used `?mode=signin` for sign in; `/login` defaults to sign in and
+ * uses `?mode=signup`, so the mode is translated and `next` is carried over.
  */
 export const Route = createFileRoute("/account")({
-  validateSearch: (search: Record<string, unknown>): { mode?: AccountMode } =>
-    search.mode === "signin" ? { mode: "signin" } : {},
-  head: () => ({
-    meta: [
-      { title: "Your Yui account" },
-      { name: "description", content: "Create a Yui account or sign in to manage your plan." },
-    ],
-  }),
-  component: AccountRoute,
+  validateSearch: (search: Record<string, unknown>): { mode?: "signin"; next?: string } => {
+    const next = safeNext(search.next);
+    return {
+      ...(search.mode === "signin" ? { mode: "signin" as const } : {}),
+      ...(next ? { next } : {}),
+    };
+  },
+  beforeLoad: ({ search }) => {
+    const { mode, ...rest } = search;
+    throw redirect({
+      to: "/login",
+      search: { ...(mode === "signin" ? {} : { mode: "signup" as const }), ...rest },
+      statusCode: 301,
+    });
+  },
 });
-
-function AccountRoute() {
-  const { mode } = Route.useSearch();
-  const navigate = useNavigate();
-  return (
-    <AccountPage
-      mode={mode ?? "signup"}
-      onModeChange={(next) =>
-        void navigate({
-          to: "/account",
-          search: next === "signin" ? { mode: "signin" } : {},
-          replace: true,
-        })
-      }
-    />
-  );
-}

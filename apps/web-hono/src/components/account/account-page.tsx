@@ -7,9 +7,23 @@ import { MODE_COPY, PLANS, type AccountMode, type AccountPlan } from "./copy";
 const EMAIL_RE = /.+@.+\..+/;
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 
-/** Where a successful sign-in lands; the dashboard reads `plan` and calls `account.selectPlan`. */
-export function dashboardCallback(mode: AccountMode, plan: AccountPlan): string {
-  return mode === "signup" ? `/dashboard?plan=${plan}` : "/dashboard";
+/**
+ * Where a successful sign-in lands. `next` is a same-origin path already
+ * validated by the route. Signing up for the dashboard applies the plan chosen
+ * in the form (`/dashboard/plan?plan=<chosen>`, applied once by the plan
+ * route); any other `next` is kept as is, and with no `next` the visitor lands
+ * on `/dashboard`.
+ */
+export function dashboardCallback(mode: AccountMode, plan: AccountPlan, next?: string): string {
+  const toDashboard = !next || next === "/dashboard" || next.startsWith("/dashboard/plan");
+  if (mode === "signup" && toDashboard) return `/dashboard/plan?plan=${plan}`;
+  return next ?? "/dashboard";
+}
+
+/** A plan pre-chosen before sign-in travels inside `next` (`/dashboard/plan?plan=license`). */
+function planFromNext(next: string | undefined): AccountPlan {
+  const match = next?.match(/[?&]plan=(license|cloud)\b/);
+  return match ? (match[1] as AccountPlan) : "cloud";
 }
 
 function errorMessage(error: { message?: string } | null | undefined): string {
@@ -23,12 +37,15 @@ function errorMessage(error: { message?: string } | null | undefined): string {
  */
 export function AccountPage({
   mode,
+  next,
   onModeChange,
 }: {
   mode: AccountMode;
+  /** Validated same-origin path to land on after signing in. */
+  next?: string;
   onModeChange: (mode: AccountMode) => void;
 }) {
-  const [plan, setPlan] = useState<AccountPlan>("cloud");
+  const [plan, setPlan] = useState<AccountPlan>(() => planFromNext(next));
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -37,12 +54,12 @@ export function AccountPage({
   const copy = MODE_COPY[mode];
   const signup = mode === "signup";
   const emailValid = EMAIL_RE.test(email.trim());
-  const callbackURL = dashboardCallback(mode, plan);
+  const callbackURL = dashboardCallback(mode, plan, next);
 
-  const switchMode = (next: AccountMode) => {
+  const switchMode = (target: AccountMode) => {
     setSentTo(null);
     setError(null);
-    onModeChange(next);
+    onModeChange(target);
   };
 
   const sendLink = async (event: FormEvent) => {

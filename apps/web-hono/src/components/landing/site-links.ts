@@ -13,9 +13,9 @@ export function featuresHref(locale: Locale, section?: string): string {
   return section ? `${pagePath(locale, "features")}#${section}` : pagePath(locale, "features");
 }
 
-/** The account page (`routes/account.tsx`): sign up by default, sign in with `?mode=signin`. */
-export const ACCOUNT_SIGN_UP_HREF = "/account";
-export const ACCOUNT_SIGN_IN_HREF = "/account?mode=signin";
+/** The login page (`routes/login.tsx`): sign in by default, sign up with `?mode=signup`. */
+export const ACCOUNT_SIGN_UP_HREF = "/login?mode=signup";
+export const ACCOUNT_SIGN_IN_HREF = "/login";
 
 /** Section IDs shared by both locales (copy document, "Section IDs"). */
 export const SECTION = {

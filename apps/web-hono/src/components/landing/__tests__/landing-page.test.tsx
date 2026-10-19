@@ -22,26 +22,26 @@ describe("Home", () => {
     }
     const closing = screen.getByRole("region", { name: "Ready when you are." });
     const actions = within(closing).getAllByRole("link");
-    expect(actions.map((a) => a.getAttribute("href"))).toEqual(["/account", "/en#how-it-works"]);
+    expect(actions.map((a) => a.getAttribute("href"))).toEqual([
+      "/login?mode=signup",
+      "/en#how-it-works",
+    ]);
     expect(closing).toHaveTextContent("A public download is not available yet.");
   });
 
   it("offers a way into the account from the nav in each locale", () => {
     const { unmount } = render(<LandingPage locale="en" pathname="/en" />);
     const header = within(screen.getByRole("banner"));
-    expect(header.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute(
-      "href",
-      "/account?mode=signin",
-    );
+    expect(header.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/login");
     expect(header.getAllByRole("link", { name: "Create account" })[0]).toHaveAttribute(
       "href",
-      "/account",
+      "/login?mode=signup",
     );
     unmount();
     render(<LandingPage locale="es" pathname="/es" />);
     expect(screen.getAllByRole("link", { name: "Iniciar sesión" })[0]).toHaveAttribute(
       "href",
-      "/account?mode=signin",
+      "/login",
     );
   });
 
@@ -77,7 +77,7 @@ describe("Pricing", () => {
     expect(pricing).toHaveTextContent("Yui Cloud is not on sale yet");
     // No checkout exists: every plan leads to account creation.
     for (const link of within(pricing).getAllByRole("link")) {
-      expect(link).toHaveAttribute("href", "/account");
+      expect(link).toHaveAttribute("href", "/login?mode=signup");
     }
   });
 });

@@ -7,6 +7,12 @@ description: Server-side session validation with Better Auth and TanStack Start
 
 This application implements a **full-stack authentication system** using Better Auth and TanStack Start, featuring server-side session validation, intelligent caching, and seamless cross-origin cookie handling.
 
+> **Yui's web app.** The diagrams and snippets below describe the template's generic pattern, and
+> paths such as `/dashboard` in them are examples. In `apps/web-hono` (served at `askyui.app`,
+> ADR-0055) the signed-in pages are `/dashboard/plan`, `/dashboard/macs`, `/dashboard/billing`,
+> `/dashboard/how` and `/dashboard/settings` (client-rendered), sign-in is `/login` (`/account`
+> redirects to it), and `CORS_ORIGIN` and the Better Auth base URL are the one web origin.
+
 ## Architecture
 
 ### The Big Picture

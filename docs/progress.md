@@ -9318,3 +9318,38 @@ pricing (`#pricing`) and the closing CTA. Nav: Product, Use cases, Features, Pri
 - Layout at desktop and phone widths: the browser was unavailable, so only the server-rendered
   HTML was checked (`/es` returns 200 with the new sections and `askyui.app` canonical links).
 - Whether the deployed Worker is served on askyui.app.
+
+## One web app: the dashboard under `/dashboard` (2026-10-19)
+
+**Status:** implemented on `feat/dashboard-under-path`; checks below; not deployed and not checked
+in a browser. [ADR-0055](adr/0055-one-web-app-landing-and-dashboard-under-path.md) records the
+decision; it supersedes the separate-hosts proposal (PR #180) and its routes PR (#181).
+
+- `apps/web-hono` serves `askyui.app` alone. The landing (`/`, `/en`, `/es`, `/features`,
+  `/en/features`, `/es/features`) is unchanged and still prerendered.
+- The signed-in dashboard is at `/dashboard/plan`, `/dashboard/macs`, `/dashboard/billing`,
+  `/dashboard/how` and `/dashboard/settings` (new: a Settings page with the editable name, the
+  read-only email, sign out and how to delete the account). `/dashboard` redirects to
+  `/dashboard/plan`. The `/dashboard` layout route sets `ssr: false` and sends a visitor without a
+  session to `/login?next=<path>`; `next` is accepted only as a same-origin path (`safe-next`).
+- `/login` is the sign-in page (`?mode=signup` for sign up). After signing in the visitor lands on
+  `/dashboard`; signing up applies the chosen plan once through `/dashboard/plan?plan=`.
+  `/account` redirects (301) to `/login`, turning its old sign-up default into `?mode=signup`.
+  The landing's sign-in and sign-up links now point at `/login` and `/login?mode=signup`.
+- Cookies, `CORS_ORIGIN`, the better-auth base URL and the OAuth redirect URIs stay on the one web
+  origin (`apps/server-hono/.env.example` notes `https://askyui.app`).
+
+Checks: `bun run verify` exits 0 (web-hono: 13 test files, 78 tests). `bun run build` in
+`apps/web-hono` succeeds and prerenders exactly the six landing pages; `dist` holds six HTML files
+and none under `/dashboard`.
+
+### Not proven, to check live
+
+- Nothing was opened in a browser: the `ssr: false` first paint of `/dashboard/*`, the redirect to
+  `/login?next=...` and back after a real magic-link or Google/Apple sign-in, and the layout at
+  desktop and phone widths are unverified.
+- That the deployed Worker serves `/dashboard/*` through the SSR entry (only the build output was
+  inspected) and that `/account` returns a 301 in production.
+- That the OAuth redirect URIs and `CORS_ORIGIN` / `BETTER_AUTH_URL` are set to `askyui.app` on the
+  deployed Worker.
+- The landing's JavaScript cost on `/` (PR #182 measured about 209 kB gzip) is not re-measured.

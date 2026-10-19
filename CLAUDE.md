@@ -9,10 +9,13 @@ two unrelated products:
   **Read `docs/progress.md` before touching this app** — it is the single source of truth for what
   phase the build is in and what already exists.
 - **`apps/web-hono`** (TanStack Start) + **`apps/server-hono`** (Hono + oRPC API) — the web
-  product's home. `apps/web-hono` serves Yui's public landing site (`/`, `/en`, `/es`, prerendered
-  — see `docs/adr/0029-web-hono-serves-the-landing.md`) alongside the template's DDD + Hexagonal
-  Client-Server Hono auth/todos example, behind a pathless layout route that keeps the landing free
-  of the template's session fetch and chrome. No longer kept inert (that clause of
+  product's home, served as one app on `askyui.app` (`docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md`).
+  `apps/web-hono` serves Yui's public landing site (`/`, `/en`, `/es`, `/features`, prerendered
+  — see `docs/adr/0029-web-hono-serves-the-landing.md`) and the signed-in account dashboard at
+  `/dashboard/*` (client-rendered, `ssr: false`; sign-in is `/login`, and `/account` redirects to
+  it), alongside the template's DDD + Hexagonal Client-Server Hono auth/todos example under `_app`.
+  The landing, `/login` and `/dashboard/*` sit outside `_app`, so they carry none of its chrome or
+  session fetch. No longer kept inert (that clause of
   `docs/adr/0003-overlay-stack-and-electron-pin.md` is superseded by ADR-0029); still not wired
   into the overlay's `verify`/CI gate, since the two products remain unrelated.
 
