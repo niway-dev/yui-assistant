@@ -9572,6 +9572,26 @@ Worker: 4217.24 KiB total upload, 812.36 KiB gzip.
 - **The Worker running** on Cloudflare: only the bundle was built, not a request served.
 - The Worker size before the upgrade was not measured, so the change in size is unknown.
 
+### Contract test (2026-10-19)
+
+`packages/infra-auth/src/auth-contract.test.ts` builds the real auth config in process (memory
+adapter, no database or network) and pins what the web app depends on: the Drizzle tables cover
+every model and field Better Auth writes; magic link send, 15-minute token, sign-up on first use,
+sign-in, used and expired links (`INVALID_TOKEN`); the `customSession` shape; the 30-day
+`HttpOnly; Secure; SameSite=None` cookie; sign-out; Google and Apple authorization URLs (PKCE,
+`form_post`), `PROVIDER_NOT_FOUND`, a forged OAuth state; email + password off, and the existing
+scrypt `salt:hash` format still verifying when the test-only switch is on.
+
+The same file was run against 1.4.18 (the commit before the upgrade): 18 of 20 pass unchanged. The
+two that differ are 1.7 behaviour:
+
+- An expired magic link answers `INVALID_TOKEN` (1.4: `EXPIRED_TOKEN`), already handled in `copy.ts`.
+- A request carrying an untrusted `Origin` is refused with 403 even without a cookie (1.4 sent the
+  email). The web app calls through its same-origin proxy, so this only matters for a web origin
+  missing from the server's `CORS_ORIGIN`, such as a preview URL.
+
+Still not proven: the items above, and the proxy forwarding `Origin` unchanged on a deployed Worker.
+
 ## Desktop sign-in, PR 2: server and /auth/desktop (2026-10-19)
 
 PR 2 of 3, stacked on the Better Auth 1.7 upgrade (#198). It adds the server half of the desktop
