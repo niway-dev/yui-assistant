@@ -80,7 +80,7 @@ change once a real adapter exists.
 | Stage 3 "Create thread"                                    | Real (`meetings.create`); thread instructions not saved; style card illustrative  | `conversation-stage.tsx`                                                          |
 | Practice call                                              | **Simulated**: scripted timers, no audio, capture or model                        | `practice-call.tsx`                                                               |
 | Website accounts (better-auth on Neon)                     | Real: Google, Apple, **magic link**, email+password; plan and device tables       | `apps/server-hono/src/lib/auth.ts`, `packages/infra-auth` (ADR-0046)              |
-| Magic-link / email delivery                                | **Console only** (`devConsoleMagicLinkSender`)                                    | `packages/infra-auth/src/config/magic-link.ts`                                    |
+| Magic-link / email delivery                                | Resend if configured, else console (local); **never sent live**                   | `packages/infra-auth/src/config/magic-link.ts` (ADR-0056)                         |
 | Plan constants                                             | Superseded values (License USD 8, Cloud USD 24, 14-day trial)                     | `packages/domain` (ADR-0046)                                                      |
 | Public pricing                                             | Shows Cloud USD 15/month or USD 144/year, 500 questions, "not on sale yet"        | `apps/web-hono` Home `#pricing` (#185)                                            |
 
@@ -101,8 +101,11 @@ Each item names the decision it implements. Tick it in the PR that ships it.
       to `/login` with a message (`errorCallbackURL`); the happy path has not been run.
 - [ ] **6-digit email code** (better-auth `emailOTP`, not verified) replacing the magic link for Yui
       sign-in (ADR-0054 §3). Decide whether the template's email+password stays (ADR-0046 kept it).
-- [ ] **A real email sender** behind `SendMagicLink` / the OTP port. Today anyone who reads the
+- [x] **A real email sender** behind `SendMagicLink` / the OTP port. Today anyone who reads the
       Worker logs can sign in as the user (ADR-0046 Consequences). **Blocks any deployment.**
+      Done in ADR-0056 (`packages/infra-email`, Resend): a deployed host with no key now refuses to
+      send instead of logging the link. Still to do before a deploy: set `RESEND_API_KEY` and
+      `AUTH_EMAIL_FROM` on the Worker, and send one real email (never done).
 - [ ] **Device authorization** (RFC 8628) for the code fallback: better-auth `deviceAuthorization`
       plugin, **version ≥ 1.6.11** (CVE-2026-45337: earlier 1.6.x let any session approve any
       pending code). Codes valid 10 minutes (ADR-0051 §2).

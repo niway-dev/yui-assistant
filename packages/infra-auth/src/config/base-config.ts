@@ -34,7 +34,9 @@ export const baseConfig: BetterAuthOptions = {
     },
   },
   emailAndPassword: {
-    enabled: true,
+    // Off by default (ADR-0058). The server turns it on only for local integration tests,
+    // through `emailPasswordSignInEnabled`.
+    enabled: false,
     password: {
       /**
        * Hash password using scrypt from node:crypto

@@ -52,6 +52,8 @@ jobs:
       DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
       BETTER_AUTH_SECRET: ci-integration-secret
       CORS_ORIGIN: http://localhost:3000
+      # The tests sign users up with email + password, which is off unless this is set (ADR-0058).
+      EMAIL_PASSWORD_AUTH: enabled
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

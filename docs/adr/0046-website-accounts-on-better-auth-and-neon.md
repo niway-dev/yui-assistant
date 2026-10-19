@@ -4,7 +4,10 @@
   Billing is **not** implemented — see Non-goals. Superseded in part (proposed, not built) by
   [ADR-0052](0052-polar-billing-behind-a-port.md) (Polar, not Paddle),
   [ADR-0053](0053-launch-pricing-and-question-allowance.md) (plan prices and trial) and
-  [ADR-0054](0054-an-account-for-every-mode.md) (sign-in methods).
+  [ADR-0054](0054-an-account-for-every-mode.md) (sign-in methods). Amended by
+  [ADR-0056](0056-sign-in-email-through-resend-on-the-shared-niway-sender.md): a real email
+  sender (Resend) replaces the console-only magic link. Superseded in part by
+  [ADR-0058](0058-email-and-password-sign-in-is-off.md): email+password is off.
 - **Date:** 2026-10-16
 - **Builds on:** ADR-0029 (`apps/web-hono` is the web product's home, `apps/server-hono` its
   API). **Business context:** `apps/documentation/src/content/docs/business/monetization-and-peru-payments.mdx`
@@ -125,3 +128,20 @@ what this ADR describes.
   first Mac activation, are replaced by one Cloud plan at USD 15/month or USD 144/year and a
   30-question trial (ADR-0053). The constants stay in `packages/domain` until billing is built.
 - **Sign-in methods for Yui:** Google, GitHub and a 6-digit email code; no magic link (ADR-0054).
+
+## Amendment (2026-10-19)
+
+A real email sender now exists: sign-in links go out through Resend on the shared Niway sender, and
+a deployed host with no key refuses to send instead of logging the link
+([ADR-0056](0056-sign-in-email-through-resend-on-the-shared-niway-sender.md)). This closes the
+"console only" consequence above; `devConsoleMagicLinkSender` now runs only on local hosts. The
+decision text above is unchanged. A real email has not been sent yet.
+
+## Amendment (2026-10-19): email+password is off
+
+The decision row "Email+password stays enabled" is superseded by
+[ADR-0058](0058-email-and-password-sign-in-is-off.md). With Google sign-in, an open, unverified
+sign-up endpoint lets someone pre-register another person's address and keep a password into that
+account once its owner signs in with Google. Email+password is now off, can be turned on only for
+local integration tests, and the template's `/auth/login` and `/auth/signup` pages are deleted. The
+decision text above is unchanged.

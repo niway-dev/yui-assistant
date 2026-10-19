@@ -2,23 +2,45 @@ import {
   APPLE_ID_ORIGIN,
   baseConfig,
   buildSocialProviders,
-  devConsoleMagicLinkSender,
+  emailPasswordSignInEnabled,
   getCustomSession,
   MAGIC_LINK_EXPIRES_IN_SECONDS,
-  type SendMagicLink,
+  selectMagicLinkSender,
 } from "@invisible-assistant/infra-auth";
+import {
+  createSignInLinkSender,
+  EmailService,
+  ResendEmailProvider,
+} from "@invisible-assistant/infra-email";
 import { betterAuth } from "better-auth";
 import { customSession, magicLink } from "better-auth/plugins";
 import { env } from "../env";
 
-// No email provider yet: the link is printed to the server console (dev only).
-// Swap this for a real sender (e.g. Resend) before deploying — see ADR-0046.
-const sendMagicLink: SendMagicLink = devConsoleMagicLinkSender;
+// ADR-0056: with a Resend key and sender the link is emailed; without them a local host prints it
+// to the console and any other host refuses to send (the link is never logged).
+const sendMagicLink = selectMagicLinkSender({
+  authUrl: env.BETTER_AUTH_URL,
+  emailSender:
+    env.RESEND_API_KEY && env.AUTH_EMAIL_FROM
+      ? createSignInLinkSender(
+          new EmailService(new ResendEmailProvider(env.RESEND_API_KEY), env.AUTH_EMAIL_FROM),
+          MAGIC_LINK_EXPIRES_IN_SECONDS / 60,
+        )
+      : undefined,
+});
 
 const socialProviders = buildSocialProviders(env);
 
 export const auth = betterAuth({
   ...baseConfig,
+  // ADR-0058: off unless EMAIL_PASSWORD_AUTH=enabled on a local host (integration tests).
+  emailAndPassword: {
+    ...baseConfig.emailAndPassword,
+    enabled: emailPasswordSignInEnabled({
+      flag: env.EMAIL_PASSWORD_AUTH,
+      authUrl: env.BETTER_AUTH_URL,
+    }),
+  },
   socialProviders,
   trustedOrigins: [...env.CORS_ORIGIN, ...(socialProviders.apple ? [APPLE_ID_ORIGIN] : [])],
   plugins: [

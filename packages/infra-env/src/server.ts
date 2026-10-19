@@ -18,4 +18,19 @@ export const serverEnvSchema = z.object({
   APPLE_CLIENT_ID: optionalString,
   APPLE_CLIENT_SECRET: optionalString,
   APPLE_APP_BUNDLE_IDENTIFIER: optionalString,
+  /**
+   * The web origin sign-in links point at. better-auth reads it on its own; it is validated here
+   * so the sign-in email sender can tell a local host from a deployed one (ADR-0056).
+   */
+  BETTER_AUTH_URL: optionalString,
+  // Sign-in email (ADR-0056). Both set: links are emailed through Resend. Neither set: local hosts
+  // print the link to the console, any other host refuses to send.
+  RESEND_API_KEY: optionalString,
+  /** Sender shown to the user, e.g. `Yui <no-reply-yui@updates.niway.dev>`. */
+  AUTH_EMAIL_FROM: optionalString,
+  /**
+   * `enabled` turns on email + password sign-in, for local integration tests only; refused on a
+   * deployed host (ADR-0058). Unset everywhere else.
+   */
+  EMAIL_PASSWORD_AUTH: optionalString,
 });

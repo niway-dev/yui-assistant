@@ -5,7 +5,8 @@ export const Route = createFileRoute("/_app/_authenticated")({
     const { isAuthenticated } = ctx.context;
 
     if (!isAuthenticated) {
-      throw redirect({ to: "/auth/login" });
+      // The template's own email + password pages are gone (ADR-0058); Yui's /login signs in.
+      throw redirect({ to: "/login", search: { next: ctx.location.pathname } });
     }
   },
 });
