@@ -71,10 +71,10 @@ change once a real adapter exists.
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `AccountService` port, `account:*` IPC, `AccountSnapshot`  | Real contract                                                                     | `apps/desktop/src/main/account/account-service.ts`, `src/shared/types/account.ts` |
 | Simulated account adapter                                  | **Simulated**; keeps a demo account in `userData/account.json`                    | `apps/desktop/src/main/account/simulated-account-adapter.ts`                      |
-| Settings › Account (sign-in states, plan, usage, sign-out) | UI real, data simulated; "Get 200 more" and "Manage on yui.app" only log          | `apps/desktop/src/renderer/src/features/account/`                                 |
+| Settings › Account (plan, usage, sign-out)                 | UI real, data simulated; "Get 200 more" and "Manage on yui.app" only log          | `apps/desktop/src/renderer/src/features/account/`                                 |
 | Trial-end dialog (three exits, never mid-call)             | UI real, triggered by the simulated account                                       | `features/account/trial-end-dialog.tsx`                                           |
 | Onboarding: full window, Parakeet auto-download            | Real                                                                              | `features/onboarding/` (#176)                                                     |
-| Onboarding Stage 1: Cloud card with sign-in panel          | UI real, account simulated; **Cloud answers absent** (no provider, nothing saved) | `cloud-sign-in-panel.tsx`, `answers-step.tsx`                                     |
+| Welcome + sign-in screen; Stage 1 Cloud card (status only) | UI real, account simulated; **Cloud answers absent** (no provider, nothing saved) | `welcome-screen.tsx`, `sign-in-panel.tsx`, `cloud-account-status.tsx`             |
 | Onboarding Stage 1: Local and Own key cards                | Real (`llmModels`, credentials API)                                               | `answers-step.tsx`                                                                |
 | Stage 2 permissions; screen-recording relaunch notice      | Permissions real; **"Relaunch now" not wired** (no relaunch IPC)                  | `readiness-stage.tsx`                                                             |
 | Stage 3 "Create thread"                                    | Real (`meetings.create`); thread instructions not saved; style card illustrative  | `conversation-stage.tsx`                                                          |
@@ -149,11 +149,13 @@ From App 4's browser column. Routes are the design's; the host depends on #180/#
 
 ### 4. Desktop UI catch-up
 
-- [ ] **Account-first welcome screen** before Stage 1, for every mode (ADR-0054 §1; App 3 v2 "W").
+- [x] **Account-first welcome screen** before Stage 1, for every mode (ADR-0054 §1; App 3 v2 "W").
       Stage 1 then only picks where answers run; the sign-in panel moves out of the Cloud card.
-      Welcome copy: "Your account is only for your plan…" (ADR-0054 §2).
-- [ ] Remove "Private · no account" / "Your API · no account" from the Local and Own key cards, and the
-      signed-out Local-user state in Settings › Account (App 4 `settingsAnon`).
+      Welcome copy: "Your account is only for your plan…" (ADR-0054 §2). Done on the simulated
+      adapter (`feat/desktop-sign-in-first`); not checked against a real sign-in.
+- [x] Remove "Private · no account" / "Your API · no account" from the Local and Own key cards, and the
+      signed-out Local-user state in Settings › Account (App 4 `settingsAnon`). Done: Settings
+      draws only the signed-in account, and signing out lands on the welcome screen.
 - [ ] Prices: every "$10/month" / "$10/mo" string in `packages/i18n/messages/*.json` → USD 15/month
       (ADR-0053). Remove "Get 200 more · $5" (`top-up` target; ADR-0052 excludes packs) and, until Pro
       exists, the `pro` entitlement, the `upgrade-pro` target and the "Pro licence" wording in

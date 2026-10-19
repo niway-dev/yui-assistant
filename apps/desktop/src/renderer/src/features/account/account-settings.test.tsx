@@ -33,63 +33,29 @@ describe("AccountSettings", () => {
     vi.useRealTimers();
   });
 
-  it("signed out: explains when an account is needed and starts sign-in on click", async () => {
-    const state = installFakeApi({ account: SIGNED_OUT });
-    renderWithProviders(<AccountSettings />);
-    expect(await screen.findByText(/An account is only needed for Cloud/)).toBeInTheDocument();
-    expect(screen.getByText(/Simulated — no account is contacted yet/)).toBeInTheDocument();
-
-    await userEvent.setup().click(screen.getByRole("button", { name: "Sign in on askyui.app" }));
-    expect(state.accountCalls).toEqual(["startSignIn"]);
-  });
-
-  it("shows the waiting state with cancel and the code fallback", async () => {
-    const state = installFakeApi({
-      account: {
-        simulated: true,
-        state: { status: "waiting-browser", expiresAt: Date.now() + 180_000 },
-      },
-    });
-    renderWithProviders(<AccountSettings />);
-    expect(await screen.findByText("Waiting for your browser…")).toBeInTheDocument();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Use a code instead" }));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(state.accountCalls).toEqual(["useCode", "cancelSignIn"]);
-  });
-
-  it("shows the device code with its countdown and a copy button", async () => {
-    installFakeApi({
-      account: {
-        simulated: true,
-        state: {
-          status: "device-code",
-          code: "WDJB-MJHT",
-          verificationUrl: "askyui.app/activate",
-          expiresAt: Date.now() + 600_000,
-        },
-      },
-    });
-    renderWithProviders(<AccountSettings />);
-    expect(await screen.findByTestId("device-code")).toHaveTextContent("WDJB-MJHT");
-    expect(screen.getByText("Go to askyui.app/activate")).toBeInTheDocument();
-    expect(screen.getByText(/Expires in 10:00|Expires in 9:5\d/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy code" })).toBeInTheDocument();
-  });
-
   it.each([
-    ["no-response", "We didn’t hear back from your browser.", "Try again"],
-    ["code-expired", "Code expired", "Get a new code"],
-    ["cancelled", "Sign-in was cancelled on the web. Nothing was saved.", "Sign in on askyui.app"],
-    ["offline", "You’re offline.", "Try again"],
-  ] as const)("signed out after %s explains it", async (lastFailure, text, action) => {
-    installFakeApi({
-      account: { simulated: true, state: { status: "signed-out", lastFailure } },
-    });
-    renderWithProviders(<AccountSettings />);
-    expect(await screen.findByText(text)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: action })).toBeInTheDocument();
-  });
+    ["signed out", SIGNED_OUT.state],
+    ["waiting for the browser", { status: "waiting-browser", expiresAt: Date.now() + 180_000 }],
+    [
+      "showing a device code",
+      {
+        status: "device-code",
+        code: "WDJB-MJHT",
+        verificationUrl: "askyui.app/activate",
+        expiresAt: Date.now() + 600_000,
+      },
+    ],
+  ] as const)(
+    "draws nothing while %s: the welcome screen owns those states",
+    async (_name, state) => {
+      installFakeApi({ account: { simulated: true, state } });
+      renderWithProviders(<AccountSettings />);
+      await act(async () => {});
+
+      expect(screen.queryByTestId("account-settings")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Sign in/ })).not.toBeInTheDocument();
+    },
+  );
 
   it("signed in: shows who, the plan and the free questions left", async () => {
     installFakeApi({ account: signedIn(22) });
@@ -145,22 +111,28 @@ describe("AccountSettings", () => {
     expect(state.accountCalls).toEqual(["signOut"]);
   });
 
-  it("follows account:changed", async () => {
-    const state = installFakeApi({ account: SIGNED_OUT });
+  it("follows account:changed, and leaves the page when the account signs out", async () => {
+    const state = installFakeApi({ account: signedIn(22) });
     renderWithProviders(<AccountSettings />);
-    await screen.findByRole("button", { name: "Sign in on askyui.app" });
+    expect(await screen.findByText("22 of 30 free questions left")).toBeInTheDocument();
     act(() => state.emitAccountChanged(signedIn(5)));
     expect(await screen.findByText("5 of 30 free questions left")).toBeInTheDocument();
+
+    act(() => state.emitAccountChanged(SIGNED_OUT));
+    await vi.waitFor(() =>
+      expect(screen.queryByTestId("account-settings")).not.toBeInTheDocument(),
+    );
   });
 
   it("shows the demo row only while simulated", async () => {
-    const state = installFakeApi({ account: SIGNED_OUT });
+    const state = installFakeApi({ account: signedIn(22) });
     renderWithProviders(<AccountSettings />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Authorize" }));
-    expect(state.accountCalls).toEqual(["demo:authorize"]);
+    expect(await screen.findByText(/Simulated — no account/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Ask one question" }));
+    expect(state.accountCalls).toEqual(["demo:use-one-question"]);
 
-    act(() => state.emitAccountChanged({ ...SIGNED_OUT, simulated: false }));
+    act(() => state.emitAccountChanged({ ...signedIn(22), simulated: false }));
     await vi.waitFor(() => expect(screen.queryByTestId("account-demo")).not.toBeInTheDocument());
     expect(screen.queryByText(/Simulated — no account/)).not.toBeInTheDocument();
   });
