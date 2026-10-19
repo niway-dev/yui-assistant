@@ -180,14 +180,27 @@ interface FakeProfileRecord {
  * this task's download surface existed — this keeps every one of them
  * compiling unchanged.
  */
-export type LlmModelSeed = Omit<LlmModelState, "engineReady" | "progress" | "diskCheck"> &
-  Partial<Pick<LlmModelState, "engineReady" | "progress" | "diskCheck">>;
+export type LlmModelSeed = Omit<
+  LlmModelState,
+  "engineReady" | "progress" | "diskCheck" | "suggested" | "machineMemoryBytes"
+> &
+  Partial<
+    Pick<
+      LlmModelState,
+      "engineReady" | "progress" | "diskCheck" | "suggested" | "machineMemoryBytes"
+    >
+  >;
+
+/** The fake machine's memory unless a seed says otherwise: 24 GB, so no seeded tier reads as too big. */
+export const FAKE_MACHINE_MEMORY_BYTES = 24 * 1024 ** 3;
 
 function completeLlmModelSeed(seed: LlmModelSeed): LlmModelState {
   return {
     engineReady: true,
     progress: null,
     diskCheck: null,
+    suggested: false,
+    machineMemoryBytes: FAKE_MACHINE_MEMORY_BYTES,
     ...seed,
   };
 }

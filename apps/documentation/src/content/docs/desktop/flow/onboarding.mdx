@@ -257,7 +257,12 @@ for live answers.
 **Local — selected:** a "Model" select listing every runnable catalog entry by
 id (`isRunnable`, `shared/models/llm-catalog.ts`), with a line of size and tier
 ("Light — for 8 GB Macs", "Balanced — for 16 GB or more", "Heavy — for 24 GB or
-more; about twice as slow as Balanced") and, when the model is not on disk, the
+more; about twice as slow as Balanced"). The row suggested for this Mac's
+memory (ADR-0060) reads "\{model\} (suggested)" in the select and adds "Suggested
+for this Mac's \{memory\}"; a model made for more memory than the Mac has adds
+"Made for \{needed\} or more; this Mac has \{memory\}" and stays selectable. A
+first run starts on the suggested model (2B under 16 GB, 4B from 16 GB; the 9B is
+never suggested); a replay keeps the saved one. When the model is not on disk, the
 shared download panel (`features/models/llm-download-panel.tsx`). If the catalog
 has no runnable entry: "No local language model is available in this build." Then
 "Free. The answer model downloads separately from transcription and

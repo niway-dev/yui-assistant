@@ -196,6 +196,9 @@
     "tierLow": "Light — for 8 GB Macs",
     "tierMedium": "Balanced — for 16 GB or more",
     "tierHigh": "Heavy — for 24 GB or more; about twice as slow as Balanced",
+    "suggested": "Suggested for this Mac's {memory}",
+    "needsMemory": "Made for {needed} or more; this Mac has {memory}",
+    "suggestedOption": "{model} (suggested)",
     "multilingual": "All languages",
     "languages": "Languages: {languages}"
   },

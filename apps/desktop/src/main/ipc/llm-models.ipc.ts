@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { statfs } from "node:fs/promises";
+import { totalmem } from "node:os";
 import { ipcMain } from "electron";
 import {
   IPC_CHANNELS,
@@ -7,6 +8,7 @@ import {
   LLM_CATALOG,
   llmCatalogEntry,
   llmModelDownloadUrl,
+  suggestedLlmModelId,
 } from "@shared/types";
 import type {
   DiskSpaceCheck,
@@ -46,6 +48,8 @@ export interface RegisterLlmModelsIpcOptions {
   isModelInUse?: (modelId: string) => boolean;
   /** Injected so tests never depend on the real disk's actual free space. */
   statfsImpl?: typeof statfs;
+  /** This machine's physical memory in bytes (ADR-0060). Injected so tests never depend on the real machine. */
+  totalMemoryBytes?: () => number;
 }
 
 /**
@@ -72,6 +76,7 @@ export function registerLlmModelsIpc(options: RegisterLlmModelsIpcOptions): void
   const download = options.download ?? downloadModel;
   const isModelInUse = options.isModelInUse ?? (() => false);
   const statfsImpl = options.statfsImpl ?? statfs;
+  const totalMemoryBytes = options.totalMemoryBytes ?? totalmem;
 
   // Keyed by model id so a download for one entry never blocks a concurrent
   // download of another — "one download per model at a time" (roadmap §1),
@@ -101,6 +106,8 @@ export function registerLlmModelsIpc(options: RegisterLlmModelsIpcOptions): void
 
   async function listState(): Promise<LlmModelState[]> {
     const engineReady = existsSync(llamaBinaryPath(userData));
+    const machineMemoryBytes = totalMemoryBytes();
+    const suggestedId = suggestedLlmModelId(machineMemoryBytes);
     return Promise.all(
       LLM_CATALOG.models.map(async (entry): Promise<LlmModelState> => {
         const onDisk = existsSync(llamaModelPath(userData, entry.file));
@@ -108,7 +115,16 @@ export function registerLlmModelsIpc(options: RegisterLlmModelsIpcOptions): void
         const progress = lastProgress.get(entry.id) ?? null;
         const canDownload = isRunnable(entry) && entry.source !== undefined && !onDisk;
         const diskCheck = canDownload ? await diskCheckFor(entry) : null;
-        return { entry, onDisk, ready, engineReady, progress, diskCheck };
+        return {
+          entry,
+          onDisk,
+          ready,
+          engineReady,
+          progress,
+          diskCheck,
+          suggested: entry.id === suggestedId,
+          machineMemoryBytes,
+        };
       }),
     );
   }

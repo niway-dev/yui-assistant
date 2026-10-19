@@ -3,6 +3,7 @@
 - **Status:** accepted by the product owner (2026-09-21, "adopt Qwen by default",
   with high/medium/low tiers); implemented in PR #55 and present on `main`:
   `src/shared/models/llm-catalog.json` lists the three Qwen3.5 tiers first.
+- **Amended by:** ADR-0060 (suggest the tier from the Mac's memory)
 - **Date:** 2026-09-21
 
 ## Context
@@ -115,3 +116,10 @@ The status line used to say PR #55 was not merged. The catalog on `main`
 `qwen3.5-9b-instruct` and `qwen3.5-2b-instruct`, followed by
 `phi-3.5-mini-instruct` and `llama-3.1-8b-instruct`. The shipped default is the
 catalog's first entry. The measurements above were not re-run in this pass.
+
+## Amendment (2026-10-19): a suggestion by memory
+
+ADR-0060 adds `minMemoryGb` to each tier (2B 8, 4B 16, 9B 24; catalog revision 4) and suggests the
+largest Light or Balanced tier that fits the Mac's total memory. The rejected alternative above
+("automatic tier selection by installed RAM") stays rejected: the app suggests and preselects on a
+first run, and never rewrites a stored selection.

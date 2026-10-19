@@ -55,4 +55,11 @@ export interface LlmModelState {
    * on disk, since neither case has anything to check.
    */
   diskCheck: DiskSpaceCheck | null;
+  /** Whether this is the entry suggested for this machine's memory (ADR-0060) — true on at most one row. */
+  suggested: boolean;
+  /**
+   * This machine's physical memory in bytes — the same value for every row,
+   * exposed per entry for the same reason as `engineReady`.
+   */
+  machineMemoryBytes: number;
 }

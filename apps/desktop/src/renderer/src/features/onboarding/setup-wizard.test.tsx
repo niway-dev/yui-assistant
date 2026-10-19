@@ -291,6 +291,76 @@ describe("SetupWizard", () => {
       expect(screen.getByText(/^Free\. The answer model downloads separately/)).toBeInTheDocument();
     });
 
+    it("Local preselects the model suggested for this Mac's memory on a first run (ADR-0060)", async () => {
+      const user = userEvent.setup();
+      const eightGb = 8 * 1024 ** 3;
+      installFakeApi({
+        settings: { hasCompletedOnboarding: false },
+        llmModels: [
+          {
+            entry: llmCatalogEntry("qwen3.5-4b-instruct")!,
+            onDisk: false,
+            ready: false,
+            machineMemoryBytes: eightGb,
+          },
+          {
+            entry: llmCatalogEntry("qwen3.5-9b-instruct")!,
+            onDisk: false,
+            ready: false,
+            machineMemoryBytes: eightGb,
+          },
+          {
+            entry: llmCatalogEntry("qwen3.5-2b-instruct")!,
+            onDisk: false,
+            ready: false,
+            suggested: true,
+            machineMemoryBytes: eightGb,
+          },
+        ],
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await chooseThisMac(user);
+
+      const select = await screen.findByRole("combobox", { name: "Model" });
+      await waitFor(() => expect(select).toHaveValue("qwen3.5-2b-instruct"));
+      expect(
+        screen.getByRole("option", { name: "qwen3.5-2b-instruct (suggested)" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Suggested for this Mac's 8 GB")).toBeInTheDocument();
+
+      // A model made for more memory than this Mac has says so, and stays selectable.
+      await user.selectOptions(select, "qwen3.5-9b-instruct");
+      expect(screen.getByText("Made for 24 GB or more; this Mac has 8 GB")).toBeInTheDocument();
+    });
+
+    it("a replay keeps the saved local model instead of the suggestion", async () => {
+      installFakeApi({
+        settings: {
+          hasCompletedOnboarding: true,
+          reasoningMode: "local-llama",
+          localReasoningModelId: "qwen3.5-9b-instruct",
+        },
+        llmModels: [
+          { entry: llmCatalogEntry("qwen3.5-9b-instruct")!, onDisk: true, ready: true },
+          {
+            entry: llmCatalogEntry("qwen3.5-4b-instruct")!,
+            onDisk: false,
+            ready: false,
+            suggested: true,
+          },
+        ],
+      });
+      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
+        ...DEFAULT_SETTINGS,
+        reasoningMode: "local-llama",
+        localReasoningModelId: "qwen3.5-9b-instruct",
+      });
+
+      const select = await screen.findByRole("combobox", { name: "Model" });
+      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
+      expect(select).toHaveValue("qwen3.5-9b-instruct");
+    });
+
     it("Own key covers every provider with its shipped default model", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);

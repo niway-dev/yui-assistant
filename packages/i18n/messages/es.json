@@ -196,6 +196,9 @@
     "tierLow": "Liviano — para Macs de 8 GB",
     "tierMedium": "Equilibrado — desde 16 GB",
     "tierHigh": "Pesado — desde 24 GB; cerca del doble de lento que Equilibrado",
+    "suggested": "Sugerido para los {memory} de esta Mac",
+    "needsMemory": "Pensado para {needed} o más; esta Mac tiene {memory}",
+    "suggestedOption": "{model} (sugerido)",
     "multilingual": "Todos los idiomas",
     "languages": "Idiomas: {languages}"
   },

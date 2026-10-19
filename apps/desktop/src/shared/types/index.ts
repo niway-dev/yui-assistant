@@ -99,9 +99,11 @@ export type { LanguageCoverage, TranscriptionOption } from "../models/transcript
 export type { ModelEntry, ModelInputKind, ModelTier } from "../models/catalog";
 export {
   DEFAULT_LLM_MODEL_ID,
+  fitsMachineMemory,
   LLM_CATALOG,
   llmCatalogEntry,
   llmModelDownloadUrl,
+  suggestedLlmModelId,
 } from "../models/llm-catalog";
 export type { LlmCatalog } from "../models/llm-catalog";
 export {

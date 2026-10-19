@@ -81,6 +81,30 @@ describe("LanguageModelSection", () => {
     ).toBeInTheDocument();
   });
 
+  it("marks the entry suggested for this Mac's memory and flags a tier made for more (ADR-0060)", async () => {
+    const sixteenGb = 16 * 1024 ** 3;
+    const tiers = ["qwen3.5-2b-instruct", "qwen3.5-4b-instruct", "qwen3.5-9b-instruct"].map(
+      (id) => ({
+        entry: requireCatalogEntry(id),
+        onDisk: false,
+        ready: false,
+        suggested: id === "qwen3.5-4b-instruct",
+        machineMemoryBytes: sixteenGb,
+      }),
+    );
+    installFakeApi({ llmModels: tiers });
+    renderWithProviders(<LanguageModelSection />);
+
+    const balanced = await screen.findByTestId("language-model-row-qwen3.5-4b-instruct");
+    expect(within(balanced).getByText("Suggested for this Mac's 16 GB")).toBeInTheDocument();
+    const heavy = screen.getByTestId("language-model-row-qwen3.5-9b-instruct");
+    expect(
+      within(heavy).getByText("Made for 24 GB or more; this Mac has 16 GB"),
+    ).toBeInTheDocument();
+    const light = screen.getByTestId("language-model-row-qwen3.5-2b-instruct");
+    expect(within(light).queryByText(/Suggested|Made for/)).toBeNull();
+  });
+
   it("draws an unverified entry disabled, says its size has not been verified, and offers no Download", async () => {
     installFakeApi({ llmModels: seedModels() });
     renderWithProviders(<LanguageModelSection />);

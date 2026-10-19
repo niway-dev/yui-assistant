@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "models": [
     {
       "id": "qwen3.5-4b-instruct",
@@ -12,6 +12,7 @@
         "revision": "4168f45a16a1290d65a4ec0fa312ae917a4c15d6"
       },
       "tier": "medium",
+      "minMemoryGb": 16,
       "languages": ["*"],
       "runtime": "b10865",
       "license": "Apache-2.0",
@@ -28,6 +29,7 @@
         "revision": "182be2fd6c7bc44887d88a91cb03ff009cc9f549"
       },
       "tier": "high",
+      "minMemoryGb": 24,
       "languages": ["*"],
       "runtime": "b10865",
       "license": "Apache-2.0",
@@ -44,6 +46,7 @@
         "revision": "7d26695454df6de5fbcce2e58681e62dae06ce43"
       },
       "tier": "low",
+      "minMemoryGb": 8,
       "languages": ["*"],
       "runtime": "b10865",
       "license": "Apache-2.0",

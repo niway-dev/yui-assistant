@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { assertLlmCatalogEntry, isRunnable, LLM_CATALOG, llmCatalogEntry } from "./llm-catalog";
+import {
+  assertLlmCatalogEntry,
+  fitsMachineMemory,
+  isRunnable,
+  LLM_CATALOG,
+  llmCatalogEntry,
+  suggestedLlmModelId,
+} from "./llm-catalog";
+
+const GIB = 1024 ** 3;
 
 describe("LLM_CATALOG", () => {
   it("carries every field each entry needs, verified or not", () => {
@@ -64,5 +73,63 @@ describe("LLM_CATALOG", () => {
     it("does not throw for the same entry with neither field smuggled in", () => {
       expect(() => assertLlmCatalogEntry({ ...pending }, 0)).not.toThrow();
     });
+  });
+});
+
+describe("suggestedLlmModelId — ADR-0060", () => {
+  it("suggests the Light tier on an 8 GB Mac", () => {
+    expect(suggestedLlmModelId(8 * GIB)).toBe("qwen3.5-2b-instruct");
+  });
+
+  it("suggests the Balanced tier on a 16 GB Mac", () => {
+    expect(suggestedLlmModelId(16 * GIB)).toBe("qwen3.5-4b-instruct");
+  });
+
+  it("still suggests Balanced on 24 GB or more: Heavy is offered, never suggested", () => {
+    expect(suggestedLlmModelId(24 * GIB)).toBe("qwen3.5-4b-instruct");
+    expect(suggestedLlmModelId(64 * GIB)).toBe("qwen3.5-4b-instruct");
+  });
+
+  it("falls back to the lightest tier when the machine is below every minimum", () => {
+    expect(suggestedLlmModelId(4 * GIB)).toBe("qwen3.5-2b-instruct");
+  });
+
+  it("suggests nothing when the memory reading is unusable", () => {
+    expect(suggestedLlmModelId(0)).toBeNull();
+    expect(suggestedLlmModelId(Number.NaN)).toBeNull();
+  });
+});
+
+describe("fitsMachineMemory", () => {
+  it("compares the entry's minimum against the machine's memory", () => {
+    const heavy = llmCatalogEntry("qwen3.5-9b-instruct")!;
+    expect(fitsMachineMemory(heavy, 16 * GIB)).toBe(false);
+    expect(fitsMachineMemory(heavy, 24 * GIB)).toBe(true);
+  });
+
+  it("makes no claim for an entry without a measured minimum", () => {
+    expect(fitsMachineMemory(llmCatalogEntry("phi-3.5-mini-instruct")!, 8 * GIB)).toBeNull();
+  });
+});
+
+describe("assertLlmCatalogEntry — minMemoryGb", () => {
+  const base = {
+    id: "x",
+    file: "x.gguf",
+    languages: ["*"],
+    runtime: "b1",
+    license: "MIT",
+    accepts: ["text"],
+    verified: false,
+  };
+
+  it("accepts a positive integer", () => {
+    expect(() => assertLlmCatalogEntry({ ...base, minMemoryGb: 8 }, 0)).not.toThrow();
+  });
+
+  it("refuses zero, fractions and strings", () => {
+    for (const minMemoryGb of [0, 7.5, "8"]) {
+      expect(() => assertLlmCatalogEntry({ ...base, minMemoryGb }, 0)).toThrow(/minMemoryGb/);
+    }
   });
 });

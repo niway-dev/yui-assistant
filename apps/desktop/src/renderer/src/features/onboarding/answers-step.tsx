@@ -9,6 +9,7 @@ import {
   type ReasoningMode,
 } from "@shared/types";
 import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
+import { MemoryFitNote } from "@renderer/features/models/memory-fit-note";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { ApiKeyRow, type ApiKeyApi } from "@renderer/features/settings/api-key-row";
 import {
@@ -283,7 +284,9 @@ function LocalModelPicker({
           {current === null && <option value="">{localModelId}</option>}
           {runnable.map((model) => (
             <option key={model.entry.id} value={model.entry.id}>
-              {model.entry.id}
+              {model.suggested
+                ? t("languageModel.suggestedOption", { model: model.entry.id })
+                : model.entry.id}
             </option>
           ))}
         </Select>
@@ -298,6 +301,7 @@ function LocalModelPicker({
               .filter(Boolean)
               .join(" · ")}
           </p>
+          <MemoryFitNote model={current} className={styles.note} />
           {!current.ready && (
             <LlmDownloadPanel
               model={current}

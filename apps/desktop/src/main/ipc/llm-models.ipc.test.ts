@@ -127,6 +127,21 @@ describe("llm-models IPC", () => {
     expect(seeded?.entry.verified).toBe(false);
   });
 
+  it("reports this machine's memory on every row and marks exactly the suggested entry (ADR-0060)", async () => {
+    registerLlmModelsIpc(options({ totalMemoryBytes: () => 8 * 1024 ** 3 }));
+
+    const list = (await handlerFor(IPC_CHANNELS.llmModelsList)({})) as Array<{
+      entry: { id: string };
+      suggested: boolean;
+      machineMemoryBytes: number;
+    }>;
+
+    expect(list.every((state) => state.machineMemoryBytes === 8 * 1024 ** 3)).toBe(true);
+    expect(list.filter((state) => state.suggested).map((state) => state.entry.id)).toEqual([
+      "qwen3.5-2b-instruct",
+    ]);
+  });
+
   // P2-d (review): a real integration through `list()`, against the real
   // `computeLocalReasoningAvailable` (not the fake `options()` seeds by
   // default) — the weights alone are not enough to run local reasoning; the
