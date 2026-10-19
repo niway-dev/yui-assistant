@@ -73,7 +73,7 @@ export interface RegisterOverlayWindowOptions {
 /**
  * The protected, always-on-top overlay window — `docs/execution-plan.md`
  * Phase 2, this repository's highest-risk phase. This is the app's *primary*
- * window from this phase on (see `docs/progress.md`'s Phase 2 entry for why
+ * window from this phase on (see the Phase 2 entry, https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk, for why
  * it replaces, rather than supplements, the plain shell window Phase 1
  * created): the product this app ships is an overlay, not a windowed app
  * with an overlay bolted on beside it.

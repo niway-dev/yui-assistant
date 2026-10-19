@@ -289,7 +289,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
             {/* 09-reimplementation-reference.md §3: chosen here, never prompted
               for at session start — there is no session-start flow yet (Phases
               6-9), so this is already the only place this preference is ever
-              set; see docs/progress.md's Phase 4 entry for the explicit note. */}
+              set; see the Phase 4 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status) for the explicit note. */}
             <div className={styles.row}>
               <div>
                 <div className={styles.label}>{t("settings.captureDisplay")}</div>

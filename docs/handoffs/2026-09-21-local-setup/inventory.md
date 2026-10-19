@@ -37,8 +37,10 @@ All paths are relative to the repository root.
 | `apps/desktop/src/renderer/src/features/settings/language-model-section.test.tsx` | Verified Phi/unverified Llama UI expectations and setup hint            |
 | `packages/i18n/messages/en.json`                                                  | Developer setup instruction for language models                         |
 | `packages/i18n/messages/es.json`                                                  | Spanish equivalent of the setup instruction                             |
-| `docs/progress.md`                                                                | Appended local setup implementation/evidence entry                      |
 | `docs/provenance-ledger.md`                                                       | llama.cpp and measured Phi artifact origins                             |
+
+The session also appended a local setup entry to the progress log (removed 2026-10-20; [last
+version of the entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#usable-local-setup--whisper-and-phi-35-reasoning)).
 
 ### New, untracked files
 

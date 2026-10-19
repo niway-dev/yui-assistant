@@ -43,7 +43,7 @@ export function useCapture(): UseCaptureResult {
 
   // A grant/revoke made outside this window (System Settings) never notifies
   // this app on its own — Electron/macOS expose no such event
-  // (`docs/progress.md`'s Phase 4 entry). Re-checking on refocus is the same
+  // (Phase 4 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status). Re-checking on refocus is the same
   // signal real-world apps rely on: the user leaving to change a permission
   // and coming back is exactly what "refocus" means here. This also covers
   // `SetupWizard` granting a permission while this hook's own initial

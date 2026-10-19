@@ -120,7 +120,7 @@ that session, so the count is not reset and a failure at the cap still goes
 terminal. "Retry all failed summaries" re-digests every `failed` or
 `pending`-with-error session, one after another, on an explicit click — still
 never unasked, and never `refused`, which would refuse identically. See
-`docs/progress.md`, "History can retry a stuck summary, one or all".
+[`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#history-can-retry-a-stuck-summary-one-or-all-2026-10-07), "History can retry a stuck summary, one or all".
 
 ## Amendment, 2026-10-13: a cancelled attempt is not a failed attempt
 

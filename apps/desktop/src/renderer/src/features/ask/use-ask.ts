@@ -89,7 +89,7 @@ function applyAskEvent(previous: AskState, event: AskStreamEvent): AskState {
 /**
  * The Ask feature's live/streaming half (D15: "a single entry point for
  * asking"). This is `@tanstack/ai-react`'s `useChat()` **equivalent**, not a
- * literal usage of it — see `docs/progress.md`'s Phase 8 entry for the full
+ * literal usage of it — see the Phase 8 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-8--reasoning-end-to-end) for the full
  * reasoning: this product's IPC wire carries the pure `ProviderPort`'s own
  * small event union (`ProviderStreamEvent` plus a `refused` case), not the
  * AG-UI protocol `useChat()` expects from its transport, so a hand-written

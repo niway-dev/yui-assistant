@@ -29,7 +29,7 @@ unopened for the entire duration of this package's implementation, per
 **VAD thresholds are freshly benchmarked, not carried over** (clean-room rule 4): the RMS-energy
 onset/offset thresholds and the silence-frame count are this project's own first-principles
 derivation, validated only against this package's own synthetic fixtures. See
-`docs/progress.md`'s Phase 5 entry for the full reasoning and for what still needs real-speech
+the [archived Phase 5 entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-5--the-core-package) for the full reasoning and for what still needs real-speech
 validation once one exists (Phase 7+).
 
 D22 (length-based cut), D23 (echo detection) and D25 (hallucination filtering) carry their

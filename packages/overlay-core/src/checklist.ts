@@ -10,8 +10,8 @@
  * stored as separate persisted state: a deterministic, content-addressed id
  * is "stable" in the sense that matters now (the same text always yields the
  * same id, regardless of the other items' order), without inventing a
- * storage concept D16 explicitly defers. See `docs/progress.md`'s Phase 6
- * entry for the full reasoning behind this call.
+ * storage concept D16 explicitly defers. See the Phase 6
+ * entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-6--profiles-and-the-payload-contract) for the full reasoning behind this call.
  *
  * File shape: one item per line, written as a plain markdown bullet
  * (`- text`). A GitHub-style checkbox marker (`- [ ] text` / `- [x] text`) is

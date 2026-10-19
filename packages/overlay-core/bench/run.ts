@@ -33,7 +33,9 @@ function main(): number {
 
   let allPassed = true;
 
-  printHeader("1. VAD threshold configuration (freshly derived, see docs/progress.md)");
+  printHeader(
+    "1. VAD threshold configuration (freshly derived, see https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#the-headline-finding-first-the-freshly-derived-vad-thresholds)",
+  );
   console.log(`  frameDurationMs:            ${DEFAULT_VAD_CONFIG.frameDurationMs}`);
   console.log(`  onsetRmsThreshold:          ${DEFAULT_VAD_CONFIG.onsetRmsThreshold}`);
   console.log(`  offsetRmsThreshold:         ${DEFAULT_VAD_CONFIG.offsetRmsThreshold}`);

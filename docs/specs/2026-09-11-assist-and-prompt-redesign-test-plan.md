@@ -116,5 +116,5 @@ Report counts; do not claim quality beyond the recorded runs.
 ## 6. Release gates per block
 
 1. `bun run verify` exit 0 with the block's new tests included.
-2. The block's manual cases pass on this machine (macOS); unexercised platforms are named as such in `docs/progress.md`.
+2. The block's manual cases pass on this machine (macOS); unexercised platforms are named as such in the PR body.
 3. No cloud call observed where the spec forbids one (R05, R06, M16).

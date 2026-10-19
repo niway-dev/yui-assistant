@@ -6,8 +6,8 @@
 > that follows from this brief is `2026-10-16-meeting-threads-design.md` (ADR-0042 to ADR-0045,
 > proposed; plan in `docs/plans/2026-10-16-meeting-threads.md`). Only the three-stage onboarding
 > of section 11 shipped: access, ready, conversation
-> (`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`; `docs/progress.md`,
-> "First-run setup wizard"), without managed access, threads, styles or the sample workspace.
+> (`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`; the [archived
+> "First-run setup wizard" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#first-run-setup-wizard-2026-10-07-niw2-81)), without managed access, threads, styles or the sample workspace.
 
 **Status:** Proposed product flow for a clickable prototype. Not an approved implementation specification or an implemented architecture.
 

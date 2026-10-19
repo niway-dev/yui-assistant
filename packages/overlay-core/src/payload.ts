@@ -22,8 +22,8 @@
  * both are profile-derived, non-conversation, non-time-dependent material
  * read from the same folder as `profile.md` itself, so both belong in the
  * "notes" slot of the documented ordering rather than history.md being
- * treated as a fourth, undocumented section. See `docs/progress.md`'s Phase
- * 6 entry for this judgment call.
+ * treated as a fourth, undocumented section. See the Phase
+ * 6 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-6--profiles-and-the-payload-contract) for this judgment call.
  *
  * `confidential` (from `ProfileDocumentFields`) is not consumed here — it
  * travels alongside the assembled payload to the provider layer, which does

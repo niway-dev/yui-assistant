@@ -315,7 +315,7 @@ export interface DesktopApi {
    * Session lifecycle and the post-session digest loop
    * (`docs/execution-plan.md` Phase 9; D17/D24/D26). `start`/`close` are this
    * build's own explicit trigger for a real, closeable per-session folder —
-   * see `docs/progress.md`'s Phase 9 entry for the full scope note. `close`
+   * see the Phase 9 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-9--persistence-and-the-post-session-loop) for the full scope note. `close`
    * resolves instantly regardless of digest latency; the digest itself
    * reports its own progress via `onDigestStarted`/`onDigestFinished`.
    */

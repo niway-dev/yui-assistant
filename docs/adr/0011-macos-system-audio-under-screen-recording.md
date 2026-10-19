@@ -3,7 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-09-04
 - **Applies to:** `apps/desktop`'s system/call-audio capture on macOS (Phase 4 subsystem)
-- **Supersedes:** the Phase 4 assumption, recorded in `docs/progress.md`, that the CoreAudio Tap
+- **Supersedes:** the Phase 4 assumption, recorded in [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status), that the CoreAudio Tap
   path "piggybacks on" the Screen Recording permission.
 
 ## Context
@@ -37,7 +37,7 @@ terminal has Screen Recording and Microphone granted (which is why those two rea
 why screenshots work) but carries no `NSAudioCaptureUsageDescription`, so the CoreAudio Tap
 request is refused silently, with no prompt the developer could ever accept.
 
-Evidence (`docs/progress.md`, Phase 4 addendum of 2026-09-04): a separate-process probe with the
+Evidence ([`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#addendum-permissions-audit-2026-09-04--the-third-macos-permission-dev-mode-tcc-attribution-and-what-changed), Phase 4 addendum of 2026-09-04): a separate-process probe with the
 app's exact constraints, same identity, same grants — CoreAudio Tap default → `NotAllowedError:
 Permission denied by system`; with `MacCatapLoopbackAudioForScreenShare` disabled → a live
 `System Audio` loopback track, RMS up to `0.20` while speech was playing (`0` in silence).

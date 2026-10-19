@@ -15,8 +15,8 @@ import type { SessionEvent } from "@shared/types";
  * and one producer of events (the manual-screenshot shortcut/button), so the
  * window is vanishingly small in practice; a future phase with a real,
  * continuous live pipeline should revisit this before that becomes a real
- * gap — same "accepted, not overlooked" discipline `docs/progress.md`'s
- * Phase 6 entry already used for the revision-fingerprint mechanism's own
+ * gap — same "accepted, not overlooked" discipline the
+ * Phase 6 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-6--profiles-and-the-payload-contract) already used for the revision-fingerprint mechanism's own
  * optimistic-concurrency race.
  *
  * `sessionKey` (Phase 9: the current session's id, or `null`) re-seeds and

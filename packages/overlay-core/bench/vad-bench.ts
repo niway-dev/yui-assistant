@@ -7,8 +7,8 @@
  * contains: does pre-roll capture the right amount of audio before onset,
  * does the length-based cut (D22) fire at the configured boundary, and does
  * silence correctly end a segment — against synthetic, programmatically-
- * generated fixtures (never real speech; see docs/progress.md's Phase 5
- * entry for why that gap is real and explicitly flagged, not silently
+ * generated fixtures (never real speech; see the Phase 5
+ * entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-5--the-core-package) for why that gap is real and explicitly flagged, not silently
  * assumed away).
  */
 

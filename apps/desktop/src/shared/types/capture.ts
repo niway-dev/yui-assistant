@@ -5,7 +5,7 @@
  * No camera kind: this product has no video/camera feature anywhere in the
  * spec (unlike Kaipu's own `PermissionKind`, which includes `camera` for its
  * recording product) — see `docs/adr/0005-kaipu-reuse-approval.md` and this
- * phase's own scoping in `docs/progress.md`.
+ * phase's own scoping in the Phase 4 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status
  */
 export const PERMISSION_KINDS = ["microphone", "screen"] as const;
 export type PermissionKind = (typeof PERMISSION_KINDS)[number];

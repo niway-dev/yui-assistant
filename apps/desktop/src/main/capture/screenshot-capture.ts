@@ -27,7 +27,7 @@ export interface CapturedScreenshot {
  * documented behaviour.
  *
  * No dedicated unit test, by the same established precedent as
- * `capture-devices.ts` (`docs/progress.md`'s Phase 4 entry: "thin
+ * `capture-devices.ts` (the Phase 4 entry, https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status: "thin
  * Electron-wrapper modules... exercised through their pure helpers' tests,
  * not mocked wholesale") — the one piece of real decision logic here
  * (`matchScreenSource`) is already exhaustively tested in `display-sources.test.ts`.

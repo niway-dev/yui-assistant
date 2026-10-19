@@ -447,8 +447,8 @@ async function bootstrap(): Promise<void> {
   // docs/execution-plan.md Phase 9: the post-session digest loop
   // (D17/D24/D26). Replaces Phase 7/8's single fixed placeholder event log
   // and screenshots directory — every session now gets its own real,
-  // closeable folder under `sessionsRoot`; see `docs/progress.md`'s Phase 9
-  // entry for the full account of what "close a session" means in this
+  // closeable folder under `sessionsRoot`; see the Phase 9
+  // entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-9--persistence-and-the-post-session-loop) for the full account of what "close a session" means in this
   // build (an explicit UI action — Home starts a session, the session
   // widget's Stop closes it).
   //

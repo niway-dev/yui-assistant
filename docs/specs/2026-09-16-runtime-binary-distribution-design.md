@@ -335,7 +335,7 @@ Reinstall control in this iteration.
 - `apps/desktop/README.md` — "Setting up a new machine" becomes: `bun run dev`,
   Settings → Install engine → Download model. The script is documented as the
   producer (CI) and the way to try an unpublished whisper.cpp tag.
-- `docs/progress.md` entry.
+- The PR body records what was checked and what was not verified live.
 - Provenance ledger row for the published artifact (tag, commit, MIT, signed
   by whom).
 

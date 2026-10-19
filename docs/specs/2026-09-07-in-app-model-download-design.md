@@ -15,8 +15,8 @@
 > control" below lists the size, the disk state, the action and the "next session uses" line, and
 > leaves **selection** implicit — so the control first shipped able to download a model nobody
 > could choose, against a `TranscriptionService` whose model id was fixed at construction. The
-> plan's deliverable named selection; this spec did not. See `docs/progress.md`, "Phase 11 — In-app
-> model download", for what was built, every gate with its numbers, and what is still unverified —
+> plan's deliverable named selection; this spec did not. See the [archived "Phase 11 — In-app
+> model download" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-11--in-app-model-download), for what was built, every gate with its numbers, and what is still unverified —
 > above all that no download has yet run against Hugging Face from this machine.
 
 ## Why this exists

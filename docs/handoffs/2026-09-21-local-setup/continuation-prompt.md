@@ -21,7 +21,7 @@ ask. Do not spawn subagents without my request.
 1. Project/global instructions, including `CLAUDE.md`.
 2. `docs/handoffs/2026-09-21-local-setup/README.md`.
 3. That directory's `context.md`, `inventory.md` and `verdicts.md`.
-4. The final local-setup section of `docs/progress.md`.
+4. The final local-setup section of the [archived progress log](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#usable-local-setup--whisper-and-phi-35-reasoning).
 5. `docs/adr/0012-local-runtime-binaries.md` and
    `docs/adr/0014-request-owned-local-reasoning.md`.
 6. `apps/desktop/README.md` and the merged runtime-distribution spec/plan when

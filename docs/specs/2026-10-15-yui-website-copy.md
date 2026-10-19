@@ -2,12 +2,12 @@
 
 > **Home superseded (2026-10-18).** Home's copy and section order now follow the Claude Design file
 > "Web 1 Home v2" and the pricing spec ([2026-10-18-yui-pricing-design.md](2026-10-18-yui-pricing-design.md));
-> see `docs/progress.md`, "Public site: Home v2, pricing and the askyui.app domain". The Features
+> see the [archived "Public site: Home v2, pricing and the askyui.app domain" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#public-site-home-v2-pricing-and-the-askyuiapp-domain-2026-10-18). The Features
 > page copy below still applies.
 
 > **Shipped (checked 2026-10-16).** The Home and Features pages built from this copy are live in
 > `apps/web-hono` (`src/routes/en.tsx`, `es.tsx`, `en_.features.tsx`, `es_.features.tsx`,
-> `features.tsx`; `docs/progress.md`, "Public site: focused Home and a Features page"). The status
+> `features.tsx`; [archived "Public site: focused Home and a Features page" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#public-site-focused-home-and-a-features-page-2026-10-15)). The status
 > line below ("proposed copy... not published") is stale; the copy in the routes may have drifted
 > from this document since.
 

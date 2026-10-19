@@ -8,7 +8,7 @@
   (`describe.skipIf`) so it is skipped — not attempted — in every run this
   environment produces. A human with a real key runs it with one command:
   `GEMINI_API_KEY=... bun run test:prompt-caching` (from `apps/desktop`). See
-  `docs/progress.md`'s Phase 8 entry for the full account.
+  [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-8--reasoning-end-to-end)'s Phase 8 entry for the full account.
 - **Date:** 2026-09-03
 - **Applies to:** the payload assembler and provider adapters (Phase 8)
 - **Blocks:** Phase 8
@@ -46,7 +46,7 @@ written down for the shipped provider:
    time, per ADR-0002's permitted-inputs rule).
 2. Make two calls with the same stable prefix and different volatile suffixes,
    and read `cachedContentTokenCount` (or the equivalent field) on the second.
-3. Record the result — cached or not — in `docs/progress.md` and in this ADR's
+3. Record the result — cached or not — in [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#adr-0007--the-verification-procedure-real-and-runnable-not-run) and in this ADR's
    status, with the numbers, as Phase 8's exit-criteria evidence for this
    specific claim.
 
@@ -89,7 +89,7 @@ verify-before-assuming rule.
 
 - Phase 8's exit criteria gain one more concrete, evidenced check beyond what
   the plan already lists: a recorded `cachedContentTokenCount` result for the
-  shipped provider, over the threshold, in `docs/progress.md`.
+  shipped provider, over the threshold, in [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#adr-0007--the-verification-procedure-real-and-runnable-not-run).
 - Any pricing/budget documentation written before Phase 8 completes must not
   state or imply that caching reduces cost — that claim is unverified until
   this ADR's test runs.

@@ -56,7 +56,7 @@ function visibleWindows(
 test("a session brings both of the widget's meters live, and Stop returns to the base app", async () => {
   test.skip(
     process.platform !== "darwin",
-    "verified by hand on macOS only (docs/progress.md, Phase 0)",
+    "verified by hand on macOS only (Phase 0 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-0--repository-and-provenance-foundation)",
   );
 
   const userDataDir = mkdtempSync(join(tmpdir(), "invisible-assistant-e2e-capture-"));

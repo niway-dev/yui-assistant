@@ -61,7 +61,7 @@ export interface AppSettings {
   /**
    * Whether the first-run onboarding flow (`src/renderer/src/features/onboarding/`)
    * has been shown. Re-enterable from Settings regardless of this flag — see
-   * `docs/progress.md`'s Phase 4 entry.
+   * the Phase 4 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status
    */
   hasCompletedOnboarding: boolean;
   /**

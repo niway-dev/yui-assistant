@@ -7,9 +7,9 @@ two unrelated products:
   conversations), specified in `docs/execution-plan.md` and its ADRs. Electron, pinned exactly to
   `44.1.1`, Kaipu Record shape (`src/main` / `src/preload` / `src/renderer` / `src/shared`).
   Before touching this app, read the `desktop/flow/` page for the stage you change, the ADRs it
-  cites and any open plan in `docs/plans/`. `docs/progress.md` is an archive (frozen 2026-10-19):
-  open it only when code or an ADR cites a specific entry, and never add to it. A PR records what it
-  checked and what was not verified live in its own body, not in a progress file.
+  cites and any open plan in `docs/plans/`. The old progress log was removed on 2026-10-20
+  ([last version](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md));
+  a PR records the checks it ran and what was "not verified live" in its own body.
 - **`apps/web-hono`** (TanStack Start) + **`apps/server-hono`** (Hono + oRPC API) — the web
   product's home, served as one app on `askyui.app` (`docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md`).
   `apps/web-hono` serves Yui's public landing site (`/`, `/en`, `/es`, `/features`, prerendered

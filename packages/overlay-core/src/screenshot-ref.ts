@@ -13,8 +13,8 @@
  * resolves it under `app.getPath("userData")` — not a guess at Phase 9's
  * future per-session layout. Keeping the reference genuinely relative (never
  * an absolute path baked in here) is what lets Phase 9 re-root it under a
- * real session folder later with no data migration — see `docs/progress.md`'s
- * Phase 7 entry for the full reasoning.
+ * real session folder later with no data migration — see the
+ * Phase 7 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-7--the-live-session-thread) for the full reasoning.
  */
 
 export const SCREENSHOTS_DIR_NAME = "screenshots";

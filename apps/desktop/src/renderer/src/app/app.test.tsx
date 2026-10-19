@@ -167,7 +167,7 @@ describe("App click-through banner", () => {
  * docs/execution-plan.md Phase 4: no dialog appears at session start (there
  * is no session start yet), but onboarding *does* appear automatically on a
  * genuinely fresh install, and never again afterwards unless replayed from
- * Settings — see docs/progress.md's Phase 4 entry.
+ * Settings — see the Phase 4 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status
  */
 describe("App onboarding gating", () => {
   beforeEach(() => {

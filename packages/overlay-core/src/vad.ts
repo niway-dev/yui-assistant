@@ -6,7 +6,7 @@
  * RMS energy ranges, frame duration, standard pre-roll durations) and
  * validated only against this phase's own synthetic fixtures/benchmark
  * (`bench/vad-bench.ts`) — never the prior implementation's `VAD_MODES`
- * values or their expression. See `docs/progress.md`'s Phase 5 entry for the
+ * values or their expression. See the Phase 5 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#the-headline-finding-first-the-freshly-derived-vad-thresholds) for the
  * full reasoning behind each number, and its explicit note that real-speech
  * validation (an actual human voice with pauses/accented speech) is a gap
  * this phase does not close — only later, once Phase 7+ produces real
@@ -86,7 +86,7 @@ export interface VadConfig {
  * sits above typical hesitation pauses (so D5's "pauses to think" case
  * survives without being cut) while remaining well short of a full turn-
  * taking pause. This is explicitly the number needing the most real-speech
- * validation of anything in this file — see docs/progress.md. Not the prior
+ * validation of anything in this file — see https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#the-headline-finding-first-the-freshly-derived-vad-thresholds. Not the prior
  * implementation's 15 or 30 frame values.
  *
  * Pre-roll: 250 ms. Independently reasoned rather than reused from the

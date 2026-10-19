@@ -18,8 +18,8 @@
 > The plan is `docs/superpowers/plans/2026-09-06-two-surface-session-flow.md`; what was and
 > was not verified — including the two acceptance steps for content protection that still
 > self-skip on the development machine, and the sizing gap when the widget is expanded with
-> the panel open — is recorded in `docs/progress.md` under "Phase 11 — Two-surface session
-> flow". The non-goals below are still non-goals: none of them was built.
+> the panel open — is recorded in the [archived "Phase 11 — Two-surface session
+> flow" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-11--two-surface-session-flow). The non-goals below are still non-goals: none of them was built.
 
 ## Problem
 
@@ -333,7 +333,7 @@ its own.
 | 2   | The base app: sidebar and Home                       | Every Home row with its real or disabled state; Start with a profile; per-session settings not written to defaults           |
 | 3   | The widget                                           | Both states, Pause, Stop, timer, meters, capture, the profile chevron                                                        |
 | 4   | The panel                                            | Three tabs, Thread live with the divider and status line, the composer asking with the cutoff                                |
-| 5   | Removal and records                                  | The Overlay tab and capture card gone, i18n complete in both locales, `docs/progress.md` entry                               |
+| 5   | Removal and records                                  | The Overlay tab and capture card gone, i18n complete in both locales, records in the PR body                                 |
 
 ## What would reopen this design
 

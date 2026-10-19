@@ -35,8 +35,8 @@ import { promisify } from "node:util";
  * real refactor this block did not take on, not because there was a reason
  * not to. The only piece genuinely factored out is the
  * `runtimes/<name>/<version>/` path convention, in
- * `transcription/runtime-locator.ts` — see `docs/progress.md`'s "Phase 11 —
- * Local reasoning" entry, where this is recorded as a named follow-up
+ * `transcription/runtime-locator.ts` — see the "Phase 11 —
+ * Local reasoning" entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-11--local-reasoning), where this is recorded as a named follow-up
  * rather than implied closed.
  */
 

@@ -14,7 +14,7 @@
 > and the durable `ask` event stored the substituted instruction, so the thread's bubble rendered a
 > prompt the person never wrote. "Where the answer goes" below says the event is written "exactly
 > as a typed one is"; that is now true of what was _asked_ as well, which is `null` on this path.
-> See `docs/progress.md`, "Phase 11 — Ask about the call", for what was built, every gate with its
+> See the [archived "Phase 11 — Ask about the call" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-11--ask-about-the-call), for what was built, every gate with its
 > numbers, and what is still unverified — above all that no test asserts what a model replies, and
 > that nobody has watched one answer.
 

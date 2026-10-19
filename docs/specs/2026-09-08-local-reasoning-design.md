@@ -11,7 +11,7 @@
 > something. Plan 4 in the phase's own numbering. Every catalog entry ships marked unverified on
 > purpose, so nothing here can actually download or run a model yet, and no task in this block
 > starts `llama-server` from a session — both deliberately deferred. Record, gates and known
-> gaps: `docs/progress.md`, "Phase 11 — Local reasoning".
+> gaps: the [archived "Phase 11 — Local reasoning" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-11--local-reasoning).
 
 ## Why this exists
 

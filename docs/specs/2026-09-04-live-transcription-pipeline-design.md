@@ -19,8 +19,8 @@
 > It is Plan 1 of the four proposed in the research document. **Implemented
 > on branch `feat/phase-11-live-transcription-pipeline` (2026-09-06); what
 > was built, what was measured and what was not demonstrated are in
-> `docs/progress.md`'s "Phase 11 — Plan 1: live transcription pipeline"
-> entry.**
+> the [archived "Phase 11 — Plan 1: live transcription pipeline"
+> entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-11--plan-1-live-transcription-pipeline).**
 >
 > **Reviewer answers recorded (round 1):** engine per session — yes; one
 > Start/Close — yes, with the test card unable to stop or duplicate capture
@@ -43,8 +43,8 @@
 > engine startup, resident memory (§7) and the latency examples (§10) — have
 > been replaced below with figures from the benchmark harness
 > (`apps/desktop/scripts/bench-stt.ts`) and from the manual session, both
-> recorded in full in `docs/progress.md`'s "Phase 11 — Plan 1: live
-> transcription pipeline" entry. Every accuracy and latency figure was
+> recorded in full in the [archived "Phase 11 — Plan 1: live
+> transcription pipeline" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-11--plan-1-live-transcription-pipeline). Every accuracy and latency figure was
 > measured on **speech synthesised with macOS `say` on one Apple M4 Pro**,
 > never on human recordings; the conditions travel with each number below and
 > must travel with it anywhere else it is quoted. Word error rate on the live
@@ -493,7 +493,7 @@ digest engine may likewise need scheduling with live transcription.
 
 The engine starts **per session, not at app launch**. Measured on 2026-09-06,
 `large-v3-turbo` on one Apple M4 Pro (macOS, Metal, whisper-server v1.9.2,
-4 threads) — see `docs/progress.md`, "Phase 11 — Plan 1":
+4 threads) — see the [archived "Phase 11 — Plan 1" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#the-manual-session):
 
 - **Startup: ~8 s cold, 0.8–1.3 s warm.** In the manual session the status
   line went from "Preparing transcription…" to "Listening" **8.6 s** after
@@ -546,7 +546,7 @@ the person kept saying before a cut. With the shipped VAD constants
 12 s maximum), the shape is:
 
 The 0.5 s model call this table originally assumed has been **measured**
-(2026-09-06, `docs/progress.md` "Phase 11 — Plan 1"): on synthesised speech
+(2026-09-06, [archived "Phase 11 — Plan 1" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#measured-the-benchmark)): on synthesised speech
 paced at 1× wall clock through the real service on one Apple M4 Pro, the wall
 time from the VAD closing a segment to the event being appended was a median
 of **1.60 s** (p95 2.10 s) for `large-v3-turbo` and **0.29 s** (p95 0.36 s)
@@ -563,7 +563,7 @@ the ordinary case rather than an assumption.
 
 The 560 ms hangover is reasonable; waiting up to 12 s for anything to appear
 during a monologue is the part that can feel slow. They are two different
-knobs and the benchmark swept both — the results are in the progress entry,
+knobs and the benchmark swept both — the results are in the [archived progress entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#measured-the-benchmark),
 and the short version is that **maximum segment length, not silence-to-close,
 is the knob that moves latency, and it moves the p95 upward when segments get
 shorter** (`large-v3-turbo` p95 3.02 s at a 4 s cap versus 2.12 s at 12 s):
@@ -635,7 +635,7 @@ and after, cold start and warm operation separately, and the VAD constants
 in effect, so the §10 sweep is a matrix of `realtime` runs. Fixtures and
 their reference transcripts are the owner's own recordings under a
 gitignored `apps/desktop/bench-fixtures/`; the numbers, not the audio, go
-into `docs/progress.md`.
+into the PR body.
 
 **What the script does not prove.** It never exercises the real
 `getUserMedia` streams, the AudioWorklet, or the IPC boundary. The in-app
@@ -693,7 +693,7 @@ session close or app quit.
   case minimizes the window and switches tabs mid-replay and asserts
   bubbles keep arriving. Skips with a diagnostic when the runtime is not
   installed.
-- **Manual, recorded in `docs/progress.md`:** a real session with a meeting
+- **Manual, recorded in the PR body:** a real session with a meeting
   playing → `THEM`; own voice → `ME`; open Settings mid-session → capture
   continues; press Ask mid-sentence → the sentence so far is in the payload;
   close → `whisper-server` gone from `ps`; quit mid-session → same.
@@ -710,7 +710,7 @@ session close or app quit.
 5. The benchmark produces throughput, paced real-time latency and queue
    behaviour, word error rate with a meaning-changing-error table, and
    resident memory for `large-v3-turbo` and `small.en`, plus the §10 sweep,
-   recorded in `docs/progress.md`.
+   recorded in the PR body.
 6. `bun run verify` and the existing Playwright suites stay green.
 
 ## Review refinements: implementation defaults
@@ -769,6 +769,6 @@ ADR-0012 was accepted the same day, closing O1. Implementation follows
    status with pending count; inert Capture card during a session; i18n.
 6. Setup script and provenance ledger rows.
 7. Benchmark script (three modes, sweep) and the replay-mode e2e tests.
-8. Docs: `docs/progress.md` entry with the measured numbers replacing every
+8. Docs: the PR body, with the measured numbers replacing every
    estimate in this document, `docs/execution-plan.md` checkboxes, ADR-0012
    if not already landed.

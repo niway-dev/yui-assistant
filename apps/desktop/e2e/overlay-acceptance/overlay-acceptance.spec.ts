@@ -31,8 +31,8 @@ import {
  * of `bun run test:e2e` / CI: it requires the macOS Screen Recording OS
  * permission already granted, AND a session that actually composites this
  * process tree's windows onto the real, captured display — see the two
- * preflight checks in `beforeAll` below and `docs/progress.md`'s Phase 2
- * entry for what running this in a constrained automated environment
+ * preflight checks in `beforeAll` below and the Phase 2
+ * entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk) for what running this in a constrained automated environment
  * uncovered.
  *
  * Three independent preconditions gate different parts of this suite, and
@@ -114,7 +114,7 @@ test.describe.serial("Phase 2 — protected overlay acceptance", () => {
       !windowActivationAvailable,
       "This session cannot grant a spawned window real OS focus/activation, so macOS never " +
         "completes the native full-screen transition here (confirmed by the beforeAll preflight, " +
-        "not assumed) — see docs/progress.md's Phase 2 entry and the manual checklist.",
+        "not assumed) — see the Phase 2 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk) and the manual checklist.",
     );
 
     const standIn = await launchStandIn({ fullscreen: true, background: "#202020" });
@@ -142,7 +142,7 @@ test.describe.serial("Phase 2 — protected overlay acceptance", () => {
       !capturePipelineSane,
       "Capture pipeline sanity check failed: this session's own windows do not reach the real " +
         "captured display, so an absent marker here would not prove content protection works — " +
-        "see beforeAll log and docs/progress.md's Phase 2 entry",
+        "see beforeAll log and the Phase 2 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk)",
     );
 
     const overlay = await launchOverlayApp({ markerColor: MARKER_HEX });
@@ -169,7 +169,7 @@ test.describe.serial("Phase 2 — protected overlay acceptance", () => {
     );
     test.skip(
       !capturePipelineSane,
-      "Capture pipeline sanity check failed — see beforeAll log and docs/progress.md's Phase 2 entry",
+      "Capture pipeline sanity check failed — see beforeAll log and the Phase 2 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk)",
     );
 
     const overlay = await launchOverlayApp({
@@ -222,7 +222,7 @@ test.describe.serial("Phase 2 — protected overlay acceptance", () => {
       !windowActivationAvailable,
       "This session cannot grant any spawned window real OS focus (confirmed by the beforeAll " +
         "preflight) — a focus-preservation assertion would pass trivially (nothing ever had focus " +
-        "to lose), not for the reason this test exists to prove. See docs/progress.md.",
+        "to lose), not for the reason this test exists to prove. See the Phase 2 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk",
     );
 
     const standIn = await launchStandIn({ fullscreen: false, background: "#202020" });

@@ -72,7 +72,7 @@ meaningfully redesigned:
   actions (`Ask`/capture screen, previous/next answer, scroll thread) are
   also absent from Phase 3 specifically because their features do not exist
   yet (Phases 6–8) — see the phase's own scoping note in
-  `docs/progress.md`, not this ADR.
+  [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#scope-decided-before-writing-any-code), not this ADR.
 - The shortcut editor UI has no "emergency erase" row to render, style, or
   warn about — one less high-stakes UI surface to get right before Phase 9.
 

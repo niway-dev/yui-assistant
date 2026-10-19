@@ -135,7 +135,7 @@ A press that cannot be sent shows "That didn’t go through. Try again." The des
 **Refreshing.** Main re-reads the session and plan on launch and whenever the main window gains focus,
 at most once a minute. Being offline, or a server error, keeps the last good snapshot: nobody is signed
 out for losing their connection. Only the server saying the session is gone (401, or an empty session)
-signs the person out. This is the behaviour ADR-0054 left open; it is recorded in `docs/progress.md`.
+signs the person out. This is the behaviour ADR-0054 left open; it is recorded in the [archived sign-in entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#desktop-sign-in-first-then-onboarding-2026-10-19).
 Signing out in Settings ends only this Mac's session on the server (the browser's stays) and
 clears `account.enc`.
 

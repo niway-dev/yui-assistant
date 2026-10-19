@@ -388,8 +388,8 @@ export interface SessionManagerDeps {
  * The one composition point for a session's lifecycle in this build
  * (`docs/execution-plan.md` Phase 9). There is still no real
  * live-capture-driven session lifecycle (that is Phase 4/5/8/11 territory,
- * genuinely out of this phase's scope — see `docs/progress.md`'s Phase 9
- * entry) — `startSession`/`closeSession` are the explicit, honest triggers
+ * genuinely out of this phase's scope — see the Phase 9
+ * entry, https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-9--persistence-and-the-post-session-loop) — `startSession`/`closeSession` are the explicit, honest triggers
  * this build has today: a UI action (Home's Start button, the session
  * widget's Stop). Everything downstream (event
  * appends, screenshot storage, the digest loop) is wired through *this*
@@ -711,7 +711,7 @@ export class SessionManager {
     };
   }
 
-  /** `null` when no session is active — screenshots live inside the current session's own folder, re-rooted from Phase 7's single fixed placeholder directory (see `docs/progress.md`'s Phase 7 "Phase 9 caveat" and this phase's own entry). */
+  /** `null` when no session is active — screenshots live inside the current session's own folder, re-rooted from Phase 7's single fixed placeholder directory (see the Phase 7 "Phase 9 caveat", https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#the-screenshot-storage-path-and-the-phase-9-caveat, and the Phase 9 entry, https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-9--persistence-and-the-post-session-loop). */
   getScreenshotsRoot(): string | null {
     if (!this.current) return null;
     return join(sessionDir(this.deps.sessionsRoot, this.current.sessionId), SCREENSHOTS_DIR_NAME);

@@ -35,8 +35,7 @@ it to `meetings.create`.
   "thread" / "Meetings" (decision 2). `thread:*` stays the live event log.
 - i18n: every new string in `packages/i18n/messages/en.json` and `es.json`.
 - Each PR body says what was built, what is not proven live and what is not
-  done, and lists the spec failures its tests cover. (`docs/progress.md` is
-  archived as of 2026-10-19; do not add entries.)
+  done, and lists the spec failures its tests cover.
 - Tests first, named after the failure they prevent (spec "Failures this
   must protect against", quoted as F1–F10 below):
   - F1 style edit moves/deletes/merges thread history or memory
@@ -111,10 +110,10 @@ Named cases:
   `memory.md` with provenance comments, re-reads it through a
   CommonMark round trip (`marked` or the repo's markdown renderer, whichever
   exists) and asserts the comments survive. Record the result in the
-  progress entry; if they do not, the ADR-0042 reopen condition is already
+  PR body; if they do not, the ADR-0042 reopen condition is already
   met and PR 2 stores provenance in a sidecar JSON instead.
 
-Progress entry: "Meeting threads, PR 1 — documents and parsers". No i18n.
+No i18n.
 Reviewers: nothing to click; read the test names against F1–F10.
 
 ### PR 2 — `feat(desktop): meeting and style stores, IPC contract, dual-read Ask and digest`
@@ -170,7 +169,7 @@ confidential, model? }`, read from the digested session's record
   and `model` from the meeting when present (ADR-0043 decision 3).
 - Measure the unverified claim: log the stable-prefix character count
   before and after on a thread with 20 digests (use a fixture) and put the
-  numbers in the progress entry.
+  numbers in the PR body.
 
 Tests first (`meetings.ipc.test.ts`, `styles.ipc.test.ts`,
 `notes.ipc.test.ts`, `session.ipc.test.ts`, `session-manager.test.ts`,
@@ -196,8 +195,7 @@ Tests first (`meetings.ipc.test.ts`, `styles.ipc.test.ts`,
 - `notes:set` beyond 50,000 characters is truncated, never rejected;
   `notes:changed` is broadcast.
 
-i18n: none (no UI). Progress entry: "Meeting threads, PR 2 — stores,
-contract, dual read" with the prefix-size numbers. Reviewers: start a call
+i18n: none (no UI). The PR body carries the prefix-size numbers. Reviewers: start a call
 on an existing profile, check the digest still lands in the profile's
 `history.md`; inspect `review.json` appearing next to it.
 
@@ -244,8 +242,7 @@ Tests first (`meeting-migration.test.ts`, `meetings.ipc.test.ts`,
   shows each with date and first line; unchecking persists into the apply
   payload.
 
-i18n: `migrate.*` keys EN/ES. Progress entry: "Meeting threads, PR 3 —
-migration" including a manual run on the owner's real `userData` copy
+i18n: `migrate.*` keys EN/ES. The PR body records a manual run on the owner's real `userData` copy
 (copy the folder first; record counts before and after). Reviewers: run the
 migration on a copy of real data, kill the app mid-apply once, relaunch,
 finish.
@@ -304,8 +301,7 @@ Tests first (`meetings-page.test.tsx`, `thread-overview.test.tsx`,
 - Settings: deleting a style in use shows the threads and does not delete.
 
 i18n: `meetings.*`, `styles.*`, updated `onboarding.*` (thread wording),
-`home.*` card strings, EN/ES. Progress entry: "Meeting threads, PR 4 —
-Meetings and styles". Reviewers: create a thread from the wizard, start a
+`home.*` card strings, EN/ES. Reviewers: create a thread from the wizard, start a
 call, end it, see the digest land in `meetings/<slug>/history.md` and the
 thread overview show "Where we left off".
 
@@ -349,8 +345,7 @@ Tests first (`notes-tab.test.tsx`, `notes.ipc.test.ts`, `session.ipc.test.ts`,
 - Preparation move: after start, `prepare.md` is empty and `notes.md` starts
   with `## Before the call`.
 
-i18n: `panel.notes*`, `checklist.carriedFrom`, EN/ES. Progress entry:
-"Meeting threads, PR 5 — notes and carried items". Reviewers: type a note
+i18n: `panel.notes*`, `checklist.carriedFrom`, EN/ES. Reviewers: type a note
 mid-call, ask about it, end the call, find it in the session and in the
 digest's input evidence.
 
@@ -389,8 +384,7 @@ Tests first (`review-sheet.test.tsx`, `session-detail.test.tsx`,
 - Rename: `session:rename` rejects empty and over-long titles; History
   shows the title.
 
-i18n: `review.*`, `session.*` detail strings, EN/ES. Progress entry:
-"Meeting threads, PR 6 — review and session detail". Reviewers: end a call,
+i18n: `review.*`, `session.*` detail strings, EN/ES. Reviewers: end a call,
 edit one suggestion, accept one, dismiss one, confirm `memory.md` by hand.
 
 ### PR 7 — `feat(desktop): retire the profile read path, Ask about this thread`
@@ -422,8 +416,7 @@ Tests first: `ask-thread.test.tsx`, `ask.ipc.test.ts` additions,
 tests for `meetings:ask` material (F2: the material contains only this
 thread's files; F8: refused for `meetingSlug: null`).
 
-i18n: `askThread.*` EN/ES; remove dead `profiles.*` keys. Progress entry:
-"Meeting threads, PR 7 — profiles retired". Reviewers: ask the invite-only
+i18n: `askThread.*` EN/ES; remove dead `profiles.*` keys. Reviewers: ask the invite-only
 question in two threads; one answers with a source, the other says it
 cannot.
 

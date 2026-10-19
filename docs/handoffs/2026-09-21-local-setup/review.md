@@ -145,13 +145,13 @@ not on the cloud path.
 ### F8 — Status lines overstate acceptance — **Low (documentation)**
 
 - **Where:** `docs/adr/0014-request-owned-local-reasoning.md:3` ("implemented in this
-  working tree"); `docs/progress.md:6953` ("implemented and verified").
+  working tree"); [`docs/progress.md:6953`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#usable-local-setup--whisper-and-phi-35-reasoning) ("implemented and verified").
 - **Evidence:** the global convention forbids presenting an architecture as
   accepted when it is not. ADR-0012 records owner acceptance explicitly. ADR-0014
   does not say that acceptance is pending, and the handoff states it is.
 - **Recommendation:** set ADR-0014's status to "Proposed — implemented in an
   uncommitted working tree, pending owner review". Qualify "verified" in the
-  progress entry as "functionally verified on one developer machine".
+  [progress entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#usable-local-setup--whisper-and-phi-35-reasoning) as "functionally verified on one developer machine".
 
 ## Working behavior (reviewed and credible)
 

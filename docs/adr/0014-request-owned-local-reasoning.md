@@ -1,6 +1,6 @@
 # ADR 0014 — Request-owned local reasoning for developer setup
 
-- **Status:** accepted; implemented and merged (verification is recorded in `docs/progress.md`).
+- **Status:** accepted; implemented and merged (verification is recorded in [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#usable-local-setup--whisper-and-phi-35-reasoning)).
   The Whisper build and Phi-3.5 default it describes are overtaken (see the 2026-10-16 amendment).
 - **Amended by:** ADR-0015 (Qwen default), ADR-0024 (engines bundled), ADR-0025 (Whisper removed)
 - **Date:** 2026-09-21

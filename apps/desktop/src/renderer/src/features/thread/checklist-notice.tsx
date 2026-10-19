@@ -13,7 +13,7 @@ interface ChecklistNoticeProps {
  * The `checklist` row kind — a compact, non-fatal notice, not a full bubble.
  * `ChecklistEvent` (`session-context.ts`) carries only a stable, content-derived
  * `itemId` and a `status` string — nothing yet maps that id back to the
- * checklist item's own text (`docs/progress.md`'s Phase 6 entry: "the
+ * checklist item's own text (the Phase 6 entry, https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-6--profiles-and-the-payload-contract: "the
  * checklist's ids referenced by anything... that is v2/D16's own explicit
  * future work"), so this renders exactly what the event carries rather than
  * inventing a lookup this phase has nothing to back it with.
