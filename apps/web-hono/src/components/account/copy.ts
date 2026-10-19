@@ -52,8 +52,10 @@ export const MODE_COPY: Record<AccountMode, ModeCopy> = {
  */
 const CALLBACK_ERRORS: Record<string, string> = {
   access_denied: "Sign-in was cancelled. Try again, or use another option.",
-  EXPIRED_TOKEN: "That sign-in link has expired. Send yourself a new one.",
-  INVALID_TOKEN: "That sign-in link was already used or isn’t valid. Send yourself a new one.",
+  // Better Auth 1.7 sends INVALID_TOKEN for an expired, already-used and unknown magic link alike
+  // (it no longer sends EXPIRED_TOKEN), so this one message has to cover all three.
+  INVALID_TOKEN:
+    "That sign-in link has expired, was already used or isn’t valid. Send yourself a new one.",
 };
 
 export const CALLBACK_ERROR_FALLBACK = "Sign-in didn’t finish. Please try again.";

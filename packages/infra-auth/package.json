@@ -24,6 +24,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.11",
     "@invisible-assistant/domain": "workspace:*",
     "@invisible-assistant/infra-db": "workspace:*",
     "better-auth": "catalog:",
