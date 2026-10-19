@@ -1,7 +1,6 @@
-/** Copy for the Account page (English only; the landing's locale catalog does not cover it yet). */
+/** Copy for the login page (English only; the landing's locale catalog does not cover it yet). */
 
 export type AccountMode = "signup" | "signin";
-export type AccountPlan = "license" | "cloud";
 
 export interface ModeCopy {
   eyebrow: string;
@@ -12,16 +11,22 @@ export interface ModeCopy {
   submitLabel: string;
 }
 
+/**
+ * Follows "Web 3 Login.dc.html". Sign up asks for no plan: the account comes
+ * first and the plan is chosen afterwards. The design's sign-up copy still
+ * names a 14-day trial and a License plan, both superseded by ADR-0053, so
+ * those lines say what the landing's pricing says instead.
+ */
 export const MODE_COPY: Record<AccountMode, ModeCopy> = {
   signup: {
-    eyebrow: "START YOUR 14-DAY TRIAL",
+    eyebrow: "CREATE YOUR ACCOUNT",
     title: "One account.",
     titleItalic: "Every call after.",
-    lead: "Your account holds the plan, your Macs and billing. Everything Yui hears stays on your Mac — the account never sees a transcript.",
+    lead: "Your account holds your Macs and billing. Local and your own AI are free; Yui Cloud starts with 30 free questions. Everything Yui hears stays on your Mac — the account never sees a transcript.",
     points: [
-      "Trial starts on first activation, not today",
-      "Switch between License and Cloud any time",
-      "Two Macs included, add more from the dashboard",
+      "No card to start",
+      "Pick how Yui answers after signing in",
+      "Magic link or Apple — no password",
     ],
     submitLabel: "Create account",
   },
@@ -38,13 +43,3 @@ export const MODE_COPY: Record<AccountMode, ModeCopy> = {
     submitLabel: "Send sign-in link",
   },
 };
-
-export const PLANS: {
-  id: AccountPlan;
-  name: string;
-  blurb: string;
-  price: string;
-}[] = [
-  { id: "license", name: "License", blurb: "Your models or keys", price: "$8" },
-  { id: "cloud", name: "Yui Cloud", blurb: "Models included", price: "$24" },
-];

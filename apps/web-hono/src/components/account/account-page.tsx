@@ -1,39 +1,22 @@
 import { useState, type FormEvent } from "react";
-import { Check, Cloud, KeyRound, MailCheck } from "lucide-react";
+import { Check, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth/auth-client";
 import { YuiMascot } from "@/components/landing/yui-mascot";
-import { MODE_COPY, PLANS, type AccountMode, type AccountPlan } from "./copy";
+import { MODE_COPY, type AccountMode } from "./copy";
 
 const EMAIL_RE = /.+@.+\..+/;
 const GENERIC_ERROR = "Something went wrong. Please try again.";
-
-/**
- * Where a successful sign-in lands. `next` is a same-origin path already
- * validated by the route. Signing up for the dashboard applies the plan chosen
- * in the form (`/dashboard/plan?plan=<chosen>`, applied once by the plan
- * route); any other `next` is kept as is, and with no `next` the visitor lands
- * on `/dashboard`.
- */
-export function dashboardCallback(mode: AccountMode, plan: AccountPlan, next?: string): string {
-  const toDashboard = !next || next === "/dashboard" || next.startsWith("/dashboard/plan");
-  if (mode === "signup" && toDashboard) return `/dashboard/plan?plan=${plan}`;
-  return next ?? "/dashboard";
-}
-
-/** A plan pre-chosen before sign-in travels inside `next` (`/dashboard/plan?plan=license`). */
-function planFromNext(next: string | undefined): AccountPlan {
-  const match = next?.match(/[?&]plan=(license|cloud)\b/);
-  return match ? (match[1] as AccountPlan) : "cloud";
-}
 
 function errorMessage(error: { message?: string } | null | undefined): string {
   return error?.message ? error.message : GENERIC_ERROR;
 }
 
 /**
- * Account page (sign up / sign in), implementing "Yui Account.dc.html".
- * Passwordless: email magic link, or Apple / Google. Stays on one route;
- * `mode` is owned by the caller so it can live in the URL.
+ * Login page (sign up / sign in), implementing "Web 3 Login.dc.html".
+ * Passwordless: email magic link, or Apple / Google. Sign up asks for no
+ * plan; both modes land on `next`, or on `/dashboard`, where the plan is
+ * picked. Stays on one route; `mode` is owned by the caller so it can live in
+ * the URL.
  */
 export function AccountPage({
   mode,
@@ -45,7 +28,6 @@ export function AccountPage({
   next?: string;
   onModeChange: (mode: AccountMode) => void;
 }) {
-  const [plan, setPlan] = useState<AccountPlan>(() => planFromNext(next));
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -54,7 +36,7 @@ export function AccountPage({
   const copy = MODE_COPY[mode];
   const signup = mode === "signup";
   const emailValid = EMAIL_RE.test(email.trim());
-  const callbackURL = dashboardCallback(mode, plan, next);
+  const callbackURL = next ?? "/dashboard";
 
   const switchMode = (target: AccountMode) => {
     setSentTo(null);
@@ -107,7 +89,6 @@ export function AccountPage({
           <YuiMascot size={24} />
           <span aria-hidden="true">Yui</span>
         </a>
-        {/* TODO: the landing has no #pricing section yet; the anchor is a no-op until it does. */}
         <a className="y-account-toplink" href="/#pricing">
           Pricing
         </a>
@@ -150,43 +131,6 @@ export function AccountPage({
               Sign in
             </button>
           </div>
-
-          {signup ? (
-            <div>
-              <div className="y-account-label" id="y-plan-label">
-                PLAN
-              </div>
-              <div className="y-account-plans" role="radiogroup" aria-labelledby="y-plan-label">
-                {PLANS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={plan === p.id}
-                    className="y-account-plan"
-                    onClick={() => setPlan(p.id)}
-                  >
-                    <span className="y-account-plan-head">
-                      {p.id === "license" ? (
-                        <KeyRound size={15} className="y-account-icon-violet" aria-hidden="true" />
-                      ) : (
-                        <Cloud size={15} className="y-account-icon-cyan" aria-hidden="true" />
-                      )}
-                      {p.name}
-                    </span>
-                    <span className="y-account-plan-blurb">{p.blurb}</span>
-                    <span className="y-account-plan-price">
-                      {p.price}
-                      <span> / mo</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <div className="y-account-note">
-                Billed yearly. 14 days free, no card until the trial ends.
-              </div>
-            </div>
-          ) : null}
 
           <div className="y-account-social">
             <button

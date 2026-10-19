@@ -35,30 +35,14 @@ beforeEach(() => {
 describe("AccountPage", () => {
   it("switches copy between the tabs", () => {
     render(<Harness />);
-    expect(screen.getByText("START YOUR 14-DAY TRIAL")).toBeInTheDocument();
+    expect(screen.getByText("CREATE YOUR ACCOUNT")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("One account.");
-    expect(screen.getByText("PLAN")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByText("WELCOME BACK")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sign in toyour account.");
     expect(screen.getByText("Magic link or Apple — no password")).toBeInTheDocument();
-    expect(screen.queryByText("PLAN")).toBeNull();
     expect(screen.getByRole("button", { name: "Send sign-in link" })).toBeInTheDocument();
-  });
-
-  it("selects a plan, defaulting to cloud", () => {
-    render(<Harness />);
-    expect(screen.getByRole("radio", { name: /Yui Cloud/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    fireEvent.click(screen.getByRole("radio", { name: /License/ }));
-    expect(screen.getByRole("radio", { name: /License/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: /Yui Cloud/ })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
   });
 
   it("disables submit until the email is valid", () => {
@@ -74,16 +58,22 @@ describe("AccountPage", () => {
     expect(submit).toBeEnabled();
   });
 
-  it("sends a magic link with the plan in the callback and shows the sent state", async () => {
+  it("asks for no plan when signing up", () => {
     render(<Harness />);
-    fireEvent.click(screen.getByRole("radio", { name: /License/ }));
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByText(/License/)).toBeNull();
+  });
+
+  it("sends a magic link to the dashboard on sign up and shows the sent state", async () => {
+    render(<Harness />);
     typeEmail("ana@example.com");
     fireEvent.submit(screen.getByLabelText("Email address").closest("form")!);
 
     await waitFor(() => expect(screen.getByText("Check your inbox")).toBeInTheDocument());
     expect(magicLink).toHaveBeenCalledWith({
       email: "ana@example.com",
-      callbackURL: "/dashboard/plan?plan=license",
+      callbackURL: "/dashboard",
     });
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
 
@@ -110,15 +100,14 @@ describe("AccountPage", () => {
     });
   });
 
-  it("preselects the plan carried by next and applies it on sign up", async () => {
-    render(<Harness next="/dashboard/plan?plan=license" />);
-    expect(screen.getByRole("radio", { name: /License/ })).toHaveAttribute("aria-checked", "true");
+  it("keeps a same-origin next when signing up", async () => {
+    render(<Harness next="/dashboard/macs" />);
     typeEmail("ana@example.com");
     fireEvent.submit(screen.getByLabelText("Email address").closest("form")!);
     await waitFor(() => expect(magicLink).toHaveBeenCalled());
     expect(magicLink).toHaveBeenCalledWith({
       email: "ana@example.com",
-      callbackURL: "/dashboard/plan?plan=license",
+      callbackURL: "/dashboard/macs",
     });
   });
 
@@ -128,14 +117,14 @@ describe("AccountPage", () => {
     await waitFor(() =>
       expect(social).toHaveBeenCalledWith({
         provider: "apple",
-        callbackURL: "/dashboard/plan?plan=cloud",
+        callbackURL: "/dashboard",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/ }));
     await waitFor(() =>
       expect(social).toHaveBeenCalledWith({
         provider: "google",
-        callbackURL: "/dashboard/plan?plan=cloud",
+        callbackURL: "/dashboard",
       }),
     );
   });

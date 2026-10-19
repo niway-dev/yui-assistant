@@ -111,6 +111,10 @@ Each item names the decision it implements. Tick it in the PR that ships it.
 
 From App 4's browser column. Routes are the design's; the host depends on #180/#181 (below).
 
+- [x] `/login` sign-up asks for no plan (Claude Design **Web 3 Login**). Both modes land on `next` or
+      `/dashboard`, and an account without a plan picks one on `/dashboard/plan`. The `?plan=`
+      intent that carried the old form's choice is gone.
+
 - [ ] `/auth/desktop` — sign-in options (Google, GitHub, email code) with "Yui on your Mac is waiting".
 - [ ] Email-code entry ("Check your email", 6 boxes, 10-minute expiry, Resend).
 - [ ] `/auth/desktop/authorize` — "Sign in to Yui on this Mac?", account shown, **Switch account**,
@@ -184,7 +188,9 @@ Blocked on Polar's written eligibility answer and on calibrating the 500-questio
    own host. The desktop opens one fixed URL; pick it before area 3.
 4. **App 4 design copy is stale.** It still says "Local and BYOC never ask for an account" and USD
    10/month, and shows the Pro licence and the USD 5 pack. Update the design so the next
-   implementation does not reintroduce them.
+   implementation does not reintroduce them. **Web 3 Login** has the same problem: its sign-up copy
+   says "the first 14 days are free" and "Choose License or Cloud after signing in". The code uses
+   the landing's pricing wording instead; the design file was not edited.
 5. **Email+password on the website.** ADR-0054 drops the magic link for Yui; the template's
    password routes are still on. Keep or switch off?
 6. **Does the practice question count against the 30?** The design counts it; ADR-0053 counts from the
