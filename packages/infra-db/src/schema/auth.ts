@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { text, timestamp, boolean, index } from "drizzle-orm/pg-core";
+import { text, timestamp, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createTable } from "../utils/table-creator";
 import { todoTable } from "./todo";
 import { accountPlanTable, deviceTable } from "./account";
@@ -57,7 +57,12 @@ export const accountTable = createTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [index("account_userId_idx").on(table.userId)],
+  (table) => [
+    index("account_userId_idx").on(table.userId),
+    // One row per provider identity: two parallel OAuth callbacks for the same Google or GitHub
+    // account cannot link it twice (better-auth checks first, but without a transaction).
+    uniqueIndex("account_providerId_accountId_idx").on(table.providerId, table.accountId),
+  ],
 );
 
 export const verificationTable = createTable(
