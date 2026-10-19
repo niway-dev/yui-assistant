@@ -30,10 +30,22 @@ export function createSessionDisplay(): SessionDisplay {
   };
 }
 
-/** The display to capture: the session's pick, else the settings default. */
+/**
+ * The display to capture, in precedence order: the widget's pick for this
+ * session, then the display the running session froze at start
+ * (`SessionSettings.captureDisplayId` — Home resolves "no preference" to the
+ * primary display there, and the widget's "Screenshots from" row shows that
+ * frozen value as chosen), then the global settings default.
+ *
+ * Before the frozen session display was read here, a session started with
+ * no global preference captured whichever source `desktopCapturer` listed
+ * first while the widget named the primary display — seen live on a
+ * three-display Mac on 2026-10-19.
+ */
 export function effectiveCaptureDisplayId(
   session: SessionDisplay,
+  sessionSettingsDisplayId: string | null,
   settingsDisplayId: string | null,
 ): string | null {
-  return session.get() ?? settingsDisplayId;
+  return session.get() ?? sessionSettingsDisplayId ?? settingsDisplayId;
 }

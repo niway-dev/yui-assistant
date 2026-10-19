@@ -45,9 +45,16 @@ export async function captureScreenshot(
     thumbnailSize: targetDisplay.size,
   });
 
+  // Match the source to the display the thumbnail was sized for — the
+  // preferred one, else the primary — never `matchScreenSource`'s own
+  // "first listed source" fallback: `desktopCapturer` lists screens in an
+  // order of its own (on a three-display Mac on 2026-10-19, "Screen 1" was an
+  // external monitor, not the primary), so with no preference the shot came
+  // from a display the widget never named. The first-source fallback still
+  // applies only when the target display has no source at all.
   const resolved = matchScreenSource(
     sources.map((source) => ({ id: source.id, name: source.name, display_id: source.display_id })),
-    preferredDisplayId,
+    String(targetDisplay.id),
   );
   if (!resolved) return null;
 
