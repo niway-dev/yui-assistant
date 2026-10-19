@@ -7,7 +7,6 @@ vi.mock("@/lib/auth/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 import { Route as AccountRoute } from "@/routes/account";
 import { Route as LayoutRoute } from "@/routes/dashboard";
 import { Route as IndexRoute } from "@/routes/dashboard/index";
-import { Route as PlanRoute } from "@/routes/dashboard/plan";
 import { Route as LoginRoute } from "@/routes/login";
 
 type Loader = (ctx: Record<string, unknown>) => unknown;
@@ -40,9 +39,9 @@ describe("/dashboard layout guard", () => {
 
   it("keeps the query of the page they were going to", async () => {
     getAuthSession.mockResolvedValue(null);
-    const thrown = await run(LayoutRoute, { location: { href: "/dashboard/plan?plan=cloud" } });
+    const thrown = await run(LayoutRoute, { location: { href: "/dashboard/macs?tab=1" } });
     expect(thrown).toMatchObject({
-      options: { search: { next: "/dashboard/plan?plan=cloud" } },
+      options: { search: { next: "/dashboard/macs?tab=1" } },
     });
   });
 
@@ -53,28 +52,16 @@ describe("/dashboard layout guard", () => {
 });
 
 describe("/dashboard (index)", () => {
-  it("redirects to /dashboard/plan, keeping ?plan=", async () => {
-    expect(await run(IndexRoute, { search: {} })).toMatchObject({
-      options: { to: "/dashboard/plan", search: {} },
-    });
-    expect(await run(IndexRoute, { search: { plan: "cloud" } })).toMatchObject({
-      options: { to: "/dashboard/plan", search: { plan: "cloud" } },
-    });
-  });
-});
-
-describe("/dashboard/plan", () => {
-  it("only accepts license or cloud as the plan param", () => {
-    expect(validate(PlanRoute, { plan: "cloud" })).toEqual({ plan: "cloud" });
-    expect(validate(PlanRoute, { plan: "gold" })).toEqual({});
+  it("redirects to /dashboard/plan", async () => {
+    expect(await run(IndexRoute)).toMatchObject({ options: { to: "/dashboard/plan" } });
   });
 });
 
 describe("/login", () => {
   it("accepts signup mode and a same-origin next", () => {
-    expect(validate(LoginRoute, { mode: "signup", next: "/dashboard/plan?plan=license" })).toEqual({
+    expect(validate(LoginRoute, { mode: "signup", next: "/dashboard/macs" })).toEqual({
       mode: "signup",
-      next: "/dashboard/plan?plan=license",
+      next: "/dashboard/macs",
     });
     expect(validate(LoginRoute, { mode: "other" })).toEqual({});
   });

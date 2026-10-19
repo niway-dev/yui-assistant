@@ -1,32 +1,12 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { AccountGate } from "@/components/dashboard/dashboard-shell";
 import { PlanTab } from "@/components/dashboard/plan-tab";
-import { PlanIntent } from "@/components/dashboard/plan-intent";
-import type { PlanKind } from "@/lib/account";
 
 /**
- * `/dashboard/plan`. `?plan=license|cloud` is a plan chosen before signing in
- * (the sign-up form); it is applied once, only when the account has no plan
- * yet, and then stripped from the URL.
+ * `/dashboard/plan`. An account without a plan picks one here; sign up asks for
+ * none ("Web 3 Login.dc.html").
  */
 export const Route = createFileRoute("/dashboard/plan")({
-  validateSearch: (search: Record<string, unknown>): { plan?: PlanKind } =>
-    search.plan === "license" || search.plan === "cloud" ? { plan: search.plan } : {},
   head: () => ({ meta: [{ title: "Plan · Yui" }] }),
-  component: PlanRoute,
+  component: () => <AccountGate>{(account) => <PlanTab account={account} />}</AccountGate>,
 });
-
-function PlanRoute() {
-  const { plan } = Route.useSearch();
-  const navigate = useNavigate();
-
-  return (
-    <>
-      <PlanIntent
-        intent={plan}
-        onHandled={() => void navigate({ to: "/dashboard/plan", search: {}, replace: true })}
-      />
-      <AccountGate>{(account) => <PlanTab account={account} />}</AccountGate>
-    </>
-  );
-}

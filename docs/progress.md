@@ -9353,3 +9353,26 @@ and none under `/dashboard`.
 - That the OAuth redirect URIs and `CORS_ORIGIN` / `BETTER_AUTH_URL` are set to `askyui.app` on the
   deployed Worker.
 - The landing's JavaScript cost on `/` (PR #182 measured about 209 kB gzip) is not re-measured.
+
+## Login: sign up without a plan (2026-10-19)
+
+`/login` follows the Claude Design file **Web 3 Login**: creating an account no longer asks for a
+plan.
+
+- The sign-up tab lost the License / Yui Cloud picker and its "14 days free" note. Sign up and sign
+  in both send the magic link or the Apple / Google callback to `next`, or to `/dashboard`.
+- `/dashboard/plan` no longer reads `?plan=`, and `PlanIntent` (which applied the form's choice once)
+  is deleted. An account without a plan still picks one on `/dashboard/plan`, unchanged.
+- Sign-up copy is the design's ("CREATE YOUR ACCOUNT", "No card to start") except where the design
+  is stale: instead of a 14-day trial and a License plan it says Local and your own AI are free and
+  Yui Cloud starts with 30 free questions, as the landing's pricing does (ADR-0053).
+- The "Pricing" link in the page header now has a target (`/#pricing`, shipped in #185); its TODO
+  is removed.
+
+Checks: `bun run verify` exits 0 (web-hono: 12 test files, 74 tests).
+
+### Not proven, to check live
+
+- The page was not opened in a browser; layout at desktop and phone widths is unverified.
+- The dashboard's own plan picker still shows the ADR-0046 plans (License USD 8, Cloud USD 24).
+  Out of scope here; it changes with billing (ADR-0053).
