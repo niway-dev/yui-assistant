@@ -1,8 +1,9 @@
 # Progress
 
-> **Frozen on 2026-10-19.** New entries go in [`docs/progress/`](progress/README.md), one file per
-> pull request, because appending here made every pair of open PRs conflict. Read the newest files
-> there first; this file is the history up to that date.
+> **Archived on 2026-10-19. Do not add entries.** Kept only because code comments and ADRs cite
+> specific entries here as evidence (phase exit criteria, the VAD threshold derivation, measurements).
+> What a change did, what it checked and what nobody verified live now lives in its pull request
+> body; the current state lives in the `desktop/flow/` pages, the ADR Status lines and `docs/plans/`.
 
 Read this file alone to know where the desktop overlay build stands. One entry
 per phase, appended when the phase's exit criteria are demonstrated (or when

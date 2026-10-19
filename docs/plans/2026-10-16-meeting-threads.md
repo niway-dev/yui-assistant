@@ -34,8 +34,9 @@ it to `meetings.create`.
 - Code, IPC and disk say `meeting`/`meetings`/`style`; UI strings say
   "thread" / "Meetings" (decision 2). `thread:*` stays the live event log.
 - i18n: every new string in `packages/i18n/messages/en.json` and `es.json`.
-- Each PR appends a `docs/progress.md` entry ("What was built", "Not proven,
-  to check live", "Not done") and lists the spec failures its tests cover.
+- Each PR body says what was built, what is not proven live and what is not
+  done, and lists the spec failures its tests cover. (`docs/progress.md` is
+  archived as of 2026-10-19; do not add entries.)
 - Tests first, named after the failure they prevent (spec "Failures this
   must protect against", quoted as F1–F10 below):
   - F1 style edit moves/deletes/merges thread history or memory
