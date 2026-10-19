@@ -9376,3 +9376,36 @@ Checks: `bun run verify` exits 0 (web-hono: 12 test files, 74 tests).
 - The page was not opened in a browser; layout at desktop and phone widths is unverified.
 - The dashboard's own plan picker still shows the ADR-0046 plans (License USD 8, Cloud USD 24).
   Out of scope here; it changes with billing (ADR-0053).
+
+## Login: failed sign-ins come back to `/login`; local auth works again (2026-10-19)
+
+Groundwork for Google sign-in. The Google provider was already wired and env-gated; what was missing
+was the way back from a failure and a local setup that could run it.
+
+- **Failures return to `/login`.** Google, Apple and the magic link now pass `errorCallbackURL`, so a
+  cancelled consent or an expired or used link lands on `/login` (keeping `mode` and `next`) with a
+  plain message, instead of better-auth's error page or a silent bounce through `/dashboard`.
+  `/login` accepts `?error=` only as a lookup key: unknown codes get a generic message and the code
+  itself is never shown.
+- **A provider without credentials says so.** Clicking Google or Apple when the server has no
+  client id now reads "Sign-in with Google isn't set up yet", not "Provider not found".
+- Copy: the points list now reads "Magic link, Apple or Google — no password".
+- **Local sign-in was broken** by a version split: `@cloudflare/vite-plugin` 1.23.1 bundles an older
+  miniflare than wrangler 4.110.0, their dev registries disagree, and the web app's `API_SERVICE`
+  binding failed with "Network connection lost", so every `/api/auth/*` call returned 500. The
+  plugin is pinned to 1.44.0, the release built on wrangler 4.110.0.
+- `apps/server-hono/.env.example` documents the local values (`BETTER_AUTH_URL` and `CORS_ORIGIN` =
+  `http://localhost:3001`, with the scheme) and the Google redirect URIs for local and askyui.app.
+
+Checks: `bun run verify` exits 0 (web-hono: 12 test files, 80 tests). Live, on a worktree on ports
+3100/3101 with `BETTER_AUTH_URL` set: `get-session` through the proxy returns 200 (500 before the
+pin, same env); a magic link was sent, verified and redirected to `/dashboard` with a session;
+a bogus link redirected to `/login?mode=signup&error=INVALID_TOKEN`; Google without credentials
+returned `PROVIDER_NOT_FOUND`.
+
+### Not proven, to check live
+
+- Google sign-in itself: no OAuth client exists yet, so the consent screen and callback never ran.
+- The error message on `/login` was checked in the server-rendered HTML, not in a browser.
+- That `BETTER_AUTH_URL` is required locally is read from better-auth's `getBaseURL` (it falls back
+  to the API's own request URL); a run without it was not tried.

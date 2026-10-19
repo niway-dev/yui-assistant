@@ -2,13 +2,30 @@ import { useState, type FormEvent } from "react";
 import { Check, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth/auth-client";
 import { YuiMascot } from "@/components/landing/yui-mascot";
-import { MODE_COPY, type AccountMode } from "./copy";
+import { callbackErrorMessage, MODE_COPY, type AccountMode } from "./copy";
 
 const EMAIL_RE = /.+@.+\..+/;
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 
+const PROVIDER_LABEL = { apple: "Apple", google: "Google" } as const;
+type SocialProvider = keyof typeof PROVIDER_LABEL;
+
 function errorMessage(error: { message?: string } | null | undefined): string {
   return error?.message ? error.message : GENERIC_ERROR;
+}
+
+/**
+ * Where better-auth sends a sign-in that fails after leaving this page: a
+ * cancelled Google or Apple consent, or an expired or used magic link. It
+ * appends `?error=<code>`; keeping `mode` and `next` lets a retry land where
+ * the first attempt meant to.
+ */
+function errorCallbackURL(mode: AccountMode, next: string | undefined): string {
+  const search = new URLSearchParams();
+  if (mode === "signup") search.set("mode", "signup");
+  if (next) search.set("next", next);
+  const query = search.toString();
+  return query ? `/login?${query}` : "/login";
 }
 
 /**
@@ -16,27 +33,33 @@ function errorMessage(error: { message?: string } | null | undefined): string {
  * Passwordless: email magic link, or Apple / Google. Sign up asks for no
  * plan; both modes land on `next`, or on `/dashboard`, where the plan is
  * picked. Stays on one route; `mode` is owned by the caller so it can live in
- * the URL.
+ * the URL. A sign-in that failed elsewhere comes back with `callbackError`.
  */
 export function AccountPage({
   mode,
   next,
+  callbackError,
   onModeChange,
 }: {
   mode: AccountMode;
   /** Validated same-origin path to land on after signing in. */
   next?: string;
+  /** The `?error=` code better-auth sent back with a failed sign-in. */
+  callbackError?: string;
   onModeChange: (mode: AccountMode) => void;
 }) {
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    callbackError ? callbackErrorMessage(callbackError) : null,
+  );
 
   const copy = MODE_COPY[mode];
   const signup = mode === "signup";
   const emailValid = EMAIL_RE.test(email.trim());
   const callbackURL = next ?? "/dashboard";
+  const onError = errorCallbackURL(mode, next);
 
   const switchMode = (target: AccountMode) => {
     setSentTo(null);
@@ -54,6 +77,7 @@ export function AccountPage({
       const { error: authError } = await authClient.signIn.magicLink({
         email: address,
         callbackURL,
+        errorCallbackURL: onError,
       });
       if (authError) setError(errorMessage(authError));
       else setSentTo(address);
@@ -64,13 +88,22 @@ export function AccountPage({
     }
   };
 
-  const social = async (provider: "apple" | "google") => {
+  const social = async (provider: SocialProvider) => {
     if (pending) return;
     setPending(true);
     setError(null);
     try {
-      const { error: authError } = await authClient.signIn.social({ provider, callbackURL });
-      if (authError) setError(errorMessage(authError));
+      const { error: authError } = await authClient.signIn.social({
+        provider,
+        callbackURL,
+        errorCallbackURL: onError,
+      });
+      if (authError?.code === "PROVIDER_NOT_FOUND") {
+        // The server has no credentials for this provider (see .env.example).
+        setError(
+          `Sign-in with ${PROVIDER_LABEL[provider]} isn’t set up yet. Use your email instead.`,
+        );
+      } else if (authError) setError(errorMessage(authError));
     } catch {
       setError(GENERIC_ERROR);
     } finally {

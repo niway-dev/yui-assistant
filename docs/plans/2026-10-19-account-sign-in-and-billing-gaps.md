@@ -94,6 +94,11 @@ Each item names the decision it implements. Tick it in the PR that ships it.
 ### 1. Server sign-in (`apps/server-hono`, `packages/infra-auth`)
 
 - [ ] **GitHub** social provider, env-gated like Google (ADR-0054 §3).
+- [ ] **Google credentials**: the provider is wired and env-gated (`GOOGLE_CLIENT_ID` /
+      `GOOGLE_CLIENT_SECRET`), but no OAuth client exists yet. The owner creates a "Web application"
+      client in Google Cloud Console with the redirect URIs in `apps/server-hono/.env.example`, then
+      sets both vars locally and in the API Worker. A failed or cancelled Google sign-in now returns
+      to `/login` with a message (`errorCallbackURL`); the happy path has not been run.
 - [ ] **6-digit email code** (better-auth `emailOTP`, not verified) replacing the magic link for Yui
       sign-in (ADR-0054 §3). Decide whether the template's email+password stays (ADR-0046 kept it).
 - [ ] **A real email sender** behind `SendMagicLink` / the OTP port. Today anyone who reads the

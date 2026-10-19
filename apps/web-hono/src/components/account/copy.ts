@@ -26,7 +26,7 @@ export const MODE_COPY: Record<AccountMode, ModeCopy> = {
     points: [
       "No card to start",
       "Pick how Yui answers after signing in",
-      "Magic link or Apple — no password",
+      "Magic link, Apple or Google — no password",
     ],
     submitLabel: "Create account",
   },
@@ -36,10 +36,28 @@ export const MODE_COPY: Record<AccountMode, ModeCopy> = {
     titleItalic: "your account.",
     lead: "Manage your plan, activate a new Mac or update billing. Your Macs stay signed in; this is only for the account.",
     points: [
-      "Magic link or Apple — no password",
+      "Magic link, Apple or Google — no password",
       "Sessions on this site expire after 30 days",
       "Your Macs never need to sign in again",
     ],
     submitLabel: "Send sign-in link",
   },
 };
+
+/**
+ * Messages for the `?error=` code better-auth appends when it sends a failed
+ * sign-in back to `/login` (a cancelled Google or Apple consent, an expired or
+ * used magic link). The code comes from the URL, so it is only ever a lookup
+ * key: an unknown code gets the generic message and is never shown.
+ */
+const CALLBACK_ERRORS: Record<string, string> = {
+  access_denied: "Sign-in was cancelled. Try again, or use another option.",
+  EXPIRED_TOKEN: "That sign-in link has expired. Send yourself a new one.",
+  INVALID_TOKEN: "That sign-in link was already used or isn’t valid. Send yourself a new one.",
+};
+
+export const CALLBACK_ERROR_FALLBACK = "Sign-in didn’t finish. Please try again.";
+
+export function callbackErrorMessage(code: string): string {
+  return Object.hasOwn(CALLBACK_ERRORS, code) ? CALLBACK_ERRORS[code]! : CALLBACK_ERROR_FALLBACK;
+}
