@@ -42,7 +42,7 @@ import type {
   SessionSummary,
 } from "./session";
 import type { MeetingDto } from "./meetings";
-import type { AccountDemoOutcome, AccountSnapshot, AccountWebTarget } from "./account";
+import type { AccountSnapshot, AccountWebTarget } from "./account";
 import type {
   RailPopoverCloseReason,
   RailPopoverContent,
@@ -364,18 +364,17 @@ export interface DesktopApi {
   };
   /**
    * The Yui account. Sign-in and every payment happen on askyui.app in the
-   * browser; the app only shows state. `snapshot.simulated` is `true` until the
-   * server side ships.
+   * browser; the app only shows state. The session token stays in main and
+   * never crosses this bridge.
    */
   account: {
     get(): Promise<AccountSnapshot>;
     startSignIn(): Promise<AccountSnapshot>;
-    useCode(): Promise<AccountSnapshot>;
+    /** `code` is the value the browser page shows; main validates it, the renderer never decodes it. */
+    useCode(code: string): Promise<AccountSnapshot>;
     cancelSignIn(): Promise<AccountSnapshot>;
     signOut(): Promise<AccountSnapshot>;
     openWeb(target: AccountWebTarget): Promise<void>;
-    /** Simulated adapter only; rejects when talking to the real server. */
-    demo(outcome: AccountDemoOutcome): Promise<AccountSnapshot>;
     onChanged(listener: (snapshot: AccountSnapshot) => void): () => void;
   };
   /**

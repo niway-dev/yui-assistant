@@ -1,19 +1,22 @@
 import { useState } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
-import type { AccountEntitlements, AccountUser, CloudEntitlementStatus } from "@shared/types";
+import type { AccountEntitlements, AccountPlan, AccountUser } from "@shared/types";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
-import { AccountDemoRow } from "./account-demo-row";
 import styles from "./account-settings.module.css";
 import { useAccount } from "./use-account";
 
-const PLAN_LABEL = {
-  none: "account.planNone",
-  trial: "account.planTrial",
-  "trial-used": "account.planTrialUsed",
-  active: "account.planCloud",
-} as const satisfies Record<CloudEntitlementStatus, MessageKey>;
+/** The plan the person picked on askyui.app, as a badge; `null` when they have not picked one. */
+function planLabelKey(plan: AccountPlan | null): MessageKey {
+  if (plan === null) return "account.planNone";
+  const canceled = plan.status === "canceled";
+  if (plan.kind === "license") {
+    return canceled ? "account.planLicenseCanceled" : "account.planLicense";
+  }
+  if (canceled) return "account.planCloudCanceled";
+  return plan.status === "trial" ? "account.planTrial" : "account.planCloud";
+}
 
 /** Two letters for the avatar: first and last word of the name, else the start of the email. */
 export function initialsOf(user: AccountUser): string {
@@ -26,8 +29,9 @@ export function initialsOf(user: AccountUser): string {
 /**
  * Settings › Account (business/desktop-sign-in-and-entitlements). Sign-in and
  * every payment happen on askyui.app: this page never shows a password or a card
- * field. Everything here is driven by main's snapshot; while that snapshot is
- * `simulated`, the page says so and offers the demo outcomes.
+ * field. Everything here is driven by main's snapshot: the email and plan are
+ * real, and the Cloud trial says "not tracked yet" because no server counts
+ * questions yet (ADR-0053), so no number is shown.
  */
 export function AccountSettings() {
   const t = useTranslations();
@@ -40,9 +44,12 @@ export function AccountSettings() {
   return (
     <Card title={t("account.title")}>
       <div className={styles.stack} data-testid="account-settings">
-        {snapshot.simulated && <p className={styles.simulated}>{t("account.simulated")}</p>}
         <SignedIn user={state.user} entitlements={state.entitlements} />
-        {snapshot.simulated && <AccountDemoRow />}
+        {!snapshot.canKeepSignIn && (
+          <p className={styles.warning} role="note" data-testid="account-cannot-keep-sign-in">
+            {t("account.cannotKeepSignIn")}
+          </p>
+        )}
       </div>
     </Card>
   );
@@ -57,21 +64,9 @@ function SignedIn({
 }) {
   const t = useTranslations();
   const [confirming, setConfirming] = useState(false);
-  const { cloud } = entitlements;
-  const percent =
-    cloud.questionsIncluded > 0
-      ? Math.round(
-          (Math.min(cloud.questionsLeft, cloud.questionsIncluded) / cloud.questionsIncluded) * 100,
-        )
-      : 0;
-  const usageKey =
-    cloud.status === "active"
-      ? "account.usageActive"
-      : cloud.status === "trial-used"
-        ? "account.usageTrialUsed"
-        : "account.usageTrial";
-  const showUsage = cloud.status !== "none";
-  const needsUpgrade = cloud.status === "trial-used" || cloud.status === "none";
+  const { plan, cloud } = entitlements;
+  // A paying or still-trialling Cloud account has nothing to upgrade to; everyone else is pointed at the plans.
+  const showUpgrade = cloud.status !== "trial" && cloud.status !== "active";
 
   return (
     <>
@@ -83,39 +78,26 @@ function SignedIn({
           <div className={styles.name}>{user.name ?? user.email}</div>
           {user.name !== null && <div className={styles.email}>{user.email}</div>}
         </div>
-        <span className={styles.plan}>{t(PLAN_LABEL[cloud.status])}</span>
-        {entitlements.pro && <span className={styles.plan}>{t("account.planPro")}</span>}
+        <span className={styles.plan}>{t(planLabelKey(plan))}</span>
       </div>
 
-      {showUsage && (
+      {cloud.status === "untracked" ? (
         <div className={styles.usage}>
-          <div className={styles.usageLine}>
-            {t(usageKey, { left: cloud.questionsLeft, total: cloud.questionsIncluded })}
-          </div>
-          <div
-            className={styles.bar}
-            role="progressbar"
-            aria-label={t("account.usageBar")}
-            aria-valuemin={0}
-            aria-valuemax={cloud.questionsIncluded}
-            aria-valuenow={cloud.questionsLeft}
-          >
-            <div className={styles.barFill} style={{ width: `${percent}%` }} />
+          <div className={styles.usageLine} data-testid="account-usage-untracked">
+            {t("account.usageUntracked")}
           </div>
         </div>
+      ) : (
+        cloud.status !== "none" && <CountedUsage cloud={cloud} />
       )}
 
       <div className={styles.actions}>
-        {needsUpgrade ? (
+        {showUpgrade && (
           <Button
             variant="primary"
             onClick={() => void window.api.account.openWeb("upgrade-cloud")}
           >
-            {t("account.continueCloud")}
-          </Button>
-        ) : (
-          <Button variant="primary" onClick={() => void window.api.account.openWeb("top-up")}>
-            {t("account.getMore")}
+            {t(cloud.status === "untracked" ? "account.seePlans" : "account.continueCloud")}
           </Button>
         )}
         <Button variant="secondary" onClick={() => void window.api.account.openWeb("manage")}>
@@ -144,5 +126,43 @@ function SignedIn({
         />
       )}
     </>
+  );
+}
+
+/** The counted Cloud allowance. Nothing produces it until the gateway counts questions (ADR-0053). */
+function CountedUsage({
+  cloud,
+}: {
+  cloud: Exclude<AccountEntitlements["cloud"], { status: "untracked" }>;
+}) {
+  const t = useTranslations();
+  const percent =
+    cloud.questionsIncluded > 0
+      ? Math.round(
+          (Math.min(cloud.questionsLeft, cloud.questionsIncluded) / cloud.questionsIncluded) * 100,
+        )
+      : 0;
+  const usageKey =
+    cloud.status === "active"
+      ? "account.usageActive"
+      : cloud.status === "trial-used"
+        ? "account.usageTrialUsed"
+        : "account.usageTrial";
+  return (
+    <div className={styles.usage}>
+      <div className={styles.usageLine}>
+        {t(usageKey, { left: cloud.questionsLeft, total: cloud.questionsIncluded })}
+      </div>
+      <div
+        className={styles.bar}
+        role="progressbar"
+        aria-label={t("account.usageBar")}
+        aria-valuemin={0}
+        aria-valuemax={cloud.questionsIncluded}
+        aria-valuenow={cloud.questionsLeft}
+      >
+        <div className={styles.barFill} style={{ width: `${percent}%` }} />
+      </div>
+    </div>
   );
 }

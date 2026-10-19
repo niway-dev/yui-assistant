@@ -1,14 +1,14 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AccountSnapshot, AccountState } from "@shared/types";
-import { installFakeApi } from "@renderer/test/fake-api";
+import { FAKE_VALID_CODE, installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SignInPanel } from "./sign-in-panel";
 import { useAccount } from "./use-account";
 
 function snapshot(state: AccountState): AccountSnapshot {
-  return { state, simulated: true };
+  return { state, canKeepSignIn: true };
 }
 
 function renderPanel(state: AccountState) {
@@ -17,105 +17,168 @@ function renderPanel(state: AccountState) {
   return fake;
 }
 
-describe("SignInPanel", () => {
-  afterEach(() => {
-    Reflect.deleteProperty(navigator, "clipboard");
-  });
+const WAITING: AccountState = { status: "waiting-browser", expiresAt: Date.now() + 125_000 };
 
-  it("idle: one primary way in, the methods, and the code link", async () => {
+describe("SignInPanel", () => {
+  it("idle: one way in, the methods, and nothing to paste yet", async () => {
     const user = userEvent.setup();
     const fake = renderPanel({ status: "signed-out", lastFailure: null });
 
     expect(screen.getByRole("heading", { name: "Sign in on askyui.app" })).toBeVisible();
     expect(screen.getByText("Google, Apple or an email link. No password, no card.")).toBeVisible();
-    expect(screen.getByText("or")).toBeInTheDocument();
+    expect(screen.queryByText("or")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use a code instead" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Paste a code instead" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continue in your browser" }));
-    await user.click(screen.getByRole("button", { name: "Use a code instead" }));
 
-    expect(fake.accountCalls).toEqual(["startSignIn", "useCode"]);
+    expect(fake.accountCalls).toEqual(["startSignIn"]);
   });
 
-  it("waiting for the browser: counts down, reopens the browser, offers a code or cancel", async () => {
+  it("waiting for the browser: counts down, reopens the browser, offers a paste or cancel", async () => {
     const user = userEvent.setup();
-    const fake = renderPanel({ status: "waiting-browser", expiresAt: Date.now() + 125_000 });
+    const fake = renderPanel(WAITING);
 
     expect(screen.getByText("Waiting for your browser…")).toBeVisible();
     expect(
       screen.getByText(
-        "Finish on askyui.app and press Authorize Yui. This window picks it up by itself.",
+        "Finish on askyui.app. This window picks it up by itself. If it doesn’t, paste the code the page shows.",
       ),
     ).toBeVisible();
     expect(screen.getByRole("timer")).toHaveTextContent("2:05");
     await user.click(screen.getByRole("button", { name: "Open browser again" }));
-    await user.click(screen.getByRole("button", { name: "Use a code instead" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
-    expect(fake.accountCalls).toEqual(["startSignIn", "useCode", "cancelSignIn"]);
-  });
-
-  it("device code: shows the code and its expiry, copies it, and goes back to the browser", async () => {
-    const user = userEvent.setup();
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    const fake = renderPanel({
-      status: "device-code",
-      code: "HKQ4-7T2M",
-      verificationUrl: "askyui.app/activate",
-      expiresAt: Date.now() + 600_000,
-    });
-
-    expect(screen.getByText("Enter this code on the web")).toBeVisible();
-    expect(screen.getByTestId("device-code")).toHaveTextContent("HKQ4-7T2M");
-    expect(screen.getByText("Go to askyui.app/activate and enter this code")).toBeVisible();
-    expect(screen.getByText("Expires in 10:00")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Copy" }));
-    expect(writeText).toHaveBeenCalledWith("HKQ4-7T2M");
-    expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "Back to browser sign-in" }));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(fake.accountCalls).toEqual(["startSignIn", "cancelSignIn"]);
   });
 
-  it("offline: says it could not reach askyui.app, saved nothing, and offers a retry or a code", async () => {
+  describe("paste a code instead", () => {
+    it("reveals a field and a Sign in button, and sends the code as typed", async () => {
+      const user = userEvent.setup();
+      const fake = renderPanel(WAITING);
+
+      expect(screen.queryByLabelText("Code from the browser page")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Paste a code instead" }));
+
+      expect(screen.getByText("Paste the code from the browser page.")).toBeVisible();
+      const field = screen.getByLabelText("Code from the browser page");
+      const submit = screen.getByRole("button", { name: "Sign in" });
+      expect(submit).toBeDisabled();
+
+      await user.type(field, "  eyJhIjoiYiJ9==  ");
+      expect(submit).toBeEnabled();
+      await user.click(submit);
+
+      expect(fake.accountCalls).toEqual(["useCode:eyJhIjoiYiJ9=="]);
+    });
+
+    it("submits with Enter, and ignores an empty or blank field", async () => {
+      const user = userEvent.setup();
+      const fake = renderPanel(WAITING);
+      await user.click(screen.getByRole("button", { name: "Paste a code instead" }));
+
+      await user.type(screen.getByLabelText("Code from the browser page"), "   {Enter}");
+      expect(fake.accountCalls).toEqual([]);
+
+      await user.type(screen.getByLabelText("Code from the browser page"), "abc{Enter}");
+      expect(fake.accountCalls).toEqual(["useCode:abc"]);
+    });
+
+    it("keeps Cancel and Open browser again while the field is open", async () => {
+      const user = userEvent.setup();
+      const fake = renderPanel(WAITING);
+      await user.click(screen.getByRole("button", { name: "Paste a code instead" }));
+
+      expect(screen.queryByRole("button", { name: "Paste a code instead" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(fake.accountCalls).toEqual(["cancelSignIn"]);
+    });
+  });
+
+  it("offline: says it could not reach askyui.app, saved nothing, and offers a retry", async () => {
     const user = userEvent.setup();
     const fake = renderPanel({ status: "signed-out", lastFailure: "offline" });
 
     expect(screen.getByText("Couldn’t reach askyui.app")).toBeVisible();
     expect(screen.getByText("Check your connection and retry. Nothing was saved.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    await user.click(screen.getByRole("button", { name: "Use a code instead" }));
 
-    expect(fake.accountCalls).toEqual(["startSignIn", "useCode"]);
+    expect(fake.accountCalls).toEqual(["startSignIn"]);
   });
 
-  it("no response: says nothing was saved and offers a retry or a code", async () => {
+  it("no response: says nothing was saved and offers a retry", async () => {
     const user = userEvent.setup();
     const fake = renderPanel({ status: "signed-out", lastFailure: "no-response" });
 
     expect(screen.getByText("We didn’t hear back from your browser.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    await user.click(screen.getByRole("button", { name: "Use a code instead" }));
 
-    expect(fake.accountCalls).toEqual(["startSignIn", "useCode"]);
+    expect(fake.accountCalls).toEqual(["startSignIn"]);
   });
 
-  it("code expired: offers a new code or cancel", async () => {
+  it("invalid code: says the code did not work and offers to start again", async () => {
     const user = userEvent.setup();
-    const fake = renderPanel({ status: "signed-out", lastFailure: "code-expired" });
+    const fake = renderPanel({ status: "signed-out", lastFailure: "invalid-code" });
 
-    expect(screen.getByText("Code expired")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Get a new code" }));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("That code didn’t work.")).toBeVisible();
+    expect(
+      screen.getByText(
+        "It may have expired or been used already. Start again — each code works once.",
+      ),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(fake.accountCalls).toEqual(["useCode", "cancelSignIn"]);
+    expect(fake.accountCalls).toEqual(["startSignIn"]);
   });
 
-  it("cancelled on the web: the idle sign-in with a neutral note", () => {
-    renderPanel({ status: "signed-out", lastFailure: "cancelled" });
+  it("not started from this app: says so and offers to start again", async () => {
+    const user = userEvent.setup();
+    const fake = renderPanel({ status: "signed-out", lastFailure: "not-started-here" });
 
-    expect(screen.getByText("Sign-in was cancelled on the web. Nothing was saved.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Continue in your browser" })).toBeVisible();
+    expect(screen.getByText("This sign-in wasn’t started from this app.")).toBeVisible();
+    expect(screen.getByText("Start again from here, then use the new code.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(fake.accountCalls).toEqual(["startSignIn"]);
+  });
+
+  it("unknown failure: says nothing was saved and offers to start again", () => {
+    renderPanel({ status: "signed-out", lastFailure: "unknown" });
+
+    expect(screen.getByText("Something went wrong.")).toBeVisible();
+    expect(screen.getByText("Nothing was saved. Start again.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  it("a build with no web address says so, and has nothing to retry", () => {
+    renderPanel({ status: "signed-out", lastFailure: "not-configured" });
+
+    expect(screen.getByText("This build doesn’t know where to sign in.")).toBeVisible();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each<[string, AccountState]>([
+    ["idle", { status: "signed-out", lastFailure: null }],
+    ["waiting", WAITING],
+    ["invalid code", { status: "signed-out", lastFailure: "invalid-code" }],
+    ["offline", { status: "signed-out", lastFailure: "offline" }],
+    ["not started here", { status: "signed-out", lastFailure: "not-started-here" }],
+    ["not configured", { status: "signed-out", lastFailure: "not-configured" }],
+  ])("%s: there is no password field anywhere", async (_name, state) => {
+    renderPanel(state);
+    const container = document.body;
+    if (state.status === "waiting-browser") {
+      await userEvent.setup().click(screen.getByRole("button", { name: "Paste a code instead" }));
+      // The code field is plain text and carries no password semantics.
+      expect(screen.getByLabelText("Code from the browser page")).toHaveAttribute("type", "text");
+    }
+    expect(container.querySelector('input[type="password"]')).toBeNull();
+    expect(container.querySelector('input[autocomplete*="password"]')).toBeNull();
+    expect(screen.queryByLabelText(/password/i)).toBeNull();
+  });
+
+  it("has no device-code state left", () => {
+    renderPanel(WAITING);
+    expect(screen.queryByTestId("device-code")).not.toBeInTheDocument();
+    expect(screen.queryByText("Enter this code on the web")).not.toBeInTheDocument();
   });
 
   it("says so when a press cannot be sent", async () => {
@@ -136,16 +199,20 @@ describe("SignInPanel", () => {
       return account ? <SignInPanel snapshot={account} /> : null;
     }
 
-    it("goes from idle through the browser wait to a device code", async () => {
+    it("goes from idle through the browser wait to a failed paste, then tries again", async () => {
       const user = userEvent.setup();
       const fake = installFakeApi();
       renderWithProviders(<Harness />);
 
       await user.click(await screen.findByRole("button", { name: "Continue in your browser" }));
       expect(await screen.findByText("Waiting for your browser…")).toBeVisible();
-      await user.click(screen.getByRole("button", { name: "Use a code instead" }));
-      expect(await screen.findByTestId("device-code")).toHaveTextContent("HKQ4-7T2M");
-      expect(fake.accountCalls).toEqual(["startSignIn", "useCode"]);
+      await user.click(screen.getByRole("button", { name: "Paste a code instead" }));
+      await user.type(screen.getByLabelText("Code from the browser page"), "not-the-code{Enter}");
+
+      expect(await screen.findByText("That code didn’t work.")).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("Waiting for your browser…")).toBeVisible();
+      expect(fake.accountCalls).toEqual(["startSignIn", "useCode:not-the-code", "startSignIn"]);
     });
 
     it("follows a failure broadcast made elsewhere, such as going offline", async () => {
@@ -158,6 +225,22 @@ describe("SignInPanel", () => {
       );
 
       await waitFor(() => expect(screen.getByText("Couldn’t reach askyui.app")).toBeVisible());
+    });
+
+    it("the valid pasted code ends the panel: the account is signed in", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ account: snapshot(WAITING) });
+      renderWithProviders(<Harness />);
+
+      await user.click(await screen.findByRole("button", { name: "Paste a code instead" }));
+      await user.type(
+        screen.getByLabelText("Code from the browser page"),
+        `${FAKE_VALID_CODE}{Enter}`,
+      );
+
+      await waitFor(() =>
+        expect(screen.queryByTestId("sign-in-panel")?.textContent ?? "").toBe(""),
+      );
     });
   });
 });

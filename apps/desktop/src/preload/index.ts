@@ -2,7 +2,6 @@ import { contextBridge, ipcRenderer } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
 import {
   IPC_CHANNELS,
-  type AccountDemoOutcome,
   type AccountSnapshot,
   type AccountWebTarget,
   type AppSettings,
@@ -314,11 +313,10 @@ const api: DesktopApi = {
   account: {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.accountGet),
     startSignIn: () => ipcRenderer.invoke(IPC_CHANNELS.accountStartSignIn),
-    useCode: () => ipcRenderer.invoke(IPC_CHANNELS.accountUseCode),
+    useCode: (code: string) => ipcRenderer.invoke(IPC_CHANNELS.accountUseCode, code),
     cancelSignIn: () => ipcRenderer.invoke(IPC_CHANNELS.accountCancelSignIn),
     signOut: () => ipcRenderer.invoke(IPC_CHANNELS.accountSignOut),
     openWeb: (target: AccountWebTarget) => ipcRenderer.invoke(IPC_CHANNELS.accountOpenWeb, target),
-    demo: (outcome: AccountDemoOutcome) => ipcRenderer.invoke(IPC_CHANNELS.accountDemo, outcome),
     onChanged: (listener: (snapshot: AccountSnapshot) => void) => {
       const handler = (_event: unknown, snapshot: AccountSnapshot): void => listener(snapshot);
       ipcRenderer.on(IPC_CHANNELS.accountChanged, handler);

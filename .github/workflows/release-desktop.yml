@@ -93,6 +93,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # The packaged app signs in through the web app (ADR-0059) and has no safe default for its
+      # address, so a release without it would ship an app whose "Sign in" cannot work. MAIN_VITE_WEB_URL
+      # is a repository (or `production` Environment) VARIABLE, not a secret: Vite inlines it into the
+      # bundle. Example value: https://askyui.app
+      - name: Require the web URL the app signs in at
+        env:
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
+        run: |
+          if [ -z "$MAIN_VITE_WEB_URL" ]; then
+            echo "::error title=MAIN_VITE_WEB_URL is not set::Set the Actions variable MAIN_VITE_WEB_URL (for example https://askyui.app). The packaged desktop app signs in through it; without it, Sign in cannot work."
+            exit 1
+          fi
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -139,6 +152,8 @@ jobs:
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          # Not a secret: inlined into the main bundle by electron-vite (apps/desktop/.env.example).
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
         run: |
           bun run build
           # arm64 only: the bundled engines are arm64 builds (ADR-0024), so an

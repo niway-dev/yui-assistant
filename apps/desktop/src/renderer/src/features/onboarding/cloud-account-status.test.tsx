@@ -9,10 +9,22 @@ import { CloudAccountStatus } from "./cloud-account-status";
 
 const USER = { email: "diego@nw.pe", name: "Diego Pérez" };
 
-function snapshot(state: AccountState, simulated = true): AccountSnapshot {
-  return { state, simulated };
+function snapshot(state: AccountState): AccountSnapshot {
+  return { state, canKeepSignIn: true };
 }
 
+const PLAN = { kind: "cloud", status: "trial", trialEndsAt: null } as const;
+
+/** The real account: the Cloud trial is not counted by any server yet (ADR-0053). */
+function signedInUntracked(): AccountState {
+  return {
+    status: "signed-in",
+    user: USER,
+    entitlements: { plan: PLAN, cloud: { status: "untracked" } },
+  };
+}
+
+/** A counted account, which nothing produces until the gateway counts questions. */
 function signedIn(
   cloud: Partial<{
     status: "none" | "trial" | "trial-used" | "active";
@@ -23,13 +35,13 @@ function signedIn(
     status: "signed-in",
     user: USER,
     entitlements: {
+      plan: PLAN,
       cloud: {
         status: cloud.status ?? "trial",
         questionsLeft: cloud.questionsLeft ?? 30,
         questionsIncluded: 30,
         renewsAt: null,
       },
-      pro: false,
     },
   };
 }
@@ -64,7 +76,20 @@ describe("CloudAccountStatus", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("signed in: initials, email, the trial counter and the privacy line", () => {
+  it("signed in (the real account): email, 'not tracked yet' and the privacy line, no number", () => {
+    renderStatus(signedInUntracked());
+
+    expect(screen.getByText("DP")).toBeVisible();
+    expect(screen.getByText("diego@nw.pe")).toBeVisible();
+    expect(screen.getByTestId("cloud-trial-untracked")).toHaveTextContent(
+      "Cloud trial: not tracked yet",
+    );
+    expect(screen.queryByText(/questions left/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Yui picks the model per request\./)).toBeVisible();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("signed in with counted questions: the trial counter and the privacy line", () => {
     renderStatus(signedIn({ questionsLeft: 27 }));
 
     expect(screen.getByText("DP")).toBeVisible();

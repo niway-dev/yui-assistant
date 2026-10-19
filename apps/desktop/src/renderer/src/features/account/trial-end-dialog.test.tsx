@@ -6,20 +6,27 @@ import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { resetTrialEndDialogForTests, TrialEndDialog } from "./trial-end-dialog";
 
-function signedIn(status: "trial" | "trial-used"): AccountSnapshot {
+/**
+ * A counted account. Nothing in main produces `trial` / `trial-used` until the gateway
+ * counts questions (ADR-0053); the dialog is kept for that day.
+ */
+function signedIn(status: "trial" | "trial-used" | "untracked"): AccountSnapshot {
   return {
-    simulated: true,
+    canKeepSignIn: true,
     state: {
       status: "signed-in",
       user: { email: "diego@nw.pe", name: "Diego Paz" },
       entitlements: {
-        cloud: {
-          status,
-          questionsLeft: status === "trial" ? 3 : 0,
-          questionsIncluded: 30,
-          renewsAt: null,
-        },
-        pro: false,
+        plan: { kind: "cloud", status: "trial", trialEndsAt: null },
+        cloud:
+          status === "untracked"
+            ? { status }
+            : {
+                status,
+                questionsLeft: status === "trial" ? 3 : 0,
+                questionsIncluded: 30,
+                renewsAt: null,
+              },
       },
     },
   };
@@ -55,10 +62,19 @@ describe("TrialEndDialog", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     act(() =>
       state.emitAccountChanged({
-        simulated: true,
+        canKeepSignIn: true,
         state: { status: "signed-out", lastFailure: null },
       }),
     );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("is never shown for the real account, whose trial is not tracked yet", async () => {
+    installFakeApi({ account: signedIn("untracked") });
+    mount();
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

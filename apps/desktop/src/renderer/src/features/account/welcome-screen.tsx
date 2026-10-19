@@ -3,7 +3,6 @@ import { Lock } from "lucide-react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { AccountSnapshot } from "@shared/types";
 import { YuiFace } from "@renderer/ui/yui-face";
-import { AccountDemoRow, SIGNED_OUT_DEMO_OUTCOMES } from "./account-demo-row";
 import { SignInPanel } from "./sign-in-panel";
 import styles from "./welcome-screen.module.css";
 
@@ -13,9 +12,10 @@ import styles from "./welcome-screen.module.css";
  * someone who signed out: every mode needs an account, so nothing else is
  * reachable until `snapshot` says signed in. It is not a stage of the wizard.
  *
- * While the snapshot is `simulated` it says so and offers the demo outcomes —
- * there is no askyui.app behind it yet, so without them nobody could get past it.
- * Nothing starts here: the transcription download begins when the wizard mounts.
+ * Sign-in is real (ADR-0059): the browser opens on askyui.app, and a code can be
+ * pasted when the `yui://` link does not reach the app. If this Mac cannot store
+ * the sign-in securely it says so up front. Nothing starts here: the
+ * transcription download begins when the wizard mounts.
  */
 export function WelcomeScreen({ snapshot }: { snapshot: AccountSnapshot }) {
   const t = useTranslations();
@@ -45,13 +45,12 @@ export function WelcomeScreen({ snapshot }: { snapshot: AccountSnapshot }) {
       </section>
       <section className={styles.signIn}>
         <div className={styles.card}>
-          {snapshot.simulated && (
-            <p className={styles.simulated} data-testid="welcome-simulated-tag">
-              {t("account.simulated")}
+          <SignInPanel snapshot={snapshot} />
+          {!snapshot.canKeepSignIn && (
+            <p className={styles.warning} role="note" data-testid="welcome-cannot-keep-sign-in">
+              {t("account.cannotKeepSignIn")}
             </p>
           )}
-          <SignInPanel snapshot={snapshot} />
-          {snapshot.simulated && <AccountDemoRow outcomes={SIGNED_OUT_DEMO_OUTCOMES} />}
         </div>
       </section>
     </main>
