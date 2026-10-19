@@ -18,6 +18,7 @@
     "@invisible-assistant/domain": "workspace:*",
     "@invisible-assistant/infra-auth": "workspace:*",
     "@invisible-assistant/infra-db": "workspace:*",
+    "@invisible-assistant/infra-email": "workspace:*",
     "@invisible-assistant/infra-env": "workspace:*",
     "@orpc/contract": "catalog:",
     "@orpc/openapi": "catalog:",

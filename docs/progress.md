@@ -9409,3 +9409,38 @@ returned `PROVIDER_NOT_FOUND`.
 - The error message on `/login` was checked in the server-rendered HTML, not in a browser.
 - That `BETTER_AUTH_URL` is required locally is read from better-auth's `getBaseURL` (it falls back
   to the API's own request URL); a run without it was not tried.
+
+## Sign-in email through Resend (2026-10-19)
+
+The magic link now has a real sender. Decision: [ADR-0056](adr/0056-sign-in-email-through-resend-on-the-shared-niway-sender.md).
+
+- **New package `@invisible-assistant/infra-email`.** `IEmailProvider`, a Resend provider (a plain
+  `fetch` to `https://api.resend.com/emails`, no SDK), an `EmailService` that renders HTML and plain
+  text with React Email, and one template, `SignInLinkEmail`, in `src/templates/`. Subject "Sign in
+  to Yui"; says the link works 15 minutes and can be ignored; no images or tracking.
+- **Sender selection** (`selectMagicLinkSender`, `packages/infra-auth`): key and `AUTH_EMAIL_FROM`
+  set sends through Resend; no key on a local `BETTER_AUTH_URL` keeps the console sender; no key on
+  any other host throws, so sign-in returns an error and the link is never logged. This closes the
+  "anyone reading Worker logs can sign in" hole from ADR-0046.
+- **Env:** `RESEND_API_KEY`, `AUTH_EMAIL_FROM` and (now validated) `BETTER_AUTH_URL`, all optional,
+  in `packages/infra-env`; documented in `apps/server-hono/.env.example`. Production sender:
+  `Yui <no-reply-yui@updates.niway.dev>`; the key is a Worker secret.
+- A Resend failure throws an error with the HTTP status and Resend's short message, never the link,
+  the body or the key.
+
+Checks: `bun run verify` exits 0 (infra-email: 3 files, 12 tests; infra-auth: 1 file, 12 tests;
+web-hono 80, overlay-core 571, desktop 2059 passed and 2 skipped). The Worker still bundles
+(`wrangler deploy --dry-run`, 718 KiB gzip total). A throwaway Worker run under `wrangler dev`
+(workerd) rendered the template and sent through the Resend provider against a stubbed `fetch`.
+
+### Not proven, to check live
+
+- **A real email was never sent.** No Resend key was used; the provider was tested only against a
+  mocked `fetch`. Whether Resend accepts the `updates.niway.dev` sender, and whether the email
+  reaches an inbox (not spam), is unchecked.
+- That better-auth turns a thrown `sendMagicLink` error into the error shown on `/login` was read
+  from the code path, not run against the real server with no key on a non-local host.
+- The email's look in real mail clients (Gmail, Apple Mail, dark mode) was not inspected.
+- Delivery is awaited inside the sign-in request; the added latency was not measured.
+- Deploying needs `RESEND_API_KEY` and `AUTH_EMAIL_FROM` on the API Worker; the deploy workflow was
+  not touched.
