@@ -3,6 +3,7 @@
 - **Status:** accepted by the owner on 2026-10-19. Decision 1 is implemented in the desktop UI
   (a welcome and sign-in screen before onboarding) against the simulated account adapter; nothing
   has run against a real server, and decisions 2–4's server and Keychain work is not built.
+  GitHub (decision 3) is built on the website, not yet run against GitHub (2026-10-19 amendment).
 - **Date:** 2026-10-18
 - **Supersedes in part:** [ADR-0051](0051-desktop-account-via-browser-sign-in.md) — its premise that
   "Local and own-key (BYOC) never need one". Its browser flow, PKCE, device-code fallback and
@@ -86,3 +87,13 @@ The owner chose a single entry: sign in first, then choose where answers run.
   decision text is left as written.
 - **Not decided here.** The offline behaviour of a signed-in Mac whose refresh fails (see
   Consequences) is still open; the screen currently only handles a failed sign-in attempt.
+
+## Amendment (2026-10-19): GitHub on the server and the website
+
+- **GitHub is built** as a website sign-in provider (`feature/google-sign-in-hardening`): env-gated
+  in `packages/infra-auth` like Google, with "Continue with GitHub" on `/login`. No GitHub OAuth App
+  exists yet, so it has not run against GitHub.
+- **The method set is still not reconciled.** The website now offers Google, GitHub, Apple and the
+  emailed magic link. Decision 3 names Google, GitHub and a 6-digit code with no magic link; the
+  6-digit code is not built, and Apple and the magic link were not removed. The desktop welcome
+  screen still says "Google, Apple or an email link". The decision text is left as written.

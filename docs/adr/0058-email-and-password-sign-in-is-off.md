@@ -1,7 +1,8 @@
 # ADR 0058 — Email and password sign-in is off
 
 - **Status:** accepted (2026-10-19, owner decision: "agrégalo bien"). Implemented on
-  `feat/no-email-password`, on top of ADR-0056's branch; not deployed.
+  `feat/no-email-password`, on top of ADR-0056's branch; not deployed. Amended 2026-10-19: why
+  OAuth linking needs no extra guard.
 - **Date:** 2026-10-19
 - **Supersedes:** the "Email+password stays enabled" row of
   [ADR-0046](0046-website-accounts-on-better-auth-and-neon.md)'s decision table.
@@ -79,3 +80,19 @@ pinned) `handleOAuthUserInfo` also refuses to link a provider account to an exis
 local email is unverified (`accountLinking.requireLocalEmailVerified`, default `true`;
 `oauth2/link-account.mjs`). The decision is unchanged: email + password stays off, and we keep that
 default.
+
+## Amendment (2026-10-19): linking needs no extra guard
+
+Google hardening (`feature/google-sign-in-hardening`) raised whether Yui needs a "pre-hijack"
+guard: a hook that, when a Google sign-in joins an existing **unverified** password user, deletes
+that password and its sessions first. It does not, because of this ADR:
+
+- No unverified claim on an address can exist. Every way to create an account (Google, GitHub,
+  Apple, the emailed link) proves the address, and email + password is off outside local tests.
+- better-auth 1.7's `accountLinking.requireLocalEmailVerified` stays at its default (`true`), so
+  even a local test user with an unverified email is refused (`error=account_not_linked`) instead
+  of linked.
+
+`packages/infra-auth/src/config/oauth-sign-in.test.ts` pins both refusals (unverified local user;
+provider email not verified) against a real better-auth instance. If passwords come back (this
+ADR's reopen condition), required verification or the guard comes back with them.

@@ -9571,3 +9571,55 @@ Worker: 4217.24 KiB total upload, 812.36 KiB gzip.
   database, so they were only type-checked.
 - **The Worker running** on Cloudflare: only the bundle was built, not a request served.
 - The Worker size before the upgrade was not measured, so the change in size is unknown.
+
+## Accounts: Google hardening, GitHub, Terms and Privacy pages (2026-10-19)
+
+Follows the hub's Google sign-in playbook (`auth/google-sign-in.md`) on better-auth 1.7.11.
+[ADR-0046](adr/0046-website-accounts-on-better-auth-and-neon.md),
+[ADR-0054](adr/0054-an-account-for-every-mode.md) and
+[ADR-0058](adr/0058-email-and-password-sign-in-is-off.md) got dated amendments.
+
+- **Google.** `buildSocialProviders` sets `prompt: "select_account"` and `disableIdTokenSignIn: true`
+  (only the redirect flow). Still on only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are
+  both set; no separate flag.
+- **GitHub.** New provider behind `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` (ADR-0054 §3), and
+  "Continue with GitHub" on `/login` between Google and Apple. Unset, the button says "Sign-in with
+  GitHub isn't set up yet".
+- **Tokens.** `accountOptions` (`packages/infra-auth/src/config/account.ts`) turns on
+  `encryptOAuthTokens`: access and refresh tokens are encrypted with the auth secret; the `id_token`
+  is stored as received.
+- **Linking.** better-auth's defaults stay: no pre-hijack guard, `requireLocalEmailVerified` left at
+  `true`, no `trustedProviders`. ADR-0058's new amendment says why.
+- **Base URL.** `apps/server-hono/src/lib/auth.ts` passes `baseURL: env.BETTER_AUTH_URL`. Before
+  this it already worked through `process.env` (`nodejs_compat_populate_process_env`).
+- **Schema.** Unique index `account_providerId_accountId_idx` on `account (provider_id, account_id)`.
+  Needs `bun run db:push` against each database (the repo has no migration files).
+- **Legal pages.** `/terms` and `/privacy` (server-rendered, not prerendered), linked from `/login`
+  (one notice covering every method, still shown after a link is sent, opens in a new tab) and from
+  the landing footer in both locales. The privacy policy has the Google user data section the
+  consent screen asks for. Operator, location, contact address and governing law are unconfirmed:
+  they render as "To be confirmed" markers under a draft notice (`legal-facts.ts`).
+- **Error copy.** `/login` maps `account_not_linked`, `unable_to_link_account`,
+  `account_already_linked_to_different_user`, `email_does_not_match` and the four state errors to
+  fixed messages.
+- **Tests.** An in-process OAuth harness (`oauth-sign-in.test.ts`): real better-auth on the memory
+  adapter, Yui's provider builder and account options, `fetch` stubbed to fake Google and GitHub
+  token and profile endpoints. It covers sign-up, encrypted tokens, returning user, joining a
+  verified user, refusing an unverified user or an unverified provider email, cancelled consent,
+  missing state cookie, the closed id-token path, and GitHub.
+
+Checks: `bun run verify` exits 0 with the test cache off (infra-auth 43, was 21; web-hono 103, was
+81; desktop 2077 passed and 2 skipped; overlay-core 571; infra-email 12; application 12; domain 16;
+tokens 8; i18n 2; web-ui 2). `vite build` of `apps/web-hono` still
+prerenders exactly the six landing pages; `vite preview` served `/terms`, `/privacy` and `/login`
+with status 200 and the expected content.
+
+### Not proven, to check live
+
+- **No real OAuth client exists**, so neither Google nor GitHub sign-in has run against the
+  provider. The harness fakes their endpoints.
+- **The schema push** was not run against any database.
+- **The legal text is not reviewed by a lawyer**, and four facts are open (see `legal-facts.ts`).
+- **The pages were not looked at in a browser**; only fetched and tested in jsdom.
+- **The deploy workflow** still does not pass `BETTER_AUTH_URL`, the OAuth values or the Resend
+  values to the API Worker; they have to be set on the Worker by hand until it does.
