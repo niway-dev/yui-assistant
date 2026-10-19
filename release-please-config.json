@@ -2,11 +2,29 @@
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "release-type": "node",
   "separate-pull-requests": true,
+  "bootstrap-sha": "6a7297bcf167bcad7ff2873204be1f5478e99730",
   "packages": {
     "apps/desktop": {
       "component": "desktop",
       "tag-separator": "-",
       "changelog-path": "CHANGELOG.md"
+    },
+    "apps/web-hono": {
+      "component": "web-api",
+      "tag-separator": "-",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "apps/server-hono": {
+      "component": "api",
+      "tag-separator": "-",
+      "changelog-path": "CHANGELOG.md"
     }
-  }
+  },
+  "plugins": [
+    {
+      "type": "linked-versions",
+      "groupName": "web-api",
+      "components": ["web-api", "api"]
+    }
+  ]
 }

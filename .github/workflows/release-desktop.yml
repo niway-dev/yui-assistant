@@ -3,9 +3,13 @@ name: Release Desktop
 # Builds the macOS desktop app (arm64 only, ADR-0024), signs it with a Developer ID,
 # notarizes it, and attaches the DMGs to a GitHub Release.
 #
-# Trigger: push a `desktop-v*` tag (e.g. `desktop-v0.1.0`), or run it manually
-# from the Actions tab while tuning the pipeline. The tag is component-prefixed
-# so the desktop app can version independently of the web and API apps.
+# Trigger: release-please.yml calls this workflow (`workflow_call`) with the tag it
+# just created (e.g. `desktop-v0.2.0`) when the desktop release PR is merged (ADR
+# 0057). A tag pushed with the default GITHUB_TOKEN cannot trigger a workflow, so
+# there is no `push: tags` trigger. Run it manually from the Actions tab to test the
+# pipeline: without a tag it builds and signs but publishes nothing (the build is
+# kept as a 3-day workflow artifact); dispatched on a `desktop-v*` tag ref, it
+# publishes that tag.
 #
 # ---------------------------------------------------------------------------
 # Secrets — store these in a GitHub Environment named `production` (hence the
@@ -24,13 +28,16 @@ name: Release Desktop
 # ---------------------------------------------------------------------------
 
 on:
-  push:
-    tags:
-      - "desktop-v*.*.*"
+  workflow_call:
+    inputs:
+      tag:
+        description: "The desktop-v* tag release-please created."
+        type: string
+        required: true
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release-desktop-${{ inputs.tag || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -88,6 +95,10 @@ jobs:
     needs: [verify]
     runs-on: macos-latest
     timeout-minutes: 60
+    env:
+      # The tag being published, or empty for a test build. Publishing steps key off
+      # this rather than `github.ref`, which is `refs/heads/main` under workflow_call.
+      RELEASE_TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
     environment: production # the signing secrets live in this Environment
     steps:
       - name: Checkout code
@@ -167,7 +178,7 @@ jobs:
         #
         # R2's S3 API needs its own Access Key + Secret (R2 -> Manage R2 API
         # Tokens); a Cloudflare API token does NOT work here.
-        if: ${{ startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_UPDATES == 'true' }}
+        if: ${{ env.RELEASE_TAG != '' && vars.PUBLISH_UPDATES == 'true' }}
         working-directory: apps/desktop
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -198,7 +209,7 @@ jobs:
         # release forever — only download/latest/ overwrites itself. Auto-update
         # only ever needs the newest feed entry; older ones exist for manual
         # rollback, so a handful is enough.
-        if: ${{ startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_UPDATES == 'true' }}
+        if: ${{ env.RELEASE_TAG != '' && vars.PUBLISH_UPDATES == 'true' }}
         working-directory: apps/desktop
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -235,7 +246,7 @@ jobs:
         # Manual-dispatch runs only. A tag release already ships the DMG and zip to
         # the GitHub Release, so a workflow artifact would be a redundant ~200 MB
         # copy counting against the Actions storage quota.
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ env.RELEASE_TAG == '' }}
         uses: actions/upload-artifact@v4
         with:
           name: desktop-macos
@@ -246,15 +257,13 @@ jobs:
           retention-days: 3
 
       - name: Upload artifacts to the GitHub Release
-        # Tag pushes only — a manual dispatch has no tag to release against, so it
-        # just exercises the build/sign/notarize path.
-        if: startsWith(github.ref, 'refs/tags/')
+        # Releases only — a manual dispatch without a tag just exercises the
+        # build/sign/notarize path. release-please has already created this Release
+        # with its changelog as the notes; this step only attaches the files.
+        if: ${{ env.RELEASE_TAG != '' }}
         uses: softprops/action-gh-release@v2
         with:
-          # Draft, so a human writes the notes before it reaches testers.
-          # Flip to `draft: false` once the pipeline is trusted.
-          draft: true
-          prerelease: true
+          tag_name: ${{ env.RELEASE_TAG }}
           fail_on_unmatched_files: true
           files: |
             apps/desktop/dist/*.dmg

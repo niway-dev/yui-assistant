@@ -4,7 +4,8 @@
   implemented in PR #68 (merged 2026-09-24, `522b17d`). The first runs were measured at 2 units
   per PR push and 4 per desktop merge (`docs/backlog/ci-minutes-audit.md`).
 - **Date:** 2026-09-24
-- **Amended by:** ADR-0021 (decision 1, the per-PR gate, is superseded)
+- **Amended by:** ADR-0021 (decision 1, the per-PR gate, is superseded); ADR-0057 (decision 4,
+  Desktop CI on `main`, is superseded: Desktop CI is manual)
 
 ## Context
 
@@ -118,3 +119,10 @@ so decision 1 as written no longer holds. The `main`/tag tier stands:
 `.github/workflows/ci-desktop.yml` runs on push to `main` and `desktop-v*` tags, on
 `ubuntu-latest`, and its job now has a `bun run test` step in `apps/desktop` before
 the Playwright smoke.
+
+## Amendment (2026-10-19): Desktop CI is manual
+
+Decision 4 is superseded by [ADR 0057](0057-release-units-desktop-and-web-api.md). Actions minutes
+are rationed to signing, R2 uploads and the web deploy, so `ci-desktop.yml` keeps only
+`workflow_dispatch`. It no longer runs on pushes to `main` or on `desktop-v*` tags. Decision 5
+(macOS only for signing and notarisation) is unchanged.

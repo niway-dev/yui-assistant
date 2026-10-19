@@ -6,8 +6,13 @@ remaining `pull_request` triggers, and cache hygiene. **The open item is the Oct
 see "Next step" at the bottom. Nothing here claims a saving that has been observed on a bill.
 
 **Decision of record:** [ADR 0021](../adr/0021-local-first-verification-with-cloud-release-gates.md).
-**Prior pass:** [ADR 0020](../adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md) and
-[`ci-minutes-audit.md`](./ci-minutes-audit.md), which measured this repository in isolation.
+
+> **2026-10-19:** [ADR 0057](../adr/0057-release-units-desktop-and-web-api.md) retired
+> `release-candidate.yml` and `cache-cleanup.yml`, replaced `deploy-production.yml` with
+> `deploy-web-api.yml` and made `ci-desktop.yml` manual. The tables below record the state when
+> this page was written.
+> **Prior pass:** [ADR 0020](../adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md) and
+> [`ci-minutes-audit.md`](./ci-minutes-audit.md), which measured this repository in isolation.
 
 The rules being applied live in the general-knowledge hub and are not restated here:
 [ci-runner-cost.md](https://github.com/csdev19/general-knowledge/blob/main/monorepos/ci-runner-cost.md),
