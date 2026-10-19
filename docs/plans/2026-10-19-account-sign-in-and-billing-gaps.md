@@ -18,6 +18,39 @@ This plan decides nothing new. It records a readiness review done on 2026-10-18/
 build the rest. Nothing below was verified in the running app; the review read code, PR bodies and
 the designs.
 
+## Resume here (new session, no prior context)
+
+Everything needed to continue is in this file and the links below. The conversation that produced
+it does not need to be reread.
+
+**How the decisions got here.** The business pages (Product & Business in `apps/documentation`) came
+from #174: three modes (Local, Yui Cloud, BYOC), the free-trial research, onboarding, desktop sign-in
+and billing. Later #183, the pricing spec and ADR-0052…0054 superseded their prices and the "no
+account for Local/BYOC" premise. The owner confirmed on 2026-10-18 that **no unregistered user can use
+the product**: free Cloud questions and the downloadable Local models are the free offer, both
+behind sign-in. ADR-0054 records that.
+
+**Still waiting on the owner.** Open decision 1 (offline) and the build order in the summary were
+proposed to the owner but not confirmed. Ask about them before starting area 3.
+
+**Reading the designs.** Use the `claude_design` MCP with project `b794d6a2-22f2-442a-850d-f9df797d9a7b`,
+files `App 3 Onboarding v2.dc.html` and `App 4 Sign-in and Billing.dc.html`. Both files are over the
+read cap (about 80–90 KB), so a read saves to disk. Strip the `style`/`class` attributes and the
+`<style>` blocks to get the copy and the state logic down to about 40–55 KB. In App 4, the
+`SC = { … }` scenario list at the start of the script names every sign-in state. In App 3, `WORLDS`
+does the same for onboarding, and `map` lists what each screen simulates.
+
+**Where to start.** Area 1 (server sign-in), in `apps/server-hono/src/lib/auth.ts` and
+`packages/infra-auth/src/config/`. Before writing code, confirm the installed `better-auth` version
+(≥ 1.6.11 for `deviceAuthorization`) and check that the `emailOTP` plugin exists for it.
+
+**Checks per PR.** `bun run verify` from the repo root (it builds the packages first). For desktop
+changes, also run `cd apps/desktop && bunx vitest run`. Docs: `cd apps/documentation && bun run build`.
+
+**Do not redo.** The readiness review below is complete as of `35e374c`. If `main` has moved, check
+`git log 35e374c..origin/main -- apps/desktop/src/main/account apps/server-hono apps/web-hono docs/adr`
+and update only the rows that changed.
+
 ## Summary (one minute)
 
 **The desktop UI exists; everything that makes it real does not.** PRs #176, #177 and #178 built
