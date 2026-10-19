@@ -63,3 +63,71 @@ export const CALLBACK_ERROR_FALLBACK = "Sign-in didn’t finish. Please try agai
 export function callbackErrorMessage(code: string): string {
   return Object.hasOwn(CALLBACK_ERRORS, code) ? CALLBACK_ERRORS[code]! : CALLBACK_ERROR_FALLBACK;
 }
+
+/** The left-hand column of an account page: eyebrow, two-part title, lead and short points. */
+export interface IntroCopy {
+  eyebrow: string;
+  title: string;
+  titleItalic: string;
+  lead: string;
+  points: readonly string[];
+}
+
+/**
+ * Copy for `/auth/desktop`, the page the Yui app opens in the browser (ADR-0059). Same shape as
+ * `MODE_COPY` so the same page layout renders it.
+ */
+export const DESKTOP_COPY = {
+  signin: {
+    eyebrow: "SIGN IN TO YUI FOR MAC",
+    title: "Connect your",
+    titleItalic: "Mac.",
+    lead: "Sign in here, then Yui on your Mac picks it up. Everything Yui hears stays on your Mac; the account never sees a transcript.",
+    points: [
+      "Google, Apple or a magic link — no password",
+      "Your Mac gets a session of its own; this browser stays as it is",
+      "Sign the Mac out any time from the app",
+    ],
+    submitLabel: "Send sign-in link",
+  },
+  authorize: {
+    eyebrow: "SIGN IN TO YUI FOR MAC",
+    title: "Let this Mac",
+    titleItalic: "sign in.",
+    lead: "You’re already signed in on the web. Continue to sign in Yui on the Mac that opened this page.",
+    points: [
+      "Your Mac gets a session of its own; this browser stays as it is",
+      "Sign the Mac out any time from the app",
+    ],
+  },
+  done: {
+    eyebrow: "ALL SET",
+    title: "You’re signed in",
+    titleItalic: "on your Mac.",
+    lead: "Yui should open on its own. Nothing more to do here.",
+    points: [],
+  },
+  invalid: {
+    eyebrow: "YUI FOR MAC",
+    title: "Open this page from",
+    titleItalic: "the Yui app.",
+    lead: "This page signs in the Yui app on your Mac, so it needs the details the app adds to the link. This link doesn’t have them.",
+    points: [],
+  },
+} as const satisfies Record<string, IntroCopy & { submitLabel?: string }>;
+
+export const DESKTOP_STRINGS = {
+  invalidBody: "Open this page from the Yui app on your Mac.",
+  invalidHint: "In the app, choose “Continue in your browser” on the welcome screen.",
+  checking: "Checking your session…",
+  continueAs: (email: string) => `Continue as ${email}`,
+  switchAccount: "Switch account",
+  authorizeFailed: "We couldn’t sign in your Mac. Please try again.",
+  doneTitle: "You’re signed in on your Mac. You can close this tab.",
+  codeLabel: "Code to paste in the app",
+  codeHint: "If Yui didn’t open, paste this code in the app.",
+  copy: "Copy",
+  copied: "Copied",
+  dashboard: "Go to your dashboard",
+  login: "Go to sign in",
+} as const;

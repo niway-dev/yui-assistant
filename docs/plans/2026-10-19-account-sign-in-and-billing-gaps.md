@@ -109,9 +109,10 @@ Each item names the decision it implements. Tick it in the PR that ships it.
 - [ ] **Device authorization** (RFC 8628) for the code fallback: better-auth `deviceAuthorization`
       plugin, **version ≥ 1.6.11** (CVE-2026-45337: earlier 1.6.x let any session approve any
       pending code). Codes valid 10 minutes (ADR-0051 §2).
-- [ ] **Desktop authorization code + PKCE exchange**: issue a short-lived code after "Authorize",
-      exchange code + verifier for a desktop session; revocable per Mac. Decide whether this reuses
-      better-auth's OAuth provider plugin or a small custom endpoint.
+- [x] **Desktop authorization code + PKCE exchange**: issue a short-lived code after "Authorize",
+      exchange code + verifier for a desktop session; revocable per Mac. Done on the server and the
+      web page with `@better-auth/electron` (ADR-0059, branch `feat/desktop-sign-in-server-web`);
+      the desktop client is the next PR, and nothing has been run against a real browser yet.
 - [ ] **Entitlements endpoint** the desktop reads: signed-in user, plan, trial remaining (30, from
       the first real session), balance. Replace the ADR-0046 plan constants (ADR-0053 Consequences).
 

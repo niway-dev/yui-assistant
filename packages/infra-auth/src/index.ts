@@ -17,3 +17,13 @@ export {
   buildSocialProviders,
   type SocialProviderEnv,
 } from "./config/social-providers";
+export {
+  AUTH_ERROR_URL,
+  DESKTOP_CALLBACK_PATH,
+  DESKTOP_CALLBACK_URL,
+  DESKTOP_CLIENT_ID,
+  DESKTOP_CODE_EXPIRES_IN_SECONDS,
+  DESKTOP_SCHEME,
+  DESKTOP_TRUSTED_ORIGIN,
+  desktopSignInOptions,
+} from "./config/desktop-auth";
