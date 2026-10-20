@@ -14,10 +14,11 @@ name: Claude PR review
 # Comments come from `github-actions[bot]` through the workflow token, so the Claude
 # GitHub App does not need to be installed.
 #
-# The review job's Claude only reads (files, the PR, its diff); the workflow posts its
-# answer as the comment. That is enough here because only the owner opens pull
-# requests in this private repository; a public repository needs the extra guards
-# for fork pull requests and prompt injection before copying this file.
+# Both jobs call `.github/scripts/claude-pr-comment.sh`: Claude only reads (files, the
+# PR, its diff), and the script posts its answer, capped at $1 a run. That is enough
+# here because only the owner opens pull requests in this private repository; a
+# public repository needs the extra guards for fork pull requests and prompt
+# injection before copying this file.
 
 on:
   pull_request:
@@ -25,16 +26,24 @@ on:
   issue_comment:
     types: [created]
 
-concurrency:
-  group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
+# Claude Code runs directly rather than through anthropics/claude-code-action: on
+# 2026-10-20 the action's run failed its first API call with `billing_error` ("Credit
+# balance is too low") while `claude -p`, same key, same version (2.1.304), same
+# runner, succeeded. Request IDs req_011CgE5r6BmHE8igysA8ZR7i and
+# req_011CgE6KfqposaccWs8zThCr.
+#
+# Concurrency is per job, never per workflow: every comment on a pull request starts a
+# run, and a workflow-level group would let a skipped `on-demand` cancel a review.
 
 jobs:
   review:
     name: Claude review
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     permissions:
       contents: read
       pull-requests: write
@@ -44,11 +53,6 @@ jobs:
         with:
           fetch-depth: 1
 
-      # Claude Code runs directly rather than through anthropics/claude-code-action:
-      # on 2026-10-20 the action's run failed its first API call with
-      # `billing_error` ("Credit balance is too low") while `claude -p`, same key,
-      # same version (2.1.304), same runner, succeeded. Request IDs
-      # req_011CgE5r6BmHE8igysA8ZR7i and req_011CgE6KfqposaccWs8zThCr.
       - name: Install Claude Code
         run: curl -fsSL https://claude.ai/install.sh | bash
 
@@ -57,36 +61,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-        run: |
-          cat > prompt.md <<EOF
-          Review pull request #$PR in ${{ github.repository }}. Read it with
-          \`gh pr view $PR\` and \`gh pr diff $PR\`. Read CLAUDE.md first: it holds this
-          repository's rules, and the ADRs in docs/adr/ hold its decisions.
-
-          Report only what a careful reviewer would ask the author to change:
-          1. Correctness bugs: give the concrete input or state that fails and what
-             happens.
-          2. Security problems, especially in the Electron main/preload boundary and
-             in anything that handles credentials or user data.
-          3. Violations of CLAUDE.md, including the "Docs track the code" table: a
-             PR that changes something observable must update its docs page.
-          4. A change that contradicts an accepted ADR without superseding it.
-
-          Your final message is posted verbatim as the pull request comment: the
-          findings in Markdown by severity, each with its \`path:line\`, and nothing
-          else. If you find nothing worth changing, say so in one sentence. Skip
-          praise, style nits a formatter would catch, and speculation you cannot tie to
-          the diff. Write in English.
-          EOF
-          ~/.local/bin/claude -p "$(cat prompt.md)" \
-            --model claude-sonnet-5-5 \
-            --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*)" \
-            --output-format json > result.json
-          jq '{is_error, num_turns, total_cost_usd, duration_ms}' result.json
-          [ "$(jq -r .is_error result.json)" = false ]
-          jq -r .result result.json > comment.md
-          printf '\n\n<sub>Claude Sonnet 5.5 review · $%s</sub>\n' "$(jq -r '.total_cost_usd * 100 | round / 100' result.json)" >> comment.md
-          gh pr comment "$PR" --body-file comment.md
+        run: .github/scripts/claude-pr-comment.sh review "$PR"
 
   on-demand:
     name: Claude on demand
@@ -96,21 +71,29 @@ jobs:
       github.event.comment.author_association == 'OWNER' &&
       contains(github.event.comment.body, '@claude')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    concurrency:
+      group: claude-on-demand-${{ github.event.issue.number }}
+      cancel-in-progress: true
     permissions:
       contents: read
       pull-requests: write
-      issues: write
     steps:
-      - name: Checkout code
+      - name: Checkout the pull request head
         uses: actions/checkout@v4
         with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
           fetch-depth: 1
 
+      - name: Install Claude Code
+        run: curl -fsSL https://claude.ai/install.sh | bash
+
+      # The comment reaches the script through the environment, never interpolated
+      # into the shell, so its text cannot run as a command.
       - name: Answer the comment
-        uses: anthropics/claude-code-action@v1
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          github_token: ${{ github.token }}
-          claude_args: |
-            --model claude-sonnet-5-5
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+          REQUEST: ${{ github.event.comment.body }}
+        run: .github/scripts/claude-pr-comment.sh answer "$PR" "$REQUEST"
