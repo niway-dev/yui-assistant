@@ -1,13 +1,13 @@
 name: Deploy web-api
 
-# Deploys the `web-api` release unit (ADR 0057): the API Worker (apps/server-hono,
-# `server-hono-api`) first, then the web Worker (apps/web-hono) on askyui.app.
+# Deploys the `web-api` release unit (ADR 0057): the API Worker (apps/api,
+# `yui-api`) first, then the web Worker (apps/web) on askyui.app.
 #
 # Trigger: release-please.yml calls this workflow (`workflow_call`) when a web-api
 # release PR is merged, with the `web-api-v*` tag it created. It can also be run by
 # hand from the Actions tab (pick the tag as the ref) to redeploy a release.
 #
-# Order matters: the web Worker's `API_SERVICE` binding points at `server-hono-api`,
+# Order matters: the web Worker's `API_SERVICE` binding points at `yui-api`,
 # so the API must exist before the web Worker is deployed.
 #
 # Configuration lives in the GitHub Environment `production`, never in the repo and
@@ -134,11 +134,11 @@ jobs:
           --optional GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,GITHUB_CLIENT_ID,GITHUB_CLIENT_SECRET,APPLE_CLIENT_ID,APPLE_CLIENT_SECRET,APPLE_APP_BUNDLE_IDENTIFIER,RESEND_API_KEY,AUTH_EMAIL_FROM
 
       - name: Deploy the API Worker
-        working-directory: apps/server-hono
+        working-directory: apps/api
         run: bunx wrangler deploy --secrets-file "$RUNNER_TEMP/api-secrets.json"
 
       - name: Build the web app
-        working-directory: apps/web-hono
+        working-directory: apps/web
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
         run: bun run build
@@ -151,7 +151,7 @@ jobs:
           --required VITE_SERVER_URL
 
       - name: Deploy the web Worker
-        working-directory: apps/web-hono
+        working-directory: apps/web
         run: bunx wrangler deploy --secrets-file "$RUNNER_TEMP/web-secrets.json"
 
       - name: Remove the secrets files

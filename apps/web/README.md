@@ -1,8 +1,8 @@
-# web-hono
+# web
 
 The web product's home, served at `askyui.app` ([ADR-0055](../../docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)):
 Yui's public landing site (prerendered) and the signed-in account dashboard (`/dashboard/*`,
-client-rendered), backed by `apps/server-hono`, plus the template's auth/todos example.
+client-rendered), backed by `apps/api`, plus the template's auth/todos example.
 TanStack Start on Cloudflare Workers (DDD + Hexagonal Client-Server Hono pattern — see the repo's
 root `CLAUDE.md` and `.claude/architecture.md`).
 
@@ -11,12 +11,12 @@ root `CLAUDE.md` and `.claude/architecture.md`).
 ```bash
 # from the repo root
 bun install
-bun run --cwd apps/web-hono dev     # http://localhost:3001
+bun run --cwd apps/web dev     # http://localhost:3001
 ```
 
 The landing routes render with no server data, no auth and no oRPC call, so they come up even
-with `apps/server-hono` NOT running. `/login`, `/dashboard/*`, `/auth/*` and `/todos` need
-`apps/server-hono` running and `VITE_SERVER_URL` pointed at it (`.env`).
+with `apps/api` NOT running. `/login`, `/dashboard/*`, `/auth/*` and `/todos` need
+`apps/api` running and `VITE_SERVER_URL` pointed at it (`.env`).
 
 ## Routing shape
 
@@ -28,7 +28,7 @@ with `apps/server-hono` NOT running. `/login`, `/dashboard/*`, `/auth/*` and `/t
 | `/dashboard/plan`, `/dashboard/macs`, `/dashboard/billing`, `/dashboard/how`, `/dashboard/settings` | The dashboard, one URL per tab, under the `/dashboard` layout (`src/routes/dashboard.tsx`). No session redirects to `/login?next=<path>`. |
 | `/account`                                                                                          | Permanent (301) redirect to `/login`, so old links keep working (`/account` becomes `/login?mode=signup`).                                |
 | `/auth/*`, `/todos`                                                                                 | The template's example, under `_app`. Kept for its integration tests (ADR-0046).                                                          |
-| `/api/*`                                                                                            | The oRPC and Better Auth proxy to `apps/server-hono`.                                                                                     |
+| `/api/*`                                                                                            | The oRPC and Better Auth proxy to `apps/api`.                                                                                             |
 
 `/activate` is reserved for the desktop sign-in page (a later phase): no route may claim it.
 
@@ -43,7 +43,7 @@ with `apps/server-hono` NOT running. `/login`, `/dashboard/*`, `/auth/*` and `/t
 ## Build and prerender
 
 ```bash
-bun run --cwd apps/web-hono build
+bun run --cwd apps/web build
 ```
 
 `vite.config.ts` prerenders exactly the six landing pages to static HTML
@@ -78,13 +78,13 @@ unstyled.
 
 ## Deploy
 
-Cloudflare Workers, `wrangler.jsonc`, with a `services` binding to `server-hono-api` for the
+Cloudflare Workers, `wrangler.jsonc`, with a `services` binding to `yui-api` for the
 `/api/*` proxy. Not yet deployed — what was outstanding (the real
 `DOWNLOAD_URL`, whether the Worker is served on `askyui.app`) is last recorded in the
 [archived Home v2 entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#public-site-home-v2-pricing-and-the-askyuiapp-domain-2026-10-18). The whole web product is one origin:
-`apps/server-hono`'s `CORS_ORIGIN` and `BETTER_AUTH_URL` are that origin (see
-`apps/server-hono/.env.example`).
+`apps/api`'s `CORS_ORIGIN` and `BETTER_AUTH_URL` are that origin (see
+`apps/api/.env.example`).
 
 ```bash
-bun run --cwd apps/web-hono deploy
+bun run --cwd apps/web deploy
 ```

@@ -17,15 +17,15 @@ It is kept inert alongside the overlay by explicit decision
 
 ### Apps
 
-| App                | Role                                 | Docs                                   |
-| ------------------ | ------------------------------------ | -------------------------------------- |
-| `apps/web-hono`    | TanStack Start web app (oRPC)        | [Hono Stack](/fullstack-tanstack-hono) |
-| `apps/server-hono` | Hono + oRPC API                      | [Hono Stack](/fullstack-tanstack-hono) |
-| `apps/desktop`     | **The overlay product**, fully local | [The desktop overlay](/desktop)        |
+| App            | Role                                 | Docs                                   |
+| -------------- | ------------------------------------ | -------------------------------------- |
+| `apps/web`     | TanStack Start web app (oRPC)        | [Hono Stack](/fullstack-tanstack-hono) |
+| `apps/api`     | Hono + oRPC API                      | [Hono Stack](/fullstack-tanstack-hono) |
+| `apps/desktop` | **The overlay product**, fully local | [The desktop overlay](/desktop)        |
 
-`web-hono` and `server-hono` deploy as two Cloudflare Workers (web + API) connected via Service
+`apps/web` and `apps/api` deploy as two Cloudflare Workers (`yui-web` and `yui-api`) connected via Service
 Bindings; the web Worker proxies API requests for same-origin cookie auth. `apps/desktop` ships
-independently (a `desktop-v*` tag triggers the release workflow) — it never calls `server-hono`,
+independently (a `desktop-v*` tag triggers the release workflow) — it never calls `apps/api`,
 and it imports neither `domain` nor `application`: it runs whisper.cpp and llama.cpp as child
 processes on the same machine, and stores a session as an append-only event log.
 
@@ -36,7 +36,7 @@ processes on the same machine, and stores a session as an append-only event log.
 ### Prerequisites
 
 - **Bun** - Package manager and runtime
-- **PostgreSQL** - Database (for `apps/server-hono`; not needed to run `apps/desktop` alone)
+- **PostgreSQL** - Database (for `apps/api`; not needed to run `apps/desktop` alone)
 - **Node.js** - For tooling
 
 ### Installation
@@ -49,16 +49,16 @@ git clone <repo-url>
 bun install
 
 # Set up environment variables
-cp apps/web-hono/.env.example apps/web-hono/.env
-cp apps/server-hono/.env.example apps/server-hono/.env
+cp apps/web/.env.example apps/web/.env
+cp apps/api/.env.example apps/api/.env
 
 # Run database migrations
 bun run db:push
 
 # Start development servers
 bun run dev             # Start all apps
-bun run dev:web-hono    # Hono web app only
-bun run dev:server-hono # Hono API server only
+bun run dev:web         # Hono web app only
+bun run dev:api         # Hono API server only
 bun run dev:desktop     # Electron app only
 ```
 
@@ -66,11 +66,11 @@ bun run dev:desktop     # Electron app only
 
 ```bash
 # Web app
-cd apps/web-hono
+cd apps/web
 bun run dev
 
 # Backend
-cd apps/server-hono
+cd apps/api
 bun run dev
 
 # Desktop
@@ -94,7 +94,7 @@ bun run dev
 
 ### Frontend
 
-- **Framework**: React with TanStack Start (`web-hono`) / React + Electron (`desktop`)
+- **Framework**: React with TanStack Start (`apps/web`) / React + Electron (`desktop`)
 - **Routing**: TanStack Router
 - **State Management**: TanStack Query
 - **UI Library**: shadcn/ui with TailwindCSS
@@ -119,8 +119,8 @@ bun run dev
 ```
 invisible-assistant/
 ├── apps/
-│   ├── web-hono/               # Web app (TanStack Start + oRPC client)
-│   ├── server-hono/            # API server (Hono + oRPC)
+│   ├── web/                    # Web app (TanStack Start + oRPC client)
+│   ├── api/                    # API server (Hono + oRPC)
 │   ├── desktop/                # Electron app, local-first (SQLite)
 │   └── documentation/          # Documentation site (Astro Starlight)
 │

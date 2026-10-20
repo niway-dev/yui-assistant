@@ -1,6 +1,6 @@
 # invisible-assistant
 
-A Client-Server Hono + oRPC (apps/web-hono + apps/server-hono) monorepo, scaffolded from monorepo-template — DDD + Hexagonal
+A Client-Server Hono + oRPC (apps/web + apps/api) monorepo, scaffolded from monorepo-template — DDD + Hexagonal
 Architecture, TypeScript, Bun, and Turborepo.
 
 ## Getting Started
@@ -15,8 +15,8 @@ bun run dev
 
 ## Apps
 
-- `apps/web-hono`
-- `apps/server-hono`
+- `apps/web`
+- `apps/api`
 - `apps/documentation`
 - `apps/desktop`
 

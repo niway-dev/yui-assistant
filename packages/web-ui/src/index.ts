@@ -33,7 +33,7 @@ export * from "./lib/normalize-markdown";
 // palette override lost to web-ui's shadcn defaults until this line was
 // removed). Every consumer already does its own
 // `@import "@invisible-assistant/web-ui/styles.css"` in its entry CSS
-// (apps/web-hono/src/index.css, apps/web/src/styles/theme.css), which is
+// (apps/web/src/index.css), which is
 // the one copy that should exist.
 
 // import "./components/markdown-content.css";

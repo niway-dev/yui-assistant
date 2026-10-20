@@ -3,7 +3,7 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import type { JsonifiedClient } from "@orpc/openapi-client";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { contract, type Contract } from "../../../server-hono/src/contract";
+import { contract, type Contract } from "../../../api/src/contract";
 
 type Client = JsonifiedClient<ContractRouterClient<Contract>>;
 

@@ -10,7 +10,7 @@ name: PR Validation
 # which superseded ADR 0020's decision 1. ADR 0020 had taken them out to make the
 # per-PR job cheap; once this workflow stopped running per PR there was nothing
 # left to make cheap, and one definition of "verified" is worth more than a
-# cheaper one. It still does not build web-hono/server-hono — both apps are inert
+# cheaper one. It still does not build apps/web or apps/api — both apps are inert
 # (ADR-0003) and `check-types` covers them.
 #
 # ---------------------------------------------------------------------------

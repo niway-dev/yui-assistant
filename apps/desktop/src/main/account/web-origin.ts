@@ -1,4 +1,4 @@
-/** The web app a development run talks to when nothing is configured (`apps/web-hono`'s dev port). */
+/** The web app a development run talks to when nothing is configured (`apps/web`'s dev port). */
 export const DEV_WEB_ORIGIN = "http://localhost:3001";
 
 export interface ResolveWebOriginInput {

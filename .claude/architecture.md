@@ -1,6 +1,6 @@
 # Architecture Context
 
-A **Client-Server Hono + oRPC (apps/web-hono + apps/server-hono)** project (DDD + Hexagonal Architecture), scaffolded from monorepo-template.
+A **Client-Server Hono + oRPC (apps/web + apps/api)** project (DDD + Hexagonal Architecture), scaffolded from monorepo-template.
 
 > The general architecture knowledge (DDD + hexagonal, bounded contexts, repository pattern, Result
 > types, dependency injection, schema-driven validation) lives in the
@@ -29,8 +29,8 @@ the server does).
 
 ## Apps
 
-- `apps/web-hono`
-- `apps/server-hono`
+- `apps/web`
+- `apps/api`
 - `apps/documentation`
 - `apps/desktop`
 

@@ -142,7 +142,7 @@
     "**/routeTree.gen.ts",
     "**/*routeTree.gen.ts",
     "routeTree.gen.ts",
-    "apps/web-hono/src/routeTree.gen.ts",
+    "apps/web/src/routeTree.gen.ts",
     "**/worker-configuration.d.ts",
     "**/.next/**",
     "**/.astro/**",

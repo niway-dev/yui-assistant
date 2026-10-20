@@ -476,7 +476,7 @@ describe("the desktop's session token", () => {
       "ana@example.com",
     );
 
-    // This is what apps/server-hono's session middleware calls for /api/v1/*.
+    // This is what apps/api's session middleware calls for /api/v1/*.
     const viaApi = await ctx.auth.api.getSession({
       headers: new Headers({ authorization: `Bearer ${signed}` }),
     });

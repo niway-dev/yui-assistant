@@ -10,9 +10,9 @@ two unrelated products:
   cites and any open plan in `docs/plans/`. The old progress log was removed on 2026-10-20
   ([last version](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md));
   a PR records the checks it ran and what was "not verified live" in its own body.
-- **`apps/web-hono`** (TanStack Start) + **`apps/server-hono`** (Hono + oRPC API) — the web
+- **`apps/web`** (TanStack Start) + **`apps/api`** (Hono + oRPC API) — the web
   product's home, served as one app on `askyui.app` (`docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md`).
-  `apps/web-hono` serves Yui's public landing site (`/`, `/en`, `/es`, `/features`, prerendered
+  `apps/web` serves Yui's public landing site (`/`, `/en`, `/es`, `/features`, prerendered
   — see `docs/adr/0029-web-hono-serves-the-landing.md`) and the signed-in account dashboard at
   `/dashboard/*` (client-rendered, `ssr: false`; sign-in is `/login`, and `/account` redirects to
   it), alongside the template's DDD + Hexagonal Client-Server Hono auth/todos example under `_app`.
@@ -42,7 +42,7 @@ here):
 
 ## Package Import Rules
 
-These apply to `apps/web-hono` / `apps/server-hono` and `packages/domain` / `packages/application`
+These apply to `apps/web` / `apps/api` and `packages/domain` / `packages/application`
 (the Hono pattern's Todo example) — `apps/desktop` does not use either package as of Phase 1 (see
 below) and has no domain layer of its own yet (that is Phase 5, a new, separate workspace package).
 

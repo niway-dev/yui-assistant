@@ -10,12 +10,12 @@
       "tag-separator": "-",
       "changelog-path": "CHANGELOG.md"
     },
-    "apps/web-hono": {
+    "apps/web": {
       "component": "web-api",
       "tag-separator": "-",
       "changelog-path": "CHANGELOG.md"
     },
-    "apps/server-hono": {
+    "apps/api": {
       "component": "api",
       "tag-separator": "-",
       "changelog-path": "CHANGELOG.md"
