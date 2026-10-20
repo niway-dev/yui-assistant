@@ -1,7 +1,7 @@
 ---
 title: Release and deploy
 description: How the desktop app and askyui.app are versioned and shipped from release-please, and what Actions minutes are spent on.
-lastVerified: 2026-10-19
+lastVerified: 2026-10-20
 tags: [ci, desktop, web, api]
 ---
 
@@ -83,6 +83,13 @@ Gotchas.
   `GITHUB_CLIENT_*` (#192).
 - **A packaged desktop build needs the Actions variable `MAIN_VITE_WEB_URL`.** Without it the app
   cannot sign in, so the workflow refuses to build (#204).
+- **The web build's prerender does not see the job's environment.** It runs the landing in a
+  local Worker that reads variables only from `apps/web/.env`, so the deploy writes that file with
+  `VITE_SERVER_URL` alone before building. Without it the build fails with a `ZodError` on
+  `VITE_SERVER_URL`. `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` also works but copies the whole job
+  environment, Cloudflare token included, into `dist/server/.dev.vars`.
+- **`VITE_SERVER_URL` must be an absolute URL** (`https://yui-api.<account>.workers.dev`). The
+  proxy builds a `Request` from it; a bare host such as `server-hono.com` fails at runtime.
 - **The first deploy after ADR-0063 creates new Workers.** Delete `web-hono` and
   `server-hono-api` by hand afterwards, and detach `askyui.app` from `web-hono` first if it holds
   the domain.

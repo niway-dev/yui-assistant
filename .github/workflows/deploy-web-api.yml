@@ -26,7 +26,8 @@ name: Deploy web-api
 #     vars     CORS_ORIGIN, BETTER_AUTH_URL                required, https://askyui.app
 #              AUTH_EMAIL_FROM, APPLE_APP_BUNDLE_IDENTIFIER optional
 #   Web Worker
-#     vars     VITE_SERVER_URL                             required (build and runtime)
+#     vars     VITE_SERVER_URL                             required (build and runtime), an absolute
+#                                                          URL: https://yui-api.<account>.workers.dev
 #   Deploy credentials
 #     secrets  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 #
@@ -137,6 +138,17 @@ jobs:
         working-directory: apps/api
         run: bunx wrangler deploy --secrets-file "$RUNNER_TEMP/api-secrets.json"
 
+      # The build prerenders the landing inside a local Worker (workerd), and that Worker reads
+      # its variables from apps/web/.env only, never from this job's environment. Without the
+      # file the prerender sees no VITE_SERVER_URL and the build fails with a ZodError.
+      # CLOUDFLARE_INCLUDE_PROCESS_ENV=true would also work, but it copies the whole job
+      # environment, CLOUDFLARE_API_TOKEN included, into dist/server/.dev.vars.
+      - name: Write the web app's .env for the prerender
+        working-directory: apps/web
+        env:
+          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+        run: printf 'VITE_SERVER_URL=%s\n' "$VITE_SERVER_URL" > .env
+
       - name: Build the web app
         working-directory: apps/web
         env:
@@ -156,7 +168,7 @@ jobs:
 
       - name: Remove the secrets files
         if: always()
-        run: rm -f "$RUNNER_TEMP/api-secrets.json" "$RUNNER_TEMP/web-secrets.json"
+        run: rm -f "$RUNNER_TEMP/api-secrets.json" "$RUNNER_TEMP/web-secrets.json" apps/web/.env
 
       - name: Summary
         env:

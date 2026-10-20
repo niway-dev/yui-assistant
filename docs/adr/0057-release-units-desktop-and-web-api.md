@@ -130,4 +130,6 @@ macOS runner before signing. Desktop CI stays manual, and nothing here restores 
 
 ADR-0063 renames the `web-api` unit's apps: `apps/web-hono` → `apps/web` and `apps/server-hono` →
 `apps/api`, with Workers `yui-web` and `yui-api`. The components (`web-api`, `api`) and their tags
-are unchanged; only the package paths in the release-please files move.
+are unchanged; only the package paths in the release-please files move. The deploy now writes an
+`apps/web/.env` holding only `VITE_SERVER_URL` before the web build: the prerender runs in a local
+Worker that reads its variables only from that file, never from the job's environment.
