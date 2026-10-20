@@ -2,7 +2,7 @@ import type { client } from "@/lib/orpc-client";
 
 /**
  * Account and device types used by the dashboard, inferred from the server's
- * oRPC contract (`apps/server-hono/src/contract/account.contract.ts`) through
+ * oRPC contract (`apps/api/src/contract/account.contract.ts`) through
  * the typed client, so the dashboard breaks at type-check when the contract
  * changes.
  */

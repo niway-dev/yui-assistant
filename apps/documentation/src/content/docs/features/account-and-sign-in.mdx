@@ -20,16 +20,16 @@ then Home.
 
 ## Where it lives
 
-| Part                                              | Path                                                                                 |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Better Auth config (providers, link, no password) | `packages/infra-auth/src/config/`                                                    |
-| The server's `betterAuth()` call                  | `apps/server-hono/src/lib/auth.ts`                                                   |
-| Account API (plan, Macs)                          | `apps/server-hono/src/modules/account/`, `packages/application`, `packages/infra-db` |
-| Sign-in email (Resend, template)                  | `packages/infra-email/src/`                                                          |
-| Web pages                                         | `apps/web-hono/src/routes/{login,auth.desktop,auth.desktop_.done}.tsx`, `dashboard/` |
-| Web sign-in components and helpers                | `apps/web-hono/src/components/account/`, `apps/web-hono/src/lib/auth/`               |
-| Desktop main process                              | `apps/desktop/src/main/account/`, the `yui` protocol wiring in `src/main/index.ts`   |
-| Desktop screens                                   | `apps/desktop/src/renderer/src/features/account/`, the gate in `app/app.tsx`         |
+| Part                                              | Path                                                                               |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Better Auth config (providers, link, no password) | `packages/infra-auth/src/config/`                                                  |
+| The server's `betterAuth()` call                  | `apps/api/src/lib/auth.ts`                                                         |
+| Account API (plan, Macs)                          | `apps/api/src/modules/account/`, `packages/application`, `packages/infra-db`       |
+| Sign-in email (Resend, template)                  | `packages/infra-email/src/`                                                        |
+| Web pages                                         | `apps/web/src/routes/{login,auth.desktop,auth.desktop_.done}.tsx`, `dashboard/`    |
+| Web sign-in components and helpers                | `apps/web/src/components/account/`, `apps/web/src/lib/auth/`                       |
+| Desktop main process                              | `apps/desktop/src/main/account/`, the `yui` protocol wiring in `src/main/index.ts` |
+| Desktop screens                                   | `apps/desktop/src/renderer/src/features/account/`, the gate in `app/app.tsx`       |
 
 ## How it works
 

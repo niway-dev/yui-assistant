@@ -1,7 +1,7 @@
 ---
 title: Release and deploy
 description: How the desktop app and askyui.app are versioned and shipped from release-please, and what Actions minutes are spent on.
-lastVerified: 2026-10-19
+lastVerified: 2026-10-20
 tags: [ci, desktop, web, api]
 ---
 
@@ -21,9 +21,10 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
   - **Updating:** installed apps read `https://updates.askyui.app/updates/` (`publish.url`)
     through `electron-updater` (`src/main/updater/auto-updater.ts`). They download in the
     background, install on quit, and never install during a session.
-- **`web-api`** (`apps/web-hono` and `apps/server-hono`; their versions are linked; tags
+- **`web-api`** (`apps/web` and `apps/api`; their versions are linked; tags
   `web-api-v*` and `api-v*`).
-  - **Order:** the API Worker deploys first, then the web Worker on `askyui.app`.
+  - **Order:** the API Worker (`yui-api`) deploys first, then the web Worker (`yui-web`) on
+    `askyui.app`.
 
 **Status:** nothing has been released or deployed yet. What a first release needs is under
 Gotchas.
@@ -35,7 +36,7 @@ Gotchas.
 | Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json` |
 | Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                          |
 | Web and API deploy                        | `.github/workflows/deploy-web-api.yml`, `.github/scripts/write-secrets-file.mjs`                      |
-| The askyui.app custom domain              | `apps/web-hono/wrangler.jsonc` (`routes`)                                                             |
+| The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                  |
 | Manual-only workflows                     | `ci-desktop.yml`, `pr-validation.yml`; `pr-integration.yml` is gated by a variable                    |
 | The local gate                            | `bun run verify` (root `package.json`), run by the lefthook pre-push hook                             |
 
@@ -68,6 +69,7 @@ Gotchas.
 | CI tiers (Desktop CI is now manual)            | [ADR-0020](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md)       |
 | Engines ship inside the signed app; arm64 only | [ADR-0024](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0024-engines-ship-inside-the-app.md)                       |
 | One web app on askyui.app                      | [ADR-0055](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)      |
+| Apps named by role, Workers named `yui-*`      | [ADR-0063](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0063-apps-named-by-role-workers-named-yui.md)              |
 
 ## Gotchas
 
@@ -81,6 +83,16 @@ Gotchas.
   `GITHUB_CLIENT_*` (#192).
 - **A packaged desktop build needs the Actions variable `MAIN_VITE_WEB_URL`.** Without it the app
   cannot sign in, so the workflow refuses to build (#204).
+- **The web build's prerender does not see the job's environment.** It runs the landing in a
+  local Worker that reads variables only from `apps/web/.env`, so the deploy writes that file with
+  `VITE_SERVER_URL` alone before building. Without it the build fails with a `ZodError` on
+  `VITE_SERVER_URL`. `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` also works but copies the whole job
+  environment, Cloudflare token included, into `dist/server/.dev.vars`.
+- **`VITE_SERVER_URL` must be an absolute URL** (`https://yui-api.<account>.workers.dev`). The
+  proxy builds a `Request` from it; a bare host such as `server-hono.com` fails at runtime.
+- **The first deploy after ADR-0063 creates new Workers.** Delete `web-hono` and
+  `server-hono-api` by hand afterwards, and detach `askyui.app` from `web-hono` first if it holds
+  the domain.
 - **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not the local paths from
   `.env.signing`.
 

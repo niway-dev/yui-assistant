@@ -46,7 +46,7 @@ gateway.
 ## The question balance lives in the Yui Gateway
 
 The gateway is the server that holds the provider keys for Yui Cloud and calls the model. It
-does not exist yet; it would build on `apps/server-hono`.
+does not exist yet; it would build on `apps/api`.
 
 For each question:
 
@@ -86,5 +86,5 @@ move the source of truth for questions.
   monetization notebook.
 - Is Pro a one-time order or a subscription in Polar?
 - What an interrupted answer costs, and whether retries after a provider error are free.
-- Where the gateway runs (Workers with `apps/server-hono`) and how it stores the ledger
+- Where the gateway runs (Workers with `apps/api`) and how it stores the ledger
   atomically on Neon.

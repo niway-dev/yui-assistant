@@ -4,7 +4,7 @@ name: release-please
 #
 # - `desktop` (apps/desktop): tag `desktop-v<version>`; release-desktop.yml signs,
 #   notarises and uploads to R2.
-# - `web-api` (apps/web-hono + apps/server-hono, versions linked): one release PR,
+# - `web-api` (apps/web + apps/api, versions linked): one release PR,
 #   tags `web-api-v<version>` and `api-v<version>`; deploy-web-api.yml deploys the API
 #   Worker, then the web Worker on askyui.app.
 #
@@ -33,8 +33,8 @@ on:
       - main
     paths:
       - "apps/desktop/**"
-      - "apps/web-hono/**"
-      - "apps/server-hono/**"
+      - "apps/web/**"
+      - "apps/api/**"
       - "release-please-config.json"
       - ".release-please-manifest.json"
       - ".github/workflows/release-please.yml"
@@ -50,8 +50,8 @@ jobs:
     outputs:
       desktop_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
       desktop_tag: ${{ steps.release.outputs['apps/desktop--tag_name'] }}
-      web_api_created: ${{ steps.release.outputs['apps/web-hono--release_created'] }}
-      web_api_tag: ${{ steps.release.outputs['apps/web-hono--tag_name'] }}
+      web_api_created: ${{ steps.release.outputs['apps/web--release_created'] }}
+      web_api_tag: ${{ steps.release.outputs['apps/web--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: release

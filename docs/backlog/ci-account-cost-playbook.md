@@ -65,7 +65,7 @@ Read the last column first: 🟡 means the target trigger is **not yet on `main`
 
 `pr-integration.yml` is the one `pull_request` trigger deliberately kept. It runs API integration
 tests against a **real Neon branch**, which the pre-push hook cannot do, and it is doubly gated: a
-`paths` filter on `apps/server-hono` and the four packages it uses, plus
+`paths` filter on `apps/api` and the four packages it uses, plus
 `if: vars.RUN_INTEGRATION_TESTS == 'true'`, which is not set. A job skipped by a job-level `if:`
 allocates no runner, so its current cost is zero — which is also why it had 0 runs in September.
 

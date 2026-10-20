@@ -1,5 +1,5 @@
 {
   "apps/desktop": "0.2.0",
-  "apps/web-hono": "0.2.0",
-  "apps/server-hono": "0.2.0"
+  "apps/web": "0.2.0",
+  "apps/api": "0.2.0"
 }

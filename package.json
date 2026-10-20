@@ -53,17 +53,17 @@
     "test:unit": "turbo run test --filter=@invisible-assistant/domain --filter=@invisible-assistant/application",
     "test:web": "turbo run test --filter=@invisible-assistant/web-ui",
     "test:desktop": "turbo run test --filter=desktop",
-    "test:integration": "turbo run test:integration --filter=server-hono",
-    "test:integration:ci": "turbo run test:integration:ci --filter=server-hono",
+    "test:integration": "turbo run test:integration --filter=api",
+    "test:integration:ci": "turbo run test:integration:ci --filter=api",
     "dev:desktop": "turbo run dev -F desktop",
     "setup:local": "bun run --cwd apps/desktop setup:local",
     "doctor:local": "bun run setup:local --doctor",
-    "dev:web-hono": "turbo run dev -F web-hono",
-    "dev:server-hono": "turbo run dev -F server-hono",
-    "db:push": "dotenvx run -f apps/server-hono/.env -- turbo run db:push -F @invisible-assistant/infra-db",
-    "db:studio": "dotenvx run -f apps/server-hono/.env -- turbo run db:studio -F @invisible-assistant/infra-db",
-    "db:generate": "dotenvx run -f apps/server-hono/.env -- turbo run db:generate -F @invisible-assistant/infra-db",
-    "db:migrate": "dotenvx run -f apps/server-hono/.env -- turbo run db:migrate -F @invisible-assistant/infra-db"
+    "dev:web": "turbo run dev -F web",
+    "dev:api": "turbo run dev -F api",
+    "db:push": "dotenvx run -f apps/api/.env -- turbo run db:push -F @invisible-assistant/infra-db",
+    "db:studio": "dotenvx run -f apps/api/.env -- turbo run db:studio -F @invisible-assistant/infra-db",
+    "db:generate": "dotenvx run -f apps/api/.env -- turbo run db:generate -F @invisible-assistant/infra-db",
+    "db:migrate": "dotenvx run -f apps/api/.env -- turbo run db:migrate -F @invisible-assistant/infra-db"
   },
   "dependencies": {
     "zod": "catalog:"

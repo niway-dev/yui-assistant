@@ -44,7 +44,7 @@ export function isAccountWebTarget(value: unknown): value is AccountWebTarget {
   return typeof value === "string" && Object.hasOwn(WEB_TARGETS, value);
 }
 
-/** The askyui.app path each target opens (`apps/web-hono/src/routes/dashboard/`). */
+/** The askyui.app path each target opens (`apps/web/src/routes/dashboard/`). */
 export const WEB_TARGET_PATHS: Record<AccountWebTarget, string> = {
   "upgrade-cloud": "/dashboard/plan",
   manage: "/dashboard/billing",

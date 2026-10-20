@@ -15,7 +15,7 @@ import { getAuthSession } from "@/lib/auth/get-auth-session";
  * The landing routes (`/`, `/en`, `/es`) are siblings of this route, not
  * children — they render directly under `__root.tsx`'s `<Outlet />` with no
  * Header, no devtools, and no session fetch, so the landing still renders
- * with server-hono NOT running.
+ * with apps/api NOT running.
  */
 export const Route = createFileRoute("/_app")({
   component: AppLayout,

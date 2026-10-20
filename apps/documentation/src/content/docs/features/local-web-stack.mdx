@@ -9,8 +9,8 @@ tags: [web, api, dev]
 
 Two processes on one machine serve askyui.app locally:
 
-- **the web app** (`apps/web-hono`) on `http://localhost:3001`;
-- **the API Worker** (`apps/server-hono`) on `http://localhost:3000`.
+- **the web app** (`apps/web`) on `http://localhost:3001`;
+- **the API Worker** (`apps/api`) on `http://localhost:3000`.
 
 The database is a remote Neon database. The desktop app, run with `bun run dev:desktop`, signs in
 against `:3001` with no configuration. Setting up the desktop's local engines is a separate page:
@@ -18,15 +18,15 @@ against `:3001` with no configuration. Setting up the desktop's local engines is
 
 ## Where it lives
 
-| Part                                       | Path                                                                  |
-| ------------------------------------------ | --------------------------------------------------------------------- |
-| API env (the only one with secrets)        | `apps/server-hono/.env`, documented line by line in `.env.example`    |
-| Web env                                    | `apps/web-hono/.env` (`VITE_SERVER_URL`), `.env.example`              |
-| Desktop env (build time, no secrets)       | `apps/desktop/.env.example` (`MAIN_VITE_WEB_URL`)                     |
-| Web dev server, port and Cloudflare plugin | `apps/web-hono/vite.config.ts`, `apps/web-hono/package.json`          |
-| The proxy to the API                       | `apps/web-hono/src/routes/api/`, `apps/web-hono/src/lib/api-fetch.ts` |
-| Wrangler pin (root catalog)                | `package.json` (`catalog.wrangler`)                                   |
-| Database scripts and dev seed              | root `package.json` (`db:*`), `apps/server-hono/scripts/`             |
+| Part                                       | Path                                                        |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| API env (the only one with secrets)        | `apps/api/.env`, documented line by line in `.env.example`  |
+| Web env                                    | `apps/web/.env` (`VITE_SERVER_URL`), `.env.example`         |
+| Desktop env (build time, no secrets)       | `apps/desktop/.env.example` (`MAIN_VITE_WEB_URL`)           |
+| Web dev server, port and Cloudflare plugin | `apps/web/vite.config.ts`, `apps/web/package.json`          |
+| The proxy to the API                       | `apps/web/src/routes/api/`, `apps/web/src/lib/api-fetch.ts` |
+| Wrangler pin (root catalog)                | `package.json` (`catalog.wrangler`)                         |
+| Database scripts and dev seed              | root `package.json` (`db:*`), `apps/api/scripts/`           |
 
 Every variable, by app: [Environment variables](/environment-variables).
 
@@ -35,12 +35,12 @@ Every variable, by app: [Environment variables](/environment-variables).
 1. **Install and fill the env files.**
    - `bun install`.
    - Copy each `.env.example` to `.env`.
-   - Fill `DATABASE_URL`, `DATABASE_URL_DIRECT` and `BETTER_AUTH_SECRET` in `apps/server-hono/.env`.
+   - Fill `DATABASE_URL`, `DATABASE_URL_DIRECT` and `BETTER_AUTH_SECRET` in `apps/api/.env`.
 2. **Point both auth values at the web origin.** `BETTER_AUTH_URL` and `CORS_ORIGIN` are
    `http://localhost:3001`. `VITE_SERVER_URL` in the web app is `http://localhost:3000`.
 3. **Push the schema.** Run `bun run db:push` from the repository root, not from
-   `packages/infra-db`. It reads `apps/server-hono/.env`.
-4. **Start both.** Run `bun run dev:server-hono` and `bun run dev:web-hono`, then open
+   `packages/infra-db`. It reads `apps/api/.env`.
+4. **Start both.** Run `bun run dev:api` and `bun run dev:web`, then open
    `http://localhost:3001/login`. (`bun run dev` starts every app, the desktop included.)
 5. **How a request reaches the API.**
    - The web forwards `/api/auth/*` and `/api/v1/*` through the `API_SERVICE` binding when it
@@ -50,7 +50,7 @@ Every variable, by app: [Environment variables](/environment-variables).
    - **Without Resend credentials,** the emailed link prints to the API console.
    - **Without Google or GitHub credentials,** that button says the provider is not set up.
    - **Dev clients:** use separate development OAuth clients, registered for `localhost:3001`.
-7. **Test data.** `bun run seed:dev-account -- <email>`, run in `apps/server-hono`, gives an
+7. **Test data.** `bun run seed:dev-account -- <email>`, run in `apps/api`, gives an
    existing user a trial plan and two Macs for the dashboard.
 
 ## Why it is this way

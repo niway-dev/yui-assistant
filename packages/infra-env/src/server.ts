@@ -22,7 +22,7 @@ export const serverEnvSchema = z.object({
   APPLE_APP_BUNDLE_IDENTIFIER: optionalString,
   /**
    * The web origin (scheme and host, no trailing slash) sign-in links and OAuth redirect URIs point
-   * at. `apps/server-hono` passes it to better-auth as `baseURL`, and the sign-in email sender uses
+   * at. `apps/api` passes it to better-auth as `baseURL`, and the sign-in email sender uses
    * it to tell a local host from a deployed one (ADR-0056).
    */
   BETTER_AUTH_URL: optionalString,

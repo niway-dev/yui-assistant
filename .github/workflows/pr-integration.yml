@@ -11,14 +11,14 @@ name: PR Integration Tests
 # that coverage anywhere — it would delete it.
 #
 # It is cheap because it is doubly gated. The `paths:` filter below restricts it to
-# `apps/server-hono` and the four packages it consumes, and the job-level `if:`
+# `apps/api` and the four packages it consumes, and the job-level `if:`
 # needs `vars.RUN_INTEGRATION_TESTS == 'true'`, which is not set. A job skipped by a
 # job-level `if:` allocates no runner, so the current cost is zero — which is also
 # why this workflow had 0 runs in September while PR Validation had 46.
 #
 # Reconsider the trigger the day RUN_INTEGRATION_TESTS is actually turned on: at
 # that point it becomes a real per-PR cost on a path that is inert today
-# (apps/server-hono, ADR-0003), and the release boundary may be the better home.
+# (apps/api, ADR-0003), and the release boundary may be the better home.
 #
 # Setup:
 #   1. Create a permanent Neon test branch.
@@ -31,7 +31,7 @@ on:
     branches:
       - main
     paths:
-      - "apps/server-hono/**"
+      - "apps/api/**"
       - "packages/domain/**"
       - "packages/application/**"
       - "packages/infra-db/**"

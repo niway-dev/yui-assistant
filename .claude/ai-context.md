@@ -5,7 +5,7 @@ Working notes for this project. The reusable patterns (auth, data loading, cachi
 
 ## Auth
 
-The web app (`apps/web-hono`) proxies `/api/auth/*` to the API Worker (`apps/server-hono`) —
+The web app (`apps/web`) proxies `/api/auth/*` to the API Worker (`apps/api`) —
 same-origin cookies on Cloudflare Workers via Service Bindings. Better Auth runs in the API app;
 the web app has no local auth instance. See
 [api/](https://github.com/csdev19/general-knowledge/blob/main/api/README.md) and the
@@ -17,7 +17,7 @@ The desktop app (`apps/desktop`) is local-first and does not go through this pro
 
 The TanStack Query server pre-loading pattern (route `loader` + `queryClient.ensureQueryData` sharing
 a `queryOptions` factory with the component hook, `keepPreviousData`, `invalidateQueries` on
-mutations) is used by `apps/web-hono`. Full write-up:
+mutations) is used by `apps/web`. Full write-up:
 [web/data-loading](https://github.com/csdev19/general-knowledge/blob/main/web/data-loading.md).
 
 ## Conventions

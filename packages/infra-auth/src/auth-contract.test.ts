@@ -6,7 +6,7 @@
  * Better Auth's in-memory adapter, and drives it through `auth.handler(new Request(...))`. No
  * database, no network, no provider is contacted.
  *
- * `buildAuth` mirrors `apps/server-hono/src/lib/auth.ts`; keep the two in step. When this file
+ * `buildAuth` mirrors `apps/api/src/lib/auth.ts`; keep the two in step. When this file
  * fails after a Better Auth bump, the bump changed something a user or client can observe.
  */
 import { betterAuth } from "better-auth";
@@ -222,7 +222,7 @@ describe("Better Auth contract", () => {
     });
 
     // 1.4 answered EXPIRED_TOKEN here; 1.7 sends INVALID_TOKEN for expired, used and unknown links
-    // alike, and `apps/web-hono/src/components/account/copy.ts` maps only that code.
+    // alike, and `apps/web/src/components/account/copy.ts` maps only that code.
     it("refuses an expired link with INVALID_TOKEN (the code /login maps)", async () => {
       const { auth, sent } = buildAuth();
       await post(auth, "/sign-in/magic-link", {

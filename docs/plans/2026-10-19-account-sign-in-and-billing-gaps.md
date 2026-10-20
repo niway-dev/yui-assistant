@@ -40,7 +40,7 @@ read cap (about 80–90 KB), so a read saves to disk. Strip the `style`/`class` 
 `SC = { … }` scenario list at the start of the script names every sign-in state. In App 3, `WORLDS`
 does the same for onboarding, and `map` lists what each screen simulates.
 
-**Where to start.** Area 1 (server sign-in), in `apps/server-hono/src/lib/auth.ts` and
+**Where to start.** Area 1 (server sign-in), in `apps/api/src/lib/auth.ts` and
 `packages/infra-auth/src/config/`. Before writing code, confirm the installed `better-auth` version
 (≥ 1.6.11 for `deviceAuthorization`) and check that the `emailOTP` plugin exists for it.
 
@@ -48,7 +48,7 @@ does the same for onboarding, and `map` lists what each screen simulates.
 changes, also run `cd apps/desktop && bunx vitest run`. Docs: `cd apps/documentation && bun run build`.
 
 **Do not redo.** The readiness review below is complete as of `35e374c`. If `main` has moved, check
-`git log 35e374c..origin/main -- apps/desktop/src/main/account apps/server-hono apps/web-hono docs/adr`
+`git log 35e374c..origin/main -- apps/desktop/src/main/account apps/api apps/web docs/adr`
 and update only the rows that changed.
 
 ## Summary (one minute)
@@ -79,10 +79,10 @@ change once a real adapter exists.
 | Stage 2 permissions; screen-recording relaunch notice      | Permissions real; **"Relaunch now" not wired** (no relaunch IPC)                  | `readiness-stage.tsx`                                                             |
 | Stage 3 "Create thread"                                    | Real (`meetings.create`); thread instructions not saved; style card illustrative  | `conversation-stage.tsx`                                                          |
 | Practice call                                              | **Simulated**: scripted timers, no audio, capture or model                        | `practice-call.tsx`                                                               |
-| Website accounts (better-auth on Neon)                     | Real: Google, Apple, **magic link**, email+password; plan and device tables       | `apps/server-hono/src/lib/auth.ts`, `packages/infra-auth` (ADR-0046)              |
+| Website accounts (better-auth on Neon)                     | Real: Google, Apple, **magic link**, email+password; plan and device tables       | `apps/api/src/lib/auth.ts`, `packages/infra-auth` (ADR-0046)                      |
 | Magic-link / email delivery                                | Resend if configured, else console (local); **never sent live**                   | `packages/infra-auth/src/config/magic-link.ts` (ADR-0056)                         |
 | Plan constants                                             | Superseded values (License USD 8, Cloud USD 24, 14-day trial)                     | `packages/domain` (ADR-0046)                                                      |
-| Public pricing                                             | Shows Cloud USD 15/month or USD 144/year, 500 questions, "not on sale yet"        | `apps/web-hono` Home `#pricing` (#185)                                            |
+| Public pricing                                             | Shows Cloud USD 15/month or USD 144/year, 500 questions, "not on sale yet"        | `apps/web` Home `#pricing` (#185)                                                 |
 
 The flow pages already describe this split: `desktop/flow/onboarding.mdx` (table "What is real and
 what is simulated") and `desktop/flow/settings.mdx`.
@@ -91,12 +91,12 @@ what is simulated") and `desktop/flow/settings.mdx`.
 
 Each item names the decision it implements. Tick it in the PR that ships it.
 
-### 1. Server sign-in (`apps/server-hono`, `packages/infra-auth`)
+### 1. Server sign-in (`apps/api`, `packages/infra-auth`)
 
 - [ ] **GitHub** social provider, env-gated like Google (ADR-0054 §3).
 - [ ] **Google credentials**: the provider is wired and env-gated (`GOOGLE_CLIENT_ID` /
       `GOOGLE_CLIENT_SECRET`), but no OAuth client exists yet. The owner creates a "Web application"
-      client in Google Cloud Console with the redirect URIs in `apps/server-hono/.env.example`, then
+      client in Google Cloud Console with the redirect URIs in `apps/api/.env.example`, then
       sets both vars locally and in the API Worker. A failed or cancelled Google sign-in now returns
       to `/login` with a message (`errorCallbackURL`); the happy path has not been run.
 - [ ] **6-digit email code** (better-auth `emailOTP`, not verified) replacing the magic link for Yui
@@ -116,7 +116,7 @@ Each item names the decision it implements. Tick it in the PR that ships it.
 - [ ] **Entitlements endpoint** the desktop reads: signed-in user, plan, trial remaining (30, from
       the first real session), balance. Replace the ADR-0046 plan constants (ADR-0053 Consequences).
 
-### 2. Web pages (`apps/web-hono`, on askyui.app)
+### 2. Web pages (`apps/web`, on askyui.app)
 
 From App 4's browser column. Routes are the design's; the host depends on #180/#181 (below).
 
@@ -179,7 +179,7 @@ From App 4's browser column. Routes are the design's; the host depends on #180/#
 
 - [ ] A Yui Cloud reasoning provider in the desktop, calling the gateway with the account token
       (ADR-0038: the chosen provider is the only provider; routing happens inside Cloud).
-- [ ] Gateway on `apps/server-hono`: reserve → confirm on first token → release on error/cancel;
+- [ ] Gateway on `apps/api`: reserve → confirm on first token → release on error/cancel;
       expiring reservations; ledger on Neon (ADR-0052 §3, ADR-0053 §4).
 - [ ] "First real session" signal from the app (trial counts from it, ADR-0053 §3).
 - [ ] Grace inside a live session; limit applied at the end (ADR-0053 §5).
