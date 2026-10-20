@@ -99,6 +99,11 @@ Two columns, neutral ground, no dialog role (`<main>`, `aria-label` "Welcome and
 | `signed-out`, `unknown`          | "Something went wrong.", "Nothing was saved. Start again.", "Try again". Any other failure of the exchange (a 5xx, a response without a signed token)                                                                                                                                   |
 | `signed-out`, `not-configured`   | "This build doesn’t know where to sign in.", "It was built without askyui.app’s address. Use an official build, or set MAIN_VITE_WEB_URL and build again." No button: there is nothing to retry                                                                                         |
 
+None of these failures applies once the app is signed in: a code that fails then changes nothing
+on screen and keeps the session (it is still logged as `account.sign-in.failed`). The common case
+is the same code arriving twice — the browser page shows "Open Yui" 4 s after it redirected, even
+when the app already opened, and the second exchange is refused because the code was used.
+
 If this Mac cannot store the sign-in securely (Electron `safeStorage` unavailable), a note under the
 panel says "Yui can’t keep you signed in on this Mac, because it can’t store the sign-in securely.
 You’ll sign in again each time you open Yui." (`snapshot.canKeepSignIn === false`). The session is

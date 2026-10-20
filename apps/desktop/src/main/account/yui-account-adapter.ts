@@ -289,7 +289,13 @@ export class YuiAccountAdapter implements AccountService {
     }
   }
 
+  /**
+   * A failed sign-in attempt never ends a session this Mac already has: the same code arriving a
+   * second time (the browser page's "Open Yui" after the app already opened) fails by design, and
+   * only a 401 or an empty session from the server signs anyone out.
+   */
   private fail(failure: AccountSignInFailure): void {
+    if (this.state.status === "signed-in") return;
     this.set({ status: "signed-out", lastFailure: failure });
   }
 

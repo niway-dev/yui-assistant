@@ -304,6 +304,35 @@ describe("signing in with the deep link", () => {
     expect(net.calls.some((c) => c.key === "POST /api/auth/sign-out")).toBe(false);
   });
 
+  // The browser page offers "Open Yui" 4 s after it redirected, whether or not the app already
+  // opened, so the same code can arrive twice. The second exchange fails (the verifier is gone),
+  // and that failure must not undo the sign-in the first one completed.
+  it("stays signed in when the same code arrives again after signing in", async () => {
+    const signIn = fakeSignIn({
+      exchange: vi
+        .fn<(code: string) => Promise<ExchangeResult>>()
+        .mockResolvedValueOnce(exchangeOk())
+        .mockResolvedValueOnce({ ok: false, kind: "not-started-here" }),
+    });
+    const { adapter, sessions, net } = build({ signIn });
+    await adapter.startSignIn();
+    await adapter.handleCallback(CODE);
+    const signedIn = adapter.get();
+
+    const snapshot = await adapter.handleCallback(CODE);
+
+    expect(snapshot).toEqual(signedIn);
+    expect(sessions.saves.at(-1)).toMatchObject({ token: TOKEN, user: ANA });
+    expect(net.calls.some((c) => c.key === "POST /api/auth/sign-out")).toBe(false);
+  });
+
+  it("stays signed in when a code that is not a code is pasted while signed in", async () => {
+    const { adapter, signIn } = build({ saved: SAVED });
+    const before = adapter.get();
+    expect(await adapter.useCode("   ")).toEqual(before);
+    expect(signIn.exchange).not.toHaveBeenCalled();
+  });
+
   it("exchanges one code at a time", async () => {
     let release: (value: ExchangeResult) => void = () => {};
     const signIn = fakeSignIn({
