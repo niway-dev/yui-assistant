@@ -7,6 +7,14 @@
   "observability": {
     "enabled": true,
   },
+  // ADR-0055: one app on askyui.app. Cloudflare creates the DNS record and the
+  // certificate on the first deploy (the zone is already on this account).
+  "routes": [
+    {
+      "pattern": "askyui.app",
+      "custom_domain": true,
+    },
+  ],
   "assets": {
     "directory": "dist/client",
     "binding": "ASSETS",

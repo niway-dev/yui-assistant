@@ -23,10 +23,9 @@ name: PR Validation
 #
 # Where that coverage went instead:
 #   - iteration: `pre-push` runs `bun run verify` — tests included — for free;
-#   - the release candidate: `release-candidate.yml` verifies `main` as it will
-#     be tagged, and its `Release candidate verified` job is the required check;
 #   - the SHA that ships: the `verify` job that `release-desktop.yml` and
-#     `deploy-production.yml` now sit behind via `needs:`.
+#     `deploy-web-api.yml` sit behind via `needs:`. (The release-candidate tier
+#     that also ran here was retired on 2026-10-19, ADR 0057.)
 #
 # WHEN TO DISPATCH THIS BY HAND (the risky-change list in ADR 0021): before
 # merging a PR that touches `bun.lock`, `scripts/`, `.github/workflows/` or a

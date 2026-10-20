@@ -3,6 +3,8 @@
 - **Status:** accepted (2026-09-24, owner instruction: "Apply the CI cost playbook from
   kaipu-record-monorepo to invisible-assistant", then "que verify haga lo mismo que kaipu, ese es
   el patrón"). PRs #70-#73 are merged to `main`; see "Implementation" for the per-PR mapping.
+- **Amended by:** [ADR 0057](0057-release-units-desktop-and-web-api.md) — decisions 5 and 6
+  (the candidate tier and its required check) are superseded; decision 1 stays.
 - **Date:** 2026-09-24
 - **Extends:** [ADR 0020](./0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md), which tiered the
   checks. This one moves the _enforcement point_.
@@ -186,3 +188,15 @@ unlabeled`; `edited` covers a base change when a lower PR in a stack merges. Its
   `verify` job still runs only on release-please PRs.
 - `.github/workflows/pr-integration.yml` keeps a path-filtered `pull_request`
   trigger (base `main`; `apps/server-hono` and the Hono-pattern packages).
+
+## Amendment (2026-10-19): the candidate tier is retired
+
+[ADR 0057](0057-release-units-desktop-and-web-api.md) supersedes decisions 5 and 6.
+`release-candidate.yml` is deleted. It was the largest per-event cost: 187 runs in 30 days, each
+billing at least a minute. The ruleset requirement on `Release candidate verified` is removed with
+it.
+
+Decision 1 is unchanged: `release-desktop.yml` and `deploy-web-api.yml` (which replaces
+`deploy-production.yml`) each run `verify` on the SHA they ship. Both are now called from
+`release-please.yml`, because a tag created with `GITHUB_TOKEN` cannot trigger a workflow.
+`cache-cleanup.yml` is also retired, because no PR-triggered job creates caches any more.
