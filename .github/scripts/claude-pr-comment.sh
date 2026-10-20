@@ -82,8 +82,14 @@ jq '{is_error, subtype, num_turns, total_cost_usd, duration_ms}' result.json
 [ "$(jq -r .is_error result.json)" = false ]
 
 jq -r .result result.json >comment.md
-if grep -qF -e "$ANTHROPIC_API_KEY" -e "sk-ant-" comment.md; then
-  echo "The answer contains an Anthropic key; not posting it." >&2
+# The full key shape, not the bare `sk-ant-` prefix: a review of this file quotes the
+# prefix, and matching it blocked that review.
+if grep -qF -e "$ANTHROPIC_API_KEY" comment.md; then
+  echo "The answer contains this job's API key; not posting it." >&2
+  exit 1
+fi
+if grep -qE 'sk-ant-[a-z0-9]+-[A-Za-z0-9_-]{20,}' comment.md; then
+  echo "The answer contains something shaped like an Anthropic key; not posting it." >&2
   exit 1
 fi
 cost=$(jq -r '.total_cost_usd * 100 | round / 100' result.json)
