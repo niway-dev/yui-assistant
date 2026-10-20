@@ -40,6 +40,7 @@
   "scripts": {
     "prepare": "lefthook install --reset-hooks-path",
     "env:pull": "bun scripts/env-pull.ts",
+    "adr:list": "bun scripts/adr-list.ts",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt --write .",
     "format:tracked": "git ls-files | grep -E '\\.(ts|tsx|js|jsx|json|jsonc|md|mdx)$' | xargs oxfmt --write",

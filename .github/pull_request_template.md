@@ -7,6 +7,6 @@
 - [ ] `desktop/flow/` page(s) for any changed screen, control, copy, state or flow step
 - [ ] Reference page(s) in `desktop/*.mdx` for a changed setting, default or pipeline
 - [ ] Feature doc(s) in `features/` rewritten for what moved, with `lastVerified` set (trial since 2026-10-19)
-- [ ] ADR Status line / dated Amendment, and its row in `docs/adr/README.md`
+- [ ] ADR Status line / dated Amendment (no index to update; `bun run adr:list` reads them)
 - [ ] Spec status banner, or the shipped plan deleted from `docs/plans/`
 - [ ] N/A — reason:

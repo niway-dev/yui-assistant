@@ -79,13 +79,15 @@ changes something a person can observe updates the docs **in the same PR**:
 | The transcription or reasoning pipeline                                  | `desktop/transcription-*.mdx`, `desktop/settings-and-memory.mdx`                                      |
 | A feature's paths, configuration, flow or a gotcha                       | Its page in `apps/documentation/src/content/docs/features/` and its `lastVerified` (trial)            |
 | Implements, retires or contradicts an ADR                                | That ADR's **Status** line, plus a dated `## Amendment (YYYY-MM-DD)` when a fact changed              |
-| Adds an ADR or changes an ADR's state                                    | Its row in `docs/adr/README.md`                                                                       |
 | Ships, abandons or supersedes part of a spec                             | A status banner at the top of the spec in `docs/specs/`; delete a plan in `docs/plans/` once it ships |
 
 Rules that keep this honest:
 
 - **ADR decision text is never rewritten.** Change the Status line, add "Superseded by" / "Amended
   by" links, and record the new fact in a dated Amendment section. A new decision gets a new ADR.
+- **No hand-kept ADR index.** An ADR's own Status line is the only record of its state; nothing
+  else lists ADRs by hand (a shared index every ADR PR edits is a merge-conflict magnet).
+  `bun run adr:list [filter]` prints number, title and Status on demand.
 - **Spec bodies stay as designed**; only their status banner moves.
 - **Shipped vs planned:** a flow page describes only code on `main`. Designed-but-unbuilt work
   appears only in a "Planned, not built" note linking its spec.
