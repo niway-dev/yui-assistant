@@ -7,7 +7,7 @@
  * other hand-written `key: value` line verbatim, rather than pulling in
  * `gray-matter`/`js-yaml`/similar.
  *
- * Grammar (deliberately small — see `docs/progress.md`'s Phase 6 entry for
+ * Grammar (deliberately small — see the Phase 6 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#the-frontmatter-parsers-exact-grammar-and-limits) for
  * the full reasoning):
  *
  * - A frontmatter block is present only when the file's very first line is

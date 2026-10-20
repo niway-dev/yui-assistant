@@ -4,7 +4,7 @@
 > Whisper, so there is one transcription engine (Parakeet v3, ADR-0022) and no model table to
 > choose from. What exists instead is the first-run setup wizard
 > (`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`, stages access / ready /
-> conversation; `docs/progress.md`, "First-run setup wizard"), which shows Parakeet readiness and
+> conversation; [archived "First-run setup wizard" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#first-run-setup-wizard-2026-10-07-niw2-81)), which shows Parakeet readiness and
 > the in-app download. The language and accuracy-versus-resource preferences described below were
 > **not built**; "Mixed-language support" and the O1 remarks are unchanged history.
 

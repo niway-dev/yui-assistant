@@ -22,7 +22,7 @@
  * uses — so a confidential profile's digest is refused by the identical
  * `resolveReasoningAccess` gate (`confidential-policy.ts`), for the
  * identical reason, with zero new confidential-checking logic in this file.
- * See `docs/progress.md`'s Phase 9 entry for the isolated test proving this.
+ * See the Phase 9 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-9--persistence-and-the-post-session-loop) for the isolated test proving this.
  * `resolveProvider`'s own outer shape is *not* identical to Ask's, on
  * purpose: it takes this call's `sessionId` as an explicit first argument
  * (see the field's own doc below) so it can resolve the reasoning mode a

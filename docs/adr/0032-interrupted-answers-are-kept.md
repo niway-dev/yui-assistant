@@ -1,7 +1,7 @@
 # ADR 0032 — An interrupted answer is kept, and recorded as interrupted
 
 - **Status:** accepted; implemented (answer-stream reliability PRs, see
-  `docs/progress.md`). The product owner made the decision ("the text already
+  [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#answer-stream-reliability-pr-5-interrupted-answers-are-kept-2026-10-13)). The product owner made the decision ("the text already
   shown is kept"). `ask-session.ts` now writes an `interrupted` outcome
   (`{ kind: "interrupted", phase: "answer", cause }`) holding the text that was
   on screen. Not verified live.

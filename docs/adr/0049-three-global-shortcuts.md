@@ -4,7 +4,7 @@
   Not verified in the running app.
 - **Date:** 2026-10-16
 - **Amends:** [ADR-0009](0009-emergency-erase-dropped-for-now.md) (the shortcut count and list). It
-  also retires the keyboard-move and click-through shortcuts recorded in `docs/progress.md`'s Phase 3
+  also retires the keyboard-move and click-through shortcuts recorded in [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-3--shortcuts-and-click-through)'s Phase 3
   entry.
 
 ## Context

@@ -23,7 +23,7 @@ settings only (`apps/desktop/src/main/index.ts:331-341`,
 answered with Qwen locally, still failed its digest with "No Gemini API key".
 
 **3. The `--vad` change is measured and recorded.** PR #59, ADR-0016,
-`docs/learning/2026-09-22-silero-vad-gate.md`, and a `progress.md` entry.
+`docs/learning/2026-09-22-silero-vad-gate.md`, and a [progress-log entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#silero-vad-gate-against-invented-thank-you-2026-09-22).
 Measured: 0 of 8 synthetic non-speech clips invented text (6 did before), and a
 real call went from 66% to 2% invented "Thank you." on the microphone. Not
 measured: FP/min against a timed typing fixture, and end-of-speech latency.

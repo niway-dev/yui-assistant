@@ -7,7 +7,7 @@ export type PermissionStatuses = Partial<Record<PermissionKind, PermissionState>
  * The real OS status of the two permissions the wizard asks for, never an
  * assumption. Re-checked on window focus because the grant happens in System
  * Settings, outside this window, and macOS/Electron expose no "permission
- * changed" event (`docs/progress.md`, Phase 4). The wizard owns this hook (not
+ * changed" event (Phase 4 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status). The wizard owns this hook (not
  * the readiness list) so the rail and the footer note read the same answer
  * the Get ready stage shows.
  *

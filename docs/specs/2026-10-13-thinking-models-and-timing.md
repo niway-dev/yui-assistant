@@ -1,7 +1,7 @@
 # Thinking models and timing: effort, model chains, time budgets, usage and caching
 
-- **Status:** partly built. PRs 1, 2, 3, 5 and 6 are built (`docs/progress.md`, "Thinking models,
-  PR 1" to "PR 6": Gemini chain and effort, thought signatures, billed-total usage, key tests,
+- **Status:** partly built. PRs 1, 2, 3, 5 and 6 are built (archived progress entries "Thinking models,
+  [PR 1](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#thinking-models-pr-1-gemini-chain-override-rule-effort-high-2026-10-13)" to "[PR 6](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#thinking-models-pr-6-spending-caps-and-exhausted-quota-are-not-retried-2026-10-13)": Gemini chain and effort, thought signatures, billed-total usage, key tests,
   spending caps not retried). **Not built:** PR 4 (the `REQUEST_TIMING` table and per-kind
   effort and time budgets, ADR-0040, still proposed; `REQUEST_TIMING` is absent from the code) and
   PR 7 (live tuning). Original status: proposed (design only, no code). Written against

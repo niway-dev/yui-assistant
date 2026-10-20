@@ -1,6 +1,6 @@
 # ADR 0033 — An Ask has exactly one terminal event, sent by main after the record is written
 
-- **Status:** accepted; implemented (answer-stream reliability PRs, see `docs/progress.md`).
+- **Status:** accepted; implemented (answer-stream reliability PRs, see [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#answer-stream-reliability-pr-3-main-terminal-discipline-2026-10-13)).
   Not verified live. The "On `origin/main`" description in Context is the pre-change state (337c062).
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-answer-stream-reliability.md` (items D5, D6, D7).

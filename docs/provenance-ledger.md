@@ -31,7 +31,7 @@ before the first external binary release — see the attestation at the bottom.
   **2,393,232,672 bytes**, SHA-256
   `e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5`.
   Both match Hugging Face's linked size/ETag. Recorded in `llm-catalog.json`;
-  not bundled. Runtime verification is recorded in `docs/progress.md`.
+  not bundled. Runtime verification is recorded in the [archived local-setup entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#usable-local-setup--whisper-and-phi-35-reasoning).
 
 ## Silero VAD gate (2026-09-22, `feat/silero-vad-gate`)
 

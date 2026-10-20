@@ -80,7 +80,7 @@ openai".
 ## Amendment (2026-10-16): the default model is `gpt-6.1-sol`
 
 Decision 2 above names `gpt-6-sol`. Since 2026-10-13 (commit `88667bf`, recorded
-in `docs/progress.md` as an owner answer) the code default is `gpt-6.1-sol`,
+in [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#thinking-models-pr-1-gemini-chain-override-rule-effort-high-2026-10-13) as an owner answer) the code default is `gpt-6.1-sol`,
 with `gpt-6-luna` still the fallback: `DEFAULT_OPENAI_MODEL_ID` and
 `OPENAI_FALLBACK_MODEL_IDS` in `packages/overlay-core/src/reasoning-selection.ts`.
 The rest of the decision is unchanged. A live Test of `gpt-6.1-sol` has not been

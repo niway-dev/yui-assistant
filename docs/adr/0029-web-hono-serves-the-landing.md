@@ -8,7 +8,7 @@
 
 ## Context
 
-Yui's public landing site (10 sections, EN/ES, prerendered — see `docs/progress.md`'s
+Yui's public landing site (10 sections, EN/ES, prerendered — see [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#yui-landing-site-appsweb-10-sections-enes-prerendered-2026-10-01)'s
 2026-10-01 entry) was built as a brand-new app, `apps/web`: a fully static TanStack Start site
 with no server data, no auth and no oRPC, deployed as its own Cloudflare Workers static-assets
 site alongside `apps/web-hono` (the template's DDD + Hexagonal Client-Server Hono pattern — auth,
@@ -48,7 +48,7 @@ database/Cloudflare-env work the owner mentioned is out of scope here (see Non-g
 - Modifying any package under `packages/` beyond the `landing.*` i18n keys, which already existed
   from the original `apps/web` build and needed no change.
 - Deploying the merged app, picking a real `SITE_URL`, or shipping a real `DOWNLOAD_URL` — both
-  remain the placeholders `apps/web` shipped with (`docs/progress.md`).
+  remain the placeholders `apps/web` shipped with ([`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#yui-landing-site-appsweb-10-sections-enes-prerendered-2026-10-01)).
 
 ## Alternatives rejected
 
@@ -83,7 +83,7 @@ dev:web` is removed from the root `package.json`; `bun run dev:web-hono` now als
   Fontsource packages) and its `test`/`check-types` scripts; `apps/web-hono` now has its own
   Vitest suite (the locale-routing unit tests and the landing-page smoke test), where before it
   had none.
-- `docs/progress.md`'s landing entry, this repository's `CLAUDE.md`, and `docs/adr/0003`'s status
+- [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#yui-landing-site-moves-into-appsweb-hono-appsweb-deleted-2026-10-01)'s landing entry, this repository's `CLAUDE.md`, and `docs/adr/0003`'s status
   line are updated to say `apps/web-hono` is no longer inert and now hosts the landing.
 
 ## Non-goals

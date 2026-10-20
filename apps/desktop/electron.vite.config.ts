@@ -31,7 +31,7 @@ import react from "@vitejs/plugin-react";
 // `import` condition correctly — sidestepping the CJS/ESM boundary entirely,
 // the same fix the reference doc's own "no longer a CommonJS problem" framing
 // assumed would already be true and this build's own output proved was not,
-// empirically, until this line existed. See `docs/progress.md`'s Phase 8 entry.
+// empirically, until this line existed. See the Phase 8 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#the-headline-finding-tanstackai-is-esm-only-and-this-apps-main-process-is-commonjs
 // The adapters ship the same import-only `exports` map, so every `@tanstack/ai*`
 // package the main process imports must be listed here: unit tests run under
 // Vitest's ESM loader and pass either way, and only `bun run dev` / a packaged

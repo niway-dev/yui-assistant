@@ -6,8 +6,10 @@ two unrelated products:
 - **`apps/desktop`** — the active build: a clean-room desktop overlay (a memory assistant for live
   conversations), specified in `docs/execution-plan.md` and its ADRs. Electron, pinned exactly to
   `44.1.1`, Kaipu Record shape (`src/main` / `src/preload` / `src/renderer` / `src/shared`).
-  **Read `docs/progress.md` before touching this app** — it is the single source of truth for what
-  phase the build is in and what already exists.
+  Before touching this app, read the `desktop/flow/` page for the stage you change, the ADRs it
+  cites and any open plan in `docs/plans/`. The old progress log was removed on 2026-10-20
+  ([last version](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md));
+  a PR records the checks it ran and what was "not verified live" in its own body.
 - **`apps/web-hono`** (TanStack Start) + **`apps/server-hono`** (Hono + oRPC API) — the web
   product's home, served as one app on `askyui.app` (`docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md`).
   `apps/web-hono` serves Yui's public landing site (`/`, `/en`, `/es`, `/features`, prerendered

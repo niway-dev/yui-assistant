@@ -1,7 +1,7 @@
 # ADR 0056 — Sign-in email through Resend on the shared Niway sender
 
 - **Status:** accepted; implemented on `feat/resend-sign-in-email`. No real email has been sent yet
-  (see "Not proven" in `docs/progress.md`); not deployed.
+  (see "Not proven" in [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#sign-in-email-through-resend-2026-10-19)); not deployed.
 - **Date:** 2026-10-19
 - **Relates to:** [ADR-0046](0046-website-accounts-on-better-auth-and-neon.md) (the magic-link
   port, and the "console only" consequence this ADR closes),

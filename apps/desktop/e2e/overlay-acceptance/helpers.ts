@@ -312,7 +312,7 @@ export interface SanityCheckResult {
  * look identical, from inside steps 2/3 alone, to content protection working
  * — a false positive. This launches exactly such a window (unrelated to any
  * overlay code, own colour never reused elsewhere) and fails loudly, with a
- * saved PNG, if it is not found — see `docs/progress.md`'s Phase 2 entry and
+ * saved PNG, if it is not found — see the Phase 2 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk) and
  * `apps/desktop/docs/overlay-acceptance-checklist.md` for what this
  * uncovered in the environment this suite was first run in.
  */

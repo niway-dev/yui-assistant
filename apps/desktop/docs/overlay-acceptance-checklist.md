@@ -30,7 +30,7 @@ is required, not optional" below for why that distinction matters here.
 This checklist's "Steps" section below is OS-agnostic in structure, but the
 actual verification **has not been run on Windows or Linux** — this
 repository is built from a macOS-only development environment (see
-`docs/progress.md`'s environment-constraint note, recorded since Phase 0).
+the [environment-constraint note](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#environment-constraint-recorded-once-applies-to-every-phase-from-here), recorded since Phase 0).
 Do not treat a green macOS run as evidence for other platforms.
 `platform-overlay-actions.ts`'s Windows/Linux call lists are unit-tested for
 correctness of _which Electron calls get made_, which is different from
@@ -134,7 +134,7 @@ results before asserting anything**, via two preflight checks in its
   `hide()`/`showInactive()` behaviour is actually correct.
 
 **Why a manual checklist is required, not optional:** this repository's own
-first real run of this suite (recorded in `docs/progress.md`'s Phase 2 entry)
+first real run of this suite (recorded in the [archived Phase 2 entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk))
 hit exactly the second and third conditions above — inside the automated
 agent environment that built this phase, Electron windows render correctly
 via CDP (Playwright's own screenshot of the window's content) but never reach

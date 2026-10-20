@@ -14,7 +14,7 @@
 > renderer split, and the Ask-cutoff broker) and the pull request that follows it (the
 > shortcut set, the accelerator adapter, display recovery, the e2e follow-through and the
 > records). What was built, every gate's real numbers, and every gap left open are in
-> `docs/progress.md`, "Phase 11 — Detached panel window" — including the two things this
+> the [archived "Phase 11 — Detached panel window" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-11--detached-panel-window) — including the two things this
 > spec asked for that are **not** proven on this machine: the pixel-level
 > content-protection steps still self-skip, and the display-disconnect recovery is
 > unit-tested only, never exercised against real hardware.

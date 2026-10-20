@@ -1,11 +1,11 @@
 # Yui website — Home and Features implementation brief
 
 > **Home superseded in part (2026-10-18).** Home was rebuilt to "Web 1 Home v2" with pricing, and
-> `SITE_URL` is now `https://askyui.app` (`docs/progress.md`, "Public site: Home v2, pricing and the
-> askyui.app domain"). The no-verified-download CTA rules, the selector contract and Features stand.
+> `SITE_URL` is now `https://askyui.app` ([archived "Public site: Home v2, pricing and the
+> askyui.app domain" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#public-site-home-v2-pricing-and-the-askyuiapp-domain-2026-10-18)). The no-verified-download CTA rules, the selector contract and Features stand.
 
 > **Implemented (checked 2026-10-16).** Home and Features shipped in `apps/web-hono`
-> (`docs/progress.md`, "Public site: focused Home and a Features page", 2026-10-15), under
+> ([archived "Public site: focused Home and a Features page" entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#public-site-focused-home-and-a-features-page-2026-10-15), 2026-10-15), under
 > ADR-0029. The status line below ("not implemented") is stale; read this as the design record.
 
 **Date:** 2026-10-15  
@@ -143,7 +143,9 @@ The files below were inspected in this conversation unless marked carried over. 
 | Local image compatibility                                          | `apps/desktop/src/main/reasoning/local-provider.ts`, image rejection branch                          | Never promise local vision for text-only models                                                                                     |
 | Profile/session storage                                            | `profile.ts`; session-store usage in `apps/desktop/src/main/ipc/session.ipc.ts`                      | Local files do not imply that cloud requests keep content on-device                                                                 |
 | Capture protection                                                 | `apps/desktop/src/main/overlay/content-protection-gate.ts`                                           | Gate enables protection; real sharing-tool effectiveness needs separate proof                                                       |
-| Session controls and review UI                                     | Carried over from the previous feature inventory and `docs/progress.md`                              | Recheck current start/pause/resume, saved-session and checklist UI before release; do not infer a usable feature from a type alone  |
+| Session controls and review UI                                     | Carried over from the previous feature inventory and the [progress log][pl]                          | Recheck current start/pause/resume, saved-session and checklist UI before release; do not infer a usable feature from a type alone  |
+
+[pl]: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md
 
 ### Claims to omit or qualify
 

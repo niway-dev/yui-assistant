@@ -5,8 +5,8 @@ import type { SystemAudioStrategy } from "@shared/types";
  * has for system/call audio — verified directly against Electron's own docs
  * (`electronjs.org`, pinned to the `v44.1.1` tag), never assumed and never
  * modelled on `cheating-daddy-cris`'s bundled `SystemAudioDump` binary (out
- * of bounds per ADR-0002 rule 5). See `docs/progress.md`'s Phase 4 entry and
- * its 2026-09-04 addendum for the full evidence; the short version:
+ * of bounds per ADR-0002 rule 5). See the Phase 4 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status) and
+ * its 2026-09-04 addendum (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#addendum-permissions-audit-2026-09-04--the-third-macos-permission-dev-mode-tcc-attribution-and-what-changed) for the full evidence; the short version:
  *
  * - **macOS (`desktop-capturer-legacy`)**: `desktopCapturer.getSources()` +
  *   the legacy `navigator.mediaDevices.getUserMedia({ audio: { mandatory: {
@@ -61,7 +61,7 @@ export function resolveSystemAudioStrategy(platform: NodeJS.Platform): SystemAud
  * requests and shows. Verified by a separate-process probe on macOS 26.5.1 /
  * Electron 44.1.1: same identity, same grants — CoreAudio Tap → refused;
  * feature disabled → live `System Audio` loopback track, RMS 0.20 with speech
- * playing (`docs/progress.md`, Phase 4 addendum 2026-09-04).
+ * playing (Phase 4 addendum 2026-09-04: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#addendum-permissions-audit-2026-09-04--the-third-macos-permission-dev-mode-tcc-attribution-and-what-changed).
  */
 export function resolveDisabledChromiumFeatures(platform: NodeJS.Platform): readonly string[] {
   if (platform === "darwin") return ["MacCatapLoopbackAudioForScreenShare"];

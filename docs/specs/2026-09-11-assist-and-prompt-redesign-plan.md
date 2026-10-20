@@ -40,7 +40,7 @@ separate branches; both rebase on block 1.
 ## Execution rules for every block
 
 1. Branch from `main`: `feat/assist-block-<n>`. One PR per block, stacked on the previous when needed.
-2. Each task in a plan ends with green targeted tests and a commit; the block ends with `bun run build --filter='@invisible-assistant/*' && bun run verify` at exit 0 and a `docs/progress.md` entry.
+2. Each task in a plan ends with green targeted tests and a commit; the block ends with `bun run build --filter='@invisible-assistant/*' && bun run verify` at exit 0, recorded in the PR body.
 3. An implementer that finds a plan step contradicted by the code stops and reports the contradiction with file and line; it does not improvise a different design.
 4. Prompt texts in the spec are verbatim contracts; a change to any of them is a spec change first.
 5. No live provider calls from automated tests. Live trials follow the test plan and are recorded by hand.

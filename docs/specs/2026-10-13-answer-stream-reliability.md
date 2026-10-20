@@ -1,7 +1,7 @@
 # Answer stream reliability — design spec
 
 - **Status:** implemented on `main` (2026-10-13), PRs 1-8 of the plan, recorded in
-  `docs/progress.md` under "Answer stream reliability, PR 1" to "PR 8". **Not verified live:**
+  the archived progress log under "Answer stream reliability, [PR 1](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#answer-stream-reliability-pr-1-abort-reaches-the-network-2026-10-13)" to "[PR 8](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#answer-stream-reliability-pr-8-render-cost-of-a-streamed-answer-2026-10-13)". **Not verified live:**
   the progress entries record tests and gates, not a manual session. ADRs 0032, 0033 and 0034
   are the decisions this created. The body below is the original design (written as "proposed,
   no code changed"). Original status: proposed, awaiting the product owner.

@@ -72,7 +72,7 @@ export function platformOverlayActions(
   // exclusion there is compositor-dependent and outside what this app can
   // control. `setAlwaysOnTop` and `setVisibleOnAllWorkspaces` (macOS/Linux
   // per Electron's docs) are applied as the best available parity, and the
-  // gap is recorded in `docs/progress.md` and the manual acceptance
+  // gap is recorded in the Phase 2 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk) and the manual acceptance
   // checklist rather than silently assumed to work.
   return [
     { call: "setAlwaysOnTop", args: [true] },

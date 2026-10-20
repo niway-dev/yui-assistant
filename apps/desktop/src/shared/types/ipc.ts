@@ -98,7 +98,7 @@ export const IPC_CHANNELS = {
    * Reads a screenshot PNG referenced by a `screen` event's `imageRef` and
    * returns it as a `data:` URL for `<img src>` — a transient, in-memory
    * convenience for display only. This never touches the event log, which
-   * only ever stores the relative path (`docs/progress.md`'s Phase 7 entry).
+   * only ever stores the relative path (Phase 7 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-7--the-live-session-thread).
    */
   threadGetScreenshot: "thread:get-screenshot",
   /**
@@ -169,8 +169,8 @@ export const IPC_CHANNELS = {
    * single, fixed placeholder event log with a real, closeable per-session
    * folder — `session:start`/`session:close` are this build's own honest
    * "start/close a session" trigger (an explicit UI action: Home's Start
-   * button and the session widget's Stop; see `docs/progress.md`'s Phase 9
-   * entry for the reasoning).
+   * button and the session widget's Stop; see the Phase 9
+   * entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-9--persistence-and-the-post-session-loop) for the reasoning).
    */
   sessionGetCurrent: "session:get-current",
   sessionStart: "session:start",

@@ -46,7 +46,7 @@ export const SESSION_DIGEST_FILENAME = "digest.md";
  * deliberately *not* folded into `failed`'s attempt-cap accounting, since it
  * is an instant, no-cost, no-network decision that will refuse identically
  * on every retry until Phase 11 exists; see `digest.ts`'s own doc comment
- * and `docs/progress.md`'s Phase 9 entry for the full reasoning. `failed`:
+ * and the Phase 9 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-9--persistence-and-the-post-session-loop) for the full reasoning. `failed`:
  * the attempt cap (D24: 3) was reached on a genuine (non-refusal) error —
  * terminal for the automatic resume path, but not for a manual retry
  * (`SessionManager.generateDigest`, D24's own "Generate summary" button).

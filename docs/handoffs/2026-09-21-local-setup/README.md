@@ -55,7 +55,7 @@ installers again in the next session:
 ## Existing durable references
 
 - [Desktop README](../../../apps/desktop/README.md) — operational setup and first use.
-- [Progress](../../progress.md) — final section, "Usable local setup".
+- [Progress (archived)](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#usable-local-setup--whisper-and-phi-35-reasoning) — final section, "Usable local setup".
 - [ADR-0012](../../adr/0012-local-runtime-binaries.md) — existing artifact policy.
 - [ADR-0014](../../adr/0014-request-owned-local-reasoning.md) — decisions introduced
   by this implementation; owner acceptance is not established by preserving the files.

@@ -10,7 +10,7 @@
 Phase 2's product owner verified content protection works exactly as
 intended — real screen shares and screen recordings do not show the overlay,
 confirmed on real hardware with a real Google Meet call and a phone photo of
-the physical laptop screen (`docs/progress.md`'s Phase 2 entry has the
+the physical laptop screen ([`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#human-verification-2026-09-03)'s Phase 2 entry has the
 evidence). Immediately afterward, a real, legitimate friction surfaced: the
 overlay's whole value is that it never appears in a capture, but that means
 its owner _also_ cannot screenshot or screen-record it themselves — for a

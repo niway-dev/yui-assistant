@@ -29,7 +29,7 @@
  * 3. Read `cachedContentTokenCount` off the *second* call's `usageMetadata`
  *    in each pair (the first call has nothing to have cached yet) and print
  *    both results plainly, so a human can copy them straight into
- *    `docs/progress.md` and this ADR's own status line — this test
+ *    the pull request body and this ADR's own status line — this test
  *    deliberately does not assert a pass/fail on the cached count itself,
  *    since the whole point of ADR-0007 is that the answer is not assumed in
  *    either direction; only that both real calls succeeded and returned
@@ -76,7 +76,7 @@ describe.skipIf(!apiKey)(
         config: { systemInstruction: stablePrefix },
       });
 
-      // This IS the deliverable: a human reads this output and records it in docs/progress.md and ADR-0007.
+      // This IS the deliverable: a human reads this output and records it in the PR body and ADR-0007.
       console.log(
         "[ADR-0007] systemInstruction placement — first call usageMetadata:",
         first.usageMetadata,

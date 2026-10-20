@@ -1,6 +1,6 @@
 # ADR 0034 — The provider stream says which model answered, and how it ended
 
-- **Status:** accepted; implemented (answer-stream reliability PRs, see `docs/progress.md`).
+- **Status:** accepted; implemented (answer-stream reliability PRs, see [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#answer-stream-reliability-pr-4-the-provider-streams-terminal-contract-2026-10-13)).
   Not verified live. The "currently" wording in Context is the pre-change state (337c062).
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-answer-stream-reliability.md` (items D1, D2, D3, D8).

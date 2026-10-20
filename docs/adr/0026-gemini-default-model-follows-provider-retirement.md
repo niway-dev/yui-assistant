@@ -234,8 +234,8 @@ emits any text.
   intended.
 - Historical records that quote `gemini-2.5-flash` stay as written: for example
   the cost figure measured on it in the observability spec, and in
-  `docs/progress.md`. They describe what was true when they were measured.
-  `docs/progress.md`'s description of `reasoning-selection.ts` now names both
+  [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md). They describe what was true when they were measured.
+  [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md)'s description of `reasoning-selection.ts` now names both
   values and the date of the change.
 
 ## Non-goals

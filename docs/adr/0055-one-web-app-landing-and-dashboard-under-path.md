@@ -43,7 +43,7 @@ Astro app. On 2026-10-18/19 the owner chose to keep one TanStack Start app, `app
 ## Consequences
 
 - The landing still ships the React runtime. PR #182 measured about 209 kB gzip on Home against
-  2.3 kB in Astro. Accepted for now: the lab LCP is about 0.63 s (`docs/progress.md`).
+  2.3 kB in Astro. Accepted for now: the lab LCP is about 0.63 s ([`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#public-site-focused-home-and-a-features-page-2026-10-15)).
 - `/dashboard/*` first paints after the JavaScript loads, because `ssr: false` skips server
   rendering. Acceptable for a signed-in tool behind a login.
 - `/account` and the template's `/auth/*` and `/todos` pages keep working; `/auth/*` and `/todos`

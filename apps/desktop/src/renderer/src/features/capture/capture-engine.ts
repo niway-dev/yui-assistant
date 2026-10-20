@@ -1344,7 +1344,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
     // A grant/revoke made outside this window (System Settings) never notifies
     // this app on its own — Electron/macOS expose no such event
-    // (`docs/progress.md`'s Phase 4 entry), so the binding re-checks on window
+    // (Phase 4 entry: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-4--permissions-capture-and-honest-status), so the binding re-checks on window
     // refocus. The system-audio strategy is read here too: it is the
     // `supported` input to `captureState`, and both were fetched together by
     // the hook this engine replaces.

@@ -161,7 +161,7 @@ source directory.
 ## Protected overlay foundation (Phase 2)
 
 The app's one window is now the protected overlay itself (`src/main/overlay/`), not a plain
-shell with an overlay bolted on beside it — see `docs/progress.md`'s Phase 2 entry for why.
+shell with an overlay bolted on beside it — see the [archived Phase 2 entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk) for why.
 `setContentProtection(true)` runs immediately after construction; per-platform supporting calls
 (always-on-top, all-workspaces, skip-taskbar/hidden-in-Mission-Control) are applied from
 `platform-overlay-actions.ts`. Hide/restore always uses `showInactive()`, never `show()`/`focus()`.
@@ -186,9 +186,9 @@ they are granted, and self-skips elsewhere. The reusable version of all this (TC
 decision, probe method) is `general-knowledge/desktop/permissions-and-onboarding.md`.
 
 Audio capture, the live session thread and reasoning have since been implemented.
-See `docs/progress.md` for the current state; this section describes the overlay foundation.
+See the `desktop/flow/` pages in `apps/documentation` for the current state; this section describes the overlay foundation.
 
-**Read `docs/progress.md`'s Phase 2 entry and
+**Read the [archived Phase 2 entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#phase-2--protected-overlay--highest-risk) and
 [`docs/overlay-acceptance-checklist.md`](docs/overlay-acceptance-checklist.md) before trusting a
 green `test:e2e:overlay` run** — the suite runs two preflight sanity checks before asserting
 anything, because some automated execution environments can create and paint Electron windows
