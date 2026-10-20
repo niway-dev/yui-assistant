@@ -1,0 +1,14 @@
+apps/desktop/scripts/bench-stt.test.ts
+apps/desktop/scripts/local-setup-disk.test.ts
+apps/desktop/src/main/account/simulated-account-adapter.test.ts
+apps/desktop/src/main/ai/anthropic-provider.test.ts
+apps/desktop/src/main/ai/ask-deadlines.test.ts
+apps/desktop/src/main/ai/ask-session.test.ts
+apps/desktop/src/main/ai/chat-provider.test.ts
+apps/desktop/src/main/ai/credentials-store.test.ts
+apps/desktop/src/main/ai/evidence-store.test.ts
+apps/desktop/src/main/ai/gemini-provider.test.ts
+apps/desktop/src/main/ai/gemini-text-adapter.test.ts
+apps/desktop/src/main/ai/openai-provider.test.ts
+apps/desktop/src/main/ai/prompt-caching-verification.test.ts
+apps/desktop/src/main/ai/provider-stream.test.ts
