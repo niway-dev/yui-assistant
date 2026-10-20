@@ -1,0 +1,83 @@
+---
+title: Release and deploy
+description: How the desktop app is versioned, signed and published, and how askyui.app reaches Cloudflare, as main has it today.
+lastVerified: 2026-10-19
+tags: [ci, desktop, web, api]
+---
+
+## What it does
+
+There are two release paths.
+
+1. **The desktop app.**
+   - **Trigger:** a `desktop-v*` tag starts `release-desktop.yml`.
+   - **Steps:** it verifies the tagged commit, then builds the arm64 app, signs it with the
+     Developer ID and notarizes it.
+   - **Output:** it attaches the DMG to a GitHub Release. It uploads to R2 only when the variable
+     `PUBLISH_UPDATES` is `true`: the update feed goes to `updates/` and the installers to
+     `download/`.
+2. **The web app and the API.**
+   - **Trigger:** a push to the `production` branch runs `deploy-production.yml`.
+   - **Steps:** `verify`, then it builds the web app and deploys both Workers with Wrangler.
+
+**Status:** nothing has been released or deployed.
+
+- **Signing secrets:** without them, the desktop workflow fails on purpose.
+- **release-please:** paused.
+- **askyui.app:** no domain is declared in any `wrangler.jsonc`.
+
+**Planned, not built:** PR #192 (ADR-0057, on that branch) replaces both paths with release-please
+units `desktop` and `web-api`.
+
+## Where it lives
+
+| Part                                    | Path                                                                                                  |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Release PRs (paused, manual run only)   | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json` |
+| The release gate on the release PR      | `.github/workflows/release-candidate.yml`                                                             |
+| Desktop build, sign, notarize, publish  | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                          |
+| Desktop suite on `main` and tags        | `.github/workflows/ci-desktop.yml`                                                                    |
+| Web and API deploy                      | `.github/workflows/deploy-production.yml`, `apps/*/wrangler.jsonc`                                    |
+| PR checks (mostly off, to save minutes) | `.github/workflows/pr-validation.yml` (manual), `pr-integration.yml` (gated by a variable)            |
+| Cache deletion when a PR closes         | `.github/workflows/cache-cleanup.yml`                                                                 |
+| The local gate                          | `bun run verify` (root `package.json`), run by the lefthook pre-push hook                             |
+
+## How it works
+
+1. **Verification is local first.** The pre-push hook runs `bun run verify`. CI runs it again only
+   where a mistake is expensive: before signing a desktop build, and before deploying.
+2. **The desktop release.**
+   - release-please would open a release PR that bumps `apps/desktop/package.json`.
+   - Labelling that PR `verify` runs the candidate gate.
+   - Merging it tags `desktop-v<version>`, and the tag runs `release-desktop.yml`.
+3. **Secrets.**
+   - **Where:** the desktop's signing secrets and the deploy's Cloudflare and database secrets live
+     in the GitHub Environment `production`.
+   - **`MAIN_VITE_WEB_URL`:** an Actions variable. The desktop build refuses to start without it.
+
+## Why it is this way
+
+| Decision                                          | ADR / spec                                                                                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| CI tiers                                          | [ADR-0020](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md)       |
+| Local-first verification, a cloud gate at release | [ADR-0021](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0021-local-first-verification-with-cloud-release-gates.md) |
+| Engines ship inside the signed app; arm64 only    | [ADR-0024](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0024-engines-ship-inside-the-app.md)                       |
+| How a binary is distributed                       | [Spec 2026-09-16](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-09-16-runtime-binary-distribution-design.md) |
+
+## Gotchas
+
+- **release-please fails on its last step** while the repository setting "Allow GitHub Actions to
+  create and approve pull requests" is off. It computes the version and pushes the branch, then
+  `POST /pulls` is refused. In September it failed 36 times on `main` with nobody noticing.
+- **A tag pushed by `GITHUB_TOKEN` starts no other workflow.** A release-please tag therefore cannot
+  trigger `release-desktop.yml` by itself. #192 calls it with `workflow_call` instead.
+- **The `main release` ruleset requires the check "Release candidate verified".** Deleting
+  `release-candidate.yml` without editing the ruleset blocks every merge into `main`.
+- **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not the local paths from
+  `.env.signing`.
+- **A packaged desktop build without `MAIN_VITE_WEB_URL`** starts, but cannot sign in. The workflow
+  refuses to build it (#204).
+
+## Not verified live
+
+- Every step after `verify` in both workflows. No signed build or production deploy has run.

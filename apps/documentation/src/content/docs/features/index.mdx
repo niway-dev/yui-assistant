@@ -1,0 +1,36 @@
+---
+title: Features
+description: One page per feature, describing what is on main today and where its code lives.
+---
+
+import FeatureIndex from "../../../components/FeatureIndex.astro";
+
+A feature doc says how one feature works **today**, end to end, and where its code lives. Read it
+before changing the feature, then read only the paths its "Where it lives" table names. It is
+rewritten whenever the feature changes, so it never grows into a log.
+
+It is one of four kinds of document, each answering a different question:
+
+| Question                                        | Where the answer lives                                     |
+| ----------------------------------------------- | ---------------------------------------------------------- |
+| How does this work today, and where is it?      | The feature doc                                            |
+| Why this and not something else?                | The ADR the feature doc links (`docs/adr/`), never copied  |
+| What was planned before it was built?           | The spec (`docs/specs/`), frozen once designed             |
+| What does the person see, screen by screen?     | The desktop flow pages (`desktop/flow/`), for native ports |
+| What was checked, and what was not, in a change | The PR body                                                |
+
+The list below is generated from the files in this folder. Adding a feature doc is creating the
+file; nobody edits this page to add one.
+
+<FeatureIndex />
+
+## The experiment
+
+Feature docs are on trial. **The trial started on 2026-10-19** with three docs: account and
+sign-in, the local development stack, and release and deploy. It replaces the role
+`docs/progress.md` used to play. It follows the general-knowledge
+[feature-docs playbook](https://github.com/csdev19/general-knowledge/blob/main/conventions/feature-docs-playbook.md),
+which records the rules and how the trial is judged.
+
+**Review on 2026-11-19.** If the docs are kept, an ADR records the decision then. If they get in
+the way, they are deleted, and the playbook records why.

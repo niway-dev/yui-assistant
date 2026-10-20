@@ -1,0 +1,48 @@
+---
+/**
+ * Auto-generated feature index. Renders one LinkCard per doc under
+ * `content/docs/features/`, alphabetically — no manual index maintenance
+ * (adding a feature doc is all it takes; this component picks it up), so two
+ * PRs documenting different features never collide on a shared file.
+ *
+ * Each card shows the doc's `lastVerified` date, and says so when that date is
+ * older than STALE_AFTER_DAYS at build time: a stale doc is visible, not
+ * silently trusted.
+ */
+import { getCollection } from "astro:content";
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+const STALE_AFTER_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function isoDate(value: string | Date | undefined): string | null {
+  if (value === undefined) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+}
+
+function verifiedLine(value: string | Date | undefined): string {
+  const verified = isoDate(value);
+  if (verified === null) return "Never verified.";
+  const days = Math.floor((Date.now() - new Date(verified).getTime()) / DAY_MS);
+  return days > STALE_AFTER_DAYS
+    ? `Verified ${verified}: stale, ${days} days ago.`
+    : `Verified ${verified}.`;
+}
+
+const features = (await getCollection("docs"))
+  .filter((entry) => entry.id.startsWith("features/") && entry.id !== "features/index")
+  .sort((a, b) => a.data.title.localeCompare(b.data.title));
+---
+
+<CardGrid>
+  {
+    features.map((entry) => (
+      <LinkCard
+        title={entry.data.title}
+        href={`/${entry.id}`}
+        description={`${entry.data.description ?? ""} ${verifiedLine(entry.data.lastVerified)}`}
+      />
+    ))
+  }
+</CardGrid>

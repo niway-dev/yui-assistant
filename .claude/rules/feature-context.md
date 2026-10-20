@@ -14,6 +14,10 @@ For `apps/desktop` and `packages/overlay-core` (the overlay product):
 3. Read the ADRs those pages cite. Respect their decisions; if the change contradicts one, say so
    and follow the ADR's reopen condition instead of silently diverging.
 
-For the web product (`apps/web-hono`, `apps/server-hono`) and the shared Hono packages, the
-`feature-docs` skill's `{DOCS_BASE}/features/{feature-name}/` layout applies when such a folder
-exists; none does yet.
+For any feature with a page in `apps/documentation/src/content/docs/features/` (web, API, desktop
+or CI; on trial since 2026-10-19):
+
+1. Read `features/index.mdx` for the list, then the one feature doc that matches.
+2. Read only the paths its "Where it lives" table names, and the ADRs it links.
+3. In the same change, rewrite the sections that moved and set `lastVerified` to today. Follow the
+   `feature-docs` skill's format and its 100-line budget.

@@ -1,0 +1,92 @@
+---
+title: Account and sign-in
+description: Signing in on askyui.app and in the desktop app, through the browser, with no password.
+lastVerified: 2026-10-19
+tags: [web, api, desktop]
+---
+
+## What it does
+
+A person signs in on `/login` with Google (the primary button), GitHub, Apple or a link sent by
+email. There is no password. After signing in, the web goes to `/dashboard`.
+
+The desktop app has no sign-in form. "Continue in your browser" opens `/auth/desktop`. The browser
+hands a single-use code back to the app, and the app exchanges it for a session of its own. Until
+the account is signed in, the desktop shows only the welcome screen. After that comes onboarding,
+then Home.
+
+**Status:** on `main`, not deployed. askyui.app is not live yet (see
+[Release and deploy](/features/release-and-deploy)).
+
+## Where it lives
+
+| Part                                              | Path                                                                                 |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Better Auth config (providers, link, no password) | `packages/infra-auth/src/config/`                                                    |
+| The server's `betterAuth()` call                  | `apps/server-hono/src/lib/auth.ts`                                                   |
+| Account API (plan, Macs)                          | `apps/server-hono/src/modules/account/`, `packages/application`, `packages/infra-db` |
+| Sign-in email (Resend, template)                  | `packages/infra-email/src/`                                                          |
+| Web pages                                         | `apps/web-hono/src/routes/{login,auth.desktop,auth.desktop_.done}.tsx`, `dashboard/` |
+| Web sign-in components and helpers                | `apps/web-hono/src/components/account/`, `apps/web-hono/src/lib/auth/`               |
+| Desktop main process                              | `apps/desktop/src/main/account/`, the `yui` protocol wiring in `src/main/index.ts`   |
+| Desktop screens                                   | `apps/desktop/src/renderer/src/features/account/`, the gate in `app/app.tsx`         |
+
+## How it works
+
+1. **The web.** `/api/auth/*` and `/api/v1/*` on the web origin are proxied to the API Worker. The
+   session cookie therefore belongs to the web origin, and `BETTER_AUTH_URL` is the web origin, not
+   the API's.
+2. **Providers.** A provider is on only when both its id and its secret are set. There is no other
+   switch.
+3. **The emailed link.**
+   - When `RESEND_API_KEY` and `AUTH_EMAIL_FROM` are set, it goes through Resend.
+   - Without them, a local host prints the link to the API console.
+   - Any other host refuses to send.
+4. **The desktop.**
+   - **Start:** main creates a PKCE verifier and state with `@better-auth/electron`, then opens
+     `<web>/auth/desktop?client_id&state&code_challenge`.
+   - **In the browser:** the person signs in, or picks "Continue as". `/auth/desktop/done` then
+     opens `yui://auth/callback#token=…` and shows the same code to copy.
+   - **Exchange:** the app exchanges the code and receives a signed session token. It keeps the
+     token in `userData/account.enc`, encrypted with `safeStorage`. The app then calls the API with
+     `Authorization: Bearer`.
+   - **The renderer** never receives the token.
+5. **Signing out.** Signing out on the desktop ends only the desktop's session. Being offline never
+   signs anyone out; only a 401 does.
+
+## Why it is this way
+
+| Decision                                         | ADR / spec                                                                                                                                    |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Better Auth and Neon for accounts                | [ADR-0046](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0046-website-accounts-on-better-auth-and-neon.md)                |
+| The desktop signs in through the browser         | [ADR-0051](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0051-desktop-account-via-browser-sign-in.md)                     |
+| Every mode needs an account; sign-in comes first | [ADR-0054](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0054-an-account-for-every-mode.md)                               |
+| One web app; the API behind its proxy            | [ADR-0055](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)            |
+| Sign-in email through Resend                     | [ADR-0056](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0056-sign-in-email-through-resend-on-the-shared-niway-sender.md) |
+| No email and password                            | [ADR-0058](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0058-email-and-password-sign-in-is-off.md)                       |
+| `@better-auth/electron` for the desktop          | [ADR-0059](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0059-desktop-sign-in-uses-better-auth-electron.md)               |
+| The desktop flow as designed                     | [Spec 2026-10-19](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-19-desktop-browser-sign-in.md)                  |
+
+What the person sees on the desktop: [Onboarding](/desktop/flow/onboarding).
+
+## Gotchas
+
+- **A development build never receives `yui://`.** The protocol is registered only when the app is
+  packaged, so in development you paste the code from the done page (#204).
+- **The pasted value is the plugin's cookie envelope,** `base64url(JSON{identifier,state})`, not
+  the bare code. A bare code fails with "Code verifier not found" (#200).
+- **`yui-desktop`, `yui` and `/auth/callback` are copied in three places:** `infra-auth`, the web's
+  `lib/auth/desktop-auth.ts` and the desktop's `desktop-auth-constants.ts`. Change all three in one
+  release (#200, #204).
+- **The trusted origin is `yui:/`, with one slash.** In 1.7.11 it trusts every host under the
+  scheme, `yui://other` included. `desktop-auth.test.ts` pins this, and the hub playbook expects
+  the opposite (#205).
+- **The `verification` table must stay in `authSchema`.** Since 1.7, every auth request fails
+  without it (#199).
+- **Locally, `BETTER_AUTH_URL` and `CORS_ORIGIN` are `http://localhost:3001`, with the scheme.**
+  Otherwise OAuth redirects land on the API (#190).
+
+## Not verified live
+
+- The deep link in a packaged build: no signed build exists yet.
+- Resend delivery and Google sign-in from a deployed host.
