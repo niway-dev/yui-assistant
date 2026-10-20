@@ -118,7 +118,7 @@ export interface WidgetProps {
    * The rail has no strip to spare, so it says it in a chip. Whether a screen
    * share can see the rail is not a prop: the rail reads it from
    * `useCaptureVisibility`, the one copy of what main applied, and shows it in
-   * the share indicator plus a violet edge while visible (ADR-0063).
+   * the share indicator plus a violet edge while visible (ADR-0065).
    */
   exposure?: { clickThrough: boolean };
   /**
@@ -770,7 +770,7 @@ export function Widget(props: WidgetProps) {
   const SlimToggleIcon = props.side === "right" ? ChevronsRight : ChevronsLeft;
   return (
     <div {...rootProps}>
-      {/* The Live Session v2 "visible" strip: only while visible (ADR-0063). */}
+      {/* The Live Session v2 "visible" strip: only while visible (ADR-0065). */}
       <ShareVisibleStrip surface="rail" />
       <div className={styles.header}>
         <DragHandle />

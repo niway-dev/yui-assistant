@@ -17,7 +17,7 @@ export type ShareVisibilityVariant = "corner" | "pill" | "slim" | "line";
 
 /**
  * The always-present answer to "can the people I'm sharing my screen with see
- * Yui?" (`docs/adr/0063-visible-in-screen-share-is-a-product-mode.md`).
+ * Yui?" (`docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`).
  *
  * Both states always render — never only the exposed one — so the absence of
  * a warning is never what tells the user they are hidden. Hidden is calm (a

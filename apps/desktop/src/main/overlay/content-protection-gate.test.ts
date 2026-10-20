@@ -61,7 +61,7 @@ describe("shouldEnableContentProtection", () => {
 });
 
 /**
- * The gate feeds the share indicator's truthfulness (ADR-0063): the dev
+ * The gate feeds the share indicator's truthfulness (ADR-0065): the dev
  * control build must report it cannot hide, so the indicator says "Visible"
  * in it instead of a "Hidden" the windows do not honour.
  */

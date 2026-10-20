@@ -19,7 +19,7 @@ import { SessionProvider } from "./features/session/session-context";
  * shortcut bindings/status are all read before the first paint. Settings: so
  * fetching them afterwards would not flash the wrong language and palette.
  * Capture visibility and click-through: so their "this is the current state
- * right now" indicators (docs/adr/0063-visible-in-screen-share-is-a-product-mode.md,
+ * right now" indicators (docs/adr/0065-visible-in-screen-share-is-a-product-mode.md,
  * docs/execution-plan.md Phase 3) can never render the wrong state for even
  * one frame. Shortcuts: so the editor doesn't flash "unregistered" for every
  * action while its first fetch is in flight. Platform: so `formatAccelerator`

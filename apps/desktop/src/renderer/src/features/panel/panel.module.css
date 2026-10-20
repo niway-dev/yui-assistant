@@ -27,7 +27,7 @@
 }
 
 /*
- * The two materials (ADR-0063, the Live Session v2 design): ghost glass while
+ * The two materials (ADR-0065, the Live Session v2 design): ghost glass while
  * hidden from screen share, solid with a violet border while visible — the
  * panel is in the share, and its border is the one thing that says so without
  * taking room from the content. The header's chip says it in words in both

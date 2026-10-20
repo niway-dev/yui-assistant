@@ -914,7 +914,7 @@ async function bootstrap(): Promise<void> {
   // is app-wide, so it must never leave one window exposed while the others
   // stay protected — and the status every indicator renders is derived from
   // all of them plus whether this build and platform can protect at all
-  // (ADR-0063).
+  // (ADR-0065).
   registerOverlayIpc({
     session: overlay,
     protectedWindows: [mainWindow, overlay, panel, railPopover],

@@ -80,7 +80,7 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
 }
 
 /**
- * docs/adr/0063-visible-in-screen-share-is-a-product-mode.md: the main
+ * docs/adr/0065-visible-in-screen-share-is-a-product-mode.md: the main
  * window's top-right share chip is always there and always says one of the two states.
  * `main.tsx` fetches the real status before the first paint specifically so
  * there is no frame where it says "hidden" while the window is visible — a

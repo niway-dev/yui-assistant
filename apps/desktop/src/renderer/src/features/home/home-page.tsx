@@ -104,7 +104,7 @@ export function HomePage({
   const { sessions } = useSessionHistory();
   const { start, error } = useSession();
   const { captureVisible, canHide, setCaptureVisible } = useCaptureVisibility();
-  // Open while Home asks whether to start a call that is visible in screen share (ADR-0063).
+  // Open while Home asks whether to start a call that is visible in screen share (ADR-0065).
   const [confirmingVisibleStart, setConfirmingVisibleStart] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const draft = useSessionDraft();
@@ -293,7 +293,7 @@ export function HomePage({
 
   // Every Start — the button, Quick call, ⌘⏎ — comes through here. While
   // "Visible in screen share" is on, the call would show in the user's share
-  // from its first second, so Home asks first (ADR-0063); hidden, it starts at
+  // from its first second, so Home asks first (ADR-0065); hidden, it starts at
   // once. A system that cannot hide at all is not asked: there is no mode to
   // turn off, and every surface already says visible.
   const requestStart = useCallback((): void => {
@@ -429,7 +429,7 @@ export function HomePage({
             {profileForcesLocal && draft.settings.reasoningMode !== "local-llama" && (
               <span className={styles.overrideChip}>{t("home.profileAnswersLocal")}</span>
             )}
-            {/* Whether the call will be visible in a screen share (ADR-0063),
+            {/* Whether the call will be visible in a screen share (ADR-0065),
                 in the same words and colour as the share indicator. */}
             <span
               className={styles.fact}

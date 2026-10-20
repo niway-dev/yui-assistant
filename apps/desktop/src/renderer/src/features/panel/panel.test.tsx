@@ -350,7 +350,7 @@ describe("Panel — placement and exposure", () => {
     expect(onReturnToRail).toHaveBeenCalledTimes(1);
   });
 
-  /** ADR-0063: the header always says whether a share can see the panel, in both states. */
+  /** ADR-0065: the header always says whether a share can see the panel, in both states. */
   it("says it is hidden from screen share while protected", async () => {
     installPanelApi();
     await renderPanel({ captureVisible: false });

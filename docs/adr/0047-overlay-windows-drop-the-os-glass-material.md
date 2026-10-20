@@ -1,8 +1,8 @@
 # ADR 0047 — Overlay and main windows drop the OS glass material
 
 - **Status:** accepted; implemented in the PR that adds this file (`feat/rail-inner-corners`).
-  Amended by ADR-0063.
-- **Amended by:** [ADR-0063](0063-visible-in-screen-share-is-a-product-mode.md) (the overlay
+  Amended by ADR-0065.
+- **Amended by:** [ADR-0065](0065-visible-in-screen-share-is-a-product-mode.md) (the overlay
   shell's tint follows screen-share visibility)
 - **Date:** 2026-10-16
 - **Supersedes:** the "frosted overlay" choice recorded only in code comments
@@ -71,7 +71,7 @@ blur back and accepts rounded docked corners.
 
 ## Amendment (2026-10-20)
 
-[ADR-0063](0063-visible-in-screen-share-is-a-product-mode.md) replaces the single shell tint on
+[ADR-0065](0065-visible-in-screen-share-is-a-product-mode.md) replaces the single shell tint on
 the rail, the panel and the menus with two materials keyed to "Visible in screen share":
 
 - **Hidden:** "ghost glass" — `rgba(13,15,19,.80)` with a `rgba(255,255,255,.12)` border. More
@@ -80,4 +80,4 @@ the rail, the panel and the menus with two materials keyed to "Visible in screen
 
 Unchanged: no OS material on any window, the square docked edge, the shadows, and the main
 window's solid background. The legibility risk this ADR recorded applies to the hidden material
-and is ADR-0063's reopening condition.
+and is ADR-0065's reopening condition.

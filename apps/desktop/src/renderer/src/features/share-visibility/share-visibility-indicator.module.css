@@ -1,5 +1,5 @@
 /*
- * The share indicator (ADR-0063), drawn after the Home v2 design's share chip
+ * The share indicator (ADR-0065), drawn after the Home v2 design's share chip
  * and the Live Session v2 rail: hidden is a quiet white-alpha chip in
  * secondary text with a ghost; visible is the brand-violet fill with white
  * text and an eye. Colours come from the `--share-*` tokens in

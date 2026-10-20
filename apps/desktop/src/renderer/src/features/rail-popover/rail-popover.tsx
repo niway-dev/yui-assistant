@@ -47,7 +47,7 @@ export function RailPopover() {
       >
         {state?.menu === "mic" && <MicMenu key="mic" content={state} />}
         {state?.menu === "display" && <DisplayMenu key="display" state={state} />}
-        {/* A menu window is in the share too (ADR-0063), so it says so — as a
+        {/* A menu window is in the share too (ADR-0065), so it says so — as a
             plain line, not a control: a click here would close the menu. */}
         {state && (
           <div className={styles.shareFooter}>

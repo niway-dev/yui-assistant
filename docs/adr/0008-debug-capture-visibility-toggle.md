@@ -1,7 +1,7 @@
 # ADR 0008 — A runtime debug/demo toggle that suspends content protection, with mandatory guardrails
 
-- **Status:** accepted; amended by ADR-0063
-- **Amended by:** [ADR-0063](0063-visible-in-screen-share-is-a-product-mode.md) (an official
+- **Status:** accepted; amended by ADR-0065
+- **Amended by:** [ADR-0065](0065-visible-in-screen-share-is-a-product-mode.md) (an official
   "Visible in screen share" mode with an always-on indicator)
 - **Date:** 2026-09-03
 - **Applies to:** `apps/desktop/src/main/overlay/{capture-visibility,overlay-window}.ts`,
@@ -127,7 +127,7 @@ boolean`, returning the protection state actually applied — callers never
 
 ## Amendment (2026-10-20)
 
-[ADR-0063](0063-visible-in-screen-share-is-a-product-mode.md) promotes this toggle to an official
+[ADR-0065](0065-visible-in-screen-share-is-a-product-mode.md) promotes this toggle to an official
 product mode, "Visible in screen share". Facts that changed:
 
 - **Framing.** The toggle is no longer for demos and bug reports only; no user-facing copy calls it

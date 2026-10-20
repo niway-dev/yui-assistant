@@ -1,7 +1,7 @@
 /**
  * Whether the app's windows show up in a screen share or recording right now
  * — the one fact every surface's share indicator renders
- * (`docs/adr/0063-visible-in-screen-share-is-a-product-mode.md`).
+ * (`docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`).
  *
  * Derived in main from the protection it actually applied to every window,
  * never from what the renderer last asked for, so the indicator cannot drift

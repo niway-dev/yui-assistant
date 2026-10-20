@@ -229,7 +229,7 @@
   --accent-call-quiet: rgba(0, 229, 255, 0.16);
 
   /* ---------------------------------------------------------------------
-   * Screen-share visibility (ADR-0063, the Home v2 design's "share chip").
+   * Screen-share visibility (ADR-0065, the Home v2 design's "share chip").
    * Hidden is the calm default: a quiet white-alpha chip in secondary text.
    * Visible is the brand fill with white text, plus a violet edge on every
    * window — noticeable, never an alarm. Brand violet as a fill only, per

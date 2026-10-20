@@ -19,7 +19,7 @@ export interface OverlayWindow {
   /** Restores visibility without stealing OS focus. Always `showInactive()` — never `show()`/`focus()`. */
   restore(): void;
   /**
-   * "Visible in screen share" (`docs/adr/0063-visible-in-screen-share-is-a-product-mode.md`,
+   * "Visible in screen share" (`docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`,
    * amending ADR-0008): lifts (or restores) content protection on the live
    * window, so people the user shares their screen with can see it. A no-op, by construction, on a
    * build that could not protect in the first place (`baseProtectionEnabled`

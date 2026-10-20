@@ -16,7 +16,7 @@
 }
 
 /*
- * The main window's edge while it is visible in a screen share (ADR-0063, the
+ * The main window's edge while it is visible in a screen share (ADR-0065, the
  * Home v2 design's solid window): a violet 1px ring and a 2px top line drawn
  * over everything, clicks passing straight through it. The page itself is
  * already solid; the main window is a framed, opaque window (ADR-0047), so

@@ -14,7 +14,7 @@ export interface VisibleStartDialogProps {
 
 /**
  * The step Home inserts before a call starts while "Visible in screen share"
- * is on (ADR-0063): the call's rail and panel would show in the user's share
+ * is on (ADR-0065): the call's rail and panel would show in the user's share
  * from the first second, so starting that way is a choice made on purpose,
  * never by habit. While hidden there is no extra step.
  *

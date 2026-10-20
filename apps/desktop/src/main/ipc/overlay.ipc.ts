@@ -42,7 +42,7 @@ export interface RegisterOverlayIpcOptions {
 
 /**
  * Exposes overlay runtime toggles to the renderer: "Visible in screen share"
- * (`docs/adr/0063-visible-in-screen-share-is-a-product-mode.md`, amending
+ * (`docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`, amending
  * `docs/adr/0008-debug-capture-visibility-toggle.md`) and click-through
  * (`docs/execution-plan.md` Phase 3) live in the same file because both are
  * "one boolean on a live window, announced over IPC".

@@ -5,7 +5,7 @@ interface CaptureVisibilityContextValue {
   /**
    * True while others can see the app in a screen share or recording — the
    * status main derived from the protection it actually applied
-   * (`docs/adr/0063-visible-in-screen-share-is-a-product-mode.md`).
+   * (`docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`).
    */
   captureVisible: boolean;
   /** False when this build or platform cannot hide the app at all: then `captureVisible` is always true. */

@@ -33,7 +33,7 @@ control.
 | "Language"                | "Applies to the window and the tray menu."                                                                                                                                                                                                                  | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
 | "Theme"                   | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                                                               | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
 | "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                                                              | Checkbox (live window state, not persisted)                                                                    |
-| "Visible in screen share" | "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. This is the only place to change it. Turns off again each time you open Yui." | Checkbox (ADR-0063; applies to every window at once; never persisted). An "On" badge beside the label while on |
+| "Visible in screen share" | "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. This is the only place to change it. Turns off again each time you open Yui." | Checkbox (ADR-0065; applies to every window at once; never persisted). An "On" badge beside the label while on |
 
 Below it, the **"Updates"** card (`features/updates/updates-section.tsx`, ADR-0061): "Yui updates
 itself in the background. Use this to look now." One row, "Installed version", shows the version
@@ -151,9 +151,9 @@ be used by another app." when registration failed. Rebinding goes through
 ## Visible in screen share
 
 The mode that lifts content protection from every Yui window at once
-(ADR-0063, amending ADR-0008). It is off on every launch and never stored.
+(ADR-0065, amending ADR-0008). It is off on every launch and never stored.
 
-**Changed here only.** The General row's checkbox is the one control (ADR-0063);
+**Changed here only.** The General row's checkbox is the one control (ADR-0065);
 every indicator elsewhere is status only, and its tooltip says "Change it in
 Settings." Home's Start asks before a call starts while it is on (see
 [Home](/desktop/flow/home/#starting-a-session)).

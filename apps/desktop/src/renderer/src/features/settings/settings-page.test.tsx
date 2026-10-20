@@ -83,7 +83,7 @@ describe("SettingsPage", () => {
   });
 
   /**
-   * docs/adr/0063-visible-in-screen-share-is-a-product-mode.md: the checkbox
+   * docs/adr/0065-visible-in-screen-share-is-a-product-mode.md: the checkbox
    * round-trips through `overlay:set-capture-visible` like every other
    * setting, and shows the status main answered, not just that it visually
    * toggles.
