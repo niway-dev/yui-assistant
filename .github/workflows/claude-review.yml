@@ -1,10 +1,10 @@
 name: Claude PR review
 
 # A code review by Claude Sonnet 5.5, paid from the Anthropic Console API credits through
-# the `ANTHROPIC_API_KEY` secret. It is a GitHub review: blocking findings are inline
-# threads the owner answers and resolves, and the default branch's ruleset ("require
-# conversation resolution") is what blocks the merge while one is open. Notes go in the
-# review body and never block. It is never a required check and never approves.
+# the `ANTHROPIC_API_KEY` secret. It is a GitHub review: each finding is a comment on its
+# line, labelled "Should fix" or "Note", that the owner can answer in its thread. It is
+# advisory: never a required check, never an approval or a change request, never a merge
+# gate. What to look for beyond the defaults is in `.github/claude-review.md`.
 #
 # It runs narrowly, because Actions minutes are the cost ADR 0021 already cut:
 #   - `review`: once, when a pull request opens ready for review or leaves draft.

@@ -3,10 +3,9 @@
 - **Status:** accepted (2026-10-20, owner request: "puedo usarlo para hacer code reviews? para mi
   pipeline", then "usemos sonnet"). Implemented in #219: the `review` job ran successfully on #219
   several times, and the `on-demand` job ran on #220 after the merge.
-- **Amended by:** [ADR 0067](0067-claude-review-findings-block-the-merge-as-threads.md) —
-  decision 1 ("advisory only", one comment) is superseded: blocking findings are now review
-  threads that block the merge. Decisions 2 to 5 stand; see the Amendment for the facts that
-  moved.
+- **Amended by:** [ADR 0067](0067-claude-review-findings-are-inline-review-comments.md) —
+  decision 1's "one comment" is superseded: findings are now inline review comments. The review
+  stays advisory. Decisions 2 to 5 stand; see the Amendment for the facts that moved.
 - **Date:** 2026-10-20
 - **Related:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md). This adds
   no verification and no required check, so 0021's decision 1 stands.

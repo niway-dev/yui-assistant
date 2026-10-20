@@ -12,9 +12,13 @@
  * that lists the files it reviewed; a file it does not account for makes the review "partial",
  * on its first line.
  *
- * Blocking findings become inline threads the owner answers and resolves; GitHub's "require
- * conversation resolution" rule is what blocks the merge. On a re-review, Claude reads its open
- * threads and the owner's replies and answers in each thread. It never resolves one.
+ * Findings become inline review comments on their lines, so the owner can answer each one in its
+ * thread; a finding outside the diff goes in the review body. The review is advisory: it never
+ * approves, requests changes or blocks a merge. On a re-review, Claude reads its open threads and
+ * the owner's replies and answers in each thread. It never resolves one.
+ *
+ * What to look for beyond the defaults (correctness, security, the repository's CLAUDE.md or
+ * AGENTS.md) comes from `.github/claude-review.md` when the repository has one.
  *
  * Claude only reads: no shell, no GitHub token, `/proc` denied. This script holds the tokens and
  * refuses to post text containing the API key. That is best-effort, not a sandbox: it relies on
@@ -24,7 +28,7 @@
  * Design: niway-dev/pr-review-engine, docs/specs/2026-10-20-claude-p-review-kit-v1-design.md.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -40,7 +44,8 @@ export interface Finding {
   path: string;
   /** A new-side line, or 0 for a finding about the whole file. */
   line: number;
-  severity: "blocking" | "note";
+  /** "should_fix": a correctness or security defect. "note": anything else worth reading. */
+  severity: "should_fix" | "note";
   category: "correctness" | "security" | "rules" | "adr" | "other";
   title: string;
   body: string;
@@ -87,6 +92,8 @@ export const DEFAULT_EXCLUDE = [
 const MARKER = /<!-- claude-review sha=([A-Za-z0-9]+) -->/;
 const KEY_SHAPE = /sk-ant-[a-z0-9]+-[A-Za-z0-9_-]{20,}/;
 const short = (sha: string) => sha.slice(0, 7);
+const label = (f: Finding) =>
+  `**${f.severity === "should_fix" ? "Should fix" : "Note"} (${f.category}): ${f.title}**`;
 const at = (f: { path: string; line: number }) => (f.line > 0 ? `${f.path}:${f.line}` : f.path);
 
 export function parseCommand(body: string): Command | null {
@@ -198,15 +205,13 @@ export function buildReview(input: {
   const commentable = new Map(files.map((f) => [f.filename, commentableLines(f.patch ?? "")]));
   const comments: InlineComment[] = [];
   const outsideDiff: Finding[] = [];
-  const notes: Finding[] = [];
   for (const f of output.findings) {
-    if (f.severity !== "blocking") notes.push(f);
-    else if (commentable.get(f.path)?.has(f.line)) {
+    if (commentable.get(f.path)?.has(f.line)) {
       comments.push({
         path: f.path,
         line: f.line,
         side: "RIGHT",
-        body: `**Blocking (${f.category}): ${f.title}**\n\n${f.body}`,
+        body: `${label(f)}\n\n${f.body}`,
       });
     } else outsideDiff.push(f);
   }
@@ -227,17 +232,15 @@ export function buildReview(input: {
       `**Claude review** of ${scope}, at \`${short(headSha)}\`: all ${expected.length} files reviewed.`,
     );
   }
+  const fixes = output.findings.filter((f) => f.severity === "should_fix").length;
   parts.push(
-    `${comments.length} blocking finding(s) inline. Reply in a thread to answer it; resolve it when it is settled. Open threads block the merge.`,
+    `${output.findings.length} finding(s), ${fixes} to fix; ${comments.length} on their lines. Reply in a comment's thread to answer it.`,
   );
   if (outsideDiff.length > 0) {
     parts.push(
-      "### Blocking, outside the diff",
-      ...outsideDiff.map((f) => `- **${f.title}** (\`${at(f)}\`, ${f.category}): ${f.body}`),
+      "### Outside the diff",
+      ...outsideDiff.map((f) => `- ${label(f)} (\`${at(f)}\`): ${f.body}`),
     );
-  }
-  if (notes.length > 0) {
-    parts.push("### Notes", ...notes.map((f) => `- **${f.title}** (\`${at(f)}\`): ${f.body}`));
   }
   parts.push("### Summary", output.summary);
   parts.push(`<sub>Claude Sonnet 5.5 · $${costUsd.toFixed(2)}</sub>`);
@@ -253,7 +256,7 @@ export function moveCommentsToBody(review: Review): Review {
   const moved = review.comments.map(
     (c) => `- \`${c.path}:${c.line}\`: ${c.body.replace(/\n\n/, " ")}`,
   );
-  const section = `### Blocking (GitHub refused them inline)\n\n${moved.join("\n")}`;
+  const section = `### On their lines (GitHub refused them inline)\n\n${moved.join("\n")}`;
   const summary = review.body.indexOf("\n\n### Summary");
   const body =
     summary === -1
@@ -293,7 +296,7 @@ const SCHEMA = {
         properties: {
           path: { type: "string" },
           line: { type: "integer", minimum: 0 },
-          severity: { enum: ["blocking", "note"] },
+          severity: { enum: ["should_fix", "note"] },
           category: { enum: ["correctness", "security", "rules", "adr", "other"] },
           title: { type: "string" },
           body: { type: "string" },
@@ -317,15 +320,21 @@ const SCHEMA = {
   },
 };
 
-const RULES = `Severity "blocking" is only for:
+const RULES = `Severity "should_fix" is only for:
 1. A correctness bug: name the input or state that fails and what happens.
-2. A security problem, especially in the Electron main/preload boundary and in anything that
-   handles credentials or user data.
-Everything else is a "note": violations of CLAUDE.md (including its "Docs track the code" table),
-a change that contradicts an accepted ADR without superseding it, and anything else worth the
-author's time. Give a new-side line number from the diff when the finding is about changed code,
-or 0 for the whole file. Skip praise, style a formatter would catch, and speculation you cannot
+2. A security problem: credentials, user data, or a trust boundary the change weakens.
+Everything else is a "note": a violation of the repository's CLAUDE.md or AGENTS.md rules, a
+change that contradicts an accepted decision record without superseding it, and anything else
+worth the author's time. Skip praise, style a formatter would catch, and speculation you cannot
 tie to the diff. Write in English.`;
+
+/** The repository's own review focus, appended to the rules when it exists. */
+function repoFocus() {
+  const path = ".github/claude-review.md";
+  return existsSync(path)
+    ? `\n\nThis repository's review focus (${path}):\n\n${readFileSync(path, "utf8")}`
+    : "";
+}
 
 function env(name: string, fallback?: string) {
   const value = process.env[name] ?? fallback;
@@ -567,7 +576,7 @@ reply to the owner. Do not repeat a finding that already has an open thread.
 `
     : ""
 }
-${RULES}`;
+${RULES}${repoFocus()}`;
 
   const result = runClaude(prompt, dir, SCHEMA);
   if (result.is_error || !result.structured_output) {

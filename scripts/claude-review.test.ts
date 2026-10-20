@@ -175,7 +175,7 @@ describe("buildReview", () => {
   const files = [file("src/a.ts", 2, 0, "@@ -1,1 +1,2 @@\n x\n+y")];
   const base = { files, headSha: "head1234567", since: null, scoped: false, costUsd: 0.07 };
 
-  test("puts a blocking finding on a diff line inline, and notes in the body", () => {
+  test("puts every finding on a diff line inline, labelled by severity", () => {
     const review = buildReview({
       ...base,
       output: output({
@@ -184,7 +184,7 @@ describe("buildReview", () => {
           {
             path: "src/a.ts",
             line: 2,
-            severity: "blocking",
+            severity: "should_fix",
             category: "correctness",
             title: "Off by one",
             body: "Fails for an empty list.",
@@ -205,14 +205,21 @@ describe("buildReview", () => {
         path: "src/a.ts",
         line: 2,
         side: "RIGHT",
-        body: "**Blocking (correctness): Off by one**\n\nFails for an empty list.",
+        body: "**Should fix (correctness): Off by one**\n\nFails for an empty list.",
+      },
+      {
+        path: "src/a.ts",
+        line: 1,
+        side: "RIGHT",
+        body: "**Note (other): Naming**\n\nConsider a clearer name.",
       },
     ]);
-    expect(review.body).toContain("Naming");
+    expect(review.body).toContain("2 finding(s), 1 to fix; 2 on their lines");
+    expect(review.body).not.toContain("block");
     expect(review.body).toContain(marker("head1234567"));
   });
 
-  test("moves a blocking finding outside the diff into the body, still marked blocking", () => {
+  test("moves a finding outside the diff into the body, with its label", () => {
     const review = buildReview({
       ...base,
       output: output({
@@ -221,7 +228,7 @@ describe("buildReview", () => {
           {
             path: "src/b.ts",
             line: 9,
-            severity: "blocking",
+            severity: "should_fix",
             category: "security",
             title: "Key in log",
             body: "Remove it.",
@@ -230,8 +237,8 @@ describe("buildReview", () => {
       }),
     });
     expect(review.comments).toEqual([]);
-    expect(review.body).toContain("Blocking, outside the diff");
-    expect(review.body).toContain("`src/b.ts:9`");
+    expect(review.body).toContain("### Outside the diff");
+    expect(review.body).toContain("**Should fix (security): Key in log** (`src/b.ts:9`)");
   });
 
   test("opens with a partial-coverage warning when files are missing", () => {
@@ -264,12 +271,12 @@ describe("moveCommentsToBody", () => {
     const moved = moveCommentsToBody({
       body: "Summary",
       comments: [
-        { path: "a.ts", line: 3, side: "RIGHT", body: "**Blocking (correctness): X**\n\nY" },
+        { path: "a.ts", line: 3, side: "RIGHT", body: "**Should fix (correctness): X**\n\nY" },
       ],
     });
     expect(moved.comments).toEqual([]);
     expect(moved.body).toContain("`a.ts:3`");
-    expect(moved.body).toContain("Blocking (correctness): X");
+    expect(moved.body).toContain("Should fix (correctness): X");
   });
 });
 
