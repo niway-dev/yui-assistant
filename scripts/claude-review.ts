@@ -22,7 +22,7 @@
  *
  * Claude only reads: no shell, no GitHub token, `/proc` denied. This script holds the tokens and
  * refuses to post text containing the API key. That is best-effort, not a sandbox: it relies on
- * the trust assumption in ADR 0065 (only the owner pushes).
+ * the consumer repository's trust assumption (only the owner pushes), stated in its workflow.
  *
  * Needs GH_TOKEN, ANTHROPIC_API_KEY, GITHUB_REPOSITORY and `claude` on the PATH.
  * Design: niway-dev/pr-review-engine, docs/specs/2026-10-20-claude-p-review-kit-v1-design.md.
