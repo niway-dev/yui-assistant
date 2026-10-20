@@ -18,23 +18,21 @@
 /*
  * The main window's edge while it is visible in a screen share (ADR-0065, the
  * Home v2 design's solid window): a violet 1px ring and a 2px top line drawn
- * over everything, clicks passing straight through it. The page itself is
- * already solid; the main window is a framed, opaque window (ADR-0047), so
- * the design's hidden "ghost glass" does not apply to it.
+ * over everything, clicks passing straight through it.
  */
 /*
  * Hidden from screen share, the main window wears the OS material (ADR-0065:
  * `vibrancy: "under-window"` on macOS, acrylic on Windows 11), so the page's
- * own grounds turn into translucent tints over it — the sidebar a step darker
- * than the content. The alphas are the lowest that keep tertiary text (white
- * at 50%) at WCAG AA 4.5:1 with a white desktop straight behind: 0.88 for the
- * page (4.57:1), 0.90 for the sidebar. Cards stay white alphas above it.
+ * own grounds take exactly the live-session rail's ghost glass
+ * (`--share-ghost-fill`), so every Yui window is equally see-through while
+ * hidden. The owner chose this over the AA-safe 0.88: over a white desktop,
+ * tertiary text (white at 50%) reads at 3.85:1. Cards stay white alphas above.
  * Visible, `data-material="solid"` keeps the theme's opaque values.
  */
 .shell[data-material="glass"] {
-  --app-page: rgba(18, 19, 24, 0.88);
-  --app-sidebar: rgba(15, 16, 20, 0.9);
-  --background: rgba(13, 11, 16, 0.88);
+  --app-page: var(--share-ghost-fill);
+  --app-sidebar: var(--share-ghost-fill);
+  --background: var(--share-ghost-fill);
 }
 
 .shell[data-share="visible"]::after {

@@ -31,8 +31,8 @@ and the create form open.
 lights inside the sidebar's padding; standard frame on Windows and Linux.
 Its material follows screen-share visibility (ADR-0065): hidden, the OS
 material — `vibrancy: "under-window"` (`visualEffectState: "active"`) on macOS,
-acrylic on Windows 11 — shows through translucent tints (page
-`rgba(18,19,24,.88)`, sidebar `rgba(15,16,20,.90)`); visible, it is solid
+acrylic on Windows 11 — shows through the same ghost-glass tint as the rail
+and panel (`--share-ghost-fill`, `rgba(13,15,19,.80)`, page and sidebar alike); visible, it is solid
 `#121318` with a violet edge. Main switches it (`applyShareMaterial`); the
 renderer switches the tints by `data-material` on the main shell. Linux is
 always solid. Not verified live.

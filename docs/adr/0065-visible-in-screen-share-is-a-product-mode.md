@@ -60,12 +60,12 @@ top-right in the main window's top bar; a solid window with a violet edge when v
    **The main window** (every page, the sidebar, welcome and setup) wears the real OS material
    while hidden: `vibrancy: "under-window"` with `visualEffectState: "active"` on macOS,
    `backgroundMaterial: "acrylic"` on Windows 11, over a `#00000000` background, and its page
-   grounds become translucent tints (page `rgba(18,19,24,.88)`, sidebar `rgba(15,16,20,.90)`,
-   welcome/setup ground `rgba(13,11,16,.88)`). Visible, main removes the material at runtime
+   grounds (page, sidebar, welcome/setup) take the overlays' ghost glass exactly,
+   `--share-ghost-fill` `rgba(13,15,19,.80)`, so every window is equally see-through while hidden. Visible, main removes the material at runtime
    (`setVibrancy(null)` / `setBackgroundMaterial("none")`), restores the solid `#121318`
-   background, and the page draws a 1px violet ring and a 2px top line. The tint alphas are the
-   lowest that keep tertiary text (white at 50%) at WCAG AA 4.5:1 with a white desktop straight
-   behind (4.57:1 on the page). Main applies the material from the same status as the
+   background, and the page draws a 1px violet ring and a 2px top line. The owner chose the
+   matching 0.80 over the AA-safe 0.88 after a live test: with a white desktop straight behind,
+   tertiary text (white at 50%) reads at 3.85:1, below WCAG AA 4.5:1. Main applies the material from the same status as the
    indicators (`usesGhostGlass` over `resolveCaptureVisibilityStatus`, via `registerOverlayIpc`'s
    `onStatusChanged`); the renderer switches its tints by the same rule (`data-material` on the
    main shell). Linux cannot hide, so it is always visible and solid.
