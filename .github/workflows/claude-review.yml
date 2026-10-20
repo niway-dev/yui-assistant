@@ -60,6 +60,12 @@ jobs:
             echo "max_tokens=$max HTTP $status $(jq -c '.error // .usage.output_tokens' response.json)"
           done
           rm response.json
+          curl -fsSL https://claude.ai/install.sh | bash >/dev/null 2>&1
+          run() { echo "--- $1"; env $2 ~/.local/bin/claude -p 'Reply with the word ok.' --model claude-sonnet-5-5 --output-format json 2>&1 | jq -c '{is_error, result, total_cost_usd}' || true; }
+          run default ""
+          run no-betas "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1"
+          run no-cache "DISABLE_PROMPT_CACHING=1"
+          run neither "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1 DISABLE_PROMPT_CACHING=1"
 
       - name: Review the pull request
         uses: anthropics/claude-code-action@v1
