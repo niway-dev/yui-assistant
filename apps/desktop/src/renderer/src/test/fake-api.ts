@@ -106,6 +106,7 @@ import {
   type UpdateProfileDocumentInput,
   type UpdateProfileNoteInput,
   type GeminiKeyVerification,
+  type UpdateStatus,
 } from "@shared/types";
 
 /** A plausible default binding set for tests — any fixed accelerator per action works; nothing here reads a real platform. */
@@ -246,6 +247,8 @@ export function installFakeApi(
   initial: {
     settings?: Partial<AppSettings>;
     version?: string;
+    /** Seeds `updates.getStatus()`. Defaults to `idle`, what an unpackaged build reports. */
+    updateStatus?: UpdateStatus;
     /** Defaults to `"mac"`, matching the fake's default macOS-accelerator shortcut set above. */
     platform?: Platform;
     captureVisible?: boolean;
@@ -481,6 +484,12 @@ export function installFakeApi(
   askRunAboutTheCallCalls: number;
   /** How many times `app.showBase()` was called. */
   showBaseCalls: number;
+  /** What `updates.getStatus()` reflects; `emitUpdateStatus` changes it like main's broadcast. */
+  updateStatus: UpdateStatus;
+  /** How many times `updates.check()` / `updates.install()` was called. */
+  updateCheckCalls: number;
+  updateInstallCalls: number;
+  emitUpdateStatus: (status: UpdateStatus) => void;
   /** Every mode `mainWindow.setMode()` received, in order. */
   mainWindowModes: MainWindowMode[];
   /** Every segment `transcription.submitSegment()` received, in order — pins what the renderer actually submitted. */
@@ -618,6 +627,9 @@ export function installFakeApi(
     reportedTabs: [] as PanelTab[],
     askRunAboutTheCallCalls: 0,
     showBaseCalls: 0,
+    updateStatus: initial.updateStatus ?? ({ state: "idle" } as UpdateStatus),
+    updateCheckCalls: 0,
+    updateInstallCalls: 0,
     mainWindowModes: [] as MainWindowMode[],
     generateDigestCalls: [] as string[],
     redigestFailedCalls: 0,
@@ -753,6 +765,10 @@ export function installFakeApi(
     emitFlushRequest: (request: FlushRequest): void => {
       for (const listener of flushRequestListeners) listener(request);
     },
+    emitUpdateStatus: (status: UpdateStatus): void => {
+      state.updateStatus = status;
+      for (const listener of updateStatusListeners) listener(status);
+    },
     emitLlmModelProgress: (progress: DownloadProgress): void => {
       state.llmModels = state.llmModels.map((model) =>
         model.entry.id === progress.modelId ? { ...model, progress } : model,
@@ -827,6 +843,7 @@ export function installFakeApi(
   const selectTabListeners = new Set<(tab: PanelTab) => void>();
   const checklistListeners = new Set<(snapshot: SessionChecklistSnapshot) => void>();
   const llmModelsProgressListeners = new Set<(progress: DownloadProgress) => void>();
+  const updateStatusListeners = new Set<(status: UpdateStatus) => void>();
   const transcriptionModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
 
   const api: DesktopApi = {
@@ -836,6 +853,22 @@ export function installFakeApi(
         state.showBaseCalls += 1;
       },
       getPlatform: async () => initial.platform ?? "mac",
+    },
+    updates: {
+      getStatus: async () => state.updateStatus,
+      check: async () => {
+        state.updateCheckCalls += 1;
+        return state.updateStatus;
+      },
+      // Mirrors main: refused while a session runs or when nothing is ready.
+      install: async () => {
+        state.updateInstallCalls += 1;
+        return state.updateStatus.state === "ready" && state.currentSession === null;
+      },
+      onStatus: (listener) => {
+        updateStatusListeners.add(listener);
+        return () => updateStatusListeners.delete(listener);
+      },
     },
     mainWindow: {
       setMode: async (mode) => {

@@ -1,6 +1,7 @@
 # ADR 0005 — Kaipu reuse approval (open decision O7)
 
 - **Status:** accepted
+- **Amended by:** ADR-0061 (approves reusing Kaipu's updater)
 - **Date:** 2026-09-03
 - **Applies to:** `apps/desktop`'s permission subsystem (Phase 4) and global-shortcut
   subsystem (Phase 3)
@@ -93,3 +94,9 @@ instead — ADR-0004).
   one.
 - Kaipu's permission or shortcut subsystems changing licence or being
   substantially rewritten upstream — re-review before pulling further changes.
+
+## Amendment (2026-10-19): the updater
+
+ADR-0061 approves one more Kaipu subsystem under rule 5: the auto-updater (`shared/updater-state.ts`
+and the `main/updater/auto-updater.ts` adapter), adapted to Yui. Nothing else in Kaipu is approved
+by it.

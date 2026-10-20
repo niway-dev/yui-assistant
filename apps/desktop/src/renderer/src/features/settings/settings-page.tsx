@@ -34,6 +34,7 @@ import { ANTHROPIC_KEY_API, GEMINI_KEY_API, OPENAI_KEY_API } from "./api-key-api
 import { LanguageModelSection } from "./language-model-section";
 import { TranscriptionEngineSection } from "./transcription-engine-section";
 import { ShortcutsSection } from "./shortcuts-section";
+import { UpdatesSection } from "@renderer/features/updates/updates-section";
 import styles from "./settings.module.css";
 
 /** Message keys, mapped explicitly so a new value fails to compile until translated. */
@@ -158,109 +159,112 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
 
       <div className={styles.groupContent}>
         {group === "general" && (
-          <Card title={t("settings.title")} description={t("settings.description")}>
-            {/* NIW2-81: the guided setup is reopened from here, prefilled with
+          <>
+            <Card title={t("settings.title")} description={t("settings.description")}>
+              {/* NIW2-81: the guided setup is reopened from here, prefilled with
                 the saved defaults. Its status reads `setupVersion` — never
                 `hasCompletedOnboarding`, which a person who only saw the old
                 permission screens (or pressed Skip) also has. */}
-            <div className={styles.row} data-testid="setup-status-row">
-              <div>
-                <div className={styles.label}>{t("settings.setupStatus")}</div>
-                <p className={styles.hint}>
-                  {settings.setupVersion >= CURRENT_SETUP_VERSION
-                    ? t("settings.setupStatusDone")
-                    : t("settings.setupStatusNotDone")}
-                </p>
-                <p className={styles.hint}>{t("settings.redoOnboardingHint")}</p>
+              <div className={styles.row} data-testid="setup-status-row">
+                <div>
+                  <div className={styles.label}>{t("settings.setupStatus")}</div>
+                  <p className={styles.hint}>
+                    {settings.setupVersion >= CURRENT_SETUP_VERSION
+                      ? t("settings.setupStatusDone")
+                      : t("settings.setupStatusNotDone")}
+                  </p>
+                  <p className={styles.hint}>{t("settings.redoOnboardingHint")}</p>
+                </div>
+                <Button type="button" variant="secondary" onClick={onReplayOnboarding}>
+                  {t("settings.redoOnboarding")}
+                </Button>
               </div>
-              <Button type="button" variant="secondary" onClick={onReplayOnboarding}>
-                {t("settings.redoOnboarding")}
-              </Button>
-            </div>
 
-            <div className={styles.row}>
-              <div>
-                <div className={styles.label}>{t("language.label")}</div>
-                <p className={styles.hint}>{t("settings.languageHint")}</p>
+              <div className={styles.row}>
+                <div>
+                  <div className={styles.label}>{t("language.label")}</div>
+                  <p className={styles.hint}>{t("settings.languageHint")}</p>
+                </div>
+                <Select
+                  value={settings.locale}
+                  aria-label={t("language.label")}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (isLocale(next)) void setLocale(next);
+                  }}
+                >
+                  {SUPPORTED_LOCALES.map((locale) => (
+                    <option key={locale} value={locale}>
+                      {t(LOCALE_LABEL[locale])}
+                    </option>
+                  ))}
+                </Select>
               </div>
-              <Select
-                value={settings.locale}
-                aria-label={t("language.label")}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  if (isLocale(next)) void setLocale(next);
-                }}
-              >
-                {SUPPORTED_LOCALES.map((locale) => (
-                  <option key={locale} value={locale}>
-                    {t(LOCALE_LABEL[locale])}
-                  </option>
-                ))}
-              </Select>
-            </div>
 
-            {/* The control stays, and says why it does not do what it looks like
+              {/* The control stays, and says why it does not do what it looks like
                 it does. The overlay is dark by design (doc §1): a translucent
                 light surface is unreadable over a video call, which is the one
                 case this product exists for. Better a stated constraint than a
                 missing control users hunt for — so Light is drawn, disabled, with
                 the reason next to it. What the preference still changes is the OS
                 chrome the main process sets from it (`settings.ipc.ts`). */}
-            <div className={styles.row}>
-              <div>
-                <div className={styles.label}>{t("settings.theme")}</div>
-                <p className={styles.hint}>{t("settings.themeDarkOnly")}</p>
+              <div className={styles.row}>
+                <div>
+                  <div className={styles.label}>{t("settings.theme")}</div>
+                  <p className={styles.hint}>{t("settings.themeDarkOnly")}</p>
+                </div>
+                <Select
+                  value={settings.theme}
+                  aria-label={t("settings.theme")}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (isThemePreference(next)) void setTheme(next);
+                  }}
+                >
+                  {THEME_PREFERENCES.map((theme) => (
+                    <option key={theme} value={theme} disabled={theme === "light"}>
+                      {theme === "light"
+                        ? `${t(THEME_LABEL[theme])} — ${t("settings.themeLightUnavailable")}`
+                        : t(THEME_LABEL[theme])}
+                    </option>
+                  ))}
+                </Select>
               </div>
-              <Select
-                value={settings.theme}
-                aria-label={t("settings.theme")}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  if (isThemePreference(next)) void setTheme(next);
-                }}
-              >
-                {THEME_PREFERENCES.map((theme) => (
-                  <option key={theme} value={theme} disabled={theme === "light"}>
-                    {theme === "light"
-                      ? `${t(THEME_LABEL[theme])} — ${t("settings.themeLightUnavailable")}`
-                      : t(THEME_LABEL[theme])}
-                  </option>
-                ))}
-              </Select>
-            </div>
 
-            {/* Manual click-through toggle. The keyboard shortcut that used to
+              {/* Manual click-through toggle. The keyboard shortcut that used to
               flip it back was removed (docs/adr/0049-three-global-shortcuts.md);
               the hint says the state is not saved and resets on restart. */}
-            <div className={styles.row}>
-              <div>
-                <div className={styles.label}>{t("settings.clickThroughTitle")}</div>
-                <p className={styles.hint}>{t("settings.clickThroughHint")}</p>
+              <div className={styles.row}>
+                <div>
+                  <div className={styles.label}>{t("settings.clickThroughTitle")}</div>
+                  <p className={styles.hint}>{t("settings.clickThroughHint")}</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={clickThroughEnabled}
+                  aria-label={t("settings.clickThroughTitle")}
+                  onChange={(event) => void setClickThroughEnabled(event.target.checked)}
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={clickThroughEnabled}
-                aria-label={t("settings.clickThroughTitle")}
-                onChange={(event) => void setClickThroughEnabled(event.target.checked)}
-              />
-            </div>
 
-            {/* docs/adr/0008-debug-capture-visibility-toggle.md: never persisted —
+              {/* docs/adr/0008-debug-capture-visibility-toggle.md: never persisted —
               this always reads false right after launch, whatever a previous
               session left it as (see capture-visibility-context.tsx). */}
-            <div className={styles.row}>
-              <div>
-                <div className={styles.label}>{t("settings.debugVisibilityTitle")}</div>
-                <p className={styles.hint}>{t("settings.debugVisibilityHint")}</p>
+              <div className={styles.row}>
+                <div>
+                  <div className={styles.label}>{t("settings.debugVisibilityTitle")}</div>
+                  <p className={styles.hint}>{t("settings.debugVisibilityHint")}</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={captureVisible}
+                  aria-label={t("settings.debugVisibilityTitle")}
+                  onChange={(event) => void setCaptureVisible(event.target.checked)}
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={captureVisible}
-                aria-label={t("settings.debugVisibilityTitle")}
-                onChange={(event) => void setCaptureVisible(event.target.checked)}
-              />
-            </div>
-          </Card>
+            </Card>
+            <UpdatesSection />
+          </>
         )}
 
         {group === "capture" && (

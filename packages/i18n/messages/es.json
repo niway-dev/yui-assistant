@@ -1290,5 +1290,26 @@
     "pasteCodeHint": "Pega el código de la página del navegador.",
     "pasteCodeLabel": "Código de la página del navegador",
     "pasteCodeSubmit": "Iniciar sesión"
+  },
+  "updates": {
+    "title": "Actualizaciones",
+    "description": "Yui se actualiza sola en segundo plano. Usa esto para buscar ahora.",
+    "version": "Versión instalada",
+    "check": "Buscar actualizaciones",
+    "tryAgain": "Reintentar",
+    "restart": "Reiniciar para actualizar",
+    "statusIdle": "Aún no se ha buscado.",
+    "statusChecking": "Buscando…",
+    "statusUpToDate": "Tienes la última versión.",
+    "statusAvailable": "La versión {version} está disponible.",
+    "statusDownloading": "Descargando {version} — {percent}%",
+    "statusReady": "{version} está lista para instalar.",
+    "statusReadyDuringSession": "{version} está lista. Se instala al terminar esta sesión o al cerrar Yui.",
+    "statusError": "No se pudo buscar actualizaciones. {reason}",
+    "checkedJustNow": "revisado hace un momento",
+    "checkedMinutesAgo": "revisado hace {minutes} min",
+    "checkedHoursAgo": "revisado hace {hours} h",
+    "devDisabled": "Las actualizaciones están apagadas en builds de desarrollo.",
+    "readyBanner": "Yui {version} está lista. Reinicia para aplicarla."
   }
 }

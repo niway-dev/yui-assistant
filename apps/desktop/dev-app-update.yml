@@ -2,5 +2,5 @@
 # without a packaged build. Keep it pointing at the same feed as
 # electron-builder.yml's `publish.url`.
 provider: generic
-url: https://example.com/updates/
+url: https://updates.askyui.app/updates/
 updaterCacheDirName: desktop-updater
