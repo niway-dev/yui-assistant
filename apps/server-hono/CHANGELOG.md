@@ -1,0 +1,14 @@
+# Changelog
+
+## [0.2.0](https://github.com/csdev19/invisible-assistant/compare/api-v0.1.0...api-v0.2.0) (2026-10-20)
+
+
+### Features
+
+* **auth:** add the desktop sign-in plugin on the server ([1e39fb9](https://github.com/csdev19/invisible-assistant/commit/1e39fb9faefa8055839fb6e1bb1aeddb8869449e))
+* **auth:** desktop sign-in server plugin and /auth/desktop page ([563d570](https://github.com/csdev19/invisible-assistant/commit/563d570e7d057353f24e37713945a8e428530316))
+* **auth:** Google sign-in hardening, GitHub provider, Terms and Privacy pages ([b4005fb](https://github.com/csdev19/invisible-assistant/commit/b4005fb807c33d8a3d41cee64104f90e97b5d9cb))
+* **auth:** harden Google sign-in and add the GitHub provider ([a6f4b91](https://github.com/csdev19/invisible-assistant/commit/a6f4b91fc23e6a1838c2da03729d2bebc415e40f))
+* **auth:** send the sign-in link by email through Resend ([77cbf2a](https://github.com/csdev19/invisible-assistant/commit/77cbf2a272ef2965211cfbc8919de1f3abefc8d5))
+* **auth:** turn email + password sign-in off ([41598b9](https://github.com/csdev19/invisible-assistant/commit/41598b94977ec2757ab03806abab014934cb85a8))
+* **auth:** turn email + password sign-in off ([21c7e09](https://github.com/csdev19/invisible-assistant/commit/21c7e0976ffc4083d0f9b17741bfc11f42448ad9))
