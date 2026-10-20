@@ -20,26 +20,44 @@ against `:3001` with no configuration. Setting up the desktop's local engines is
 
 | Part                                       | Path                                                        |
 | ------------------------------------------ | ----------------------------------------------------------- |
-| API env (the only one with secrets)        | `apps/api/.env`, documented line by line in `.env.example`  |
-| Web env                                    | `apps/web/.env` (`VITE_SERVER_URL`), `.env.example`         |
+| Generated env files (do not edit)          | `apps/api/.env`, `apps/web/.env`, `packages/infra-db/.env`  |
+| Which file gets which Infisical tag        | `env.config.json` (root), written by `scripts/env-pull.ts`  |
+| Names of every key, per app                | `apps/api/.env.example`, `apps/web/.env.example`            |
 | Desktop env (build time, no secrets)       | `apps/desktop/.env.example` (`MAIN_VITE_WEB_URL`)           |
 | Web dev server, port and Cloudflare plugin | `apps/web/vite.config.ts`, `apps/web/package.json`          |
 | The proxy to the API                       | `apps/web/src/routes/api/`, `apps/web/src/lib/api-fetch.ts` |
 | Wrangler pin (root catalog)                | `package.json` (`catalog.wrangler`)                         |
 | Database scripts and dev seed              | root `package.json` (`db:*`), `apps/api/scripts/`           |
 
-Every variable, by app: [Environment variables](/environment-variables).
+## Where the values come from
+
+`bun run env:pull` writes one file per target in `env.config.json`. Each target names a file and
+the Infisical tag of the app that reads it; the file receives every secret with that tag, from
+every folder the config lists.
+
+| File                     | Tag          | Read by                                                       |
+| ------------------------ | ------------ | ------------------------------------------------------------- |
+| `apps/api/.env`          | `yui-api`    | The API Worker in `bun run dev:api`                           |
+| `apps/web/.env`          | `yui-web`    | The web app and its prerender                                 |
+| `packages/infra-db/.env` | `yui-api-db` | `db:push`, `db:studio`, `db:migrate`, `db:generate`, the seed |
+
+Which folder and tags each variable has, and where its production value lives:
+[Environment variables](/environment-variables). Production still reads GitHub, not Infisical.
+
+**Verified 2026-10-20:** a real `env:pull` against Infisical `dev` wrote all three files (mode 600,
+nothing tracked by git). **Not verified live:** sign-in on `localhost:3001` with the pulled files.
 
 ## How it works
 
-1. **Install and fill the env files.**
-   - `bun install`.
-   - Copy each `.env.example` to `.env`.
-   - Fill `DATABASE_URL`, `DATABASE_URL_DIRECT` and `BETTER_AUTH_SECRET` in `apps/api/.env`.
-2. **Point both auth values at the web origin.** `BETTER_AUTH_URL` and `CORS_ORIGIN` are
+1. **Install and pull the env files.**
+   - `bun install`, then `infisical login` once per machine.
+   - `bun run env:pull` writes the three files above from Infisical's `dev` environment.
+   - Never edit a generated file: change the value in Infisical and pull again. A file you wrote
+     by hand is kept once as `<file>.before-env-pull`.
+2. **The auth values point at the web origin.** `BETTER_AUTH_URL` and `CORS_ORIGIN` are
    `http://localhost:3001`. `VITE_SERVER_URL` in the web app is `http://localhost:3000`.
 3. **Push the schema.** Run `bun run db:push` from the repository root, not from
-   `packages/infra-db`. It reads `apps/api/.env`.
+   `packages/infra-db`. It reads `packages/infra-db/.env`.
 4. **Start both.** Run `bun run dev:api` and `bun run dev:web`, then open
    `http://localhost:3001/login`. (`bun run dev` starts every app, the desktop included.)
 5. **How a request reaches the API.**
@@ -60,6 +78,7 @@ Every variable, by app: [Environment variables](/environment-variables).
 | One web origin, the API behind its proxy          | [ADR-0055](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)            |
 | A local host prints the link instead of sending   | [ADR-0056](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0056-sign-in-email-through-resend-on-the-shared-niway-sender.md) |
 | Password sign-in only for local integration tests | [ADR-0058](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0058-email-and-password-sign-in-is-off.md)                       |
+| Local `.env` files are generated from Infisical   | [ADR-0064](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0064-local-env-files-generated-from-infisical.md)                |
 
 `.env` is the only source for Wrangler, never a `vars` block: see the root `CLAUDE.md` and the
 hub's [wrangler-env-config](https://github.com/csdev19/general-knowledge/blob/main/monorepos/wrangler-env-config.md).
@@ -69,6 +88,13 @@ hub's [wrangler-env-config](https://github.com/csdev19/general-knowledge/blob/ma
 - **`@cloudflare/vite-plugin` is pinned exactly to 1.44.0,** to match Wrangler 4.110.0. Another
   version runs a different Miniflare, and every auth call fails with a 500 "Network connection
   lost" (#190). Bump both together.
+- **A secret without its tag is silently absent.** `infisical export` filters by tag and returns
+  nothing for an untagged key, so `env:pull` only catches it when the key is in the target's
+  `required` list.
+- **A new Infisical folder must be added to `folders` in `env.config.json`.** `infisical export`
+  reads one folder per call, so a folder left out is missing from every file without an error.
+- **A stale `.dev.vars` wins over `.env` in Wrangler.** `env:pull` warns when one sits next to a
+  generated file; delete it.
 - **Every URL needs its scheme.** `localhost:3001` without `http://` breaks redirects and the proxy
   (#190).
 - **`BETTER_AUTH_URL` is the web origin (`:3001`), not the API's (`:3000`).** With `:3000`, the

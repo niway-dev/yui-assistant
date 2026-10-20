@@ -14,6 +14,9 @@ build
 .env
 .env*.local
 .env.keys
+# bun run env:pull: its staging files and the one-time copy of a hand-written file
+.env.pull-*
+.env.before-env-pull
 !.env.example
 
 # IDEs and editors

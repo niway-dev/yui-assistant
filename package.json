@@ -39,11 +39,12 @@
   "type": "module",
   "scripts": {
     "prepare": "lefthook install --reset-hooks-path",
+    "env:pull": "bun scripts/env-pull.ts",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt --write .",
     "format:tracked": "git ls-files | grep -E '\\.(ts|tsx|js|jsx|json|jsonc|md|mdx)$' | xargs oxfmt --write",
     "check": "bun run lint && bun run format",
-    "verify": "bun run lint && oxfmt --check . && turbo run build --filter='@invisible-assistant/*' && turbo run check-types && turbo run test",
+    "verify": "bun run lint && oxfmt --check . && turbo run build --filter='@invisible-assistant/*' && turbo run check-types && turbo run test && bun test ./scripts/",
     "dev": "turbo run dev",
     "build": "turbo run build",
     "build:no-cache": "turbo run build --force",
@@ -60,10 +61,10 @@
     "doctor:local": "bun run setup:local --doctor",
     "dev:web": "turbo run dev -F web",
     "dev:api": "turbo run dev -F api",
-    "db:push": "dotenvx run -f apps/api/.env -- turbo run db:push -F @invisible-assistant/infra-db",
-    "db:studio": "dotenvx run -f apps/api/.env -- turbo run db:studio -F @invisible-assistant/infra-db",
-    "db:generate": "dotenvx run -f apps/api/.env -- turbo run db:generate -F @invisible-assistant/infra-db",
-    "db:migrate": "dotenvx run -f apps/api/.env -- turbo run db:migrate -F @invisible-assistant/infra-db"
+    "db:push": "dotenvx run -f packages/infra-db/.env -- turbo run db:push -F @invisible-assistant/infra-db",
+    "db:studio": "dotenvx run -f packages/infra-db/.env -- turbo run db:studio -F @invisible-assistant/infra-db",
+    "db:generate": "dotenvx run -f packages/infra-db/.env -- turbo run db:generate -F @invisible-assistant/infra-db",
+    "db:migrate": "dotenvx run -f packages/infra-db/.env -- turbo run db:migrate -F @invisible-assistant/infra-db"
   },
   "dependencies": {
     "zod": "catalog:"
