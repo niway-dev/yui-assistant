@@ -90,18 +90,26 @@ const short = (sha: string) => sha.slice(0, 7);
 const at = (f: { path: string; line: number }) => (f.line > 0 ? `${f.path}:${f.line}` : f.path);
 
 export function parseCommand(body: string): Command | null {
-  const match = body.match(/@claude\b(.*)/s);
+  // Only the rest of the first line: "@claude review\n\nthanks" asks for a review, not a path.
+  const match = body.match(/@claude\b(.*)/);
   if (!match) return null;
   const words = match[1].trim().split(/\s+/).filter(Boolean);
   if (words[0]?.toLowerCase() === "review") return { kind: "review", paths: words.slice(1) };
   return { kind: "answer" };
 }
 
+const underPath = (name: string, path: string) =>
+  name === path || name.startsWith(path.endsWith("/") ? path : `${path}/`);
+
+/** Words after `@claude review` that name no changed file ("again", "please") are not paths. */
+export function resolveScope(words: string[], filenames: string[]) {
+  const paths = words.filter((w) => filenames.some((f) => underPath(f, w)));
+  return { paths, ignored: words.filter((w) => !paths.includes(w)) };
+}
+
 export function filterFiles(files: PrFile[], exclude: string[], scope: string[]) {
   const globs = exclude.map((pattern) => new Bun.Glob(pattern));
-  const inScope = (name: string) =>
-    scope.length === 0 ||
-    scope.some((p) => name === p || name.startsWith(p.endsWith("/") ? p : `${p}/`));
+  const inScope = (name: string) => scope.length === 0 || scope.some((p) => underPath(name, p));
   const kept: PrFile[] = [];
   const dropped: PrFile[] = [];
   for (const f of files) {
@@ -140,6 +148,34 @@ export function commentableLines(patch: string): Set<number> {
   return lines;
 }
 
+/**
+ * The diff Claude reads, with each line's number in the file at the head commit on the left
+ * (blank for removed lines), so the `line` it reports is one GitHub can anchor a thread to.
+ */
+export function annotateDiff(files: PrFile[]) {
+  const out: string[] = [];
+  for (const f of files) {
+    out.push(`### ${f.filename}`);
+    if (!f.patch) {
+      out.push("(no diff from GitHub: binary or too large; read the file itself)");
+      continue;
+    }
+    let next = 0;
+    for (const row of f.patch.split("\n")) {
+      const hunk = row.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if (hunk) {
+        next = Number(hunk[1]);
+        out.push(row);
+      } else if (row.startsWith("+") || row.startsWith(" ")) {
+        out.push(`${String(next++).padStart(5)} ${row}`);
+      } else {
+        out.push(`      ${row}`);
+      }
+    }
+  }
+  return out.join("\n");
+}
+
 export const marker = (sha: string) => `<!-- claude-review sha=${sha} -->`;
 
 export const readMarker = (body: string) => body.match(MARKER)?.[1] ?? null;
@@ -154,9 +190,11 @@ export function buildReview(input: {
   files: PrFile[];
   headSha: string;
   since: string | null;
+  /** Limited to `@claude review <paths>`. */
+  scoped: boolean;
   costUsd: number;
 }): Review {
-  const { output, files, headSha, since, costUsd } = input;
+  const { output, files, headSha, since, scoped, costUsd } = input;
   const commentable = new Map(files.map((f) => [f.filename, commentableLines(f.patch ?? "")]));
   const comments: InlineComment[] = [];
   const outsideDiff: Finding[] = [];
@@ -202,7 +240,10 @@ export function buildReview(input: {
     parts.push("### Notes", ...notes.map((f) => `- **${f.title}** (\`${at(f)}\`): ${f.body}`));
   }
   parts.push("### Summary", output.summary);
-  parts.push(`<sub>Claude Sonnet 5.5 · $${costUsd.toFixed(2)}</sub>`, marker(headSha));
+  parts.push(`<sub>Claude Sonnet 5.5 · $${costUsd.toFixed(2)}</sub>`);
+  // The next `@claude review` starts from this commit, so only a review that covered everything
+  // may move it; a scoped or partial one would leave the rest never reviewed.
+  if (!scoped && notReviewed.length === 0) parts.push(marker(headSha));
   return { body: parts.join("\n\n"), comments };
 }
 
@@ -413,6 +454,9 @@ function runClaude(prompt: string, dir: string, schema?: object) {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
+  if (run.error || !run.stdout) {
+    throw new Error(`claude did not run (status ${run.status}): ${run.error ?? run.stderr}`);
+  }
   const result = JSON.parse(run.stdout) as {
     is_error: boolean;
     subtype: string;
@@ -433,13 +477,20 @@ function refuseLeak(texts: string[]) {
   }
 }
 
-function review(repo: string, pr: number, paths: string[]) {
+function review(repo: string, pr: number, words: string[]) {
   const meta = JSON.parse(
     gh(["pr", "view", String(pr), "-R", repo, "--json", "headRefOid,title,body,author"]),
   );
   const headSha: string = meta.headRefOid;
   const bodyOnly = (body: string) => postReview(repo, pr, headSha, { body, comments: [] });
 
+  const prFiles = listFiles(repo, pr);
+  const { paths, ignored } = resolveScope(
+    words,
+    prFiles.map((f) => f.filename),
+  );
+  if (ignored.length > 0)
+    console.log(`Not paths in this pull request, ignored: ${ignored.join(" ")}`);
   const last = lastReviewedSha(repo, pr);
   if (last === headSha && paths.length === 0) {
     bodyOnly(
@@ -448,7 +499,7 @@ function review(repo: string, pr: number, paths: string[]) {
     return;
   }
   let since: string | null = null;
-  let files = listFiles(repo, pr);
+  let files = prFiles;
   if (last && paths.length === 0) {
     const cmp = compareFiles(repo, last, headSha);
     if (cmp.status === "ahead") {
@@ -487,15 +538,7 @@ function review(repo: string, pr: number, paths: string[]) {
     join(dir, "pr.json"),
     JSON.stringify({ title: meta.title, body: meta.body, author: meta.author?.login }, null, 2),
   );
-  writeFileSync(
-    join(dir, "review.diff"),
-    kept
-      .map(
-        (f) =>
-          `diff --git a/${f.filename} b/${f.filename}\n${f.patch ?? "(no diff from GitHub: binary or too large; read the file itself)"}`,
-      )
-      .join("\n"),
-  );
+  writeFileSync(join(dir, "review.diff"), annotateDiff(kept));
   const threads = last ? openThreads(repo, pr) : [];
   writeFileSync(join(dir, "threads.json"), JSON.stringify(threads, null, 2));
 
@@ -508,6 +551,9 @@ ${dir}/review.diff and covers ${since ? `only the changes since commit ${since},
 It contains exactly these files${paths.length ? `, limited to ${paths.join(", ")}` : ""}:
 ${list}
 ${dropped.length} more changed file(s) (lockfiles, build output, generated) were left out on purpose.
+
+Each diff line starts with its line number in the file at the head commit (blank for removed
+lines). Use that number as a finding's \`line\`, never a position in review.diff.
 
 Review every listed file. Read a changed file in full when a finding needs its surroundings; read
 other files only to confirm a finding. Put in files_reviewed only the files you actually reviewed;
@@ -538,9 +584,12 @@ ${RULES}`;
     files: kept,
     headSha,
     since,
+    scoped: paths.length > 0,
     costUsd: result.total_cost_usd,
   });
-  const replies = result.structured_output.thread_replies;
+  // Only threads the script handed over: an id the model made up would reply elsewhere.
+  const known = new Set(threads.map((t) => t.comment_id));
+  const replies = result.structured_output.thread_replies.filter((r) => known.has(r.comment_id));
   refuseLeak([built.body, ...built.comments.map((c) => c.body), ...replies.map((r) => r.reply)]);
   postReview(repo, pr, headSha, built);
   for (const r of replies) {

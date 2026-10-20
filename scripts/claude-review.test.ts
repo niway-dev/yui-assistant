@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+  annotateDiff,
+  resolveScope,
   type PrFile,
   type ReviewOutput,
   buildReview,
@@ -40,6 +42,13 @@ describe("parseCommand", () => {
     });
   });
 
+  test("reads only the first line, so a trailing sentence is not a path", () => {
+    expect(parseCommand("@claude review again\n\nthanks")).toEqual({
+      kind: "review",
+      paths: ["again"],
+    });
+  });
+
   test("treats any other @claude comment as a question", () => {
     expect(parseCommand("@claude why is this async?")).toEqual({ kind: "answer" });
   });
@@ -69,6 +78,38 @@ describe("filterFiles", () => {
   test("keeps only the requested paths when the review is scoped", () => {
     const { kept } = filterFiles(files, ["bun.lock"], ["apps/desktop/src/main"]);
     expect(kept.map((f) => f.filename)).toEqual(["apps/desktop/src/main/index.ts"]);
+  });
+});
+
+describe("resolveScope", () => {
+  const names = ["apps/desktop/src/main/index.ts", "docs/adr/0067-x.md"];
+
+  test("keeps a word that names a changed file or directory", () => {
+    expect(resolveScope(["apps/desktop", "docs/adr/0067-x.md"], names)).toEqual({
+      paths: ["apps/desktop", "docs/adr/0067-x.md"],
+      ignored: [],
+    });
+  });
+
+  test("ignores a word that matches no changed file, such as `again`", () => {
+    expect(resolveScope(["again"], names)).toEqual({ paths: [], ignored: ["again"] });
+  });
+});
+
+describe("annotateDiff", () => {
+  test("prefixes each line with its line number at the head, blank for removed lines", () => {
+    const text = annotateDiff([file("src/a.ts", 2, 1, "@@ -10,2 +10,2 @@\n keep\n-gone\n+new")]);
+    expect(text.split("\n")).toEqual([
+      "### src/a.ts",
+      "@@ -10,2 +10,2 @@",
+      "   10  keep",
+      "      -gone",
+      "   11 +new",
+    ]);
+  });
+
+  test("says when GitHub gave no diff for a file", () => {
+    expect(annotateDiff([file("img.png", 0)])).toContain("no diff from GitHub");
   });
 });
 
@@ -132,7 +173,7 @@ describe("coverageGaps", () => {
 
 describe("buildReview", () => {
   const files = [file("src/a.ts", 2, 0, "@@ -1,1 +1,2 @@\n x\n+y")];
-  const base = { files, headSha: "head1234567", since: null, costUsd: 0.07 };
+  const base = { files, headSha: "head1234567", since: null, scoped: false, costUsd: 0.07 };
 
   test("puts a blocking finding on a diff line inline, and notes in the body", () => {
     const review = buildReview({
@@ -197,6 +238,15 @@ describe("buildReview", () => {
     const review = buildReview({ ...base, output: output({ files_reviewed: [] }) });
     expect(review.body.split("\n")[0]).toContain("Partial review");
     expect(review.body).toContain("`src/a.ts`");
+  });
+
+  test("writes the incremental marker only for a complete, unscoped review", () => {
+    const complete = output({ files_reviewed: ["src/a.ts"] });
+    expect(buildReview({ ...base, output: complete }).body).toContain(marker("head1234567"));
+    expect(buildReview({ ...base, scoped: true, output: complete }).body).not.toContain(
+      "claude-review sha=",
+    );
+    expect(buildReview({ ...base, output: output() }).body).not.toContain("claude-review sha=");
   });
 
   test("says what an incremental review covers", () => {
