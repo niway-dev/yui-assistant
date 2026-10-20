@@ -35,6 +35,11 @@ on:
 # Concurrency is per job, never per workflow: every comment on a pull request starts a
 # run, and a workflow-level group would let a skipped `on-demand` cancel a review.
 
+env:
+  # Pinned: the version is part of what was verified to work (see above). Bump it by
+  # hand, and re-run a review to check.
+  CLAUDE_CODE_VERSION: 2.1.304
+
 jobs:
   review:
     name: Claude review
@@ -48,13 +53,15 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - name: Checkout code
+      # The head, not the default merge commit, so the files match the diff's lines.
+      - name: Checkout the pull request head
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 1
 
       - name: Install Claude Code
-        run: curl -fsSL https://claude.ai/install.sh | bash
+        run: curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION"
 
       - name: Review the pull request
         env:
@@ -95,7 +102,7 @@ jobs:
           fetch-depth: 1
 
       - name: Install Claude Code
-        run: curl -fsSL https://claude.ai/install.sh | bash
+        run: curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION"
 
       # The comment reaches the script through the environment, never interpolated
       # into the shell, so its text cannot run as a command.

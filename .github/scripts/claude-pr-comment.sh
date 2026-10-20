@@ -75,7 +75,7 @@ env -u GH_TOKEN -u GITHUB_TOKEN claude -p "$prompt" \
   --max-budget-usd 1 \
   --add-dir "$pr_dir" \
   --allowedTools "Read,Glob,Grep" \
-  --disallowedTools "Bash,Read(//proc/**)" \
+  --disallowedTools "Bash,Read(//proc/**),Grep(//proc/**),Glob(//proc/**)" \
   --output-format json >result.json
 
 jq '{is_error, subtype, num_turns, total_cost_usd, duration_ms}' result.json
