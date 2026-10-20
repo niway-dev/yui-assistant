@@ -1,6 +1,7 @@
 import { app, BrowserWindow, screen } from "electron";
+import type { CaptureVisibilityStatus } from "@shared/types";
 import { canHideFromCapture, resolveContentProtection } from "../overlay/capture-visibility";
-import { mainWindowMaterial } from "../overlay/glass-material";
+import { mainWindowMaterial, mainWindowMaterialCalls } from "../overlay/glass-material";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
@@ -47,6 +48,13 @@ export interface MainWindow {
   hide(): void;
   /** `"setup"`: fixed, centred, non-resizable setup layout; `"app"`: previous bounds restored. */
   setMode(mode: "setup" | "app"): void;
+  /**
+   * Puts the window in the material the screen-share status asks for
+   * (ADR-0065): the OS material while hidden, solid while visible. Called by
+   * `registerOverlayIpc` with the status it derived from every window — never
+   * from renderer state.
+   */
+  applyShareMaterial(status: CaptureVisibilityStatus): void;
 }
 
 export interface RegisterMainWindowOptions {
@@ -87,9 +95,9 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     title: "Yui",
     autoHideMenuBar: true,
     ...titleBarChrome(),
-    /* Transparent on macOS when the app can hide, so the renderer's CSS can
-       paint ghost glass (hidden) or the solid ground (visible); solid
-       everywhere else (ADR-0065). */
+    /* Every launch starts hidden from screen share, so a platform that can
+       hide opens in the OS material (ghost glass); one that cannot opens solid
+       (ADR-0065). `applyShareMaterial` switches it afterwards. */
     ...mainWindowMaterial(process.platform, { canHide }),
     ...(process.platform === "linux" && options.icon ? { icon: options.icon } : {}),
     webPreferences: {
@@ -144,5 +152,21 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     show: () => window.show(),
     hide: () => window.hide(),
     setMode: modeController.setMode,
+    applyShareMaterial: (status) => {
+      if (window.isDestroyed()) return;
+      for (const action of mainWindowMaterialCalls(process.platform, status)) {
+        switch (action.call) {
+          case "setBackgroundColor":
+            window.setBackgroundColor(...action.args);
+            break;
+          case "setVibrancy":
+            window.setVibrancy(...action.args);
+            break;
+          case "setBackgroundMaterial":
+            window.setBackgroundMaterial(...action.args);
+            break;
+        }
+      }
+    },
   };
 }

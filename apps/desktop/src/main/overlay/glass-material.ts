@@ -2,7 +2,7 @@
 // makes no runtime `electron` call and stays unit-testable with no Electron
 // process present.
 import type { BrowserWindowConstructorOptions } from "electron";
-import { mainWindowSupportsGlass, platformFromNodePlatform } from "@shared/types";
+import { usesGhostGlass, type CaptureVisibilityStatus } from "@shared/types";
 
 /**
  * The window options for the three overlay windows (rail, panel, rail menus):
@@ -40,33 +40,84 @@ export function overlayWindowMaterial(
 
 /** The main window's solid background: the bottom of `--app-page`'s gradient, so opening it never flashes another shade. */
 export const MAIN_WINDOW_SOLID_BACKGROUND = "#121318";
-/** Fully transparent: the page's own CSS tint is then the only thing between the content and the desktop. */
-export const MAIN_WINDOW_TRANSPARENT_BACKGROUND = "#00000000";
+/** Fully transparent, so the OS material shows through wherever the page paints a translucent tint. */
+export const MAIN_WINDOW_GLASS_BACKGROUND = "#00000000";
+/**
+ * macOS: `under-window`, the material behind a window's whole content, as a
+ * regular app window uses it. Kept `active` even while the window is not
+ * focused, so the glass does not turn into a flat grey slab whenever the
+ * person clicks into their call.
+ */
+export const MAIN_WINDOW_VIBRANCY = "under-window" as const;
+/** Windows 11 22H2+: acrylic, the blurred translucent material. */
+export const MAIN_WINDOW_BACKGROUND_MATERIAL = "acrylic" as const;
 
 /**
- * The main (base) window's construction options (ADR-0065, amending
- * ADR-0047's fourth row for this window). Where its CSS can show ghost glass
- * (`mainWindowSupportsGlass`: macOS, and only in a build that can hide), it
- * is a transparent window with a transparent background — exactly the
- * widget's recipe, no OS material and no blur — and the renderer paints
- * either the translucent ghost tint (hidden) or the opaque solid ground and
- * violet edge (visible). `transparent` is construction-only, which is why the
- * CSS, not main, switches between the two.
+ * The main (base) window's material at construction (ADR-0065, amending
+ * ADR-0047's fourth decision row for this window only). Every launch starts
+ * hidden from screen share, so a platform that can hide opens with the OS
+ * material — `vibrancy` on macOS, acrylic on Windows — over a transparent
+ * background. A platform or build that cannot hide is always visible, so it
+ * opens solid, as before. `applyMainWindowMaterial` switches it at runtime.
  *
- * Everywhere else it stays a solid window, as ADR-0047 chose. Electron's
- * `transparent` "does not work [on Windows] unless the window is frameless",
- * and the main window keeps its standard Windows frame; Linux cannot hide, so
- * it is always visible and solid anyway.
- *
- * The window keeps its frame and `hiddenInset` title bar on macOS; nothing
- * here touches `hasShadow` or `resizable`.
+ * The window keeps its frame, its native corners and its shadow: nothing here
+ * says `transparent` or `hasShadow`. `transparent` is construction-only and a
+ * transparent framed window loses native resizing; the OS material does not
+ * need it.
  */
 export function mainWindowMaterial(
   platform: NodeJS.Platform,
   options: { canHide: boolean },
 ): BrowserWindowConstructorOptions {
-  if (options.canHide && mainWindowSupportsGlass(platformFromNodePlatform(platform))) {
-    return { transparent: true, backgroundColor: MAIN_WINDOW_TRANSPARENT_BACKGROUND };
+  if (options.canHide && platform === "darwin") {
+    return {
+      backgroundColor: MAIN_WINDOW_GLASS_BACKGROUND,
+      vibrancy: MAIN_WINDOW_VIBRANCY,
+      visualEffectState: "active",
+    };
+  }
+  if (options.canHide && platform === "win32") {
+    return {
+      backgroundColor: MAIN_WINDOW_GLASS_BACKGROUND,
+      backgroundMaterial: MAIN_WINDOW_BACKGROUND_MATERIAL,
+    };
   }
   return { backgroundColor: MAIN_WINDOW_SOLID_BACKGROUND };
+}
+
+/** One Electron call that switches the main window's material, as data. */
+export type MainWindowMaterialCall =
+  | { call: "setBackgroundColor"; args: [color: string] }
+  | { call: "setVibrancy"; args: [type: typeof MAIN_WINDOW_VIBRANCY | null] }
+  | {
+      call: "setBackgroundMaterial";
+      args: [material: typeof MAIN_WINDOW_BACKGROUND_MATERIAL | "none"];
+    };
+
+/**
+ * The calls that put the main window in the material a status asks for, as
+ * data so the decision is unit-testable without a window: ghost glass
+ * (`usesGhostGlass`) puts the OS material back over a transparent
+ * background; anything else removes it and paints the solid background.
+ * Linux has no material to switch and is never ghost glass (it cannot hide).
+ */
+export function mainWindowMaterialCalls(
+  platform: NodeJS.Platform,
+  status: CaptureVisibilityStatus,
+): readonly MainWindowMaterialCall[] {
+  const glass = usesGhostGlass(status);
+  const background: MainWindowMaterialCall = {
+    call: "setBackgroundColor",
+    args: [glass ? MAIN_WINDOW_GLASS_BACKGROUND : MAIN_WINDOW_SOLID_BACKGROUND],
+  };
+  if (platform === "darwin") {
+    return [background, { call: "setVibrancy", args: [glass ? MAIN_WINDOW_VIBRANCY : null] }];
+  }
+  if (platform === "win32") {
+    return [
+      background,
+      { call: "setBackgroundMaterial", args: [glass ? MAIN_WINDOW_BACKGROUND_MATERIAL : "none"] },
+    ];
+  }
+  return [];
 }

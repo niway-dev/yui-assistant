@@ -33,7 +33,7 @@
 }
 
 /* The two materials (ADR-0065): ghost glass while hidden from screen share,
-   solid with the rail's violet border while visible. */
+   solid while visible, with the same neutral border in both. */
 .popover[data-share="hidden"] {
   border-color: var(--share-ghost-border);
   background: var(--share-ghost-fill);

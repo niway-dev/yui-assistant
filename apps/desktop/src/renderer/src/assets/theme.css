@@ -231,33 +231,33 @@
   /* ---------------------------------------------------------------------
    * Screen-share visibility (ADR-0065, the Home v2 design's "share chip").
    * Hidden is the calm default: a quiet white-alpha chip in secondary text.
-   * Visible is the brand fill with white text, plus a violet edge on every
-   * window — noticeable, never an alarm. Brand violet as a fill only, per
-   * the table above; the edge is the same hue at partial alpha.
+   * Visible is the brand fill with white text — noticeable, never an alarm.
+   * Brand violet as a fill only, per the table above. No violet window edge:
+   * in a live test it did not follow the windows' rounded corners, so the
+   * material, the chip and the strip say "visible" instead.
    * ------------------------------------------------------------------ */
   --share-hidden-fill: rgba(234, 251, 255, 0.08);
   --share-hidden-text: rgba(255, 255, 255, 0.72);
   --share-visible-fill: #7a00ff;
   --share-visible-text: #ffffff;
-  --share-visible-quiet: rgba(122, 0, 255, 0.14);
-  --share-visible-edge: rgba(122, 0, 255, 0.45);
-  /* The window edge while visible: a 1px violet ring and a 2px top line. */
-  --share-visible-ring:
-    inset 0 0 0 1px var(--share-visible-edge), inset 0 2px 0 var(--share-visible-fill);
 
-  /* The two window materials (the Live Session v2 design, owner's rule):
-     hidden is translucent "ghost glass", visible is solid with violet as the
-     highlight. CSS only — no OS material (ADR-0047) — so the glass shows the
-     desktop through it but does not blur it. */
+  /* The overlays' two materials (the Live Session v2 design, owner's rule):
+     hidden is translucent "ghost glass", visible is solid. CSS only — no OS
+     material on the overlays (ADR-0047) — so their glass shows the desktop
+     through it but does not blur it. Both share the same neutral border. */
   --share-ghost-fill: rgba(13, 15, 19, 0.8);
   --share-ghost-border: rgba(255, 255, 255, 0.12);
   --share-solid-fill: linear-gradient(180deg, #141519 0%, #0b0c0f 100%);
-  --share-solid-border: rgba(122, 0, 255, 0.45);
-  /* The main window's opaque ground while visible: the same colour main gives
-     an opaque window (`MAIN_WINDOW_SOLID_BACKGROUND`). */
-  --main-window-solid: #121318;
-  /* The corner a transparent main window draws itself: macOS's window radius. */
-  --radius-main-window: 10px;
+  --share-solid-border: rgba(255, 255, 255, 0.12);
+
+  /* The main window's ghost glass (ADR-0065): tints over the OS material,
+     which already blurs and darkens the backdrop, so far lighter than the
+     overlays' 0.80. The `-light` pair is for a light system appearance,
+     where the material itself is light (`app.module.css`). */
+  --main-ghost-page: rgba(18, 19, 24, 0.55);
+  --main-ghost-sidebar: rgba(15, 16, 20, 0.62);
+  --main-ghost-page-light: rgba(18, 19, 24, 0.82);
+  --main-ghost-sidebar-light: rgba(15, 16, 20, 0.86);
 
   /* Yui, the mascot (ui/yui-face.tsx): a light body with a dark face and
      pink spark marks. Retint per surface by overriding these, not by

@@ -28,11 +28,11 @@
 
 /*
  * The two materials (ADR-0065, the Live Session v2 design): ghost glass while
- * hidden from screen share, solid with a violet border while visible — the
- * panel is in the share, and its border is the one thing that says so without
- * taking room from the content. The header's chip says it in words in both
- * states, and the "Visible in screen share" strip across the top while
- * visible. CSS only: no OS material, no blur (ADR-0047).
+ * hidden from screen share, solid while visible, with the same neutral border
+ * and radius in both (no violet edge: it did not follow the rounded corners
+ * in a live test). The header's chip says "Hidden" while hidden; the
+ * "Visible in screen share" strip across the top says it while visible.
+ * CSS only: no OS material, no blur (ADR-0047).
  */
 .panel[data-protection="hidden"] {
   border-color: var(--share-ghost-border);
@@ -45,19 +45,30 @@
 }
 
 .returnButton {
+  flex: 0 0 auto;
   gap: 0.375rem;
   font-size: 0.78125rem;
   color: var(--ov-t2);
   white-space: nowrap;
 }
 
+/*
+ * The header is a size container so its contents can give way at the
+ * panel's narrower widths (down to `PANEL_MIN_SIZE`, 360px) instead of
+ * overlapping: in a live test "Recaps" was drawn over "Return beside rail".
+ * Below the queries in this file, the return button and then the tab labels
+ * collapse to their icons (the labels stay their accessible names), and the
+ * tab strip clips rather than spilling over whatever follows it.
+ */
 .header {
   display: flex;
   align-items: center;
   gap: 0.375rem;
   flex: 0 0 auto;
+  min-width: 0;
   border-bottom: 1px solid var(--ov-line);
   padding-bottom: 0.5rem;
+  container-type: inline-size;
 }
 
 /*
@@ -94,14 +105,47 @@
   gap: 0.25rem;
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .tab {
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 0.375rem;
+  min-width: 0;
   border-radius: var(--radius-control);
   font-size: 0.8125rem;
+}
+
+.tabLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Visually hidden, still announced: the shared rule for the queries below. */
+@container (max-width: 640px) {
+  .returnLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container (max-width: 470px) {
+  .tabLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /*

@@ -29,14 +29,16 @@ and the create form open.
 1100×720 so Home fits with nothing to scroll; bounds persisted in
 `main-window.json`; macOS `titleBarStyle: "hiddenInset"` with the traffic
 lights inside the sidebar's padding; standard frame on Windows and Linux.
-Its look follows screen-share visibility (ADR-0065). On macOS it is a
-transparent window (`transparent: true`, `#00000000`) with no OS material, the
-widget's recipe, and draws its own 10px corners: hidden, every page ground
-(page, sidebar, welcome, setup) takes the rail's ghost-glass tint
-(`--share-ghost-fill`, `rgba(13,15,19,.80)`), plain see-through with no blur;
-visible, the CSS paints the solid `#121318` ground and a violet edge. The
-renderer switches it by `data-material` on the main shell. Windows and Linux
-keep the solid window. Not verified live.
+Its material follows screen-share visibility (ADR-0065). Hidden, main puts
+the OS material behind it — `vibrancy: "under-window"`
+(`visualEffectState: "active"`) on macOS, acrylic on Windows 11 — and every page
+ground takes a light tint so the blurred desktop shows through: page
+`rgba(18,19,24,.55)`, sidebar `rgba(15,16,20,.62)` (`--main-ghost-*`; 0.82 /
+0.86 under a light system appearance). In glass, secondary text is 80% white,
+tertiary 64%, and cards and inputs a slightly stronger white fill. Visible,
+main removes the material and the window is solid `#121318`, with no coloured
+edge. Main applies it (`applyShareMaterial`); the renderer switches the tints
+by `data-material` on the main shell. Linux is always solid. Not verified live.
 Closing the window hides it; the app stays resident (macOS convention) and
 comes back from the Dock, the tray or a second launch.
 
@@ -204,11 +206,11 @@ Home is hidden then, so this is a guard, not a path.
 
 ## Platform notes
 
-| Behaviour                                                                       | Mechanism today                                                                                         | Porting note                                                                                                                    |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| The base app is hidden during a session and unlisted from the app switcher      | `window.hide()`, `app.dock.hide()` on macOS; `setSkipTaskbar` on the session windows for Windows        | Windows: hide the main window; iOS has one scene per app, so "base app vs. rail" becomes two screens or a mode, not two windows |
-| The base app is see-through while hidden from screen share, solid while visible | macOS: a `transparent: true` window whose CSS paints a 0.80 tint (hidden) or the solid ground (visible) | Windows: solid (a framed window cannot be transparent). iOS: a translucent background over the app below                        |
-| A second launch brings the app forward instead of starting another              | `app.requestSingleInstanceLock()` + `second-instance`                                                   | OS-specific; iOS apps are single-instance by construction                                                                       |
-| Tray menu with language switch and Quit                                         | `Tray` + `Menu` with the i18n catalog read in main                                                      | Windows notification area is equivalent; iOS has no tray                                                                        |
-| Display list for the capture picker                                             | `screen.getAllDisplays()`                                                                               | iOS: a single display (plus a mirrored external one); the control would collapse to nothing                                     |
-| Recency from session files, not a database                                      | `listSessions` reads every `session.json`                                                               | Any store; the rule "no on-disk last-used field" is a product choice that can change                                            |
+| Behaviour                                                                         | Mechanism today                                                                                                                                     | Porting note                                                                                                                    |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| The base app is hidden during a session and unlisted from the app switcher        | `window.hide()`, `app.dock.hide()` on macOS; `setSkipTaskbar` on the session windows for Windows                                                    | Windows: hide the main window; iOS has one scene per app, so "base app vs. rail" becomes two screens or a mode, not two windows |
+| The base app is frosted glass while hidden from screen share, solid while visible | `vibrancy` / `setVibrancy(null)` on macOS; `backgroundMaterial: "acrylic"` / `setBackgroundMaterial("none")` on Windows 11; light CSS tints over it | Windows 10: no material, tints only. iOS: `UIVisualEffectView`                                                                  |
+| A second launch brings the app forward instead of starting another                | `app.requestSingleInstanceLock()` + `second-instance`                                                                                               | OS-specific; iOS apps are single-instance by construction                                                                       |
+| Tray menu with language switch and Quit                                           | `Tray` + `Menu` with the i18n catalog read in main                                                                                                  | Windows notification area is equivalent; iOS has no tray                                                                        |
+| Display list for the capture picker                                               | `screen.getAllDisplays()`                                                                                                                           | iOS: a single display (plus a mirrored external one); the control would collapse to nothing                                     |
+| Recency from session files, not a database                                        | `listSessions` reads every `session.json`                                                                                                           | Any store; the rule "no on-disk last-used field" is a product choice that can change                                            |

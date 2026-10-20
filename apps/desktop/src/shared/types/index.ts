@@ -1,5 +1,5 @@
 export { IPC_CHANNELS } from "./ipc";
-export { mainWindowSupportsGlass, usesGhostGlass } from "./capture-visibility";
+export { usesGhostGlass } from "./capture-visibility";
 export type { CaptureVisibilityStatus } from "./capture-visibility";
 export {
   CHECKLIST_ITEM_SOURCES,

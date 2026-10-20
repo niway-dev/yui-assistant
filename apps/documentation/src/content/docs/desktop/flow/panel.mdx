@@ -19,11 +19,16 @@ session start and toggled from the rail, the `togglePanel` shortcut
   the panel").
 - **Strip** above the header, only while Yui is visible in screen share, in
   place of the header chip: one line at 12.5 px — a violet eye, "Visible in
-  screen share", "· Others can see this panel in your share" — 8 px 14 px, a
-  1 px rule below and a 2 px violet top line that follows the panel's rounded
-  top corners.
+  screen share", "· Others can see this panel in your share" — 8 px 14 px and a
+  1 px rule below. No top line: the panel's corners stay rounded on all four
+  sides.
+- **Header at narrow widths:** the header is a size container, so nothing
+  overlaps down to the 360 px minimum: below 640 px "Return beside rail"
+  shows only its icon, below 470 px the tabs show only their icons and badges
+  (the labels stay their accessible names), and the tab strip clips rather
+  than spill over the buttons after it.
 - **Material:** ghost glass while hidden (`rgba(13,15,19,.80)`, no blur), solid
-  with a violet border while visible — see
+  while visible, the same neutral border in both — see
   [Live session](/desktop/flow/live-session/#share-indicator-and-click-through).
 - **Body:** the selected tab.
 - **Footer:** the Ask **composer** on every tab except Checklist, where "Add a

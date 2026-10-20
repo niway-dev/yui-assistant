@@ -261,7 +261,7 @@ export function Panel(props: PanelProps) {
                 onClick={() => props.onSelectTab(tab)}
               >
                 <Icon className={styles.tabIcon} aria-hidden="true" />
-                <span>{t(TAB_LABEL_KEY[tab])}</span>
+                <span className={styles.tabLabel}>{t(TAB_LABEL_KEY[tab])}</span>
                 {badge !== null && (
                   <span className={styles.badge} data-testid={`panel-badge-${tab}`}>
                     {badge}
@@ -276,10 +276,12 @@ export function Panel(props: PanelProps) {
             variant="ghost"
             className={`${styles.returnButton} ${styles.noDrag}`}
             data-testid="panel-return-to-rail"
+            title={t("panel.returnBesideRail")}
             onClick={props.onReturnToRail}
           >
             <ArrowRightToLine size={13} aria-hidden="true" />
-            {t("panel.returnBesideRail")}
+            {/* Visually hidden when the header is narrow; still its name. */}
+            <span className={styles.returnLabel}>{t("panel.returnBesideRail")}</span>
           </Button>
         )}
         {/* Hidden: the chip says so. Visible: the strip above says it instead. */}

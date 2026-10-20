@@ -1,5 +1,3 @@
-import type { Platform } from "./platform";
-
 /**
  * Whether the app's windows show up in a screen share or recording right now
  * — the one fact every surface's share indicator renders
@@ -35,16 +33,4 @@ export interface CaptureVisibilityStatus {
  */
 export function usesGhostGlass(status: CaptureVisibilityStatus): boolean {
   return status.canHide && !status.visible;
-}
-
-/**
- * Whether the main window can show ghost glass at all: it has to be a
- * transparent window, and Electron's `transparent` only works on a framed
- * window on macOS ("On Windows, does not work unless the window is
- * frameless"; the main window keeps its Windows frame). Main builds the
- * window transparent by this rule; the renderer only paints the glass tint
- * by it, so a solid window never gets a tint over its opaque background.
- */
-export function mainWindowSupportsGlass(platform: Platform): boolean {
-  return platform === "mac";
 }

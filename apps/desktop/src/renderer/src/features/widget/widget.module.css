@@ -4,7 +4,7 @@
  * `SESSION_WINDOW_SIZES`). It is rounded only on the side facing the
  * interior and has no border on the edge it sits against; `data-side` says
  * which. Its material follows screen-share visibility (`data-protection`,
- * ADR-0065): ghost glass while hidden, solid with a violet edge while visible,
+ * ADR-0065): ghost glass while hidden, solid while visible, with a neutral edge,
  * on this window, the panel and the menus alike.
  *
  * Both states are the "terminal" shell (ADR-0047): an almost opaque dark
@@ -86,10 +86,10 @@
 
 /*
  * The two materials (ADR-0065, the Live Session v2 design): hidden from screen
- * share the rail is translucent "ghost glass"; visible it is solid, with a
- * violet border as the highlight. A full ring, edge side included, so the
- * violet follows the window's real shape instead of thinning out on the
- * clipped corners. CSS only: no OS material, no blur (ADR-0047).
+ * share the rail is translucent "ghost glass"; visible it is solid. The
+ * border stays neutral in both: a violet edge did not follow the rounded
+ * corners in a live test, so the material, the chip and the strip say it.
+ * CSS only: no OS material, no blur (ADR-0047).
  */
 .rail[data-protection="hidden"] {
   border-color: var(--share-ghost-border);

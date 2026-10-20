@@ -194,7 +194,7 @@ stays on \{name\}."
 
 Both menus end with the share state as a plain line ("Hidden from screen share"
 or "Visible in screen share"), not a control: a click there would close the
-menu. While visible, the menu's border is violet.
+menu.
 
 Closing: Esc, a selection, a click outside, the session ending, the rail moving
 or resizing (collapse included). Esc and a selection return focus to the
@@ -222,16 +222,18 @@ windows actually do; it is never persisted and is hidden on every launch.
 The rail, the panel and the menus switch material with it (the Live Session v2
 design):
 
-| State   | Material                                                                   | Extra                                                                                                                                                            |
-| ------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Hidden  | Ghost glass: `rgba(13,15,19,.80)`, border `rgba(255,255,255,.12)`; no blur | —                                                                                                                                                                |
-| Visible | Solid: gradient `#141519 → #0B0C0F`, violet border `rgba(122,0,255,.45)`   | The expanded rail opens with a strip: violet eye tile, "Visible in screen share", "Shown in your share · rail and panel", a 2 px violet top line; no Hide button | Click-through has its own amber banner ("◇ |
+| State   | Material                                                                   | Extra                                                                                                                                                                                    |
+| ------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hidden  | Ghost glass: `rgba(13,15,19,.80)`, border `rgba(255,255,255,.12)`; no blur | —                                                                                                                                                                                        |
+| Visible | Solid: gradient `#141519 → #0B0C0F`, the same neutral border               | The expanded rail opens with a strip (violet eye tile, "Visible in screen share", "Shown in your share · rail and panel") in place of the controls-row chip; no Hide button, no top line |
 
+No window draws a violet edge (ADR-0065: it did not follow the rounded corners
+in a live test). Click-through has its own amber banner ("◇
 Click-through is on — clicks pass through to the app behind it") on the main
 window and the panel, and a chip on the rail.
 
-The "Session ended" card shows no share chip; the rail's material and violet
-border still show while visible.
+The "Session ended" card shows no share chip; the rail's solid material still
+shows while visible.
 
 Planned, not built, from the same design: the rail's disclosure header with the
 audio sources, the health chip, and its Ask and End layout.

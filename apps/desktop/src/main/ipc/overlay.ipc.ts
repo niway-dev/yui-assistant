@@ -38,6 +38,12 @@ export interface RegisterOverlayIpcOptions {
    * every status this subsystem reports says visible.
    */
   canHide: boolean;
+  /**
+   * Called with every status this subsystem derives — once at registration and
+   * after every change — so a window whose look follows it (the main window's
+   * material, ADR-0065) reads the same source of truth as the indicators.
+   */
+  onStatusChanged?: (status: CaptureVisibilityStatus) => void;
 }
 
 /**
@@ -68,7 +74,7 @@ export interface RegisterOverlayIpcOptions {
  * the renderer boundary may flip either one.
  */
 export function registerOverlayIpc(options: RegisterOverlayIpcOptions): OverlayIpc {
-  const { session: overlay, protectedWindows, canHide } = options;
+  const { session: overlay, protectedWindows, canHide, onStatusChanged } = options;
   const currentStatus = (): CaptureVisibilityStatus =>
     resolveCaptureVisibilityStatus({ canHide, windows: protectedWindows });
 
@@ -84,6 +90,7 @@ export function registerOverlayIpc(options: RegisterOverlayIpcOptions): OverlayI
     }
   };
 
+  onStatusChanged?.(currentStatus());
   ipcMain.handle(IPC_CHANNELS.overlayGetCaptureVisibility, () => currentStatus());
 
   ipcMain.handle(IPC_CHANNELS.overlaySetCaptureVisible, (_event, visible: unknown) => {
@@ -95,6 +102,7 @@ export function registerOverlayIpc(options: RegisterOverlayIpcOptions): OverlayI
     // request is a no-op on a build that could not protect in the first
     // place, and every renderer must see what actually happened.
     const status = currentStatus();
+    onStatusChanged?.(status);
     broadcastCaptureVisibility(status);
     return status;
   });
