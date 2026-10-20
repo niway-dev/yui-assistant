@@ -1,9 +1,12 @@
 # ADR 0065 — An advisory pull request review by Claude Code, run with `claude -p` in Actions
 
 - **Status:** accepted (2026-10-20, owner request: "puedo usarlo para hacer code reviews? para mi
-  pipeline", then "usemos sonnet"). Implemented on `ci/claude-pr-review` (#219): the `review` job
-  ran successfully on #219 several times. The `on-demand` job has not run, since `issue_comment`
-  workflows run from the default branch.
+  pipeline", then "usemos sonnet"). Implemented in #219: the `review` job ran successfully on #219
+  several times, and the `on-demand` job ran on #220 after the merge.
+- **Amended by:** [ADR 0067](0067-claude-review-findings-block-the-merge-as-threads.md) —
+  decision 1 ("advisory only", one comment) is superseded: blocking findings are now review
+  threads that block the merge. Decisions 2 to 5 stand; see the Amendment for the facts that
+  moved.
 - **Date:** 2026-10-20
 - **Related:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md). This adds
   no verification and no required check, so 0021's decision 1 stands.
@@ -78,3 +81,17 @@ succeeded with the same Claude Code version (2.1.304). The cause was not found. 
   longer holds).
 - `claude-code-action` runs successfully with this organization's key.
 - The average review costs more than $0.50.
+
+## Amendment (2026-10-20): the review kit v1
+
+- The script is `scripts/claude-review.ts` (Bun, unit-tested by `bun test ./scripts/`), replacing
+  `.github/scripts/claude-pr-comment.sh`. Decision 4's guards are unchanged: read-only tools, no
+  shell, no GitHub token, `/proc` denied, the key check, `--max-budget-usd`.
+- Before calling Claude it drops lockfiles, build output and generated files, and stops at a size
+  gate (3,000 changed lines or 60 files after filtering) with a review body instead of a model
+  call. A file Claude does not account for marks the review partial.
+- `@claude review` is incremental (since the last reviewed commit, read from a marker in the
+  review body) and answers the owner's replies in the open threads; `@claude review <path>…`
+  reviews only those paths. Decision 2's triggers are otherwise unchanged.
+- The design is the kit's, in niway-dev/pr-review-engine:
+  `docs/specs/2026-10-20-claude-p-review-kit-v1-design.md`.
