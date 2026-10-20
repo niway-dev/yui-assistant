@@ -82,11 +82,14 @@ Unchanged for the overlays: no OS material, the square docked edge and the shado
 legibility risk this ADR recorded applies to the hidden material and is ADR-0065's reopening
 condition.
 
-**The main window** (added the same day, after the owner's live test): while hidden from screen
-share it wears the OS material again — `vibrancy: "under-window"` with
-`visualEffectState: "active"` on macOS, acrylic on Windows 11 — with translucent page tints over
-it; while visible it is solid `#121318`, as this ADR chose. That reverses this ADR's fourth
-decision row for the main window only and only in the hidden state. The reason it met: the owner
-wants a real blur back on the main window. This ADR's shape argument (macOS rounds all four corners
-or none) does not apply to the main window, which keeps normal rounded corners; its cost and
-capture-protection concerns are ADR-0065's reopening conditions.
+**The main window** (added the same day, after the owner's live tests): it first took the OS
+material back while hidden (`vibrancy: "under-window"`, acrylic on Windows 11), and dropped it
+again after the next live test, because the blur filled in behind the tint and the window looked
+solid. It now has no OS material on any platform, as this ADR chose. What changed instead: on
+macOS it is a transparent window (`transparent: true`, `#00000000`), the overlays' own recipe, so
+while hidden its page grounds show the desktop through the same 0.80 ghost tint as the rail; while
+visible its CSS paints the solid `#121318` ground. That changes this ADR's fourth decision row
+for the main window only, from "solid `#121318`" to "a transparent window whose CSS is solid
+while visible". Windows and Linux keep the solid window. This ADR's shape argument does not
+apply: the main window keeps its rounded corners, drawn in CSS at 10px. The risks of a
+transparent framed window (native resize, shadow) are ADR-0065's reopening condition.

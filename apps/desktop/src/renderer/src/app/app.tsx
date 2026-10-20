@@ -8,7 +8,8 @@ import { PanelSurface } from "@renderer/features/panel-surface/panel-surface";
 import { RailPopover } from "@renderer/features/rail-popover/rail-popover";
 import { ShareVisibilityIndicator } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { WidgetSurface } from "@renderer/features/widget-surface/widget-surface";
-import { usesGhostGlass, type AppSurface } from "@shared/types";
+import { mainWindowSupportsGlass, usesGhostGlass, type AppSurface } from "@shared/types";
+import { usePlatform } from "./platform-context";
 import { useCaptureVisibility } from "./capture-visibility-context";
 import { useClickThrough } from "./click-through-context";
 import { TranslatedErrorBoundary } from "./error-boundary";
@@ -24,6 +25,7 @@ import styles from "./app.module.css";
 export function App({ surface }: { surface: AppSurface }) {
   const t = useTranslations();
   const { captureVisible, canHide } = useCaptureVisibility();
+  const platform = usePlatform();
   const { clickThroughEnabled } = useClickThrough();
 
   // Click-through is a property of a *window*; the two session windows are
@@ -99,15 +101,21 @@ export function App({ surface }: { surface: AppSurface }) {
   // the mode exposes the window to, so a recording shows unambiguously that
   // the window was visible.
   //
-  // `data-material`: while hidden, main has put the OS material behind this
-  // window (ADR-0065), and the page's backgrounds become translucent tints so
-  // it shows through. The same `usesGhostGlass` rule main applies it by.
-  const material = usesGhostGlass({ visible: captureVisible, canHide }) ? "glass" : "solid";
+  // On macOS, where the app can hide, main builds this window transparent
+  // (ADR-0065, `mainWindowMaterial`) — the widget's recipe, no OS material —
+  // so this CSS is the only thing between the page and the desktop:
+  // `data-material="glass"` paints the ghost tint while hidden, "solid" the
+  // opaque ground and violet edge while visible. Elsewhere the window itself
+  // is solid and the page stays solid too.
+  const transparentWindow = canHide && mainWindowSupportsGlass(platform);
+  const material =
+    transparentWindow && usesGhostGlass({ visible: captureVisible, canHide }) ? "glass" : "solid";
   return (
     <div
       className={styles.shell}
       data-share={captureVisible ? "visible" : "hidden"}
       data-material={material}
+      data-window={transparentWindow ? "transparent" : "solid"}
       data-testid="main-shell"
     >
       <TranslatedErrorBoundary>

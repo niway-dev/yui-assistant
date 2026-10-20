@@ -39,10 +39,10 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    elapsed timer (`mm:ss`; hours roll into minutes; frozen while paused,
    `use-elapsed.ts`). Clicking the status opens the panel when it is hidden;
    it never hides it.
-2. **Controls row:** the share indicator — a status chip, not a control,
-   "Hidden" (ghost, quiet) or "Visible" (eye, violet fill); its tooltip says
-   "Hidden from screen share" / "Visible in screen share", what that means, and
-   "Change it in Settings." — then
+2. **Controls row:** while hidden, the share indicator — a status chip, not a
+   control, "Hidden" (ghost, quiet); its tooltip says "Hidden from screen
+   share", what that means, and "Change it in Settings." While visible the
+   chip steps aside: the strip across the top says it instead. Then
    a click-through chip ("Clicks" — "Clicks reach Yui", or "Click-through" —
    "Clicks pass through Yui to the app behind it"), and **Pause/Resume** (icon
    button; while paused the Resume button takes the brand fill).
@@ -213,8 +213,9 @@ reduced-motion).
 
 Whether a screen share can see Yui is shown on every surface, in both states
 (ADR-0065, `features/share-visibility/share-visibility-indicator.tsx`): the
-main window's top-right chip, the rail's chip (expanded) or tile (slim), the
-panel header's chip, and the menu popover's footer line. None is a control: the
+main window's top-right chip, the rail's chip (expanded, hidden) or the strip
+(expanded, visible), its tile (slim), the panel header's chip (hidden) or strip
+(visible), and the menu popover's footer line. None is a control: the
 mode changes in Settings only. The state comes from main and says what the
 windows actually do; it is never persisted and is hidden on every launch.
 

@@ -67,13 +67,20 @@ export function ShareVisibilityIndicator({ variant }: { variant: ShareVisibility
  * The live-session design's "Visible mode" strip, across the top of the
  * expanded rail and the panel, only while visible: the eye tile, the mode's
  * name and what it exposes. No "Hide" button — the mode changes in Settings.
+ * While it shows, it is the surface's share indicator: the header chip steps
+ * aside, as in the design, so the top never says "Visible" twice.
  */
 export function ShareVisibleStrip({ surface }: { surface: "rail" | "panel" }) {
   const t = useTranslations();
   const { captureVisible } = useCaptureVisibility();
   if (!captureVisible) return null;
   return (
-    <div className={styles.strip} data-surface={surface} data-testid="share-visible-strip">
+    <div
+      className={styles.strip}
+      data-surface={surface}
+      data-testid="share-visible-strip"
+      role="status"
+    >
       <span className={styles.stripTile} aria-hidden="true">
         <Eye size={14} />
       </span>

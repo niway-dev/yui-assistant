@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { usesGhostGlass } from "./capture-visibility";
+import { mainWindowSupportsGlass, usesGhostGlass } from "./capture-visibility";
 
 describe("usesGhostGlass", () => {
   it("is glass only when the app can hide and is hidden", () => {
@@ -14,5 +14,13 @@ describe("usesGhostGlass", () => {
     expect(usesGhostGlass({ visible: true, canHide: false })).toBe(false);
     // Not a status main ever reports, but glass must never depend on it.
     expect(usesGhostGlass({ visible: false, canHide: false })).toBe(false);
+  });
+});
+
+describe("mainWindowSupportsGlass", () => {
+  it("is macOS only: a framed transparent window does not work on Windows, and Linux cannot hide", () => {
+    expect(mainWindowSupportsGlass("mac")).toBe(true);
+    expect(mainWindowSupportsGlass("windows")).toBe(false);
+    expect(mainWindowSupportsGlass("linux")).toBe(false);
   });
 });

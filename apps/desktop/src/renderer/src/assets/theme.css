@@ -253,6 +253,11 @@
   --share-ghost-border: rgba(255, 255, 255, 0.12);
   --share-solid-fill: linear-gradient(180deg, #141519 0%, #0b0c0f 100%);
   --share-solid-border: rgba(122, 0, 255, 0.45);
+  /* The main window's opaque ground while visible: the same colour main gives
+     an opaque window (`MAIN_WINDOW_SOLID_BACKGROUND`). */
+  --main-window-solid: #121318;
+  /* The corner a transparent main window draws itself: macOS's window radius. */
+  --radius-main-window: 10px;
 
   /* Yui, the mascot (ui/yui-face.tsx): a light body with a dark face and
      pink spark marks. Retint per surface by overriding these, not by

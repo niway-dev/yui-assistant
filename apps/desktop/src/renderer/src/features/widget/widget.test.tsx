@@ -461,12 +461,13 @@ describe("Widget — what the window is exposing", () => {
     expect(screen.getByTestId("widget-click-through")).toHaveTextContent(t.chipClicks);
   });
 
-  it("says Visible, with a violet edge, while visible in screen share — and no alarm block", async () => {
+  it("says Visible once, in the strip, while visible in screen share — and no alarm block", async () => {
     installSessionApi();
     await renderWidget(widgetProps(), true);
 
-    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "visible");
-    expect(screen.getByTestId("share-visibility")).toHaveTextContent(share.visibleShort);
+    // The strip replaces the controls-row chip, so the top never says it twice.
+    expect(screen.getByTestId("share-visible-strip")).toHaveTextContent(share.visible);
+    expect(screen.queryByTestId("share-visibility")).not.toBeInTheDocument();
     expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
     expect(screen.queryByTestId("widget-protection-off")).not.toBeInTheDocument();
   });
@@ -502,7 +503,7 @@ describe("Widget — what the window is exposing", () => {
     installSessionApi();
     await renderWidget(widgetProps({ exposure: { clickThrough: true } }), true);
 
-    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "visible");
+    expect(screen.getByTestId("share-visible-strip")).toBeInTheDocument();
     expect(screen.getByTestId("widget-click-through")).toHaveAttribute("data-click-through", "on");
   });
 });

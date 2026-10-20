@@ -282,7 +282,8 @@ export function Panel(props: PanelProps) {
             {t("panel.returnBesideRail")}
           </Button>
         )}
-        <ShareVisibilityIndicator variant="pill" />
+        {/* Hidden: the chip says so. Visible: the strip above says it instead. */}
+        {!captureVisible && <ShareVisibilityIndicator variant="pill" />}
         <Button
           variant="ghost"
           iconOnly

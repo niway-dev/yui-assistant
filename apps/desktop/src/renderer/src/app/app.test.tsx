@@ -131,7 +131,7 @@ describe("App share chip", () => {
     expect(screen.queryByTestId("share-visibility-toggle")).not.toBeInTheDocument();
   });
 
-  /** ADR-0065: the main window's tints follow the same rule main applies the OS material by. */
+  /** ADR-0065: on macOS the transparent main window paints ghost glass while hidden, solid while visible. */
   it("switches the page to the translucent glass tints while hidden, and back to solid while visible", async () => {
     renderWithProviders(<App surface="main" />, undefined, false);
     expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "glass");
@@ -141,6 +141,25 @@ describe("App share chip", () => {
 
     await act(() => window.api.overlay.setCaptureVisible(false));
     expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "glass");
+  });
+
+  it("marks the macOS window transparent, so the shell draws its own corners", () => {
+    renderWithProviders(<App surface="main" />, undefined, false);
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-window", "transparent");
+  });
+
+  it("stays solid on Windows, where the framed main window cannot be transparent", () => {
+    renderWithProviders(
+      <App surface="main" />,
+      undefined,
+      false,
+      false,
+      undefined,
+      undefined,
+      "windows",
+    );
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "solid");
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-window", "solid");
   });
 
   it("stays solid where the system cannot hide the app", () => {

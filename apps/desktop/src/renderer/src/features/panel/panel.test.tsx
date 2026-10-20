@@ -366,9 +366,11 @@ describe("Panel — placement and exposure", () => {
     installPanelApi({ captureVisible: true });
     await renderPanel({ captureVisible: true });
 
-    const indicator = within(screen.getByTestId("panel")).getByTestId("share-visibility");
-    expect(indicator).toHaveAttribute("data-share", "visible");
-    expect(indicator).toHaveTextContent(messages.en.shareVisibility.visibleShort);
+    // The strip says it, once: the header chip steps aside while visible.
+    expect(within(screen.getByTestId("panel")).queryByTestId("share-visibility")).toBeNull();
+    expect(screen.getByTestId("share-visible-strip")).toHaveTextContent(
+      messages.en.shareVisibility.visible,
+    );
     expect(screen.getByTestId("share-visible-strip")).toHaveTextContent(
       messages.en.shareVisibility.stripPanel,
     );
@@ -376,8 +378,8 @@ describe("Panel — placement and exposure", () => {
   });
 
   it("offers no way to change the mode: only Settings does", async () => {
-    installPanelApi({ captureVisible: true });
-    await renderPanel({ captureVisible: true });
+    installPanelApi();
+    await renderPanel({ captureVisible: false });
 
     const indicator = within(screen.getByTestId("panel")).getByTestId("share-visibility");
     expect(indicator.tagName).not.toBe("BUTTON");

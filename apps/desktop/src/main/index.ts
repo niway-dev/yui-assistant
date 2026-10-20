@@ -918,8 +918,6 @@ async function bootstrap(): Promise<void> {
   registerOverlayIpc({
     session: overlay,
     protectedWindows: [mainWindow, overlay, panel, railPopover],
-    // The main window's material follows the same status (ADR-0065).
-    onStatusChanged: (status) => mainWindow.applyShareMaterial(status),
     canHide: canHideFromCapture({
       buildCanProtect: shouldEnableContentProtection({ isPackaged: app.isPackaged }),
       platform: process.platform,

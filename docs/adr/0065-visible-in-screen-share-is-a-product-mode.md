@@ -2,14 +2,15 @@
 
 - **Status:** accepted (2026-10-20, owner request; revised the same day with the owner's answers
   on toggle location, start warning, placement and materials; revised again after the owner's
-  live test, with the main window's OS material while hidden). Implemented on
+  live tests: the main window is a transparent, see-through window while hidden on macOS). Implemented on
   `feat/desktop-visible-mode-redesign`; live screen-share behaviour not verified on this branch.
 - **Date:** 2026-10-20
 - **Amends:** [ADR 0008](0008-debug-capture-visibility-toggle.md) — keeps its mechanism and its
   never-persisted guarantee; replaces its "debug/demo only" framing and its red banner.
   [ADR 0047](0047-overlay-windows-drop-the-os-glass-material.md) — the overlay shell's single
   0.96 "terminal" tint becomes two materials keyed to this mode (still no OS material on the
-  overlays), and the main window takes the OS material back while hidden.
+  overlays), and the main window becomes a transparent window on macOS, still without OS
+  material.
 - **Applies to:** `apps/desktop/src/main/overlay/capture-visibility.ts`,
   `src/main/ipc/overlay.ipc.ts`, `src/shared/types/capture-visibility.ts`, the renderer's
   `features/share-visibility/`, and every surface that renders it (main window, rail, panel, rail
@@ -57,18 +58,21 @@ top-right in the main window's top bar; a solid window with a violet edge when v
    the panel and the rail's menus. While visible, the expanded rail and the panel also carry the
    design's strip ("Visible in screen share" / "Shown in your share · rail and panel" or "Others
    can see this panel in your share", with a 2px violet top line), without its "Hide" button.
-   **The main window** (every page, the sidebar, welcome and setup) wears the real OS material
-   while hidden: `vibrancy: "under-window"` with `visualEffectState: "active"` on macOS,
-   `backgroundMaterial: "acrylic"` on Windows 11, over a `#00000000` background, and its page
-   grounds (page, sidebar, welcome/setup) take the overlays' ghost glass exactly,
-   `--share-ghost-fill` `rgba(13,15,19,.80)`, so every window is equally see-through while hidden. Visible, main removes the material at runtime
-   (`setVibrancy(null)` / `setBackgroundMaterial("none")`), restores the solid `#121318`
-   background, and the page draws a 1px violet ring and a 2px top line. The owner chose the
-   matching 0.80 over the AA-safe 0.88 after a live test: with a white desktop straight behind,
-   tertiary text (white at 50%) reads at 3.85:1, below WCAG AA 4.5:1. Main applies the material from the same status as the
-   indicators (`usesGhostGlass` over `resolveCaptureVisibilityStatus`, via `registerOverlayIpc`'s
-   `onStatusChanged`); the renderer switches its tints by the same rule (`data-material` on the
-   main shell). Linux cannot hide, so it is always visible and solid.
+   **The main window** (every page, the sidebar, welcome and setup) on macOS is a transparent
+   window (`transparent: true`, `backgroundColor: "#00000000"`) with no OS material — exactly the
+   live-session widget's recipe — so its CSS is the only thing between the content and the
+   desktop. Hidden (`data-material="glass"`), every page ground (page, sidebar, welcome/setup)
+   takes the overlays' ghost glass exactly, `--share-ghost-fill` `rgba(13,15,19,.80)`: plain
+   see-through, no blur. Visible (`data-material="solid"`), the CSS paints the opaque grounds,
+   the shell itself `#121318` underneath, and a 1px violet ring and 2px top line. A transparent
+   window has no OS-drawn background to round, so the shell draws its own 10px corners
+   (`data-window="transparent"`). `transparent` is construction-only, which is why the CSS, not
+   main, switches the two states. The owner chose 0.80 over the AA-safe 0.88 after a live test:
+   with a white desktop straight behind, tertiary text (white at 50%) reads at 3.85:1, below
+   WCAG AA 4.5:1. Windows keeps the solid main window — Electron's `transparent` "does not work
+   [on Windows] unless the window is frameless", and the main window keeps its Windows frame —
+   and Linux cannot hide, so it is always visible and solid. One rule decides both sides
+   (`mainWindowSupportsGlass`, macOS only; `usesGhostGlass` for the state).
 4. **The indicator says what main applied, never what was asked.** Main derives a
    `CaptureVisibilityStatus { visible, canHide }` from every protected window's live
    `contentProtectionEnabled` and from `canHide = build gate && platform supports protection`
@@ -105,11 +109,12 @@ top-right in the main window's top bar; a solid window with a violet edge when v
   Not possible with CSS in a transparent Electron window, which cannot blur what is behind it,
   and the OS material stays off the overlays for ADR-0047's reasons (the rail's square docked
   edge). The overlay glass is translucency only.
-- **Plain CSS transparency on a transparent main window.** Rejected: with no blur it is
-  unreadable over a white document, `transparent` can only be set at construction, and a
-  transparent framed window loses native resizing and shadow. The OS material needs none of that,
-  and ADR-0047's corner problem does not apply to the main window, which keeps normal rounded
-  corners.
+- **The OS material on the main window while hidden** (`vibrancy: "under-window"` on macOS,
+  acrylic on Windows 11, switched at runtime). Built, then rejected after the owner's live test:
+  the blur fills in behind the 0.80 tint, so the window looked solid and no transparency showed.
+- **A transparent main window on Windows.** Rejected: Electron's `transparent` needs a frameless
+  window there, and a frameless main window means drawing its own window controls, a product
+  decision this ADR does not make.
 - **Report the requested value, or the session window's state only.** Rejected: either can claim
   hidden while some window, or the whole platform, is not protected.
 - **Fold the platform check into `shouldEnableContentProtection`.** Rejected: that gate answers a
@@ -127,12 +132,13 @@ top-right in the main window's top bar; a solid window with a violet edge when v
   which only the removed red block used.
 - Hidden, the overlays are more see-through than ADR-0047's 0.96 shell (0.80, no blur): the
   backdrop shows more, and legibility over a busy backdrop is the risk ADR-0047 recorded.
-- Hidden, the main window shows the desktop through the OS blur; switching modes switches the
-  material on the live window. Not verified live: the visual result, and that
-  `setContentProtection` still excludes the window from captures while the material is on
-  (ADR-0047 noted odd behaviour between the two; Electron's docs and types do not say either
-  way). Windows 10 and Windows 11 before 22H2 have no `setBackgroundMaterial`, so there the
-  hidden tints sit over a transparent background with no blur.
+- On macOS the main window is transparent in both states. Electron's documentation lists limits
+  for transparent windows that may apply to a framed one: they "are not resizable" (setting
+  `resizable` may stop it working on some platforms), the native shadow may not follow, and
+  transparent windows "can sometimes leave behind visual artifacts on macOS"
+  (`invalidateShadow`). The window keeps `hiddenInset`, its traffic lights, `resizable` and
+  fullscreen; whether native resize, the shadow, zoom/fullscreen and the corner mask behave is
+  not verified live, nor is the visual result.
 - On Linux the app always says visible, offers no toggle and never asks at Start.
 - The theme gains `--share-*` tokens (indicator colours and both materials); the palette note that
   mapped "visible in captures" to the warning amber now maps it to the brand violet, which keeps
@@ -150,11 +156,10 @@ top-right in the main window's top bar; a solid window with a violet edge when v
 
 ## Reopening condition
 
-- The main window's glass proves hard to read in real use (busy or bright backdrops, the light
-  system appearance): raise the `data-material="glass"` tints in `app.module.css`, or drop the
-  material back to solid for hidden.
-- A capture shows the main window while the material is on and protection is supposed to hide
-  it: drop the material (ADR-0047's fourth row) until that is understood.
+- The main window's glass proves hard to read in real use (busy or bright backdrops): raise the
+  `data-material="glass"` tints in `app.module.css`.
+- A transparent main window loses native resizing, its shadow or its fullscreen behaviour on
+  macOS: build it opaque again (`mainWindowMaterial`) and keep the main window solid while hidden.
 
 - The owner decides the mode should survive a restart (or be set per profile): that reopens
   ADR-0008's never-persisted guarantee and this ADR's decision 7 together.

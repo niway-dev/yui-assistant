@@ -785,7 +785,8 @@ export function Widget(props: WidgetProps) {
       </div>
 
       <div className={styles.controls}>
-        <ShareVisibilityIndicator variant="pill" />
+        {/* Hidden: the chip says so. Visible: the strip above says it instead. */}
+        {!captureVisible && <ShareVisibilityIndicator variant="pill" />}
         <ClickThroughChip on={props.exposure?.clickThrough === true} />
         <span className={styles.spacer} />
         <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />
