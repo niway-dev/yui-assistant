@@ -1,40 +1,53 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import type { CaptureVisibilityStatus } from "@shared/types";
 
 interface CaptureVisibilityContextValue {
-  /** True while the debug/demo override has suspended content protection — see `docs/adr/0008-debug-capture-visibility-toggle.md`. */
+  /**
+   * True while others can see the app in a screen share or recording — the
+   * status main derived from the protection it actually applied
+   * (`docs/adr/0066-visible-in-screen-share-is-a-product-mode.md`).
+   */
   captureVisible: boolean;
+  /** False when this build or platform cannot hide the app at all: then `captureVisible` is always true. */
+  canHide: boolean;
   setCaptureVisible: (visible: boolean) => Promise<void>;
 }
 
 const CaptureVisibilityContext = createContext<CaptureVisibilityContextValue | null>(null);
 
 /**
- * Mirrors the main process's debug capture-visibility override.
+ * Mirrors the main process's "Visible in screen share" status.
  *
- * Takes `initialCaptureVisible` rather than defaulting to `false` and
- * fetching afterwards — same reasoning as `SettingsProvider.initialSettings`
- * (`main.tsx` reads it before the first paint): a banner that is the app's
- * only signal "you are currently exposed" must never render "protected" for
- * even one frame while the real window is, in fact, visible in captures. A
- * demo recording could start in that exact frame.
+ * Takes `initialStatus` rather than defaulting to hidden and fetching
+ * afterwards — same reasoning as `SettingsProvider.initialSettings`
+ * (`main.tsx` reads it before the first paint): the indicator is the app's
+ * only signal of whether a share can see it, and it must never render
+ * "hidden" for even one frame while the real window is, in fact, visible in
+ * captures. A recording could start in that exact frame.
+ *
+ * The state only ever comes from main — the initial read, the broadcast, and
+ * the answer to `setCaptureVisible` — never from the value just requested,
+ * so it cannot drift from what the windows do.
  */
 export function CaptureVisibilityProvider({
-  initialCaptureVisible,
+  initialStatus,
   children,
 }: {
-  initialCaptureVisible: boolean;
+  initialStatus: CaptureVisibilityStatus;
   children: ReactNode;
 }) {
-  const [captureVisible, setCaptureVisibleState] = useState(initialCaptureVisible);
+  const [status, setStatus] = useState(initialStatus);
 
-  useEffect(() => window.api.overlay.onCaptureVisibleChanged(setCaptureVisibleState), []);
+  useEffect(() => window.api.overlay.onCaptureVisibilityChanged(setStatus), []);
 
   const setCaptureVisible = async (visible: boolean): Promise<void> => {
-    setCaptureVisibleState(await window.api.overlay.setCaptureVisible(visible));
+    setStatus(await window.api.overlay.setCaptureVisible(visible));
   };
 
   return (
-    <CaptureVisibilityContext.Provider value={{ captureVisible, setCaptureVisible }}>
+    <CaptureVisibilityContext.Provider
+      value={{ captureVisible: status.visible, canHide: status.canHide, setCaptureVisible }}
+    >
       {children}
     </CaptureVisibilityContext.Provider>
   );

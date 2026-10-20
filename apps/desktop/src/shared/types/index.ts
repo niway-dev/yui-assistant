@@ -1,4 +1,6 @@
 export { IPC_CHANNELS } from "./ipc";
+export { usesGhostGlass } from "./capture-visibility";
+export type { CaptureVisibilityStatus } from "./capture-visibility";
 export {
   CHECKLIST_ITEM_SOURCES,
   CHECKLIST_MAX_ITEMS,

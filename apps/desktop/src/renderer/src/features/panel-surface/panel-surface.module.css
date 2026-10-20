@@ -10,7 +10,7 @@
  */
 /*
  * No `height: 100%`: the app shell hands this whatever is left after the
- * capture-visible / click-through banners, which are pinned under it. A fixed
+ * click-through banner, which is pinned under it. A fixed
  * 100% would claim the window's whole height and push them out of it.
  */
 .surface {

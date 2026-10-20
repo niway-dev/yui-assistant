@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { canHideFromCapture } from "./capture-visibility";
 import { shouldEnableContentProtection } from "./content-protection-gate";
 
 describe("shouldEnableContentProtection", () => {
@@ -56,5 +57,28 @@ describe("shouldEnableContentProtection", () => {
       if (original === undefined) delete process.env.OVERLAY_DISABLE_CONTENT_PROTECTION;
       else process.env.OVERLAY_DISABLE_CONTENT_PROTECTION = original;
     }
+  });
+});
+
+/**
+ * The gate feeds the share indicator's truthfulness (ADR-0066): the dev
+ * control build must report it cannot hide, so the indicator says "Visible"
+ * in it instead of a "Hidden" the windows do not honour.
+ */
+describe("the gate as the share indicator sees it", () => {
+  it("a packaged build on macOS can hide", () => {
+    const buildCanProtect = shouldEnableContentProtection({
+      isPackaged: true,
+      env: { OVERLAY_DISABLE_CONTENT_PROTECTION: "1" },
+    });
+    expect(canHideFromCapture({ buildCanProtect, platform: "darwin" })).toBe(true);
+  });
+
+  it("the dev control build cannot hide, so the indicator must say visible", () => {
+    const buildCanProtect = shouldEnableContentProtection({
+      isPackaged: false,
+      env: { OVERLAY_DISABLE_CONTENT_PROTECTION: "1" },
+    });
+    expect(canHideFromCapture({ buildCanProtect, platform: "darwin" })).toBe(false);
   });
 });

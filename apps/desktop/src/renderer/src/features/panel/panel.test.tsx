@@ -39,6 +39,8 @@ function checklistOf(done: number, total: number): SessionChecklist {
 
 type HarnessProps = Partial<Omit<PanelProps, "tab" | "onSelectTab">> & {
   initialTab?: PanelTab;
+  /** Seeds the share status the panel reads from `CaptureVisibilityProvider`. */
+  captureVisible?: boolean;
 };
 
 /**
@@ -55,7 +57,6 @@ function PanelHarness({ initialTab = "thread", ...overrides }: HarnessProps) {
       onCollapse={overrides.onCollapse ?? vi.fn()}
       moved={overrides.moved ?? false}
       onReturnToRail={overrides.onReturnToRail ?? vi.fn()}
-      captureVisible={overrides.captureVisible ?? false}
       events={overrides.events ?? EVENTS}
       sessionStartedAt={overrides.sessionStartedAt ?? STARTED_AT}
       checklist={overrides.checklist === undefined ? checklistOf(0, 4) : overrides.checklist}
@@ -68,7 +69,8 @@ function PanelHarness({ initialTab = "thread", ...overrides }: HarnessProps) {
 
 /** Renders the panel and lets `AskPanel`'s own profile read settle inside `act`. */
 async function renderPanel(overrides: HarnessProps = {}): Promise<void> {
-  renderWithProviders(<PanelHarness {...overrides} />);
+  const { captureVisible = false, ...rest } = overrides;
+  renderWithProviders(<PanelHarness {...rest} />, undefined, captureVisible);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -104,7 +106,6 @@ function LiveEventsHarness({
       onCollapse={vi.fn()}
       moved={false}
       onReturnToRail={vi.fn()}
-      captureVisible={false}
       events={events}
       sessionStartedAt={STARTED_AT}
       checklist={null}
@@ -349,22 +350,40 @@ describe("Panel — placement and exposure", () => {
     expect(onReturnToRail).toHaveBeenCalledTimes(1);
   });
 
-  it("says nothing extra while content protection is on", async () => {
+  /** ADR-0066: the header always says whether a share can see the panel, in both states. */
+  it("says it is hidden from screen share while protected", async () => {
     installPanelApi();
     await renderPanel({ captureVisible: false });
 
-    expect(screen.queryByTestId("panel-visible-strip")).not.toBeInTheDocument();
+    const indicator = within(screen.getByTestId("panel")).getByTestId("share-visibility");
+    expect(indicator).toHaveAttribute("data-share", "hidden");
+    expect(indicator).toHaveTextContent(messages.en.shareVisibility.hiddenShort);
     expect(screen.getByTestId("panel")).toHaveAttribute("data-protection", "hidden");
+    expect(screen.queryByTestId("share-visible-strip")).not.toBeInTheDocument();
   });
 
-  it("shows a red VISIBLE strip and edge while content protection is off", async () => {
-    installPanelApi();
+  it("says visible, with the strip and the solid material, while visible in screen share", async () => {
+    installPanelApi({ captureVisible: true });
     await renderPanel({ captureVisible: true });
 
-    const strip = screen.getByTestId("panel-visible-strip");
-    expect(strip).toHaveTextContent(t.captureVisibleBadge);
-    expect(strip).toHaveTextContent(t.captureVisible);
+    // The strip says it, once: the header chip steps aside while visible.
+    expect(within(screen.getByTestId("panel")).queryByTestId("share-visibility")).toBeNull();
+    expect(screen.getByTestId("share-visible-strip")).toHaveTextContent(
+      messages.en.shareVisibility.visible,
+    );
+    expect(screen.getByTestId("share-visible-strip")).toHaveTextContent(
+      messages.en.shareVisibility.stripPanel,
+    );
     expect(screen.getByTestId("panel")).toHaveAttribute("data-protection", "visible");
+  });
+
+  it("offers no way to change the mode: only Settings does", async () => {
+    installPanelApi();
+    await renderPanel({ captureVisible: false });
+
+    const indicator = within(screen.getByTestId("panel")).getByTestId("share-visibility");
+    expect(indicator.tagName).not.toBe("BUTTON");
+    expect(within(indicator).queryByRole("button")).not.toBeInTheDocument();
   });
 });
 

@@ -25,13 +25,15 @@ export const IPC_CHANNELS = {
   /** main -> renderer, broadcast whenever settings change (e.g. from the tray). */
   settingsChanged: "settings:changed",
   /**
-   * The debug/demo content-protection override — never persisted, always
-   * `false` on launch. See `docs/adr/0008-debug-capture-visibility-toggle.md`.
+   * "Visible in screen share": whether the app's windows are lifted out of
+   * content protection. Never persisted, always hidden on launch. Get and set
+   * both answer with the `CaptureVisibilityStatus` main actually applied. See
+   * `docs/adr/0066-visible-in-screen-share-is-a-product-mode.md`.
    */
-  overlayGetCaptureVisible: "overlay:get-capture-visible",
+  overlayGetCaptureVisibility: "overlay:get-capture-visibility",
   overlaySetCaptureVisible: "overlay:set-capture-visible",
-  /** main -> renderer, broadcast whenever the override changes. */
-  overlayCaptureVisibleChanged: "overlay:capture-visible-changed",
+  /** main -> every window, broadcast with the new `CaptureVisibilityStatus` whenever it changes. */
+  overlayCaptureVisibilityChanged: "overlay:capture-visibility-changed",
   /**
    * Click-through: `setIgnoreMouseEvents(enabled, { forward: true })` on the
    * overlay window. See `docs/execution-plan.md` Phase 3 and

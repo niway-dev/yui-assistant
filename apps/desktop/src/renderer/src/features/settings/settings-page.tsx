@@ -124,7 +124,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
     setReasoningMode,
     setRecapReasoningMode,
   } = useSettings();
-  const { captureVisible, setCaptureVisible } = useCaptureVisibility();
+  const { captureVisible, canHide, setCaptureVisible } = useCaptureVisibility();
   const { clickThroughEnabled, setClickThroughEnabled } = useClickThrough();
   const [group, setGroup] = useState<SettingsGroup>(
     focusSection ? SECTION_GROUP[focusSection] : "general",
@@ -247,18 +247,30 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 />
               </div>
 
-              {/* docs/adr/0008-debug-capture-visibility-toggle.md: never persisted —
-              this always reads false right after launch, whatever a previous
-              session left it as (see capture-visibility-context.tsx). */}
-              <div className={styles.row}>
+              {/* "Visible in screen share" (docs/adr/0066-visible-in-screen-share-is-a-product-mode.md):
+              never persisted — this always reads off right after launch,
+              whatever a previous session left it as (see
+              capture-visibility-context.tsx). The checkbox shows what main
+              applied, so on a system that cannot hide it is on and disabled. */}
+              <div className={styles.row} data-testid="settings-share-visibility">
                 <div>
-                  <div className={styles.label}>{t("settings.debugVisibilityTitle")}</div>
-                  <p className={styles.hint}>{t("settings.debugVisibilityHint")}</p>
+                  <div className={styles.labelWithBadge}>
+                    <span className={styles.label}>{t("settings.shareVisibilityTitle")}</span>
+                    {captureVisible && (
+                      <span className={styles.onBadge}>{t("settings.shareVisibilityOn")}</span>
+                    )}
+                  </div>
+                  <p className={styles.hint}>
+                    {canHide
+                      ? t("settings.shareVisibilityHint")
+                      : t("settings.shareVisibilityCannotHide")}
+                  </p>
                 </div>
                 <input
                   type="checkbox"
                   checked={captureVisible}
-                  aria-label={t("settings.debugVisibilityTitle")}
+                  disabled={!canHide}
+                  aria-label={t("settings.shareVisibilityTitle")}
                   onChange={(event) => void setCaptureVisible(event.target.checked)}
                 />
               </div>

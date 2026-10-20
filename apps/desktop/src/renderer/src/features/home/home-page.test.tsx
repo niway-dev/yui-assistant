@@ -414,18 +414,131 @@ describe("HomePage", () => {
     });
   });
 
-  describe("capture protection", () => {
-    it("promises the window is hidden from screen captures — unless the debug override says otherwise", () => {
-      installFakeApi();
-      renderHome();
-      expect(screen.getByText(t.hiddenFromCapture)).toBeInTheDocument();
+  describe("screen-share visibility", () => {
+    const share = messages.en.shareVisibility;
+
+    /** ADR-0066: a call started while visible shows in the share from its first second. */
+    describe("starting while visible asks first", () => {
+      const home = messages.en.home;
+
+      async function clickStart(): Promise<void> {
+        const startButton = await screen.findByRole("button", { name: "Start session" });
+        await waitFor(() => expect(startButton).toBeEnabled());
+        fireEvent.click(startButton);
+      }
+
+      it("starts at once, with no extra step, while hidden", async () => {
+        const state = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+        renderHome();
+
+        await clickStart();
+
+        expect(screen.queryByTestId("visible-start-dialog")).not.toBeInTheDocument();
+        await waitFor(() => expect(state.sessionStarts.at(-1)?.profileSlug).toBe(ACME_SLUG));
+      });
+
+      it("asks before starting while visible, and Cancel starts nothing", async () => {
+        const state = installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          captureVisible: true,
+        });
+        renderHome({}, { captureVisible: true });
+
+        await clickStart();
+
+        const dialog = screen.getByTestId("visible-start-dialog");
+        expect(dialog).toHaveTextContent(home.visibleStartTitle);
+        expect(within(dialog).getByRole("button", { name: home.visibleStartCancel })).toHaveFocus();
+        fireEvent.click(within(dialog).getByRole("button", { name: home.visibleStartCancel }));
+
+        expect(screen.queryByTestId("visible-start-dialog")).not.toBeInTheDocument();
+        expect(state.sessionStarts).toEqual([]);
+        expect(state.captureVisible).toBe(true);
+      });
+
+      it("Esc cancels, and ⌘⏎ asks too", async () => {
+        const state = installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          captureVisible: true,
+        });
+        renderHome({}, { captureVisible: true });
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled(),
+        );
+
+        fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+        expect(screen.getByTestId("visible-start-dialog")).toBeInTheDocument();
+        fireEvent.keyDown(window, { key: "Escape" });
+
+        expect(screen.queryByTestId("visible-start-dialog")).not.toBeInTheDocument();
+        expect(state.sessionStarts).toEqual([]);
+      });
+
+      it("Start visible starts the call and leaves the mode on", async () => {
+        const state = installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          captureVisible: true,
+        });
+        renderHome({}, { captureVisible: true });
+
+        await clickStart();
+        fireEvent.click(screen.getByRole("button", { name: home.visibleStartConfirm }));
+
+        await waitFor(() => expect(state.sessionStarts.at(-1)?.profileSlug).toBe(ACME_SLUG));
+        expect(state.captureVisible).toBe(true);
+      });
+
+      it("Hide and start hides the app first, then starts the call", async () => {
+        const state = installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          captureVisible: true,
+        });
+        renderHome({}, { captureVisible: true });
+
+        await clickStart();
+        fireEvent.click(screen.getByRole("button", { name: home.visibleStartHide }));
+
+        await waitFor(() => expect(state.sessionStarts.at(-1)?.profileSlug).toBe(ACME_SLUG));
+        expect(state.captureVisible).toBe(false);
+        expect(screen.getByTestId("home-share-fact")).toHaveAttribute("data-share", "hidden");
+      });
+
+      it("does not ask where the system cannot hide: there is no mode to turn off", async () => {
+        const state = installFakeApi({
+          profiles: [{ name: "Acme — renewal call" }],
+          canHideFromCapture: false,
+        });
+        renderWithProviders(
+          <HomePage
+            onOpenSettings={vi.fn()}
+            onOpenHistory={vi.fn()}
+            onOpenProfiles={vi.fn()}
+            onOpenSetup={vi.fn()}
+          />,
+          DEFAULT_SETTINGS,
+          { visible: true, canHide: false },
+        );
+
+        await clickStart();
+
+        expect(screen.queryByTestId("visible-start-dialog")).not.toBeInTheDocument();
+        await waitFor(() => expect(state.sessionStarts.at(-1)?.profileSlug).toBe(ACME_SLUG));
+      });
     });
 
-    it("tells the truth while the debug override has capture visible", () => {
+    it("says the call is hidden from screen share by default", () => {
+      installFakeApi();
+      renderHome();
+      expect(screen.getByTestId("home-share-fact")).toHaveTextContent(share.hidden);
+      expect(screen.getByTestId("home-share-fact")).toHaveAttribute("data-share", "hidden");
+    });
+
+    it("tells the truth while the app is visible in screen share", () => {
       installFakeApi({ captureVisible: true });
       renderHome({}, { captureVisible: true });
-      expect(screen.getByText(t.visibleToCapture)).toBeInTheDocument();
-      expect(screen.queryByText(t.hiddenFromCapture)).not.toBeInTheDocument();
+      expect(screen.getByTestId("home-share-fact")).toHaveTextContent(share.visible);
+      expect(screen.getByTestId("home-share-fact")).toHaveAttribute("data-share", "visible");
+      expect(screen.queryByText(share.hidden)).not.toBeInTheDocument();
     });
   });
 });

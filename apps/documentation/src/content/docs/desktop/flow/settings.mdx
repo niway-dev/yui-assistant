@@ -16,9 +16,8 @@ model.
   own page, `features/shortcuts/shortcuts-page.tsx`).
 - Home → "Change defaults" (Settings), "Add a key" (Settings › Reasoning with
   that provider's key row focused), "Fix in setup" (the wizard).
-- The rail's health notice "Open settings" / "Download the model" and the
-  protection-off block's "Open Settings" bring the base app forward during a
-  session.
+- The rail's health notice "Open settings" / "Download the model" brings the
+  base app forward during a session.
 
 ## Layout
 
@@ -28,13 +27,13 @@ control.
 
 ### General — "Settings" / "Preferences are stored on this device."
 
-| Row                               | Hint                                                                                                                                                                                                               | Control                                                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| "Guided setup"                    | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save." | "Run setup again" → the wizard in replay mode                                                                  |
-| "Language"                        | "Applies to the window and the tray menu."                                                                                                                                                                         | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
-| "Theme"                           | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                      | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
-| "Click-through"                   | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                     | Checkbox (live window state, not persisted)                                                                    |
-| "Show overlay in screen captures" | "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app."                         | Checkbox (ADR-0008; applies to every window at once; never persisted)                                          |
+| Row                       | Hint                                                                                                                                                                                                                                                        | Control                                                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| "Guided setup"            | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."                                          | "Run setup again" → the wizard in replay mode                                                                  |
+| "Language"                | "Applies to the window and the tray menu."                                                                                                                                                                                                                  | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
+| "Theme"                   | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                                                               | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
+| "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                                                              | Checkbox (live window state, not persisted)                                                                    |
+| "Visible in screen share" | "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. This is the only place to change it. Turns off again each time you open Yui." | Checkbox (ADR-0066; applies to every window at once; never persisted). An "On" badge beside the label while on |
 
 Below it, the **"Updates"** card (`features/updates/updates-section.tsx`, ADR-0061): "Yui updates
 itself in the background. Use this to look now." One row, "Installed version", shows the version
@@ -149,6 +148,48 @@ recording and re-applied after), and "Not active — this combination may alread
 be used by another app." when registration failed. Rebinding goes through
 `shortcuts:update`, which persists and re-registers every shortcut.
 
+## Visible in screen share
+
+The mode that lifts content protection from every Yui window at once
+(ADR-0066, amending ADR-0008). It is off on every launch and never stored.
+
+**Changed here only.** The General row's checkbox is the one control (ADR-0066);
+every indicator elsewhere is status only, and its tooltip says "Change it in
+Settings." Home's Start asks before a call starts while it is on (see
+[Home](/desktop/flow/home/#starting-a-session)).
+
+**Where it is shown.** The share indicator
+(`features/share-visibility/share-visibility-indicator.tsx`) is present on every
+surface, in both states, and always reads main's status, never the value just
+requested:
+
+| Surface                           | Hidden (default)                                                                        | Visible                                                                 |
+| --------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Main window (welcome, setup, app) | Top-right chip: quiet, ghost, "Hidden from screen share"; the OS blur under light tints | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
+| Rail, expanded                    | "Hidden" chip in the controls row; ghost glass                                          | The "Visible in screen share" strip instead of the chip; solid material |
+| Rail, slim                        | Ghost tile over "Hidden" at the top; ghost glass                                        | Violet tile with an eye over "Visible"; solid material                  |
+| Panel                             | "Hidden" chip in the header; ghost glass                                                | The one-line strip instead of the chip; solid material                  |
+| Rail menu popover                 | Footer line "Hidden from screen share"; ghost glass                                     | Footer line "Visible in screen share" in violet text; solid material    |
+| Home footer                       | Fact "Hidden from screen share"                                                         | Fact "Visible in screen share" in violet                                |
+| Settings › General                | Checkbox off                                                                            | Checkbox on, "On" badge beside the label                                |
+
+Every window keeps a neutral `rgba(255,255,255,.12)` border and its own corner
+radius in both states: no violet edge (ADR-0066 — it did not follow the
+rounded corners in a live test).
+
+**Truthfulness.** Main reports `{ visible, canHide }`
+(`resolveCaptureVisibilityStatus` in `main/overlay/capture-visibility.ts`):
+`canHide` is the build gate (`shouldEnableContentProtection`) and platform
+support (`setContentProtection` exists on macOS and Windows only) together;
+`visible` is true when `canHide` is false or any of the four windows is not
+protected. Where the app cannot hide (Linux, or the dev control build) every
+surface says visible, Start does not ask, and the Settings checkbox is checked
+and disabled with the hint "This system can’t keep Yui out of screen shares, so
+Yui is always visible in shares and recordings here."
+
+Not verified live on this change: that a real screen share shows or hides the
+windows in step with the indicator.
+
 ## The global shortcuts
 
 Exactly three exist (ADR-0049). Everything else that used to be bindable (moving
@@ -221,7 +262,7 @@ launch; the wizard says so.
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in
 `credentials.json`, encrypted. The account session lives in `account.enc`
-(an encrypted blob, not a setting). The capture-visible override and click-through
+(an encrypted blob, not a setting). "Visible in screen share" and click-through
 are live window state and are never written anywhere.
 
 ## Platform notes
@@ -231,6 +272,6 @@ are live window state and are never written anywhere.
 | Global shortcuts and the recorder                  | `globalShortcut.register` with Electron accelerator strings; the recorder uses TanStack hotkeys (ADR-0010) and suspends registrations while listening                        | Windows `RegisterHotKey`; iOS has no global shortcuts, so this whole section would be reduced to in-app key commands |
 | Permission status and prompts                      | `systemPreferences.getMediaAccessStatus` / `askForMediaAccess`; `desktopCapturer.getSources` as the screen prompt; `shell.openExternal` on `x-apple.systempreferences:` URLs | Native permission APIs; the "always re-read, never assume" rule is the product requirement                           |
 | Theme follows the OS chrome only                   | `nativeTheme` driven by `settings.theme`; the overlay surfaces are dark by design                                                                                            | Keep the overlay dark; the Light option is deliberately disabled                                                     |
-| Capture-visible override applies to every window   | `setContentProtection(false)` on all four windows via `registerOverlayIpc`'s `protectedWindows`                                                                              | Windows `WDA_NONE` on every window; iOS has no equivalent to toggle                                                  |
+| "Visible in screen share" applies to every window  | `setContentProtection(false)` on all four windows via `registerOverlayIpc`'s `protectedWindows`; the status is derived from all four plus `canHideFromCapture`               | Windows `WDA_NONE` on every window; iOS has no equivalent to toggle                                                  |
 | Keys encrypted at rest                             | `safeStorage.encryptString` → `credentials.json`                                                                                                                             | Keychain / DPAPI / iOS Keychain                                                                                      |
 | Model downloads with disk-space check and checksum | `main/transcription/parakeet-download.ts`, `main/transcription/model-download.ts`, `main/models/disk-space.ts`                                                               | Any downloader; keep "all files or none", resumable partials, verify before use, never overwrite a model in use      |

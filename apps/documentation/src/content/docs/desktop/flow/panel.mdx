@@ -12,12 +12,24 @@ session start and toggled from the rail, the `togglePanel` shortcut
 
 ## Layout
 
-- **Red strip** across the top, only when the debug capture-visible override
-  is on: "Visible" — "This panel appears in your screen share".
 - **Header:** a drag grip; four tabs with icons and badges — "Ask Yui" (count
   of answers), "Thread", "Checklist" ("done/total"), "Recaps" (count);
-  "Return beside rail" when the panel was moved by hand; a collapse button
-  ("Hide the panel").
+  "Return beside rail" when the panel was moved by hand; while hidden, the share
+  indicator chip ("Hidden"; status only, ADR-0066); a collapse button ("Hide
+  the panel").
+- **Strip** above the header, only while Yui is visible in screen share, in
+  place of the header chip: one line at 12.5 px — a violet eye, "Visible in
+  screen share", "· Others can see this panel in your share" — 8 px 14 px and a
+  1 px rule below. No top line: the panel's corners stay rounded on all four
+  sides.
+- **Header at narrow widths:** the header is a size container, so nothing
+  overlaps down to the 360 px minimum: below 640 px "Return beside rail"
+  shows only its icon, below 470 px the tabs show only their icons and badges
+  (the labels stay their accessible names), and the tab strip clips rather
+  than spill over the buttons after it.
+- **Material:** ghost glass while hidden (`rgba(13,15,19,.80)`, no blur), solid
+  while visible, the same neutral border in both — see
+  [Live session](/desktop/flow/live-session/#share-indicator-and-click-through).
 - **Body:** the selected tab.
 - **Footer:** the Ask **composer** on every tab except Checklist, where "Add a
   reminder" takes its place. The composer is hidden there, not unmounted, so a

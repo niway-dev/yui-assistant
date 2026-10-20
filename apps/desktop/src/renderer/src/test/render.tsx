@@ -11,6 +11,7 @@ import {
   DEFAULT_LLM_MODEL_ID,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type CaptureVisibilityStatus,
   type Platform,
   type ShortcutAction,
   type ShortcutSettings,
@@ -44,7 +45,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 /**
  * Renders inside the same providers `main.tsx` mounts, so components see
  * real translations. `captureVisible`/`clickThrough` default to `false`
- * (protected / clicks land normally) — matching `main.tsx`'s own bootstrap,
+ * (hidden from screen share / clicks land normally; `captureVisible` also
+ * takes a full `CaptureVisibilityStatus` for a build that cannot hide) — matching `main.tsx`'s own bootstrap,
  * this is the initial value each provider starts with, independent of
  * whatever `installFakeApi()` was called with; pass the same value to both
  * when a test needs them to agree. `platform` defaults to `"mac"`, matching
@@ -55,7 +57,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export function renderWithProviders(
   ui: ReactElement,
   settings: AppSettings = DEFAULT_SETTINGS,
-  captureVisible = false,
+  captureVisible: boolean | CaptureVisibilityStatus = false,
   clickThrough = false,
   shortcuts: ShortcutSettings = DEFAULT_SHORTCUTS,
   shortcutStatus: Record<ShortcutAction, boolean> = DEFAULT_STATUS,
@@ -69,7 +71,13 @@ export function renderWithProviders(
   return rtlRender(
     <PlatformProvider initialPlatform={platform}>
       <I18nRoot>
-        <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
+        <CaptureVisibilityProvider
+          initialStatus={
+            typeof captureVisible === "boolean"
+              ? { visible: captureVisible, canHide: true }
+              : captureVisible
+          }
+        >
           <ClickThroughProvider initialClickThrough={clickThrough}>
             <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
               <SessionProvider>{ui}</SessionProvider>

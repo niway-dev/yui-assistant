@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useClickThrough } from "@renderer/app/click-through-context";
 import { usePlatform } from "@renderer/app/platform-context";
 import { useShortcuts } from "@renderer/app/shortcuts-context";
@@ -78,7 +77,6 @@ export function WidgetSurface() {
   const { shortcuts } = useShortcuts();
   const platform = usePlatform();
   const engine = useTranscriptionState();
-  const { captureVisible } = useCaptureVisibility();
   const { clickThroughEnabled } = useClickThrough();
   useCutoffRequests();
   const ended = useSessionEnded(currentSession?.sessionId ?? null, elapsed);
@@ -128,10 +126,6 @@ export function WidgetSurface() {
         // Opens the profile in the main window without ending the session
         // (spec "Shortcuts": the same thing `showBaseApp` does).
         onOpenProfile={() => void window.api.app.showBase()}
-        // The protection-off block's "Open Settings": the base app comes
-        // forward and the session keeps running — the same call as the
-        // profile arrow, the base app being where Settings lives.
-        onOpenSettings={() => void window.api.app.showBase()}
         // Ask runs at once with the call as context, through main: the same
         // path as the `askAboutTheCall` shortcut, plus the panel shown.
         onAsk={() => void window.api.ask.runAboutTheCall()}
@@ -141,11 +135,10 @@ export function WidgetSurface() {
         // The row lights up only while the panel is actually showing that tab.
         checklistActive={panelVisible && panelTab === "checklist"}
         onShowChecklist={() => void window.api.panel.showTab("checklist")}
-        // The two states the other surfaces show as a banner. The rail has no
-        // strip to spare, so it says them in chips and, for the one that is a
-        // privacy statement, a red block — read here rather than in `Widget`
-        // so that component stays drivable from plain props (`app.tsx`).
-        exposure={{ captureVisible, clickThrough: clickThroughEnabled }}
+        // Click-through, which the main window shows as a banner. The rail has
+        // no strip to spare, so it says it in a chip. Share visibility is read
+        // by the rail's own indicator from `useCaptureVisibility` (ADR-0066).
+        exposure={{ clickThrough: clickThroughEnabled }}
         ended={ended}
         // The rail's height is not a constant: a profile summary line, a
         // paused note and a pending warning each add a row, and the slim rail

@@ -65,7 +65,7 @@ export interface RailPopoverControllerOptions {
 
 export interface RailPopover {
   readonly contentProtectionEnabled: boolean;
-  /** Same debug/demo override the other windows take, applied to the popover too. */
+  /** The same "Visible in screen share" request the other windows take, applied to the popover too. */
   setCaptureVisible(visible: boolean): boolean;
   /** `false` when the click only dismissed that same menu a moment ago (see `REOPEN_GUARD_MS`). */
   open(request: RailPopoverOpenRequest): boolean;
@@ -125,13 +125,13 @@ export function createRailPopover(options: RailPopoverControllerOptions): RailPo
   let lastBlurClose: { menu: RailPopoverMenu; at: number } | null = null;
 
   // Same two-piece derivation as every other window: fixed-per-process
-  // `baseProtectionEnabled`, and the one debug override `setCaptureVisible`
+  // `baseProtectionEnabled`, and the one visibility request `setCaptureVisible`
   // may change. Kept here, not on the window, because the window does not
   // exist until the first menu opens and must come up with the right answer.
-  let debugCaptureVisible = false;
+  let captureVisibleRequested = false;
   let contentProtectionEnabled = resolveContentProtection({
     baseProtectionEnabled: options.baseProtectionEnabled,
-    debugCaptureVisible,
+    captureVisibleRequested,
   });
 
   const liveHost = (): PopoverHost | null => (host && !host.isDestroyed() ? host : null);
@@ -229,10 +229,10 @@ export function createRailPopover(options: RailPopoverControllerOptions): RailPo
       return contentProtectionEnabled;
     },
     setCaptureVisible: (visible) => {
-      debugCaptureVisible = visible;
+      captureVisibleRequested = visible;
       contentProtectionEnabled = resolveContentProtection({
         baseProtectionEnabled: options.baseProtectionEnabled,
-        debugCaptureVisible,
+        captureVisibleRequested,
       });
       liveHost()?.setContentProtection(contentProtectionEnabled);
       return contentProtectionEnabled;

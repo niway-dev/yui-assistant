@@ -55,8 +55,10 @@
     "themeLight": "Light",
     "themeDark": "Dark",
     "storageHint": "Saved locally — nothing leaves this device.",
-    "debugVisibilityTitle": "Show overlay in screen captures",
-    "debugVisibilityHint": "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app.",
+    "shareVisibilityTitle": "Visible in screen share",
+    "shareVisibilityOn": "On",
+    "shareVisibilityHint": "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. This is the only place to change it. Turns off again each time you open Yui.",
+    "shareVisibilityCannotHide": "This system can’t keep Yui out of screen shares, so Yui is always visible in shares and recordings here.",
     "clickThroughTitle": "Click-through",
     "clickThroughHint": "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts.",
     "audioMode": "Audio mode",
@@ -203,8 +205,19 @@
     "languages": "Languages: {languages}"
   },
   "overlay": {
-    "captureVisibleBanner": "⚠ Visible in screen captures — not protected right now",
     "clickThroughBanner": "◇ Click-through is on — clicks pass through to the app behind it"
+  },
+  "shareVisibility": {
+    "hidden": "Hidden from screen share",
+    "visible": "Visible in screen share",
+    "hiddenShort": "Hidden",
+    "visibleShort": "Visible",
+    "hiddenDetail": "Only you can see Yui. Screen shares and recordings leave it out.",
+    "visibleDetail": "People you share your screen with, and any recording, can see Yui.",
+    "cannotHideDetail": "This system can’t keep Yui out of screen shares, so shares and recordings show it.",
+    "changeInSettings": "Change it in Settings.",
+    "stripRail": "Shown in your share · rail and panel",
+    "stripPanel": "Others can see this panel in your share"
   },
   "shortcuts": {
     "title": "Shortcuts",
@@ -786,8 +799,6 @@
     "resumeMinutes": "{minutes} min",
     "opensOn": "Opens on {display}",
     "opensOnPrimary": "Opens on the primary display",
-    "hiddenFromCapture": "Hidden from screen captures",
-    "visibleToCapture": "Visible to screen captures",
     "answerOpenai": "OpenAI · GPT-6 Sol",
     "answerNoOpenaiKey": "No OpenAI key on this Mac yet.",
     "answerAnthropic": "Anthropic · Claude Sonnet 5.5",
@@ -821,7 +832,12 @@
     "bringNotes": "Notes",
     "noNotes": "No notes attached.",
     "howHistoryTitle": "History",
-    "howHistoryBody": "Every call is kept with its transcript and answers, grouped by the profile it used."
+    "howHistoryBody": "Every call is kept with its transcript and answers, grouped by the profile it used.",
+    "visibleStartTitle": "This call will be visible in screen share",
+    "visibleStartBody": "Visible in screen share is on, so people you share your screen with, and any recording, will see Yui’s rail and panel during the call.",
+    "visibleStartConfirm": "Start visible",
+    "visibleStartHide": "Hide and start",
+    "visibleStartCancel": "Cancel"
   },
   "widget": {
     "pause": "Pause",
@@ -851,7 +867,6 @@
     "call": "CALL",
     "paused": "Paused",
     "pausedNote": "Paused at {time}. Nothing is being captured.",
-    "badgeVisible": "Visible",
     "badgeClickThrough": "Clicks",
     "recording": "Recording",
     "statusListening": "Listening",
@@ -877,12 +892,6 @@
     "sourceUnnamedMic": "Microphone {number}",
     "sourceSwitchFailed": "Could not switch to that source",
     "statusSaving": "Saving the last words…",
-    "protectionOffTitle": "Capture protection is off",
-    "protectionOffBody": "Others can see Yui in your share.",
-    "protectionOffAction": "Open Settings",
-    "chipHidden": "Hidden",
-    "chipHiddenTitle": "Hidden from screen sharing",
-    "chipVisibleTitle": "Capture protection is off: visible in screen sharing",
     "chipClicks": "Clicks",
     "chipClicksTitle": "Clicks reach Yui",
     "chipClickThrough": "Click-through",
@@ -944,9 +953,7 @@
     "recapsEmpty": "No recap yet. Press Recap to summarise the conversation so far.",
     "recapCoverage": "{start}–{end}",
     "recapExpand": "Details",
-    "returnBesideRail": "Return beside rail",
-    "captureVisible": "This panel appears in your screen share",
-    "captureVisibleBadge": "Visible"
+    "returnBesideRail": "Return beside rail"
   },
   "landing": {
     "meta": {

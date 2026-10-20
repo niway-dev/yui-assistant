@@ -24,6 +24,7 @@ vi.mock("@shared/rail-swap", async (importOriginal) => {
 /** `renderWithProviders` always renders in `en` — read the copy through the same
  * catalog the component does, so a wording change cannot leave a stale test passing. */
 const t = messages.en.widget;
+const share = messages.en.shareVisibility;
 
 /** `deriveProfileSlug("Acme — renewal call")` — the fake seeds profiles by name only. */
 const PROFILE_SLUG = "acme-renewal-call";
@@ -56,7 +57,6 @@ function widgetProps(overrides: Partial<WidgetProps> = {}): WidgetProps {
     panelShortcut: "Ctrl/⌘ + \\",
     onCapture: vi.fn(),
     onOpenProfile: vi.fn(),
-    onOpenSettings: vi.fn(),
     onAsk: vi.fn(),
     askShortcut: "Ctrl/⌘ + ⇧ + A",
     checklist: { done: 3, total: 12 },
@@ -99,8 +99,9 @@ function installSessionApi(audioMode: "both" | "microphone" | "system" = "both")
  * synchronous assertion below is never racing a state update that lands after
  * the test has finished.
  */
-async function renderWidget(props: WidgetProps): Promise<void> {
-  renderWithProviders(<Widget {...props} />);
+/** `captureVisible` seeds the share status the rail reads from `CaptureVisibilityProvider` (ADR-0066). */
+async function renderWidget(props: WidgetProps, captureVisible = false): Promise<void> {
+  renderWithProviders(<Widget {...props} />, undefined, captureVisible);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -161,16 +162,17 @@ describe("Widget — slim", () => {
     expect(glyph).toHaveAttribute("title", t.paused);
   });
 
-  it("shows a red VISIBLE block at the top while protection is off, and none while it is on", async () => {
+  it("always shows the share state at the top of the stack: Hidden, then Visible", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ state: "collapsed" }));
-    expect(screen.queryByTestId("widget-protection-off")).not.toBeInTheDocument();
+    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "hidden");
+    expect(screen.getByTestId("share-visibility")).toHaveTextContent(share.hiddenShort);
 
     cleanup();
-    await renderWidget(
-      widgetProps({ state: "collapsed", exposure: { captureVisible: true, clickThrough: false } }),
-    );
-    expect(screen.getByTestId("widget-protection-off")).toHaveTextContent(t.badgeVisible);
+    await renderWidget(widgetProps({ state: "collapsed" }), true);
+    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "visible");
+    expect(screen.getByTestId("share-visibility")).toHaveTextContent(share.visibleShort);
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
   });
 
   it("fires its callbacks", async () => {
@@ -443,48 +445,54 @@ describe("Widget — callbacks", () => {
 });
 
 /**
- * The rail has no strip to spare for the banner the other two surfaces
- * render, so it says both states itself: a chip each, and — for the one that
- * is a privacy statement — a red block that opens Settings.
+ * The rail has no strip to spare for the banners the main window renders, so
+ * it says both states itself: the share indicator (ADR-0066) and a
+ * click-through chip.
  */
 describe("Widget — what the window is exposing", () => {
-  it("says Hidden and Clicks while neither override is on", async () => {
+  it("says Hidden and Clicks while neither is on", async () => {
     installSessionApi();
     await renderWidget(widgetProps());
 
-    expect(screen.getByTestId("widget-protection")).toHaveAttribute("data-protection", "hidden");
-    expect(screen.getByTestId("widget-protection")).toHaveTextContent(t.chipHidden);
+    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "hidden");
+    expect(screen.getByTestId("share-visibility")).toHaveTextContent(share.hiddenShort);
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "hidden");
     expect(screen.getByTestId("widget-click-through")).toHaveAttribute("data-click-through", "off");
     expect(screen.getByTestId("widget-click-through")).toHaveTextContent(t.chipClicks);
+  });
+
+  it("says Visible once, in the strip, while visible in screen share — and no alarm block", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps(), true);
+
+    // The strip replaces the controls-row chip, so the top never says it twice.
+    expect(screen.getByTestId("share-visible-strip")).toHaveTextContent(share.visible);
+    expect(screen.queryByTestId("share-visibility")).not.toBeInTheDocument();
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
     expect(screen.queryByTestId("widget-protection-off")).not.toBeInTheDocument();
   });
 
-  it("goes loud while content protection is suspended: a VISIBLE chip, the block, and a red edge", async () => {
+  it("shows the Live Session v2 visible strip only while visible, with no Hide button", async () => {
     installSessionApi();
-    await renderWidget(widgetProps({ exposure: { captureVisible: true, clickThrough: false } }));
+    await renderWidget(widgetProps());
+    expect(screen.queryByTestId("share-visible-strip")).not.toBeInTheDocument();
 
-    expect(screen.getByTestId("widget-protection")).toHaveAttribute("data-protection", "visible");
-    expect(screen.getByTestId("widget-protection")).toHaveTextContent(t.badgeVisible);
-    expect(screen.getByTestId("widget-protection-off")).toHaveTextContent(t.protectionOffTitle);
-    expect(screen.getByTestId("widget-protection-off")).toHaveTextContent(t.protectionOffBody);
-    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
+    cleanup();
+    await renderWidget(widgetProps(), true);
+    const strip = screen.getByTestId("share-visible-strip");
+    expect(strip).toHaveTextContent(share.stripRail);
+    expect(within(strip).queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("opens Settings from the block, without ending the session", async () => {
-    const user = userEvent.setup();
+  it("keeps the indicator status-only: the mode changes in Settings", async () => {
     installSessionApi();
-    const props = widgetProps({ exposure: { captureVisible: true, clickThrough: false } });
-    await renderWidget(props);
-
-    await user.click(screen.getByRole("button", { name: t.protectionOffAction }));
-
-    expect(props.onOpenSettings).toHaveBeenCalledTimes(1);
-    expect(props.onStop).not.toHaveBeenCalled();
+    await renderWidget(widgetProps());
+    expect(screen.getByTestId("share-visibility").tagName).not.toBe("BUTTON");
   });
 
   it("marks click-through when that is on", async () => {
     installSessionApi();
-    await renderWidget(widgetProps({ exposure: { captureVisible: false, clickThrough: true } }));
+    await renderWidget(widgetProps({ exposure: { clickThrough: true } }));
 
     expect(screen.getByTestId("widget-click-through")).toHaveAttribute("data-click-through", "on");
     expect(screen.getByTestId("widget-click-through")).toHaveTextContent(t.chipClickThrough);
@@ -493,9 +501,9 @@ describe("Widget — what the window is exposing", () => {
   /** Both can be true at once and neither hides the other: they answer different questions. */
   it("shows both when both are on", async () => {
     installSessionApi();
-    await renderWidget(widgetProps({ exposure: { captureVisible: true, clickThrough: true } }));
+    await renderWidget(widgetProps({ exposure: { clickThrough: true } }), true);
 
-    expect(screen.getByTestId("widget-protection")).toHaveAttribute("data-protection", "visible");
+    expect(screen.getByTestId("share-visible-strip")).toBeInTheDocument();
     expect(screen.getByTestId("widget-click-through")).toHaveAttribute("data-click-through", "on");
   });
 });

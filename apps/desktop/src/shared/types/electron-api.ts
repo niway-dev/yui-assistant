@@ -1,4 +1,5 @@
 import type { UpdateStatus } from "./updates";
+import type { CaptureVisibilityStatus } from "./capture-visibility";
 import type { SessionChecklistSnapshot } from "./checklist";
 import type {
   AskCutoffReply,
@@ -103,15 +104,15 @@ export interface DesktopApi {
   };
   overlay: {
     /**
-     * The debug/demo content-protection override
-     * (`docs/adr/0008-debug-capture-visibility-toggle.md`). Never persisted —
-     * always `false` right after launch, regardless of what a previous
-     * session left it as.
+     * "Visible in screen share" (`docs/adr/0066-visible-in-screen-share-is-a-product-mode.md`):
+     * whether others can see the app in a screen share or recording right
+     * now, as main applied it. Never persisted — always hidden right after
+     * launch (unless this build or platform cannot hide at all).
      */
-    getCaptureVisible(): Promise<boolean>;
-    /** Returns the protection state actually applied (see `setCaptureVisible` on `OverlayWindow`). */
-    setCaptureVisible(visible: boolean): Promise<boolean>;
-    onCaptureVisibleChanged(listener: (visible: boolean) => void): () => void;
+    getCaptureVisibility(): Promise<CaptureVisibilityStatus>;
+    /** Asks for the windows to be shown in (or hidden from) captures; answers with the status actually applied. */
+    setCaptureVisible(visible: boolean): Promise<CaptureVisibilityStatus>;
+    onCaptureVisibilityChanged(listener: (status: CaptureVisibilityStatus) => void): () => void;
     /** Whether mouse clicks currently pass through the overlay to whatever is behind it. */
     getClickThrough(): Promise<boolean>;
     /** Returns the state actually applied (see `setClickThrough` on `OverlayWindow`). */

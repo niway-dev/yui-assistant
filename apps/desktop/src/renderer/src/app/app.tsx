@@ -6,8 +6,9 @@ import { BaseApp } from "@renderer/features/base/base-app";
 import { SetupWizard } from "@renderer/features/onboarding/setup-wizard";
 import { PanelSurface } from "@renderer/features/panel-surface/panel-surface";
 import { RailPopover } from "@renderer/features/rail-popover/rail-popover";
+import { ShareVisibilityIndicator } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { WidgetSurface } from "@renderer/features/widget-surface/widget-surface";
-import type { AppSurface } from "@shared/types";
+import { usesGhostGlass, type AppSurface } from "@shared/types";
 import { useCaptureVisibility } from "./capture-visibility-context";
 import { useClickThrough } from "./click-through-context";
 import { TranslatedErrorBoundary } from "./error-boundary";
@@ -22,43 +23,23 @@ import styles from "./app.module.css";
  */
 export function App({ surface }: { surface: AppSurface }) {
   const t = useTranslations();
-  const { captureVisible } = useCaptureVisibility();
+  const { captureVisible, canHide } = useCaptureVisibility();
   const { clickThroughEnabled } = useClickThrough();
 
-  // Every surface shows these: content protection and click-through are
-  // properties of a *window*, and the two session windows are exactly the
-  // ones whose exposure matters most during a call.
-  const captureVisibleBanner = (
-    <>
-      {/* Deliberately part of the app UI, not a separate OS-level indicator:
-          this banner is itself painted inside the window, so it is visible
-          in exactly the captures the override exposes the window to — a
-          demo or bug-report recording made with this on shows, unambiguously,
-          that protection was off. See docs/adr/0008-debug-capture-visibility-toggle.md. */}
-      {captureVisible && (
-        <div className={styles.captureVisibleBanner} role="status">
-          {t("overlay.captureVisibleBanner")}
-        </div>
-      )}
-    </>
-  );
+  // Click-through is a property of a *window*; the two session windows are
+  // the ones whose behaviour matters most during a call, so each surface that
+  // has room says it in a banner.
   const clickThroughBanner = (
     <>
-      {/* A different colour and different copy from the capture-visible
-          banner above on purpose — the two mean different things (screen
-          capture vs. mouse input) and can be true at once; conflating their
-          look would make that impossible to tell apart at a glance. */}
+      {/* A different colour and different copy from the share indicator on
+          purpose — the two mean different things (screen capture vs. mouse
+          input) and can be true at once; conflating their look would make
+          that impossible to tell apart at a glance. */}
       {clickThroughEnabled && (
         <div className={styles.clickThroughBanner} role="status">
           {t("overlay.clickThroughBanner")}
         </div>
       )}
-    </>
-  );
-  const banners = (
-    <>
-      {captureVisibleBanner}
-      {clickThroughBanner}
     </>
   );
 
@@ -70,9 +51,9 @@ export function App({ surface }: { surface: AppSurface }) {
    * The widget gets no banner strip. Its window is the doc's 52px bar and
    * nothing else (`SESSION_WINDOW_SIZES`), so a strip either covers the
    * controls or pushes them out of the window — and this is the surface a
-   * demo recording is most likely to be pointed at. It carries the same two
-   * states on its own shell instead, as a coloured edge: see `Widget`'s
-   * `exposure` prop and `widget.module.css`.
+   * shared screen is most likely to show. It carries both states on its own
+   * shell instead — the share indicator in its controls and a violet edge
+   * while visible: see `Widget`'s `exposure` prop and `widget.module.css`.
    */
   if (surface === "widget") {
     return (
@@ -85,7 +66,8 @@ export function App({ surface }: { surface: AppSurface }) {
   }
 
   // The rail's microphone and display menus: a small window of their own beside
-  // the rail. No banners, no onboarding — it is a menu, not a surface.
+  // the rail. No banners, no onboarding — it is a menu, not a surface. It
+  // still says whether a share can see it, in its own footer (`RailPopover`).
   if (surface === "popover") {
     return (
       <div className={styles.shell}>
@@ -102,19 +84,37 @@ export function App({ surface }: { surface: AppSurface }) {
         <TranslatedErrorBoundary>
           <PanelSurface />
         </TranslatedErrorBoundary>
-        {/* No capture-visible banner here: the panel draws its own VISIBLE
-            strip across its top edge (`Panel`), and two would say it twice. */}
+        {/* No corner chip here: the panel carries the share indicator in its
+            own header, strip and material (`Panel`), and two would say it twice. */}
         {clickThroughBanner}
       </div>
     );
   }
 
+  // The main window: whatever it is showing (welcome, setup or the app), the
+  // share chip sits top-right in the title-bar strip (the Home v2 design) and
+  // the whole window takes a violet edge while it is visible (ADR-0066).
+  // Status only: the mode changes in Settings. Deliberately painted inside
+  // the window, not an OS-level indicator: it appears in exactly the captures
+  // the mode exposes the window to, so a recording shows unambiguously that
+  // the window was visible.
+  //
+  // `data-material`: while hidden, main has put the OS material behind this
+  // window (ADR-0066), and the page's backgrounds become translucent tints so
+  // it shows through. The same `usesGhostGlass` rule main applies it by.
+  const material = usesGhostGlass({ visible: captureVisible, canHide }) ? "glass" : "solid";
   return (
-    <div className={styles.shell}>
+    <div
+      className={styles.shell}
+      data-share={captureVisible ? "visible" : "hidden"}
+      data-material={material}
+      data-testid="main-shell"
+    >
       <TranslatedErrorBoundary>
         <MainSurface />
       </TranslatedErrorBoundary>
-      {banners}
+      {clickThroughBanner}
+      <ShareVisibilityIndicator variant="corner" />
     </div>
   );
 }

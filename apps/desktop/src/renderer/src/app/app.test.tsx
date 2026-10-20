@@ -4,7 +4,10 @@ import { DEFAULT_LLM_MODEL_ID, type AccountSnapshot, type AppSettings } from "@s
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FAKE_VALID_CODE, installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
+import { messages } from "@invisible-assistant/i18n";
 import { App } from "./app";
+
+const share = messages.en.shareVisibility;
 
 // `<App>` mounts surfaces that read from main on mount (the sidebar's
 // permission/version fetch, the widget surface's capture state). None of the
@@ -77,49 +80,85 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
 }
 
 /**
- * docs/adr/0008-debug-capture-visibility-toggle.md: the banner is the
- * app-wide, impossible-to-miss signal that content protection is currently
- * suspended. `main.tsx` fetches the real state before the first paint
- * (mirroring how it already does for settings) specifically so there is no
- * frame where the banner is wrongly absent — a demo recording could start in
- * that exact frame. `renderWithProviders`'s `captureVisible` argument stands
- * in for that fetch here.
+ * docs/adr/0066-visible-in-screen-share-is-a-product-mode.md: the main
+ * window's top-right share chip is always there and always says one of the two states.
+ * `main.tsx` fetches the real status before the first paint specifically so
+ * there is no frame where it says "hidden" while the window is visible — a
+ * recording could start in that exact frame. `renderWithProviders`'s
+ * `captureVisible` argument stands in for that fetch here.
  */
-describe("App capture-visibility banner", () => {
+describe("App share chip", () => {
   beforeEach(() => {
     installFakeApi();
   });
 
-  it("is absent when protection is on (the default)", () => {
-    renderWithProviders(<App surface="main" />, undefined, false);
+  it("says hidden from screen share by default — present, not merely an absent warning", () => {
+    const { container } = renderWithProviders(<App surface="main" />, undefined, false);
 
-    expect(screen.queryByText(/not protected/i)).not.toBeInTheDocument();
+    const chip = screen.getByTestId("share-visibility");
+    expect(chip).toHaveAttribute("data-share", "hidden");
+    expect(chip).toHaveTextContent(share.hidden);
+    expect(container.firstElementChild).toHaveAttribute("data-share", "hidden");
   });
 
-  it("is present from the very first render when the initial state says capture is visible", () => {
-    renderWithProviders(<App surface="main" />, undefined, true);
+  it("says visible from the very first render when the initial status says so", () => {
+    const { container } = renderWithProviders(<App surface="main" />, undefined, true);
 
-    expect(screen.getByText(/not protected/i)).toBeInTheDocument();
+    const chip = screen.getByTestId("share-visibility");
+    expect(chip).toHaveAttribute("data-share", "visible");
+    expect(chip).toHaveTextContent(share.visible);
+    // The window's violet edge hangs off the shell.
+    expect(container.firstElementChild).toHaveAttribute("data-share", "visible");
   });
 
-  it("appears live when the override changes after mount, without a remount", async () => {
-    installFakeApi();
+  it("follows a change made elsewhere, live, without a remount", async () => {
     renderWithProviders(<App surface="main" />, undefined, false);
-    expect(screen.queryByText(/not protected/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "hidden");
 
-    // Simulates the change arriving from outside this window (any other
-    // caller of the same IPC handler would broadcast identically) — exactly
-    // the path `onCaptureVisibleChanged` (capture-visibility-context.tsx)
-    // exists to catch, distinct from the initial-render path above.
+    // Simulates the change arriving from outside this window (the rail's
+    // indicator, the panel's, Settings) — the broadcast path
+    // `onCaptureVisibilityChanged` (capture-visibility-context.tsx) exists to catch.
     await act(() => window.api.overlay.setCaptureVisible(true));
 
-    expect(screen.getByText(/not protected/i)).toBeInTheDocument();
+    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "visible");
+  });
+
+  it("is a status chip, not a control: the mode changes in Settings", () => {
+    renderWithProviders(<App surface="main" />, undefined, false);
+
+    const chip = screen.getByTestId("share-visibility");
+    expect(chip.tagName).not.toBe("BUTTON");
+    expect(screen.queryByTestId("share-visibility-toggle")).not.toBeInTheDocument();
+  });
+
+  /** ADR-0066: the main window's tints follow the same rule main applies the OS material by. */
+  it("switches the page to the translucent glass tints while hidden, and back to solid while visible", async () => {
+    renderWithProviders(<App surface="main" />, undefined, false);
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "glass");
+
+    await act(() => window.api.overlay.setCaptureVisible(true));
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "solid");
+
+    await act(() => window.api.overlay.setCaptureVisible(false));
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "glass");
+  });
+
+  it("stays solid where the system cannot hide the app", () => {
+    installFakeApi({ canHideFromCapture: false });
+    renderWithProviders(<App surface="main" />, undefined, { visible: true, canHide: false });
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "solid");
+  });
+
+  it("never says the old alarm copy", () => {
+    renderWithProviders(<App surface="main" />, undefined, true);
+
+    expect(screen.queryByText(/not protected/i)).not.toBeInTheDocument();
   });
 });
 
 /**
  * docs/execution-plan.md Phase 3: the click-through banner is a separate,
- * visually distinct indicator from the capture-visible one above — same
+ * visually distinct indicator from the share chip above — same
  * "fetched before first paint, broadcast live" shape, deliberately different
  * copy/colour (see app.module.css) so a screenshot can never confuse the two.
  * Mirrors the capture-visibility describe block's exact three-case shape.
@@ -154,7 +193,7 @@ describe("App click-through banner", () => {
     expect(screen.getByText(/click-through/i)).toBeInTheDocument();
   });
 
-  it("never renders the same text as the capture-visible banner, even when both are active", () => {
+  it("never renders the same text as the share chip, even when both are active", () => {
     renderWithProviders(<App surface="main" />, undefined, true, true);
 
     const banners = screen.getAllByRole("status");

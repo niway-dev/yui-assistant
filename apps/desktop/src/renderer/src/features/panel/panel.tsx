@@ -15,6 +15,11 @@ import { isAskEvent, isRecapEvent } from "@invisible-assistant/overlay-core/sess
 import { AskPanel, type PendingAsk } from "@renderer/features/ask/ask-panel";
 import { AddReminder, ChecklistTab } from "@renderer/features/checklist/checklist-tab";
 import type { SessionChecklist } from "@renderer/features/checklist/use-session-checklist";
+import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
+import {
+  ShareVisibilityIndicator,
+  ShareVisibleStrip,
+} from "@renderer/features/share-visibility/share-visibility-indicator";
 import { Button } from "@renderer/ui/button";
 import type { AskPendingDecision } from "@shared/types/ask";
 import { PANEL_TABS, type PanelTab, type SessionEvent } from "@shared/types";
@@ -54,8 +59,6 @@ export interface PanelProps {
   /** The person placed the panel by hand: the header then offers "Return beside rail". */
   moved: boolean;
   onReturnToRail(): void;
-  /** Content protection is off: a red strip at the top and a red edge say this window is in the share. */
-  captureVisible: boolean;
   events: readonly SessionEvent[];
   /** `CurrentSession.startedAt`, for the Thread tab's own divider. */
   sessionStartedAt: number | null;
@@ -89,6 +92,7 @@ export interface PanelProps {
  */
 export function Panel(props: PanelProps) {
   const t = useTranslations();
+  const { captureVisible } = useCaptureVisibility();
   // The in-flight exchange, owned here so the thread can render it and the
   // composer stays a fixed height. `t` is stamped once, when the ask starts:
   // re-reading the clock on every streamed token would change the row's key
@@ -228,14 +232,12 @@ export function Panel(props: PanelProps) {
     <section
       className={styles.panel}
       data-testid="panel"
-      data-protection={props.captureVisible ? "visible" : "hidden"}
+      // Whether a screen share can see this window comes from the one copy of
+      // what main applied (ADR-0066): the header's indicator says it in both
+      // states, and the edge turns violet while visible.
+      data-protection={captureVisible ? "visible" : "hidden"}
     >
-      {props.captureVisible && (
-        <div className={styles.visibleStrip} role="status" data-testid="panel-visible-strip">
-          <span className={styles.visibleTag}>{t("panel.captureVisibleBadge")}</span>
-          {t("panel.captureVisible")}
-        </div>
-      )}
+      <ShareVisibleStrip surface="panel" />
       <header className={styles.header}>
         {/* The panel's own share of the one draggable region — a leaf element,
             like the widget's, so no control ever becomes a window handle. */}
@@ -259,7 +261,7 @@ export function Panel(props: PanelProps) {
                 onClick={() => props.onSelectTab(tab)}
               >
                 <Icon className={styles.tabIcon} aria-hidden="true" />
-                <span>{t(TAB_LABEL_KEY[tab])}</span>
+                <span className={styles.tabLabel}>{t(TAB_LABEL_KEY[tab])}</span>
                 {badge !== null && (
                   <span className={styles.badge} data-testid={`panel-badge-${tab}`}>
                     {badge}
@@ -274,12 +276,16 @@ export function Panel(props: PanelProps) {
             variant="ghost"
             className={`${styles.returnButton} ${styles.noDrag}`}
             data-testid="panel-return-to-rail"
+            title={t("panel.returnBesideRail")}
             onClick={props.onReturnToRail}
           >
             <ArrowRightToLine size={13} aria-hidden="true" />
-            {t("panel.returnBesideRail")}
+            {/* Visually hidden when the header is narrow; still its name. */}
+            <span className={styles.returnLabel}>{t("panel.returnBesideRail")}</span>
           </Button>
         )}
+        {/* Hidden: the chip says so. Visible: the strip above says it instead. */}
+        {!captureVisible && <ShareVisibilityIndicator variant="pill" />}
         <Button
           variant="ghost"
           iconOnly

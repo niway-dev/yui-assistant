@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { Panel, type PanelTab } from "@renderer/features/panel/panel";
 import { useSessionChecklist } from "@renderer/features/checklist/use-session-checklist";
 import { useSession } from "@renderer/features/session/session-context";
@@ -38,7 +37,6 @@ export function PanelSurface() {
   const checklist = useSessionChecklist(sessionId);
   const [tab, setTab] = useState<PanelTab>("thread");
   const moved = usePanelMoved();
-  const { captureVisible } = useCaptureVisibility();
 
   // The rail asks main for a tab (its Checklist row) and main relays it here;
   // this window is the only owner of the tab, so it applies it as an ordinary
@@ -63,7 +61,6 @@ export function PanelSurface() {
         // beside the rail.
         moved={moved}
         onReturnToRail={() => void window.api.panel.returnToRail()}
-        captureVisible={captureVisible}
         events={events}
         sessionStartedAt={currentSession?.startedAt ?? null}
         checklist={checklist}

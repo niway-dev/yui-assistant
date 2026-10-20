@@ -53,6 +53,7 @@ import { registerChecklistIpc } from "./ipc/checklist.ipc";
 import { registerPanelIpc } from "./ipc/panel.ipc";
 import { registerRailPopoverIpc } from "./ipc/rail-popover.ipc";
 import { shouldEnableContentProtection } from "./overlay/content-protection-gate";
+import { canHideFromCapture } from "./overlay/capture-visibility";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerMeetingsIpc } from "./ipc/meetings.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
@@ -909,12 +910,20 @@ async function bootstrap(): Promise<void> {
   // launch (`second-instance`, subscribed at module load).
   activateApp = () => router.activate();
 
-  // Every window, the selector popover included: the debug/demo capture-visibility
-  // override is app-wide, so it must never leave one window exposed while
-  // the others stay protected.
+  // Every window, the selector popover included: "Visible in screen share"
+  // is app-wide, so it must never leave one window exposed while the others
+  // stay protected — and the status every indicator renders is derived from
+  // all of them plus whether this build and platform can protect at all
+  // (ADR-0066).
   registerOverlayIpc({
     session: overlay,
     protectedWindows: [mainWindow, overlay, panel, railPopover],
+    // The main window's material follows the same status (ADR-0066).
+    onStatusChanged: (status) => mainWindow.applyShareMaterial(status),
+    canHide: canHideFromCapture({
+      buildCanProtect: shouldEnableContentProtection({ isPackaged: app.isPackaged }),
+      platform: process.platform,
+    }),
   });
   const sessionWindowIpc = registerSessionWindowIpc({
     // Sizes the rail's window to whatever state its renderer now reports and

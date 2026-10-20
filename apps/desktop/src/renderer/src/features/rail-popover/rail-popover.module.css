@@ -32,6 +32,27 @@
   color: var(--ov-t1);
 }
 
+/* The two materials (ADR-0066): ghost glass while hidden from screen share,
+   solid while visible, with the same neutral border in both. */
+.popover[data-share="hidden"] {
+  border-color: var(--share-ghost-border);
+  background: var(--share-ghost-fill);
+}
+
+.popover[data-share="visible"] {
+  border-color: var(--share-solid-border);
+  background: var(--share-solid-fill);
+}
+
+.shareFooter {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 7px 10px 4px;
+  border-top: 1px solid var(--ov-line);
+  font-size: 0.71875rem;
+}
+
 .header {
   display: flex;
   align-items: center;

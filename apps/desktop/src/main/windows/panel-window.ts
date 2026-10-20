@@ -129,13 +129,13 @@ export function registerPanelWindow(options: RegisterPanelWindowOptions): PanelW
   // The load-bearing call. Immediately after construction; nothing above
   // this line does anything but construct the BrowserWindow object. Same
   // two-piece derivation as the other two windows — `baseProtectionEnabled`
-  // fixed for the process's lifetime, `debugCaptureVisible` the one thing
+  // fixed for the process's lifetime, `captureVisibleRequested` the one thing
   // `setCaptureVisible` below is allowed to change — never a new path.
   const baseProtectionEnabled = shouldEnableContentProtection({ isPackaged: app.isPackaged });
-  let debugCaptureVisible = false;
+  let captureVisibleRequested = false;
   let contentProtectionEnabled = resolveContentProtection({
     baseProtectionEnabled,
-    debugCaptureVisible,
+    captureVisibleRequested,
   });
   window.setContentProtection(contentProtectionEnabled);
 
@@ -162,10 +162,10 @@ export function registerPanelWindow(options: RegisterPanelWindowOptions): PanelW
     show: () => window.showInactive(),
     hide: () => window.hide(),
     setCaptureVisible: (visible: boolean): boolean => {
-      debugCaptureVisible = visible;
+      captureVisibleRequested = visible;
       contentProtectionEnabled = resolveContentProtection({
         baseProtectionEnabled,
-        debugCaptureVisible,
+        captureVisibleRequested,
       });
       window.setContentProtection(contentProtectionEnabled);
       return contentProtectionEnabled;

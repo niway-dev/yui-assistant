@@ -274,19 +274,22 @@ describe("WidgetSurface", () => {
     expect(screen.getByTestId("widget")).toHaveAttribute("data-side", "right");
   });
 
-  it("opens the base app from the protection-off block's Open Settings, keeping the session", async () => {
+  it("follows a visibility change made in Settings, live, keeping the session", async () => {
     const user = userEvent.setup();
     vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
     const state = installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "acme" } });
-    renderWithProviders(<WidgetSurface />, undefined, true);
+    renderWithProviders(<WidgetSurface />, undefined, false);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await user.click(widgetButton(t.expand));
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "hidden");
 
-    await user.click(widgetButton(t.protectionOffAction));
+    // Settings, in the main window, goes through the same bridge, and main broadcasts.
+    await act(() => window.api.overlay.setCaptureVisible(true));
 
-    await waitFor(() => expect(state.showBaseCalls).toBe(1));
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
+    expect(screen.getByTestId("share-visible-strip")).toBeInTheDocument();
     expect(state.sessionCloseCalls).toBe(0);
   });
 

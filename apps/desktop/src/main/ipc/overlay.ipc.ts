@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain } from "electron";
-import { IPC_CHANNELS } from "@shared/types";
+import { IPC_CHANNELS, type CaptureVisibilityStatus } from "@shared/types";
+import { resolveCaptureVisibilityStatus } from "../overlay/capture-visibility";
 import type { OverlayWindow } from "../overlay/overlay-window";
 
 export interface OverlayIpc {
@@ -17,9 +18,9 @@ export interface OverlayIpc {
 
 /**
  * The part of a window this subsystem needs: every window this app opens is
- * invisible to screen capture, and the debug/demo override has to lift that
- * on all of them at once (see `setCaptureVisible` below) — `MainWindow` and
- * `OverlayWindow` both satisfy this.
+ * invisible to screen capture, and "Visible in screen share" has to lift that
+ * on all of them at once (see `setCaptureVisible` below) — `MainWindow`,
+ * `OverlayWindow`, `PanelWindow` and the rail popover all satisfy this.
  */
 export interface ProtectedWindow {
   readonly contentProtectionEnabled: boolean;
@@ -27,27 +28,44 @@ export interface ProtectedWindow {
 }
 
 export interface RegisterOverlayIpcOptions {
-  /** The session window: click-through and the reported capture state are its own. Must also appear in `protectedWindows`. */
+  /** The session window: click-through is its own. Must also appear in `protectedWindows`. */
   session: OverlayWindow;
-  /** Every window whose content protection the override lifts — all of them, or the override would leave one window still protected while the banner claims otherwise. */
+  /** Every window whose content protection the mode lifts — all of them, or the mode would leave one window still protected while the indicator claims otherwise. */
   protectedWindows: readonly ProtectedWindow[];
+  /**
+   * Whether this build on this platform can hide the windows at all
+   * (`canHideFromCapture`). Fixed for the process's lifetime; when false
+   * every status this subsystem reports says visible.
+   */
+  canHide: boolean;
+  /**
+   * Called with every status this subsystem derives — once at registration and
+   * after every change — so a window whose look follows it (the main window's
+   * material, ADR-0066) reads the same source of truth as the indicators.
+   */
+  onStatusChanged?: (status: CaptureVisibilityStatus) => void;
 }
 
 /**
- * Exposes overlay runtime toggles to the renderer's Settings screen: the
- * debug/demo capture-visibility override
- * (`docs/adr/0008-debug-capture-visibility-toggle.md`) and click-through
+ * Exposes overlay runtime toggles to the renderer: "Visible in screen share"
+ * (`docs/adr/0066-visible-in-screen-share-is-a-product-mode.md`, amending
+ * `docs/adr/0008-debug-capture-visibility-toggle.md`) and click-through
  * (`docs/execution-plan.md` Phase 3) live in the same file because both are
- * "one boolean on a live window, announced over IPC" — the same reasoning
- * that keeps capture-visibility out of a dedicated file of its own.
+ * "one boolean on a live window, announced over IPC".
  *
  * The two toggles have deliberately different scope now that the app opens
- * three windows — the base app, the widget and the panel (spec "Two windows,
- * both protected", which names the two session windows): capture visibility is
- * an app-wide override, so it applies to *every* protected window — a demo
- * recording that exposed a session window but left the base app invisible
- * would be a half-truth. Click-through is a property of the floating widget
- * alone; the base app is an ordinary window and must keep receiving clicks.
+ * several windows — the base app, the widget, the panel and the rail's
+ * popover: capture visibility is app-wide, so it applies to *every*
+ * protected window — a share that exposed a session window but left the base
+ * app invisible would be a half-truth. Click-through is a property of the
+ * floating widget alone; the base app is an ordinary window and must keep
+ * receiving clicks.
+ *
+ * What it reports is never the request echoed back: it is
+ * `resolveCaptureVisibilityStatus` over every window's own live
+ * `contentProtectionEnabled`, plus `canHide`. So the indicator every surface
+ * renders says what the windows actually do, and a build or platform that
+ * cannot protect reads "visible" whatever was asked.
  *
  * Deliberately takes the live windows rather than reaching into their private
  * state directly: their own `setCaptureVisible`/`setClickThrough` are what
@@ -56,10 +74,13 @@ export interface RegisterOverlayIpcOptions {
  * the renderer boundary may flip either one.
  */
 export function registerOverlayIpc(options: RegisterOverlayIpcOptions): OverlayIpc {
-  const { session: overlay, protectedWindows } = options;
-  const broadcastCaptureVisible = (visible: boolean): void => {
+  const { session: overlay, protectedWindows, canHide, onStatusChanged } = options;
+  const currentStatus = (): CaptureVisibilityStatus =>
+    resolveCaptureVisibilityStatus({ canHide, windows: protectedWindows });
+
+  const broadcastCaptureVisibility = (status: CaptureVisibilityStatus): void => {
     for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send(IPC_CHANNELS.overlayCaptureVisibleChanged, visible);
+      window.webContents.send(IPC_CHANNELS.overlayCaptureVisibilityChanged, status);
     }
   };
 
@@ -69,20 +90,21 @@ export function registerOverlayIpc(options: RegisterOverlayIpcOptions): OverlayI
     }
   };
 
-  ipcMain.handle(IPC_CHANNELS.overlayGetCaptureVisible, () => !overlay.contentProtectionEnabled);
+  onStatusChanged?.(currentStatus());
+  ipcMain.handle(IPC_CHANNELS.overlayGetCaptureVisibility, () => currentStatus());
 
   ipcMain.handle(IPC_CHANNELS.overlaySetCaptureVisible, (_event, visible: unknown) => {
     if (typeof visible !== "boolean") {
       throw new Error("overlay:set-capture-visible expects a boolean");
     }
     for (const window of protectedWindows) window.setCaptureVisible(visible);
-    // Reported from the session window's own live getter (it is one of
-    // `protectedWindows`, so the loop above has already applied to it): the
-    // override is a no-op on a build that could not protect in the first
-    // place, and the renderer must see what actually happened.
-    const captureVisible = !overlay.contentProtectionEnabled;
-    broadcastCaptureVisible(captureVisible);
-    return captureVisible;
+    // Read back from the windows' own live getters, not from `visible`: the
+    // request is a no-op on a build that could not protect in the first
+    // place, and every renderer must see what actually happened.
+    const status = currentStatus();
+    onStatusChanged?.(status);
+    broadcastCaptureVisibility(status);
+    return status;
   });
 
   const setClickThrough = (enabled: boolean): boolean => {

@@ -29,6 +29,16 @@ and the create form open.
 1100×720 so Home fits with nothing to scroll; bounds persisted in
 `main-window.json`; macOS `titleBarStyle: "hiddenInset"` with the traffic
 lights inside the sidebar's padding; standard frame on Windows and Linux.
+Its material follows screen-share visibility (ADR-0066). Hidden, main puts
+the OS material behind it — `vibrancy: "under-window"`
+(`visualEffectState: "active"`) on macOS, acrylic on Windows 11 — and every page
+ground takes a light tint so the blurred desktop shows through: page
+`rgba(18,19,24,.55)`, sidebar `rgba(15,16,20,.62)` (`--main-ghost-*`; 0.82 /
+0.86 under a light system appearance). In glass, secondary text is 80% white,
+tertiary 64%, and cards and inputs a slightly stronger white fill. Visible,
+main removes the material and the window is solid `#121318`, with no coloured
+edge. Main applies it (`applyShareMaterial`); the renderer switches the tints
+by `data-material` on the main shell. Linux is always solid. Not verified live.
 Closing the window hides it; the app stays resident (macOS convention) and
 comes back from the Dock, the tray or a second launch.
 
@@ -112,8 +122,10 @@ you ask."
 - Facts, read from the stored settings: audio ("Mic + call audio", "Mic only",
   "Call audio only"), the display the session opens on (or "Primary display"),
   "Answers in cloud · \{provider\}" or "Answers on this Mac · \{model\}", and
-  "Hidden from screen captures" — or "Visible to screen captures" with a struck
-  shield while the debug override is on.
+  the share state: "Hidden from screen share" with a ghost icon, or "Visible in
+  screen share" with an eye, in violet, while that mode is on (ADR-0066). The
+  same state sits in the main window's top-right chip on every page — see
+  [Settings](/desktop/flow/settings/#visible-in-screen-share).
 - "Profile: answers on this Mac" when the selected profile is confidential or
   names a local model in `model:` while the default answers in the cloud
   (D13, ADR-0015 "Model precedence"); the answers fact then says This Mac.
@@ -137,6 +149,16 @@ you ask."
   shortcut.
 
 ## Starting a session
+
+**While "Visible in screen share" is on, Start asks first** (ADR-0066,
+`features/share-visibility/visible-start-dialog.tsx`). The button, Quick call
+and ⌘⏎ all go through `requestStart`: while visible it opens a dialog — "This
+call will be visible in screen share" / "Visible in screen share is on, so
+people you share your screen with, and any recording, will see Yui’s rail and
+panel during the call." — with "Cancel" (focused; Esc too, nothing starts),
+"Hide and start" (turns the mode off through `overlay:set-capture-visible`, then
+starts) and "Start visible". While hidden there is no extra step. Where the app
+cannot hide at all (Linux, the dev control build) it does not ask.
 
 `handleStart` in `HomePage`, then `useSession().start` (`features/session/
 session-context.tsx`) → `session:start` (`main/ipc/session.ipc.ts`).
@@ -184,10 +206,11 @@ Home is hidden then, so this is a guard, not a path.
 
 ## Platform notes
 
-| Behaviour                                                                  | Mechanism today                                                                                  | Porting note                                                                                                                    |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| The base app is hidden during a session and unlisted from the app switcher | `window.hide()`, `app.dock.hide()` on macOS; `setSkipTaskbar` on the session windows for Windows | Windows: hide the main window; iOS has one scene per app, so "base app vs. rail" becomes two screens or a mode, not two windows |
-| A second launch brings the app forward instead of starting another         | `app.requestSingleInstanceLock()` + `second-instance`                                            | OS-specific; iOS apps are single-instance by construction                                                                       |
-| Tray menu with language switch and Quit                                    | `Tray` + `Menu` with the i18n catalog read in main                                               | Windows notification area is equivalent; iOS has no tray                                                                        |
-| Display list for the capture picker                                        | `screen.getAllDisplays()`                                                                        | iOS: a single display (plus a mirrored external one); the control would collapse to nothing                                     |
-| Recency from session files, not a database                                 | `listSessions` reads every `session.json`                                                        | Any store; the rule "no on-disk last-used field" is a product choice that can change                                            |
+| Behaviour                                                                         | Mechanism today                                                                                                                                     | Porting note                                                                                                                    |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| The base app is hidden during a session and unlisted from the app switcher        | `window.hide()`, `app.dock.hide()` on macOS; `setSkipTaskbar` on the session windows for Windows                                                    | Windows: hide the main window; iOS has one scene per app, so "base app vs. rail" becomes two screens or a mode, not two windows |
+| The base app is frosted glass while hidden from screen share, solid while visible | `vibrancy` / `setVibrancy(null)` on macOS; `backgroundMaterial: "acrylic"` / `setBackgroundMaterial("none")` on Windows 11; light CSS tints over it | Windows 10: no material, tints only. iOS: `UIVisualEffectView`                                                                  |
+| A second launch brings the app forward instead of starting another                | `app.requestSingleInstanceLock()` + `second-instance`                                                                                               | OS-specific; iOS apps are single-instance by construction                                                                       |
+| Tray menu with language switch and Quit                                           | `Tray` + `Menu` with the i18n catalog read in main                                                                                                  | Windows notification area is equivalent; iOS has no tray                                                                        |
+| Display list for the capture picker                                               | `screen.getAllDisplays()`                                                                                                                           | iOS: a single display (plus a mirrored external one); the control would collapse to nothing                                     |
+| Recency from session files, not a database                                        | `listSessions` reads every `session.json`                                                                                                           | Any store; the rule "no on-disk last-used field" is a product choice that can change                                            |

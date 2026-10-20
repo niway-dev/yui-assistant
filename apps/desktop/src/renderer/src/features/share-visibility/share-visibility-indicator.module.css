@@ -1,0 +1,170 @@
+/*
+ * The share indicator (ADR-0066), drawn after the Home v2 design's share chip
+ * and the Live Session v2 rail: hidden is a quiet white-alpha chip in
+ * secondary text with a ghost; visible is the brand-violet fill with white
+ * text and an eye. Colours come from the `--share-*` tokens in
+ * `assets/theme.css`, so every surface says the same thing in the same
+ * colours. Status only: nothing here is a control.
+ */
+
+.chip,
+.slim {
+  -webkit-app-region: no-drag;
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background var(--dur-hover) var(--ease),
+    color var(--dur-hover) var(--ease);
+}
+
+.chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.71875rem;
+  font-weight: 600;
+}
+
+.chip[data-share="hidden"],
+.slim[data-share="hidden"] {
+  background: var(--share-hidden-fill);
+  color: var(--share-hidden-text);
+}
+
+.chip[data-share="visible"],
+.slim[data-share="visible"] {
+  background: var(--share-visible-fill);
+  color: var(--share-visible-text);
+}
+
+/* The collapsed rail's 48px tile: icon over a one-word label. */
+.slim {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 48px;
+  padding: 6px 0 5px;
+  border-radius: 7px;
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/*
+ * The main window's chip, top-right in the title-bar strip (the Home v2
+ * design's top bar). Mirrors the traffic lights: they sit at x 20 / y 22
+ * (`TRAFFIC_LIGHT_POSITION`, main-window.ts) and are about 14px tall, so the
+ * 22px chip at top 18 shares their centre line, and it keeps the same 20px
+ * from the right edge — well inside the window's rounded corner. Above the
+ * page, outside its drag region.
+ */
+.chip.corner {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  z-index: 1001;
+}
+
+/* The popover's footer line: no fill, just the state in its colour. */
+.chip.line {
+  height: auto;
+  padding: 0;
+  background: none;
+  font-weight: 500;
+}
+
+.chip.line[data-share="hidden"] {
+  color: var(--ov-t3);
+}
+
+.chip.line[data-share="visible"] {
+  color: var(--ov-accent);
+}
+
+/* ---- the "Visible in screen share" strip (Live Session v2) */
+
+/*
+ * Measured against `YuiRailScene2` (the design `App 2 Live Session v2`
+ * imports): 10px 14px padding, a 9px gap and a 1px `rgba(255,255,255,.10)`
+ * rule below. The design's 2px violet top line is left out on purpose: in a
+ * live test it ran straight across the windows' rounded top corners (ADR-0066).
+ * The strip has no fill, so the shell's own rounded corners show through it.
+ */
+.strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* The panel's strip bleeds to the edges of the padded shell it sits in, one
+   line high: 8px 14px, 12.5px text at 78% white, as in the design. */
+.strip[data-surface="panel"] {
+  gap: 8px;
+  margin: -0.625rem -0.875rem 0;
+  padding: 8px 14px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.78125rem;
+}
+
+.stripTile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--share-visible-fill);
+  color: var(--share-visible-text);
+}
+
+.strip[data-surface="panel"] .stripTile {
+  width: auto;
+  height: auto;
+  background: none;
+  color: var(--ov-accent);
+}
+
+.stripText {
+  flex: 1;
+  min-width: 0;
+}
+
+.strip[data-surface="panel"] .stripText {
+  display: flex;
+  gap: 0.25rem;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.stripTitle {
+  color: var(--ov-t1);
+  font-size: 0.78125rem;
+  font-weight: 600;
+}
+
+.stripDetail {
+  margin-top: 1px;
+  color: var(--ov-accent);
+  font-size: 0.71875rem;
+}
+
+.strip[data-surface="panel"] .stripDetail {
+  overflow: hidden;
+  margin-top: 0;
+  color: inherit;
+  font-size: inherit;
+  text-overflow: ellipsis;
+}
+
+.strip[data-surface="panel"] .stripDetail::before {
+  content: "· ";
+}
