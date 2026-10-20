@@ -4,9 +4,14 @@
 #   claude-pr-comment.sh review <pr>             review the pull request
 #   claude-pr-comment.sh answer <pr> <request>   answer the owner's @claude comment
 #
-# Needs ANTHROPIC_API_KEY and GH_TOKEN. Claude only reads (files, the PR, its diff);
-# this script posts the answer, and refuses to when the answer contains the API key.
+# Needs ANTHROPIC_API_KEY and GH_TOKEN, and runs from the root of the checkout Claude
+# reads. The script fetches the pull request itself, so Claude runs with no GitHub
+# token and no shell: it only reads files. The script then posts the answer, unless
+# the answer contains the API key in plain text (a best-effort check: an encoded
+# key would pass it).
 set -euo pipefail
+: "${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY is not set}"
+: "${GH_TOKEN:?GH_TOKEN is not set}"
 
 mode=$1
 pr=$2
@@ -24,9 +29,14 @@ List the findings in Markdown by severity, each with its `path:line`. If you fin
 nothing worth changing, say so in one sentence. Skip praise, style nits a formatter
 would catch, and speculation you cannot tie to the diff.'
 
+pr_dir=$(mktemp -d)
+gh pr view "$pr" --json title,body,author,baseRefName,headRefName,files >"$pr_dir/pr.json"
+gh pr diff "$pr" >"$pr_dir/pr.diff"
+
 context="This is pull request #$pr in $GITHUB_REPOSITORY, checked out at its head.
-Read it with \`gh pr view $pr\` and \`gh pr diff $pr\`. Read CLAUDE.md first: it holds
-this repository's rules, and the ADRs in docs/adr/ hold its decisions."
+Its title, body and file list are in $pr_dir/pr.json and its diff in $pr_dir/pr.diff.
+Read CLAUDE.md first: it holds this repository's rules, and the ADRs in docs/adr/
+hold its decisions."
 
 case $mode in
   review)
@@ -60,11 +70,12 @@ prompt="$prompt
 Your final message is posted verbatim as the pull request comment, so it holds the
 answer and nothing else. Write in English."
 
-claude -p "$prompt" \
+env -u GH_TOKEN -u GITHUB_TOKEN claude -p "$prompt" \
   --model claude-sonnet-5-5 \
   --max-budget-usd 1 \
-  --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*)" \
-  --disallowedTools "Read(//proc/**)" \
+  --add-dir "$pr_dir" \
+  --allowedTools "Read,Glob,Grep" \
+  --disallowedTools "Bash,Read(//proc/**)" \
   --output-format json >result.json
 
 jq '{is_error, subtype, num_turns, total_cost_usd, duration_ms}' result.json

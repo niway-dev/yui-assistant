@@ -79,10 +79,19 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      # Claude reads the pull request head; the script that holds the key comes from
+      # the default branch, so a pushed commit cannot change what runs with it.
       - name: Checkout the pull request head
         uses: actions/checkout@v4
         with:
           ref: refs/pull/${{ github.event.issue.number }}/head
+          fetch-depth: 1
+
+      - name: Checkout the default branch's script
+        uses: actions/checkout@v4
+        with:
+          path: .ci-main
+          sparse-checkout: .github/scripts
           fetch-depth: 1
 
       - name: Install Claude Code
@@ -96,4 +105,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.issue.number }}
           REQUEST: ${{ github.event.comment.body }}
-        run: .github/scripts/claude-pr-comment.sh answer "$PR" "$REQUEST"
+        run: .ci-main/.github/scripts/claude-pr-comment.sh answer "$PR" "$REQUEST"
