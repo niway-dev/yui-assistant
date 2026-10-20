@@ -53,6 +53,7 @@ import {
   type CaptureCutoff,
   type CaptureDisplayOption,
   type CaptureStateReport,
+  type CaptureVisibilityStatus,
   type ChecklistItem,
   type CreateProfileInput,
   type DeleteProfileInput,
@@ -252,6 +253,8 @@ export function installFakeApi(
     /** Defaults to `"mac"`, matching the fake's default macOS-accelerator shortcut set above. */
     platform?: Platform;
     captureVisible?: boolean;
+    /** Defaults to `true`. `false` stands for a build or platform that cannot hide: every status then says visible. */
+    canHideFromCapture?: boolean;
     clickThrough?: boolean;
     shortcuts?: Partial<ShortcutSettings>;
     shortcutStatus?: Partial<Record<ShortcutAction, boolean>>;
@@ -343,6 +346,7 @@ export function installFakeApi(
 ): {
   settings: AppSettings;
   captureVisible: boolean;
+  canHideFromCapture: boolean;
   clickThrough: boolean;
   shortcuts: ShortcutSettings;
   shortcutStatus: Record<ShortcutAction, boolean>;
@@ -561,6 +565,7 @@ export function installFakeApi(
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,
+    canHideFromCapture: initial.canHideFromCapture ?? true,
     clickThrough: initial.clickThrough ?? false,
     shortcuts: { ...DEFAULT_SHORTCUTS, ...initial.shortcuts },
     shortcutStatus: { ...DEFAULT_STATUS, ...initial.shortcutStatus },
@@ -812,7 +817,12 @@ export function installFakeApi(
     };
   }
   const listeners = new Set<(settings: AppSettings) => void>();
-  const captureVisibleListeners = new Set<(visible: boolean) => void>();
+  const captureVisibilityListeners = new Set<(status: CaptureVisibilityStatus) => void>();
+  // Mirrors main's `resolveCaptureVisibilityStatus`: a build that cannot hide always reads visible.
+  const captureVisibility = (): CaptureVisibilityStatus => ({
+    visible: state.captureVisible || !state.canHideFromCapture,
+    canHide: state.canHideFromCapture,
+  });
   const clickThroughListeners = new Set<(enabled: boolean) => void>();
   const shortcutsListeners = new Set<(shortcuts: ShortcutSettings) => void>();
   const threadEventListeners = new Set<(event: SessionEvent) => void>();
@@ -896,15 +906,16 @@ export function installFakeApi(
       },
     },
     overlay: {
-      getCaptureVisible: async () => state.captureVisible,
+      getCaptureVisibility: async () => captureVisibility(),
       setCaptureVisible: async (visible: boolean) => {
         state.captureVisible = visible;
-        for (const listener of captureVisibleListeners) listener(state.captureVisible);
-        return state.captureVisible;
+        const status = captureVisibility();
+        for (const listener of captureVisibilityListeners) listener(status);
+        return status;
       },
-      onCaptureVisibleChanged: (listener) => {
-        captureVisibleListeners.add(listener);
-        return () => captureVisibleListeners.delete(listener);
+      onCaptureVisibilityChanged: (listener) => {
+        captureVisibilityListeners.add(listener);
+        return () => captureVisibilityListeners.delete(listener);
       },
       getClickThrough: async () => state.clickThrough,
       setClickThrough: async (enabled: boolean) => {

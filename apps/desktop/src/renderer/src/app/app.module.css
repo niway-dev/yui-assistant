@@ -8,10 +8,25 @@
  * reads as a double border and sends you looking at the CSS for the border.
  */
 .shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+}
+
+/*
+ * The main window's edge while it is visible in a screen share (ADR-0063):
+ * a violet ring drawn over everything, clicks passing straight through it.
+ * The session windows draw the same edge on their own rounded shells.
+ */
+.shell[data-share="visible"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  box-shadow: var(--share-visible-ring);
+  pointer-events: none;
 }
 
 /*
@@ -44,19 +59,15 @@
 }
 
 /*
- * Both banners sit at the *bottom* of the window.
+ * The click-through banner sits at the *bottom* of the window, just above the
+ * share bar.
  *
- * They used to be the first thing in the shell, which put them across the top
- * — directly over the strip macOS owns on a `hiddenInset` window. The traffic
- * lights are positioned in window coordinates and do not move, so the banner
- * was drawn underneath them, and it covered the only region left to drag the
- * window by. The bottom edge belongs to nobody.
- *
- * Nothing about ADR-0008's requirement changes: the indicator is still
- * painted inside the app's own window, so it still appears in exactly the
- * captures the override exposes the window to. Only which edge it is on.
+ * Banners used to be the first thing in the shell, which put them across the
+ * top — directly over the strip macOS owns on a `hiddenInset` window. The
+ * traffic lights are positioned in window coordinates and do not move, so the
+ * banner was drawn underneath them, and it covered the only region left to
+ * drag the window by. The bottom edge belongs to nobody.
  */
-.captureVisibleBanner,
 .clickThroughBanner {
   flex: 0 0 auto;
   padding: 0.4375rem 1.25rem;
@@ -68,17 +79,10 @@
   -webkit-app-region: no-drag;
 }
 
-/* Deliberately loud — the whole point is that it cannot be missed while the
-   debug/demo capture-visibility override is on (docs/adr/0008). */
-.captureVisibleBanner {
-  background: #dc2626;
-  color: #ffffff;
-}
-
-/* Amber, not red — distinguishable at a glance from .captureVisibleBanner
-   above. The two mean different things (mouse input vs. screen capture) and
-   can be true simultaneously; a shared colour would make them impossible to
-   tell apart in a screenshot. */
+/* Amber — distinguishable at a glance from the violet share indicator. The
+   two mean different things (mouse input vs. screen capture) and can be true
+   simultaneously; a shared colour would make them impossible to tell apart
+   in a screenshot. */
 .clickThroughBanner {
   background: #d97706;
   color: #1c1917;

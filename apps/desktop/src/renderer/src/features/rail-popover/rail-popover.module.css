@@ -32,6 +32,20 @@
   color: var(--ov-t1);
 }
 
+/* Visible in a screen share (ADR-0063): the same violet edge as the rail. */
+.popover[data-share="visible"] {
+  border-color: var(--share-visible-edge);
+}
+
+.shareFooter {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 7px 10px 4px;
+  border-top: 1px solid var(--ov-line);
+  font-size: 0.71875rem;
+}
+
 .header {
   display: flex;
   align-items: center;

@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
+import { ShareVisibilityIndicator } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { useContentHeight } from "@renderer/features/widget/use-content-height";
 import { DisplayMenu } from "./display-menu";
 import { MicMenu } from "./mic-menu";
@@ -14,6 +16,7 @@ import styles from "./rail-popover.module.css";
  */
 export function RailPopover() {
   const state = useRailPopoverState();
+  const { captureVisible } = useCaptureVisibility();
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -40,9 +43,17 @@ export function RailPopover() {
         className={styles.popover}
         data-testid="rail-popover"
         data-menu={state?.menu}
+        data-share={captureVisible ? "visible" : "hidden"}
       >
         {state?.menu === "mic" && <MicMenu key="mic" content={state} />}
         {state?.menu === "display" && <DisplayMenu key="display" state={state} />}
+        {/* A menu window is in the share too (ADR-0063), so it says so — as a
+            plain line, not a control: a click here would close the menu. */}
+        {state && (
+          <div className={styles.shareFooter}>
+            <ShareVisibilityIndicator variant="line" />
+          </div>
+        )}
       </div>
     </section>
   );

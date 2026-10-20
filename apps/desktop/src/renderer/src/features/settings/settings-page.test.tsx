@@ -83,23 +83,48 @@ describe("SettingsPage", () => {
   });
 
   /**
-   * docs/adr/0008-debug-capture-visibility-toggle.md: the checkbox is the
-   * one renderer-reachable path to `overlay:set-capture-visible` — this
-   * pins that it round-trips through the bridge like every other setting,
-   * not just that the checkbox visually toggles.
+   * docs/adr/0063-visible-in-screen-share-is-a-product-mode.md: the checkbox
+   * round-trips through `overlay:set-capture-visible` like every other
+   * setting, and shows the status main answered, not just that it visually
+   * toggles.
    */
-  it("starts unchecked (protected) and toggling it calls the overlay bridge", async () => {
+  it("starts off (hidden from screen share) and toggling it calls the overlay bridge", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-    const toggle = await screen.findByLabelText("Show overlay in screen captures");
+    const toggle = await screen.findByLabelText("Visible in screen share");
     expect(toggle).not.toBeChecked();
+    expect(screen.queryByText("On")).not.toBeInTheDocument();
 
     await user.click(toggle);
 
     expect(toggle).toBeChecked();
     expect(state.captureVisible).toBe(true);
+    expect(
+      within(screen.getByTestId("settings-share-visibility")).getByText("On"),
+    ).toBeInTheDocument();
+  });
+
+  it("uses no debug or demo framing in its copy", async () => {
+    installFakeApi();
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+    const row = await screen.findByTestId("settings-share-visibility");
+    expect(row.textContent).not.toMatch(/debug|demo|bug report/i);
+  });
+
+  it("is on and disabled, with the reason, where this system cannot hide the app", async () => {
+    installFakeApi({ canHideFromCapture: false });
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings(), {
+      visible: true,
+      canHide: false,
+    });
+
+    const toggle = await screen.findByLabelText("Visible in screen share");
+    expect(toggle).toBeChecked();
+    expect(toggle).toBeDisabled();
+    expect(screen.getByText(/can’t keep Yui out of screen shares/)).toBeInTheDocument();
   });
 
   /**

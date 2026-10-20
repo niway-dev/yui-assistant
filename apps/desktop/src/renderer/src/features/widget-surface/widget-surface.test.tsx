@@ -274,19 +274,24 @@ describe("WidgetSurface", () => {
     expect(screen.getByTestId("widget")).toHaveAttribute("data-side", "right");
   });
 
-  it("opens the base app from the protection-off block's Open Settings, keeping the session", async () => {
+  it("hides the app from screen share from the rail's own indicator, keeping the session", async () => {
     const user = userEvent.setup();
     vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
-    const state = installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "acme" } });
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "acme" },
+      captureVisible: true,
+    });
     renderWithProviders(<WidgetSurface />, undefined, true);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await user.click(widgetButton(t.expand));
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
 
-    await user.click(widgetButton(t.protectionOffAction));
+    await user.click(screen.getByTestId("share-visibility"));
 
-    await waitFor(() => expect(state.showBaseCalls).toBe(1));
+    expect(state.captureVisible).toBe(false);
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "hidden");
     expect(state.sessionCloseCalls).toBe(0);
   });
 

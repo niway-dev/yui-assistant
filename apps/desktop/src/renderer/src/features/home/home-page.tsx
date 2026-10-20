@@ -4,12 +4,12 @@ import { type MessageKey, useLocale, useTranslations } from "@invisible-assistan
 import {
   AudioLines,
   CircleHelp,
+  Eye,
   FolderOpen,
+  Ghost,
   History,
   Monitor,
   Plus,
-  ShieldCheck,
-  ShieldOff,
   Sparkles,
 } from "lucide-react";
 import {
@@ -399,13 +399,19 @@ export function HomePage({
             {profileForcesLocal && draft.settings.reasoningMode !== "local-llama" && (
               <span className={styles.overrideChip}>{t("home.profileAnswersLocal")}</span>
             )}
-            <span className={styles.fact} data-exposed={captureVisible || undefined}>
+            {/* Whether the call will be visible in a screen share (ADR-0063),
+                in the same words and colour as the share indicator. */}
+            <span
+              className={styles.fact}
+              data-share={captureVisible ? "visible" : "hidden"}
+              data-testid="home-share-fact"
+            >
               {captureVisible ? (
-                <ShieldOff className={styles.icon} aria-hidden="true" />
+                <Eye className={styles.icon} aria-hidden="true" />
               ) : (
-                <ShieldCheck className={styles.icon} aria-hidden="true" />
+                <Ghost className={styles.icon} aria-hidden="true" />
               )}
-              {t(captureVisible ? "home.visibleToCapture" : "home.hiddenFromCapture")}
+              {t(captureVisible ? "shareVisibility.visible" : "shareVisibility.hidden")}
             </span>
           </div>
           <p className={styles.footerNote}>

@@ -5,7 +5,6 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Eye,
   GripHorizontal,
   GripVertical,
   ListChecks,
@@ -19,7 +18,6 @@ import {
   Play,
   Radio,
   Scan,
-  ShieldCheck,
   Sparkles,
   TriangleAlert,
   type LucideIcon,
@@ -28,6 +26,8 @@ import { Meter } from "@renderer/features/capture/meter";
 import { useCapture } from "@renderer/features/capture/use-capture";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { useSession } from "@renderer/features/session/session-context";
+import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
+import { ShareVisibilityIndicator } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { YuiFace } from "@renderer/ui/yui-face";
 import {
   HEALTH_ACTION_KEY,
@@ -87,8 +87,6 @@ export interface WidgetProps {
   panelShortcut: string;
   onCapture(): void;
   onOpenProfile(): void;
-  /** The protection-off block's "Open Settings": brings the base app forward, the session keeps running. */
-  onOpenSettings(): void;
   /**
    * Ask runs immediately with the call as context — the same path as the
    * `askAboutTheCall` shortcut — and shows the panel.
@@ -113,13 +111,13 @@ export interface WidgetProps {
    */
   onContentHeight?: (height: number) => void;
   /**
-   * The two window states the other surfaces render as a banner across the
-   * bottom: content protection deliberately suspended (ADR-0008) and
-   * click-through on. The rail has no strip to spare, so it says both in
-   * chips, and says the first one loudly (a red block, a red edge) because it
-   * is a privacy statement.
+   * Click-through, which the main window says in a banner across the bottom.
+   * The rail has no strip to spare, so it says it in a chip. Whether a screen
+   * share can see the rail is not a prop: the rail reads it from
+   * `useCaptureVisibility`, the one copy of what main applied, and shows it in
+   * the share indicator plus a violet edge while visible (ADR-0063).
    */
-  exposure?: { captureVisible: boolean; clickThrough: boolean };
+  exposure?: { clickThrough: boolean };
   /**
    * Set for a few seconds after the session ends: the rail shows its
    * "Session ended" card instead of its controls. `elapsed` is the reading
@@ -415,23 +413,6 @@ function EndedCard({ elapsed }: { elapsed: string }) {
   );
 }
 
-/** Whether capture is hidden from a share, said as a chip. Red and loud when it is not. */
-function ProtectionChip({ visible }: { visible: boolean }) {
-  const t = useTranslations();
-  const Icon = visible ? Eye : ShieldCheck;
-  return (
-    <span
-      className={styles.chip}
-      data-testid="widget-protection"
-      data-protection={visible ? "visible" : "hidden"}
-      title={visible ? t("widget.chipVisibleTitle") : t("widget.chipHiddenTitle")}
-    >
-      <Icon size={12} aria-hidden="true" />
-      {visible ? t("widget.badgeVisible") : t("widget.chipHidden")}
-    </span>
-  );
-}
-
 /** Where clicks land: on Yui, or through her. Orthogonal to protection, and can be on at the same time. */
 function ClickThroughChip({ on }: { on: boolean }) {
   const t = useTranslations();
@@ -445,36 +426,6 @@ function ClickThroughChip({ on }: { on: boolean }) {
       <MousePointer2 size={12} aria-hidden="true" />
       {on ? t("widget.chipClickThrough") : t("widget.chipClicks")}
     </span>
-  );
-}
-
-/** Expanded: the red block that says, in the rail itself, that a share can see it. */
-function ProtectionOffBlock({ onOpenSettings }: { onOpenSettings(): void }) {
-  const t = useTranslations();
-  return (
-    <div className={styles.protectionBlock} role="status" data-testid="widget-protection-off">
-      <div className={styles.protectionHead}>
-        <span className={styles.visibleTag}>{t("widget.badgeVisible")}</span>
-        <span className={styles.protectionTitle}>{t("widget.protectionOffTitle")}</span>
-      </div>
-      <div className={styles.protectionBody}>
-        {t("widget.protectionOffBody")}{" "}
-        <button type="button" className={styles.linkButton} onClick={onOpenSettings}>
-          {t("widget.protectionOffAction")}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** Slim: the same statement as a 48px red block at the top of the stack. */
-function SlimProtectionBlock() {
-  const t = useTranslations();
-  return (
-    <div className={styles.slimVisible} role="status" data-testid="widget-protection-off">
-      <Eye size={13} aria-hidden="true" />
-      <span>{t("widget.badgeVisible")}</span>
-    </div>
   );
 }
 
@@ -681,7 +632,7 @@ export function Widget(props: WidgetProps) {
 
   const shownState = useShownRailState(props.state);
   const slim = shownState === "collapsed";
-  const captureVisible = props.exposure?.captureVisible === true;
+  const { captureVisible } = useCaptureVisibility();
   const measure = useContentHeight(true, props.onContentHeight ?? (() => {}), shownState);
 
   // Yui's status (spec "Yui becomes the session's status indicator"): read
@@ -743,7 +694,7 @@ export function Widget(props: WidgetProps) {
     return (
       <div {...rootProps}>
         <div className={styles.slimStack}>
-          {captureVisible && <SlimProtectionBlock />}
+          <ShareVisibilityIndicator variant="slim" />
           <DragHandle horizontal />
           <SlimStatus
             kind={statusKind}
@@ -816,8 +767,6 @@ export function Widget(props: WidgetProps) {
   const SlimToggleIcon = props.side === "right" ? ChevronsRight : ChevronsLeft;
   return (
     <div {...rootProps}>
-      {captureVisible && <ProtectionOffBlock onOpenSettings={props.onOpenSettings} />}
-
       <div className={styles.header}>
         <DragHandle />
         <SessionStatus
@@ -831,7 +780,7 @@ export function Widget(props: WidgetProps) {
       </div>
 
       <div className={styles.controls}>
-        <ProtectionChip visible={captureVisible} />
+        <ShareVisibilityIndicator variant="pill" />
         <ClickThroughChip on={props.exposure?.clickThrough === true} />
         <span className={styles.spacer} />
         <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />

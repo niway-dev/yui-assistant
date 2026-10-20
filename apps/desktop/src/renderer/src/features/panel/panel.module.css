@@ -27,37 +27,16 @@
 }
 
 /*
- * While content protection is off the whole edge is red, on the rail and here
- * alike: the panel is in the share, and its border is the one thing that says
- * so without taking room from the content.
+ * While the app is visible in a screen share the edge turns violet, on the
+ * rail and here alike (ADR-0063): the panel is in the share, and its border is
+ * the one thing that says so without taking room from the content. The
+ * header's share indicator says it in words, in both states.
  */
 .panel[data-protection="visible"] {
-  border: 1.5px solid #ff4d57;
-}
-
-/* The same statement in words, bled to the edges of the shell it sits in. */
-.visibleStrip {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.5rem;
-  margin: -0.625rem -0.875rem 0;
-  padding: 0.4375rem 0.875rem;
-  background: rgba(255, 77, 87, 0.16);
-  border-bottom: 1px solid rgba(255, 77, 87, 0.4);
-  font-size: 0.78125rem;
-  color: #ffb3b8;
-}
-
-.visibleTag {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: #ff4d57;
-  color: #fff;
-  font-size: 0.65625rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  border: 1.5px solid var(--share-visible-edge);
+  box-shadow:
+    var(--ov-highlight),
+    inset 0 2px 0 var(--share-visible-fill);
 }
 
 .returnButton {

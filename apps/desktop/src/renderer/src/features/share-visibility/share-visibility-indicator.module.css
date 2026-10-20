@@ -1,0 +1,156 @@
+/*
+ * The share indicator (ADR-0063), drawn after the Home v2 design's share chip:
+ * hidden is a quiet white-alpha chip in secondary text with a ghost; visible
+ * is the brand-violet fill with white text and an eye. Colours come from the
+ * `--share-*` tokens in `assets/theme.css`, so every surface says the same
+ * thing in the same colours.
+ */
+
+.chip,
+.slim {
+  -webkit-app-region: no-drag;
+  border: 0;
+  font: inherit;
+  white-space: nowrap;
+  transition:
+    background var(--dur-hover) var(--ease),
+    color var(--dur-hover) var(--ease);
+}
+
+.chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.71875rem;
+  font-weight: 600;
+}
+
+.chip[data-share="hidden"],
+.slim[data-share="hidden"] {
+  background: var(--share-hidden-fill);
+  color: var(--share-hidden-text);
+}
+
+.chip[data-share="visible"],
+.slim[data-share="visible"] {
+  background: var(--share-visible-fill);
+  color: var(--share-visible-text);
+}
+
+/* The collapsed rail's 48px tile: icon over a one-word label. */
+.slim {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 48px;
+  padding: 6px 0 5px;
+  border-radius: 7px;
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.toggle {
+  cursor: pointer;
+}
+
+.toggle[data-share="hidden"]:hover {
+  background: rgba(234, 251, 255, 0.14);
+  color: var(--ov-t1);
+}
+
+.toggle[data-share="visible"]:hover {
+  filter: brightness(1.12);
+}
+
+.toggle:focus-visible,
+.action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The popover's footer line: no fill, just the state in its colour. */
+.chip.line {
+  height: auto;
+  padding: 0;
+  background: none;
+  font-weight: 500;
+}
+
+.chip.line[data-share="hidden"] {
+  color: var(--ov-t3);
+}
+
+.chip.line[data-share="visible"] {
+  color: var(--ov-accent);
+}
+
+/*
+ * The main window's status bar. It sits at the bottom of the window — the
+ * edge nobody else owns (the top strip belongs to the traffic lights and the
+ * drag region) — and is always there, in both states.
+ */
+.bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2rem;
+  padding: 0.3125rem 0.875rem;
+  border-top: 1px solid var(--ov-line);
+  background: var(--app-sidebar);
+  font-size: 0.75rem;
+  -webkit-app-region: no-drag;
+}
+
+.bar[data-share="visible"] {
+  border-top-color: var(--share-visible-edge);
+  background:
+    linear-gradient(0deg, var(--share-visible-quiet), var(--share-visible-quiet)),
+    var(--app-sidebar);
+}
+
+.detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ov-t3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar[data-share="visible"] .detail {
+  color: var(--ov-t2);
+}
+
+.action {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid var(--ov-input-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ov-t2);
+  font: inherit;
+  font-size: 0.71875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--dur-hover) var(--ease),
+    color var(--dur-hover) var(--ease);
+}
+
+.action:hover {
+  background: var(--ov-hover);
+  color: var(--ov-t1);
+}
+
+.action[data-share="visible"] {
+  border-color: var(--share-visible-edge);
+  color: var(--ov-t1);
+}

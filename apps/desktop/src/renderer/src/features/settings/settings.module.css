@@ -77,6 +77,22 @@
   font-weight: 500;
 }
 
+.labelWithBadge {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* "Visible in screen share" is on: the share indicator's violet fill (ADR-0063). */
+.onBadge {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--share-visible-fill);
+  color: var(--share-visible-text);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
 .hint {
   margin: 0.1875rem 0 0;
   max-width: 26rem;

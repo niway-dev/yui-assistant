@@ -11,6 +11,7 @@ import {
   type AskRequest,
   type AskStreamEvent,
   type CaptureStateReport,
+  type CaptureVisibilityStatus,
   type CreateProfileInput,
   type CurrentSession,
   type DeleteProfileInput,
@@ -90,13 +91,14 @@ const api: DesktopApi = {
     },
   },
   overlay: {
-    getCaptureVisible: () => ipcRenderer.invoke(IPC_CHANNELS.overlayGetCaptureVisible),
+    getCaptureVisibility: () => ipcRenderer.invoke(IPC_CHANNELS.overlayGetCaptureVisibility),
     setCaptureVisible: (visible: boolean) =>
       ipcRenderer.invoke(IPC_CHANNELS.overlaySetCaptureVisible, visible),
-    onCaptureVisibleChanged: (listener: (visible: boolean) => void) => {
-      const handler = (_event: unknown, visible: boolean): void => listener(visible);
-      ipcRenderer.on(IPC_CHANNELS.overlayCaptureVisibleChanged, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.overlayCaptureVisibleChanged, handler);
+    onCaptureVisibilityChanged: (listener: (status: CaptureVisibilityStatus) => void) => {
+      const handler = (_event: unknown, status: CaptureVisibilityStatus): void => listener(status);
+      ipcRenderer.on(IPC_CHANNELS.overlayCaptureVisibilityChanged, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.overlayCaptureVisibilityChanged, handler);
     },
     getClickThrough: () => ipcRenderer.invoke(IPC_CHANNELS.overlayGetClickThrough),
     setClickThrough: (enabled: boolean) =>

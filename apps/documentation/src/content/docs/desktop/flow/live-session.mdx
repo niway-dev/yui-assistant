@@ -18,7 +18,7 @@ the windows; the panel's content is on [its own page](/desktop/flow/panel/).
   [Ending a session](/desktop/flow/ending-a-session/)). The rail then shows a
   "Session ended" card for 3 s.
 - **Back to the base app without ending:** the rail's "Open profile" arrow,
-  the protection-off block's "Open Settings", the tray's "Show window", a Dock click, or a second
+  the tray's "Show window", a Dock click, or a second
   launch. All go through `router.showBase()`; the session keeps running and the
   app stays unlisted from the switcher.
 
@@ -34,38 +34,36 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
 
 ### Expanded rail, top to bottom
 
-1. **Protection-off block** (only when the debug capture-visible override is
-   on): a red block tagged "Visible" — "Capture protection is off" / "Others
-   can see Yui in your share." with "Open Settings".
-2. **Header:** a drag grip (the one region the window can be dragged by), the
+1. **Header:** a drag grip (the one region the window can be dragged by), the
    **status control** — Yui's face, a coloured dot and a short label — and the
    elapsed timer (`mm:ss`; hours roll into minutes; frozen while paused,
    `use-elapsed.ts`). Clicking the status opens the panel when it is hidden;
    it never hides it.
-3. **Controls row:** a protection chip ("Hidden" — "Hidden from screen sharing",
-   or red "Visible" — "Capture protection is off: visible in screen sharing"),
+2. **Controls row:** the share indicator — a toggle chip, "Hidden" (ghost, quiet)
+   or "Visible" (eye, violet fill); its tooltip says "Hidden from screen share" /
+   "Visible in screen share", what that means, and what a click does — then
    a click-through chip ("Clicks" — "Clicks reach Yui", or "Click-through" —
    "Clicks pass through Yui to the app behind it"), and **Pause/Resume** (icon
    button; while paused the Resume button takes the brand fill).
-4. **Notices:** a health notice when transcription is `down`, `degraded` or
+3. **Notices:** a health notice when transcription is `down`, `degraded` or
    `recovering` (below), and while paused "Paused at \{time\}. Nothing is being
    captured."
-5. **Profile:** the profile's name (the slug until the snapshot lands),
+4. **Profile:** the profile's name (the slug until the snapshot lands),
    "\{documents\} documents · \{items\} items", and an arrow "Open profile".
-6. **Audio:** "Audio" / "ME + CALL" and two bar meters labelled "ME" and "CALL"
+5. **Audio:** "Audio" / "ME + CALL" and two bar meters labelled "ME" and "CALL"
    whose state is `active`, `available`, `denied` or `unavailable`
    (`features/capture/meter.tsx`).
-7. **Selectors** (`features/widget/rail-selectors.tsx`): two 48 px trigger rows
+6. **Selectors** (`features/widget/rail-selectors.tsx`): two 48 px trigger rows
    that open a menu in the popover window — "Me · Microphone" with the device
    name and a 4-bar live level, and "Screenshots from" with the display name
    and a resolution chip ("5K", "4K", "1080p"). The mic row reads "Off" and is
    disabled when capture is not using the microphone; the display row is
    disabled with fewer than two displays or no system-audio capture. A failed
    switch shows "Could not switch to that source".
-8. **Checklist row:** "Checklist", the count ("3/12" or "Empty"), a progress bar
+7. **Checklist row:** "Checklist", the count ("3/12" or "Empty"), a progress bar
    and a chevron. Opens the panel on its Checklist tab; highlighted while the
    panel shows that tab.
-9. **Footer:** the **Ask** button ("Ask", with the `askAboutTheCall`
+8. **Footer:** the **Ask** button ("Ask", with the `askAboutTheCall`
    accelerator shown; `title` "Ask about the call"), a bottom row with
    "Capture" (a manual screenshot into the thread), the panel toggle ("Show the
    panel" / "Hide the panel", icon pointing where the panel is), and
@@ -75,7 +73,8 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
 
 ### Slim rail, top to bottom
 
-Protection block ("Visible", when the override is on) → horizontal grip →
+Share tile (ghost over "Hidden", or a violet tile with an eye over "Visible";
+a click toggles it) → horizontal grip →
 the status as one glyph (radio icon, pause, or a warning triangle for degraded,
 down, recovering, failed, stopped; the label is in its tooltip) → the timer →
 two 3-bar mini meters (ME, CALL) → divider → Checklist (icon and count, or "—")
@@ -192,6 +191,10 @@ display that hosts it), its name, and "5K · built-in · Yui is here" style meta
 a check on the selected one; the note "Only changes what Capture sees. Yui
 stays on \{name\}."
 
+Both menus end with the share state as a plain line ("Hidden from screen share"
+or "Visible in screen share"), not a control: a click there would close the
+menu. While visible, the menu's border is violet.
+
 Closing: Esc, a selection, a click outside, the session ending, the rail moving
 or resizing (collapse included). Esc and a selection return focus to the
 trigger; a menu closed by a blur in the last 250 ms is not reopened by the same
@@ -205,15 +208,20 @@ an Ask that attaches the screen) main broadcasts `thread:screenshot-captured`
 and the rail flashes a pink inset edge for 420 ms (held still under
 reduced-motion).
 
-### Exposure chips and banners
+### Share indicator and click-through
 
-Two window states are shown everywhere: content protection suspended by the
-debug override (ADR-0008) and click-through on. The base app and the panel show
-them as banners ("⚠ Visible in screen captures — not protected right now",
-"◇ Click-through is on — clicks pass through to the app behind it"); the panel
-draws a red "Visible" strip "This panel appears in your screen share" across
-its top; the rail, with no strip to spare, uses the chips, the red block and a
-red edge. The override is never persisted and is always off on launch.
+Whether a screen share can see Yui is shown on every surface, in both states
+(ADR-0063, `features/share-visibility/share-visibility-indicator.tsx`): the
+main window's bottom bar, the rail's chip (expanded) or tile (slim), the panel
+header's chip, and the menu popover's footer line. While visible, every window
+also takes a violet edge (a 1.5 px ring and a 2 px top line). The state comes
+from main and says what the windows actually do; it is never persisted and is
+hidden on every launch. Click-through has its own amber banner ("◇
+Click-through is on — clicks pass through to the app behind it") on the main
+window and the panel, and a chip on the rail.
+
+The "Session ended" card shows no share chip; the rail's violet edge still
+shows while visible.
 
 ## Window placement
 

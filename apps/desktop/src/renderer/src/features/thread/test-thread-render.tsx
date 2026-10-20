@@ -54,7 +54,7 @@ hydrateSettings(TEST_SETTINGS);
 export function ThreadTestProviders({ children }: { children: ReactNode }) {
   return (
     <I18nRoot>
-      <CaptureVisibilityProvider initialCaptureVisible={false}>
+      <CaptureVisibilityProvider initialStatus={{ visible: false, canHide: true }}>
         <ClickThroughProvider initialClickThrough={false}>
           <ShortcutsProvider initialShortcuts={TEST_SHORTCUTS} initialStatus={TEST_SHORTCUT_STATUS}>
             {children}

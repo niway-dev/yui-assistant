@@ -28,13 +28,13 @@
  * "the call", thinking yellow never a warning:
  *
  *   Background          #0D0B10   the black that does the work (page ground)
- *   Brand / primary      #7A00FF   Yui, Start, Ask — FILL ONLY, never text
+ *   Brand / primary      #7A00FF   Yui, Start, Ask, "Visible in screen share" — FILL ONLY, never text
  *   Brand as text        #C3A6FF   accent labels, notes source, focus ring
  *   Screen / capture      #FF1E8C  capture button, screen chips, "Looking"
  *   Listening / call       #00E5FF audio meter, call source, "Listening"
  *   Thinking               #FFE600 processing status only, never a warning
  *   Success                #00FF85 answer ready, unread badge
- *   Warning                #FFC400 visible in captures, unknown protection
+ *   Warning                #FFC400 unknown protection, cautions
  *   Error                   #FF1744 failed request, protection failed
  *
  * Error as *text* is the one hue that does not clear 4.5:1 in the place it is
@@ -227,6 +227,23 @@
   --accent-screen-quiet: rgba(255, 30, 140, 0.16);
   --accent-call: #00e5ff; /* Chicha "Listening / call" — 12.7:1 on the ground as text */
   --accent-call-quiet: rgba(0, 229, 255, 0.16);
+
+  /* ---------------------------------------------------------------------
+   * Screen-share visibility (ADR-0063, the Home v2 design's "share chip").
+   * Hidden is the calm default: a quiet white-alpha chip in secondary text.
+   * Visible is the brand fill with white text, plus a violet edge on every
+   * window — noticeable, never an alarm. Brand violet as a fill only, per
+   * the table above; the edge is the same hue at partial alpha.
+   * ------------------------------------------------------------------ */
+  --share-hidden-fill: rgba(234, 251, 255, 0.08);
+  --share-hidden-text: rgba(255, 255, 255, 0.72);
+  --share-visible-fill: #7a00ff;
+  --share-visible-text: #ffffff;
+  --share-visible-quiet: rgba(122, 0, 255, 0.14);
+  --share-visible-edge: rgba(122, 0, 255, 0.6);
+  /* The window edge while visible: a 1.5px violet ring and a 2px top line. */
+  --share-visible-ring:
+    inset 0 0 0 1.5px var(--share-visible-edge), inset 0 2px 0 var(--share-visible-fill);
 
   /* Yui, the mascot (ui/yui-face.tsx): a light body with a dark face and
      pink spark marks. Retint per surface by overriding these, not by

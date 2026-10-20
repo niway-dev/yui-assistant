@@ -3,8 +3,8 @@
  * its content (main sizes the window to the measurement, 60px or 280px wide —
  * `SESSION_WINDOW_SIZES`). It is rounded only on the side facing the
  * interior and has no border on the edge it sits against; `data-side` says
- * which. While content protection is off the whole edge turns red
- * (`data-protection="visible"`), on this window and the panel alike.
+ * which. While the app is visible in a screen share the edge turns violet
+ * (`data-protection="visible"`, ADR-0063), on this window and the panel alike.
  *
  * Both states are the "terminal" shell (ADR-0047): an almost opaque dark
  * gradient, the 1px border and a top highlight, all CSS — the window has no
@@ -83,10 +83,14 @@
   border-left: 0;
 }
 
-/* A full ring, edge side included, so the red follows the window's real shape
-   instead of thinning out on the clipped corners. */
+/* A full ring, edge side included, so the violet follows the window's real
+   shape instead of thinning out on the clipped corners, and a 2px top line —
+   the share design's "visible" edge. */
 .rail[data-protection="visible"] {
-  border: 1.5px solid var(--rail-red);
+  border: 1.5px solid var(--share-visible-edge);
+  box-shadow:
+    var(--ov-highlight),
+    inset 0 2px 0 var(--share-visible-fill);
 }
 
 .noDrag {
@@ -292,14 +296,6 @@
   white-space: nowrap;
 }
 
-.chip[data-protection="visible"] {
-  background: var(--rail-red);
-  color: #fff;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .chip[data-click-through="on"] {
   background: var(--ov-warn-quiet);
   color: var(--ov-warn-text);
@@ -342,62 +338,9 @@
 .askButton:focus-visible,
 .captureButton:focus-visible,
 .bottomSquare:focus-visible,
-.noticeAction:focus-visible,
-.linkButton:focus-visible {
+.noticeAction:focus-visible {
   outline: 2px solid var(--accent-call);
   outline-offset: 2px;
-}
-
-/* ---- protection-off block */
-
-.protectionBlock {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 14px;
-  background: rgba(255, 77, 87, 0.18);
-  border-bottom: 1px solid rgba(255, 77, 87, 0.45);
-}
-
-.protectionHead {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.visibleTag {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--rail-red);
-  color: #fff;
-  font-size: 0.65625rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.protectionTitle {
-  font-size: 0.78125rem;
-  font-weight: 600;
-  color: #ffd1d4;
-}
-
-.protectionBody {
-  font-size: 0.75rem;
-  line-height: 1.4;
-  color: var(--rail-red-text);
-}
-
-.linkButton {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-  -webkit-app-region: no-drag;
 }
 
 /* ---- notices */
@@ -861,22 +804,6 @@
   align-items: center;
   gap: 10px;
   padding: 10px 0 12px;
-}
-
-.slimVisible {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  width: 48px;
-  padding: 6px 0;
-  border-radius: 7px;
-  background: var(--rail-red);
-  color: #fff;
-  font-size: 0.53125rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .slimGlyph {

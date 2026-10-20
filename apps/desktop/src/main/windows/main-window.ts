@@ -95,10 +95,10 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     },
   });
   const baseProtectionEnabled = shouldEnableContentProtection({ isPackaged: app.isPackaged });
-  let debugCaptureVisible = false;
+  let captureVisibleRequested = false;
   let contentProtectionEnabled = resolveContentProtection({
     baseProtectionEnabled,
-    debugCaptureVisible,
+    captureVisibleRequested,
   });
   window.setContentProtection(contentProtectionEnabled);
 
@@ -128,10 +128,10 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
       return contentProtectionEnabled;
     },
     setCaptureVisible: (visible) => {
-      debugCaptureVisible = visible;
+      captureVisibleRequested = visible;
       contentProtectionEnabled = resolveContentProtection({
         baseProtectionEnabled,
-        debugCaptureVisible,
+        captureVisibleRequested,
       });
       window.setContentProtection(contentProtectionEnabled);
       return contentProtectionEnabled;

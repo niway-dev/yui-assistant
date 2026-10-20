@@ -10,7 +10,7 @@ export interface OverlayWindow {
   /**
    * Whether `setContentProtection` is in effect *right now* — false in a
    * dev-only control build (see `content-protection-gate.ts`), or whenever
-   * the debug/demo override (`capture-visibility.ts`) has suspended it. Reads
+   * "Visible in screen share" (`capture-visibility.ts`) has lifted it. Reads
    * live state, not a value captured once at construction — see
    * `setCaptureVisible`.
    */
@@ -19,9 +19,9 @@ export interface OverlayWindow {
   /** Restores visibility without stealing OS focus. Always `showInactive()` — never `show()`/`focus()`. */
   restore(): void;
   /**
-   * The debug/demo override (`docs/adr/0008-debug-capture-visibility-toggle.md`):
-   * suspends (or restores) content protection on the live window, so its
-   * owner can record a demo or a bug report. A no-op, by construction, on a
+   * "Visible in screen share" (`docs/adr/0063-visible-in-screen-share-is-a-product-mode.md`,
+   * amending ADR-0008): lifts (or restores) content protection on the live
+   * window, so people the user shares their screen with can see it. A no-op, by construction, on a
    * build that could not protect in the first place (`baseProtectionEnabled`
    * is `false`) — there is nothing to suspend. Returns the protection state
    * actually applied afterwards, so callers never have to re-derive it.
@@ -118,15 +118,15 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
   //
   // `baseProtectionEnabled` is fixed for the process's lifetime — it answers
   // "can this build protect at all?" (false only in the dev-only control
-  // build). `debugCaptureVisible` is the one piece of state `setCaptureVisible`
+  // build). `captureVisibleRequested` is the one piece of state `setCaptureVisible`
   // below is allowed to change; `resolveContentProtection` combines the two
   // on every change so the two concerns never have to be re-reasoned about
   // together anywhere else.
   const baseProtectionEnabled = shouldEnableContentProtection({ isPackaged: app.isPackaged });
-  let debugCaptureVisible = false;
+  let captureVisibleRequested = false;
   let contentProtectionEnabled = resolveContentProtection({
     baseProtectionEnabled,
-    debugCaptureVisible,
+    captureVisibleRequested,
   });
   window.setContentProtection(contentProtectionEnabled);
 
@@ -165,10 +165,10 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
     hide: () => window.hide(),
     restore: () => window.showInactive(),
     setCaptureVisible: (visible: boolean): boolean => {
-      debugCaptureVisible = visible;
+      captureVisibleRequested = visible;
       contentProtectionEnabled = resolveContentProtection({
         baseProtectionEnabled,
-        debugCaptureVisible,
+        captureVisibleRequested,
       });
       window.setContentProtection(contentProtectionEnabled);
       return contentProtectionEnabled;

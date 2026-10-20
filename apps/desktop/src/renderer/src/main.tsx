@@ -19,7 +19,7 @@ import { SessionProvider } from "./features/session/session-context";
  * shortcut bindings/status are all read before the first paint. Settings: so
  * fetching them afterwards would not flash the wrong language and palette.
  * Capture visibility and click-through: so their "this is the current state
- * right now" banners/indicators (docs/adr/0008-debug-capture-visibility-toggle.md,
+ * right now" indicators (docs/adr/0063-visible-in-screen-share-is-a-product-mode.md,
  * docs/execution-plan.md Phase 3) can never render the wrong state for even
  * one frame. Shortcuts: so the editor doesn't flash "unregistered" for every
  * action while its first fetch is in flight. Platform: so `formatAccelerator`
@@ -38,10 +38,10 @@ async function bootstrap(): Promise<void> {
   // the only place the renderer reads it.
   const surface = resolveSurface(window.location.search);
 
-  const [settings, captureVisible, clickThrough, shortcuts, shortcutStatus, platform] =
+  const [settings, captureVisibility, clickThrough, shortcuts, shortcutStatus, platform] =
     await Promise.all([
       window.api.settings.get(),
-      window.api.overlay.getCaptureVisible(),
+      window.api.overlay.getCaptureVisibility(),
       window.api.overlay.getClickThrough(),
       window.api.shortcuts.get(),
       window.api.shortcuts.getStatus(),
@@ -60,7 +60,7 @@ async function bootstrap(): Promise<void> {
       <PlatformProvider initialPlatform={platform}>
         <ThemeEffect />
         <I18nRoot>
-          <CaptureVisibilityProvider initialCaptureVisible={captureVisible}>
+          <CaptureVisibilityProvider initialStatus={captureVisibility}>
             <ClickThroughProvider initialClickThrough={clickThrough}>
               <ShortcutsProvider initialShortcuts={shortcuts} initialStatus={shortcutStatus}>
                 {/* One current session, one copy of it: every panel that reads

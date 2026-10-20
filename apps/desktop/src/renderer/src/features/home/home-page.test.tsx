@@ -414,18 +414,22 @@ describe("HomePage", () => {
     });
   });
 
-  describe("capture protection", () => {
-    it("promises the window is hidden from screen captures — unless the debug override says otherwise", () => {
+  describe("screen-share visibility", () => {
+    const share = messages.en.shareVisibility;
+
+    it("says the call is hidden from screen share by default", () => {
       installFakeApi();
       renderHome();
-      expect(screen.getByText(t.hiddenFromCapture)).toBeInTheDocument();
+      expect(screen.getByTestId("home-share-fact")).toHaveTextContent(share.hidden);
+      expect(screen.getByTestId("home-share-fact")).toHaveAttribute("data-share", "hidden");
     });
 
-    it("tells the truth while the debug override has capture visible", () => {
+    it("tells the truth while the app is visible in screen share", () => {
       installFakeApi({ captureVisible: true });
       renderHome({}, { captureVisible: true });
-      expect(screen.getByText(t.visibleToCapture)).toBeInTheDocument();
-      expect(screen.queryByText(t.hiddenFromCapture)).not.toBeInTheDocument();
+      expect(screen.getByTestId("home-share-fact")).toHaveTextContent(share.visible);
+      expect(screen.getByTestId("home-share-fact")).toHaveAttribute("data-share", "visible");
+      expect(screen.queryByText(share.hidden)).not.toBeInTheDocument();
     });
   });
 });

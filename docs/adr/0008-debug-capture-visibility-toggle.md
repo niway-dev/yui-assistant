@@ -1,6 +1,8 @@
 # ADR 0008 — A runtime debug/demo toggle that suspends content protection, with mandatory guardrails
 
-- **Status:** accepted
+- **Status:** accepted; amended by ADR-0063
+- **Amended by:** [ADR-0063](0063-visible-in-screen-share-is-a-product-mode.md) (an official
+  "Visible in screen share" mode with an always-on indicator)
 - **Date:** 2026-09-03
 - **Applies to:** `apps/desktop/src/main/overlay/{capture-visibility,overlay-window}.ts`,
   `src/main/ipc/overlay.ipc.ts`, the renderer's Settings screen and app-shell banner
@@ -122,3 +124,26 @@ boolean`, returning the protection state actually applied — callers never
 - Phase 3 landing the shortcut subsystem: revisit whether a shortcut should
   bind to this, and whether the visual indicator needs a shortcut-specific
   affordance (e.g. shown in the shortcut editor too).
+
+## Amendment (2026-10-20)
+
+[ADR-0063](0063-visible-in-screen-share-is-a-product-mode.md) promotes this toggle to an official
+product mode, "Visible in screen share". Facts that changed:
+
+- **Framing.** The toggle is no longer for demos and bug reports only; no user-facing copy calls it
+  debug or demo. The Settings row is "Visible in screen share".
+- **Guardrail 2, the indicator.** The red banner ("Visible in screen captures — not protected right
+  now"), the panel's red strip and the rail's red block are gone. A share indicator is always
+  present on every surface, in both states: a calm "Hidden from screen share" and a violet
+  "Visible in screen share" with a violet window edge. It is still painted inside the windows, so
+  it still appears in exactly the captures the mode exposes.
+- **What the renderer is told.** Main now reports a `CaptureVisibilityStatus { visible, canHide }`
+  derived from every window's applied protection and from whether the build and platform can
+  protect at all (`setContentProtection` is macOS/Windows only), instead of the session window's
+  boolean. The channels are `overlay:get-capture-visibility`, `overlay:set-capture-visible` and
+  `overlay:capture-visibility-changed`.
+- **Guardrail 3's names.** `resolveContentProtection` takes `captureVisibleRequested` instead of
+  `debugCaptureVisible`; the rule (`base && !requested`) is unchanged.
+
+Unchanged: guardrail 1 (never persisted, hidden on every launch), guardrail 4 (`overlay.ipc.ts` is
+the one IPC-reachable path), and the dev control build's independence.

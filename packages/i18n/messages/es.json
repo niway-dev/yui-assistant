@@ -55,8 +55,10 @@
     "themeLight": "Claro",
     "themeDark": "Oscuro",
     "storageHint": "Se guarda localmente: nada sale de este dispositivo.",
-    "debugVisibilityTitle": "Mostrar overlay en capturas de pantalla",
-    "debugVisibilityHint": "Solo para demos y reportes de errores. Mientras esto está activo, el overlay NO está protegido: cualquiera que grabe o comparta tu pantalla lo verá. Se apaga solo la próxima vez que abras la app.",
+    "shareVisibilityTitle": "Visible al compartir pantalla",
+    "shareVisibilityOn": "Activado",
+    "shareVisibilityHint": "Desactivado, Yui no aparece al compartir pantalla ni en grabaciones, y solo tú lo ves. Activado, todos en tu pantalla compartida ven cada ventana de Yui, útil para mostrarle a alguien cómo funciona. Se desactiva otra vez cada vez que abres Yui.",
+    "shareVisibilityCannotHide": "Este sistema no puede ocultar a Yui al compartir pantalla, así que aquí Yui siempre aparece en pantallas compartidas y grabaciones.",
     "clickThroughTitle": "Clic a través",
     "clickThroughHint": "Los clics del mouse pasan a través de la ventana hacia lo que está detrás. Mientras está activo, la casilla misma deja de responder a los clics; el ajuste no se guarda, así que se restablece al reiniciar la app.",
     "audioMode": "Modo de audio",
@@ -203,8 +205,20 @@
     "languages": "Idiomas: {languages}"
   },
   "overlay": {
-    "captureVisibleBanner": "⚠ Visible en capturas de pantalla — no protegido en este momento",
     "clickThroughBanner": "◇ Clic a través activo — los clics pasan a la app de detrás"
+  },
+  "shareVisibility": {
+    "hidden": "Oculto al compartir pantalla",
+    "visible": "Visible al compartir pantalla",
+    "hiddenShort": "Oculto",
+    "visibleShort": "Visible",
+    "hiddenDetail": "Solo tú ves a Yui. Las pantallas compartidas y las grabaciones no lo muestran.",
+    "visibleDetail": "Quienes ven tu pantalla compartida, y cualquier grabación, pueden ver a Yui.",
+    "cannotHideDetail": "Este sistema no puede ocultar a Yui al compartir pantalla, así que aparece en pantallas compartidas y grabaciones.",
+    "makeVisible": "Mostrar al compartir",
+    "makeHidden": "Ocultar al compartir",
+    "makeVisibleHint": "Mostrar a Yui en tu pantalla compartida",
+    "makeHiddenHint": "Ocultar a Yui de tu pantalla compartida"
   },
   "shortcuts": {
     "title": "Atajos",
@@ -786,8 +800,6 @@
     "resumeMinutes": "{minutes} min",
     "opensOn": "Se abre en {display}",
     "opensOnPrimary": "Se abre en la pantalla principal",
-    "hiddenFromCapture": "Oculto para las capturas de pantalla",
-    "visibleToCapture": "Visible para las capturas de pantalla",
     "answerOpenai": "OpenAI · GPT-6 Sol",
     "answerNoOpenaiKey": "Aún no hay clave de OpenAI en esta Mac.",
     "answerAnthropic": "Anthropic · Claude Sonnet 5.5",
@@ -851,7 +863,6 @@
     "call": "CALL",
     "paused": "En pausa",
     "pausedNote": "En pausa desde {time}. No se está capturando nada.",
-    "badgeVisible": "Visible",
     "badgeClickThrough": "Clics",
     "recording": "Grabando",
     "statusListening": "Escuchando",
@@ -877,12 +888,6 @@
     "sourceUnnamedMic": "Micrófono {number}",
     "sourceSwitchFailed": "No se pudo cambiar a esa fuente",
     "statusSaving": "Guardando las últimas palabras…",
-    "protectionOffTitle": "La protección de captura está desactivada",
-    "protectionOffBody": "Otros pueden ver a Yui en tu pantalla compartida.",
-    "protectionOffAction": "Abrir Ajustes",
-    "chipHidden": "Oculto",
-    "chipHiddenTitle": "Oculto al compartir pantalla",
-    "chipVisibleTitle": "La protección de captura está desactivada: visible al compartir pantalla",
     "chipClicks": "Clics",
     "chipClicksTitle": "Los clics llegan a Yui",
     "chipClickThrough": "Clics a través",
@@ -944,9 +949,7 @@
     "recapsEmpty": "Aún no hay resúmenes. Pulsa Resumen para resumir la conversación hasta ahora.",
     "recapCoverage": "{start}–{end}",
     "recapExpand": "Detalles",
-    "returnBesideRail": "Volver junto a la barra",
-    "captureVisible": "Este panel aparece en tu pantalla compartida",
-    "captureVisibleBadge": "Visible"
+    "returnBesideRail": "Volver junto a la barra"
   },
   "landing": {
     "meta": {

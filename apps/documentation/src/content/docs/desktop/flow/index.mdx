@@ -54,8 +54,10 @@ Which surface is visible follows the session lifecycle and nothing else
 
 Every window has **content protection** on: the app's own rule is that none of
 its windows appears in a screen share or recording (`setContentProtection(true)`
-immediately after construction in every `register*Window`). The only exception is
-a debug override described in [Settings](/desktop/flow/settings/).
+immediately after construction in every `register*Window`). The one exception is
+the "Visible in screen share" mode described in
+[Settings](/desktop/flow/settings/#visible-in-screen-share), and every surface
+always says which of the two states is in effect.
 
 ## The journey
 
@@ -103,7 +105,7 @@ flowchart TD
 | **Capture**              | Acquiring microphone and system (call) audio, and taking screenshots of a chosen display. Only the rail's window owns audio capture.                                                                                                                               | `features/capture/`, `features/widget-surface/use-session-capture.ts`                                                       |
 | **Transcription health** | One derived state — `starting`, `live`, `degraded`, `recovering`, `down`, `paused`, `stopped` — with a reason and a fix action, shown identically on the rail and in the panel.                                                                                    | `packages/overlay-core/src/transcription-health.ts` (ADR-0035)                                                              |
 | **Gap**                  | A span of captured audio that was never transcribed, written into the thread so silence is never mistaken for nobody speaking.                                                                                                                                     | `packages/overlay-core/src/session-context.ts` (ADR-0037)                                                                   |
-| **Content protection**   | The window flag that keeps every Yui window out of screen captures.                                                                                                                                                                                                | `main/overlay/*.ts` (ADR-0008 for the debug override)                                                                       |
+| **Content protection**   | The window flag that keeps every Yui window out of screen captures.                                                                                                                                                                                                | `main/overlay/*.ts` (ADR-0008, ADR-0063 for "Visible in screen share")                                                      |
 | **Click-through**        | A mode where clicks pass through the rail to the app behind it.                                                                                                                                                                                                    | `main/overlay/overlay-window.ts` (`setClickThrough`)                                                                        |
 
 ## Where the data lives
