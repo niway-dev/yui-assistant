@@ -14,10 +14,10 @@ name: Claude PR review
 # Comments come from `github-actions[bot]` through the workflow token, so the Claude
 # GitHub App does not need to be installed.
 #
-# The review job gets read-only tools (read files, read the PR, comment). It is safe
-# here because only the owner opens pull requests in this private repository; a
-# public repository needs the extra guards for fork pull requests and prompt
-# injection before copying this file.
+# The review job's Claude only reads (files, the PR, its diff); the workflow posts its
+# answer as the comment. That is enough here because only the owner opens pull
+# requests in this private repository; a public repository needs the extra guards
+# for fork pull requests and prompt injection before copying this file.
 
 on:
   pull_request:
@@ -44,57 +44,49 @@ jobs:
         with:
           fetch-depth: 1
 
-      # The action hides the API's error text unless `show_full_output` is on, which
-      # prints every tool result to the log. This step surfaces only the status and
-      # the error type, so a bad key or an empty balance fails with a readable reason.
-      - name: Check the Anthropic API key
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          for max in 64000 128000; do
-            status=$(curl -sS -o response.json -w '%{http_code}' \
-              https://api.anthropic.com/v1/messages \
-              -H "x-api-key: $ANTHROPIC_API_KEY" -H 'anthropic-version: 2023-06-01' \
-              -H 'content-type: application/json' \
-              -d "{\"model\":\"claude-sonnet-5-5\",\"max_tokens\":$max,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the word ok.\"}]}")
-            echo "max_tokens=$max HTTP $status $(jq -c '.error // .usage.output_tokens' response.json)"
-          done
-          rm response.json
-          curl -fsSL https://claude.ai/install.sh | bash -s 2.1.304 >/dev/null 2>&1
-          ~/.local/bin/claude --version
-          run() { echo "--- $1"; env $2 ~/.local/bin/claude -p 'Reply with the word ok.' --model claude-sonnet-5-5 --output-format json 2>&1 | jq -c '{is_error, result, total_cost_usd}' || true; }
-          run default ""
+      # Claude Code runs directly rather than through anthropics/claude-code-action:
+      # on 2026-10-20 the action's run failed its first API call with
+      # `billing_error` ("Credit balance is too low") while `claude -p`, same key,
+      # same version (2.1.304), same runner, succeeded. Request IDs
+      # req_011CgE5r6BmHE8igysA8ZR7i and req_011CgE6KfqposaccWs8zThCr.
+      - name: Install Claude Code
+        run: curl -fsSL https://claude.ai/install.sh | bash
 
       - name: Review the pull request
-        uses: anthropics/claude-code-action@v1
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          github_token: ${{ github.token }}
-          track_progress: true
-          show_full_output: true # TEMPORARY: diagnosing the first-turn failure, remove before merge
-          prompt: |
-            REPO: ${{ github.repository }}
-            PR NUMBER: ${{ github.event.pull_request.number }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          cat > prompt.md <<EOF
+          Review pull request #$PR in ${{ github.repository }}. Read it with
+          \`gh pr view $PR\` and \`gh pr diff $PR\`. Read CLAUDE.md first: it holds this
+          repository's rules, and the ADRs in docs/adr/ hold its decisions.
 
-            Review this pull request. Read CLAUDE.md first: it holds this repository's
-            rules, and the ADRs in docs/adr/ hold its decisions.
+          Report only what a careful reviewer would ask the author to change:
+          1. Correctness bugs: give the concrete input or state that fails and what
+             happens.
+          2. Security problems, especially in the Electron main/preload boundary and
+             in anything that handles credentials or user data.
+          3. Violations of CLAUDE.md, including the "Docs track the code" table: a
+             PR that changes something observable must update its docs page.
+          4. A change that contradicts an accepted ADR without superseding it.
 
-            Report only what a careful reviewer would ask the author to change:
-            1. Correctness bugs: give the concrete input or state that fails and what
-               happens.
-            2. Security problems, especially in the Electron main/preload boundary and
-               in anything that handles credentials or user data.
-            3. Violations of CLAUDE.md, including the "Docs track the code" table: a
-               PR that changes something observable must update its docs page.
-            4. A change that contradicts an accepted ADR without superseding it.
-
-            Use inline comments for specific lines. Finish with one short summary
-            comment listing the findings by severity. If you find nothing worth
-            changing, say so in one sentence. Skip praise, style nits a formatter
-            would catch, and speculation you cannot tie to the diff. Write in English.
-          claude_args: |
-            --model claude-sonnet-5-5
-            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+          Your final message is posted verbatim as the pull request comment: the
+          findings in Markdown by severity, each with its \`path:line\`, and nothing
+          else. If you find nothing worth changing, say so in one sentence. Skip
+          praise, style nits a formatter would catch, and speculation you cannot tie to
+          the diff. Write in English.
+          EOF
+          ~/.local/bin/claude -p "$(cat prompt.md)" \
+            --model claude-sonnet-5-5 \
+            --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*)" \
+            --output-format json > result.json
+          jq '{is_error, num_turns, total_cost_usd, duration_ms}' result.json
+          [ "$(jq -r .is_error result.json)" = false ]
+          jq -r .result result.json > comment.md
+          printf '\n\n<sub>Claude Sonnet 5.5 review · $%s</sub>\n' "$(jq -r '.total_cost_usd * 100 | round / 100' result.json)" >> comment.md
+          gh pr comment "$PR" --body-file comment.md
 
   on-demand:
     name: Claude on demand
