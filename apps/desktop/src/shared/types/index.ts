@@ -57,6 +57,7 @@ export type {
   SystemAudioStrategy,
 } from "./capture";
 export type { DesktopApi } from "./electron-api";
+export type { UpdateStatus } from "./updates";
 export type {
   AccountEntitlements,
   AccountPlan,

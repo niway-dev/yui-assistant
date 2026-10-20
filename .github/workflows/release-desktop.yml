@@ -1,7 +1,8 @@
 name: Release Desktop
 
 # Builds the macOS desktop app (arm64 only, ADR-0024), signs it with a Developer ID,
-# notarizes it, and attaches the DMGs to a GitHub Release.
+# notarizes it, publishes the installer and the auto-update feed to R2 (ADR-0061),
+# and attaches the DMGs to a GitHub Release.
 #
 # Trigger: release-please.yml calls this workflow (`workflow_call`) with the tag it
 # just created (e.g. `desktop-v0.2.0`) when the desktop release PR is merged (ADR
@@ -191,14 +192,14 @@ jobs:
           # x64 DMG would install an app whose local models cannot start.
           bunx electron-builder --mac --arm64 --publish never
 
-      - name: Publish update feed + installers to the update bucket
-        # Inert until you set the repository variable PUBLISH_UPDATES to "true"
-        # and add the R2 secrets — a fresh clone of this template has no bucket,
-        # and a missing bucket should not fail an otherwise good release.
+      - name: Publish update feed + installers to R2
+        # ADR-0061: one public bucket, Kaipu's layout — download/<version>/ (immutable),
+        # download/latest/ (the stable alias the landing links to), updates/ (the feed
+        # electron-updater reads at publish.url). Releases only (RELEASE_TAG set).
         #
         # R2's S3 API needs its own Access Key + Secret (R2 -> Manage R2 API
         # Tokens); a Cloudflare API token does NOT work here.
-        if: ${{ env.RELEASE_TAG != '' && vars.PUBLISH_UPDATES == 'true' }}
+        if: ${{ env.RELEASE_TAG != '' }}
         working-directory: apps/desktop
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -208,28 +209,43 @@ jobs:
           # The bucket name is not sensitive — keep it a plain variable.
           R2_BUCKET: ${{ vars.R2_UPDATES_BUCKET }}
         run: |
+          if [ -z "$R2_BUCKET" ]; then
+            echo "::error::repository variable R2_UPDATES_BUCKET is not set — refusing to release without an update feed"
+            exit 1
+          fi
           ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
           # Derive the version from package.json — the same source electron-builder
           # names the DMG from — so a tag/package drift can never point at a file
           # that does not exist.
           VERSION="$(node -p "require('./package.json').version")"
-          # Update feed (zip + blockmap + latest-mac.yml) -> updates/
-          aws s3 cp dist/ "s3://${R2_BUCKET}/updates/" --recursive \
-            --exclude "*" --include "*-mac.zip" --include "*-mac.zip.blockmap" --include "latest-mac.yml" \
-            --endpoint-url "$ENDPOINT"
-          # Installers -> download/<version>/ and download/latest/
-          for arch in arm64; do
-            SRC="dist/desktop-${VERSION}-${arch}.dmg"
-            aws s3 cp "$SRC" "s3://${R2_BUCKET}/download/${VERSION}/desktop-${arch}.dmg" --endpoint-url "$ENDPOINT"
-            aws s3 cp "$SRC" "s3://${R2_BUCKET}/download/latest/desktop-${arch}.dmg" --endpoint-url "$ENDPOINT"
+          DMG="dist/desktop-${VERSION}-arm64.dmg"
+          # Refuse a partial publish: every file the feed and the landing point at must exist.
+          MISSING=0
+          for f in "$DMG" dist/latest-mac.yml; do
+            [ -f "$f" ] || { echo "::error::missing $f"; MISSING=1; }
           done
+          for g in "dist/*-mac.zip" "dist/*-mac.zip.blockmap"; do
+            compgen -G "$g" > /dev/null || { echo "::error::no file matches $g"; MISSING=1; }
+          done
+          [ "$MISSING" -eq 0 ] || exit 1
+          # The live feed is the release boundary (general-knowledge distribution/README.md):
+          # immutable objects first, the stable alias second, latest-mac.yml last. A failure
+          # before the last step leaves every installed app on the previous version.
+          aws s3 cp "$DMG" "s3://${R2_BUCKET}/download/${VERSION}/yui-arm64.dmg" --endpoint-url "$ENDPOINT"
+          aws s3 cp dist/ "s3://${R2_BUCKET}/updates/" --recursive \
+            --exclude "*" --include "*-mac.zip" --include "*-mac.zip.blockmap" \
+            --endpoint-url "$ENDPOINT"
+          aws s3 cp "$DMG" "s3://${R2_BUCKET}/download/latest/yui-arm64.dmg" --endpoint-url "$ENDPOINT"
+          # no-cache so Cloudflare's edge never serves a feed older than the release.
+          aws s3 cp dist/latest-mac.yml "s3://${R2_BUCKET}/updates/latest-mac.yml" \
+            --cache-control "no-cache" --endpoint-url "$ENDPOINT"
 
       - name: Prune old release artifacts (keep the last N versions)
         # download/<version>/ and updates/ would otherwise grow one entry per
         # release forever — only download/latest/ overwrites itself. Auto-update
         # only ever needs the newest feed entry; older ones exist for manual
         # rollback, so a handful is enough.
-        if: ${{ env.RELEASE_TAG != '' && vars.PUBLISH_UPDATES == 'true' }}
+        if: ${{ env.RELEASE_TAG != '' }}
         working-directory: apps/desktop
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

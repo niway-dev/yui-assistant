@@ -273,10 +273,12 @@ app's data directory and the Windows taskbar grouping. This is Phase 10 work
 `scripts/build-mac-local.sh` sources them first. With the `APPLE_API_*` vars set the build is
 notarized and stapled; without them it is signed only.
 
-**In CI:** `.github/workflows/release-desktop.yml` builds, signs and notarizes on a `desktop-v*`
-tag and attaches the DMGs to a draft GitHub Release. It needs the signing secrets in a
-`production` GitHub Environment — the workflow header lists them. Publishing an update feed is
-off until you set `PUBLISH_UPDATES=true` and add the bucket credentials.
+**In CI:** `.github/workflows/release-desktop.yml` runs when release-please creates a
+`desktop-v*` tag (ADR-0057). It builds, runs the core E2E against that build (ADR-0062), signs and
+notarizes, attaches the DMG to the GitHub Release, and publishes the installer and the
+auto-update feed to R2 (ADR-0061). It needs the signing and R2 secrets plus the
+`R2_UPDATES_BUCKET` and `MAIN_VITE_WEB_URL` variables in the `production` GitHub Environment —
+the workflow header lists them.
 
 Windows and Linux targets are declared in `electron-builder.yml` but no workflow builds them; a
 matrix job is sketched, commented out, at the bottom of `release-desktop.yml`. Their signing

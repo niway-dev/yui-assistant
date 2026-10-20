@@ -36,6 +36,17 @@ control.
 | "Click-through"                   | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                     | Checkbox (live window state, not persisted)                                                                    |
 | "Show overlay in screen captures" | "For demos and bug reports only. While this is on, the overlay is NOT protected — anyone recording or sharing your screen will see it. Always off again the next time you launch the app."                         | Checkbox (ADR-0008; applies to every window at once; never persisted)                                          |
 
+Below it, the **"Updates"** card (`features/updates/updates-section.tsx`, ADR-0061): "Yui updates
+itself in the background. Use this to look now." One row, "Installed version", shows the version
+and, after a completed check, "checked just now" / "checked \{minutes\} min ago" / "checked
+\{hours\} h ago", then the status: "Not checked yet." ("Updates are off in development builds." in
+an unpackaged build), "Checking…", "You're on the latest version.", "Version \{version\} is
+available.", "Downloading \{version\} — \{percent\}%", "\{version\} is ready to install." (during a
+session: "\{version\} is ready. It installs after this session, or when you quit Yui."), or "Couldn't
+check for updates. \{reason\}". The button is "Check for updates", "Try again" after an error, or
+"Restart to update" once a build is ready (disabled during a session); none while checking or
+downloading. There is no switch to turn updates off.
+
 ### Account — "Account"
 
 `features/account/account-settings.tsx`. **Real** since ADR-0059

@@ -1290,5 +1290,26 @@
     "pasteCodeHint": "Paste the code from the browser page.",
     "pasteCodeLabel": "Code from the browser page",
     "pasteCodeSubmit": "Sign in"
+  },
+  "updates": {
+    "title": "Updates",
+    "description": "Yui updates itself in the background. Use this to look now.",
+    "version": "Installed version",
+    "check": "Check for updates",
+    "tryAgain": "Try again",
+    "restart": "Restart to update",
+    "statusIdle": "Not checked yet.",
+    "statusChecking": "Checking…",
+    "statusUpToDate": "You're on the latest version.",
+    "statusAvailable": "Version {version} is available.",
+    "statusDownloading": "Downloading {version} — {percent}%",
+    "statusReady": "{version} is ready to install.",
+    "statusReadyDuringSession": "{version} is ready. It installs after this session, or when you quit Yui.",
+    "statusError": "Couldn't check for updates. {reason}",
+    "checkedJustNow": "checked just now",
+    "checkedMinutesAgo": "checked {minutes} min ago",
+    "checkedHoursAgo": "checked {hours} h ago",
+    "devDisabled": "Updates are off in development builds.",
+    "readyBanner": "Yui {version} is ready. Restart to apply it."
   }
 }

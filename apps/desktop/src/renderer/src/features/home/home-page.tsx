@@ -1,3 +1,4 @@
+import { UpdateReadyBanner } from "@renderer/features/updates/update-ready-banner";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type MessageKey, useLocale, useTranslations } from "@invisible-assistant/i18n";
 import {
@@ -328,6 +329,7 @@ export function HomePage({
           <CircleHelp className={styles.icon} aria-hidden="true" />
         </Button>
       </header>
+      <UpdateReadyBanner />
 
       {howOpen && (
         <ol className={styles.how} aria-label={t("home.howTitle")}>

@@ -1,0 +1,12 @@
+/* Home's "update ready" notice (ADR-0061). */
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--ov-line);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+}

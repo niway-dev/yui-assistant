@@ -1,5 +1,4 @@
-# Packaging config. `publish.url` still needs a real update feed before
-# shipping. `appId` must match APP_ID in src/main/index.ts, since it
+# Packaging config. `appId` must match APP_ID in src/main/index.ts, since it
 # namespaces the app's data directory and the Windows taskbar grouping — also
 # what macOS keys TCC (Screen Recording/Microphone) permission entries on, per
 # the built app's Info.plist. Real values (not `com.example.desktop`/`Desktop`
@@ -122,7 +121,8 @@ appImage:
 
 npmRebuild: false
 publish:
-  # Point this at your own update feed before enabling auto-update. The release
-  # workflow uploads the feed files here; `generic` means any static host.
+  # The auto-update feed (ADR-0061): the public R2 bucket's custom domain, which
+  # must be bound to the bucket before the first release. release-desktop.yml
+  # uploads latest-mac.yml + the zip and blockmap to updates/ in that bucket.
   provider: generic
-  url: https://example.com/updates/
+  url: https://updates.askyui.app/updates/

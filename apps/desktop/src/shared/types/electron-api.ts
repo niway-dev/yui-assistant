@@ -1,3 +1,4 @@
+import type { UpdateStatus } from "./updates";
 import type { SessionChecklistSnapshot } from "./checklist";
 import type {
   AskCutoffReply,
@@ -79,6 +80,15 @@ export interface DesktopApi {
     showBase(): Promise<void>;
     /** The real OS platform, from main — `navigator.platform` is deprecated and its values don't match this shape. */
     getPlatform(): Promise<Platform>;
+  };
+  /** Auto-update (ADR-0061). Inert in an unpackaged app: the status stays `idle`. */
+  updates: {
+    getStatus(): Promise<UpdateStatus>;
+    /** Checks now; resolves with the status unchanged when a check, download or install is already under way. */
+    check(): Promise<UpdateStatus>;
+    /** Quits and installs a downloaded build. Resolves `false`, doing nothing, while a session runs or no build is ready. */
+    install(): Promise<boolean>;
+    onStatus(listener: (status: UpdateStatus) => void): () => void;
   };
   mainWindow: {
     /** `"setup"`: fixed, centred setup size; `"app"`: previous bounds, minimum size and resizability restored. */

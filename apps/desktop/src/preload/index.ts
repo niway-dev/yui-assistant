@@ -28,6 +28,7 @@ import {
   type PanelTab,
   type PermissionKind,
   type RailPopoverCloseReason,
+  type UpdateStatus,
   type RailPopoverContent,
   type RailPopoverOpenRequest,
   type RailPopoverSelection,
@@ -63,6 +64,16 @@ const api: DesktopApi = {
     getVersion: () => ipcRenderer.invoke(IPC_CHANNELS.appGetVersion),
     showBase: () => ipcRenderer.invoke(IPC_CHANNELS.appShowBase),
     getPlatform: () => ipcRenderer.invoke(IPC_CHANNELS.appGetPlatform),
+  },
+  updates: {
+    getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.updatesGetStatus),
+    check: () => ipcRenderer.invoke(IPC_CHANNELS.updatesCheck),
+    install: () => ipcRenderer.invoke(IPC_CHANNELS.updatesInstall),
+    onStatus: (listener: (status: UpdateStatus) => void) => {
+      const handler = (_event: unknown, status: UpdateStatus): void => listener(status);
+      ipcRenderer.on(IPC_CHANNELS.updatesStatusChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.updatesStatusChanged, handler);
+    },
   },
   mainWindow: {
     setMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.mainWindowSetMode, mode),

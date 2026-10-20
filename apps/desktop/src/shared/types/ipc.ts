@@ -9,6 +9,17 @@ export const IPC_CHANNELS = {
   appGetVersion: "app:get-version",
   /** Which OS the app is running on, for renderer-side display (e.g. shortcut labels) that must not sniff `navigator.platform`. */
   appGetPlatform: "app:get-platform",
+  /**
+   * Auto-update (ADR-0061, Kaipu's channel set). `updatesGetStatus` seeds a
+   * renderer that mounts after an event fired; `updatesCheck` runs a check now
+   * and resolves with the resulting status; `updatesInstall` quits and installs
+   * a downloaded build, refused by main while a session runs.
+   */
+  updatesGetStatus: "updates:get-status",
+  updatesCheck: "updates:check",
+  updatesInstall: "updates:install",
+  /** main -> every window, on every update status change. */
+  updatesStatusChanged: "updates:status-changed",
   settingsGet: "settings:get",
   settingsUpdate: "settings:update",
   /** main -> renderer, broadcast whenever settings change (e.g. from the tray). */

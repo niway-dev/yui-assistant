@@ -1,3 +1,4 @@
+import electronUpdater from "electron-updater";
 import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
@@ -35,6 +36,8 @@ import { resolveWebOrigin } from "./account/web-origin";
 import { YuiAccountAdapter } from "./account/yui-account-adapter";
 import { registerAccountIpc } from "./ipc/account.ipc";
 import { registerAppIpc } from "./ipc/app.ipc";
+import { registerUpdatesIpc } from "./ipc/updates.ipc";
+import { createAutoUpdater } from "./updater/auto-updater";
 import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerRecapIpc } from "./ipc/recap.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
@@ -512,6 +515,18 @@ async function bootstrap(): Promise<void> {
   // Links queued before this point (a cold start by the link) are dispatched now.
   deepLinks.start();
   void account.refresh();
+
+  // Auto-update (ADR-0061): inert unless packaged; never installs during a session.
+  const updates = createAutoUpdater({
+    updater: electronUpdater.autoUpdater,
+    isPackaged: app.isPackaged,
+    isSessionActive: () => sessionManager.isSessionActive(),
+    broadcast: broadcastToAllWindows,
+    onWindowFocus: (listener) => app.on("browser-window-focus", listener),
+    scheduleEvery: (listener, ms) => setInterval(listener, ms),
+  });
+  registerUpdatesIpc(updates);
+  updates.start();
 
   // Threads (meetings) and the History actions on stored calls: assign to a
   // thread, delete. Lives under <userData>/meetings next to sessions/.
