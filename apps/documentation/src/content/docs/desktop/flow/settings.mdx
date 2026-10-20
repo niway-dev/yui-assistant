@@ -108,7 +108,10 @@ Then the **"Language model"** section (`language-model-section.tsx`): "Answers
 your questions from what you gave it — runs on this machine, once a model is
 downloaded.", "Next session reasons with: \{model\}", one row per catalog entry
 with tier ("Light — for 8 GB Macs", "Balanced — for 16 GB or more", "Heavy —
-for 24 GB or more; about twice as slow as Balanced"), languages, "On this
+for 24 GB or more; about twice as slow as Balanced"), "Suggested for this Mac's
+\{memory\}" on the one row suggested for this Mac's total memory and "Made for
+\{needed\} or more; this Mac has \{memory\}" on a row whose `minMemoryGb` does
+not fit (ADR-0060; nothing is disabled), languages, "On this
 machine" / "Not downloaded" / "Size not verified yet", "Use \{model\} next
 session", the download panel, and "Selection pauses while a session is
 running." Unlike Home, "This Mac" stays selectable here even when no model is

@@ -19,3 +19,11 @@ export function formatModelSize(bytes: number): string {
   }
   return `${Math.round(bytes / MB)} MB`;
 }
+
+/**
+ * A machine's physical memory as Macs are sold: whole binary gigabytes
+ * ("16 GB"), so it reads the same as the catalog's `minMemoryGb` (ADR-0060).
+ */
+export function formatMemory(bytes: number): string {
+  return `${Math.round(bytes / GB)} GB`;
+}

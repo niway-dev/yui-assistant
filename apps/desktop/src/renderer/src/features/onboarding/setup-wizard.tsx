@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Headphones, Plus } from "lucide-react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
@@ -155,6 +155,23 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const engines = useTranscriptionEngines();
   const stage = SETUP_STAGES[stageIndex] ?? "access";
   useParakeetAutoDownload(engines);
+
+  // A first run starts the Local picker on the model suggested for this Mac's
+  // memory (ADR-0060). Read once; a pick made before the list answers wins,
+  // and a replay keeps what is saved.
+  const localModelPicked = useRef(false);
+  useEffect(() => {
+    if (rerun) return;
+    let cancelled = false;
+    void window.api.llmModels.list().then((models) => {
+      const suggested = models.find((model) => model.suggested);
+      if (cancelled || localModelPicked.current || !suggested) return;
+      setDraft((prev) => ({ ...prev, localReasoningModelId: suggested.entry.id }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rerun]);
 
   // Setup has its own window size; the previous bounds come back on close.
   useEffect(() => {
@@ -354,7 +371,10 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
             setOwnProvider(provider);
             patch({ reasoningMode: provider });
           }}
-          onLocalModel={(localReasoningModelId) => patch({ localReasoningModelId })}
+          onLocalModel={(localReasoningModelId) => {
+            localModelPicked.current = true;
+            patch({ localReasoningModelId });
+          }}
           onKeyChange={setOwnKeySaved}
         />
       );

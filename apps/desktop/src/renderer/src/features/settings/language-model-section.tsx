@@ -2,6 +2,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { isRunnable, type LlmModelState } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
 import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
+import { MemoryFitNote } from "@renderer/features/models/memory-fit-note";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useSession } from "@renderer/features/session/session-context";
 import { Card } from "@renderer/ui/card";
@@ -42,7 +43,9 @@ import styles from "./catalog-row.module.css";
  * row, radio included, is disabled.
  *
  * The rule that outlives this task: never a claim that one model is
- * better, faster, or recommended. Language coverage is descriptive catalog
+ * better or faster. The one suggestion allowed is a memory fact (ADR-0060):
+ * the entry suggested for this Mac's memory, through `MemoryFitNote`, and
+ * entries made for more memory than the Mac has. Language coverage is descriptive catalog
  * metadata (`entry.languages`), stated as what the model card says, never
  * as a tested claim. `data-testid="language-model-section"` wraps the
  * `<Card>` itself, not just its body, so this rule's own guard test covers
@@ -141,6 +144,7 @@ function LanguageModelRow({
         <div>
           <div className={styles.label}>{entry.id}</div>
           {entry.tier && <p className={styles.meta}>{t(TIER_LABEL_KEYS[entry.tier])}</p>}
+          <MemoryFitNote model={model} className={styles.meta} />
           {isRunnable(entry) && <p className={styles.meta}>{formatModelSize(entry.bytes)}</p>}
           <p className={styles.meta}>
             {entry.languages.includes("*")

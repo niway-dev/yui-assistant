@@ -82,6 +82,14 @@ export function assertLlmCatalogEntry(value: unknown, index: number): asserts va
       `llm-catalog.json: models[${index}].tier is not one of ${MODEL_TIERS.join("/")}`,
     );
   }
+  if (
+    entry.minMemoryGb !== undefined &&
+    (typeof entry.minMemoryGb !== "number" ||
+      !Number.isInteger(entry.minMemoryGb) ||
+      entry.minMemoryGb <= 0)
+  ) {
+    throw new Error(`llm-catalog.json: models[${index}].minMemoryGb is not a positive integer`);
+  }
   if (entry.verified) {
     if (typeof entry.bytes !== "number" || !Number.isInteger(entry.bytes) || entry.bytes <= 0) {
       throw new Error(`llm-catalog.json: models[${index}].bytes is not a positive integer`);
@@ -159,3 +167,39 @@ export const DEFAULT_LLM_MODEL_ID: string = (() => {
   if (!entry) throw new Error("llm-catalog.ts: LLM_CATALOG has no entries");
   return entry.id;
 })();
+
+const GIB = 1024 ** 3;
+
+/**
+ * Whether this machine has the memory the entry is offered for (ADR-0060).
+ * `null` when the entry carries no `minMemoryGb`: no minimum, no claim.
+ * Marketed Mac sizes are binary gigabytes, so "16 GB" reads as 16 GiB here.
+ */
+export function fitsMachineMemory(entry: ModelEntry, totalMemoryBytes: number): boolean | null {
+  if (entry.minMemoryGb === undefined) return null;
+  return entry.minMemoryGb * GIB <= totalMemoryBytes;
+}
+
+/**
+ * The model to suggest for a machine with this much memory (ADR-0060): the
+ * largest Light or Balanced entry that fits, or the lightest one when none
+ * fits. Heavy is offered but never suggested (ADR-0015: about twice as slow as
+ * Balanced, with no measured quality gain). `null` when the reading is
+ * unusable or no entry carries a tier and a minimum.
+ */
+export function suggestedLlmModelId(
+  totalMemoryBytes: number,
+  models: readonly ModelEntry[] = LLM_CATALOG.models,
+): string | null {
+  if (!Number.isFinite(totalMemoryBytes) || totalMemoryBytes <= 0) return null;
+  const candidates = models
+    .filter(
+      (entry) =>
+        isRunnable(entry) &&
+        (entry.tier === "low" || entry.tier === "medium") &&
+        entry.minMemoryGb !== undefined,
+    )
+    .sort((a, b) => a.minMemoryGb! - b.minMemoryGb!);
+  const fitting = candidates.filter((entry) => fitsMachineMemory(entry, totalMemoryBytes));
+  return (fitting.at(-1) ?? candidates[0])?.id ?? null;
+}

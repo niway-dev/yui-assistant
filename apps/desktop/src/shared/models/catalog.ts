@@ -29,6 +29,11 @@ interface ModelEntryFields {
   source?: { repository: string; revision: string };
   /** Language models only: the hardware class the entry is offered for. */
   tier?: ModelTier;
+  /**
+   * Language models only: the smallest Mac memory, in GB, the entry is offered
+   * for (ADR-0060). Absent means no minimum was set, so no fit claim is made.
+   */
+  minMemoryGb?: number;
 }
 
 /**

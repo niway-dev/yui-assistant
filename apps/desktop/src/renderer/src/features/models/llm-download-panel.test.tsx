@@ -31,6 +31,8 @@ function state(overrides: Partial<LlmModelState> = {}): LlmModelState {
     engineReady: true,
     progress: null,
     diskCheck: null,
+    suggested: false,
+    machineMemoryBytes: 24 * 1024 ** 3,
     ...overrides,
   };
 }
