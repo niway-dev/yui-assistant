@@ -15,7 +15,9 @@ name: Deploy web-api
 #
 #   API Worker (all uploaded as Worker secrets with `wrangler deploy --secrets-file`)
 #     secrets  DATABASE_URL, BETTER_AUTH_SECRET            required
-#              GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET      optional (Google sign-in)
+#              GOOGLE_CLIENT_SECRET                        optional (Google sign-in; its client id
+#                                                          is the variable GOOGLE_CLIENT_ID, since
+#                                                          an OAuth client id is public)
 #              GH_OAUTH_CLIENT_ID, GH_OAUTH_CLIENT_SECRET  optional (GitHub sign-in), uploaded as
 #                                                          GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET:
 #                                                          Actions refuses secret names starting GITHUB_
@@ -115,7 +117,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GITHUB_CLIENT_ID: ${{ secrets.GH_OAUTH_CLIENT_ID }}
           GITHUB_CLIENT_SECRET: ${{ secrets.GH_OAUTH_CLIENT_SECRET }}
