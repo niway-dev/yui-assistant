@@ -384,12 +384,48 @@ export function compareFiles(repo: string, base: string, head: string) {
   };
 }
 
+export interface RawThread {
+  isResolved: boolean;
+  path: string;
+  line: number | null;
+  comments: {
+    nodes: {
+      databaseId: number;
+      author: { login: string } | null;
+      authorAssociation: string;
+      body: string;
+    }[];
+  };
+}
+
+const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+
+/**
+ * The kit's own unresolved threads, with the replies Claude may read. On a public repository
+ * anyone can reply in a thread, so only replies by people with access reach the model: anything
+ * else is untrusted text in Claude's context.
+ */
+export function openBotThreads(threads: RawThread[]) {
+  return threads
+    .filter((t) => !t.isResolved && t.comments.nodes[0]?.author?.login === "github-actions")
+    .map((t) => ({
+      comment_id: t.comments.nodes[0].databaseId,
+      path: t.path,
+      line: t.line,
+      finding: t.comments.nodes[0].body,
+      replies: t.comments.nodes
+        .slice(1)
+        .filter((c) => TRUSTED.has(c.authorAssociation))
+        .map((c) => ({ author: c.author?.login ?? "ghost", body: c.body })),
+    }));
+}
+
 export function openThreads(repo: string, pr: number) {
   const [owner, name] = repo.split("/");
   const query = `query($owner: String!, $name: String!, $pr: Int!) {
     repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
       reviewThreads(first: 100) { nodes { isResolved path line
-        comments(first: 30) { nodes { databaseId author { login } body } } } } } } }`;
+        comments(first: 30) { nodes { databaseId author { login } authorAssociation body } } } } } } }`;
   const raw = gh([
     "api",
     "graphql",
@@ -402,24 +438,7 @@ export function openThreads(repo: string, pr: number) {
     "-F",
     `pr=${pr}`,
   ]);
-  type Thread = {
-    isResolved: boolean;
-    path: string;
-    line: number | null;
-    comments: { nodes: { databaseId: number; author: { login: string } | null; body: string }[] };
-  };
-  const threads: Thread[] = JSON.parse(raw).data.repository.pullRequest.reviewThreads.nodes;
-  return threads
-    .filter((t) => !t.isResolved && t.comments.nodes[0]?.author?.login === "github-actions")
-    .map((t) => ({
-      comment_id: t.comments.nodes[0].databaseId,
-      path: t.path,
-      line: t.line,
-      finding: t.comments.nodes[0].body,
-      replies: t.comments.nodes
-        .slice(1)
-        .map((c) => ({ author: c.author?.login ?? "ghost", body: c.body })),
-    }));
+  return openBotThreads(JSON.parse(raw).data.repository.pullRequest.reviewThreads.nodes);
 }
 
 function postReview(repo: string, pr: number, headSha: string, review: Review) {
