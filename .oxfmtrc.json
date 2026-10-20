@@ -13,6 +13,7 @@
     "**/.source/**",
     "**/convex/_generated/**",
     "**/.superpowers/**",
-    "**/.claude/worktrees/**"
+    "**/.claude/worktrees/**",
+    "**/CHANGELOG.md"
   ]
 }
