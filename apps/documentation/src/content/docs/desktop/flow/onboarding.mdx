@@ -99,6 +99,13 @@ Two columns, neutral ground, no dialog role (`<main>`, `aria-label` "Welcome and
 | `signed-out`, `unknown`          | "Something went wrong.", "Nothing was saved. Start again.", "Try again". Any other failure of the exchange (a 5xx, a response without a signed token)                                                                                                                                   |
 | `signed-out`, `not-configured`   | "This build doesn’t know where to sign in.", "It was built without askyui.app’s address. Use an official build, or set MAIN_VITE_WEB_URL and build again." No button: there is nothing to retry                                                                                         |
 
+None of these failures is shown for a code that arrives while the app is signed in: it changes
+nothing on screen and keeps the session, and is only logged as `account.sign-in.failed`. What
+counts is the state when the code arrives, so a sign-out made while that code was being exchanged
+shows no failure either. The common case is the same code arriving twice — the browser page shows
+"Open Yui" 4 s after it redirected, even when the app already opened, and the second exchange is
+refused because the code was used.
+
 If this Mac cannot store the sign-in securely (Electron `safeStorage` unavailable), a note under the
 panel says "Yui can’t keep you signed in on this Mac, because it can’t store the sign-in securely.
 You’ll sign in again each time you open Yui." (`snapshot.canKeepSignIn === false`). The session is
@@ -119,9 +126,10 @@ A press that cannot be sent shows "That didn’t go through. Try again." The des
 2. On that page the person signs in (Google, Apple or an emailed link) or picks "Continue as …", then
    the page opens `yui://auth/callback#token=<value>` and also shows the same `<value>`.
 3. A packaged Yui receives the link (macOS `open-url`; the single-instance `second-instance` argument
-   on Windows and Linux) and exchanges it. **A development build never receives the link**, because
-   macOS routes `yui://` only to a packaged app, so the app does not even register the scheme unless
-   it is packaged. In development the person pastes the page's value into "Paste a code instead".
+   on Windows and Linux) and exchanges it. **A development build does not register the scheme**:
+   the app calls `setAsDefaultProtocolClient("yui")` only when packaged. macOS may still deliver a
+   link through its own registration, to the development app or to another packaged Yui on the same
+   Mac, so in development the person pastes the page's value into "Paste a code instead".
 4. The exchange creates this Mac's own session. The server answers with the session token both in the
    body (raw) and in the `set-auth-token` header (signed); main keeps the **signed** one, because the
    server accepts only signed bearer tokens. A failed attempt burns the PKCE verifier too, so after any

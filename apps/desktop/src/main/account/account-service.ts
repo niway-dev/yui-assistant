@@ -15,7 +15,8 @@ export interface AccountService {
   startSignIn(): Promise<AccountSnapshot>;
   /**
    * Signs in with the code the browser page shows (the paste path). Never
-   * rejects for a bad code: it ends as `signed-out` with `lastFailure`.
+   * rejects for a bad code: signed out, it ends as `signed-out` with
+   * `lastFailure`; already signed in, the snapshot stays as it was.
    */
   useCode(value: string): Promise<AccountSnapshot>;
   /** Handles the value of `yui://auth/callback#token=<value>`. */

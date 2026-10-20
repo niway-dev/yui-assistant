@@ -1,8 +1,8 @@
 # ADR 0059 — The desktop signs in with Better Auth's Electron plugin
 
 - **Status:** accepted (2026-10-19, owner decision: "implementemos", with the device code left
-  for later). Implementation in three stacked PRs (upgrade, server and web, desktop); not on
-  `main`. Design: [`docs/specs/2026-10-19-desktop-browser-sign-in.md`](../specs/2026-10-19-desktop-browser-sign-in.md).
+  for later). Implemented on `main` by three stacked PRs (upgrade, server and web, desktop); the
+  deep link has not run in a signed build, because no release has run yet. Design: [`docs/specs/2026-10-19-desktop-browser-sign-in.md`](../specs/2026-10-19-desktop-browser-sign-in.md).
 - **Date:** 2026-10-19
 - **Amends:** [ADR-0051](0051-desktop-account-via-browser-sign-in.md):
   - §2 keeps `yui://auth/callback`; its device-code fallback is deferred and a paste-code fallback
