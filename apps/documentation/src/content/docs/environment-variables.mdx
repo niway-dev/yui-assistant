@@ -1,159 +1,113 @@
 ---
-title: Environment Variables
-description: How environment variables are loaded across apps and a proposal for encrypted env management with dotenvx
+title: Environment variables
+description: Every variable the apps, scripts and release workflows read, with its Infisical folder, its tags, and where its production value lives today.
+lastVerified: 2026-10-20
+tags: [web, api, desktop, ci, dev]
 ---
 
-# Environment Variables
+## What it does
 
-## How Env Vars Are Loaded
+This page is the inventory: one row per variable. Each variable has **one folder** in Infisical,
+which says what a leak costs, and **one or more tags**, which say which app reads it. Tags follow
+the hub's [App names](https://github.com/csdev19/general-knowledge/blob/main/conventions/app-naming.md):
+the app's name (`yui-api`, `yui-web`, `yui-desktop`), and a child after it
+(`yui-desktop-sign`) only when a second consumer holds a different authority. The environment
+(`dev`, `prod`) is Infisical's, never part of a tag.
 
-| App/Package                       | Method                                      | Source File                                | When                                   |
-| --------------------------------- | ------------------------------------------- | ------------------------------------------ | -------------------------------------- |
-| **Server**                        | `import { env } from "cloudflare:workers"`  | `.dev.vars` (dev), wrangler secrets (prod) | Runtime                                |
-| **Web**                           | Vite `import.meta.env` + Wrangler vars      | `.env`                                     | Build-time (client) / Runtime (server) |
-| **Mobile**                        | Expo `EXPO_PUBLIC_` prefix + Zod validation | `.env`                                     | Build-time                             |
-| **Infra-DB** (drizzle migrations) | `dotenv` loading `../../.env` (root)        | Root `.env`                                | Migration-time                         |
+Locally, `bun run env:pull` writes the files listed in `env.config.json` from the `dev`
+environment. Production values still live in GitHub and are read by the workflows; Infisical
+`prod` is not wired yet.
 
----
+## Folders
 
-## Variables by Context
+| Folder        | A leak lets someone…                                                   | Rotate in                                                               |
+| ------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `/public`     | Nothing: these are identifiers and URLs, not credentials               | —                                                                       |
+| `/database`   | Read and write every user's data                                       | Neon                                                                    |
+| `/auth`       | Forge any user's session, or act as the app at Google, GitHub or Apple | `BETTER_AUTH_SECRET` here (signs everyone out); each provider's console |
+| `/email`      | Send mail as the shared Niway sender                                   | Resend (shared with Niway: rotating affects it too)                     |
+| `/cloudflare` | Deploy over or delete the `yui-api` and `yui-web` Workers              | Cloudflare → API Tokens                                                 |
+| `/updates`    | Overwrite or delete the desktop update feed in R2                      | Cloudflare → R2 → API token                                             |
+| `/signing`    | Sign and notarize software as the Apple developer identity             | Apple Developer                                                         |
 
-| Variable              | Server | Web | Mobile | Infra-DB | Sensitive? |
-| --------------------- | ------ | --- | ------ | -------- | ---------- |
-| `DATABASE_URL`        | Yes    | Yes | -      | Yes      | **Yes**    |
-| `DATABASE_URL_DIRECT` | Yes    | Yes | -      | -        | **Yes**    |
-| `BETTER_AUTH_SECRET`  | Yes    | Yes | -      | -        | **Yes**    |
-| `BETTER_AUTH_URL`     | Yes    | -   | -      | -        | No         |
-| `CORS_ORIGIN`         | Yes    | -   | -      | -        | No         |
-| `RESEND_API_KEY`      | Yes    | -   | -      | -        | **Yes**    |
-| `AUTH_EMAIL_FROM`     | Yes    | -   | -      | -        | No         |
-| `EMAIL_PASSWORD_AUTH` | Tests  | -   | -      | -        | No         |
-| `VITE_SERVER_URL`     | -      | Yes | -      | -        | No         |
-| `EXPO_PUBLIC_API_URL` | -      | -   | Yes    | -        | No         |
-| `ENVIRONMENT`         | -      | Yes | -      | -        | No         |
+macOS checks an update's signature against the installed app, so the `/updates` keys alone can
+break updates but cannot ship an unsigned app.
 
----
+## Tags
 
-## Current Pain Points
+| Tag                   | Read by                                                     | Local file (`env:pull`)  | Environments |
+| --------------------- | ----------------------------------------------------------- | ------------------------ | ------------ |
+| `yui-api`             | The API Worker (`apps/api`)                                 | `apps/api/.env`          | dev, prod    |
+| `yui-api-db`          | Root `db:*` scripts and `seed:dev-account`                  | `packages/infra-db/.env` | dev, prod    |
+| `yui-api-deploy`      | `deploy-web-api.yml`, deploying the API Worker              | —                        | prod         |
+| `yui-web`             | The web Worker and its build (`apps/web`)                   | `apps/web/.env`          | dev, prod    |
+| `yui-web-deploy`      | `deploy-web-api.yml`, deploying the web Worker              | —                        | prod         |
+| `yui-desktop`         | The packaged desktop build                                  | —                        | prod         |
+| `yui-desktop-sign`    | Signing and notarization in `release-desktop.yml`           | —                        | prod         |
+| `yui-desktop-publish` | The upload to the R2 update bucket in `release-desktop.yml` | —                        | prod         |
 
-1. **Multiple .env file locations** -- root `.env`, `apps/server/.dev.vars`, `apps/web/.env`, `apps/mobile/.env`
-2. **Manual sync** -- changing `DATABASE_URL` requires updating 3+ files
-3. **No encryption** -- secrets stored in plaintext
-4. **Wrangler uses `.dev.vars`** not `.env` -- different format/location from everything else
-5. **Drizzle loads from root** -- `config({ path: "../../.env" })` is fragile
-6. **GitHub Actions works fine** -- secrets/vars managed in GitHub, no issue there
+## Every variable
 
----
+| Variable                      | Folder        | Tags                                                      | Required                            | Production value today                 |
+| ----------------------------- | ------------- | --------------------------------------------------------- | ----------------------------------- | -------------------------------------- |
+| `CORS_ORIGIN`                 | `/public`     | `yui-api`                                                 | Yes                                 | GitHub variable, `deploy-web-api.yml`  |
+| `BETTER_AUTH_URL`             | `/public`     | `yui-api`                                                 | In production                       | GitHub variable, `deploy-web-api.yml`  |
+| `AUTH_EMAIL_FROM`             | `/public`     | `yui-api`                                                 | No                                  | GitHub variable, `deploy-web-api.yml`  |
+| `GOOGLE_CLIENT_ID`            | `/public`     | `yui-api`                                                 | No                                  | GitHub variable, `deploy-web-api.yml`  |
+| `GITHUB_CLIENT_ID`            | `/public`     | `yui-api`                                                 | No                                  | GitHub secret `GH_OAUTH_CLIENT_ID`     |
+| `APPLE_CLIENT_ID`             | `/public`     | `yui-api`                                                 | No                                  | GitHub secret, `deploy-web-api.yml`    |
+| `APPLE_APP_BUNDLE_IDENTIFIER` | `/public`     | `yui-api`                                                 | No                                  | GitHub variable, `deploy-web-api.yml`  |
+| `VITE_SERVER_URL`             | `/public`     | `yui-web`                                                 | Yes                                 | GitHub variable, `deploy-web-api.yml`  |
+| `MAIN_VITE_WEB_URL`           | `/public`     | `yui-desktop`                                             | In a packaged build                 | GitHub variable, `release-desktop.yml` |
+| `R2_UPDATES_BUCKET`           | `/public`     | `yui-desktop-publish`                                     | In a release                        | GitHub variable, `release-desktop.yml` |
+| `CLOUDFLARE_ACCOUNT_ID`       | `/public`     | `yui-api-deploy`, `yui-web-deploy`, `yui-desktop-publish` | In a release                        | GitHub secret, both release workflows  |
+| `DATABASE_URL`                | `/database`   | `yui-api`, `yui-api-db`                                   | Yes                                 | GitHub secret, `deploy-web-api.yml`    |
+| `DATABASE_URL_DIRECT`         | `/database`   | `yui-api-db`                                              | No (falls back to `DATABASE_URL`)   | Not in CI; schema pushes run by hand   |
+| `BETTER_AUTH_SECRET`          | `/auth`       | `yui-api`                                                 | Yes                                 | GitHub secret, `deploy-web-api.yml`    |
+| `GOOGLE_CLIENT_SECRET`        | `/auth`       | `yui-api`                                                 | No                                  | GitHub secret, `deploy-web-api.yml`    |
+| `GITHUB_CLIENT_SECRET`        | `/auth`       | `yui-api`                                                 | No                                  | GitHub secret `GH_OAUTH_CLIENT_SECRET` |
+| `APPLE_CLIENT_SECRET`         | `/auth`       | `yui-api`                                                 | No                                  | GitHub secret, `deploy-web-api.yml`    |
+| `RESEND_API_KEY`              | `/email`      | `yui-api`                                                 | No (the link prints to the console) | GitHub secret, `deploy-web-api.yml`    |
+| `CLOUDFLARE_API_TOKEN`        | `/cloudflare` | `yui-api-deploy`, `yui-web-deploy`                        | In a release                        | GitHub secret, `deploy-web-api.yml`    |
+| `R2_ACCESS_KEY_ID`            | `/updates`    | `yui-desktop-publish`                                     | In a release                        | GitHub secret, `release-desktop.yml`   |
+| `R2_SECRET_ACCESS_KEY`        | `/updates`    | `yui-desktop-publish`                                     | In a release                        | GitHub secret, `release-desktop.yml`   |
+| `CSC_LINK`                    | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
+| `CSC_KEY_PASSWORD`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
+| `APPLE_API_KEY`               | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
+| `APPLE_API_KEY_ID`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
+| `APPLE_API_ISSUER`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
 
-## Proposal: dotenvx for Encrypted Env Management
+"Required" follows the schemas in `packages/infra-env/src/` for the apps, and the workflows'
+own checks for releases.
 
-[dotenvx](https://dotenvx.com) is the next-generation replacement for dotenv, by the same author. Free and open source (BSD-3).
+## Gotchas
 
-### Key Features
+- **GitHub OAuth keeps its real names in Infisical.** Actions refuses secret names that start
+  with `GITHUB_`, so GitHub stores them as `GH_OAUTH_CLIENT_ID` / `GH_OAUTH_CLIENT_SECRET` and the
+  deploy renames them. Infisical has no such rule.
+- **`APPLE_CLIENT_*` and `APPLE_API_*` are unrelated.** The first pair is Sign in with Apple
+  (`/auth`); the second is notarization (`/signing`).
+- **`APPLE_API_KEY_ID` and `APPLE_API_ISSUER` are not secret** but sit in `/signing`, because they
+  rotate together with the `.p8` key.
+- **The signing values never reach a development pull.** They carry only `yui-desktop-sign`,
+  which no `env.config.json` target requests.
 
-- **Encryption** -- AES-256 + secp256k1. Values encrypted inline in `.env` files
-- **Safe to commit** -- encrypted `.env` files can live in git
-- **Per-environment keys** -- `.env.production` gets its own key pair
-- **Asymmetric crypto** -- public key in `.env` (anyone can add secrets), private key in `.env.keys` (only holders can decrypt)
-- **Language-agnostic CLI** -- wraps any command: `dotenvx run -- bun run dev`
-- **Monorepo support** -- `-f` flag to specify which `.env` file
+## Not in Infisical
 
-### How Encryption Works
+| Variable                                                        | Why                                                             |
+| --------------------------------------------------------------- | --------------------------------------------------------------- |
+| `RUN_INTEGRATION_TESTS`                                         | A switch on a workflow, not app configuration: stays in GitHub  |
+| `TEST_DATABASE_URL`, `EMAIL_PASSWORD_AUTH`                      | Integration tests only, which are off; decide when they turn on |
+| `HF_TOKEN`                                                      | A personal Hugging Face token for the STT benchmark             |
+| `STT_BENCH_*`, `PARAKEET_*`, `SHERPA_MODULE`, `OVERLAY_*`, `CI` | Local and test knobs, not configuration                         |
 
-```bash
-# Before encryption
-DATABASE_URL=postgresql://user:pass@host/db
+## Why it is this way
 
-# After `dotenvx encrypt`
-DOTENV_PUBLIC_KEY="03f98bf6e00bce..."
-DATABASE_URL="encrypted:BCV9qZmblsUm77..."
-```
+| Decision                                        | Where                                                                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Local `.env` files are generated from Infisical | [ADR-0064](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0064-local-env-files-generated-from-infisical.md) |
+| Folders by what a leak costs, tags by consumer  | Hub: [infisical-secrets](https://github.com/csdev19/general-knowledge/blob/main/infra/infisical-secrets.md)                    |
+| Tags named after the app                        | Hub: [app-naming](https://github.com/csdev19/general-knowledge/blob/main/conventions/app-naming.md)                            |
 
-A separate `.env.keys` file holds private keys (never committed):
-
-```bash
-DOTENV_PRIVATE_KEY="a1b2c3d4..."
-DOTENV_PRIVATE_KEY_PRODUCTION="f6e5d4c3..."
-```
-
----
-
-## Options
-
-### Option A: dotenvx for Everything EXCEPT Server Dev (Recommended)
-
-Use dotenvx to manage `apps/web/.env`, `apps/mobile/.env`, and root `.env`. Keep `.dev.vars` for server development as-is.
-
-**Pros**: Least disruption, wrangler works natively
-**Cons**: Server secrets still unencrypted locally in `.dev.vars`
-
-### Option B: Generate `.dev.vars` from dotenvx-managed `.env`
-
-Keep `apps/server/.env` managed by dotenvx. Script decrypts and writes to `.dev.vars`:
-
-```json
-{
-  "scripts": {
-    "dev:sync": "dotenvx run -f .env -- sh -c 'printenv | grep -E \"^(DATABASE_URL|CORS_ORIGIN|BETTER_AUTH)\" > .dev.vars'",
-    "dev": "bun run dev:sync && wrangler dev --port 3000"
-  }
-}
-```
-
-### Option C: Use `wrangler dev --env-file .env` (Wrangler v4+)
-
-Wrangler supports `--env-file` flag or `env_file` in `wrangler.jsonc`:
-
-```jsonc
-{
-  "env_file": ".env"
-}
-```
-
-### Option D: Consolidate to Root `.env` + dotenvx
-
-Single encrypted `.env` at root. Each app loads from there:
-
-```json
-{
-  "dev": "dotenvx run -f ../../.env -- wrangler dev --port 3000"
-}
-```
-
----
-
-## Recommended Approach
-
-**Start with Option A** because:
-
-1. Zero risk to existing wrangler workflow
-2. Encrypts web, mobile, and root env files immediately
-3. `.dev.vars` already works for local server dev
-4. Can migrate to Option B or C later
-
-### Implementation Steps
-
-1. Install `@dotenvx/dotenvx` as root devDependency
-2. Encrypt existing `.env` files with `dotenvx encrypt`
-3. Update `.gitignore` to include `.env.keys` and `.dev.vars`
-4. Update `drizzle.config.ts` to not depend on root `.env` with relative path
-5. Update `package.json` scripts to use `dotenvx run`
-6. Store `DOTENV_PRIVATE_KEY` in 1Password for team sharing
-7. Optionally add `dotenvx ext precommit` to husky to prevent committing unencrypted secrets
-
-### Onboarding a New Developer
-
-1. Clone repo (gets encrypted `.env` files)
-2. Receive `.env.keys` from team lead (via 1Password, etc.)
-3. Place `.env.keys` at repo root
-4. Run `bun run dev` -- everything decrypts automatically
-
-### CI/CD (GitHub Actions)
-
-```yaml
-- run: bunx dotenvx run -f apps/server/.env -- wrangler deploy
-  env:
-    DOTENV_PRIVATE_KEY: ${{ secrets.DOTENV_PRIVATE_KEY }}
-```
-
-Or keep using current GitHub secrets approach (no change needed).
+**Not verified live:** no Infisical project is linked yet, and no production value has moved from
+GitHub.

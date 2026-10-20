@@ -48,9 +48,8 @@ git clone <repo-url>
 # Install dependencies
 bun install
 
-# Set up environment variables
-cp apps/web/.env.example apps/web/.env
-cp apps/api/.env.example apps/api/.env
+# Write the .env files from Infisical (once: infisical login)
+bun run env:pull
 
 # Run database migrations
 bun run db:push

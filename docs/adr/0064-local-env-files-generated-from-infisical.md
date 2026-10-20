@@ -26,10 +26,19 @@ and wrote the reusable contract in the hub:
    before replacing any file, rejects a key found in two folders, checks the required keys, writes
    owner-only files with a "generated" header, keeps a hand-written file once as
    `<file>.before-env-pull`, and never prints a value.
-4. **Folders by what a leak costs, tags by consumer**, as in the hub: `/public`, `/database`,
-   `/auth`, `/email`; tags `api` and `web`. The key-by-key map lives in the documentation page
-   `features/local-web-stack.mdx`.
-5. **Authored fresh from the hub contract**, in TypeScript. Kaipu's `scripts/env-pull.sh` was read
+4. **Folders by what a leak costs, tags named after the app that reads them.** Folders follow the
+   hub's `infisical-secrets.md`: `/public`, `/database`, `/auth`, `/email`, `/cloudflare`,
+   `/updates`, `/signing`. Tags follow the hub's `conventions/app-naming.md`: the app's name, the
+   same as its Worker (`yui-api`, `yui-web`, `yui-desktop`), and a child after it only for a
+   second consumer with a different authority (`yui-api-db`, `yui-api-deploy`,
+   `yui-desktop-sign`, `yui-desktop-publish`). The environment is never part of a tag. Stage labels
+   (`api-runtime`) were proposed first and rejected by the owner: they do not say which app a value
+   goes to.
+5. **Three local files:** `apps/api/.env` (`yui-api`), `apps/web/.env` (`yui-web`) and
+   `packages/infra-db/.env` (`yui-api-db`), which the `db:*` scripts and the dev seed now read
+   instead of the API's file. The key-by-key map is the documentation page
+   `environment-variables.mdx`.
+6. **Authored fresh from the hub contract**, in TypeScript. Kaipu's `scripts/env-pull.sh` was read
    for reference (ADR 0002 allows reading Kaipu) and not copied, so ADR 0005's per-package reuse
    approval does not apply.
 
@@ -42,6 +51,9 @@ and wrote the reusable contract in the hub:
   for a separate config. Reusing it would also need an ADR 0005 approval.
 - **One unfiltered export into every file.** Hands the database credential to the web app, which
   needs one URL.
+- **Stage tags (`api-runtime`, `web-runtime`, `database-tools`).** Taken from the hub's earlier
+  examples; they name a stage, not the app, so a reader cannot tell where a value goes. The hub
+  now recommends app names.
 - **dotenvx-encrypted files committed to git.** A second source of truth beside Infisical, and the
   decryption key is one more secret to distribute.
 
@@ -53,6 +65,12 @@ and wrote the reusable contract in the hub:
   start without it. A new folder must be added to `folders`.
 - The script accepts `--env` and `--only`, and the CLI reads `INFISICAL_TOKEN`, so CI could
   pull one file from `prod` with a machine identity. That is not done here.
+- The app-naming standard also names the directories after the app (`apps/yui-api`,
+  `apps/yui-web`, `apps/yui-desktop`). That reverses decision 1 of ADR 0063 ("directories say the
+  role"), whose reopen condition is not met; the owner chose the standard anyway, to be applied
+  later in its own change with a new ADR. Until then the tags already use the target names.
+- The Worker names and these tags now share one name per app, so a value's tag says which Worker
+  it ends up in.
 
 ## Non-goals
 

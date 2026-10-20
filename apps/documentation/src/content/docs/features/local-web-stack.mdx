@@ -20,54 +20,44 @@ against `:3001` with no configuration. Setting up the desktop's local engines is
 
 | Part                                       | Path                                                        |
 | ------------------------------------------ | ----------------------------------------------------------- |
-| API env (the only one with secrets)        | `apps/api/.env`, documented line by line in `.env.example`  |
-| Web env                                    | `apps/web/.env` (`VITE_SERVER_URL`), `.env.example`         |
+| Generated env files (do not edit)          | `apps/api/.env`, `apps/web/.env`, `packages/infra-db/.env`  |
+| Which file gets which Infisical tag        | `env.config.json` (root), written by `scripts/env-pull.ts`  |
+| Names of every key, per app                | `apps/api/.env.example`, `apps/web/.env.example`            |
 | Desktop env (build time, no secrets)       | `apps/desktop/.env.example` (`MAIN_VITE_WEB_URL`)           |
 | Web dev server, port and Cloudflare plugin | `apps/web/vite.config.ts`, `apps/web/package.json`          |
 | The proxy to the API                       | `apps/web/src/routes/api/`, `apps/web/src/lib/api-fetch.ts` |
 | Wrangler pin (root catalog)                | `package.json` (`catalog.wrangler`)                         |
 | Database scripts and dev seed              | root `package.json` (`db:*`), `apps/api/scripts/`           |
 
-| Which `.env` file gets which Infisical tag | `env.config.json` (root), read by `scripts/env-pull.ts` |
-
 ## Where the values come from
 
-`bun run env:pull` reads each target in `env.config.json`: a file and the Infisical tag naming
-its consumer. The file receives every secret with that tag, from every folder the config lists.
-Folders say what a leak costs; tags say who reads the value.
+`bun run env:pull` writes one file per target in `env.config.json`. Each target names a file and
+the Infisical tag of the app that reads it; the file receives every secret with that tag, from
+every folder the config lists.
 
-| Variable                                                              | Folder      | Tag   |
-| --------------------------------------------------------------------- | ----------- | ----- |
-| `CORS_ORIGIN`, `BETTER_AUTH_URL`, `AUTH_EMAIL_FROM`                   | `/public`   | `api` |
-| `GOOGLE_CLIENT_ID`, `GITHUB_CLIENT_ID`, `APPLE_CLIENT_ID`             | `/public`   | `api` |
-| `APPLE_APP_BUNDLE_IDENTIFIER`                                         | `/public`   | `api` |
-| `VITE_SERVER_URL`                                                     | `/public`   | `web` |
-| `DATABASE_URL`, `DATABASE_URL_DIRECT`                                 | `/database` | `api` |
-| `BETTER_AUTH_SECRET`                                                  | `/auth`     | `api` |
-| `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET`, `APPLE_CLIENT_SECRET` | `/auth`     | `api` |
-| `RESEND_API_KEY`                                                      | `/email`    | `api` |
+| File                     | Tag          | Read by                                                       |
+| ------------------------ | ------------ | ------------------------------------------------------------- |
+| `apps/api/.env`          | `yui-api`    | The API Worker in `bun run dev:api`                           |
+| `apps/web/.env`          | `yui-web`    | The web app and its prerender                                 |
+| `packages/infra-db/.env` | `yui-api-db` | `db:push`, `db:studio`, `db:migrate`, `db:generate`, the seed |
 
-Not pulled: `EMAIL_PASSWORD_AUTH` (only in `.env.test`), the desktop's optional
-`MAIN_VITE_WEB_URL`, and the signing values in `apps/desktop/.env.signing`. Production still
-reads GitHub's `production` Environment (`deploy-web-api.yml`), not Infisical.
+Which folder and tags each variable has, and where its production value lives:
+[Environment variables](/environment-variables). Production still reads GitHub, not Infisical.
 
 **Not verified live:** `env:pull` was checked only against a fake Infisical CLI. The repository has
 no `.infisical.json` yet, so no real pull has run.
-
-Every variable, by app: [Environment variables](/environment-variables).
 
 ## How it works
 
 1. **Install and pull the env files.**
    - `bun install`, then `infisical login` once per machine.
-   - `bun run env:pull` writes `apps/api/.env` and `apps/web/.env` from Infisical's `dev`
-     environment. Which file gets which values is `env.config.json`, below.
+   - `bun run env:pull` writes the three files above from Infisical's `dev` environment.
    - Never edit a generated file: change the value in Infisical and pull again. A file you wrote
      by hand is kept once as `<file>.before-env-pull`.
 2. **The auth values point at the web origin.** `BETTER_AUTH_URL` and `CORS_ORIGIN` are
    `http://localhost:3001`. `VITE_SERVER_URL` in the web app is `http://localhost:3000`.
 3. **Push the schema.** Run `bun run db:push` from the repository root, not from
-   `packages/infra-db`. It reads `apps/api/.env`.
+   `packages/infra-db`. It reads `packages/infra-db/.env`.
 4. **Start both.** Run `bun run dev:api` and `bun run dev:web`, then open
    `http://localhost:3001/login`. (`bun run dev` starts every app, the desktop included.)
 5. **How a request reaches the API.**
