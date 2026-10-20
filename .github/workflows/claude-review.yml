@@ -1,0 +1,136 @@
+name: Claude PR review
+
+# An advisory code review by Claude Sonnet 5.5, paid from the Anthropic Console API
+# credits through the `ANTHROPIC_API_KEY` secret. It never blocks a merge: the review
+# is a set of comments, not a required check, and this repository has no branch
+# protection anyway.
+#
+# It runs narrowly, because Actions minutes are the cost ADR 0021 already cut:
+#   - `review`: once, when a pull request opens ready for review or leaves draft.
+#     A later push does not re-run it.
+#   - `on-demand`: when the repository owner comments `@claude` on a pull request,
+#     for example `@claude review again` after a push, or a question about the diff.
+#
+# Comments come from `github-actions[bot]` through the workflow token, so the Claude
+# GitHub App does not need to be installed.
+#
+# Both jobs call `.github/scripts/claude-pr-comment.sh`: Claude only reads (files, the
+# PR, its diff), and the script posts its answer, capped at $1 a run. That is enough
+# here because only the owner pushes to this private repository, so everything Claude
+# reads is trusted. A public repository needs more before copying this file: fork
+# pull requests, prompt injection, and `.claude/` hooks on the PR head that would run
+# with the key.
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+# Claude Code runs directly rather than through anthropics/claude-code-action: on
+# 2026-10-20 the action's run failed its first API call with `billing_error` ("Credit
+# balance is too low") while `claude -p`, same key, same version (2.1.304), same
+# runner, succeeded. Request IDs req_011CgE5r6BmHE8igysA8ZR7i and
+# req_011CgE6KfqposaccWs8zThCr.
+#
+# Concurrency is per job, never per workflow: every comment on a pull request starts a
+# run, and a workflow-level group would let a skipped `on-demand` cancel a review.
+
+env:
+  # Pinned: the version is part of what was verified to work (see above). Bump it by
+  # hand, and re-run a review to check.
+  CLAUDE_CODE_VERSION: 2.1.304
+
+jobs:
+  review:
+    name: Claude review
+    # Fork and Dependabot pull requests get no secrets, so the job could only fail there.
+    if: |
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # The head, not the default merge commit, so the files match the diff's lines.
+      - name: Checkout the pull request head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+
+      - name: Install Claude Code
+        run: curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION"
+
+      - name: Review the pull request
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: .github/scripts/claude-pr-comment.sh review "$PR"
+
+  on-demand:
+    name: Claude on demand
+    if: |
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      github.event.comment.author_association == 'OWNER' &&
+      contains(github.event.comment.body, '@claude')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: claude-on-demand-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # `issue_comment` carries no head repository, so check it before anything reads the
+      # head: on a fork's pull request the job stops instead of running its code with the key.
+      - name: Refuse a fork pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.repo.full_name)
+          if [ "$head" != "$GITHUB_REPOSITORY" ]; then
+            echo "Pull request #$PR comes from $head, not $GITHUB_REPOSITORY; not running." >&2
+            exit 1
+          fi
+
+      # Claude reads the pull request head; the script that holds the key comes from
+      # the default branch. That is not a sandbox: Claude Code still loads the head's
+      # `.claude/` settings and hooks, which run with the key. It relies on the trust
+      # assumption in the header, like everything else in this file.
+      - name: Checkout the pull request head
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+          fetch-depth: 1
+
+      - name: Checkout the default branch's script
+        uses: actions/checkout@v4
+        with:
+          path: .ci-main
+          sparse-checkout: .github/scripts
+          fetch-depth: 1
+
+      - name: Install Claude Code
+        run: curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION"
+
+      # The comment reaches the script through the environment, never interpolated
+      # into the shell, so its text cannot run as a command.
+      - name: Answer the comment
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+          REQUEST: ${{ github.event.comment.body }}
+        run: .ci-main/.github/scripts/claude-pr-comment.sh answer "$PR" "$REQUEST"
