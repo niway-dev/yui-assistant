@@ -28,15 +28,43 @@ against `:3001` with no configuration. Setting up the desktop's local engines is
 | Wrangler pin (root catalog)                | `package.json` (`catalog.wrangler`)                         |
 | Database scripts and dev seed              | root `package.json` (`db:*`), `apps/api/scripts/`           |
 
+| Which `.env` file gets which Infisical tag | `env.config.json` (root), read by `scripts/env-pull.ts` |
+
+## Where the values come from
+
+`bun run env:pull` reads each target in `env.config.json`: a file and the Infisical tag naming
+its consumer. The file receives every secret with that tag, from every folder the config lists.
+Folders say what a leak costs; tags say who reads the value.
+
+| Variable                                                              | Folder      | Tag   |
+| --------------------------------------------------------------------- | ----------- | ----- |
+| `CORS_ORIGIN`, `BETTER_AUTH_URL`, `AUTH_EMAIL_FROM`                   | `/public`   | `api` |
+| `GOOGLE_CLIENT_ID`, `GITHUB_CLIENT_ID`, `APPLE_CLIENT_ID`             | `/public`   | `api` |
+| `APPLE_APP_BUNDLE_IDENTIFIER`                                         | `/public`   | `api` |
+| `VITE_SERVER_URL`                                                     | `/public`   | `web` |
+| `DATABASE_URL`, `DATABASE_URL_DIRECT`                                 | `/database` | `api` |
+| `BETTER_AUTH_SECRET`                                                  | `/auth`     | `api` |
+| `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET`, `APPLE_CLIENT_SECRET` | `/auth`     | `api` |
+| `RESEND_API_KEY`                                                      | `/email`    | `api` |
+
+Not pulled: `EMAIL_PASSWORD_AUTH` (only in `.env.test`), the desktop's optional
+`MAIN_VITE_WEB_URL`, and the signing values in `apps/desktop/.env.signing`. Production still
+reads GitHub's `production` Environment (`deploy-web-api.yml`), not Infisical.
+
+**Not verified live:** `env:pull` was checked only against a fake Infisical CLI. The repository has
+no `.infisical.json` yet, so no real pull has run.
+
 Every variable, by app: [Environment variables](/environment-variables).
 
 ## How it works
 
-1. **Install and fill the env files.**
-   - `bun install`.
-   - Copy each `.env.example` to `.env`.
-   - Fill `DATABASE_URL`, `DATABASE_URL_DIRECT` and `BETTER_AUTH_SECRET` in `apps/api/.env`.
-2. **Point both auth values at the web origin.** `BETTER_AUTH_URL` and `CORS_ORIGIN` are
+1. **Install and pull the env files.**
+   - `bun install`, then `infisical login` once per machine.
+   - `bun run env:pull` writes `apps/api/.env` and `apps/web/.env` from Infisical's `dev`
+     environment. Which file gets which values is `env.config.json`, below.
+   - Never edit a generated file: change the value in Infisical and pull again. A file you wrote
+     by hand is kept once as `<file>.before-env-pull`.
+2. **The auth values point at the web origin.** `BETTER_AUTH_URL` and `CORS_ORIGIN` are
    `http://localhost:3001`. `VITE_SERVER_URL` in the web app is `http://localhost:3000`.
 3. **Push the schema.** Run `bun run db:push` from the repository root, not from
    `packages/infra-db`. It reads `apps/api/.env`.
@@ -60,6 +88,7 @@ Every variable, by app: [Environment variables](/environment-variables).
 | One web origin, the API behind its proxy          | [ADR-0055](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)            |
 | A local host prints the link instead of sending   | [ADR-0056](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0056-sign-in-email-through-resend-on-the-shared-niway-sender.md) |
 | Password sign-in only for local integration tests | [ADR-0058](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0058-email-and-password-sign-in-is-off.md)                       |
+| Local `.env` files are generated from Infisical   | [ADR-0064](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0064-local-env-files-generated-from-infisical.md)                |
 
 `.env` is the only source for Wrangler, never a `vars` block: see the root `CLAUDE.md` and the
 hub's [wrangler-env-config](https://github.com/csdev19/general-knowledge/blob/main/monorepos/wrangler-env-config.md).
@@ -69,6 +98,13 @@ hub's [wrangler-env-config](https://github.com/csdev19/general-knowledge/blob/ma
 - **`@cloudflare/vite-plugin` is pinned exactly to 1.44.0,** to match Wrangler 4.110.0. Another
   version runs a different Miniflare, and every auth call fails with a 500 "Network connection
   lost" (#190). Bump both together.
+- **A secret without its tag is silently absent.** `infisical export` filters by tag and returns
+  nothing for an untagged key, so `env:pull` only catches it when the key is in the target's
+  `required` list.
+- **A new Infisical folder must be added to `folders` in `env.config.json`.** `infisical export`
+  reads one folder per call, so a folder left out is missing from every file without an error.
+- **A stale `.dev.vars` wins over `.env` in Wrangler.** `env:pull` warns when one sits next to a
+  generated file; delete it.
 - **Every URL needs its scheme.** `localhost:3001` without `http://` breaks redirects and the proxy
   (#190).
 - **`BETTER_AUTH_URL` is the web origin (`:3001`), not the API's (`:3000`).** With `:3000`, the

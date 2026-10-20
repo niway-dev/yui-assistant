@@ -1,0 +1,67 @@
+# ADR 0064 — Local `.env` files are generated from Infisical by one script and one config file
+
+- **Status:** accepted (2026-10-20, owner request: "vamos a generar un .env desde Infisical, como
+  hacemos en Kaipu … un script y un archivo de config que diga dónde van los .env"). Implemented
+  on `feat/env-pull-infisical`; checked against a fake Infisical CLI only, because no Infisical
+  project is linked yet.
+- **Date:** 2026-10-20
+
+## Context
+
+Every developer filled `apps/api/.env` and `apps/web/.env` by hand from `.env.example`. A value
+changed in one place drifted everywhere else, and a renamed app directory (ADR 0063) left the old
+files behind, since git does not move ignored files. The owner already runs Infisical for Kaipu
+and wrote the reusable contract in the hub:
+[infisical-secrets.md](https://github.com/csdev19/general-knowledge/blob/main/infra/infisical-secrets.md).
+
+## Decision
+
+1. **Infisical is the source of local development values** (environment `dev`). The generated
+   files are what `bun run dev:*`, Wrangler and the `db:*` scripts read; none of them calls
+   Infisical, so an Infisical outage blocks a refresh, never a dev session.
+2. **One config file, `env.config.json`, says where each file goes.** Each target is a file path,
+   the Infisical tag naming its consumer, and the keys whose absence fails the pull. It also lists
+   the folders to read, because `infisical export` reads one folder per call.
+3. **One script, `scripts/env-pull.ts` (`bun run env:pull`), writes them.** It fetches every target
+   before replacing any file, rejects a key found in two folders, checks the required keys, writes
+   owner-only files with a "generated" header, keeps a hand-written file once as
+   `<file>.before-env-pull`, and never prints a value.
+4. **Folders by what a leak costs, tags by consumer**, as in the hub: `/public`, `/database`,
+   `/auth`, `/email`; tags `api` and `web`. The key-by-key map lives in the documentation page
+   `features/local-web-stack.mdx`.
+5. **Authored fresh from the hub contract**, in TypeScript. Kaipu's `scripts/env-pull.sh` was read
+   for reference (ADR 0002 allows reading Kaipu) and not copied, so ADR 0005's per-package reuse
+   approval does not apply.
+
+## Alternatives rejected
+
+- **`infisical run -- bun run dev`.** No file to generate, but Wrangler and the Cloudflare Vite
+  plugin read `.env`, not the parent process (the prerender failure fixed in #216 is that rule), so
+  the Workers would still see nothing.
+- **Copying Kaipu's shell script.** Its target list is hard-coded in the script; the owner asked
+  for a separate config. Reusing it would also need an ADR 0005 approval.
+- **One unfiltered export into every file.** Hands the database credential to the web app, which
+  needs one URL.
+- **dotenvx-encrypted files committed to git.** A second source of truth beside Infisical, and the
+  decryption key is one more secret to distribute.
+
+## Consequences
+
+- A new machine runs `infisical login`, then `bun run env:pull`. `.env.example` files stay as the
+  documented list of names.
+- Adding a variable means adding it in Infisical with its tag, and to `required` if the app cannot
+  start without it. A new folder must be added to `folders`.
+- The script accepts `--env` and `--only`, and the CLI reads `INFISICAL_TOKEN`, so CI could
+  pull one file from `prod` with a machine identity. That is not done here.
+
+## Non-goals
+
+- Production. `deploy-web-api.yml` keeps reading GitHub's `production` Environment until an
+  Infisical release path has run successfully (hub: do not remove GitHub secrets before that).
+- The desktop's signing values (`apps/desktop/.env.signing`) and test-only values (`.env.test`).
+
+## Reopen if
+
+- Infisical stops being the owner's secrets store, or its CLI gains a recursive `export` with tag
+  filters (then `folders` can go).
+- A consumer needs values from more than one tag in one file.
