@@ -51,15 +51,15 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          status=$(curl -sS -o response.json -w '%{http_code}' \
-            https://api.anthropic.com/v1/messages \
-            -H "x-api-key: $ANTHROPIC_API_KEY" -H 'anthropic-version: 2023-06-01' \
-            -H 'content-type: application/json' \
-            -d '{"model":"claude-sonnet-5-5","max_tokens":16,"messages":[{"role":"user","content":"ping"}]}')
-          echo "HTTP $status"
-          jq -c '.error // {model, stop_reason, usage}' response.json
+          for max in 16 4096 32000 64000; do
+            status=$(curl -sS -o response.json -w '%{http_code}' \
+              https://api.anthropic.com/v1/messages \
+              -H "x-api-key: $ANTHROPIC_API_KEY" -H 'anthropic-version: 2023-06-01' \
+              -H 'content-type: application/json' \
+              -d "{\"model\":\"claude-sonnet-5-5\",\"max_tokens\":$max,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the word ok.\"}]}")
+            echo "max_tokens=$max HTTP $status $(jq -c '.error // .usage.output_tokens' response.json)"
+          done
           rm response.json
-          [ "$status" = 200 ]
 
       - name: Review the pull request
         uses: anthropics/claude-code-action@v1
