@@ -28,7 +28,7 @@ succeeded with the same Claude Code version (2.1.304). The cause was not found. 
    through the repository secret `ANTHROPIC_API_KEY`, not an environment secret.
 2. **It runs narrowly**: once when a pull request opens ready for review or leaves draft, and when
    the repository owner comments `@claude` on a pull request. A push does not re-run it. Fork pull
-   requests are skipped.
+   requests and Dependabot's are skipped: they get no secrets.
 3. **Claude Code runs as `claude -p`, not through `claude-code-action`**, because of the billing
    failure above. The workflow installs a pinned Claude Code version.
 4. **Claude only reads.** `.github/scripts/claude-pr-comment.sh` fetches the PR and its diff into

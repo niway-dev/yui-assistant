@@ -44,11 +44,12 @@ env:
 jobs:
   review:
     name: Claude review
-    # Fork pull requests get no secrets, so the job could only fail there.
+    # Fork and Dependabot pull requests get no secrets, so the job could only fail there.
     if: |
       github.event_name == 'pull_request' &&
       github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -91,6 +92,19 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      # `issue_comment` carries no head repository, so check it before anything reads the
+      # head: on a fork's pull request the job stops instead of running its code with the key.
+      - name: Refuse a fork pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.repo.full_name)
+          if [ "$head" != "$GITHUB_REPOSITORY" ]; then
+            echo "Pull request #$PR comes from $head, not $GITHUB_REPOSITORY; not running." >&2
+            exit 1
+          fi
+
       # Claude reads the pull request head; the script that holds the key comes from
       # the default branch. That is not a sandbox: Claude Code still loads the head's
       # `.claude/` settings and hooks, which run with the key. It relies on the trust
